@@ -1,0 +1,370 @@
+/*
+ * Stagecraft shared by the landing's live scenes.
+ *
+ * Everything here draws with the game's own SpriteRenderer or in its idiom
+ * (whole pixels, hard steps, no soft gradients): rooms are real tile grids run
+ * through the autotiler, light is a banded falloff stamped out of a darkness
+ * layer, and the danger area is drawn the way GameRenderer draws it.
+ */
+
+import type { SpriteRenderer } from '@/game/renderer/SpriteRenderer';
+import { TILE_SIZE, TICK_RATE, type Direction, type MonsterType, type TileType } from '../../../../shared/types';
+
+export const MS_PER_TICK = 1000 / TICK_RATE;
+/** The game's 8fps sprite clock. */
+export const ANIM_MS = 125;
+/** The dark the gate intro starts from; the page uses the same ink. */
+export const INK = '#07080f';
+
+export const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const easeOut = (t: number) => 1 - (1 - t) * (1 - t) * (1 - t);
+export const easeIn = (t: number) => t * t;
+/** Window [from,to) in ms mapped to 0..1; 0 before, 1 after. */
+export const span = (t: number, from: number, to: number) => clamp01((t - from) / (to - from));
+
+/** Sprites are 16px and positioned by their top-left corner; these take a tile centre. */
+export const sx = (tileX: number) => Math.round(tileX * TILE_SIZE - TILE_SIZE / 2);
+export const sy = (tileY: number) => Math.round(tileY * TILE_SIZE - TILE_SIZE / 2);
+
+export function reducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
+// ── rooms ─────────────────────────────────────────────────────────────────
+
+/** A walled room. `topRows` courses of wall along the top give torches a face to hang on. */
+export function buildRoom(cols: number, rows: number, topRows = 1): TileType[][] {
+  const tiles: TileType[][] = [];
+  for (let y = 0; y < rows; y++) {
+    const row: TileType[] = [];
+    for (let x = 0; x < cols; x++) {
+      row.push(y < topRows || y === rows - 1 || x === 0 || x === cols - 1 ? 'wall' : 'floor');
+    }
+    tiles.push(row);
+  }
+  return tiles;
+}
+
+export function setTile(tiles: TileType[][], x: number, y: number, type: TileType): void {
+  if (y >= 0 && y < tiles.length && x >= 0 && x < tiles[y].length) tiles[y][x] = type;
+}
+
+/** Rasterise a tile grid once. Scenes blit this instead of redrawing tiles per frame. */
+export function paintTiles(
+  sprites: SpriteRenderer, tiles: TileType[][], floor: number,
+): HTMLCanvasElement {
+  const rows = tiles.length;
+  const cols = tiles[0].length;
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * TILE_SIZE;
+  canvas.height = rows * TILE_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.imageSmoothingEnabled = false;
+  sprites.setFloorTheme(floor);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      sprites.drawTile(ctx, x * TILE_SIZE, y * TILE_SIZE, tiles[y][x], true, x, y, tiles, cols, rows, 0);
+    }
+  }
+  return canvas;
+}
+
+// ── light ─────────────────────────────────────────────────────────────────
+
+const LIGHT_SIZE = 96;
+/** Falloff bands, outermost first: [radius share, strength]. */
+const BANDS: ReadonlyArray<readonly [number, number]> = [
+  [1, 0.1], [0.92, 0.22], [0.83, 0.36], [0.73, 0.52], [0.62, 0.7], [0.5, 0.86], [0.38, 1],
+];
+
+function bandSprite(r: number, g: number, b: number, gain: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = LIGHT_SIZE;
+  canvas.height = LIGHT_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  const img = ctx.createImageData(LIGHT_SIZE, LIGHT_SIZE);
+  const half = LIGHT_SIZE / 2;
+  for (let y = 0; y < LIGHT_SIZE; y++) {
+    for (let x = 0; x < LIGHT_SIZE; x++) {
+      const d = Math.hypot(x + 0.5 - half, y + 0.5 - half) / half;
+      let a = 0;
+      for (const [edge, strength] of BANDS) if (d <= edge) a = strength;
+      const i = (y * LIGHT_SIZE + x) * 4;
+      img.data[i] = r; img.data[i + 1] = g; img.data[i + 2] = b;
+      img.data[i + 3] = Math.round(a * gain * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+export type Lighting = {
+  /** Start a frame: fill the layer with dark. */
+  begin(w: number, h: number, darkness: number): void;
+  /** Cut a pool of light out of the dark. */
+  cut(x: number, y: number, radius: number): void;
+  /** Lay the darkness over the scene, then the warm glows. */
+  apply(ctx: CanvasRenderingContext2D): void;
+  /** Queue a warm bloom, drawn additively after the dark. */
+  glow(x: number, y: number, radius: number): void;
+};
+
+/**
+ * Banded torchlight. One offscreen darkness layer per scene; each light is the
+ * same pre-banded disc stamped out of it (no gradients built per frame).
+ */
+export function createLighting(): Lighting {
+  const hole = bandSprite(0, 0, 0, 1);
+  const warm = bandSprite(255, 146, 58, 0.26);
+  const layer = document.createElement('canvas');
+  const lctx = layer.getContext('2d');
+  const glows: number[] = [];
+
+  return {
+    begin(w, h, darkness) {
+      if (!lctx) return;
+      if (layer.width !== w || layer.height !== h) { layer.width = w; layer.height = h; }
+      lctx.imageSmoothingEnabled = false;
+      lctx.globalCompositeOperation = 'source-over';
+      lctx.clearRect(0, 0, w, h);
+      lctx.globalAlpha = darkness;
+      lctx.fillStyle = INK;
+      lctx.fillRect(0, 0, w, h);
+      lctx.globalAlpha = 1;
+      lctx.globalCompositeOperation = 'destination-out';
+      glows.length = 0;
+    },
+    cut(x, y, radius) {
+      if (!lctx) return;
+      const r = Math.round(radius);
+      lctx.drawImage(hole, Math.round(x) - r, Math.round(y) - r, r * 2, r * 2);
+    },
+    glow(x, y, radius) { glows.push(Math.round(x), Math.round(y), Math.round(radius)); },
+    apply(ctx) {
+      ctx.drawImage(layer, 0, 0);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < glows.length; i += 3) {
+        const r = glows[i + 2];
+        ctx.drawImage(warm, glows[i] - r, glows[i + 1] - r, r * 2, r * 2);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    },
+  };
+}
+
+/** Deterministic flicker, 0.86..1.1, different per light. */
+export function flicker(frame: number, seed: number): number {
+  const n = Math.sin(frame * 1.7 + seed * 12.9) * 0.5 + Math.sin(frame * 0.63 + seed * 4.1) * 0.5;
+  return 0.98 + n * 0.12;
+}
+
+/** A three-frame pixel flame, base centred on (x, y). */
+export function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number, seed = 0): void {
+  const f = (((frame + seed * 2) % 3) + 3) % 3;
+  ctx.fillStyle = '#ff7a2e';
+  ctx.fillRect(x - 2, y - 3, 4, 3);
+  ctx.fillRect(x - 1, y - 5, f === 1 ? 3 : 2, 2);
+  ctx.fillStyle = '#ffb85c';
+  ctx.fillRect(x - 1, y - 3, 2, 2);
+  ctx.fillRect(f === 2 ? x - 1 : x, y - 6 - (f === 0 ? 1 : 0), 1, 2);
+  ctx.fillStyle = '#fff1c4';
+  ctx.fillRect(x - 1 + (f === 1 ? 1 : 0), y - 2, 1, 1);
+}
+
+/** Wall torch: the game's bracket, plus a live flame. Returns nothing; pure draw. */
+export function drawTorch(
+  ctx: CanvasRenderingContext2D, sprites: SpriteRenderer, px: number, py: number, frame: number, seed: number,
+): void {
+  sprites.drawWallTorch(ctx, px - 2, py);
+  drawFlame(ctx, px, py + 2, frame, seed);
+}
+
+/** A standing fire bowl for rooms whose walls are out of frame. Base centred on (x, y). */
+export function drawBrazier(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number, seed: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x - 4, y, 8, 1);
+  ctx.fillStyle = '#2a2530';
+  ctx.fillRect(x - 1, y - 4, 2, 4);
+  ctx.fillRect(x - 3, y - 1, 6, 1);
+  ctx.fillStyle = '#4a4356';
+  ctx.fillRect(x - 4, y - 7, 8, 3);
+  ctx.fillStyle = '#6d6580';
+  ctx.fillRect(x - 4, y - 7, 8, 1);
+  ctx.fillStyle = '#b8431c';
+  ctx.fillRect(x - 3, y - 8, 6, 1);
+  drawFlame(ctx, x, y - 7, frame, seed);
+}
+
+// ── combat marks ──────────────────────────────────────────────────────────
+
+/** A short-lived ring of sparks; used for impacts and pickups. */
+export function sparks(
+  ctx: CanvasRenderingContext2D,
+  cx: number, cy: number, k: number, count: number, color: string, spread: number,
+): void {
+  if (k <= 0 || k >= 1) return;
+  ctx.save();
+  ctx.globalAlpha = 1 - k;
+  ctx.fillStyle = color;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + i * 0.7;
+    const d = easeOut(k) * spread;
+    ctx.fillRect(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d - k * 4), 1, 1);
+  }
+  ctx.restore();
+}
+
+/** The floor-level danger area, drawn the way GameRenderer draws it. */
+export function telegraphShape(
+  ctx: CanvasRenderingContext2D,
+  cx: number, cy: number, radius: number, progress: number,
+  cone: { dirX: number; dirY: number; arc: number } | null,
+  imminent: boolean,
+): void {
+  const color = imminent ? '#fca5a5' : '#ef4444';
+  ctx.save();
+  ctx.globalAlpha = 0.12 + progress * 0.24;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  if (cone) {
+    const a = Math.atan2(cone.dirY, cone.dirX);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, radius, a - cone.arc, a + cone.arc);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = imminent ? 0.95 : 0.45 + progress * 0.35;
+    ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha += 0.18;
+    ctx.beginPath(); ctx.arc(cx, cy, radius * progress, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = imminent ? 0.95 : 0.45 + progress * 0.35;
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Arc of a swung weapon, keyed to the attack's active frame. */
+export function drawSlash(ctx: CanvasRenderingContext2D, cx: number, cy: number, angle: number, k: number): void {
+  if (k <= 0 || k >= 1) return;
+  ctx.save();
+  ctx.globalAlpha = (1 - k) * 0.9;
+  ctx.strokeStyle = '#fff6df';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 12 + k * 5, angle - 0.85 + k * 1.1, angle + 0.5 + k * 1.1);
+  ctx.stroke();
+  ctx.globalAlpha = (1 - k) * 0.45;
+  ctx.strokeStyle = '#ffb85c';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 9 + k * 5, angle - 0.85 + k * 1.1, angle + 0.5 + k * 1.1);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A dying monster: tips over, fades, leaves a puff. Position is its top-left pixel. */
+export function drawDeath(
+  ctx: CanvasRenderingContext2D, sprites: SpriteRenderer,
+  px: number, py: number, type: MonsterType, facing: Direction, frame: number, k: number,
+): void {
+  ctx.save();
+  ctx.globalAlpha = 1 - easeIn(k);
+  ctx.translate(px + 8, py + 14);
+  ctx.rotate((facing === 'left' ? -1 : 1) * k * 1.35);
+  ctx.scale(1, 1 - k * 0.35);
+  ctx.translate(-8, -14);
+  sprites.drawMonster(ctx, 0, 0, type, facing, frame, k < 0.25);
+  ctx.restore();
+  sparks(ctx, px + 8, py + 8, k, 8, '#f1e7d0', 11);
+}
+
+/** An expanding stepped ring (heal pulse, shockwave). */
+export function drawRing(
+  ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, k: number, color: string,
+): void {
+  if (k <= 0 || k >= 1) return;
+  ctx.save();
+  ctx.globalAlpha = (1 - k) * 0.8;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(1, radius * easeOut(k)), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = (1 - k) * 0.12;
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** The small chevron a co-op game hangs over each player, in that player's colour. */
+export function drawMarker(ctx: CanvasRenderingContext2D, cx: number, top: number, color: string, frame: number): void {
+  const y = top - 5 - (frame % 8 < 4 ? 0 : 1);
+  ctx.fillStyle = '#07080f';
+  ctx.fillRect(cx - 3, y - 1, 7, 3);
+  ctx.fillRect(cx - 2, y + 2, 5, 1);
+  ctx.fillRect(cx - 1, y + 3, 3, 1);
+  ctx.fillStyle = color;
+  ctx.fillRect(cx - 2, y, 5, 1);
+  ctx.fillRect(cx - 1, y + 1, 3, 1);
+  ctx.fillRect(cx, y + 2, 1, 1);
+}
+
+/** A cloth banner hung on a wall face. (x, y) is its top-left corner. */
+export function drawBanner(ctx: CanvasRenderingContext2D, x: number, y: number, cloth: string, shade: string): void {
+  ctx.fillStyle = '#6b4423';
+  ctx.fillRect(x - 1, y, 8, 1);
+  ctx.fillStyle = cloth;
+  ctx.fillRect(x, y + 1, 6, 9);
+  ctx.fillRect(x, y + 10, 2, 2);
+  ctx.fillRect(x + 4, y + 10, 2, 2);
+  ctx.fillStyle = shade;
+  ctx.fillRect(x + 5, y + 1, 1, 9);
+  ctx.fillRect(x + 5, y + 10, 1, 2);
+  ctx.fillStyle = '#ffd27a';
+  ctx.fillRect(x + 2, y + 4, 2, 2);
+  ctx.fillRect(x + 1, y + 5, 4, 1);
+}
+
+/** Floor litter: a few bones or loose stones. Purely cosmetic, three variants. */
+export function drawLitter(ctx: CanvasRenderingContext2D, x: number, y: number, variant: number): void {
+  if (variant % 3 === 0) {
+    ctx.fillStyle = '#cfd3e5';
+    ctx.fillRect(x, y + 1, 5, 1);
+    ctx.fillRect(x - 1, y, 1, 1); ctx.fillRect(x - 1, y + 2, 1, 1);
+    ctx.fillRect(x + 5, y, 1, 1); ctx.fillRect(x + 5, y + 2, 1, 1);
+    ctx.fillStyle = '#8b90a8';
+    ctx.fillRect(x + 1, y + 2, 3, 1);
+  } else if (variant % 3 === 1) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(x, y + 2, 4, 1); ctx.fillRect(x + 6, y + 3, 2, 1);
+    ctx.fillStyle = '#6d7791';
+    ctx.fillRect(x, y, 3, 2); ctx.fillRect(x + 6, y + 2, 2, 1);
+    ctx.fillStyle = '#8b96b3';
+    ctx.fillRect(x, y, 2, 1);
+  } else {
+    ctx.fillStyle = '#d8dceb';
+    ctx.fillRect(x, y, 4, 3);
+    ctx.fillRect(x + 1, y + 3, 2, 1);
+    ctx.fillStyle = '#07080f';
+    ctx.fillRect(x, y + 1, 1, 1); ctx.fillRect(x + 2, y + 1, 1, 1);
+  }
+}
+
+/** Sparks lifting off a fire. Deterministic in time, so there is nothing to simulate or store. */
+export function drawEmbers(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, seed: number): void {
+  for (let i = 0; i < 4; i++) {
+    const life = ((t * 0.00055 + i * 0.27 + seed * 0.13) % 1 + 1) % 1;
+    const ex = x + Math.round(Math.sin(life * 6 + i * 2.1 + seed) * (2 + i));
+    const ey = y - Math.round(life * 22);
+    ctx.globalAlpha = (1 - life) * 0.9;
+    ctx.fillStyle = life < 0.4 ? '#ffe7ad' : '#ff8a3d';
+    ctx.fillRect(ex, ey, 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}

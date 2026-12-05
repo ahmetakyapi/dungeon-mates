@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Space_Grotesk, IBM_Plex_Mono, Press_Start_2P, Inter } from 'next/font/google';
+import { Space_Grotesk, IBM_Plex_Mono, Press_Start_2P, Jersey_10 } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/next';
 import { PageTransitionProvider } from '@/components/fx/PageTransition';
 import './globals.css';
@@ -29,13 +29,14 @@ const pressStart2P = Press_Start_2P({
   display: 'swap',
 });
 
-// Inter carries the Nocturne design system used by the landing page. Self-hosted
-// via next/font rather than the system's Google Fonts @import, so it is not a
-// render-blocking third-party request.
-const inter = Inter({
-  weight: ['400', '500', '600', '700'],
-  subsets: ['latin'],
-  variable: '--font-inter',
+// Display face for the landing page: a chunky pixel face that stays readable
+// at headline sizes and carries the full Turkish set (ı İ ş ğ ç ö ü). Press
+// Start 2P is kept for the game's own short accents; it is too wide and too
+// tiring for a whole headline.
+const jersey = Jersey_10({
+  weight: '400',
+  subsets: ['latin', 'latin-ext'],
+  variable: '--font-display',
   display: 'swap',
 });
 
@@ -99,7 +100,7 @@ export default function RootLayout({
   return (
     <html
       lang="tr"
-      className={`dark ${spaceGrotesk.variable} ${plexMono.variable} ${pressStart2P.variable} ${inter.variable}`}
+      className={`dark ${spaceGrotesk.variable} ${plexMono.variable} ${pressStart2P.variable} ${jersey.variable}`}
       suppressHydrationWarning
     >
       <body className="font-body antialiased safe-area-padding">

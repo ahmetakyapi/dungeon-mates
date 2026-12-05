@@ -48,7 +48,7 @@ server/        index.ts (Socket.IO), GameRoom.ts (oyun döngüsü, oda),
                entities/ (Player, Monster, MonsterAI, BossAI, Projectile), dungeon/DungeonGenerator.ts (BSP)
 src/app/       page.tsx (landing), game/page.tsx (oyun orkestrasyonu), layout, OG görselleri
 src/components/game/     Oyun içi ekranlar ve HUD
-src/components/landing/  Landing bölümleri; motion/ (DungeonGate açılışı, SmoothScroll…)
+src/components/landing/  Landing bölümleri; scene/ (tuval araçları), motion/ (DungeonGate, PixelFire, SmoothScroll)
 src/components/fx/       Sayfa geçişleri
 src/hooks/     useGameSocket (tek socket), useGameLoop (tek rAF), useSound
 src/game/      renderer/ (GameRenderer, SpriteRenderer, ParticleSystem, Camera, DecalSystem…),
@@ -112,17 +112,27 @@ Canvas mantıksal çözünürlüğü masaüstünde 480×270, mobilde 360×240 (`
   etiketlerde (perde numarası, sınıf rolü, "Kontroller").
 - Başlıklar Title Case, sonda nokta yok (soru işareti kalır), tek kelimelik başlık yok
   ("İn." kaldırıldı). Küçük etiketler sans, normal harf, ≥12px.
-- Katlar dikey kuyu (`FloorShaft.tsx`: yapışkan derinlik göstergesi + alt alta katlar).
-  Yatay kayan sabit galeri başka projelerde var, buraya geri getirme. Özel imleç yok.
-- Derinlik dili: `DepthAtmosphere` (sabit katman — perdeye göre renk, `fx/PixelMotes` korları,
-  imleci izleyen meşale ışığı), bölümler arası `Strata` (parallax piksel kaya katmanları + derinlik
-  etiketi), alt bilgide `PixelFire` (Doom tarzı hücresel ateş, "Tek Oyna" üstünde harlanır) önünde
-  silüet imza, kat kuyusunda zincirle inen fener ve `DigitRoll` derinlik sayacı. Hepsi
-  ekranda değilken / gizli sekmede durur, reduced-motion'da durağan.
+- Katlar dikey kuyu (`landing/FloorShaft.tsx`: perde başlıkları yapışkan, katlar alt alta,
+  her kat kendi paletinde gerçek karo şeridi — `TileStrips.tsx`). Yatay kayan sabit galeri
+  başka projelerde var, buraya geri getirme. Özel imleç yok.
+- Sayfanın dili "meşale ışığında zindan": hero tam ekran, oyunun kendi `SpriteRenderer`'ıyla
+  çizilen aydınlatılmış oda (`HeroScene.tsx` — takım, canavarlar, telegraph, ganimet; fareyi
+  izleyen meşale ışığı yalnız bu sahnede). Oyna paneli (`PlayPanel.tsx`: isim, Oda Kur, Tek Oyna,
+  koda katıl) ilk ekranda ve sayfa sonunda. Her bölüm bir alt katın taş paletini alır
+  (`floorTheme` → CSS değişkenleri), aralarında `WallBand` duvar şeridi. Ortak tuval araçları
+  `landing/scene/kit.ts`. Alt bilgide `PixelFire` (Doom tarzı hücresel ateş, oyna düğmelerinin
+  üstünde harlanır). Tuvallerin hepsi ekranda değilken / gizli sekmede durur, reduced-motion'da
+  tek durağan kare.
+- Sınıf, canavar, boss, kat ve kalıntı bölümleri veriden okunur (`shared/classes.ts`,
+  `monsters.ts`, `lore.ts`, `META_UPGRADES`); sayı ya da ad bileşene elle yazılmaz. Sprite'ı
+  henüz çizilmemiş sınıf silüetle görünür (`SpriteCanvas.tsx`, tek ortak rAF).
+- Yazı tipleri: başlıklar Jersey 10 (`--font-display`, piksel; yalnız başlık ve kısa vurgu),
+  gövde Space Grotesk, sayılar IBM Plex Mono. Çerçeveler basamaklı piksel kenar (`.lp-px`),
+  bulanıklık/cam kart yok. Landing stilleri `src/styles/landing.css` (`.lp` kapsamı).
 - Oyun içi menü ekranları (lobi, sınıf seçimi, davet, oyun sonu) `fx/ScreenAtmosphere` taşır:
   duvar meşaleleri (md+) ve ekranın tonunda piksel toz/kor.
-- Kaydırmaya bağlı efektler yalnız transform/opacity; her karede `clip-path` (hero penceresi
-  tek istisna) ve kaydırmada sayfa state'i güncellemek yok — sayılar `useTransform` ile DOM'a.
+- Kaydırmaya bağlı efektler yalnız transform/opacity; her karede `clip-path` ve kaydırmada
+  sayfa state'i güncellemek yok (menü çubuğunun zemini IntersectionObserver ile değişir).
 
 ## Commit Formatı
 

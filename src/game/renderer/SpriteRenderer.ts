@@ -142,6 +142,8 @@ const BOSS_ANIM_PERIOD = 24; // covers %8 and %24 as well
 const DIRECTIONAL_MONSTERS: ReadonlySet<string> = new Set([
   'rat', 'dark_knight', 'boss_flame_knight',
 ]);
+/** Painted width of bosses whose art is wider than their hit box. */
+const WIDE_BOSS_ART: Readonly<Partial<Record<MonsterType, number>>> = { boss_flame_knight: 40, boss_demon: 40 };
 const spriteCache = new Map<CacheKey, HTMLCanvasElement>();
 
 /**
@@ -1383,30 +1385,37 @@ export class SpriteRenderer {
     // Collapse facing for types whose sprites ignore it.
     const facingKey = DIRECTIONAL_MONSTERS.has(type) ? facing : '-';
     const mCacheKey = `mon_${type}_${facingKey}_${atkFrame}_${animIdx}`;
-    const cachedMon = getCachedSprite(mCacheKey, renderSize, renderSize, (sprCtx) => {
-      this.drawMonsterSprite(sprCtx, 0, 0, type, facing, animIdx, attacking);
+    // Two bosses are painted 40px wide from a -4 origin whatever their hit
+    // size, so they get a padded canvas centred on the body. In a canvas the
+    // size of the hit box the Flame Knight lost everything right of its chest.
+    const art = WIDE_BOSS_ART[type];
+    const cw = art ? art + 16 : renderSize;
+    const artOff = art ? 12 : 0;
+    const blitOff = art ? Math.floor((renderSize - art) / 2) - 8 : 0;
+    const cachedMon = getCachedSprite(mCacheKey, cw, cw, (sprCtx) => {
+      this.drawMonsterSprite(sprCtx, artOff, artOff, type, facing, animIdx, attacking);
     }, true);
 
     // Elite gold outline — 4-offset silhouette pass (uses cached tinted variant)
     if (isElite) {
       const outlineKey = `mon_${type}_${facingKey}_${atkFrame}_${animIdx}_goldOutline`;
-      const outlineCanvas = getCachedSprite(outlineKey, renderSize, renderSize, (sprCtx) => {
+      const outlineCanvas = getCachedSprite(outlineKey, cw, cw, (sprCtx) => {
         // Draw sprite then tint gold via source-atop
-        this.drawMonsterSprite(sprCtx, 0, 0, type, facing, frame, attacking);
+        this.drawMonsterSprite(sprCtx, artOff, artOff, type, facing, frame, attacking);
         sprCtx.globalCompositeOperation = 'source-atop';
         sprCtx.fillStyle = '#fbbf24';
-        sprCtx.fillRect(0, 0, renderSize, renderSize);
+        sprCtx.fillRect(0, 0, cw, cw);
       });
       const outlineAlpha = 0.38 + Math.sin(frame * 0.3) * 0.08;
       ctx.globalAlpha = outlineAlpha;
-      ctx.drawImage(outlineCanvas, Math.floor(x) - 1, Math.floor(y));
-      ctx.drawImage(outlineCanvas, Math.floor(x) + 1, Math.floor(y));
-      ctx.drawImage(outlineCanvas, Math.floor(x), Math.floor(y) - 1);
-      ctx.drawImage(outlineCanvas, Math.floor(x), Math.floor(y) + 1);
+      ctx.drawImage(outlineCanvas, Math.floor(x) + blitOff - 1, Math.floor(y) + blitOff);
+      ctx.drawImage(outlineCanvas, Math.floor(x) + blitOff + 1, Math.floor(y) + blitOff);
+      ctx.drawImage(outlineCanvas, Math.floor(x) + blitOff, Math.floor(y) + blitOff - 1);
+      ctx.drawImage(outlineCanvas, Math.floor(x) + blitOff, Math.floor(y) + blitOff + 1);
       ctx.globalAlpha = 1;
     }
 
-    ctx.drawImage(cachedMon, Math.floor(x), Math.floor(y));
+    ctx.drawImage(cachedMon, Math.floor(x) + blitOff, Math.floor(y) + blitOff);
 
     // Reset phase transparency
     if (phased) {
@@ -1971,14 +1980,6 @@ export class SpriteRenderer {
     }
     ctx.globalAlpha = 1;
 
-    // Fire aura around body -- more dynamic
-    ctx.globalAlpha = 0.12 + Math.sin(frame * 0.2) * 0.08;
-    px(ctx, bx + 2, by + 2, 36, 36, '#ef4444');
-    ctx.globalAlpha = 0.08;
-    px(ctx, bx, by, 40, 40, '#f97316');
-    ctx.globalAlpha = 0.05;
-    px(ctx, bx - 1, by - 1, 42, 42, '#fbbf24');
-    ctx.globalAlpha = 1;
 
     // Bat-like wings spread wide -- with veins and tears
     // Left wing
@@ -2474,10 +2475,6 @@ export class SpriteRenderer {
     const pulse = Math.sin(frame * 0.25) * 1.5;
     const facingRight = facing === 'right' || facing === 'down';
 
-    // Fire aura
-    ctx.globalAlpha = 0.08 + Math.sin(frame * 0.3) * 0.04;
-    px(ctx, bx + 2, by + 2, 36, 34, '#f97316');
-    ctx.globalAlpha = 1;
 
     // Fire cape (flowing flames behind body)
     const flameWave = Math.sin(frame * 0.5) * 2;
