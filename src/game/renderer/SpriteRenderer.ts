@@ -67,6 +67,28 @@ const TILE_CACHE_MAX = 2600;
 /** Entries dropped per overflow. Small, so the re-bake cost stays spread out. */
 const TILE_CACHE_EVICT = 64;
 
+/** Surface laid on each floor. Unlisted floors fall back to flagstone. */
+type FloorPattern = 'flag' | 'cobble' | 'plank' | 'web' | 'garden' | 'basalt' | 'marble';
+const FLOOR_PATTERNS: Readonly<Record<number, FloorPattern>> = {
+  1: 'flag', 2: 'flag', 3: 'cobble', 4: 'plank', 5: 'web',
+  6: 'plank', 7: 'garden', 8: 'basalt', 9: 'marble', 10: 'marble',
+};
+/** Per-pixel-row alpha of the shadow a wall face drops on the floor below it. */
+const FLOOR_SHADOW_N = [0.55, 0.44, 0.34, 0.25, 0.17, 0.1, 0.05] as const;
+const FLOOR_SHADOW_W = [0.36, 0.24, 0.14, 0.06] as const;
+
+/** Cardinal neighbours that are wall or void, as N/E/S/W bits. */
+function solidMask(tiles: TileType[][] | undefined, tx: number, ty: number): number {
+  if (!tiles) return 0;
+  let m = 0;
+  const n = tiles[ty - 1]?.[tx], e = tiles[ty]?.[tx + 1], s = tiles[ty + 1]?.[tx], w = tiles[ty]?.[tx - 1];
+  if (n === 'wall' || n === 'void' || n === undefined) m |= N;
+  if (e === 'wall' || e === 'void' || e === undefined) m |= E;
+  if (s === 'wall' || s === 'void' || s === undefined) m |= S;
+  if (w === 'wall' || w === 'void' || w === undefined) m |= W;
+  return m;
+}
+
 /** True for tiles that visually belong to the same "solid" family as `kind`. */
 function sameKind(t: TileType | undefined, kind: TileType): boolean {
   if (t === undefined) return true; // treat out-of-bounds as solid
@@ -210,6 +232,10 @@ export class SpriteRenderer {
   /** Current floor's palette. Set by GameRenderer whenever the floor changes. */
   private theme: FloorTheme = floorTheme(1);
   private themeFloor = 1;
+  /** Wall seen from above, and rock buried on every side. Derived per theme. */
+  private wallTop: string = floorTheme(1).wall[1];
+  private wallDeep = darken(floorTheme(1).wall[0], 0.55);
+  private wallFace = darken(floorTheme(1).wall[1], 0.06);
 
   /** Current light source for dynamic shadows — set by renderer per-entity before draw */
   private currentLightSource: { dx: number; dy: number; strength: number } | null = null;
@@ -219,6 +245,9 @@ export class SpriteRenderer {
     if (floor === this.themeFloor) return;
     this.themeFloor = floor;
     this.theme = floorTheme(floor);
+    this.wallTop = this.theme.wall[1];
+    this.wallDeep = darken(this.theme.wall[0], 0.55);
+    this.wallFace = darken(this.theme.wall[1], 0.06);
     this.tileCache.clear();
   }
 
@@ -3147,26 +3176,38 @@ export class SpriteRenderer {
     _animFrame?: number,
   ): void {
     // Use tile grid position for deterministic variation (not screen coords)
-    const hash = tileHash(tileX + 1000, tileY + 1000);
+    const fullHash = tileHash(tileX + 1000, tileY + 1000);
 
     // Neighbour bitmask for autotiling. These parameters were already being passed
     // in and then ignored, so every wall was drawn as the same flat slab with no
     // top face, corners or floor transition.
     const isLiquid = type === 'lava' || type === 'water';
-    const mask = type === 'wall' || type === 'floor' || isLiquid
+    const mask = type === 'wall' || isLiquid
       ? neighbourMask(tiles, tileX, tileY, type)
-      : 0;
+      : type === 'floor' ? solidMask(tiles, tileX, tileY) : 0;
+
+    // Floor layout bits come from tile coordinates at coarser scales, so slabs
+    // can span 2×2 tiles and tone drifts in patches instead of per tile.
+    let variant = 0;
+    if (type === 'floor') {
+      const big = tileHash((tileX >> 1) + 3000, (tileY >> 1) + 3000) % 3 === 0 ? 1 : 0;
+      const quad = (tileX & 1) | ((tileY & 1) << 1);
+      const tone = tileHash((tileX >> 2) + 5000, (tileY >> 2) + 7000) % 3;
+      variant = big | (quad << 1) | (tone << 3) | (((tileX + tileY) & 1) << 5);
+    }
 
     // Cache each tile as an offscreen canvas — tiles are fully deterministic per
-    // hash, neighbour mask and floor theme.
-    //
-    // Liquids are the exception: they have to move, so their key carries a
-    // coarse animation phase. LIQUID_PHASES variants per liquid tile is a small
-    // price; baking the phase into the key keeps the hot path a drawImage
-    // instead of re-rasterising a pool every frame.
-    const reducedHash = hash & 0x7ff;
+    // hash, neighbour mask, layout variant and floor theme. Liquids also carry a
+    // coarse animation phase so the hot path stays a drawImage.
+    // Draw from a hash rebuilt out of the cached bits only, so two tiles that
+    // share a cache key really are identical. The torch flag is keyed on its
+    // own: it used to ride on hash bits the key did not carry, so a cached
+    // wall could show a bracket where no light was (or the reverse).
+    const reducedHash = fullHash & 0xfff;
+    const hash = reducedHash | (reducedHash << 12);
+    const torch = type === 'wall' && !(mask & S) && isTorchWall(tileX, tileY) ? 1 : 0;
     const phase = isLiquid ? Math.floor((_animFrame ?? 0) / 2) % LIQUID_PHASES : 0;
-    const cacheKey = `t${type}_${reducedHash}_${roomCleared ? 1 : 0}_${mask}_${this.themeFloor}_${phase}`;
+    const cacheKey = `t${type}_${reducedHash}_${roomCleared ? 1 : 0}_${mask}_${variant}${torch}_${this.themeFloor}_${phase}`;
     let cached = this.tileCache.get(cacheKey);
     if (!cached) {
       cached = document.createElement('canvas');
@@ -3175,8 +3216,8 @@ export class SpriteRenderer {
       const sprCtx = cached.getContext('2d');
       if (sprCtx) {
         switch (type) {
-          case 'floor': this.drawFloorTile(sprCtx, 0, 0, hash, mask); break;
-          case 'wall': this.drawWallTile(sprCtx, 0, 0, hash, mask); break;
+          case 'floor': this.drawFloorTile(sprCtx, 0, 0, hash, mask, variant); break;
+          case 'wall': this.drawWallTile(sprCtx, 0, 0, hash, mask, torch === 1); break;
           case 'door': this.drawDoorTile(sprCtx, 0, 0, roomCleared); break;
           case 'door_locked': this.drawLockedDoorTile(sprCtx, 0, 0); break;
           case 'door_sealed': this.drawSealedDoorTile(sprCtx, 0, 0); break;
@@ -3276,153 +3317,342 @@ export class SpriteRenderer {
   }
 
   /**
-   * Themed stone floor. Colours come from the floor's palette rather than the old
-   * hardcoded #3e3e5c, and the neighbour mask adds a contact shadow wherever the
-   * tile meets a wall — that shading is what gives the dungeon depth.
+   * Themed floor. Each act has its own surface (flagstone, cobble, plank,
+   * basalt, marble) painted from the floor's four-step ramp, with slabs of
+   * mixed size, patchy tone and a soft shadow wherever a wall stands over it.
+   *
+   * `solid` marks WALL neighbours (N/E/S/W bits). `variant` packs the layout
+   * bits computed from tile coordinates: big 2×2 slab membership, quadrant,
+   * tone patch and checker parity.
    */
-  private drawFloorTile(ctx: CanvasRenderingContext2D, x: number, y: number, hash: number, mask: number): void {
+  private drawFloorTile(
+    ctx: CanvasRenderingContext2D, x: number, y: number, hash: number, solid: number, variant: number,
+  ): void {
     const t = this.theme;
     const [dark, base, light, hi] = t.floor;
-    const variation = hash % 5;
+    const big = (variant & 1) === 1;
+    const quad = (variant >> 1) & 3;
+    const tone = (variant >> 3) & 3;
+    const parity = (variant >> 5) & 1;
+    const pattern = FLOOR_PATTERNS[this.themeFloor] ?? 'flag';
+    const T = TILE_SIZE;
+    const detail = hash % 10;
 
-    px(ctx, x, y, TILE_SIZE, TILE_SIZE, base);
-
-    // Mortar seams on the far edges so tiles read as discrete slabs
-    px(ctx, x + TILE_SIZE - 1, y, 1, TILE_SIZE, t.mortar);
-    px(ctx, x, y + TILE_SIZE - 1, TILE_SIZE, 1, t.mortar);
-
-    switch (variation) {
-      case 0:
-        px(ctx, x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2, light);
-        break;
-      case 1: // cracked
-        px(ctx, x + 3, y + 5, 1, 4, dark);
-        px(ctx, x + 4, y + 8, 1, 3, dark);
-        px(ctx, x + 5, y + 10, 1, 2, dark);
-        px(ctx, x + 9, y + 3, 1, 3, dark);
-        px(ctx, x + 10, y + 5, 1, 2, dark);
-        break;
-      case 2: // growth
-        px(ctx, x + 10, y + 3, 2, 1, t.growth);
-        px(ctx, x + 11, y + 4, 1, 1, t.growth);
-        px(ctx, x + 4, y + 11, 2, 1, t.growth);
-        px(ctx, x + 3, y + 12, 1, 1, t.growth);
-        if ((hash >> 4) % 3 === 0) px(ctx, x + 12, y + 5, 1, 1, t.accent);
-        break;
-      case 3: // stain
-        ctx.globalAlpha = 0.45;
-        px(ctx, x + 5, y + 6, 4, 3, dark);
-        px(ctx, x + 6, y + 5, 2, 1, dark);
-        px(ctx, x + 4, y + 8, 2, 1, dark);
+    if (pattern === 'cobble') {
+      px(ctx, x, y, T, T, t.mortar);
+      for (let i = 0; i < 4; i++) {
+        const sx = x + (i & 1) * 8;
+        const sy = y + (i >> 1) * 8;
+        const pick = (hash >> (i * 3)) & 7;
+        const col = pick < 4 ? base : pick < 6 ? light : dark;
+        const w = 7 + ((hash >> (i + 9)) & 1);
+        px(ctx, sx + 1, sy, w - 2, 7, col);
+        px(ctx, sx, sy + 1, w, 5, col);
+        ctx.globalAlpha = 0.35;
+        px(ctx, sx + 1, sy, w - 3, 1, hi);
+        ctx.globalAlpha = 0.3;
+        px(ctx, sx + 1, sy + 6, w - 2, 1, dark);
         ctx.globalAlpha = 1;
-        break;
-      default: { // pooled liquid, tinted by the floor's accent
-        px(ctx, x + 4, y + 5, 7, 5, dark);
-        px(ctx, x + 5, y + 4, 5, 1, dark);
-        px(ctx, x + 5, y + 10, 5, 1, dark);
-        ctx.globalAlpha = 0.28;
-        px(ctx, x + 5, y + 6, 3, 1, t.accent);
-        px(ctx, x + 7, y + 8, 2, 1, t.accent);
+      }
+      if (detail === 3) { px(ctx, x + 7, y + 7, 2, 2, t.growth); px(ctx, x + 6, y + 8, 1, 1, t.growth); }
+    } else if (pattern === 'plank') {
+      px(ctx, x, y, T, T, base);
+      for (let r = 0; r < 4; r++) {
+        const py = y + r * 4;
+        const pick = (hash >> (r * 2)) & 3;
+        if (pick === 0) px(ctx, x, py, T, 3, light);
+        else if (pick === 1) { ctx.globalAlpha = 0.4; px(ctx, x, py, T, 3, dark); ctx.globalAlpha = 1; }
+        // Grain
+        ctx.globalAlpha = 0.35;
+        px(ctx, x + ((hash >> (r + 4)) & 7), py + 1, 5, 1, dark);
+        ctx.globalAlpha = 0.25;
+        px(ctx, x + 8 + ((hash >> (r + 7)) & 3), py, 4, 1, hi);
         ctx.globalAlpha = 1;
-        break;
+        px(ctx, x, py + 3, T, 1, t.mortar);
+        // Butt joint, staggered by row and tile parity
+        if (((r + parity) & 1) === 0) {
+          const jx = x + 3 + ((hash >> (r * 3 + 2)) % 10);
+          px(ctx, jx, py, 1, 3, t.mortar);
+          px(ctx, jx + 1, py + 1, 1, 1, hi);
+        }
+      }
+      if (detail === 4) { ctx.globalAlpha = 0.5; px(ctx, x + 5, y + 5, 4, 2, dark); px(ctx, x + 6, y + 4, 2, 4, dark); ctx.globalAlpha = 1; }
+    } else if (pattern === 'marble') {
+      const fill = parity === 0 ? base : light;
+      px(ctx, x, y, T, T, fill);
+      ctx.globalAlpha = 0.3;
+      px(ctx, x, y, T, 1, hi);
+      px(ctx, x, y, 1, T, hi);
+      ctx.globalAlpha = 0.55;
+      px(ctx, x + T - 1, y, 1, T, dark);
+      px(ctx, x, y + T - 1, T, 1, dark);
+      // Veins
+      ctx.globalAlpha = 0.22;
+      const vx = (hash >> 2) % 9;
+      const vy = (hash >> 6) % 9;
+      for (let i = 0; i < 5; i++) px(ctx, x + 2 + vx + (i >> 1), y + 2 + ((vy + i) % 12), 1, 1, parity === 0 ? hi : dark);
+      if (detail < 3) for (let i = 0; i < 4; i++) px(ctx, x + 3 + ((vy + i * 2) % 10), y + 4 + vx % 8 + (i & 1), 2, 1, parity === 0 ? hi : dark);
+      ctx.globalAlpha = 1;
+      // Inlaid corners: four quarter-diamonds meet at each intersection
+      px(ctx, x, y, 1, 1, t.accent);
+      px(ctx, x + T - 1, y, 1, 1, t.accent);
+      px(ctx, x, y + T - 1, 1, 1, t.accent);
+      px(ctx, x + T - 1, y + T - 1, 1, 1, t.accent);
+      if (detail === 5) { px(ctx, x + 4, y + 9, 1, 3, dark); px(ctx, x + 5, y + 11, 3, 1, dark); px(ctx, x + 7, y + 12, 1, 2, dark); }
+    } else {
+      // Flagstone (and basalt, which shares the layout with hotter details)
+      px(ctx, x, y, T, T, base);
+      if (tone === 0) { ctx.globalAlpha = 0.22; px(ctx, x, y, T, T, light); ctx.globalAlpha = 1; }
+      else if (tone === 2) { ctx.globalAlpha = 0.3; px(ctx, x, y, T, T, dark); ctx.globalAlpha = 1; }
+
+      const edgeE = !big || (quad & 1) === 1;
+      const edgeS = !big || (quad & 2) === 2;
+      const edgeW = !big || (quad & 1) === 0;
+      const edgeN = !big || (quad & 2) === 0;
+      ctx.globalAlpha = 0.3;
+      if (edgeN) px(ctx, x, y, T - 1, 1, hi);
+      if (edgeW) px(ctx, x, y, 1, T - 1, hi);
+      ctx.globalAlpha = 1;
+      if (edgeE) px(ctx, x + T - 1, y, 1, T, t.mortar);
+      if (edgeS) px(ctx, x, y + T - 1, T, 1, t.mortar);
+
+      if (!big && detail === 0) {
+        // Two half slabs
+        px(ctx, x, y + 7, T - 1, 1, t.mortar);
+        ctx.globalAlpha = 0.3; px(ctx, x, y + 8, T - 1, 1, hi); ctx.globalAlpha = 1;
+      } else if (!big && detail === 1) {
+        // Four small setts
+        px(ctx, x, y + 7, T - 1, 1, t.mortar);
+        px(ctx, x + 7, y, 1, T - 1, t.mortar);
+        ctx.globalAlpha = 0.25; px(ctx, x + 8, y + 8, 7, 7, dark); px(ctx, x, y, 7, 7, light); ctx.globalAlpha = 1;
+      } else if (detail === 2) {
+        // Crack
+        const c = pattern === 'basalt' ? t.accent : dark;
+        const cx = x + 3 + ((hash >> 4) % 6);
+        px(ctx, cx, y + 3, 1, 3, c);
+        px(ctx, cx + 1, y + 6, 1, 2, c);
+        px(ctx, cx + 2, y + 8, 1, 3, c);
+        px(ctx, cx + 1, y + 11, 1, 2, c);
+        if (pattern === 'basalt') { ctx.globalAlpha = 0.35; px(ctx, cx - 1, y + 5, 4, 5, t.accent); ctx.globalAlpha = 1; px(ctx, cx + 1, y + 7, 1, 1, '#ffd08a'); }
+      } else if (detail === 3) {
+        // Pebbles
+        px(ctx, x + 4 + ((hash >> 5) % 6), y + 9, 2, 1, dark);
+        px(ctx, x + 5 + ((hash >> 5) % 6), y + 8, 1, 1, hi);
+        px(ctx, x + 10, y + 4 + ((hash >> 9) % 5), 1, 1, dark);
+      } else if (detail === 4) {
+        // Chipped corner
+        px(ctx, x + T - 4, y + T - 2, 3, 1, t.mortar);
+        px(ctx, x + T - 2, y + T - 4, 1, 3, t.mortar);
+        px(ctx, x + T - 3, y + T - 3, 2, 2, dark);
+      } else if (detail === 5 && pattern !== 'basalt') {
+        // Growth creeping out of the joint
+        px(ctx, x + T - 3, y + 3 + ((hash >> 6) % 7), 2, 2, t.growth);
+        px(ctx, x + T - 4, y + 4 + ((hash >> 6) % 7), 1, 1, t.growth);
+        px(ctx, x + 2 + ((hash >> 3) % 8), y + T - 2, 3, 1, t.growth);
+      }
+      if (pattern === 'garden' && detail >= 6) {
+        // Grass tufts taking the stone back
+        const gx = x + 2 + ((hash >> 4) % 9);
+        const gy = y + 3 + ((hash >> 8) % 8);
+        px(ctx, gx, gy + 1, 4, 2, t.growth);
+        px(ctx, gx + 1, gy, 1, 1, t.accent);
+        px(ctx, gx + 3, gy - 1, 1, 2, t.growth);
+        if (detail === 9) { px(ctx, gx + 5, gy + 3, 3, 2, t.growth); px(ctx, gx + 6, gy + 2, 1, 1, t.accent); }
+      }
+      if (pattern === 'web' && detail === 7) {
+        ctx.globalAlpha = 0.22;
+        for (let i = 0; i < 7; i++) px(ctx, x + 1 + i * 2, y + 2 + i * 2, 2, 1, '#e5e7eb');
+        ctx.globalAlpha = 1;
+      }
+      if (pattern === 'basalt' && detail === 8) {
+        px(ctx, x + 5, y + 6, 1, 1, t.accent);
+        px(ctx, x + 11, y + 10, 1, 1, '#7a2e12');
       }
     }
 
     // Speck of lighter aggregate for texture
-    if ((hash >> 8) % 5 === 0) px(ctx, x + 2 + (hash >> 3) % 11, y + 2 + (hash >> 5) % 11, 1, 1, hi);
+    if ((hash >> 8) % 6 === 0) px(ctx, x + 2 + (hash >> 3) % 11, y + 2 + (hash >> 5) % 11, 1, 1, hi);
 
-    // Contact shadow against adjacent walls. `mask` here marks FLOOR neighbours,
-    // so a missing bit means a wall on that side.
-    ctx.globalAlpha = 0.32;
-    if (!(mask & N)) px(ctx, x, y, TILE_SIZE, 2, '#000000');
-    if (!(mask & W)) px(ctx, x, y, 2, TILE_SIZE, '#000000');
-    ctx.globalAlpha = 0.16;
-    if (!(mask & E)) px(ctx, x + TILE_SIZE - 1, y, 1, TILE_SIZE, '#000000');
-    if (!(mask & S)) px(ctx, x, y + TILE_SIZE - 1, TILE_SIZE, 1, '#000000');
+    // Walls stand over the floor: a long soft shadow under the face to the
+    // north, a shorter one beside walls. This is where the sense of height
+    // comes from.
+    if (solid & N) {
+      for (let i = 0; i < FLOOR_SHADOW_N.length; i++) {
+        ctx.globalAlpha = FLOOR_SHADOW_N[i];
+        px(ctx, x, y + i, T, 1, '#05060c');
+      }
+    }
+    if (solid & W) {
+      for (let i = 0; i < FLOOR_SHADOW_W.length; i++) {
+        ctx.globalAlpha = FLOOR_SHADOW_W[i];
+        px(ctx, x + i, y, 1, T, '#05060c');
+      }
+    }
+    if (solid & E) { ctx.globalAlpha = 0.2; px(ctx, x + T - 1, y, 1, T, '#05060c'); ctx.globalAlpha = 0.08; px(ctx, x + T - 2, y, 1, T, '#05060c'); }
+    if (solid & S) { ctx.globalAlpha = 0.24; px(ctx, x, y + T - 1, T, 1, '#05060c'); ctx.globalAlpha = 0.1; px(ctx, x, y + T - 2, T, 1, '#05060c'); }
     ctx.globalAlpha = 1;
   }
 
   /**
    * Themed wall with autotiling.
    *
-   * `mask` marks which cardinal neighbours are also solid. A wall with no solid
-   * neighbour to the south is a "face" wall — the player is looking at its front,
-   * so it gets a lit cap on top and a dark base. Fully enclosed walls are drawn
-   * flat and dark since they only ever read as bulk rock. This is what gives the
-   * dungeon a sense of height; before, every wall was one flat purple slab.
+   * `mask` marks which cardinal neighbours are also solid. A wall with open
+   * ground to the south shows its FRONT FACE: brick courses under a bright cap
+   * lip. Every other wall is seen from above: a dark top surface with a lit rim
+   * along whichever sides drop into a room. Fully buried rock goes almost
+   * black so the mass recedes and the rooms read as carved out of it.
    */
-  private drawWallTile(ctx: CanvasRenderingContext2D, x: number, y: number, hash: number, mask: number): void {
+  private drawWallTile(
+    ctx: CanvasRenderingContext2D, x: number, y: number, hash: number, mask: number, hasTorch: boolean,
+  ): void {
     const t = this.theme;
     const [dark, base, light, hi] = t.wall;
-    const exposedSouth = !(mask & S);
-    const exposedNorth = !(mask & N);
+    const T = TILE_SIZE;
+    const openS = !(mask & S);
+    const openN = !(mask & N);
+    const openE = !(mask & E);
+    const openW = !(mask & W);
 
-    px(ctx, x, y, TILE_SIZE, TILE_SIZE, base);
-
-    // Interior bulk rock — no detail needed, it never faces the camera
-    if (!exposedSouth && !exposedNorth && (mask & E) !== 0 && (mask & W) !== 0) {
-      px(ctx, x, y, TILE_SIZE, TILE_SIZE, dark);
-      if ((hash >> 3) % 4 === 0) px(ctx, x + 4 + (hash % 6), y + 4 + ((hash >> 6) % 7), 2, 1, base);
+    if (!openS) {
+      // ---- Top surface ----
+      const buried = !openN && !openE && !openW;
+      px(ctx, x, y, T, T, buried ? this.wallDeep : this.wallTop);
+      if (buried) {
+        if ((hash >> 3) % 5 === 0) px(ctx, x + 3 + (hash % 8), y + 4 + ((hash >> 6) % 8), 2, 1, this.wallTop);
+        return;
+      }
+      // Capstones: the top is the brightest part of a wall, split into blocks
+      const j = 4 + (hash % 8);
+      if (openE || openW) {
+        px(ctx, x, y + j, T, 1, dark);
+        ctx.globalAlpha = 0.25; px(ctx, x, y + j + 1, T, 1, hi); ctx.globalAlpha = 1;
+      } else {
+        px(ctx, x + j, y, 1, T, dark);
+        ctx.globalAlpha = 0.25; px(ctx, x + j + 1, y, 1, T, hi); ctx.globalAlpha = 1;
+      }
+      if ((hash >> 3) % 3 === 0) px(ctx, x + 4 + ((hash >> 5) % 7), y + 5 + ((hash >> 6) % 6), 2, 1, light);
+      if ((hash >> 5) % 4 === 0) px(ctx, x + 3 + ((hash >> 9) % 9), y + 9 + ((hash >> 2) % 4), 1, 1, dark);
+      if ((hash >> 7) % 6 === 0) px(ctx, x + 5 + ((hash >> 4) % 6), y + 6, 2, 2, t.growth);
+      // Edges: a bright lip where the top drops into a room, a dark seam where
+      // it meets buried rock
+      if (openN) { px(ctx, x, y, T, 1, t.mortar); px(ctx, x, y + 1, T, 1, hi); }
+      else { ctx.globalAlpha = 0.5; px(ctx, x, y, T, 1, this.wallDeep); ctx.globalAlpha = 1; }
+      if (openW) { px(ctx, x, y, 1, T, t.mortar); px(ctx, x + 1, y, 1, T, light); }
+      else if (!(openE && !openW)) { /* interior side: no seam */ }
+      if (openE) { px(ctx, x + T - 1, y, 1, T, t.mortar); px(ctx, x + T - 2, y, 1, T, hi); }
+      if (!openW && openE) { ctx.globalAlpha = 0.5; px(ctx, x, y, 2, T, this.wallDeep); ctx.globalAlpha = 1; }
+      if (!openE && openW) { ctx.globalAlpha = 0.5; px(ctx, x + T - 2, y, 2, T, this.wallDeep); ctx.globalAlpha = 1; }
       return;
     }
 
-    // Brick courses
-    px(ctx, x, y + 4, TILE_SIZE, 1, t.mortar);
-    px(ctx, x, y + 9, TILE_SIZE, 1, t.mortar);
-    px(ctx, x, y + 14, TILE_SIZE, 1, t.mortar);
-    px(ctx, x + 4, y, 1, 4, t.mortar);
-    px(ctx, x + 12, y, 1, 4, t.mortar);
-    px(ctx, x + 8, y + 5, 1, 4, t.mortar);
-    px(ctx, x, y + 5, 1, 4, t.mortar);
-    px(ctx, x + 4, y + 10, 1, 4, t.mortar);
-    px(ctx, x + 12, y + 10, 1, 4, t.mortar);
+    // ---- Front face ---- (kept a step darker than the tops)
+    px(ctx, x, y, T, T, this.wallFace);
 
-    // Per-brick tonal variation
-    if (((hash >> 2) % 3) === 0) px(ctx, x + 1, y + 1, 3, 3, light);
-    else if (((hash >> 2) % 3) === 1) px(ctx, x + 5, y + 1, 6, 3, dark);
-    if (((hash >> 5) % 3) === 0) px(ctx, x + 1, y + 5, 7, 4, dark);
-    else if (((hash >> 5) % 3) === 2) px(ctx, x + 9, y + 5, 6, 4, light);
-    if (((hash >> 7) % 2) === 0) px(ctx, x + 5, y + 10, 6, 4, dark);
+    // Brick courses: rows 3-7, 8-12, 13-15 under the cap lip
+    px(ctx, x, y + 7, T, 1, t.mortar);
+    px(ctx, x, y + 12, T, 1, t.mortar);
+    const off = (hash >> 1) & 3;
+    px(ctx, x + 3 + off, y + 3, 1, 4, t.mortar);
+    px(ctx, x + 11 + off, y + 3, 1, 4, t.mortar);
+    px(ctx, x + 7 + off, y + 8, 1, 4, t.mortar);
+    px(ctx, x + off - 1, y + 8, 1, 4, t.mortar);
+    px(ctx, x + 3 + off, y + 13, 1, 3, t.mortar);
+    px(ctx, x + 11 + off, y + 13, 1, 3, t.mortar);
 
-    // Lit top cap where the wall's top edge is exposed
-    if (exposedNorth) {
-      px(ctx, x, y, TILE_SIZE, 2, hi);
-      px(ctx, x, y + 2, TILE_SIZE, 1, light);
-    } else {
-      px(ctx, x, y, TILE_SIZE, 1, t.mortar);
-    }
+    // Per-brick tone
+    const b1 = (hash >> 2) % 4;
+    if (b1 === 0) px(ctx, x + 4 + off, y + 3, 7, 4, base);
+    else if (b1 === 1) px(ctx, x + 4 + off, y + 3, 7, 4, dark);
+    const b2 = (hash >> 5) % 4;
+    if (b2 === 0) px(ctx, x + off, y + 8, 7, 4, dark);
+    else if (b2 === 2) px(ctx, x + 8 + off, y + 8, Math.min(7, T - 8 - off), 4, base);
+    if ((hash >> 7) % 3 === 0) px(ctx, x + 4 + off, y + 13, 7, 3, dark);
+    // Brick top highlights
+    ctx.globalAlpha = 0.28;
+    px(ctx, x, y + 8, T, 1, hi);
+    px(ctx, x, y + 3, T, 1, hi);
+    ctx.globalAlpha = 1;
 
-    // Front-face grounding where the wall meets the floor below
-    if (exposedSouth) {
-      px(ctx, x, y + TILE_SIZE - 2, TILE_SIZE, 2, dark);
-      px(ctx, x, y + TILE_SIZE - 1, TILE_SIZE, 1, t.mortar);
-    }
+    // Cap lip: the edge of the wall's top, catching the light
+    px(ctx, x, y, T, 2, hi);
+    px(ctx, x, y + 2, T, 1, light);
+    ctx.globalAlpha = 0.45;
+    px(ctx, x, y + 3, T, 1, '#05060c');
+    ctx.globalAlpha = 1;
+    if ((hash >> 6) % 3 === 0) px(ctx, x + 6 + (hash % 5), y, 1, 2, light);
 
-    // Vertical seams only where the neighbour is not wall — avoids a grid of
-    // seams across a solid rock face.
-    if (!(mask & W)) px(ctx, x, y, 1, TILE_SIZE, t.mortar);
-    if (!(mask & E)) px(ctx, x + TILE_SIZE - 1, y, 1, TILE_SIZE, t.mortar);
+    // The face darkens toward the ground
+    ctx.globalAlpha = 0.18;
+    px(ctx, x, y + 9, T, 7, '#05060c');
+    ctx.globalAlpha = 0.25;
+    px(ctx, x, y + 13, T, 3, '#05060c');
+    ctx.globalAlpha = 1;
+    px(ctx, x, y + T - 1, T, 1, t.mortar);
 
-    // Growth clinging to exposed faces
-    if (exposedSouth && ((hash >> 4) % 4) === 0) {
-      px(ctx, x + 2, y + TILE_SIZE - 5, 2, 3, t.growth);
-      px(ctx, x + 3, y + TILE_SIZE - 6, 1, 1, t.growth);
-    }
-    if (((hash >> 10) % 5) === 0) {
-      px(ctx, x + 11, y + 6, 2, 2, t.growth);
-    }
+    // Side seams where the face ends
+    if (openW) { px(ctx, x, y, 1, T, t.mortar); px(ctx, x + 1, y + 3, 1, T - 4, light); }
+    if (openE) { px(ctx, x + T - 1, y, 1, T, t.mortar); px(ctx, x + T - 2, y + 3, 1, T - 4, dark); }
 
-    // Rare skull inset — kept from the original wall for flavour
-    if (((hash >> 14) % 9) === 0 && exposedSouth) {
-      px(ctx, x + 6, y + 10, 4, 3, '#d1d5db');
-      px(ctx, x + 7, y + 10, 2, 1, '#e5e7eb');
-      px(ctx, x + 6, y + 11, 1, 1, dark);
-      px(ctx, x + 9, y + 11, 1, 1, dark);
-      px(ctx, x + 7, y + 12, 2, 1, '#b0b0b0');
-    }
-
-    if ((hash >> 8) % TORCH_WALL_MODULO === 0) {
+    if (hasTorch) {
       this.drawWallTorch(ctx, x + 6, y + 3);
+      return;
+    }
+
+    // Wall dressing — one piece at most, so faces stay readable
+    const dress = (hash >> 11) % 14;
+    if (dress === 0) {
+      // Hanging banner in the floor's accent
+      const c = t.accent;
+      px(ctx, x + 4, y + 3, 8, 1, '#3b2a1a');
+      px(ctx, x + 5, y + 4, 6, 8, c);
+      px(ctx, x + 5, y + 12, 2, 1, c);
+      px(ctx, x + 9, y + 12, 2, 1, c);
+      ctx.globalAlpha = 0.35;
+      px(ctx, x + 5, y + 4, 1, 9, '#05060c');
+      px(ctx, x + 8, y + 4, 1, 8, '#05060c');
+      ctx.globalAlpha = 0.5;
+      px(ctx, x + 7, y + 6, 2, 3, '#f8fafc');
+      ctx.globalAlpha = 1;
+    } else if (dress === 1) {
+      // Chains
+      for (let i = 0; i < 4; i++) {
+        px(ctx, x + 5, y + 3 + i * 3, 1, 2, '#9ca3af');
+        px(ctx, x + 6, y + 4 + i * 3, 1, 2, '#6b7280');
+      }
+      px(ctx, x + 10, y + 3, 1, 2, '#9ca3af');
+      px(ctx, x + 11, y + 4, 1, 2, '#6b7280');
+      px(ctx, x + 10, y + 6, 1, 2, '#9ca3af');
+      px(ctx, x + 10, y + 8, 2, 2, '#4b5563');
+    } else if (dress === 2) {
+      // Barred drain
+      px(ctx, x + 4, y + 6, 8, 7, '#05060c');
+      px(ctx, x + 5, y + 5, 6, 1, '#05060c');
+      px(ctx, x + 6, y + 5, 1, 8, '#6b7280');
+      px(ctx, x + 9, y + 5, 1, 8, '#6b7280');
+      px(ctx, x + 4, y + 13, 8, 1, dark);
+      if ((hash >> 15) % 2 === 0) { px(ctx, x + 7, y + 13, 2, 2, t.growth); }
+    } else if (dress === 3 || dress === 4) {
+      // Vines / moss hanging from the lip
+      const len = 4 + ((hash >> 15) % 6);
+      px(ctx, x + 3, y + 2, 3, 2, t.growth);
+      px(ctx, x + 4, y + 4, 1, len, t.growth);
+      px(ctx, x + 5, y + 5, 1, Math.max(1, len - 3), t.growth);
+      px(ctx, x + 11, y + 2, 2, 2, t.growth);
+      px(ctx, x + 12, y + 4, 1, 3, t.growth);
+      if (dress === 4) px(ctx, x + 4, y + 4 + len, 1, 1, t.accent);
+    } else if (dress === 5) {
+      // Skull inset
+      px(ctx, x + 6, y + 8, 4, 3, '#d1d5db');
+      px(ctx, x + 7, y + 8, 2, 1, '#e5e7eb');
+      px(ctx, x + 6, y + 9, 1, 1, dark);
+      px(ctx, x + 9, y + 9, 1, 1, dark);
+      px(ctx, x + 7, y + 11, 2, 1, '#b0b0b0');
+    } else if (dress === 6) {
+      // Crack running down the face
+      px(ctx, x + 9, y + 3, 1, 3, t.mortar);
+      px(ctx, x + 8, y + 6, 1, 3, t.mortar);
+      px(ctx, x + 9, y + 9, 1, 2, t.mortar);
+      px(ctx, x + 10, y + 11, 1, 3, t.mortar);
     }
   }
 

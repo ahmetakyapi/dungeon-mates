@@ -106,7 +106,23 @@ function isEntityMoving(v: Vec2 | undefined): boolean {
   return Math.abs(v.x) > 0.02 || Math.abs(v.y) > 0.02;
 }
 
-const VISION_RADIUS = 10;
+const VISION_RADIUS = 11;
+/** Extra light-map border so the boss zoom-out never shows an unlit edge. */
+const LIGHT_MARGIN = 48;
+/** Base light level per act (0 Yüzey, 1 Derinlikler, 2 Ateşin Kalbi): cool, then sickly, then ember. */
+const AMBIENT_BY_ACT: readonly string[] = ['#9a9cc0', '#908cb8', '#b08a84'];
+const AMBIENT_BOSS = '#a08e9e';
+const AMBIENT_DARKNESS = '#5a5c7c';
+function actOfFloor(floor: number): number {
+  return floor >= 8 ? 2 : floor >= 5 ? 1 : 0;
+}
+const PROJECTILE_LIGHT: Readonly<Record<string, string>> = {
+  fireball: '#ff9a4a', holy_bolt: '#ffe9a8', spirit_bolt: '#9fe8ff',
+};
+const SIGHT_OCTANTS: ReadonlyArray<readonly [number, number, number, number]> = [
+  [1, 0, 0, 1], [0, 1, 1, 0], [0, -1, 1, 0], [-1, 0, 0, 1],
+  [-1, 0, 0, -1], [0, -1, -1, 0], [0, 1, -1, 0], [1, 0, 0, -1],
+];
 const VISION_RADIUS_DARKNESS = 6;
 
 export class GameRenderer {
@@ -171,7 +187,7 @@ export class GameRenderer {
   private dustSpawnTimer = 0;
 
   // Torch positions cache (rebuilt when fog changes)
-  private torchPositions: Array<{ x: number; y: number }> = [];
+  private torchPositions: Array<{ x: number; y: number; tx: number; ty: number }> = [];
   private torchCacheTick = -1;
 
   // Film grain noise canvases (pre-generated pool, cycled to avoid per-frame createImageData)
@@ -197,6 +213,10 @@ export class GameRenderer {
 
   // Pre-rendered torch light canvas (avoids createRadialGradient per torch per frame)
   private _torchLightCanvas: HTMLCanvasElement | null = null;
+  // Light map: ambient darkness with lights added in, multiplied over the world.
+  private lightCanvas: HTMLCanvasElement | null = null;
+  private lightCtx: CanvasRenderingContext2D | null = null;
+  private readonly lightSprites: Map<string, HTMLCanvasElement> = new Map();
 
   // Circular buffer write index for perf monitoring
   private _perfWriteIdx = 0;
@@ -936,6 +956,13 @@ export class GameRenderer {
       this.renderTorchLights(ctx, camX, camY);
     }
 
+    // 2d. Light map — dims the ground to the floor's ambient and lets torches,
+    // heroes and spells carve warm pools out of it. Runs before telegraphs and
+    // entities so those keep their full colour and stay readable.
+    if (preset.effects) {
+      this.renderLightMap(ctx, state, playersArr, monstersArr, projectilesArr, lootArr, camX, camY, hasDarkness, isBossPhase);
+    }
+
     // 3. Highlight interactable tiles (chests, stairs) with pulsing glow
     this.renderInteractableHighlights(ctx, state, camX, camY, localPlayerId);
 
@@ -1449,8 +1476,9 @@ export class GameRenderer {
       const sx = torch.x - camX;
       const sy = torch.y - camY;
 
-      // Skip off-screen torches
+      // Skip off-screen and never-seen torches
       if (sx < -30 || sx > this.logicalWidth + 30 || sy < -30 || sy > this.logicalHeight + 30) continue;
+      if ((this.fogGrid[torch.ty]?.[torch.tx] ?? 0) === 0) continue;
 
       // Warm-colored light circle — use cached torch light canvas
       const lightRadius = 30;
@@ -1504,7 +1532,7 @@ export class GameRenderer {
       ctx.globalAlpha = 1;
 
       // Occasional torch spark particle during bright flicker peaks
-      if (flickerEnabled && preset.particles && flicker > 1.12 && (this.animFrame + i * 11) % 7 === 0) {
+      if (flickerEnabled && preset.particles && flicker > 1.12 && (this.animFrame + i * 11) % 7 === 0 && this.fogGrid[torch.ty]?.[torch.tx] === 2) {
         this.particles.emitTorchSpark(torch.x, torch.y - 8);
       }
     }
@@ -1591,6 +1619,8 @@ export class GameRenderer {
         const sx = torch.x - camX;
         const sy = torch.y - camY;
         if (sx >= -16 && sx <= this.logicalWidth + 16 && sy >= -16 && sy <= this.logicalHeight + 16) {
+          // Particles draw above the fog, so an unseen torch must not emit.
+          if (this.fogGrid[torch.ty]?.[torch.tx] !== 2) continue;
           this.particles.emitTorchFlame(torch.x, torch.y);
         }
       }
@@ -1615,10 +1645,14 @@ export class GameRenderer {
         if (row[tx] !== 'wall') continue;
         // Placement comes from SpriteRenderer so lights can never drift away from the
         // painted torches (this used to re-derive it with a different modulo).
+        // Only walls showing their front face carry a bracket.
+        const below = tiles[ty + 1]?.[tx];
+        if (below === undefined || below === 'wall' || below === 'void') continue;
         if (isTorchWall(tx, ty)) {
           this.torchPositions.push({
             x: tx * TILE_SIZE + TORCH_ANCHOR_X,
             y: ty * TILE_SIZE + TORCH_ANCHOR_Y,
+            tx, ty,
           });
         }
       }
@@ -2840,6 +2874,200 @@ export class GameRenderer {
     }
   }
 
+
+  /** Radial light sprite in one colour, cached. Alpha falls off smoothly to nothing. */
+  private getLightSprite(color: string): HTMLCanvasElement {
+    let c = this.lightSprites.get(color);
+    if (c) return c;
+    const size = 128;
+    c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const g = c.getContext('2d');
+    if (g) {
+      const v = parseInt(color.slice(1), 16);
+      const rgb = `${(v >> 16) & 0xff},${(v >> 8) & 0xff},${v & 0xff}`;
+      const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      gr.addColorStop(0, `rgba(${rgb},1)`);
+      gr.addColorStop(0.25, `rgba(${rgb},0.78)`);
+      gr.addColorStop(0.5, `rgba(${rgb},0.42)`);
+      gr.addColorStop(0.75, `rgba(${rgb},0.14)`);
+      gr.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = gr;
+      g.fillRect(0, 0, size, size);
+    }
+    this.lightSprites.set(color, c);
+    return c;
+  }
+
+  /**
+   * Ambient darkness with lights added in, multiplied over the finished world.
+   *
+   * Before this the whole floor sat at full brightness and torches only added a
+   * faint orange film, so nothing in a room was ever brighter or darker than
+   * anything else. Now the base level is the floor's ambient, and every torch,
+   * hero, spell and pickup is a real pool of light.
+   */
+  private renderLightMap(
+    ctx: CanvasRenderingContext2D,
+    state: GameState,
+    players: PlayerState[],
+    monsters: MonsterState[],
+    projectiles: ProjectileState[],
+    loot: LootState[],
+    camX: number,
+    camY: number,
+    darkness: boolean,
+    bossPhase: boolean,
+  ): void {
+    const w = this.logicalWidth + LIGHT_MARGIN * 2;
+    const h = this.logicalHeight + LIGHT_MARGIN * 2;
+    if (!this.lightCanvas) {
+      this.lightCanvas = document.createElement('canvas');
+      this.lightCanvas.width = w;
+      this.lightCanvas.height = h;
+      this.lightCtx = this.lightCanvas.getContext('2d');
+    }
+    const l = this.lightCtx;
+    if (!l) return;
+
+    l.globalCompositeOperation = 'source-over';
+    l.globalAlpha = 1;
+    l.fillStyle = darkness ? AMBIENT_DARKNESS : bossPhase ? AMBIENT_BOSS : (AMBIENT_BY_ACT[actOfFloor(state.dungeon.currentFloor)] ?? AMBIENT_BY_ACT[0]);
+    l.fillRect(0, 0, w, h);
+    l.globalCompositeOperation = 'lighter';
+
+    const ox = LIGHT_MARGIN - camX;
+    const oy = LIGHT_MARGIN - camY;
+    const theme = this.sprites.getTheme();
+
+    // Torches
+    const torchSprite = this.getLightSprite(theme.light);
+    for (let i = 0; i < this.torchPositions.length; i++) {
+      const tp = this.torchPositions[i];
+      const noise = this.torchFlicker[(this.animFrame + i * 7) % this.torchFlicker.length];
+      const r = 62 * (1 + noise * 0.08);
+      l.globalAlpha = 0.85 + noise * 0.1;
+      l.drawImage(torchSprite, tp.x + ox - r, tp.y + 6 + oy - r, r * 2, r * 2);
+    }
+
+    // Heroes carry their own light
+    const heroSprite = this.getLightSprite('#ffe9cf');
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      if (!p.alive) continue;
+      const r = darkness ? 58 : 84;
+      l.globalAlpha = 0.8;
+      l.drawImage(heroSprite, p.position.x * TILE_SIZE + 8 + ox - r, p.position.y * TILE_SIZE + 8 + oy - r, r * 2, r * 2);
+    }
+
+    // Spells and arrows light what they fly past
+    for (let i = 0; i < projectiles.length; i++) {
+      const pr = projectiles[i];
+      const col = PROJECTILE_LIGHT[pr.type];
+      if (!col) continue;
+      l.globalAlpha = 0.7;
+      l.drawImage(this.getLightSprite(col), pr.position.x * TILE_SIZE + 8 + ox - 26, pr.position.y * TILE_SIZE + 8 + oy - 26, 52, 52);
+    }
+
+    // Pickups glint
+    const lootSprite = this.getLightSprite('#ffd98a');
+    l.globalAlpha = 0.4;
+    for (let i = 0; i < loot.length; i++) {
+      const lt = loot[i];
+      l.drawImage(lootSprite, lt.position.x * TILE_SIZE + 8 + ox - 16, lt.position.y * TILE_SIZE + 8 + oy - 16, 32, 32);
+    }
+
+    // Bosses and elites smoulder in their own colour
+    for (let i = 0; i < monsters.length; i++) {
+      const m = monsters[i];
+      if (!m.alive) continue;
+      const isBoss = m.type.startsWith('boss_');
+      if (!isBoss && !m.eliteAffix) continue;
+      const r = isBoss ? 70 : 30;
+      l.globalAlpha = isBoss ? 0.6 : 0.45;
+      l.drawImage(this.getLightSprite(MONSTER_STATS[m.type].color), m.position.x * TILE_SIZE + 8 + ox - r, m.position.y * TILE_SIZE + 8 + oy - r, r * 2, r * 2);
+    }
+
+    // Lava and special tiles near the camera glow from below
+    const tiles = state.dungeon.tiles;
+    const tx0 = Math.max(0, Math.floor(camX / TILE_SIZE) - 2);
+    const ty0 = Math.max(0, Math.floor(camY / TILE_SIZE) - 2);
+    const tx1 = Math.min(state.dungeon.width, Math.ceil((camX + this.logicalWidth) / TILE_SIZE) + 2);
+    const ty1 = Math.min(state.dungeon.height, Math.ceil((camY + this.logicalHeight) / TILE_SIZE) + 2);
+    const lavaSprite = this.getLightSprite('#ff7a3c');
+    const stairSprite = this.getLightSprite('#9fd8ff');
+    for (let ty = ty0; ty < ty1; ty++) {
+      const row = tiles[ty];
+      if (!row) continue;
+      for (let tx = tx0; tx < tx1; tx++) {
+        const tile = row[tx];
+        if (tile === 'lava') {
+          if (((tx + ty) & 1) !== 0) continue; // every other tile is plenty
+          l.globalAlpha = 0.5;
+          l.drawImage(lavaSprite, tx * TILE_SIZE + 8 + ox - 30, ty * TILE_SIZE + 8 + oy - 30, 60, 60);
+        } else if (tile === 'stairs' || tile === 'chest') {
+          l.globalAlpha = 0.55;
+          l.drawImage(tile === 'stairs' ? stairSprite : lootSprite, tx * TILE_SIZE + 8 + ox - 30, ty * TILE_SIZE + 8 + oy - 30, 60, 60);
+        }
+      }
+    }
+
+    l.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(this.lightCanvas, -LIGHT_MARGIN, -LIGHT_MARGIN);
+    // Multiply can only dim. A soft-light pass of the same map lifts what the
+    // lights touch above the tile's own colour and warms it.
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.globalAlpha = 0.5;
+    ctx.drawImage(this.lightCanvas, -LIGHT_MARGIN, -LIGHT_MARGIN);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /**
+   * Recursive shadowcasting over one octant. Marks every tile the viewer at
+   * (cx, cy) can actually see as visible; walls stop sight but are themselves
+   * revealed, so a room's edges show while the next room stays hidden.
+   */
+  private castSight(
+    tiles: TileType[][], dw: number, dh: number,
+    cx: number, cy: number, row: number, start: number, end: number, radius: number,
+    xx: number, xy: number, yx: number, yy: number,
+  ): void {
+    if (start < end) return;
+    const r2 = radius * radius;
+    let newStart = 0;
+    for (let j = row; j <= radius; j++) {
+      let dx = -j - 1;
+      const dy = -j;
+      let blocked = false;
+      while (dx <= 0) {
+        dx++;
+        const X = cx + dx * xx + dy * xy;
+        const Y = cy + dx * yx + dy * yy;
+        const lSlope = (dx - 0.5) / (dy + 0.5);
+        const rSlope = (dx + 0.5) / (dy - 0.5);
+        if (start < rSlope) continue;
+        if (end > lSlope) break;
+        const inside = X >= 0 && Y >= 0 && X < dw && Y < dh;
+        if (inside && dx * dx + dy * dy <= r2) this.fogGrid[Y][X] = 2;
+        const t = inside ? tiles[Y][X] : 'void';
+        const opaque = t === 'wall' || t === 'void';
+        if (blocked) {
+          if (opaque) { newStart = rSlope; continue; }
+          blocked = false;
+          start = newStart;
+        } else if (opaque && j < radius) {
+          blocked = true;
+          this.castSight(tiles, dw, dh, cx, cy, j + 1, start, lSlope, radius, xx, xy, yx, yy);
+          newStart = rSlope;
+        }
+      }
+      if (blocked) break;
+    }
+  }
+
   private updateFog(state: GameState, localPlayerId: string, playersArr: PlayerState[]): void {
     const dw = state.dungeon.width;
     const dh = state.dungeon.height;
@@ -2889,15 +3117,11 @@ export class GameRenderer {
       const py = Math.floor(p.position.y);
 
       const vr = this.currentVisionRadius;
-      for (let dy = -vr; dy <= vr; dy++) {
-        for (let dx = -vr; dx <= vr; dx++) {
-          if (dx * dx + dy * dy > vr * vr) continue;
-          const tx = px + dx;
-          const ty = py + dy;
-          if (tx >= 0 && tx < dw && ty >= 0 && ty < dh) {
-            this.fogGrid[ty][tx] = 2;
-          }
-        }
+      if (px < 0 || py < 0 || px >= dw || py >= dh) continue;
+      this.fogGrid[py][px] = 2;
+      const tiles = state.dungeon.tiles;
+      for (let o = 0; o < 8; o++) {
+        this.castSight(tiles, dw, dh, px, py, 1, 1, 0, vr, SIGHT_OCTANTS[o][0], SIGHT_OCTANTS[o][1], SIGHT_OCTANTS[o][2], SIGHT_OCTANTS[o][3]);
       }
     }
   }
@@ -3019,7 +3243,7 @@ export class GameRenderer {
         data[i] = 10;
         data[i + 1] = 12;
         data[i + 2] = 26;
-        data[i + 3] = fog === 0 ? 255 : fog === 1 ? 48 : 0;
+        data[i + 3] = fog === 0 ? 255 : fog === 1 ? 118 : 0;
         i += 4;
       }
     }

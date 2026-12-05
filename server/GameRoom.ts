@@ -268,7 +268,10 @@ export class GameRoom {
     this.tiles = [];
     this.rooms = [];
     this.currentRoomId = 0;
-    this.currentFloor = 1;
+    // DM_START_FLOOR is a development aid for looking at later floors; ignored in production.
+    this.currentFloor = process.env.NODE_ENV !== 'production'
+      ? Math.min(10, Math.max(1, Number(process.env.DM_START_FLOOR) || 1))
+      : 1;
     this.floorAdvancedThisTick = false;
     this.maxFloors = 10;
     this.floorHpMultiplier = 1.0;
