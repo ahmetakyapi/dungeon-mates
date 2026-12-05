@@ -1,0 +1,300 @@
+// ==========================================
+// Dungeon Mates — İçerik paketi 2 görselleri
+//
+// Canavarların ve boss'ların yere bıraktığı tehlike alanları (`GameState.dangers`),
+// bağlar (sülüğün emişi, çırağın kalkanı, filizin kökü), lanetli kafatasının
+// halkası ve çizimi henüz olmayan türler için basit gövde.
+//
+// Buradaki her şey saf çizimdir: durum tutulmaz, kare başına hiçbir şey
+// allocate edilmez. Alanın şekli sunucunun sınadığı şekille birebir aynıdır
+// (`shared/dangers.ts` → `dangerContains`).
+// ==========================================
+
+import type { DangerState, GameState, MonsterState } from '../../../shared/types';
+import { TILE_SIZE, DANGER_LINE, DANGER_COLORS } from '../../../shared/types';
+import { GROUND_OFFSET_X, GROUND_OFFSET_Y } from './SkillFx';
+
+const TAU = Math.PI * 2;
+const DASH_ARM: number[] = [3, 2];
+const DASH_LINK: number[] = [2, 2];
+const NO_DASH: number[] = [];
+
+/** Renk körlüğü dostu çift (GameRenderer telegraph'larıyla aynı). */
+const HC_ARM = '#38bdf8';
+const HC_NOW = '#fde047';
+
+/** Deterministik 0..1. */
+const hash01 = (n: number): number => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+/** id'den sabit bir tohum — aynı alan her karede aynı benekleri çizer. */
+const seedOf = (id: string): number => {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) & 0xffff;
+  return h;
+};
+
+function drawDanger(
+  ctx: CanvasRenderingContext2D, d: DangerState, sx: number, sy: number, frame: number, highContrast: boolean,
+): void {
+  const pal = DANGER_COLORS[d.kind];
+  const arming = d.armLeft > 0;
+  const p = d.armTotal > 0 ? 1 - d.armLeft / d.armTotal : 1;
+  const imminent = arming && p > 0.8;
+  const r = d.radius * TILE_SIZE;
+  const seed = seedOf(d.id);
+
+  let edge: string;
+  let fill: string;
+  let fillAlpha: number;
+  let edgeAlpha: number;
+  if (arming) {
+    edge = highContrast ? (imminent ? HC_NOW : HC_ARM) : (imminent ? pal.glow : pal.arm);
+    fill = highContrast ? HC_ARM : pal.arm;
+    fillAlpha = 0.10 + p * 0.22;
+    edgeAlpha = imminent ? 0.95 : 0.5 + p * 0.3;
+  } else {
+    // Kalıcı alan: sönerken solar, kenarı nabız gibi atar.
+    const left = d.lingerTotal > 0 ? d.lingerLeft / d.lingerTotal : 0;
+    edge = pal.core;
+    fill = pal.arm;
+    fillAlpha = 0.16 + Math.min(1, left * 3) * 0.16;
+    edgeAlpha = 0.35 + Math.sin(frame * 0.2 + seed) * 0.12;
+  }
+
+  ctx.save();
+  if (d.shape === DANGER_LINE) {
+    const len = d.length * TILE_SIZE;
+    ctx.translate(sx, sy);
+    ctx.rotate(Math.atan2(d.dirY, d.dirX));
+    ctx.globalAlpha = fillAlpha;
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, -r, len, r * 2);
+    if (arming) {
+      // Dolgu baştan uca ilerler; uca vardığında vurur.
+      ctx.globalAlpha = fillAlpha + 0.18;
+      ctx.fillRect(0, -r, len * p, r * 2);
+      ctx.setLineDash(DASH_ARM);
+      ctx.lineDashOffset = -frame * 0.6;
+    } else {
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = pal.glow;
+      for (let i = 0; i < 6; i++) {
+        const u = hash01(seed + i * 7.3);
+        const v = hash01(seed + i * 3.1 + 5);
+        const bob = (frame * 0.4 + i * 5) % 6;
+        ctx.fillRect(Math.floor(u * len), Math.floor((v * 2 - 1) * r - bob * 0.5), 1, 1);
+      }
+    }
+    ctx.globalAlpha = edgeAlpha;
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, -r + 0.5, len - 1, r * 2 - 1);
+  } else {
+    ctx.globalAlpha = fillAlpha;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, TAU);
+    ctx.fill();
+    if (arming) {
+      // İç disk büyür; kenara değdiği an vuruş anıdır.
+      ctx.globalAlpha = fillAlpha + 0.18;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * p, 0, TAU);
+      ctx.fill();
+      ctx.setLineDash(DASH_ARM);
+      ctx.lineDashOffset = -frame * 0.6;
+    } else {
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = pal.glow;
+      for (let i = 0; i < 7; i++) {
+        const a = hash01(seed + i * 2.7) * TAU + frame * 0.01;
+        const rr = Math.sqrt(hash01(seed + i * 9.1)) * (r - 1);
+        const bob = (frame * 0.4 + i * 4) % 5;
+        ctx.fillRect(Math.floor(sx + Math.cos(a) * rr), Math.floor(sy + Math.sin(a) * rr - bob * 0.6), 1, 1);
+      }
+    }
+    ctx.globalAlpha = edgeAlpha;
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.setLineDash(NO_DASH);
+  ctx.lineDashOffset = 0;
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+/** Zemin katmanı: tüm tehlike alanları. Varlıklardan önce çizilir. */
+export function renderDangers(
+  ctx: CanvasRenderingContext2D, state: GameState, camX: number, camY: number,
+  viewW: number, viewH: number, frame: number, highContrast: boolean,
+): void {
+  const dangers = state.dangers;
+  if (!dangers) return;
+  for (const id in dangers) {
+    const d = dangers[id];
+    const sx = Math.floor(d.position.x * TILE_SIZE - camX) + GROUND_OFFSET_X;
+    const sy = Math.floor(d.position.y * TILE_SIZE - camY) + GROUND_OFFSET_Y;
+    const reach = (d.shape === DANGER_LINE ? d.length + d.radius : d.radius) * TILE_SIZE;
+    if (sx + reach < 0 || sy + reach < 0 || sx - reach > viewW || sy - reach > viewH) continue;
+    drawDanger(ctx, d, sx, sy, frame, highContrast);
+  }
+}
+
+const LINK_COLOR: Readonly<Record<string, string>> = {
+  void_leech: '#c084fc',
+  cultist: '#a78bfa',
+  mushroom: '#4ade80',
+};
+
+/**
+ * Zemin katmanı: bağlar ve halkalar. Bağ, kaynağı vurarak kesilir; çizgi
+ * oyuncuya kimi vurması gerektiğini gösterir.
+ */
+export function renderMonsterLinks(
+  ctx: CanvasRenderingContext2D, state: GameState, monsters: MonsterState[],
+  camX: number, camY: number, frame: number,
+): void {
+  for (let i = 0; i < monsters.length; i++) {
+    const m = monsters[i];
+    if (!m.alive || m.hidden) continue;
+    const mx = Math.floor(m.position.x * TILE_SIZE - camX) + GROUND_OFFSET_X;
+    const my = Math.floor(m.position.y * TILE_SIZE - camY) + GROUND_OFFSET_Y;
+
+    if (m.auraRadius !== undefined && m.auraRadius > 0) {
+      ctx.globalAlpha = 0.07;
+      ctx.fillStyle = '#a855f7';
+      ctx.beginPath();
+      ctx.arc(mx, my, m.auraRadius * TILE_SIZE, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.45 + Math.sin(frame * 0.12) * 0.12;
+      ctx.strokeStyle = '#d8b4fe';
+      ctx.lineWidth = 1;
+      ctx.setLineDash(DASH_LINK);
+      ctx.lineDashOffset = frame * 0.3;
+      ctx.beginPath();
+      ctx.arc(mx, my, m.auraRadius * TILE_SIZE, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash(NO_DASH);
+      ctx.lineDashOffset = 0;
+      ctx.globalAlpha = 1;
+    }
+
+    const tid = m.tetherId;
+    if (tid === undefined) continue;
+    const target = state.players[tid] ?? state.monsters[tid];
+    if (!target || !target.alive) continue;
+    const tx = Math.floor(target.position.x * TILE_SIZE - camX) + GROUND_OFFSET_X;
+    const ty = Math.floor(target.position.y * TILE_SIZE - camY) + GROUND_OFFSET_Y - 4;
+    const color = LINK_COLOR[m.type] ?? '#e9d5ff';
+    ctx.globalAlpha = 0.75;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.setLineDash(DASH_LINK);
+    ctx.lineDashOffset = -frame * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(mx, my - 4);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+    ctx.setLineDash(NO_DASH);
+    ctx.lineDashOffset = 0;
+    // Akan damla: kaynaktan hedefe (ya da hedeften kaynağa) ilerler.
+    const t = (frame % 20) / 20;
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.floor(tx + (mx - tx) * t) - 1, Math.floor(ty + (my - 4 - ty) * t) - 1, 2, 2);
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** Varlık üstü işaretler: kalkanlı (kalkan halkası) ve güçlenmiş (kızıl ok). */
+export function drawMonsterMarks(
+  ctx: CanvasRenderingContext2D, m: MonsterState, sx: number, sy: number, size: number, frame: number,
+): void {
+  if (m.warded) {
+    const cx = sx + size / 2;
+    const cy = sy + size / 2;
+    ctx.globalAlpha = 0.55 + Math.sin(frame * 0.25) * 0.15;
+    ctx.strokeStyle = '#c4b5fd';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, size * 0.75, size * 0.85, 0, 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = '#a78bfa';
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  if (m.empowered) {
+    const cx = Math.floor(sx + size / 2);
+    const top = Math.floor(sy - 6 - (frame % 12 < 6 ? 0 : 1));
+    ctx.fillStyle = '#f0abfc';
+    ctx.fillRect(cx, top, 1, 1);
+    ctx.fillRect(cx - 1, top + 1, 3, 1);
+    ctx.fillRect(cx - 2, top + 2, 5, 1);
+  }
+  if (m.casting && (m.type === 'deep_ranger' || m.type === 'cultist' || m.type === 'void_leech')) {
+    // Kesilebilir büyü: başının üstünde yanıp sönen işaret — "şimdi vur".
+    const cx = Math.floor(sx + size / 2);
+    const top = Math.floor(sy - 9);
+    ctx.fillStyle = frame % 8 < 4 ? '#fde047' : '#ffffff';
+    ctx.fillRect(cx, top, 1, 3);
+    ctx.fillRect(cx, top + 4, 1, 1);
+  }
+}
+
+/**
+ * Boyalı görseli yüklenmemiş (ya da hiç olmayan) yeni türler için gövde:
+ * türün rengiyle boyanmış, iki gözlü yuvarlak bir kütle. Önbelleğe çizilir.
+ */
+export function drawFallbackMonster(
+  ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string, frame: number,
+): void {
+  const bob = frame % 8 < 4 ? 0 : 1;
+  const w = Math.max(6, Math.floor(size) - 4);
+  const h = Math.max(6, Math.floor(size) - 4 - bob);
+  const x0 = Math.floor(x) + 2;
+  const y0 = Math.floor(y) + 2 + bob;
+  ctx.fillStyle = '#0b0b12';
+  ctx.fillRect(x0 + 1, y0 - 1, w - 2, h + 2);
+  ctx.fillRect(x0 - 1, y0 + 1, w + 2, h - 2);
+  ctx.fillStyle = color;
+  ctx.fillRect(x0 + 1, y0, w - 2, h);
+  ctx.fillRect(x0, y0 + 1, w, h - 2);
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x0 + 2, y0 + 1, Math.max(2, Math.floor(w / 3)), 1);
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(x0 + 1, y0 + h - 2, w - 2, 1);
+  ctx.globalAlpha = 1;
+  const ey = y0 + Math.floor(h * 0.4);
+  const gap = Math.max(1, Math.floor(w / 4));
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(x0 + gap, ey, 2, 2);
+  ctx.fillRect(x0 + w - gap - 2, ey, 2, 2);
+  ctx.fillStyle = '#0b0b12';
+  ctx.fillRect(x0 + gap + 1, ey + 1, 1, 1);
+  ctx.fillRect(x0 + w - gap - 2, ey + 1, 1, 1);
+}
+
+/** Derin Nişancı'nın oku: ince, parlak, yönüne uzanan çizgi. */
+export function drawSniperBolt(
+  ctx: CanvasRenderingContext2D, x: number, y: number, vx: number, vy: number,
+): void {
+  const len = Math.hypot(vx, vy) || 1;
+  const ux = vx / len;
+  const uy = vy / len;
+  ctx.fillStyle = '#7dd3fc';
+  for (let i = 1; i <= 6; i++) {
+    ctx.globalAlpha = 1 - i * 0.14;
+    ctx.fillRect(Math.floor(x - ux * i * 1.5), Math.floor(y - uy * i * 1.5), 1, 1);
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#f0f9ff';
+  ctx.fillRect(Math.floor(x) - 1, Math.floor(y) - 1, 2, 2);
+}

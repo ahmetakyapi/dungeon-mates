@@ -2,7 +2,7 @@
 // Dungeon Mates — Loot System
 // ==========================================
 
-export type LootType = 'health_potion' | 'mana_potion' | 'damage_boost' | 'speed_boost' | 'gold';
+export type LootType = 'health_potion' | 'mana_potion' | 'damage_boost' | 'speed_boost' | 'gold' | 'weapon';
 
 // Loot tablosu
 export const LOOT_TABLE: Record<LootType, { chance: number; value: number; label: string; color: string }> = {
@@ -11,6 +11,9 @@ export const LOOT_TABLE: Record<LootType, { chance: number; value: number; label
   damage_boost: { chance: 0.03, value: 4, label: 'Güç Artışı', color: '#f59e0b' },
   speed_boost: { chance: 0.04, value: 0.2, label: 'Hız Artışı', color: '#06b6d4' },
   gold: { chance: 0.22, value: 8, label: 'Altın', color: '#eab308' },
+  // Tablodan çekilmez (chance 0): silah düşmesi `WEAPON_DROP_CHANCE` ile, kaynağa
+  // göre ayrıca atılır ve üstünden geçmekle değil etkileşimle alınır.
+  weapon: { chance: 0, value: 0, label: 'Silah', color: '#60a5fa' },
 } as const;
 
 // Gold değeri kat bazlı: 5 + floor * 2

@@ -1,11 +1,10 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { CLASS_STATS } from '../../../shared/types';
 import type { PlayerClass } from '../../../shared/types';
+import { Button, KeyHint, Panel, PixelIcon, type IconName } from './ui';
 
-const EASE = [0.22, 1, 0.36, 1] as const;
 const MAX_MESSAGES = 50;
 
 export type ChatMessage = {
@@ -20,292 +19,188 @@ export type ChatMessage = {
 type ChatBoxProps = {
   messages: ChatMessage[];
   onSend: (text: string) => void;
+  /** In-game: a folded button in the bottom-right corner that opens upward. */
   compact?: boolean;
 };
 
-const QUICK_CHAT_PRESETS = [
-  { text: 'Buraya gel!', emoji: '📍' },
-  { text: 'Dikkat!', emoji: '⚠️' },
-  { text: 'İyi oyun!', emoji: '👍' },
-  { text: 'Yardım!', emoji: '🆘' },
-] as const;
+const QUICK_CHAT: readonly { text: string; icon: IconName }[] = [
+  { text: 'Buraya gel!', icon: 'target' },
+  { text: 'Dikkat!', icon: 'trap' },
+  { text: 'Yardım!', icon: 'heart' },
+  { text: 'İyi oyun!', icon: 'star' },
+];
 
-function getNameColor(playerId: string, playerClass?: PlayerClass): string {
-  if (playerClass && CLASS_STATS[playerClass]) {
-    return CLASS_STATS[playerClass].color;
-  }
-  // Fallback: hash-based color
-  const COLORS = [
-    '#ef4444', '#8b5cf6', '#10b981', '#f59e0b',
-    '#3b82f6', '#ec4899', '#06b6d4', '#f97316',
-  ] as const;
+const FALLBACK_COLORS = ['#ef8a6b', '#c9a0ff', '#5fd3a8', '#f5c04a', '#7fb4ff', '#f29ac0', '#6fd6e6', '#ffa25e'] as const;
+
+function nameColor(playerId: string, playerClass?: PlayerClass): string {
+  if (playerClass && CLASS_STATS[playerClass]) return CLASS_STATS[playerClass].color;
   let hash = 0;
-  for (let i = 0; i < playerId.length; i++) {
-    hash = (hash * 31 + playerId.charCodeAt(i)) | 0;
-  }
-  return COLORS[Math.abs(hash) % COLORS.length];
+  for (let i = 0; i < playerId.length; i++) hash = (hash * 31 + playerId.charCodeAt(i)) | 0;
+  return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length];
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 }
 
 export function ChatBox({ messages, onSend, compact = false }: ChatBoxProps) {
   const [isOpen, setIsOpen] = useState(!compact);
-  const [inputValue, setInputValue] = useState('');
-  const [showQuickChat, setShowQuickChat] = useState(false);
-  const [newMessagePulse, setNewMessagePulse] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [value, setValue] = useState('');
+  const [unread, setUnread] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const prevMessageCountRef = useRef(messages.length);
+  const seenRef = useRef(messages.length);
+  const openRef = useRef(isOpen);
+  openRef.current = isOpen;
 
-  const displayMessages = messages.slice(-MAX_MESSAGES);
+  const shown = messages.length > MAX_MESSAGES ? messages.slice(-MAX_MESSAGES) : messages;
 
-  // Auto-scroll to latest message
+  // Keep the newest line in view; count what arrives while folded.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [displayMessages.length]);
-
-  // New message pulse notification
-  useEffect(() => {
-    if (messages.length > prevMessageCountRef.current && !isOpen) {
-      setNewMessagePulse(true);
-      const timer = setTimeout(() => setNewMessagePulse(false), 1000);
-      prevMessageCountRef.current = messages.length;
-      return () => clearTimeout(timer);
-    }
-    prevMessageCountRef.current = messages.length;
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+    if (messages.length > seenRef.current && !openRef.current) setUnread((n) => n + messages.length - seenRef.current);
+    seenRef.current = messages.length;
   }, [messages.length, isOpen]);
 
-  const handleSubmit = useCallback(
-    (e: React.FormEvent) => {
+  // In a run, Enter opens the chat and puts the cursor in it.
+  useEffect(() => {
+    if (!compact) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.repeat || isTyping(e.target) || document.querySelector('.gu-scrim')) return;
       e.preventDefault();
-      const trimmed = inputValue.trim();
-      if (trimmed.length === 0) return;
-      onSend(trimmed.slice(0, 100));
-      setInputValue('');
-      setShowQuickChat(false);
-    },
-    [inputValue, onSend],
-  );
+      setIsOpen(true);
+      setUnread(0);
+      window.setTimeout(() => inputRef.current?.focus(), 0);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [compact]);
 
-  const handleQuickChat = useCallback(
-    (text: string) => {
-      onSend(text);
-      setShowQuickChat(false);
-    },
-    [onSend],
-  );
+  const send = useCallback((text: string) => {
+    const trimmed = text.trim();
+    if (trimmed.length === 0) return;
+    onSend(trimmed.slice(0, 100));
+  }, [onSend]);
 
-  const toggleOpen = useCallback(() => {
-    setIsOpen((prev) => !prev);
-    setNewMessagePulse(false);
+  const handleSubmit = useCallback((e: React.FormEvent) => {
+    e.preventDefault();
+    send(value);
+    setValue('');
+  }, [send, value]);
+
+  const toggle = useCallback(() => {
+    setIsOpen((v) => !v);
+    setUnread(0);
   }, []);
 
-  const toggleQuickChat = useCallback(() => {
-    setShowQuickChat((prev) => !prev);
-  }, []);
+  const handleInputKey = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Typing must not move the hero or open the pause menu.
+    e.stopPropagation();
+    e.nativeEvent.stopImmediatePropagation();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      inputRef.current?.blur();
+      if (compact) setIsOpen(false);
+    }
+  }, [compact]);
+
+  const body = (
+    <>
+      <div
+        ref={listRef}
+        className={`flex flex-col gap-1 overflow-y-auto px-3 py-2.5 ${compact ? 'max-h-44' : 'h-40 lg:h-48'}`}
+        role="log"
+        aria-live="polite"
+        aria-label="Sohbet mesajları"
+      >
+        {shown.length === 0 && (
+          <p className="gu-label">Henüz mesaj yok. İlk selamı sen ver.</p>
+        )}
+        {shown.map((msg) => (
+          <p key={msg.id} className="break-words text-[14px] leading-snug text-[color:var(--gu-parch)]">
+            <span className="font-semibold" style={{ color: nameColor(msg.playerId, msg.playerClass) }}>{msg.name}</span>
+            <span className="text-[color:var(--gu-mute)]">: </span>
+            {msg.text}
+          </p>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap gap-0.5 px-2 pb-1.5">
+        {QUICK_CHAT.map((preset) => (
+          <button
+            key={preset.text}
+            type="button"
+            className="gu-chip"
+            onClick={() => send(preset.text)}
+          >
+            <PixelIcon name={preset.icon} size={12} />
+            {preset.text}
+          </button>
+        ))}
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex items-center gap-2 px-2 pb-2.5">
+        <input
+          ref={inputRef}
+          type="text"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={handleInputKey}
+          onKeyUp={(e) => e.stopPropagation()}
+          maxLength={100}
+          placeholder="Mesaj yaz"
+          aria-label="Mesaj"
+          className="gu-input flex-1"
+          data-size="sm"
+        />
+        <Button type="submit" size="sm" variant="ember" disabled={value.trim().length === 0}>Gönder</Button>
+      </form>
+    </>
+  );
 
   if (compact) {
     return (
-      <div className="pointer-events-auto fixed bottom-16 left-1/2 z-30 w-full max-w-sm -translate-x-1/2 px-2 sm:bottom-20 sm:max-w-md">
-        {/* Toggle button */}
-        <button
-          onClick={toggleOpen}
-          className={`mb-1 rounded-lg border border-dm-border/50 bg-dm-bg/80 px-3 py-1.5 font-pixel text-[7px] text-zinc-400 backdrop-blur-md transition-colors hover:text-white sm:text-[8px] lg:text-[9px] xl:text-[10px] 2xl:text-[12px] ${
-            newMessagePulse ? 'chat-pulse' : ''
-          }`}
+      <div className="gu pointer-events-none fixed bottom-3 right-3 z-30 flex w-[320px] max-w-[calc(100vw-24px)] flex-col items-end gap-2">
+        {isOpen && (
+          <Panel hud className="pointer-events-auto w-full">
+            {body}
+          </Panel>
+        )}
+        <Button
+          size="sm"
+          variant={unread > 0 ? 'ember' : 'stone'}
+          className="pointer-events-auto"
+          onClick={toggle}
+          aria-expanded={isOpen}
         >
-          {isOpen
-            ? 'Sohbeti Gizle'
-            : `💬 Sohbet ${displayMessages.length > 0 ? `(${displayMessages.length})` : ''}`}
-        </button>
-
-        <AnimatePresence>
-          {isOpen && (
-            <motion.div
-              className="overflow-hidden rounded-lg border border-white/[0.06] bg-dm-bg/80 backdrop-blur-md"
-              style={{
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03), 0 4px 24px rgba(2,6,23,0.4)',
-              }}
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.3, ease: EASE }}
-            >
-              {/* Messages */}
-              <div className="flex max-h-28 flex-col gap-0.5 overflow-y-auto p-2 sm:max-h-36 lg:max-h-44 2xl:max-h-52">
-                {displayMessages.length === 0 && (
-                  <p className="font-pixel text-[7px] text-zinc-600 sm:text-[8px] lg:text-[9px] xl:text-[10px] 2xl:text-[12px]">
-                    Henüz mesaj yok...
-                  </p>
-                )}
-                {displayMessages.map((msg) => (
-                  <motion.div
-                    key={msg.id}
-                    className="font-pixel text-[7px] leading-relaxed sm:text-[8px] lg:text-[9px] xl:text-[10px] 2xl:text-[12px]"
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.2 }}
-                  >
-                    <span style={{ color: getNameColor(msg.playerId, msg.playerClass) }}>
-                      {msg.name}
-                    </span>
-                    <span className="text-zinc-500">: </span>
-                    <span className="text-zinc-300">{msg.text}</span>
-                  </motion.div>
-                ))}
-                <div ref={messagesEndRef} />
-              </div>
-
-              {/* Quick chat presets */}
-              <AnimatePresence>
-                {showQuickChat && (
-                  <motion.div
-                    className="flex flex-wrap gap-1 border-t border-dm-border/50 px-2 py-1.5"
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2, ease: EASE }}
-                  >
-                    {QUICK_CHAT_PRESETS.map((preset) => (
-                      <button
-                        key={preset.text}
-                        onClick={() => handleQuickChat(preset.text)}
-                        className="rounded border border-dm-border/40 bg-dm-surface/50 px-2 py-1 font-pixel text-[6px] text-zinc-300 transition-colors hover:bg-dm-accent/20 hover:text-white sm:text-[7px] lg:text-[8px] xl:text-[9px] 2xl:text-[11px]"
-                      >
-                        {preset.emoji} {preset.text}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Input */}
-              <form
-                onSubmit={handleSubmit}
-                className="flex items-center border-t border-dm-border/50"
-              >
-                <button
-                  type="button"
-                  onClick={toggleQuickChat}
-                  className="px-2 py-1.5 text-sm text-zinc-500 transition-colors hover:text-dm-accent"
-                  title="Hızlı mesajlar"
-                >
-                  ⚡
-                </button>
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={inputValue}
-                  onChange={(e) => setInputValue(e.target.value)}
-                  maxLength={100}
-                  placeholder="Mesaj yaz..."
-                  className="flex-1 bg-transparent px-1 py-1.5 font-pixel text-[7px] text-white placeholder-zinc-600 outline-none sm:text-[8px] lg:text-[9px] xl:text-[10px] 2xl:text-[12px]"
-                />
-                <button
-                  type="submit"
-                  className="px-2 font-pixel text-[7px] text-dm-accent transition-colors hover:text-white sm:text-[8px] lg:text-[9px] xl:text-[10px] 2xl:text-[12px]"
-                >
-                  Gönder
-                </button>
-              </form>
-            </motion.div>
-          )}
-        </AnimatePresence>
+          <PixelIcon name="chat" size={12} />
+          {isOpen ? 'Sohbeti Gizle' : unread > 0 ? `Sohbet (${unread} yeni)` : 'Sohbet'}
+          {!isOpen && <KeyHint>Enter</KeyHint>}
+        </Button>
       </div>
     );
   }
 
-  // Full mode (lobby)
+  // Lobby: always part of the page, foldable.
   return (
-    <div
-      className="w-full overflow-hidden rounded-lg border border-white/[0.06] bg-dm-surface"
-      style={{
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03), 0 4px 24px rgba(2,6,23,0.4)',
-      }}
-    >
-      {/* Header */}
+    <Panel className="w-full">
       <button
-        onClick={toggleOpen}
-        className="flex w-full items-center justify-between border-b border-dm-border/50 px-3 py-2 transition-colors hover:bg-dm-bg/50"
+        type="button"
+        onClick={toggle}
+        aria-expanded={isOpen}
+        className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#ffd98a]"
       >
-        <span className="font-pixel text-[9px] text-dm-accent sm:text-[10px] lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">💬 Sohbet</span>
-        <motion.span
-          className="text-xs text-zinc-500"
-          animate={{ rotate: isOpen ? 180 : 0 }}
-          transition={{ duration: 0.2 }}
-        >
-          ▼
-        </motion.span>
+        <span className="flex items-center gap-2 text-[15px] font-semibold text-[color:var(--gu-parch)]">
+          <PixelIcon name="chat" size={12} color="var(--gu-torch)" />
+          Sohbet
+          {unread > 0 && !isOpen && <span className="gu-num text-[13px] text-[color:var(--gu-torch)]">{unread} yeni</span>}
+        </span>
+        <PixelIcon name={isOpen ? 'up' : 'down'} size={12} color="var(--gu-dim)" />
       </button>
-
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: EASE }}
-          >
-            {/* Messages */}
-            <div className="flex h-40 flex-col gap-1 overflow-y-auto p-3 lg:h-48 2xl:h-56">
-              {displayMessages.length === 0 && (
-                <p className="font-pixel text-[8px] text-zinc-600 sm:text-[9px] lg:text-[10px] xl:text-[11px] 2xl:text-[13px]">
-                  Henüz mesaj yok... Merhaba de!
-                </p>
-              )}
-              {displayMessages.map((msg) => (
-                <motion.div
-                  key={msg.id}
-                  className="font-pixel text-[8px] leading-relaxed sm:text-[9px] lg:text-[10px] xl:text-[11px] 2xl:text-[13px]"
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  <span style={{ color: getNameColor(msg.playerId, msg.playerClass) }}>
-                    {msg.name}
-                  </span>
-                  <span className="text-zinc-500">: </span>
-                  <span className="text-zinc-300">{msg.text}</span>
-                </motion.div>
-              ))}
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* Quick chat presets */}
-            <div className="flex flex-wrap gap-1 border-t border-dm-border/50 px-3 py-2">
-              {QUICK_CHAT_PRESETS.map((preset) => (
-                <button
-                  key={preset.text}
-                  onClick={() => handleQuickChat(preset.text)}
-                  className="rounded border border-dm-border/40 bg-dm-surface/50 px-2 py-1 font-pixel text-[7px] text-zinc-300 transition-colors hover:bg-dm-accent/20 hover:text-white sm:text-[8px] lg:text-[9px] xl:text-[10px] 2xl:text-[12px]"
-                >
-                  {preset.emoji} {preset.text}
-                </button>
-              ))}
-            </div>
-
-            {/* Input */}
-            <form
-              onSubmit={handleSubmit}
-              className="flex border-t border-dm-border/50"
-            >
-              <input
-                ref={inputRef}
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                maxLength={100}
-                placeholder="Mesaj yaz..."
-                className="flex-1 bg-transparent px-3 py-2 font-pixel text-[8px] text-white placeholder-zinc-600 outline-none sm:text-[9px] lg:text-[10px] xl:text-[11px] 2xl:text-[13px]"
-              />
-              <button
-                type="submit"
-                className="px-3 font-pixel text-[8px] text-dm-accent transition-colors hover:text-white sm:text-[9px] lg:text-[10px] xl:text-[11px] 2xl:text-[13px]"
-              >
-                Gönder
-              </button>
-            </form>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+      {isOpen && <div className="gu-rule" />}
+      {isOpen && body}
+    </Panel>
   );
 }

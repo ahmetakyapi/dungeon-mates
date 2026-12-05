@@ -6,21 +6,22 @@ import {
 } from '@/game/renderer/PortraitRenderer';
 
 /**
- * A live class portrait.
+ * A live class portrait: the 80×96 anime-style bust from PortraitRenderer,
+ * with its hair sway, breath and blink.
  *
- * Replaces the PNG captures of the 16×16 dungeon sprite. Those were the game's
- * own art, which was the point, but at 190px a 16px sprite is mostly empty
- * upscaling — there was no face to read. This draws at 48×64 and animates:
- * breathing, cloth sway, a blade glint or drifting motes, and a blink.
- *
- * Paused while off screen, like the other canvases on this page.
+ * The renderer bakes and caches every frame, so the loop here only does work
+ * when the portrait actually changes (about eight times a second), and not at
+ * all while the canvas is off screen or the tab is hidden. Reduced motion (or
+ * `still`) gets one frame with the eyes open.
  */
 export function ClassPortrait({
-  cls, className = '', height = 190,
+  cls, className = '', height = 192, still = false,
 }: {
   cls: PortraitClass;
   className?: string;
+  /** CSS pixels. Multiples of 96 keep the pixel grid even. */
   height?: number;
+  still?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -34,7 +35,9 @@ export function ClassPortrait({
     canvas.height = PORTRAIT_H;
     ctx.imageSmoothingEnabled = false;
 
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const reduced = still || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+    drawPortrait(ctx, cls, 0.6);
+    if (reduced) return;
 
     let visible = true;
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { rootMargin: '120px' });
@@ -42,18 +45,21 @@ export function ClassPortrait({
 
     let raf = 0;
     let start = 0;
+    let lastStep = -1;
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      if (!visible) return;
+      if (!visible || document.hidden) return;
       if (!start) start = now;
-      // Reduced motion still gets a portrait, just a still one — held at a
-      // moment where the eyes are open and the glint is off the blade.
-      drawPortrait(ctx, cls, reduced ? 0.6 : (now - start) / 1000);
+      // The art moves in steps; redrawing between them would change nothing.
+      const step = Math.floor((now - start) / 60);
+      if (step === lastStep) return;
+      lastStep = step;
+      drawPortrait(ctx, cls, (now - start) / 1000);
     };
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); io.disconnect(); };
-  }, [cls]);
+  }, [cls, still]);
 
   return (
     <canvas
@@ -61,7 +67,7 @@ export function ClassPortrait({
       aria-hidden
       className={className}
       style={{
-        height, width: 'auto', maxWidth: '100%',
+        height, width: 'auto', maxWidth: '100%', aspectRatio: `${PORTRAIT_W} / ${PORTRAIT_H}`, objectFit: 'contain',
         imageRendering: 'pixelated', display: 'block', margin: '0 auto',
       }}
     />

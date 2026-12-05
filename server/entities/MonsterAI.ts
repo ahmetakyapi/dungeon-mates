@@ -9,9 +9,14 @@ import {
   ATTACK_PROFILES,
   TELEGRAPH_NONE,
   TELEGRAPH_CONE,
+  TELEGRAPH_CIRCLE,
+  MONSTER_BEHAVIOR,
   TICK_RATE,
   DUNGEON_WIDTH,
   DUNGEON_HEIGHT,
+  type DangerKind,
+  type DangerShape,
+  type DamageType,
 } from '../../shared/types';
 
 // --- Normal monster constants ---
@@ -57,6 +62,58 @@ export type PendingAoe = {
 };
 
 /**
+ * A ground danger a monster wants placed this tick. The monster only asks;
+ * GameRoom's ContentDirector owns the zone from then on (server/DangerZones.ts),
+ * so it keeps arming and resolving even if the monster that asked dies.
+ */
+export type DangerRequest = {
+  kind: DangerKind;
+  shape: DangerShape;
+  x: number;
+  y: number;
+  /** Circle radius, or half-width of a line. */
+  radius: number;
+  dirX?: number;
+  dirY?: number;
+  length?: number;
+  /** Ticks the shape is shown before it hits. Never 0 for anything that deals damage. */
+  armTicks: number;
+  /** Ticks it stays on the ground after hitting. */
+  lingerTicks?: number;
+  /** Damage on the hit tick (raw, before difficulty). */
+  damage?: number;
+  /** Damage per `tickInterval` while lingering. */
+  tickDamage?: number;
+  tickInterval?: number;
+  slowMult?: number;
+  slowTicks?: number;
+  stunTicks?: number;
+  poison?: boolean;
+  damageType?: DamageType;
+  knockback?: number;
+};
+
+export type SummonRequest = {
+  type: MonsterType;
+  count: number;
+  /** Scale the summoned monster's health. */
+  hpMult?: number;
+  /** Counts against the summoner's `raisedAlive` and is tethered to it. */
+  bound?: boolean;
+  /** Spawn at this point instead of around the summoner. */
+  x?: number;
+  y?: number;
+};
+
+export type ManaDrain = { playerId: string; mana: number; dryDamage: number };
+
+/** The ally a support monster is working on (set by ContentDirector). */
+export type SupportTarget = {
+  state: { id: string; position: Vec2; alive: boolean };
+  wardTicks: number;
+};
+
+/**
  * Shared monster context interface. Monster.ts exposes these fields to AI functions
  * so they can read/write monster state without being class methods.
  */
@@ -85,6 +142,9 @@ export interface MonsterContext {
     telegraphDirY: number;
     telegraphArc: number;
     staggerTicks: number;
+    hidden?: boolean;
+    tetherId?: string;
+    enrageStacks?: number;
   };
   aiState: AIState;
   wanderDir: Vec2;
@@ -137,6 +197,42 @@ export interface MonsterContext {
   pendingAttackDamage: number;
   windupDamageTaken: number;
   pendingAoe: PendingAoe | null;
+
+  // Content pack — see the field docs on Monster
+  faceAngle: number;
+  raiseCastTicks: number;
+  raiseCooldown: number;
+  raisedAlive: number;
+  orbitDir: number;
+  blinkCooldown: number;
+  blinkTicks: number;
+  blinkDest: Vec2;
+  canStandAt(x: number, y: number, tiles: TileType[][]): boolean;
+
+  // Content pack 2 — see the field docs on Monster
+  partySize: number;
+  combatTicks: number;
+  enrageStacks: number;
+  enrageBaseAttack: number;
+  dangerRequests: DangerRequest[];
+  summonRequests: SummonRequest[];
+  manaDrains: ManaDrain[];
+  pendingProjectile: { dirX: number; dirY: number; damage: number } | null;
+  castTicks: number;
+  castTotal: number;
+  castPoise: number;
+  castDamageTaken: number;
+  channeling: boolean;
+  abilityCd: number;
+  abilityCd2: number;
+  abilityCd3: number;
+  abilityStep: number;
+  abilityTicks: number;
+  abilityVec: Vec2;
+  abilityTargetId: string | null;
+  hidden: boolean;
+  supportTarget: SupportTarget | null;
+  tetherPlayerId: string | null;
 
   // Movement helpers — bound methods from Monster class
   moveToward(target: Vec2, speed: number, tiles: TileType[][]): void;
@@ -808,4 +904,274 @@ export function updateLavaSlime(
   const speed = stats.speed * 0.35 / TICK_RATE;
   m.tryMove(m.wanderDir.x * speed, m.wanderDir.y * speed, tiles);
   return null;
+}
+
+// ==========================================================================
+// Content pack — five monsters whose threat is a behaviour, not a stat line.
+// Tunables live in shared/monsters.ts (MONSTER_BEHAVIOR) and shared/combat.ts.
+// ==========================================================================
+
+/** Shared idle wander for the new types. */
+function wanderIdle(m: MonsterContext, speed: number, tiles: TileType[][]): void {
+  m.aiState = 'idle';
+  m.state.targetPlayerId = null;
+  m.wanderTimer -= 1;
+  if (m.wanderTimer <= 0) {
+    const angle = Math.random() * Math.PI * 2;
+    m.wanderDir = { x: Math.cos(angle), y: Math.sin(angle) };
+    m.wanderTimer = WANDER_CHANGE_INTERVAL + Math.floor(Math.random() * 30);
+  }
+  const step = speed / TICK_RATE;
+  m.tryMove(m.wanderDir.x * step, m.wanderDir.y * step, tiles);
+}
+
+/** Straight-line walkability check between two points, sampled every half tile. */
+export function hasLineOfSight(tiles: TileType[][], ax: number, ay: number, bx: number, by: number): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  const steps = Math.max(1, Math.ceil(dist / 0.5));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const tile = tiles[Math.floor(ay + dy * t)]?.[Math.floor(ax + dx * t)];
+    if (tile === undefined || tile === 'wall' || tile === 'void' || tile === 'door_locked' || tile === 'door_sealed') {
+      return false;
+    }
+  }
+  return true;
+}
+
+// --- Bomber (Fitilci): sprints in, lights its fuse, and is gone ---
+// The whole enemy is one telegraph. It never deals contact damage: when it gets
+// close it plants itself and a circle fills for the full windup, then everything
+// still inside takes the blast and the bomber dies with it. Kill it during the
+// fuse and nothing happens at all — which is the reward for focusing it.
+export function updateBomber(
+  m: MonsterContext,
+  nearest: NearestPlayer | null,
+  tiles: TileType[][],
+): AttackResult {
+  const stats = MONSTER_STATS.bomber;
+  const profile = ATTACK_PROFILES.bomber;
+  const cfg = MONSTER_BEHAVIOR.bomber;
+
+  if (!nearest || nearest.distance > DETECTION_RANGE + 1) {
+    wanderIdle(m, stats.speed * 0.4, tiles);
+    return null;
+  }
+
+  m.aiState = 'chase';
+  m.state.targetPlayerId = nearest.id;
+
+  if (nearest.distance <= profile.range && m.attackCooldown <= 0) {
+    m.state.velocity.x = 0;
+    m.state.velocity.y = 0;
+    m.aiState = 'cast';
+    startBossAoe(m, {
+      kind: TELEGRAPH_CIRCLE,
+      radius: cfg.blastRadius,
+      damage: Math.floor(m.scaledAttack * cfg.blastDamageMult),
+      windupTicks: profile.windupTicks,
+    });
+    return null;
+  }
+
+  m.moveToward(nearest.position, stats.speed * cfg.chaseSpeedMult, tiles);
+  return null;
+}
+
+// --- Bone mage (Kemik Büyücü): keeps its distance and raises the dead ---
+// A ranged caster with a second job. Every so often it stops shooting and
+// channels a raise; the cast is long and visible, and enough damage breaks it.
+// Leave it alone and the room slowly fills with skeletons — so it reorders
+// target priority instead of just adding HP to the fight.
+export function updateBoneMage(
+  m: MonsterContext,
+  nearest: NearestPlayer | null,
+  tiles: TileType[][],
+): AttackResult {
+  const cfg = MONSTER_BEHAVIOR.bone_mage;
+
+  if (m.raiseCastTicks > 0) {
+    m.aiState = 'cast';
+    m.state.velocity.x = 0;
+    m.state.velocity.y = 0;
+    m.raiseCastTicks -= 1;
+    if (m.raiseCastTicks <= 0) {
+      m.shouldSummon = true;
+      m.raiseCooldown = cfg.raiseCooldownTicks;
+    }
+    return null;
+  }
+
+  if (
+    nearest && nearest.distance <= DETECTION_RANGE + 2 &&
+    m.raiseCooldown <= 0 && m.raisedAlive < cfg.maxRaised
+  ) {
+    m.raiseCastTicks = cfg.raiseCastTicks;
+    m.windupDamageTaken = 0;
+    m.aiState = 'cast';
+    m.state.targetPlayerId = nearest.id;
+    return null;
+  }
+
+  return updateRangedCaster(m, nearest, tiles);
+}
+
+// --- Shield bearer (Kalkanlı Muhafız): a wall you have to walk around ---
+// Its shield covers a wide arc in front of it and it turns slowly. Hits into the
+// shield are mostly wasted; hits from the side or back, and hits during the long
+// recovery after its swing, land in full. Solo that means bait-and-punish; in
+// co-op one player holds its attention while another gets behind it.
+export function updateShieldBearer(
+  m: MonsterContext,
+  nearest: NearestPlayer | null,
+  tiles: TileType[][],
+): AttackResult {
+  const stats = MONSTER_STATS.shield_bearer;
+  const cfg = MONSTER_BEHAVIOR.shield_bearer;
+
+  if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
+    m.aiState = 'idle';
+    m.state.targetPlayerId = null;
+    m.state.velocity.x = 0;
+    m.state.velocity.y = 0;
+    return null;
+  }
+
+  m.aiState = 'chase';
+  m.state.targetPlayerId = nearest.id;
+
+  // Turn toward the target at a capped rate.
+  const dx = nearest.position.x - m.state.position.x;
+  const dy = nearest.position.y - m.state.position.y;
+  const want = Math.atan2(dy, dx);
+  let diff = want - m.faceAngle;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  const turn = Math.max(-cfg.turnRatePerTick, Math.min(cfg.turnRatePerTick, diff));
+  m.faceAngle += turn;
+  const fx = Math.cos(m.faceAngle);
+  const fy = Math.sin(m.faceAngle);
+  m.state.facing = Math.abs(fx) > Math.abs(fy) ? (fx > 0 ? 'right' : 'left') : (fy > 0 ? 'down' : 'up');
+
+  // Hold at arm's length instead of walking through the target — stepping past
+  // it would flip the wanted angle every tick and the shield would never settle.
+  if (nearest.distance > ATTACK_PROFILES.shield_bearer.range * 0.7) {
+    m.moveToward(nearest.position, stats.speed, tiles);
+  } else {
+    m.state.velocity.x = 0;
+    m.state.velocity.y = 0;
+  }
+
+  // It only swings at what is in front of the shield. Anyone who has got around
+  // it is safe until it finishes turning.
+  if (Math.abs(diff) > 0.6) return null;
+  return tryAttack(m, nearest, m.scaledAttack);
+}
+
+// --- Frost spirit (Ayaz Ruhu): circles you, and its bolts slow ---
+// Never stands still: it holds a ring around its target and strafes along it,
+// stopping only to fire. A slowed player is an easier target for everything
+// else in the room, so it is dangerous as part of a pack and trivial alone.
+export function updateFrostSpirit(
+  m: MonsterContext,
+  nearest: NearestPlayer | null,
+  tiles: TileType[][],
+): AttackResult {
+  const stats = MONSTER_STATS.frost_spirit;
+  const profile = ATTACK_PROFILES.frost_spirit;
+  const cfg = MONSTER_BEHAVIOR.frost_spirit;
+
+  if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
+    wanderIdle(m, stats.speed * 0.3, tiles);
+    return null;
+  }
+
+  m.aiState = 'chase';
+  m.state.targetPlayerId = nearest.id;
+
+  const dx = nearest.position.x - m.state.position.x;
+  const dy = nearest.position.y - m.state.position.y;
+  const dist = nearest.distance > 0.01 ? nearest.distance : 0.01;
+  const rx = dx / dist;
+  const ry = dy / dist;
+  // Radial term pulls it onto the ring; tangential term carries it around.
+  const radial = Math.max(-1, Math.min(1, dist - cfg.orbitRadius));
+  let vx = -ry * m.orbitDir * 0.85 + rx * radial;
+  let vy = rx * m.orbitDir * 0.85 + ry * radial;
+  const mag = Math.sqrt(vx * vx + vy * vy) || 1;
+  const step = stats.speed * m.slowMultiplier * m.floorSpeedMultiplier / TICK_RATE;
+  vx = (vx / mag) * step;
+  vy = (vy / mag) * step;
+
+  const px = m.state.position.x;
+  const py = m.state.position.y;
+  m.tryMove(vx, vy, tiles);
+  const moved = Math.abs(m.state.position.x - px) + Math.abs(m.state.position.y - py);
+  // Ran into a wall — orbit the other way rather than grinding against it.
+  if (moved < step * 0.4) m.orbitDir = -m.orbitDir;
+  m.updateFacing(dx, dy);
+
+  if (nearest.distance <= profile.range) {
+    return tryAttack(m, nearest, m.scaledAttack);
+  }
+  return null;
+}
+
+// --- Fire imp (Kor İblisi): blinks, then throws ---
+// It vanishes for a moment and reappears somewhere else around its target, then
+// winds up a fireball. The blink is the tell: you cannot pre-aim it, but you
+// always get the windup after it lands. Untargetable only while mid-blink.
+export function updateFireImp(
+  m: MonsterContext,
+  nearest: NearestPlayer | null,
+  tiles: TileType[][],
+): AttackResult {
+  const stats = MONSTER_STATS.fire_imp;
+  const cfg = MONSTER_BEHAVIOR.fire_imp;
+
+  if (m.blinkTicks > 0) {
+    m.aiState = 'phase';
+    m.phaseActive = true;
+    m.state.velocity.x = 0;
+    m.state.velocity.y = 0;
+    m.blinkTicks -= 1;
+    if (m.blinkTicks <= 0) {
+      m.state.position.x = m.blinkDest.x;
+      m.state.position.y = m.blinkDest.y;
+      m.phaseActive = false;
+      // A beat to read where it landed before the windup can start.
+      m.attackCooldown = Math.max(m.attackCooldown, 5);
+    }
+    return null;
+  }
+  m.phaseActive = false;
+
+  if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
+    wanderIdle(m, stats.speed * 0.35, tiles);
+    return null;
+  }
+
+  if (m.blinkCooldown <= 0) {
+    m.blinkCooldown = cfg.blinkCooldownTicks;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const angle = Math.random() * Math.PI * 2;
+      const range = cfg.blinkMinDist + Math.random() * (cfg.blinkMaxDist - cfg.blinkMinDist);
+      const bx = nearest.position.x + Math.cos(angle) * range;
+      const by = nearest.position.y + Math.sin(angle) * range;
+      if (!m.canStandAt(bx, by, tiles)) continue;
+      // Must be able to see the target from there — never blink behind a wall
+      // or into the next room.
+      if (!hasLineOfSight(tiles, nearest.position.x, nearest.position.y, bx, by)) continue;
+      m.blinkDest.x = bx;
+      m.blinkDest.y = by;
+      m.blinkTicks = cfg.blinkTicks;
+      m.phaseActive = true;
+      m.state.targetPlayerId = nearest.id;
+      return null;
+    }
+  }
+
+  return updateRangedCaster(m, nearest, tiles);
 }

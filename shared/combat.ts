@@ -107,6 +107,58 @@ export const ATTACK_PROFILES: Record<MonsterType, AttackProfile> = {
   phantom: { ...CASTER, windupTicks: t(0.45), cooldownTicks: t(1.3), range: 7 },
   lava_slime: { ...HEAVY, range: 1.6 },
   dark_knight: HEAVY,
+  // Fitilci — `range` fitili ateşlediği mesafe; patlama yarıçapı
+  // MONSTER_BEHAVIOR.bomber.blastRadius. Kesilemez, ama öldürülürse patlamaz.
+  bomber: {
+    windupTicks: t(0.85), activeTicks: t(0.1), recoveryTicks: t(0.1),
+    cooldownTicks: t(1.0), range: 1.5, telegraph: TELEGRAPH_CIRCLE, arc: 0,
+    poise: 0, windupMoveMult: 0,
+  },
+  // Kemik Büyücü — kemik oku; diriltme büyüsü ayrıca MONSTER_BEHAVIOR.bone_mage.
+  bone_mage: { ...CASTER, windupTicks: t(0.6), cooldownTicks: t(1.9) },
+  // Kalkanlı Muhafız — uzun toparlanma: kalkan o sırada iner, karşı-atak penceresi.
+  shield_bearer: {
+    ...STANDARD, windupTicks: t(0.55), recoveryTicks: t(0.75), cooldownTicks: t(1.2),
+    range: 1.6, arc: Math.PI / 4, poise: 40,
+  },
+  // Ayaz Ruhu — yavaşlatan ok.
+  frost_spirit: { ...CASTER, windupTicks: t(0.5), cooldownTicks: t(1.5), range: 6 },
+  // Kor İblisi — ışınlandıktan sonra hızlı ateş topu.
+  fire_imp: { ...CASTER, windupTicks: t(0.45), recoveryTicks: t(0.4), cooldownTicks: t(1.1), range: 6, poise: 8 },
+  // --- İkinci içerik paketi ---
+  // Vebalı Hortlak — ağır, yavaş bir kavrayış.
+  plague_zombie: { ...HEAVY, windupTicks: t(0.7), range: 1.5, telegraph: TELEGRAPH_CONE, arc: Math.PI / 3.5, poise: 26 },
+  // Gulyabani — yüzeydeyken hızlı pençe; asıl tehdidi yerin altından çıkışı.
+  ghoul: { ...STANDARD, windupTicks: t(0.35), cooldownTicks: t(0.8), poise: 10 },
+  // Lanetli Kafatası — zayıf, seyrek bir ruh oku; işi vurmak değil güçlendirmek.
+  cursed_skull: { ...CASTER, windupTicks: t(0.7), cooldownTicks: t(2.6), range: 6, poise: 6 },
+  // Yutan — geniş ısırık.
+  mimic: { ...HEAVY, windupTicks: t(0.55), recoveryTicks: t(0.6), range: 1.7 },
+  // Minotor — yakın dövüşte balta; hücumu MONSTER_BEHAVIOR.minotaur.
+  minotaur: { ...HEAVY, windupTicks: t(0.6), range: 1.9, poise: 36 },
+  // Derin Nişancı — `range` nişan aldığı mesafe; nişan süresi MONSTER_BEHAVIOR.deep_ranger.
+  deep_ranger: { ...CASTER, windupTicks: t(1.5), cooldownTicks: t(2.7), range: 10, arc: 0.28, poise: 12 },
+  // Zehir Nagası — yakına gireni ısırır; tükürüğü MONSTER_BEHAVIOR.naga.
+  naga: { ...STANDARD, windupTicks: t(0.45), range: 1.5, poise: 16 },
+  // Karanlık Çırak — bağ kuracak kimse kalmayınca ruh oku atar.
+  cultist: { ...CASTER, windupTicks: t(0.6), cooldownTicks: t(2.0), range: 6, poise: 8 },
+  // Ejder Soylu Çağırıcı — kor oku; alev sütunu MONSTER_BEHAVIOR.evoker.
+  evoker: { ...CASTER, windupTicks: t(0.55), cooldownTicks: t(1.7), range: 6.5, poise: 12 },
+  // Hiçlik Sülüğü — bağı kopunca dokunaçla vurur.
+  void_leech: { ...STANDARD, windupTicks: t(0.45), cooldownTicks: t(1.1), range: 1.4, poise: 12 },
+  // Kaos Dölü — çevresini döven dokunaçlar.
+  chaos_spawn: { ...HEAVY, windupTicks: t(0.6), range: 1.8, poise: 24 },
+  chaos_mite: SWIFT,
+  // Bekçiler
+  boss_goblin_king: { ...BOSS_MELEE, windupTicks: t(0.45), range: 1.9 },
+  // Morga Ana — menzilli: lanet oku atar.
+  boss_hag: {
+    windupTicks: t(0.6), activeTicks: t(0.1), recoveryTicks: t(0.45),
+    cooldownTicks: t(1.5), range: 7, telegraph: TELEGRAPH_LINE, arc: 0.45,
+    poise: 0, windupMoveMult: 0,
+  },
+  boss_spriggan: { ...BOSS_MELEE, windupTicks: t(0.55), recoveryTicks: t(0.55) },
+  boss_cinder_dragon: { ...BOSS_MELEE, windupTicks: t(0.5), range: 2.3 },
   boss_forge_guardian: BOSS_MELEE,
   boss_spider_queen: BOSS_MELEE,
   boss_stone_warden: { ...BOSS_MELEE, windupTicks: t(0.6), recoveryTicks: t(0.6) },
@@ -118,6 +170,14 @@ export const ATTACK_PROFILES: Record<MonsterType, AttackProfile> = {
 export const RANGED_MONSTERS: ReadonlySet<MonsterType> = new Set<MonsterType>([
   'gargoyle',
   'phantom',
+  'bone_mage',
+  'frost_spirit',
+  'fire_imp',
+  'cursed_skull',
+  'deep_ranger',
+  'cultist',
+  'evoker',
+  'boss_hag',
 ]);
 
 /** Boss özel yeteneklerinin telegraf süresi — normal saldırılardan uzun. */

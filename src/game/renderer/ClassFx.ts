@@ -7,21 +7,29 @@
 // patlamıştır, bir Haydut'un yeteneği yeni aktifleştiyse atılmıştır. Böylece ağ
 // protokolü büyümez ve geç bağlanan bir istemci de doğru şeyi görür.
 //
-// GameRenderer buradan üç şey çağırır: update (kenar tespiti), renderGround
-// (alanlar — varlıkların altına), renderGhosts (atılma hayaletleri).
+// GameRenderer buradan dört şey çağırır: update (kenar tespiti), renderGround
+// (alanlar — varlıkların altına), renderGhosts (atılma hayaletleri),
+// renderOverlays (varlıkların üstündeki işaretler). İkinci yeteneklerin
+// (sağ tık / C) çizimleri ve parçacıkları SkillFx.ts'te.
 // ==========================================
 
-import type { Direction, GameState, GroundZoneKind, PlayerState, ProjectileState } from '../../../shared/types';
+import type { Direction, GameState, GroundZoneKind, MonsterState, PlayerState, ProjectileState } from '../../../shared/types';
+import { HERO_ACTION } from './HeroSprites';
 import { TILE_SIZE } from '../../../shared/types';
 import { SoundManager } from '../audio/SoundManager';
 import type { ParticleSystem } from './ParticleSystem';
 import type { SpriteRenderer } from './SpriteRenderer';
 import type { Camera } from './Camera';
 import { drawGroundZone } from './ClassSprites';
+import {
+  GROUND_OFFSET_X, GROUND_OFFSET_Y,
+  drawAmbushMark, drawBlindMark, drawEmpoweredHalo, drawEmpoweredMark, drawRootMark, drawSkillZone, drawWard,
+  emitBlink, emitEmber, emitFrostBurst, emitPuff, emitQuake, emitSmokeBurst, emitSnareSnap, emitWard, emitWardBreak,
+} from './SkillFx';
 
-type PlayerTrack = { x: number; y: number; ability: boolean; ult: number };
+type PlayerTrack = { x: number; y: number; ability: boolean; ult: number; barrier: number };
 type FlaskTrack = { x: number; y: number; seen: number };
-type ZoneTrack = { x: number; y: number; radius: number; kind: GroundZoneKind; seen: number };
+type ZoneTrack = { x: number; y: number; radius: number; kind: GroundZoneKind; seen: number; phase: number };
 type Ghost = { active: boolean; x: number; y: number; facing: Direction; life: number; maxLife: number };
 
 const GHOST_COUNT = 6;
@@ -82,10 +90,20 @@ export class ClassFx {
       const p = players[i];
       let track = this.players.get(p.id);
       if (!track) {
-        track = { x: p.position.x, y: p.position.y, ability: p.abilityActive, ult: p.ultimateCooldownTicks };
+        track = { x: p.position.x, y: p.position.y, ability: p.abilityActive, ult: p.ultimateCooldownTicks, barrier: p.barrierHp ?? 0 };
         this.players.set(p.id, track);
         continue;
       }
+      // Kutsal Kalkan: appearing and breaking are both read off the barrier value.
+      const barrier = p.barrierHp ?? 0;
+      if (barrier > 0 && track.barrier <= 0) {
+        if (particlesOn) emitWard(this.particles, p.position.x * TILE_SIZE + TILE_SIZE / 2, p.position.y * TILE_SIZE + TILE_SIZE / 2);
+        this.sound()?.playHolyWard();
+      } else if (barrier <= 0 && track.barrier > 0 && p.alive) {
+        if (particlesOn) emitWardBreak(this.particles, p.position.x * TILE_SIZE + TILE_SIZE / 2, p.position.y * TILE_SIZE + TILE_SIZE / 2);
+        this.sound()?.playWardBreak();
+      }
+      track.barrier = barrier;
       if (p.class === 'rogue' && p.alive) {
         if (p.abilityActive && !track.ability) {
           this.spawnDash(track.x, track.y, p.position.x, p.position.y, p.facing, particlesOn);
@@ -135,18 +153,33 @@ export class ClassFx {
         const z = zones[id];
         let track = this.zones.get(id);
         if (!track) {
-          track = { x: z.position.x, y: z.position.y, radius: z.radius, kind: z.kind, seen: stamp };
+          track = { x: z.position.x, y: z.position.y, radius: z.radius, kind: z.kind, seen: stamp, phase: z.phase ?? 0 };
           this.zones.set(id, track);
           const wx = z.position.x * TILE_SIZE;
           const wy = z.position.y * TILE_SIZE;
           if (z.kind === 'acid') {
             if (particlesOn) this.particles.emitAcidSplash(wx, wy, z.radius * TILE_SIZE);
             this.sound()?.playAcidPool();
-          } else {
+          } else if (z.kind === 'brew') {
             this.sound()?.playFlaskThrow();
+          } else {
+            this.onSkillZoneSpawn(z.kind, z.ownerId === localPlayerId, wx + GROUND_OFFSET_X, wy + GROUND_OFFSET_Y, z.radius * TILE_SIZE, particlesOn);
           }
         }
         track.seen = stamp;
+        // A waiting trap that has just snapped shut.
+        if (z.kind === 'snare' && (z.phase ?? 0) === 1 && track.phase === 0) {
+          track.phase = 1;
+          const wx = z.position.x * TILE_SIZE + GROUND_OFFSET_X;
+          const wy = z.position.y * TILE_SIZE + GROUND_OFFSET_Y;
+          if (this.camera.isVisible(wx - 40, wy - 40, 80, 80)) {
+            if (particlesOn) emitSnareSnap(this.particles, wx, wy, z.radius * TILE_SIZE);
+            this.sound()?.playTrapSnap();
+          }
+        }
+        if (z.kind === 'ember' && particlesOn && animFrame % 4 === 0) {
+          emitEmber(this.particles, z.position.x * TILE_SIZE + GROUND_OFFSET_X, z.position.y * TILE_SIZE + GROUND_OFFSET_Y, z.radius * TILE_SIZE);
+        }
         if (z.kind === 'acid' && particlesOn && animFrame % 5 === 0) {
           this.particles.emitAcidFume(z.position.x * TILE_SIZE, z.position.y * TILE_SIZE, z.radius * TILE_SIZE);
         }
@@ -173,6 +206,44 @@ export class ClassFx {
       if (!g.active) continue;
       g.life -= dt;
       if (g.life <= 0) g.active = false;
+    }
+  }
+
+  /** One-shot particles and sound for a second-skill zone that has just appeared. */
+  private onSkillZoneSpawn(kind: GroundZoneKind, mine: boolean, wx: number, wy: number, rpx: number, particlesOn: boolean): void {
+    // Off-screen casts stay silent, the same rule flask bursts follow.
+    if (!this.camera.isVisible(wx - rpx, wy - rpx, rpx * 2, rpx * 2)) return;
+    const snd = this.sound();
+    switch (kind) {
+      case 'quake':
+        if (particlesOn) emitQuake(this.particles, wx, wy, rpx);
+        snd?.playGroundSlam();
+        this.camera.shake(mine ? 3.2 : 1.6, 200);
+        break;
+      case 'ember':
+        if (particlesOn) emitBlink(this.particles, wx, wy, false);
+        break;
+      case 'blink':
+        if (particlesOn) emitBlink(this.particles, wx, wy, true);
+        snd?.playBlink();
+        break;
+      case 'snare':
+        snd?.playTrapSet();
+        break;
+      case 'smoke':
+        if (particlesOn) emitSmokeBurst(this.particles, wx, wy, rpx);
+        snd?.playSmokeBomb();
+        break;
+      case 'frost':
+        if (particlesOn) emitFrostBurst(this.particles, wx, wy, rpx);
+        snd?.playFrostFlask();
+        break;
+      case 'puff':
+        if (particlesOn) emitPuff(this.particles, wx, wy, rpx);
+        snd?.playPotionPuff();
+        break;
+      default:
+        break;
     }
   }
 
@@ -211,7 +282,57 @@ export class ClassFx {
       const wy = z.position.y * TILE_SIZE;
       const rpx = z.radius * TILE_SIZE + 4;
       if (!this.camera.isVisible(wx - rpx, wy - rpx, rpx * 2, rpx * 2)) continue;
-      drawGroundZone(ctx, z, Math.floor(wx - camX), Math.floor(wy - camY), animFrame);
+      if (z.kind === 'acid' || z.kind === 'brew') {
+        drawGroundZone(ctx, z, Math.floor(wx - camX), Math.floor(wy - camY), animFrame);
+      } else {
+        drawSkillZone(ctx, z, Math.floor(wx - camX) + GROUND_OFFSET_X, Math.floor(wy - camY) + GROUND_OFFSET_Y, animFrame);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Marks that sit on top of entities: the Kutsal Kalkan shell, a primed ambush,
+   * the mage's waiting empowered fireball, roots and blindness on monsters, and
+   * the halo of an empowered fireball in flight. Drawn after the players.
+   */
+  renderOverlays(
+    ctx: CanvasRenderingContext2D, players: PlayerState[], monsters: MonsterState[], projectiles: ProjectileState[],
+    camX: number, camY: number, animFrame: number,
+  ): void {
+    for (let i = 0; i < monsters.length; i++) {
+      const m = monsters[i];
+      if (!m.alive) continue;
+      const rooted = (m.rootTicks ?? 0) > 0;
+      const blind = (m.blindTicks ?? 0) > 0;
+      if (!rooted && !blind) continue;
+      const wx = m.position.x * TILE_SIZE;
+      const wy = m.position.y * TILE_SIZE;
+      if (!this.camera.isVisible(wx - 8, wy - 8, 48, 48)) continue;
+      const size = m.type.startsWith('boss_') ? TILE_SIZE * 2 : TILE_SIZE;
+      const sx = Math.floor(wx - camX);
+      const sy = Math.floor(wy - camY);
+      if (rooted) drawRootMark(ctx, sx, sy, size, animFrame);
+      if (blind) drawBlindMark(ctx, sx, sy, size, animFrame);
+    }
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      if (!p.alive) continue;
+      const barrier = (p.barrierHp ?? 0) > 0;
+      if (!barrier && !p.ambushReady && !p.empoweredNext) continue;
+      const wx = p.position.x * TILE_SIZE;
+      const wy = p.position.y * TILE_SIZE;
+      if (!this.camera.isVisible(wx - 8, wy - 8, 32, 32)) continue;
+      const sx = Math.floor(wx - camX);
+      const sy = Math.floor(wy - camY);
+      if (barrier) drawWard(ctx, sx, sy, animFrame);
+      if (p.ambushReady) drawAmbushMark(ctx, sx, sy, animFrame);
+      if (p.empoweredNext) drawEmpoweredMark(ctx, sx, sy, animFrame);
+    }
+    for (let i = 0; i < projectiles.length; i++) {
+      const proj = projectiles[i];
+      if (!proj.empowered) continue;
+      drawEmpoweredHalo(ctx, Math.floor(proj.position.x * TILE_SIZE - camX), Math.floor(proj.position.y * TILE_SIZE - camY), animFrame);
     }
     ctx.globalAlpha = 1;
   }
@@ -226,6 +347,7 @@ export class ClassFx {
       this.sprites.drawPlayer(
         ctx, Math.floor(g.x * TILE_SIZE - camX), Math.floor(g.y * TILE_SIZE - camY),
         'rogue', g.facing, true, animFrame, false, false, false, false, false, 0, true,
+        undefined, HERO_ACTION.attack, 1,
       );
     }
     ctx.globalAlpha = 1;

@@ -9,14 +9,16 @@
 
 import {
   TICK_RATE,
+  PASSIVE_TUNING,
   type DamageType,
   type GroundZoneKind,
   type GroundZoneState,
   type Vec2,
 } from '../shared/types';
-import type { Player, ServerAbilityResult, ServerUltimateResult } from './entities/Player';
+import type { Player, ServerAbilityResult, ServerSecondaryResult, ServerUltimateResult } from './entities/Player';
 import type { Monster } from './entities/Monster';
 import type { Projectile } from './entities/Projectile';
+import { weaponSplashBurnTicks } from './WeaponEffects';
 
 /** Asit havuzu hasar aralığı (tick). */
 const ACID_TICK_INTERVAL = 10;
@@ -26,6 +28,15 @@ const ACID_SLOW_TICKS = 16;
 const FLASK_GROUND_SPLASH_MULT = 0.6;
 const BREW_HASTE_MULT = 1.25;
 const BREW_HASTE_TICKS = 5 * TICK_RATE;
+/** Alev alanı (Işınlanma) ve buz alanı (Buz Şişesi) darbe aralığı (tick). */
+const EMBER_TICK_INTERVAL = 10;
+const FROST_TICK_INTERVAL = 8;
+/** Yalnız görsel işaret olan alanların ömrü (tick). */
+const MARKER_TICKS = 10;
+/** Kapanan tuzağın yerde kaldığı süre (tick). */
+const SNARE_SPRUNG_TICKS = 14;
+/** Sisin içindeki canavarın körlüğü her tick bu kadar tazelenir. */
+const SMOKE_BLIND_TICKS = 4;
 /** Aynı anda yaşayabilecek alan sayısı — durum paketini sınırlı tutar. */
 const MAX_ZONES = 24;
 
@@ -39,6 +50,8 @@ export type SkillHitOptions = {
   shake: number;
   /** Sahibinin kritik şansı ve Fırsat Vuruşu uygulansın mı. */
   canCrit: boolean;
+  /** > 0: isabet ayrıca bu kadar tick yakar (Yangın Şişesi). */
+  burnTicks?: number;
 };
 
 /** GameRoom'un yetenek etkilerine açtığı dar yüzey. */
@@ -59,6 +72,11 @@ type Zone = {
   damage: number;
   /** brew: patlamanın dostlara verdiği şifa. */
   heal: number;
+  /** snare: kök süresi. frost: üşüme süresi. */
+  effectTicks: number;
+  /** snare: tetik yarıçapı ve kurulma süresi. */
+  triggerRadius: number;
+  armTicks: number;
 };
 
 let nextZoneId = 0;
@@ -137,6 +155,106 @@ export class SkillEffects {
     }
   }
 
+  /** Player.useSecondary'nin sonuçları — ikinci yeteneklerin hepsi buradan geçer. */
+  resolveSecondary(player: Player, result: ServerSecondaryResult): void {
+    const ownerId = player.state.id;
+    switch (result.type) {
+      case 'ground_slam': {
+        this.splash(result.position, result.radius, result.damage, player, ownerId, 'physical', 2, 0.7, 'heavy');
+        for (const monster of this.host.monsters.values()) {
+          if (!monster.state.alive) continue;
+          const dx = monster.state.position.x - result.position.x;
+          const dy = monster.state.position.y - result.position.y;
+          const reach = result.radius + monster.getRadius();
+          if (dx * dx + dy * dy > reach * reach) continue;
+          monster.applyStun(result.stunTicks);
+          monster.addThreat(ownerId, result.threat);
+        }
+        this.addZone('quake', ownerId, result.position, result.radius, MARKER_TICKS, 0, 0);
+        return;
+      }
+      case 'blink': {
+        this.addZone('ember', ownerId, result.from, result.radius, result.durationTicks, result.tickDamage, 0);
+        this.addZone('blink', ownerId, result.to, 0.9, MARKER_TICKS, 0, 0);
+        return;
+      }
+      case 'snare': {
+        const zone = this.addZone('snare', ownerId, result.position, result.radius, result.lifeTicks, result.damage, 0);
+        zone.state.phase = 0;
+        zone.effectTicks = result.rootTicks;
+        zone.triggerRadius = result.triggerRadius;
+        zone.armTicks = result.armTicks;
+        return;
+      }
+      case 'holy_ward':
+        // Applied by Player.useSecondary; the barrier itself is the visual.
+        return;
+      case 'smoke_bomb': {
+        this.addZone('smoke', ownerId, result.position, result.radius, result.durationTicks, 0, 0);
+        // Everything caught in the cloud forgets the rogue on the spot.
+        for (const monster of this.host.monsters.values()) {
+          if (!monster.state.alive || !this.inZone(monster, result.position, result.radius)) continue;
+          monster.dropThreat(ownerId);
+          monster.applyBlind(SMOKE_BLIND_TICKS);
+        }
+        return;
+      }
+      case 'frost_flask': {
+        this.splash(result.position, result.radius, result.damage, player, ownerId, 'ice', 1.5, 0.35);
+        const zone = this.addZone('frost', ownerId, result.position, result.radius, result.durationTicks, 0, 0);
+        zone.effectTicks = result.chillTicks;
+        return;
+      }
+    }
+  }
+
+  /**
+   * Simyacı pasifi — Damıtma Artığı. A monster that dies inside one of an
+   * alchemist's zones lets off a puff that heals and feeds mana to allies near it.
+   */
+  onMonsterKilled(monster: Monster): void {
+    if (this.zones.size === 0) return;
+    const pos = monster.state.position;
+    for (const zone of this.zones.values()) {
+      const s = zone.state;
+      if (s.kind !== 'acid' && s.kind !== 'frost' && s.kind !== 'brew') continue;
+      if (!this.inZone(monster, s.position, s.radius)) continue;
+      const owner = this.host.findPlayer(s.ownerId);
+      if (!owner || owner.state.class !== 'alchemist') continue;
+      const T = PASSIVE_TUNING.alchemist;
+      const heal = Math.floor(T.healBase + owner.state.attack * T.healAttackMult);
+      for (const ally of this.host.players.values()) {
+        if (!ally.state.alive) continue;
+        const dx = ally.state.position.x - pos.x;
+        const dy = ally.state.position.y - pos.y;
+        if (dx * dx + dy * dy > T.radius * T.radius) continue;
+        this.host.healPlayer(ally, heal, s.ownerId);
+        ally.state.mana = Math.min(ally.state.maxMana, ally.state.mana + T.mana);
+      }
+      this.addZone('puff', s.ownerId, pos, T.radius, MARKER_TICKS, 0, 0);
+      return; // one puff per kill, however many zones overlap
+    }
+  }
+
+  private inZone(monster: Monster, center: Vec2, radius: number): boolean {
+    const dx = monster.state.position.x - center.x;
+    const dy = monster.state.position.y - center.y;
+    const reach = radius + monster.getRadius() * 0.5;
+    return dx * dx + dy * dy <= reach * reach;
+  }
+
+  private resetOpts(damageType: DamageType, shake: number): SkillHitOptions {
+    const opts = HIT_OPTS;
+    opts.damageType = damageType;
+    opts.severity = 'normal';
+    opts.kx = 0;
+    opts.ky = 0;
+    opts.knockback = 0;
+    opts.shake = shake;
+    opts.canCrit = false;
+    return opts;
+  }
+
   /** Player.useUltimate'in mermi olmayan sonuçları. */
   resolveUltimate(player: Player, result: ServerUltimateResult): void {
     if (result.type === 'grand_mixture') {
@@ -153,11 +271,14 @@ export class SkillEffects {
     if (projectile.state.type !== 'flask') return;
     const owner = this.host.findPlayer(projectile.state.ownerId);
     if (!owner) return;
+    // A weapon may change what the flask is made of (fire, a plain iron bomb).
+    HIT_OPTS.burnTicks = weaponSplashBurnTicks(projectile.weapon);
     this.splash(
       projectile.state.position, projectile.getAoeRadius(),
       Math.floor(projectile.state.damage * FLASK_GROUND_SPLASH_MULT),
-      owner, projectile.state.ownerId, 'poison', 2, 0.2,
+      owner, projectile.state.ownerId, projectile.damageType ?? 'poison', 2, 0.2,
     );
+    HIT_OPTS.burnTicks = 0;
   }
 
   // ---------- Tick ----------
@@ -195,6 +316,49 @@ export class SkillEffects {
         }
       }
 
+      if (s.kind === 'ember') {
+        const age = s.totalTicks - s.ticksLeft;
+        if (age % EMBER_TICK_INTERVAL === 0) {
+          const opts = this.resetOpts('fire', 0.05);
+          for (const [monsterId, monster] of this.host.monsters) {
+            if (!monster.state.alive || !this.inZone(monster, s.position, s.radius)) continue;
+            this.host.hitMonster(monsterId, monster, zone.damage, owner, s.ownerId, opts);
+          }
+        }
+      } else if (s.kind === 'frost') {
+        const age = s.totalTicks - s.ticksLeft;
+        if (age % FROST_TICK_INTERVAL === 0) {
+          for (const monster of this.host.monsters.values()) {
+            if (!monster.state.alive || !this.inZone(monster, s.position, s.radius)) continue;
+            monster.applyChill(zone.effectTicks);
+          }
+        }
+      } else if (s.kind === 'smoke') {
+        for (const monster of this.host.monsters.values()) {
+          if (!monster.state.alive || !this.inZone(monster, s.position, s.radius)) continue;
+          monster.applyBlind(SMOKE_BLIND_TICKS);
+        }
+      } else if (s.kind === 'snare' && s.phase === 0 && s.totalTicks - s.ticksLeft >= zone.armTicks) {
+        let sprung = false;
+        for (const monster of this.host.monsters.values()) {
+          if (!monster.state.alive || !this.inZone(monster, s.position, zone.triggerRadius)) continue;
+          sprung = true;
+          break;
+        }
+        if (sprung) {
+          s.phase = 1;
+          s.ticksLeft = SNARE_SPRUNG_TICKS;
+          s.totalTicks = SNARE_SPRUNG_TICKS;
+          const opts = this.resetOpts('poison', 0.3);
+          for (const [monsterId, monster] of this.host.monsters) {
+            if (!monster.state.alive || !this.inZone(monster, s.position, s.radius)) continue;
+            // Root first: the hit may kill, and a corpse needs no root.
+            monster.applyRoot(zone.effectTicks);
+            this.host.hitMonster(monsterId, monster, zone.damage, owner, s.ownerId, opts);
+          }
+        }
+      }
+
       if (s.ticksLeft <= 0) {
         if (s.kind === 'brew') this.detonateBrew(zone, owner);
         remove.push(id);
@@ -209,7 +373,7 @@ export class SkillEffects {
   private addZone(
     kind: GroundZoneKind, ownerId: string, position: Vec2, radius: number,
     ticks: number, damage: number, heal: number,
-  ): void {
+  ): Zone {
     if (this.zones.size >= MAX_ZONES) {
       // En eskiyi düşür (Map ekleme sırasını korur).
       const oldest = this.zones.keys().next().value;
@@ -217,14 +381,16 @@ export class SkillEffects {
     }
     nextZoneId += 1;
     const id = `zone_${nextZoneId}`;
-    this.zones.set(id, {
+    const zone: Zone = {
       state: {
         id, ownerId, kind,
         position: { x: position.x, y: position.y },
         radius, ticksLeft: ticks, totalTicks: ticks,
       },
-      damage, heal,
-    });
+      damage, heal, effectTicks: 0, triggerRadius: 0, armTicks: 0,
+    };
+    this.zones.set(id, zone);
+    return zone;
   }
 
   /** Bir noktadan dışa doğru itmeli alan hasarı. */

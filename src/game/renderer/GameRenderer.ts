@@ -5,13 +5,22 @@
 // Visual effects: vignette, screen flash, ambient particles
 // ==========================================
 
+import { HD, loadPaintedWorld } from './PaintedWorld';
+import { initEntityArt } from './EntityArt';
 import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2 } from '../../../shared/types';
-import { TILE_SIZE, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, floorTheme, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE } from '../../../shared/types';
+import { TILE_SIZE, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE } from '../../../shared/types';
+import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { Camera } from './Camera';
 import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y } from './SpriteRenderer';
 import { drawPixelText, drawPixelTextOutlined, measurePixelText, PIXEL_FONT_HEIGHT } from './PixelFont';
+import { drawShrineAltar, drawArenaBrazier } from './ContentSprites';
+import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS } from '../../../shared/types';
 import { ParticleSystem } from './ParticleSystem';
 import { ClassFx } from './ClassFx';
+import { renderDangers, renderMonsterLinks, drawMonsterMarks } from './ContentFx';
+import { bossLore, isMiniBoss } from '../../../shared/types';
+import { HERO_ACTION, HERO_HEAD_ROOM } from './HeroSprites';
+import { VISION_RADIUS, VISION_RADIUS_DARKNESS } from '../minimap/sight';
 import { DecalSystem, DECAL_BLOOD, DECAL_SCORCH, DECAL_FROST, DECAL_CRATER } from './DecalSystem';
 
 // Logical render resolution
@@ -42,7 +51,7 @@ type QualityLevel = keyof typeof QUALITY_PRESETS;
 const BLOOM_SCALE = 0.25;
 
 // Damage number floating text
-type DamageNumberKind = 'damage' | 'heal' | 'gold' | 'critical' | 'fire' | 'ice' | 'poison' | 'holy';
+type DamageNumberKind = 'damage' | 'heal' | 'gold' | 'critical' | 'fire' | 'ice' | 'poison' | 'holy' | 'label';
 
 type DamageNumber = {
   x: number;
@@ -76,7 +85,16 @@ const DMG_COLOR: Record<DamageNumberKind, { color: string; glow: string; prefix:
   ice:      { color: '#bae6fd', glow: 'rgba(186,230,253,0.6)',  prefix: '', suffix: '' },
   poison:   { color: '#c4b5fd', glow: 'rgba(196,181,253,0.6)',  prefix: '', suffix: '' },
   holy:     { color: '#fef3c7', glow: 'rgba(254,243,199,0.65)', prefix: '', suffix: '' },
+  // Combo / block words — colour comes from COMBAT_LABELS, per label.
+  label:    { color: '#ffffff', glow: 'rgba(255,255,255,0.5)',  prefix: '', suffix: '' },
 };
+
+/** Dash patterns as constants — setLineDash in a render loop must not allocate. */
+const FROST_RING_DASH: number[] = [3, 3];
+const NO_DASH: number[] = [];
+
+/** A combat word ("Kırılma!") hangs a little longer than a number. */
+const COMBAT_LABEL_DURATION = 1.1;
 
 // Fog of war tile cache
 type FogState = 0 | 1 | 2; // 0 = hidden, 1 = explored, 2 = visible
@@ -107,7 +125,6 @@ function isEntityMoving(v: Vec2 | undefined): boolean {
   return Math.abs(v.x) > 0.02 || Math.abs(v.y) > 0.02;
 }
 
-const VISION_RADIUS = 11;
 /** Extra light-map border so the boss zoom-out never shows an unlit edge. */
 const LIGHT_MARGIN = 48;
 /** Base light level per act (0 Yüzey, 1 Derinlikler, 2 Ateşin Kalbi): cool, then sickly, then ember. */
@@ -117,14 +134,27 @@ const AMBIENT_DARKNESS = '#5a5c7c';
 function actOfFloor(floor: number): number {
   return floor >= 8 ? 2 : floor >= 5 ? 1 : 0;
 }
+const BOSS_BAR_COLORS: Readonly<Record<string, string>> = {
+  boss_spider_queen: '#a855f7',
+  boss_demon: '#ef4444',
+  boss_forge_guardian: '#f97316',
+  boss_stone_warden: '#a8a29e',
+  boss_flame_knight: '#ef4444',
+  boss_goblin_king: '#a3e635',
+  boss_hag: '#c084fc',
+  boss_spriggan: '#4ade80',
+  boss_cinder_dragon: '#fb923c',
+};
 const PROJECTILE_LIGHT: Readonly<Record<string, string>> = {
-  fireball: '#ff9a4a', holy_bolt: '#ffe9a8', spirit_bolt: '#9fe8ff',
+  fireball: '#ff9a4a', holy_bolt: '#ffe9a8', spirit_bolt: '#9fe8ff', sniper_bolt: '#7dd3fc',
 };
 const SIGHT_OCTANTS: ReadonlyArray<readonly [number, number, number, number]> = [
   [1, 0, 0, 1], [0, 1, 1, 0], [0, -1, 1, 0], [-1, 0, 0, 1],
   [-1, 0, 0, -1], [0, -1, -1, 0], [0, 1, -1, 0], [1, 0, 0, -1],
 ];
-const VISION_RADIUS_DARKNESS = 6;
+
+/** Heroes on screen whose name tag is drawn (max party size plus margin). */
+const MAX_NAME_TAGS = 8;
 
 export class GameRenderer {
   private readonly canvas: HTMLCanvasElement;
@@ -145,6 +175,7 @@ export class GameRenderer {
   private readonly isMobile: boolean;
   private readonly logicalWidth: number;
   private readonly logicalHeight: number;
+  private renderScale: number;
   private readonly devicePixelRatio: number;
 
   // Quality system
@@ -177,6 +208,7 @@ export class GameRenderer {
   private flashEnabled = true;
   private ambientEnabled = true;
   private highContrastTelegraph = false;
+  private readonly bossBarNames = new Map<string, string>();
 
   private screenFlashAlpha = 0;
   private screenFlashColor = '#ffffff';
@@ -221,6 +253,10 @@ export class GameRenderer {
 
   // Circular buffer write index for perf monitoring
   private _perfWriteIdx = 0;
+  private lastFrameAt = 0;
+  private frameGapEma = 16.7;
+  /** Set once the screen itself proved too slow for 'high'; stops quality flapping. */
+  private highDisabled = false;
 
   // Pre-created radial gradient canvas for fog (avoids creating gradients per-frame)
   private fogGradientCanvas: HTMLCanvasElement | null = null;
@@ -321,6 +357,16 @@ export class GameRenderer {
 
   // Last known monster position+color — used to emit death FX when server drops a dead monster from state
   // Previous-frame flags for edge-triggered VFX. See detectStateTransitions.
+  /**
+   * Per-player animation clock. `attacking` only says an attack is in progress;
+   * the swing needs to know when it began to play anticipation → strike →
+   * follow-through. Records are allocated once per player and reused.
+   */
+  private readonly heroAnim: Map<string, { atkStart: number; castStart: number; wasAttacking: boolean; prevCd: number }> = new Map();
+  /** Where and when the last ultimate fired, so its caster plays the cast pose. */
+  private ultCastX = 0;
+  private ultCastY = 0;
+  private ultCastAt = -1e9;
   private readonly prevPlayerFlags: Map<string, {
     dodging: boolean; alive: boolean; abilityCd: number; stun: number;
     abilityActive: boolean; comboTier: number;
@@ -362,11 +408,16 @@ export class GameRenderer {
 
     // Offscreen canvas for logical resolution rendering
     this.offscreen = document.createElement('canvas');
-    this.offscreen.width = this.logicalWidth;
-    this.offscreen.height = this.logicalHeight;
+    // The frame is still laid out in logical pixels; the backing store is denser
+    // so painted textures keep their detail instead of collapsing to 16 px.
+    this.renderScale = this.isMobile ? 2 : HD;
+    this.offscreen.width = this.logicalWidth * this.renderScale;
+    this.offscreen.height = this.logicalHeight * this.renderScale;
     const offCtx = this.offscreen.getContext('2d');
     if (!offCtx) throw new Error('Could not get offscreen 2D context');
     this.offCtx = offCtx;
+    loadPaintedWorld();
+    initEntityArt();
 
     this.camera = new Camera(this.logicalWidth, this.logicalHeight);
     this.sprites = new SpriteRenderer();
@@ -511,8 +562,24 @@ export class GameRenderer {
 
   setQuality(level: QualityLevel): void {
     this.quality = level;
+    this.applyRenderScale();
     const preset = QUALITY_PRESETS[level];
     this.particles.setMaxParticles(preset.particleMax);
+  }
+
+  /**
+   * Backing density of the frame. It is the single biggest cost on weak
+   * devices — every fill and composite scales with it — so it follows the
+   * quality tier, and never exceeds what the screen can actually show.
+   */
+  private applyRenderScale(): void {
+    const byQuality = this.quality === 'high' ? HD : this.quality === 'medium' ? 2 : 1;
+    const byScreen = Math.max(1, Math.ceil(this.canvas.width / this.logicalWidth));
+    const scale = Math.max(1, Math.min(byQuality, byScreen, this.isMobile ? 2 : HD));
+    if (scale === this.renderScale) return;
+    this.renderScale = scale;
+    this.offscreen.width = this.logicalWidth * scale;
+    this.offscreen.height = this.logicalHeight * scale;
   }
 
   /** Add a floating damage number */
@@ -583,6 +650,52 @@ export class GameRenderer {
       kind: resolvedKind,
       scale,
       shake: resolvedKind === 'critical' ? 1.2 : 0,
+      mergeBumpTimer: 0,
+    });
+  }
+
+  /**
+   * Float a combat word — "Kırılma!", "Patlama!", "Blok" — above an entity.
+   * It rides the damage-number list (kind 'label'), so it shares the cap, the
+   * fade and the bitmap font, but never merges with a number.
+   */
+  addCombatLabel(targetId: string, text: string, color: string): void {
+    const pos = this.prevEntityPositions.get(targetId);
+    if (!pos) return;
+    const x = pos.x * TILE_SIZE + TILE_SIZE / 2;
+    const y = pos.y * TILE_SIZE - 6;
+
+    // The same word on the same target within a moment: refresh, do not stack.
+    for (let i = 0; i < this.damageNumbers.length; i++) {
+      const dn = this.damageNumbers[i];
+      if (dn.kind !== 'label' || dn.text !== text) continue;
+      if (Math.abs(dn.x - x) < 12 && Math.abs(dn.y - y) < 12 && dn.life > dn.maxLife * 0.5) {
+        dn.life = dn.maxLife;
+        dn.mergeBumpTimer = 1;
+        return;
+      }
+    }
+    if (this.damageNumbers.length >= MAX_DAMAGE_NUMBERS) {
+      let oldestIdx = 0;
+      for (let i = 1; i < this.damageNumbers.length; i++) {
+        if (this.damageNumbers[i].life < this.damageNumbers[oldestIdx].life) oldestIdx = i;
+      }
+      this.damageNumbers[oldestIdx] = this.damageNumbers[this.damageNumbers.length - 1];
+      this.damageNumbers.pop();
+    }
+    this.damageNumbers.push({
+      x,
+      y,
+      vy: -30,
+      text,
+      rawValue: 0,
+      color,
+      glow: color,
+      life: COMBAT_LABEL_DURATION,
+      maxLife: COMBAT_LABEL_DURATION,
+      kind: 'label',
+      scale: 1.3,
+      shake: 0,
       mergeBumpTimer: 0,
     });
   }
@@ -689,6 +802,9 @@ export class GameRenderer {
       alchemist: '#bef264',
     };
     const color = classColor[playerClass] ?? '#ffffff';
+    this.ultCastX = wx;
+    this.ultCastY = wy;
+    this.ultCastAt = performance.now();
 
     // Softened from 0.55 → 0.28 for eye comfort
     this.triggerScreenFlash(color, 0.28);
@@ -758,6 +874,12 @@ export class GameRenderer {
 
     // Track frame time for auto-quality
     const frameStart = now;
+    // Time between presented frames. With a GPU canvas the draw calls return at
+    // once and the real cost lands on the compositor, so script time alone can
+    // look healthy while the screen crawls.
+    const sinceLast = now - this.lastFrameAt;
+    this.lastFrameAt = now;
+    if (sinceLast > 0 && sinceLast < 120) this.frameGapEma += (sinceLast - this.frameGapEma) * 0.05;
 
     // Update vision radius based on darkness modifier
     let hasDarkness = false;
@@ -927,6 +1049,7 @@ export class GameRenderer {
 
     // --- Draw to offscreen at logical resolution ---
     const ctx = this.offCtx;
+    ctx.setTransform(this.renderScale, 0, 0, this.renderScale, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
     // Apply zoom
@@ -989,11 +1112,17 @@ export class GameRenderer {
     // 4b. Attack telegraphs — drawn on the ground, under every entity, so an
     // incoming attack is readable even in a crowded room.
     this.renderTelegraphs(ctx, monstersArr, camX, camY);
+    // Monster-side danger zones (arming → hit → linger), tethers and aura rings.
+    renderDangers(ctx, state, camX, camY, this.logicalWidth, this.logicalHeight, this.animFrame, this.highContrastTelegraph);
+    renderMonsterLinks(ctx, state, monstersArr, camX, camY, this.animFrame);
 
     // 4c. Player-made ground zones (acid pools, fused brews) and their one-shot
     // effects. Same layer as telegraphs: on the floor, under everything.
     this.classFx.update(state, playersArr, projectilesArr, localPlayerId, this.animFrame, dt, preset.particles);
     this.classFx.renderGround(ctx, state, camX, camY, this.animFrame);
+    // 4c. Room props: the Sunak altar and the Meydan brazier, on their room's
+    // centre tile, under the entities.
+    this.renderRoomProps(ctx, state, camX, camY, localPlayerId);
 
     // 5. Render loot
     this.renderLoot(ctx, lootArr, camX, camY);
@@ -1007,6 +1136,8 @@ export class GameRenderer {
     // 8. Render players (dash afterimages first, so the rogue stands on top of them)
     this.classFx.renderGhosts(ctx, camX, camY, this.animFrame);
     this.renderPlayers(ctx, playersArr, state, camX, camY, localPlayerId, dt);
+    // Second-skill marks on top of entities (ward shell, roots, blindness…).
+    this.classFx.renderOverlays(ctx, playersArr, monstersArr, projectilesArr, camX, camY, this.animFrame);
 
     // 8c. Fog of war, now drawn OVER the entities.
     //
@@ -1038,9 +1169,9 @@ export class GameRenderer {
     ctx.restore();
 
     // 10b. Boss health bar at top of screen
-    if (isBossPhase) {
-      this.drawBossHealthBar(ctx, monstersArr);
-    }
+    // Story bosses own the boss phase; a Bekçi (mini-boss) shows its bar as
+    // soon as it has been hurt or has noticed someone.
+    this.drawBossHealthBar(ctx, monstersArr, isBossPhase);
 
     // 10c. Bloom post-processing — subtle glow for premium feel (before vignette/grain)
     if (preset.bloom > 0) {
@@ -1124,7 +1255,8 @@ export class GameRenderer {
     }
 
     // --- Scale offscreen to main canvas ---
-    this.ctx.imageSmoothingEnabled = false;
+    // At 1× the frame is pure pixel art again and must stay crisp.
+    this.ctx.imageSmoothingEnabled = this.renderScale > 1;
     this.ctx.drawImage(this.offscreen, 0, 0, this.canvas.width, this.canvas.height);
 
     // Clean up stale entity positions every ~60 frames (prevent memory leak, skip hot path)
@@ -1255,10 +1387,11 @@ export class GameRenderer {
     const w = this.logicalWidth;
     const h = this.logicalHeight;
     const step = this.quality === 'high' ? 6 : 10;
+    const rs = this.renderScale;
     ctx.globalAlpha = 0.04;
     for (let y = 0; y < h; y += step) {
       const shift = Math.sin(time * 2 + y * 0.15) * 1.5;
-      ctx.drawImage(this.offscreen, 0, y, w, 3, shift, y, w, 3);
+      ctx.drawImage(this.offscreen, 0, y * rs, w * rs, 3 * rs, shift, y, w, 3);
     }
     ctx.globalAlpha = 1;
   }
@@ -1714,9 +1847,12 @@ export class GameRenderer {
   private resizeCanvas(): void {
     const parent = this.canvas.parentElement;
     if (!parent) return;
+    this.applyRenderScale();
     const w = parent.clientWidth;
     const h = parent.clientHeight;
 
+    // Upright phone: player frame, floor header and map cover the top third, so the hero sits lower.
+    this.camera.setVerticalBias(this.isMobile && h > w * 1.3 ? 0.15 : 0);
     if (this.isMobile) {
       const dpr = Math.min(this.devicePixelRatio, 2);
       const newW = Math.floor(w * dpr);
@@ -1763,19 +1899,21 @@ export class GameRenderer {
     // Medium → Low: avg > 33ms (~30fps sustained)
     // Low → Medium: avg < 18ms (~55fps stable)
     // Medium → High: avg < 11ms (~90fps stable — only on powerful hardware)
-    if (avg > 22 && this.quality === 'high') {
+    const gap = this.frameGapEma;
+    if ((avg > 22 || gap > 25) && this.quality === 'high') {
+      if (avg <= 22) this.highDisabled = true;
       this.setQuality('medium');
       this.goodSamples = 0;
-    } else if (avg > 33 && this.quality === 'medium') {
+    } else if ((avg > 33 || gap > 36) && this.quality === 'medium') {
       this.setQuality('low');
       this.goodSamples = 0;
-    } else if (avg < 11 && this.quality === 'medium') {
+    } else if (avg < 11 && gap < 19 && !this.highDisabled && this.quality === 'medium') {
       this.goodSamples++;
       if (this.goodSamples >= 3) { // require 3 good checks before upgrading
         this.setQuality('high');
         this.goodSamples = 0;
       }
-    } else if (avg < 18 && this.quality === 'low') {
+    } else if (avg < 18 && gap < 19 && this.quality === 'low') {
       this.goodSamples++;
       if (this.goodSamples >= 2) {
         this.setQuality('medium');
@@ -1935,7 +2073,7 @@ export class GameRenderer {
   ): void {
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i];
-      if (!m.alive || m.telegraphKind === TELEGRAPH_NONE) continue;
+      if (!m.alive || m.hidden || m.telegraphKind === TELEGRAPH_NONE) continue;
       if (!this.camera.isVisible(m.position.x * TILE_SIZE, m.position.y * TILE_SIZE, 128, 128)) continue;
 
       const sx = Math.round(m.position.x * TILE_SIZE - camX);
@@ -2077,6 +2215,24 @@ export class GameRenderer {
       const wx = loot.position.x * TILE_SIZE;
       const wy = loot.position.y * TILE_SIZE;
       if (!this.camera.isVisible(wx, wy, TILE_SIZE, TILE_SIZE)) continue;
+      if (loot.type === 'weapon') {
+        // A found weapon: its own icon in a rarity glow, named in that colour.
+        const def = groundWeaponDef(loot.weaponId);
+        if (!def) continue;
+        drawGroundWeapon(ctx, wx - camX, wy - camY, def, this.animFrame);
+        const rarityColor = WEAPON_RARITY[def.rarity].color;
+        drawPixelTextOutlined(
+          ctx,
+          Math.floor(wx - camX + TILE_SIZE / 2) - measurePixelText(def.name) / 2,
+          Math.floor(wy - camY - 14) - PIXEL_FONT_HEIGHT,
+          def.name,
+          rarityColor,
+        );
+        if (preset.particles && this.animFrame % 6 === i % 6) {
+          this.particles.emitLootGlow(wx + TILE_SIZE / 2, wy, rarityColor);
+        }
+        continue;
+      }
       this.sprites.drawLoot(ctx, wx - camX, wy - camY, loot.type, this.animFrame);
 
       // Floating label above loot for clarity
@@ -2106,6 +2262,65 @@ export class GameRenderer {
     }
   }
 
+  /**
+   * Shrine altar and arena brazier. They are room features, not tiles: each
+   * stands on its room's centre tile and reads its state off the room
+   * (`featureUsed`, `arenaWave`, `cleared`). A handful per floor at most.
+   */
+  private renderRoomProps(
+    ctx: CanvasRenderingContext2D,
+    state: GameState,
+    camX: number,
+    camY: number,
+    localPlayerId: string,
+  ): void {
+    const rooms = state.dungeon.rooms;
+    const local = state.players[localPlayerId];
+    for (let i = 0; i < rooms.length; i++) {
+      const room = rooms[i];
+      if (room.category !== 'shrine' && room.category !== 'arena') continue;
+      const wx = room.centerX * TILE_SIZE;
+      const wy = room.centerY * TILE_SIZE;
+      // Generous bounds: the glow and the flame overhang the tile.
+      if (!this.camera.isVisible(wx - 8, wy - 16, TILE_SIZE + 16, TILE_SIZE + 24)) continue;
+      const sx = Math.floor(wx - camX);
+      const sy = Math.floor(wy - camY);
+      const used = room.featureUsed === true;
+
+      if (room.category === 'shrine') {
+        drawShrineAltar(ctx, sx, sy, this.animFrame, used);
+      } else {
+        const fighting = (room.arenaWave ?? 0) > 0 && !room.cleared;
+        drawArenaBrazier(ctx, sx, sy, this.animFrame, fighting ? 1 : used ? 2 : 0);
+      }
+
+      // Interact prompt: only while there is something to do, and only in reach.
+      if (used || !local?.alive) continue;
+      if (room.category === 'arena' && (room.arenaWave ?? 0) > 0) continue;
+      const dx = local.position.x - (room.centerX + 0.5);
+      const dy = local.position.y - (room.centerY + 0.5);
+      const distSq = dx * dx + dy * dy;
+      const pulse = 0.45 + Math.sin(this.animFrame * 0.3) * 0.2;
+      const accent = room.category === 'shrine' ? '#e9d5ff' : '#fdba74';
+      if (distSq <= ROOM_PROP_INTERACT_RADIUS * ROOM_PROP_INTERACT_RADIUS) {
+        ctx.globalAlpha = pulse + 0.3;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx - 2.5, sy - 2.5, TILE_SIZE + 5, TILE_SIZE + 5);
+        ctx.globalAlpha = 1;
+        const bobY = Math.floor(Math.sin(this.animFrame * 0.25) * 1.5);
+        drawPixelTextOutlined(ctx, sx + TILE_SIZE / 2 - measurePixelText('R') / 2, sy - 14 + bobY, 'R', accent, 1);
+      } else if (distSq <= 36) {
+        // Further out, a soft beacon so the prop reads as usable.
+        ctx.globalAlpha = pulse * 0.5;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx - 1.5, sy - 1.5, TILE_SIZE + 3, TILE_SIZE + 3);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
   private renderMonsters(
     ctx: CanvasRenderingContext2D,
     monsters: MonsterState[],
@@ -2118,6 +2333,9 @@ export class GameRenderer {
     for (let i = 0; i < monsters.length; i++) {
       const monster: MonsterState = monsters[i];
       if (!monster.alive) continue;
+      // Burrowed or in the air: nothing to draw; forget the old spot so it does
+      // not glide across the room when it surfaces.
+      if (monster.hidden) { this.prevEntityPositions.delete(monster.id); continue; }
 
       // Smooth position interpolation (skip during freeze frame)
       const prevMonPos = this.prevEntityPositions.get(monster.id);
@@ -2180,6 +2398,54 @@ export class GameRenderer {
         ctx.restore();
       }
 
+      // Champion: a second ring in the colour of its second affix.
+      if (monster.eliteAffix2) {
+        ctx.globalAlpha = 0.55 + Math.sin(this.animFrame * 0.2) * 0.2;
+        ctx.strokeStyle = ELITE_AFFIXES[monster.eliteAffix2]?.color ?? '#fbbf24';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(sx + renderSize / 2, sy + renderSize - 1, renderSize * 0.7, renderSize * 0.3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // Ayazlı: the slowing ring, drawn at its true radius so "stay outside it"
+      // is something the player can actually do.
+      if (monster.eliteAffix === 'frost_aura' || monster.eliteAffix2 === 'frost_aura') {
+        const acx = sx + renderSize / 2;
+        const acy = sy + renderSize / 2;
+        const ar = FROST_AURA_RADIUS * TILE_SIZE;
+        ctx.globalAlpha = 0.07;
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.arc(acx, acy, ar, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.4 + Math.sin(this.animFrame * 0.18) * 0.12;
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 1;
+        ctx.setLineDash(FROST_RING_DASH);
+        ctx.lineDashOffset = -this.animFrame * 0.5;
+        ctx.beginPath();
+        ctx.arc(acx, acy, ar, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash(NO_DASH);
+        ctx.lineDashOffset = 0;
+        ctx.globalAlpha = 1;
+      }
+
+      // Kemik Büyücü raising: a violet circle grows under it for the length of
+      // the cast — the cue to interrupt.
+      if (monster.casting && monster.type === 'bone_mage') {
+        const grow = 4 + (this.animFrame % 8);
+        ctx.globalAlpha = 0.65;
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(sx + renderSize / 2, sy + renderSize - 1, grow + 4, (grow + 4) * 0.45, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
       // Dynamic shadow source (high quality only)
       if (preset.shadowDynamic) {
         const wcx = monster.position.x * TILE_SIZE + TILE_SIZE / 2;
@@ -2230,6 +2496,22 @@ export class GameRenderer {
         isEntityMoving(monster.velocity),
       );
       if (applyHitSquash) ctx.restore();
+
+      // Chilled (ice hit it, not frozen yet): rime flecks — the cue that a
+      // physical hit will shatter.
+      if ((monster.chillTicks ?? 0) > 0 && (monster.freezeTicks ?? 0) <= 0) {
+        const tw = this.animFrame % 6 < 3 ? 0 : 1;
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(sx + 1, sy + 2 + tw, 1, 1);
+        ctx.fillRect(sx + Math.floor(renderSize) - 2, sy + 4 - tw, 1, 1);
+        ctx.fillRect(sx + Math.floor(renderSize / 2), sy - 1 + tw, 1, 1);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillRect(sx + 2, sy + Math.floor(renderSize) - 1, Math.floor(renderSize) - 4, 1);
+      }
+
+      if (monster.warded || monster.empowered || monster.casting) {
+        drawMonsterMarks(ctx, monster, sx, sy, renderSize, this.animFrame);
+      }
 
       // Elite crown indicator above sprite
       if (monster.isElite && !flashWhite) {
@@ -2305,20 +2587,22 @@ export class GameRenderer {
   ): void {
     const wx = player.position.x * TILE_SIZE;
     const wy = player.position.y * TILE_SIZE;
-    if (!this.camera.isVisible(wx, wy, TILE_SIZE, TILE_SIZE)) return;
+    // The body lies wider than its tile.
+    if (!this.camera.isVisible(wx - TILE_SIZE * 1.5, wy - TILE_SIZE, TILE_SIZE * 4, TILE_SIZE * 2.5)) return;
 
     const cx = Math.floor(wx - camX) + TILE_SIZE / 2;
     const cy = Math.floor(wy - camY) + TILE_SIZE / 2;
     const pulse = 0.5 + Math.sin(this.animFrame * 0.35) * 0.2;
     const progress = player.reviveProgress ?? 0;
 
+    // Body on the ground: the hero's own downed pose.
+    this.sprites.setCurrentLightSource(null);
+    this.sprites.drawPlayer(
+      ctx, cx - TILE_SIZE / 2, cy - TILE_SIZE / 2, player.class, 'right', false, this.animFrame,
+      false, false, false, false, false, 0, false, player.weapon, HERO_ACTION.downed, 0,
+    );
+
     ctx.save();
-    // Body on the ground.
-    ctx.globalAlpha = 0.5;
-    ctx.fillStyle = '#4b5563';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 3, 7, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
 
     // Base ring: always visible, so the downed ally reads at a glance.
     ctx.globalAlpha = progress > 0 ? 0.35 : pulse * 0.7;
@@ -2343,7 +2627,7 @@ export class GameRenderer {
     // Centred by hand — the font helper draws from the left edge.
     const label = player.name;
     const w = measurePixelText(label, 1);
-    drawPixelTextOutlined(ctx, Math.round(cx - w / 2), Math.round(cy - 20), label, '#fca5a5', 1);
+    drawPixelTextOutlined(ctx, Math.round(cx - w / 2), Math.round(cy - 22), label, '#fca5a5', 1);
   }
 
   private renderPlayers(
@@ -2356,6 +2640,7 @@ export class GameRenderer {
     dt: number,
   ): void {
     const isFrozen = this.freezeFrameMs > 0;
+    this.tagCount = 0;
     for (let i = 0; i < players.length; i++) {
       const player: PlayerState = players[i];
       if (!player.alive) {
@@ -2391,7 +2676,49 @@ export class GameRenderer {
 
       const wx = plrRenderX * TILE_SIZE;
       const wy = plrRenderY * TILE_SIZE;
-      if (!this.camera.isVisible(wx, wy, TILE_SIZE, TILE_SIZE)) continue;
+      // The figure stands on its tile but rises well above it, and a weapon at
+      // full reach leaves the tile sideways too.
+      if (!this.camera.isVisible(wx - TILE_SIZE * 1.5, wy - TILE_SIZE * 2.5, TILE_SIZE * 4, TILE_SIZE * 4)) continue;
+
+      // Which frame of which animation this player is in.
+      const nowMs = performance.now();
+      let anim = this.heroAnim.get(player.id);
+      if (!anim) {
+        if (this.heroAnim.size > 32) this.heroAnim.clear();
+        anim = { atkStart: -1e9, castStart: -1e9, wasAttacking: false, prevCd: player.abilityCooldownTicks };
+        this.heroAnim.set(player.id, anim);
+      }
+      if (player.attacking && !anim.wasAttacking) anim.atkStart = nowMs;
+      anim.wasAttacking = player.attacking;
+      // The cooldown jumping up means the ability fired this snapshot.
+      if (player.abilityCooldownTicks > anim.prevCd + 10) anim.castStart = nowMs;
+      anim.prevCd = player.abilityCooldownTicks;
+      if (this.ultCastAt > anim.castStart && nowMs - this.ultCastAt < 450
+        && Math.abs(this.ultCastX - (wx + TILE_SIZE / 2)) < TILE_SIZE * 1.5
+        && Math.abs(this.ultCastY - (wy + TILE_SIZE / 2)) < TILE_SIZE * 1.5) {
+        anim.castStart = nowMs;
+      }
+      const plrMoving = isEntityMoving(player.velocity);
+      const sinceCast = nowMs - anim.castStart;
+      const sinceAtk = nowMs - anim.atkStart;
+      let heroAction: number;
+      let heroPhase: number;
+      if (player.dodging) {
+        heroAction = HERO_ACTION.dodge;
+        heroPhase = Math.floor(nowMs / 70) & 3;
+      } else if (sinceCast < 450) {
+        heroAction = HERO_ACTION.cast;
+        heroPhase = Math.floor(sinceCast / 150) & 1;
+      } else if (sinceAtk < 300 || player.attacking) {
+        heroAction = HERO_ACTION.attack;
+        heroPhase = sinceAtk < 70 ? 0 : sinceAtk < 190 ? 1 : 2;
+      } else if (plrMoving) {
+        heroAction = HERO_ACTION.walk;
+        heroPhase = this.animFrame & 3;
+      } else {
+        heroAction = -1; // idle: SpriteRenderer picks breath and blink
+        heroPhase = 0;
+      }
 
       const sx = Math.floor(wx - camX);
       const sy = Math.floor(wy - camY);
@@ -2447,8 +2774,8 @@ export class GameRenderer {
       if (player.dodging) {
         // Cyan glow halo behind player
         const gcx = sx + TILE_SIZE / 2;
-        const gcy = sy + TILE_SIZE / 2;
-        const glowR = TILE_SIZE * 0.8;
+        const gcy = sy + TILE_SIZE / 2 - 3;
+        const glowR = TILE_SIZE * 0.95;
         const iframePulse = 0.55 + Math.sin(this.animFrame * 1.2) * 0.1;
         ctx.save();
         ctx.globalAlpha = iframePulse * 0.35;
@@ -2465,13 +2792,13 @@ export class GameRenderer {
         this.sprites.drawPlayer(
           ctx, sx + trailOffX * 2, sy + trailOffY * 2,
           player.class, player.facing, false, this.animFrame,
-          false, false, false, false, false, 0,
+          false, false, false, false, false, 0, true, player.weapon, heroAction, (heroPhase + 2) & 3,
         );
         ctx.globalAlpha = 0.35;
         this.sprites.drawPlayer(
           ctx, sx + trailOffX, sy + trailOffY,
           player.class, player.facing, false, this.animFrame,
-          false, false, false, false, false, 0,
+          false, false, false, false, false, 0, true, player.weapon, heroAction, (heroPhase + 3) & 3,
         );
         // Main sprite slightly translucent to match i-frame feel
         ctx.globalAlpha = 0.7;
@@ -2552,7 +2879,10 @@ export class GameRenderer {
         player.poisoned,
         player.slowed,
         player.stunTicks,
-        isEntityMoving(player.velocity),
+        plrMoving,
+        player.weapon,
+        heroAction,
+        heroPhase,
       );
       if (applyPSquash) ctx.restore();
 
@@ -2588,7 +2918,12 @@ export class GameRenderer {
         this.particles.emitSpeedTrail(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2);
       }
 
-      this.drawNameTag(ctx, sx + TILE_SIZE / 2, sy - 6, player.name, player.id === localPlayerId, player.level);
+      if (this.tagCount < MAX_NAME_TAGS) {
+        const k = this.tagCount++;
+        this.tagX[k] = sx + TILE_SIZE / 2;
+        this.tagY[k] = sy - HERO_HEAD_ROOM - 8;
+        this.tagPlayer[k] = player;
+      }
       this.drawHealthBar(ctx, sx, sy + TILE_SIZE + 1, TILE_SIZE, player.hp, player.maxHp, player.id);
       this.drawManaBar(ctx, sx, sy + TILE_SIZE + 5, TILE_SIZE, player.mana, player.maxMana);
 
@@ -2596,11 +2931,50 @@ export class GameRenderer {
       if (player.id === localPlayerId) {
         const interactable = this.getNearbyInteractable(state, player.position.x, player.position.y);
         if (interactable) {
-          this.drawInteractIndicator(ctx, sx + TILE_SIZE / 2, sy - 22, interactable);
+          this.drawInteractIndicator(ctx, sx + TILE_SIZE / 2, sy - HERO_HEAD_ROOM - 24, interactable);
         }
       }
     }
+    this.drawNameTags(ctx, localPlayerId);
   }
+
+  /**
+   * Name tags after every hero, so no sprite covers one. Yours first; another
+   * tag that would overlap one already drawn is left out (a party standing in
+   * a knot would otherwise read as one smudge of letters).
+   */
+  private drawNameTags(ctx: CanvasRenderingContext2D, localPlayerId: string): void {
+    let drawn = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let k = 0; k < this.tagCount; k++) {
+        const p = this.tagPlayer[k];
+        if (!p || (p.id === localPlayerId) !== (pass === 0)) continue;
+        const text = p.level > 1 ? `${p.name} Lv${p.level}` : p.name;
+        const w = measurePixelText(text) + 4;
+        const x0 = this.tagX[k] - w / 2;
+        const y0 = this.tagY[k] - 5;
+        let clash = false;
+        for (let j = 0; j < drawn; j++) {
+          if (x0 < this.tagBoxX[j] + this.tagBoxW[j] && x0 + w > this.tagBoxX[j] && Math.abs(y0 - this.tagBoxY[j]) < 7) { clash = true; break; }
+        }
+        if (clash) continue;
+        this.tagBoxX[drawn] = x0;
+        this.tagBoxY[drawn] = y0;
+        this.tagBoxW[drawn] = w;
+        drawn++;
+        this.drawNameTag(ctx, this.tagX[k], this.tagY[k], p.name, p.id === localPlayerId, p.level);
+      }
+    }
+    for (let k = 0; k < this.tagCount; k++) this.tagPlayer[k] = null;
+  }
+
+  private tagCount = 0;
+  private readonly tagX = new Float32Array(MAX_NAME_TAGS);
+  private readonly tagY = new Float32Array(MAX_NAME_TAGS);
+  private readonly tagPlayer: (PlayerState | null)[] = new Array(MAX_NAME_TAGS).fill(null);
+  private readonly tagBoxX = new Float32Array(MAX_NAME_TAGS);
+  private readonly tagBoxY = new Float32Array(MAX_NAME_TAGS);
+  private readonly tagBoxW = new Float32Array(MAX_NAME_TAGS);
 
   private drawNameTag(
     ctx: CanvasRenderingContext2D,
@@ -2697,33 +3071,33 @@ export class GameRenderer {
   private drawBossHealthBar(
     ctx: CanvasRenderingContext2D,
     monsters: MonsterState[],
+    bossPhase: boolean,
   ): void {
-    // Find ANY alive boss monster (not just boss_demon)
-    const boss = monsters.find(m => m.type.startsWith('boss_') && m.alive);
+    let boss: MonsterState | null = null;
+    for (let i = 0; i < monsters.length; i++) {
+      const m = monsters[i];
+      if (!m.alive || !m.type.startsWith('boss_')) continue;
+      if (bossPhase) { boss = m; break; }
+      // Exploring: only a Bekçi shows a bar, once it is hurt or on screen.
+      if (!isMiniBoss(m.type)) continue;
+      if (m.hp < m.maxHp || this.camera.isVisible(m.position.x * TILE_SIZE, m.position.y * TILE_SIZE, TILE_SIZE, TILE_SIZE)) { boss = m; break; }
+    }
     if (!boss) return;
 
-    // Boss display names
-    const BOSS_NAMES: Record<string, string> = {
-      boss_spider_queen: 'ÖRÜMCEK KRALİÇE',
-      boss_demon: 'MOR\'KHAN',
-      boss_forge_guardian: 'DEMİR KORUYUCU',
-      boss_stone_warden: 'TAŞ MUHAFIZ',
-      boss_flame_knight: 'ALEV ŞÖVALYESİ',
-    };
-    const BOSS_COLORS: Record<string, string> = {
-      boss_spider_queen: '#a855f7',
-      boss_demon: '#ef4444',
-      boss_forge_guardian: '#f97316',
-      boss_stone_warden: '#78716c',
-      boss_flame_knight: '#ef4444',
-    };
-    const bossName = BOSS_NAMES[boss.type] ?? boss.type.toUpperCase();
-    const bossColor = BOSS_COLORS[boss.type] ?? '#ef4444';
+    // Names come from shared/lore.ts (story bosses and Bekçi alike).
+    let bossName = this.bossBarNames.get(boss.type);
+    if (bossName === undefined) {
+      bossName = (bossLore(boss.type)?.name ?? boss.type).toLocaleUpperCase('tr-TR');
+      this.bossBarNames.set(boss.type, bossName);
+    }
+    const bossColor = BOSS_BAR_COLORS[boss.type] ?? MONSTER_STATS[boss.type].color;
 
     const barWidth = Math.floor(this.logicalWidth * 0.5);
     const barHeight = 6;
     const barX = Math.floor((this.logicalWidth - barWidth) / 2);
-    const barY = 8;
+    // Outside the boss phase the floor panel sits at the top centre; a Bekçi's
+    // bar goes under it.
+    const barY = bossPhase ? 8 : 52;
     const ratio = Math.max(0, boss.hp / boss.maxHp);
 
     // Boss phase indicator (small dots under name)
@@ -3411,7 +3785,7 @@ export class GameRenderer {
         if (prev.abilityCd > 0 && p.abilityCooldownTicks <= 0 && p.alive) {
           this.particles.emitAbilityReady(wx, wy, color);
         }
-        if (p.stunTicks > 0 && prev.stun <= 0) this.particles.emitStunStars(wx, wy - 10);
+        if (p.stunTicks > 0 && prev.stun <= 0) this.particles.emitStunStars(wx, wy - 10 - HERO_HEAD_ROOM);
         // Combo tier crossings: 4 / 6 / 10, same thresholds the HUD uses.
         const tier = p.comboCount >= 10 ? 3 : p.comboCount >= 6 ? 2 : p.comboCount >= 4 ? 1 : 0;
         if (tier > prev.comboTier) this.particles.emitComboRing(wx, wy, tier);
@@ -3650,7 +4024,13 @@ export class GameRenderer {
         if (preset2.particles) {
           this.particles.emitDeath(snap.x, snap.y, color);
           this.particles.emitDeathSoul(snap.x, snap.y, color);
+          // Content monsters go out in their own element.
+          if (snap.type === 'bomber' || snap.type === 'fire_imp') this.particles.emitFireTrail(snap.x, snap.y);
+          else if (snap.type === 'frost_spirit') this.particles.emitIceStorm(snap.x, snap.y);
+          else if (snap.type === 'bone_mage') this.particles.emitMagicBurst(snap.x, snap.y);
         }
+        if (snap.type === 'bomber' || snap.type === 'fire_imp') this.addScorch(snap.x, snap.y, 0.9);
+        else if (snap.type === 'frost_spirit') this.addFrost(snap.x, snap.y, 1);
         this.addBloodSplatter(snap.x, snap.y, color, snap.isBoss ? 2.2 : 1);
         if (snap.isBoss) this.addCrater(snap.x, snap.y, 2.4);
         // Client-side dying entity for squash+spin
@@ -3729,6 +4109,7 @@ export class GameRenderer {
           break;
         }
         case 'skeleton':
+        case 'bone_mage':
         case 'dark_knight': {
           // Bone: shudders apart in place rather than tipping.
           jitter = (1 - t) * 1.5;
@@ -3737,6 +4118,8 @@ export class GameRenderer {
           break;
         }
         case 'bat':
+        case 'frost_spirit':
+        case 'fire_imp':
         case 'wraith':
         case 'phantom': {
           // Airborne / incorporeal: falls and spins out.

@@ -1,4 +1,11 @@
 import { ImageResponse } from 'next/og';
+import { CLASS_ORDER } from '../../shared/classes';
+import { MONSTER_STATS } from '../../shared/monsters';
+import { isBossType } from '../../shared/monster-names';
+import { MODE_ORDER, STORY_FLOORS } from '../../shared/modes';
+
+// Counts on the card come from the game's own tables.
+const MONSTER_COUNT = Object.keys(MONSTER_STATS).filter((t) => !isBossType(t)).length;
 
 // Next.js auto-discovers this file and generates /opengraph-image
 // Shared by /twitter-image.tsx via re-export below
@@ -132,7 +139,7 @@ export default async function Image() {
           >
             Arkadaşlarınla&nbsp;
             <span style={{ color: '#c4b5fd', textShadow: '0 0 24px rgba(139,92,246,0.4)' }}>
-              10 kat derin.
+              {STORY_FLOORS} kat derin.
             </span>
             <br />
             <span style={{ color: '#fde68a', textShadow: '0 0 20px rgba(245,158,11,0.35)' }}>
@@ -153,10 +160,10 @@ export default async function Image() {
         >
           <div style={{ display: 'flex', gap: 40 }}>
             {[
-              { v: '10', l: 'KAT', c: '#c4b5fd' },
-              { v: '17', l: 'CANAVAR', c: '#fcd34d' },
-              { v: '4', l: 'SINIF', c: '#86efac' },
-              { v: '∞', l: 'RASTGELE', c: '#7dd3fc' },
+              { v: String(STORY_FLOORS), l: 'KAT', c: '#c4b5fd' },
+              { v: String(MONSTER_COUNT), l: 'CANAVAR', c: '#fcd34d' },
+              { v: String(CLASS_ORDER.length), l: 'SINIF', c: '#86efac' },
+              { v: String(MODE_ORDER.length), l: 'MOD', c: '#7dd3fc' },
             ].map((s) => (
               <div
                 key={s.l}

@@ -5,7 +5,12 @@ import {
   TICK_RATE,
   TELEGRAPH_CIRCLE,
   TELEGRAPH_CONE,
+  TELEGRAPH_LINE,
   BOSS_ABILITY_WINDUP_TICKS,
+  BOSS_TUNING,
+  DANGER_CIRCLE,
+  DANGER_LINE,
+  partyExtra,
 } from '../../shared/types';
 
 import {
@@ -20,6 +25,8 @@ import {
   tryAttack,
   startBossAoe,
 } from './MonsterAI';
+import { bossTick, blastOnPlayers, lanesFrom } from './BossMechanics';
+import { beginCast, tickCast, setTelegraph, clearTelegraph, rayLength } from './ContentAI';
 
 // --- Boss charge constants ---
 export const BOSS_CHARGE_RANGE = 6;
@@ -73,7 +80,11 @@ export const FLAME_SPIN_COOLDOWN = 160; // ticks — spinning slash every 8s
 export const FLAME_SPIN_RANGE = 2.0; // tiles
 export const FLAME_SPIN_DAMAGE_MULT = 2.0;
 
-// --- Selvira (Spider Queen): web swarms, 2 phases at 50% HP ---
+// --- Selvira (Spider Queen): three phases ---
+//   0  web shot, charge, spiderlings
+//   1  (66%) Ağ Tarlası — lingering webs under the party; the arena shrinks
+//   2  (33%) the old frenzy (faster webs that root, quicker brood) plus
+//      Tavandan İniş — she vanishes upward and drops on someone, leaving young
 export function updateBossSpiderQueen(
   m: MonsterContext,
   nearest: NearestPlayer | null,
@@ -81,13 +92,68 @@ export function updateBossSpiderQueen(
   tiles: TileType[][],
 ): AttackResult {
   const stats = MONSTER_STATS.boss_spider_queen;
+  const cfg = BOSS_TUNING.queen;
+  const phase = bossTick(m, nearest !== null);
+  const extra = partyExtra(m.partySize);
+  const phase2 = phase >= 2;
 
+  // Tavandan İniş in flight: she is off the floor entirely.
+  if (m.hidden) {
+    m.aiState = 'phase';
+    m.state.velocity = { x: 0, y: 0 };
+    m.abilityTicks -= 1;
+    if (m.abilityTicks > 0) return null;
+    if (m.abilityStep === 1) {
+      const target = players.find((p) => p.id === m.abilityTargetId && p.alive);
+      if (target && m.canStandAt(target.position.x, target.position.y, tiles)) {
+        m.state.position.x = target.position.x;
+        m.state.position.y = target.position.y;
+      }
+      m.dangerRequests.push({
+        kind: 'burrow', shape: DANGER_CIRCLE, x: m.state.position.x, y: m.state.position.y,
+        radius: cfg.leapRadius, armTicks: cfg.leapArmTicks,
+        damage: Math.floor(m.scaledAttack * cfg.leapDamageMult), knockback: 8,
+      });
+      m.abilityStep = 2;
+      m.abilityTicks = cfg.leapArmTicks;
+      return null;
+    }
+    m.hidden = false;
+    m.phaseActive = false;
+    m.abilityStep = 0;
+    m.attackCooldown = Math.max(m.attackCooldown, 20);
+    m.summonRequests.push({ type: 'spider', count: cfg.leapBroodCount + extra, hpMult: 0.6 });
+    return null;
+  }
 
-  // Phase 2 at 50% HP: faster web, more summons, web all players
-  const hpRatio = m.state.hp / m.state.maxHp;
-  const phase2 = hpRatio <= 0.5;
-  if (phase2 && m.state.bossPhase < 1) {
-    m.state.bossPhase = 1;
+  // Phase 1 — Ağ Tarlası: a web under each player, one more per extra hand.
+  if (phase >= 1 && m.abilityCd <= 0 && nearest && nearest.distance <= DETECTION_RANGE + 3) {
+    m.abilityCd = cfg.webCooldown;
+    blastOnPlayers(m, players, {
+      kind: 'web', radius: cfg.webRadius, armTicks: cfg.webArmTicks, lingerTicks: cfg.webLingerTicks,
+      damage: 0, slowMult: cfg.webSlowMult, slowTicks: 12,
+    }, extra, 3);
+  }
+
+  // Phase 2 — Tavandan İniş.
+  if (phase2 && m.abilityCd2 <= 0 && nearest && m.chargeTimer <= 0) {
+    m.abilityCd2 = cfg.leapCooldown;
+    // Drop on whoever is farthest away: the one who thought they were safe.
+    let pick = nearest.id;
+    let best = -1;
+    for (const p of players) {
+      if (!p.alive) continue;
+      const dx = p.position.x - m.state.position.x;
+      const dy = p.position.y - m.state.position.y;
+      const d = dx * dx + dy * dy;
+      if (d > best) { best = d; pick = p.id; }
+    }
+    m.abilityTargetId = pick;
+    m.hidden = true;
+    m.phaseActive = true;
+    m.abilityStep = 1;
+    m.abilityTicks = cfg.leapRiseTicks;
+    return null;
   }
 
   const webCd = phase2 ? Math.floor(SPIDER_WEB_COOLDOWN * 0.5) : SPIDER_WEB_COOLDOWN;
@@ -165,21 +231,38 @@ export function updateBossDemon(
   m: MonsterContext,
   nearest: NearestPlayer | null,
   tiles: TileType[][],
+  players: ReadonlyArray<{ id: string; position: Vec2; alive: boolean }> = [],
 ): AttackResult {
   const stats = MONSTER_STATS.boss_demon;
+  const cfg = BOSS_TUNING.demon;
 
+  // Phase transitions: 0→1 at 75%, 1→2 at 50%, 2→3 at 25% (shared/bosses.ts)
+  const phase = bossTick(m, nearest !== null);
+  const extra = partyExtra(m.partySize);
 
-  // Phase transitions: 0→1 at 75%, 1→2 at 50%, 2→3 at 25%
-  const hpRatio = m.state.hp / m.state.maxHp;
-  if (hpRatio <= 0.25 && m.state.bossPhase < 3) {
-    m.state.bossPhase = 3;
-  } else if (hpRatio <= 0.5 && m.state.bossPhase < 2) {
-    m.state.bossPhase = 2;
-  } else if (hpRatio <= 0.75 && m.state.bossPhase < 1) {
-    m.state.bossPhase = 1;
+  // Ateş-i Kadim Sütunları (phase 1+): the Fire comes up under every player.
+  // He does not stop for it — the pillars are thrown while he keeps coming, so
+  // the question is where to stand, not when to hit.
+  if (phase >= 1 && m.abilityCd <= 0 && nearest && !m.pendingAoe) {
+    m.abilityCd = Math.floor(cfg.pillarCooldown * (phase >= 3 ? 0.7 : 1));
+    blastOnPlayers(m, players, {
+      kind: 'fire', radius: cfg.pillarRadius, armTicks: cfg.pillarArmTicks, lingerTicks: cfg.pillarLingerTicks,
+      damage: Math.floor(m.scaledAttack * cfg.pillarDamageMult),
+      tickDamage: Math.max(1, Math.floor(m.scaledAttack * 0.2)), damageType: 'fire',
+    }, extra * 2 + (phase >= 3 ? 1 : 0), 3.5);
   }
 
-  const phase = m.state.bossPhase;
+  // Haç Alevi (phase 2+): a cross of fire through the throne room, turned 45°
+  // each time so the safe quarter moves.
+  if (phase >= 2 && m.abilityCd2 <= 0 && nearest && !m.pendingAoe) {
+    m.abilityCd2 = Math.floor(cfg.crossCooldown * (phase >= 3 ? 0.8 : 1));
+    m.abilityStep += 1;
+    lanesFrom(m, tiles, 4 + extra * 2, (m.abilityStep % 2) * (Math.PI / 4), {
+      kind: 'fire', length: cfg.crossLength, halfWidth: cfg.crossHalfWidth, armTicks: cfg.crossArmTicks,
+      lingerTicks: cfg.crossLingerTicks, damage: Math.floor(m.scaledAttack * cfg.crossDamageMult),
+      tickDamage: Math.max(1, Math.floor(m.scaledAttack * 0.2)), damageType: 'fire',
+    });
+  }
 
   // Phase scaling: faster summons, faster charges, more damage
   const summonCdMult = phase >= 3 ? 0.4 : phase >= 2 ? 0.6 : phase >= 1 ? 0.8 : 1.0;
@@ -271,7 +354,29 @@ export function updateBossForgeGuardian(
   tiles: TileType[][],
 ): AttackResult {
   const stats = MONSTER_STATS.boss_forge_guardian;
+  const cfg = BOSS_TUNING.forge;
+  const phase = bossTick(m, nearest !== null);
+  const extra = partyExtra(m.partySize);
 
+  // Phase 1 — Kıvılcım Yağmuru: a spark lands on every player.
+  if (phase >= 1 && m.abilityCd <= 0 && nearest && !m.pendingAoe) {
+    m.abilityCd = cfg.sparkCooldown;
+    blastOnPlayers(m, players, {
+      kind: 'fire', radius: cfg.sparkRadius, armTicks: cfg.sparkArmTicks,
+      damage: Math.floor(m.scaledAttack * cfg.sparkDamageMult), damageType: 'fire',
+    }, extra, 2.5);
+  }
+
+  // Phase 2 — Ocak Hattı: the forge vents along the floor in straight lanes.
+  if (phase >= 2 && m.abilityCd2 <= 0 && nearest && !m.pendingAoe) {
+    m.abilityCd2 = cfg.laneCooldown;
+    m.abilityStep += 1;
+    lanesFrom(m, tiles, 4 + extra * 2, (m.abilityStep % 2) * (Math.PI / 4), {
+      kind: 'fire', length: cfg.laneLength, halfWidth: cfg.laneHalfWidth, armTicks: cfg.laneArmTicks,
+      lingerTicks: cfg.laneLingerTicks, damage: Math.floor(m.scaledAttack * cfg.laneDamageMult),
+      tickDamage: Math.max(1, Math.floor(m.scaledAttack * 0.2)), damageType: 'fire',
+    });
+  }
 
   // Enrage at 50% HP — faster attacks, faster movement
   const hpRatio = m.state.hp / m.state.maxHp;
@@ -321,7 +426,30 @@ export function updateBossStoneWarden(
   tiles: TileType[][],
 ): AttackResult {
   const stats = MONSTER_STATS.boss_stone_warden;
+  const cfg = BOSS_TUNING.warden;
+  const phase = bossTick(m, nearest !== null);
+  const extra = partyExtra(m.partySize);
 
+  // Phase 1 — Göçük: the garden's ceiling comes down. One rock on each player,
+  // the rest scattered around them; caught under one, you are dazed.
+  if (phase >= 1 && m.abilityCd <= 0 && nearest && !m.pendingAoe) {
+    m.abilityCd = phase >= 2 ? Math.floor(cfg.rockCooldown * 0.8) : cfg.rockCooldown;
+    blastOnPlayers(m, players, {
+      kind: 'rock', radius: cfg.rockRadius, armTicks: cfg.rockArmTicks,
+      damage: Math.floor(m.scaledAttack * cfg.rockDamageMult), stunTicks: cfg.rockStunTicks,
+    }, cfg.rockExtra + extra, cfg.rockScatter);
+  }
+
+  // Phase 2 — Çatlak: cracks run out from him; the gaps between them alternate.
+  if (phase >= 2 && m.abilityCd2 <= 0 && nearest && !m.pendingAoe) {
+    m.abilityCd2 = cfg.crackCooldown;
+    m.abilityStep += 1;
+    const arms = cfg.crackArms + extra * 2;
+    lanesFrom(m, tiles, arms, (m.abilityStep % 2) * (Math.PI / arms), {
+      kind: 'rock', length: cfg.crackLength, halfWidth: cfg.crackHalfWidth, armTicks: cfg.crackArmTicks,
+      damage: Math.floor(m.scaledAttack * cfg.crackDamageMult),
+    });
+  }
 
   // Rock shield — activate at 40% HP, lasts 4 seconds, recharges.
   // Cooldown is tracked in its own counter; the old version keyed off
@@ -403,13 +531,63 @@ export function updateBossFlameKnight(
   tiles: TileType[][],
 ): AttackResult {
   const stats = MONSTER_STATS.boss_flame_knight;
+  const cfg = BOSS_TUNING.knight;
+  const phase = bossTick(m, nearest !== null);
+  const extra = partyExtra(m.partySize);
+  const chargeSpeed = stats.speed * FLAME_CHARGE_SPEED_MULT / TICK_RATE;
 
+  // Charge windup. The charge used to start the instant it came off cooldown —
+  // the fastest attack in the game was also the only one with no tell. Now a
+  // lane lights up first and he runs exactly along it.
+  if (m.castTicks > 0) {
+    if (tickCast(m)) {
+      m.flameChargeTimer = FLAME_CHARGE_DURATION;
+      m.chargeHitPlayerIds.length = 0;
+      m.abilityVec.x = m.state.position.x;
+      m.abilityVec.y = m.state.position.y;
+      m.aiState = 'charge';
+      m.state.attackProgress = 1;
+    }
+    return null;
+  }
 
   // Handle active flame charge
   if (m.flameChargeTimer > 0) {
     m.flameChargeTimer -= 1;
-    const speed = stats.speed * FLAME_CHARGE_SPEED_MULT / TICK_RATE;
+    const speed = chargeSpeed;
     m.tryMove(m.flameChargeDir.x * speed, m.flameChargeDir.y * speed, tiles);
+    if (m.flameChargeTimer <= 0) {
+      clearTelegraph(m);
+      // Phase 1+: the ground he crossed keeps burning.
+      const tx = m.state.position.x - m.abilityVec.x;
+      const ty = m.state.position.y - m.abilityVec.y;
+      const run = Math.sqrt(tx * tx + ty * ty);
+      if (phase >= 1 && run > 1) {
+        m.dangerRequests.push({
+          kind: 'fire', shape: DANGER_LINE, x: m.abilityVec.x, y: m.abilityVec.y,
+          radius: cfg.chargeHalfWidth * 0.8, dirX: tx / run, dirY: ty / run, length: run,
+          armTicks: 6, lingerTicks: cfg.trailLingerTicks, damage: 0,
+          tickDamage: Math.max(1, Math.floor(m.scaledAttack * cfg.trailTickDamageMult)),
+          tickInterval: BOSS_TUNING.lingerTickInterval, damageType: 'fire',
+        });
+      }
+      // Phase 2 — Zincirleme Hücum: he turns and comes again.
+      if (phase >= 2 && m.abilityStep < cfg.chainCharges - 1 && nearest && nearest.distance > 1) {
+        m.abilityStep += 1;
+        const dx = (nearest.position.x - m.state.position.x) / nearest.distance;
+        const dy = (nearest.position.y - m.state.position.y) / nearest.distance;
+        m.flameChargeDir = { x: dx, y: dy };
+        m.updateFacing(dx, dy);
+        beginCast(m, cfg.chargeWindupTicks + cfg.chainGapTicks);
+        setTelegraph(
+          m, TELEGRAPH_LINE,
+          rayLength(tiles, m.state.position.x, m.state.position.y, dx, dy, chargeSpeed * FLAME_CHARGE_DURATION),
+          dx, dy, cfg.chargeHalfWidth,
+        );
+      } else {
+        m.abilityStep = 0;
+      }
+    }
 
     // Hit players during charge — once per player per charge. Without this guard the
     // charge pushed an aoeHit every tick it overlapped, landing up to 15 separate
@@ -430,6 +608,18 @@ export function updateBossFlameKnight(
   // Spinning slash AoE — telegraphed ring
   if (m.spinCooldown <= 0 && nearest && nearest.distance <= FLAME_SPIN_RANGE) {
     m.spinCooldown = FLAME_SPIN_COOLDOWN;
+    // A bigger party cannot simply stand off and watch: embers land on everyone
+    // who is NOT in the ring.
+    if (extra > 0) {
+      for (const p of players) {
+        if (!p.alive || p.id === nearest.id) continue;
+        m.dangerRequests.push({
+          kind: 'fire', shape: DANGER_CIRCLE, x: p.position.x, y: p.position.y,
+          radius: cfg.emberRadius, armTicks: cfg.emberArmTicks,
+          damage: Math.floor(m.scaledAttack * cfg.emberDamageMult), damageType: 'fire',
+        });
+      }
+    }
     startBossAoe(m, {
       kind: TELEGRAPH_CIRCLE,
       radius: FLAME_SPIN_RANGE + 0.4,
@@ -447,14 +637,18 @@ export function updateBossFlameKnight(
     nearest.distance > ATTACK_RANGE * 2
   ) {
     m.flameChargeCooldown = FLAME_CHARGE_COOLDOWN;
-    m.flameChargeTimer = FLAME_CHARGE_DURATION;
-    m.chargeHitPlayerIds.length = 0;
     const dx = nearest.position.x - m.state.position.x;
     const dy = nearest.position.y - m.state.position.y;
     const dist = nearest.distance;
     m.flameChargeDir = { x: dx / dist, y: dy / dist };
     m.updateFacing(dx, dy);
-    m.aiState = 'charge';
+    m.abilityStep = 0;
+    beginCast(m, cfg.chargeWindupTicks);
+    setTelegraph(
+      m, TELEGRAPH_LINE,
+      rayLength(tiles, m.state.position.x, m.state.position.y, dx / dist, dy / dist, chargeSpeed * FLAME_CHARGE_DURATION),
+      dx / dist, dy / dist, cfg.chargeHalfWidth,
+    );
     return null;
   }
 

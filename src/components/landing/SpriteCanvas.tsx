@@ -3,16 +3,22 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { SpriteRenderer } from '@/game/renderer/SpriteRenderer';
 import { MONSTER_STATS, TILE_SIZE, type MonsterType, type PlayerClass } from '../../../shared/types';
-import { ANIM_MS, reducedMotion } from './scene/kit';
+import { ANIM_MS, densityFor, monsterArtState, monsterFigure, reducedMotion, watchArt } from './scene/kit';
 
 /*
- * One live game sprite on its own small canvas.
+ * One live game figure on its own small canvas.
  *
  * The page shows a few dozen of these (the roster, the bestiary, the bosses),
  * so they share one SpriteRenderer and one clock: a single requestAnimationFrame
  * loop that only does work when the game's 8fps sprite frame advances, and only
  * for canvases that are on screen. Nothing runs in a hidden tab or under
- * reduced motion (each sprite is then drawn once, standing).
+ * reduced motion (each figure is then drawn once, standing).
+ *
+ * Heroes are pixel art and monsters are painted illustrations, so the backing
+ * store is sized to the device pixels the canvas really covers: a hero lands
+ * on whole pixels with smoothing off, a monster is sampled smoothly at full
+ * resolution. A monster waits for its illustration instead of flashing the
+ * old procedural sprite first.
  *
  * The lists that feed this are read from shared/ at runtime, so a class or
  * monster can exist in the data before its sprite is drawn. A sprite that
@@ -53,6 +59,9 @@ function subscribe(sub: Sub): () => void {
   };
 }
 
+/** Whether a figure came out empty, per kind and type: one readback answers for every canvas showing it. */
+const blankByKey = new Map<string, boolean>();
+
 /** True when nothing solid was drawn (the contact shadow alone does not count). */
 function isBlank(ctx: CanvasRenderingContext2D, w: number, h: number): boolean {
   const data = ctx.getImageData(0, 0, w, h).data;
@@ -77,82 +86,128 @@ function drawSilhouette(ctx: CanvasRenderingContext2D, w: number, h: number, col
   r(6, 4, 4, 2); r(3, 11, 10, 2); r(7, 7, 2, 4);
 }
 
-const PAD = 2;
-/** Two bosses are painted wider than their hit box and need the room. */
-const WIDE_PAD = 10;
+/**
+ * Canvas box for a hero. The chibi figure stands on a 16px tile but is taller
+ * and wider than it: `compact` frames the body (lists, rosters), `full` leaves
+ * room for a weapon at full swing (the class stage).
+ */
+const HERO_BOX = {
+  compact: { w: 32, h: 46, ox: 8, oy: 28 },
+  full: { w: 72, h: 50, ox: 28, oy: 32 },
+} as const;
+
+/**
+ * Canvas box for a monster, in shares of its painted height: room for the
+ * widest illustration, its breathing and a short hop, and nothing more, so a
+ * layout can size the figure by its own height and trust it not to be cut.
+ */
+const MONSTER_BOX_W = 1.42;
+const MONSTER_BOX_H = 1.12;
 
 export function SpriteCanvas({
-  kind, type, scale = 4, color = '#8a8fa3', facing = 'right', attackEvery = 0, moving = true, className, style,
+  kind, type, scale = 4, figure, color = '#8a8fa3', facing = 'right', attackEvery = 0, moving = true, heroBox = 'compact', className, style,
 }: {
   kind: 'player' | 'monster';
   /** A PlayerClass or MonsterType key. Unknown keys fall back to a silhouette. */
   type: string;
-  /** CSS pixels per sprite pixel. Overridable in CSS through --sprite-scale. */
+  /** Players: CSS pixels per sprite pixel. Overridable in CSS through --sprite-scale. */
   scale?: number;
+  /** Monsters: CSS pixel height of the painted figure. Overridable in CSS through --figure. */
+  figure?: number;
   /** Used for the silhouette fallback. */
   color?: string;
   facing?: 'left' | 'right';
   /** Play the attack pose for a few frames every N sprite frames (0 = never). */
   attackEvery?: number;
   moving?: boolean;
+  /** Players only: how much room to leave around the figure. */
+  heroBox?: keyof typeof HERO_BOX;
   className?: string;
   style?: CSSProperties;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const stats = kind === 'monster' ? MONSTER_STATS[type as MonsterType] : undefined;
-  const box = kind === 'monster' ? Math.floor(TILE_SIZE * (stats?.size ?? 1)) : TILE_SIZE;
-  const pad = type === 'boss_flame_knight' || type === 'boss_demon' ? WIDE_PAD : PAD;
-  const size = box + pad * 2;
+  const fig = stats ? monsterFigure(type as MonsterType) : null;
+  const hero = kind === 'player' ? HERO_BOX[heroBox] : null;
+  const w = hero ? hero.w : fig ? Math.ceil(fig.height * MONSTER_BOX_W) : TILE_SIZE;
+  const h = hero ? hero.h : fig ? Math.ceil(fig.height * MONSTER_BOX_H) : TILE_SIZE;
+  const ox = hero ? hero.ox : fig ? (w - fig.box) / 2 : 0;
+  const oy = hero ? hero.oy : fig ? h - fig.box - 2 : 0;
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    canvas.width = size;
-    canvas.height = size;
-    ctx.imageSmoothingEnabled = false;
     const sprites = sharedSprites();
-    let blank: boolean | null = null;
+    const isMonster = kind === 'monster';
+    const blankKey = `${kind}:${type}`;
+    let blank: boolean | null = blankByKey.get(blankKey) ?? null;
+    let k = 0;
 
     const draw = (f: number) => {
-      ctx.clearRect(0, 0, size, size);
-      if (blank) { drawSilhouette(ctx, size, size, color); return; }
+      if (!k) return;
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, w, h);
+      if (blank) { drawSilhouette(ctx, w, h, color); return; }
+      // The illustration is on its way: an empty pen beats a sprite that is about to be replaced.
+      if (isMonster && stats && monsterArtState(type) === 'pending') return;
       const attacking = attackEvery > 0 && f % attackEvery >= attackEvery - 3;
       try {
         if (kind === 'player') {
-          sprites.drawPlayer(ctx, pad, pad, type as PlayerClass, facing, attacking, f, false, false, false, false, false, 0, moving);
+          sprites.drawPlayer(ctx, ox, oy, type as PlayerClass, facing, attacking, f, false, false, false, false, false, 0, moving);
         } else if (stats) {
-          sprites.drawMonster(ctx, pad, pad, type as MonsterType, facing, f, false, attacking, false, false, false, false, 0, 0, 0, moving);
+          sprites.drawMonster(ctx, ox, oy, type as MonsterType, facing, f, false, attacking, false, false, false, false, 0, 0, 0, moving);
         }
       } catch {
         blank = true;
       }
-      if (blank === null) blank = isBlank(ctx, size, size);
-      if (blank) { ctx.clearRect(0, 0, size, size); drawSilhouette(ctx, size, size, color); }
+      if (blank === null) { blank = isBlank(ctx, canvas.width, canvas.height); blankByKey.set(blankKey, blank); }
+      if (blank) { ctx.clearRect(0, 0, w, h); drawSilhouette(ctx, w, h, color); }
     };
 
-    draw(0);
+    // The layout decides the size (props, or --sprite-scale / --figure in CSS);
+    // the backing store follows it, one backing pixel per device pixel.
+    const fit = () => {
+      const cssW = canvas.clientWidth;
+      if (!cssW) return;
+      const next = densityFor(cssW / w, w, h);
+      if (Math.abs(next - k) < 0.01) return;
+      k = next;
+      canvas.width = Math.round(w * k);
+      canvas.height = Math.round(h * k);
+      draw(frame);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(canvas);
+
     const sub: Sub = { draw, visible: false };
     const io = new IntersectionObserver(([e]) => { sub.visible = e.isIntersecting; }, { rootMargin: '60px' });
     io.observe(canvas);
     const off = subscribe(sub);
-    return () => { off(); io.disconnect(); };
-  }, [kind, type, size, pad, color, facing, attackEvery, moving, stats]);
+    const offArt = isMonster ? watchArt(() => draw(frame)) : null;
+    return () => { off(); offArt?.(); io.disconnect(); ro.disconnect(); };
+  }, [kind, type, w, h, ox, oy, color, facing, attackEvery, moving, stats]);
+
+  const figureCss = fig ? `var(--figure, ${figure ?? Math.round(fig.height * scale)}px)` : '';
+  const size: CSSProperties = fig
+    ? {
+        width: `calc(${figureCss} * ${(w / fig.height).toFixed(4)})`,
+        height: `calc(${figureCss} * ${(h / fig.height).toFixed(4)})`,
+      }
+    : {
+        width: `calc(${w}px * var(--sprite-scale, ${scale}))`,
+        height: `calc(${h}px * var(--sprite-scale, ${scale}))`,
+      };
 
   return (
     <canvas
       ref={ref}
       aria-hidden
       className={className}
-      style={{
-        width: `calc(${size}px * var(--sprite-scale, ${scale}))`,
-        height: `calc(${size}px * var(--sprite-scale, ${scale}))`,
-        imageRendering: 'pixelated',
-        display: 'block',
-        flex: 'none',
-        ...style,
-      }}
+      style={{ ...size, imageRendering: 'auto', display: 'block', flex: 'none', ...style }}
     />
   );
 }

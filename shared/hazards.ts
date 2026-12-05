@@ -1,4 +1,5 @@
 import type { TileType } from './entities';
+import { themeFloorOf } from './modes';
 
 /**
  * Which floors carry which hazard, and how much.
@@ -30,5 +31,5 @@ export const HAZARD_BY_FLOOR: Readonly<Record<number, HazardSpec>> = {
 
 /** The hazard a floor uses, or null if it has none. */
 export function hazardForFloor(floor: number): HazardSpec | null {
-  return HAZARD_BY_FLOOR[floor] ?? null;
+  return HAZARD_BY_FLOOR[themeFloorOf(floor)] ?? null;
 }

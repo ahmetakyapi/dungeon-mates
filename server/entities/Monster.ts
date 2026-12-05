@@ -13,6 +13,18 @@ import {
   STAGGER_TICKS,
   RANGED_MONSTERS,
   rollEliteAffix,
+  championName,
+  type EliteAffix,
+  type StatusCombo,
+  MONSTER_BEHAVIOR,
+  SHATTER_FROZEN_MULT,
+  SHATTER_CHILLED_MULT,
+  COMBO_BOSS_FACTOR,
+  SHIELD_BARRIER_FRACTION,
+  SHIELD_BARRIER_RECHARGE_TICKS,
+  SHIELD_BARRIER_FIRST_TICKS,
+  CHAMPION_HP_MULT,
+  CHAMPION_ATTACK_MULT,
   ARMORED_DEFENSE_MULT,
   SWIFT_SPEED_MULT,
   SUMMONER_COOLDOWN_TICKS,
@@ -24,6 +36,10 @@ import {
   type AIState,
   type MonsterContext,
   type PendingAoe,
+  type DangerRequest,
+  type SummonRequest,
+  type ManaDrain,
+  type SupportTarget,
   resolvePendingAoe,
   DETECTION_RANGE,
   ATTACK_RANGE,
@@ -38,10 +54,16 @@ import {
   updateRat,
   updateSpider,
   updateWraith,
+  moveTowardIgnoreWalls,
   updateMushroom,
   updateRangedCaster,
   updateHeavyMelee,
   updateLavaSlime,
+  updateBomber,
+  updateBoneMage,
+  updateShieldBearer,
+  updateFrostSpirit,
+  updateFireImp,
 } from './MonsterAI';
 
 import {
@@ -63,7 +85,37 @@ import {
   updateBossFlameKnight,
 } from './BossAI';
 
+import {
+  updateBruiser,
+  updateGhoul,
+  updateCursedSkull,
+  updateMinotaur,
+  updateDeepRanger,
+  updateNaga,
+  updateCultist,
+  updateEvoker,
+  updateVoidLeech,
+} from './ContentAI';
+import {
+  updateBossGoblinKing,
+  updateBossHag,
+  updateBossSpriggan,
+  updateBossCinderDragon,
+} from './BossMechanics';
+
 const MONSTER_RADIUS_BASE = 0.4;
+
+/** Types that drive `state.casting` through the generic cast counter. */
+const CAST_DRIVEN: ReadonlySet<MonsterType> = new Set<MonsterType>([
+  'minotaur', 'deep_ranger', 'naga', 'cultist', 'evoker', 'void_leech',
+  'boss_goblin_king', 'boss_hag', 'boss_spriggan', 'boss_cinder_dragon',
+]);
+/** After a broken cast or channel, how long before the ability is tried again. */
+const CAST_BREAK_COOLDOWN: Partial<Record<MonsterType, number>> = {
+  deep_ranger: MONSTER_BEHAVIOR.deep_ranger.cooldownTicks,
+  cultist: MONSTER_BEHAVIOR.cultist.wardBreakCooldownTicks,
+  void_leech: MONSTER_BEHAVIOR.void_leech.tetherCooldownTicks,
+};
 
 // How far a monster may drift from its spawn before it walks home (squared, tiles).
 const LEASH_RANGE_SQ = 10 * 10;
@@ -140,6 +192,10 @@ export class Monster implements MonsterContext {
   /** Who applied the active burn/poison — used to credit XP on DoT kills */
   public burnSourceId: string | null;
   public poisonSourceId: string | null;
+  /** Kanama (Kıvrık Pala): kalan süre, saniyelik hasar ve kimin açtığı. */
+  public bleedTicks = 0;
+  public bleedDamage = 0;
+  public bleedSourceId: string | null = null;
   /** AoE hits to apply this tick (populated by boss AI, consumed by GameRoom) */
   public aoeHits: { playerId: string; damage: number }[];
   /** Stun targets to apply this tick */
@@ -159,6 +215,77 @@ export class Monster implements MonsterContext {
   private readonly threat: Map<string, number> = new Map();
   private threatDecayCounter = 0;
 
+  // --- Content pack: new monster behaviours ---
+  /** Continuous facing (radians). Shield bearer turns this slowly; its shield covers it. */
+  public faceAngle = Math.PI / 2;
+  /** Set once GameRoom has paid out this monster's death (XP, loot, splits). */
+  public killProcessed = false;
+  /** Bomber: the fuse burned down this tick — GameRoom removes it and plays the blast. */
+  public selfDestructed = false;
+  /** Bone mage: remaining ticks of the raise cast (0 = not casting). */
+  public raiseCastTicks = 0;
+  public raiseCooldown: number = MONSTER_BEHAVIOR.bone_mage.raiseCooldownTicks / 2;
+  /** Bone mage: raised skeletons still standing. */
+  public raisedAlive = 0;
+  /** Set on a raised skeleton so its death frees a slot on its summoner. */
+  public summonerId: string | null = null;
+  /** Frost spirit: orbit direction, flips when it runs into a wall. */
+  public orbitDir = Math.random() < 0.5 ? 1 : -1;
+  /** Fire imp blink state. */
+  public blinkCooldown: number = MONSTER_BEHAVIOR.fire_imp.blinkCooldownTicks / 2;
+  public blinkTicks = 0;
+  public blinkDest: Vec2 = { x: 0, y: 0 };
+
+  // --- Content pack 2 ---
+  /** Party size this monster was scaled for (1-4); bosses scale mechanics by it. */
+  public partySize = 1;
+  /** Boss soft enrage: ticks spent with a target, stacks reached, pre-enrage attack. */
+  public combatTicks = 0;
+  public enrageStacks = 0;
+  public enrageBaseAttack = 0;
+  /** Requests filled by the AI this tick and consumed by ContentDirector. */
+  public dangerRequests: DangerRequest[] = [];
+  public summonRequests: SummonRequest[] = [];
+  public manaDrains: ManaDrain[] = [];
+  /** Generic cast counter (charge windup, aim, spit…). `castPoise` > 0 = breakable. */
+  public castTicks = 0;
+  public castTotal = 0;
+  public castPoise = 0;
+  public castDamageTaken = 0;
+  /** Holding a ward or tether — breakable like a cast, but open-ended. */
+  public channeling = false;
+  /** Generic ability cooldowns / counters; meaning is per type (see the AI). */
+  public abilityCd = 0;
+  public abilityCd2 = 0;
+  public abilityCd3 = 0;
+  public abilityStep = 0;
+  public abilityTicks = 0;
+  public abilityVec: Vec2 = { x: 0, y: 0 };
+  public abilityTargetId: string | null = null;
+  /** Underground or in the air: not drawn, not hittable. */
+  public hidden = false;
+  /** Support types: the ally they are feeding or warding (ContentDirector). */
+  public supportTarget: SupportTarget | null = null;
+  public tetherPlayerId: string | null = null;
+  /** Warded by a cultist: counts down unless the ward is refreshed. */
+  public wardTicks = 0;
+  /** Inside a cursed skull's ring. */
+  public empowerTicks = 0;
+
+  // --- Elite affix state ---
+  /** Shielded affix: remaining barrier, and ticks until it is woven again. */
+  public barrierHp = 0;
+  private barrierMax = 0;
+  private barrierCooldown = 0;
+
+  // --- Per-hit results, read by GameRoom right after takeDamage ---
+  /** Status combo the last hit triggered, if any. */
+  public lastCombo: StatusCombo | null = null;
+  /** The last hit landed on a shield bearer's shield. */
+  public lastBlocked = false;
+  /** The last hit was (partly) soaked by a Shielded elite's barrier. */
+  public lastAbsorbed = false;
+
   constructor(type: MonsterType, position: Vec2, roomId: number) {
     const stats = MONSTER_STATS[type];
 
@@ -174,6 +301,8 @@ export class Monster implements MonsterContext {
       facing: 'down',
       isElite: false,
       eliteAffix: '',
+      eliteAffix2: '',
+      championName: '',
       bossPhase: 0,
       shieldActive: false,
       phased: false,
@@ -186,6 +315,7 @@ export class Monster implements MonsterContext {
       burnTicks: 0,
       freezeTicks: 0,
       poisonTicks: 0,
+      chillTicks: 0,
       attackPhase: 'idle',
       attackProgress: 0,
       telegraphKind: TELEGRAPH_NONE,
@@ -244,6 +374,17 @@ export class Monster implements MonsterContext {
     this.windupDamageTaken = 0;
     this.pendingProjectile = null;
     this.pendingAoe = null;
+
+    // Content pack 2: stagger the first use of each ability so a fresh monster
+    // does not open with everything at once.
+    if (type.startsWith('boss_')) {
+      this.abilityCd = 60;
+      this.abilityCd2 = 110;
+      this.abilityCd3 = 150;
+    } else {
+      this.abilityCd = 30 + Math.floor(Math.random() * 50);
+    }
+    if (type === 'cursed_skull') this.state.auraRadius = MONSTER_BEHAVIOR.cursed_skull.auraRadius;
   }
 
   scaleForFloor(hpMultiplier: number, attackMultiplier: number): void {
@@ -266,8 +407,13 @@ export class Monster implements MonsterContext {
   }
 
   scaleForPlayerCount(playerCount: number): void {
+    this.partySize = Math.max(1, Math.min(4, Math.floor(playerCount)));
     if (playerCount <= 1) return;
-    const hpScale = 1 + (playerCount - 1) * 0.35;
+    // Regular monsters arrive in bigger packs for bigger parties, so their health
+    // grows gently. A boss is alone: its health has to keep pace with the party's
+    // combined damage or four players melt it in a third of the solo time.
+    const isBoss = this.monsterType.startsWith('boss_');
+    const hpScale = 1 + (playerCount - 1) * (isBoss ? 0.7 : 0.35);
     const atkScale = 1 + (playerCount - 1) * 0.15;
     this.state.maxHp = Math.floor(this.state.maxHp * hpScale);
     this.state.hp = this.state.maxHp;
@@ -291,6 +437,40 @@ export class Monster implements MonsterContext {
 
     const affix = rollEliteAffix(floor);
     this.state.eliteAffix = affix;
+    this.applyAffix(affix);
+  }
+
+  /**
+   * Promote to champion: a named elite carrying two affixes. The second affix is
+   * what makes it a mini-boss rather than a bigger elite — the pair has to be
+   * read together (a Vampiric + Swift champion is a very different fight from an
+   * Armored + Shielded one).
+   */
+  makeChampion(floor: number): void {
+    this.makeElite(floor);
+    const first = this.state.eliteAffix;
+    const second = rollEliteAffix(floor, first);
+    this.state.eliteAffix2 = second;
+    this.applyAffix(second);
+    this.state.maxHp = Math.floor(this.state.maxHp * CHAMPION_HP_MULT);
+    this.state.hp = this.state.maxHp;
+    this.scaledAttack = Math.floor(this.scaledAttack * CHAMPION_ATTACK_MULT);
+    // Barrier is sized from max HP, so it has to follow the champion bump.
+    if (this.barrierMax > 0) this.barrierMax = Math.floor(this.state.maxHp * SHIELD_BARRIER_FRACTION);
+    if (first) this.state.championName = championName(first);
+  }
+
+  /** True if either affix slot carries `affix`. */
+  hasAffix(affix: EliteAffix): boolean {
+    return affix !== '' && this.state.isElite
+      && (this.state.eliteAffix === affix || this.state.eliteAffix2 === affix);
+  }
+
+  isChampion(): boolean {
+    return this.state.championName !== '';
+  }
+
+  private applyAffix(affix: EliteAffix): void {
     switch (affix) {
       case 'armored':
         this.scaledDefense = Math.floor(this.scaledDefense * ARMORED_DEFENSE_MULT);
@@ -301,9 +481,15 @@ export class Monster implements MonsterContext {
       case 'summoner':
         this.summonCooldown = SUMMONER_COOLDOWN_TICKS;
         break;
+      case 'shielded':
+        this.barrierMax = Math.floor(this.state.maxHp * SHIELD_BARRIER_FRACTION);
+        this.barrierCooldown = SHIELD_BARRIER_FIRST_TICKS;
+        break;
       case 'vampiric':
       case 'volatile':
-        // Handled at damage/death time in GameRoom.
+      case 'frost_aura':
+      case 'splitting':
+        // Handled at damage/death/tick time in GameRoom.
         break;
     }
   }
@@ -335,6 +521,21 @@ export class Monster implements MonsterContext {
     if (this.spinCooldown > 0) this.spinCooldown -= 1;
     if (this.petrifyGazeCooldown > 0) this.petrifyGazeCooldown -= 1;
     if (this.flameChargeCooldown > 0) this.flameChargeCooldown -= 1;
+    if (this.raiseCooldown > 0) this.raiseCooldown -= 1;
+    if (this.blinkCooldown > 0) this.blinkCooldown -= 1;
+    if (this.abilityCd > 0) this.abilityCd -= 1;
+    if (this.abilityCd2 > 0) this.abilityCd2 -= 1;
+    if (this.abilityCd3 > 0) this.abilityCd3 -= 1;
+    // Shielded affix: weave the barrier again once the recharge runs out.
+    if (this.barrierMax > 0 && this.barrierHp <= 0) {
+      this.barrierCooldown -= 1;
+      if (this.barrierCooldown <= 0) this.barrierHp = this.barrierMax;
+    }
+  }
+
+  /** Can this monster's body occupy (x, y)? Exposed for blink destinations. */
+  canStandAt(x: number, y: number, tiles: TileType[][]): boolean {
+    return !this.collidesWithWall(x, y, tiles);
   }
 
   applySlow(multiplier: number, ticks: number): void {
@@ -342,7 +543,92 @@ export class Monster implements MonsterContext {
     this.slowMultiplier = multiplier;
   }
 
+  private isBoss(): boolean {
+    return this.monsterType.startsWith('boss_');
+  }
+
+  /**
+   * Tuzak: pinned in place — it can still turn and swing, it just cannot walk.
+   * Bosses shrug the root off and are only slowed.
+   */
+  applyRoot(ticks: number): void {
+    if (this.isBoss()) {
+      this.applySlow(0.5, ticks);
+      return;
+    }
+    this.state.rootTicks = Math.max(this.state.rootTicks ?? 0, ticks);
+  }
+
+  /**
+   * Yer Sarsıntısı: a hard stun. Cancels an attack in flight, exactly like a
+   * poise break, so the Haydut's Fırsat Vuruşu applies for its whole length.
+   * Bosses are immune — their patterns are the fight.
+   */
+  applyStun(ticks: number): boolean {
+    if (!this.state.alive || this.isBoss()) return false;
+    if (this.state.attackPhase !== 'idle') {
+      endAttack(this, ATTACK_PROFILES[this.monsterType].cooldownTicks);
+    }
+    this.state.staggerTicks = Math.max(this.state.staggerTicks, ticks);
+    return true;
+  }
+
+  /** Weapon bleed: refreshes rather than stacks; the stronger wound wins. */
+  applyBleed(ticks: number, damagePerSecond: number, sourceId: string): void {
+    if (!this.state.alive || damagePerSecond <= 0) return;
+    this.bleedTicks = Math.max(this.bleedTicks, ticks);
+    this.bleedDamage = Math.max(this.bleedDamage, damagePerSecond);
+    this.bleedSourceId = sourceId;
+  }
+
+  /** Keep an existing burn going for longer (Yangın Şişesi). */
+  applyBurn(ticks: number, sourceId: string): void {
+    if (!this.state.alive) return;
+    this.state.burnTicks = Math.max(this.state.burnTicks, ticks);
+    this.burnSourceId = sourceId;
+  }
+
+  /** Buz alanı: chilled without being hit — sets up Kırılma. */
+  applyChill(ticks: number): void {
+    if (!this.state.alive || this.state.freezeTicks > 0) return;
+    this.state.chillTicks = Math.max(this.state.chillTicks, ticks);
+    this.applySlow(0.5, Math.max(this.slowTicks, ticks));
+  }
+
+  /** Sis: this monster's swings and shots go wide while the count runs. */
+  applyBlind(ticks: number): void {
+    this.state.blindTicks = Math.max(this.state.blindTicks ?? 0, ticks);
+  }
+
+  isBlinded(): boolean {
+    return (this.state.blindTicks ?? 0) > 0;
+  }
+
+  /** Forget one player entirely (Sis Bombası). */
+  dropThreat(playerId: string): void {
+    this.threat.delete(playerId);
+  }
+
   update(
+    players: ReadonlyArray<{ id: string; position: Vec2; alive: boolean }>,
+    tiles: TileType[][],
+  ): { targetId: string; damage: number } | null {
+    if ((this.state.blindTicks ?? 0) > 0) this.state.blindTicks = (this.state.blindTicks ?? 0) - 1;
+    const rootTicks = this.state.rootTicks ?? 0;
+    if (rootTicks <= 0) return this.step(players, tiles);
+    // Rooted: run the AI as usual (it may still attack), then put it back.
+    this.state.rootTicks = rootTicks - 1;
+    const x = this.state.position.x;
+    const y = this.state.position.y;
+    const result = this.step(players, tiles);
+    this.state.position.x = x;
+    this.state.position.y = y;
+    this.state.velocity.x = 0;
+    this.state.velocity.y = 0;
+    return result;
+  }
+
+  private step(
     players: ReadonlyArray<{ id: string; position: Vec2; alive: boolean }>,
     tiles: TileType[][],
   ): { targetId: string; damage: number } | null {
@@ -358,6 +644,10 @@ export class Monster implements MonsterContext {
 
     // Elemental status effect ticks
     if (this.state.burnTicks > 0) this.state.burnTicks--;
+    if (this.bleedTicks > 0) {
+      this.bleedTicks--;
+      if (this.bleedTicks === 0) this.bleedDamage = 0;
+    }
     if (this.state.freezeTicks > 0) {
       this.state.freezeTicks--;
       // Freeze = full stop; skip AI entirely
@@ -366,6 +656,9 @@ export class Monster implements MonsterContext {
       return null;
     }
     if (this.state.poisonTicks > 0) this.state.poisonTicks--;
+    if (this.state.chillTicks > 0) this.state.chillTicks--;
+    if (this.wardTicks > 0) this.wardTicks--;
+    if (this.empowerTicks > 0) this.empowerTicks--;
 
     // Hit-stop: freeze AI briefly for combat weight
     if (this.state.hitStopTicks > 0) {
@@ -409,6 +702,9 @@ export class Monster implements MonsterContext {
     this.poisonAuraTargets = [];
     this.aoeHits = [];
     this.stunTargets = [];
+    if (this.dangerRequests.length > 0) this.dangerRequests = [];
+    if (this.summonRequests.length > 0) this.summonRequests = [];
+    if (this.manaDrains.length > 0) this.manaDrains = [];
 
     // Ability cooldowns tick every frame, including while an attack is in flight.
     // They used to live inside each AI function, which the attack state machine now
@@ -437,6 +733,14 @@ export class Monster implements MonsterContext {
       this.state.velocity.x = 0;
       this.state.velocity.y = 0;
       resolvePendingAoe(this, players);
+      // The bomber IS the bomb: once its telegraphed blast resolves it is gone.
+      // Killing it during the fuse is the counterplay — a dead bomber never
+      // reaches this line.
+      if (!this.pendingAoe && this.monsterType === 'bomber') {
+        this.selfDestructed = true;
+        this.state.hp = 0;
+        this.state.alive = false;
+      }
       return null;
     }
 
@@ -463,13 +767,21 @@ export class Monster implements MonsterContext {
 
     // Leash: with nobody in aggro range and the monster dragged far from where it
     // spawned, walk back instead of idling wherever the last chase ended.
-    if (!this.monsterType.startsWith('boss_') && (!nearest || nearest.distance > DETECTION_RANGE)) {
+    const busy = this.castTicks > 0 || this.hidden || this.channeling || this.abilityTicks > 0;
+    if (!busy && !this.monsterType.startsWith('boss_') && (!nearest || nearest.distance > DETECTION_RANGE)) {
       const hdx = this.spawnPosition.x - this.state.position.x;
       const hdy = this.spawnPosition.y - this.state.position.y;
       if (hdx * hdx + hdy * hdy > LEASH_RANGE_SQ) {
         this.aiState = 'idle';
         this.state.targetPlayerId = null;
-        this.moveToward(this.spawnPosition, MONSTER_STATS[this.monsterType].speed * 0.8, tiles);
+        // A wraith drifts through walls while it wanders, so it has to come home
+        // the same way: walking, it stays stuck inside the rock it stopped in and
+        // its room can never be cleared.
+        if (this.monsterType === 'wraith') {
+          moveTowardIgnoreWalls(this, this.spawnPosition, MONSTER_STATS.wraith.speed * 0.8);
+        } else {
+          this.moveToward(this.spawnPosition, MONSTER_STATS[this.monsterType].speed * 0.8, tiles);
+        }
         return null;
       }
     }
@@ -499,10 +811,50 @@ export class Monster implements MonsterContext {
         return updateRangedCaster(this, nearest, tiles);
       case 'lava_slime':
         return updateLavaSlime(this, nearest, tiles);
+      case 'bomber':
+        return updateBomber(this, nearest, tiles);
+      case 'bone_mage':
+        return updateBoneMage(this, nearest, tiles);
+      case 'shield_bearer':
+        return updateShieldBearer(this, nearest, tiles);
+      case 'frost_spirit':
+        return updateFrostSpirit(this, nearest, tiles);
+      case 'fire_imp':
+        return updateFireImp(this, nearest, tiles);
       case 'boss_spider_queen':
         return updateBossSpiderQueen(this, nearest, players, tiles);
       case 'boss_demon':
-        return updateBossDemon(this, nearest, tiles);
+        return updateBossDemon(this, nearest, tiles, players);
+      case 'plague_zombie':
+      case 'chaos_spawn':
+      case 'mimic':
+        return updateBruiser(this, nearest, tiles);
+      case 'chaos_mite':
+        return updateRat(this, nearest, tiles);
+      case 'ghoul':
+        return updateGhoul(this, nearest, players, tiles);
+      case 'cursed_skull':
+        return updateCursedSkull(this, nearest, tiles);
+      case 'minotaur':
+        return updateMinotaur(this, nearest, players, tiles);
+      case 'deep_ranger':
+        return updateDeepRanger(this, nearest, tiles);
+      case 'naga':
+        return updateNaga(this, nearest, tiles);
+      case 'cultist':
+        return updateCultist(this, nearest, tiles);
+      case 'evoker':
+        return updateEvoker(this, nearest, players, tiles);
+      case 'void_leech':
+        return updateVoidLeech(this, nearest, players, tiles);
+      case 'boss_goblin_king':
+        return updateBossGoblinKing(this, nearest, players, tiles);
+      case 'boss_hag':
+        return updateBossHag(this, nearest, players, tiles);
+      case 'boss_spriggan':
+        return updateBossSpriggan(this, nearest, players, tiles);
+      case 'boss_cinder_dragon':
+        return updateBossCinderDragon(this, nearest, players, tiles);
       case 'boss_forge_guardian':
         return updateBossForgeGuardian(this, nearest, players, tiles);
       case 'boss_stone_warden':
@@ -565,9 +917,15 @@ export class Monster implements MonsterContext {
     return r;
   }
 
-  // Wall-stuck counter for simple obstacle avoidance
+  // Obstacle avoidance. Rooms now contain pillars and low walls, so "walk
+  // straight at the target" is no longer enough: a monster directly behind a
+  // pillar was pulled back onto the same line by its own chase vector. When it
+  // is blocked and has stopped closing the distance it commits to walking
+  // round one side for a short while instead of jittering in place.
   private wallStuckTicks = 0;
   private wallSlideDir = 0; // -1 or 1 for perpendicular slide direction
+  private detourTicks = 0;
+  private lastChaseDist = 0;
 
   moveToward(target: Vec2, speed: number, tiles: TileType[][]): void {
     const dx = target.x - this.state.position.x;
@@ -576,39 +934,55 @@ export class Monster implements MonsterContext {
 
     if (dist < 0.01) return;
 
-    const effectiveSpeed = speed * this.slowMultiplier * this.floorSpeedMultiplier;
+    const effectiveSpeed = speed * this.slowMultiplier * this.floorSpeedMultiplier
+      * (this.empowerTicks > 0 ? MONSTER_BEHAVIOR.cursed_skull.empowerSpeedMult : 1);
+    const step = effectiveSpeed / TICK_RATE;
     const ndx = dx / dist;
     const ndy = dy / dist;
-    let vx = ndx * effectiveSpeed / TICK_RATE;
-    let vy = ndy * effectiveSpeed / TICK_RATE;
 
     const prevX = this.state.position.x;
     const prevY = this.state.position.y;
 
-    this.tryMove(vx, vy, tiles);
+    if (this.detourTicks > 0) {
+      this.detourTicks--;
+      // Sideways along the obstacle, with a little forward pressure so the
+      // monster hugs it and turns the corner as soon as there is one.
+      const sx = -ndy * this.wallSlideDir;
+      const sy = ndx * this.wallSlideDir;
+      this.tryMove(sx * step, sy * step, tiles);
+      const slid = Math.abs(this.state.position.x - prevX) + Math.abs(this.state.position.y - prevY);
+      if (slid < step * 0.3) {
+        // Ran into a wall on this side: try the other one.
+        this.wallSlideDir = -this.wallSlideDir;
+      }
+      // The way ahead is open again — back to the direct chase.
+      const probe = Math.max(0.6, this.radius + 0.3);
+      if (!this.collidesWithWall(this.state.position.x + ndx * probe, this.state.position.y + ndy * probe, tiles)) {
+        this.tryMove(ndx * step * 0.6, ndy * step * 0.6, tiles);
+        if (this.detourTicks > 6) this.detourTicks = 6;
+      }
+      this.lastChaseDist = dist;
+      this.updateFacing(dx, dy);
+      return;
+    }
 
-    // Wall avoidance: if didn't move, try sliding along the wall
+    this.tryMove(ndx * step, ndy * step, tiles);
+
     const movedX = Math.abs(this.state.position.x - prevX) > 0.001;
     const movedY = Math.abs(this.state.position.y - prevY) > 0.001;
+    const blocked = (!movedX && Math.abs(ndx) > 0.15) || (!movedY && Math.abs(ndy) > 0.15);
+    const closing = dist < this.lastChaseDist - step * 0.25;
+    this.lastChaseDist = dist;
 
-    if (!movedX && !movedY) {
+    if (blocked && !closing) {
       this.wallStuckTicks++;
-      // After 3 ticks stuck, try perpendicular slide
       if (this.wallStuckTicks > 3) {
-        if (this.wallStuckTicks === 4) {
-          // Pick slide direction (perpendicular to movement)
-          this.wallSlideDir = Math.random() < 0.5 ? 1 : -1;
-        }
-        // Try perpendicular: rotate 90 degrees
-        const slideVx = -ndy * this.wallSlideDir * effectiveSpeed / TICK_RATE;
-        const slideVy = ndx * this.wallSlideDir * effectiveSpeed / TICK_RATE;
-        this.tryMove(slideVx, slideVy, tiles);
-
-        // If still stuck after 10 ticks, try other direction
-        if (this.wallStuckTicks > 10) {
-          this.wallSlideDir = -this.wallSlideDir;
-          this.wallStuckTicks = 4;
-        }
+        // Go round the side the target is already leaning toward; if it is dead
+        // ahead, pick one at random.
+        const lean = movedX ? Math.sign(-ndy * (this.state.position.x - prevX)) : movedY ? Math.sign(ndx * (this.state.position.y - prevY)) : 0;
+        this.wallSlideDir = lean !== 0 ? lean : Math.random() < 0.5 ? 1 : -1;
+        this.detourTicks = 70;
+        this.wallStuckTicks = 0;
       }
     } else {
       this.wallStuckTicks = 0;
@@ -653,19 +1027,25 @@ export class Monster implements MonsterContext {
     // teammate is never shut out of a fight and retreat stays possible — the
     // point of the lock is to stop enemies leaking into corridors, not to trap
     // the party.
-    const t00 = tiles[y0][x0];
-    if (t00 === 'wall' || t00 === 'void' || t00 === 'door_locked' || t00 === 'door_sealed') return true;
-    const t10 = tiles[y0][x1];
-    if (t10 === 'wall' || t10 === 'void' || t10 === 'door_locked' || t10 === 'door_sealed') return true;
-    const t01 = tiles[y1][x0];
-    if (t01 === 'wall' || t01 === 'void' || t01 === 'door_locked' || t01 === 'door_sealed') return true;
-    const t11 = tiles[y1][x1];
-    if (t11 === 'wall' || t11 === 'void' || t11 === 'door_locked' || t11 === 'door_sealed') return true;
+    //
+    // Every tile under the body is checked, not just the four corners: a large
+    // monster's box is wider than a tile, and a one-tile pillar could sit
+    // between its corners unnoticed.
+    for (let ty = y0; ty <= y1; ty++) {
+      const row = tiles[ty];
+      for (let tx = x0; tx <= x1; tx++) {
+        const t = row[tx];
+        if (t === 'wall' || t === 'void' || t === 'door_locked' || t === 'door_sealed') return true;
+      }
+    }
 
     return false;
   }
 
   updateFacing(dx: number, dy: number): void {
+    // The shield bearer's facing is its slowly-turning faceAngle, not wherever it
+    // happens to be walking — otherwise the shield would snap to any flanker.
+    if (this.monsterType === 'shield_bearer') return;
     if (Math.abs(dx) > Math.abs(dy)) {
       this.state.facing = dx > 0 ? 'right' : 'left';
     } else {
@@ -675,7 +1055,42 @@ export class Monster implements MonsterContext {
 
   /** Returns true if the wraith is currently phased (invulnerable). */
   isPhased(): boolean {
-    return this.monsterType === 'wraith' && this.phaseActive;
+    if (this.hidden) return true;
+    return (this.monsterType === 'wraith' || this.monsterType === 'fire_imp' || this.monsterType === 'boss_hag')
+      && this.phaseActive;
+  }
+
+  /** Outgoing damage multiplier from temporary buffs (cursed skull aura). */
+  damageOutMult(): number {
+    return this.empowerTicks > 0 ? MONSTER_BEHAVIOR.cursed_skull.empowerAttackMult : 1;
+  }
+
+  /** A cast or channel was broken by damage: drop it and reel. */
+  private breakCast(): void {
+    this.castTicks = 0;
+    this.castPoise = 0;
+    this.castDamageTaken = 0;
+    this.channeling = false;
+    this.tetherPlayerId = null;
+    this.state.tetherId = undefined;
+    this.state.casting = false;
+    this.state.telegraphKind = TELEGRAPH_NONE;
+    this.state.attackProgress = 0;
+    this.state.staggerTicks = STAGGER_TICKS;
+    this.abilityCd = Math.max(this.abilityCd, CAST_BREAK_COOLDOWN[this.monsterType] ?? 40);
+  }
+
+  /** Is the shield bearer's shield currently between it and `from`? */
+  private shieldCovers(from: Vec2): boolean {
+    if (this.monsterType !== 'shield_bearer') return false;
+    // Guard drops while it recovers from its own swing, and while it is reeling.
+    if (this.state.attackPhase === 'recovery' || this.state.staggerTicks > 0 || this.state.freezeTicks > 0) return false;
+    const dx = from.x - this.state.position.x;
+    const dy = from.y - this.state.position.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 0.01) return false;
+    const dot = (dx / dist) * Math.cos(this.faceAngle) + (dy / dist) * Math.sin(this.faceAngle);
+    return dot >= Math.cos(MONSTER_BEHAVIOR.shield_bearer.blockHalfArc);
   }
 
   takeDamage(
@@ -683,7 +1098,15 @@ export class Monster implements MonsterContext {
     severity: 'normal' | 'crit' | 'heavy' = 'normal',
     damageType: DamageType = 'physical',
     sourceId?: string,
+    /**
+     * `hitFrom`: where the blow came from — lets a shield bearer block it.
+     * `comboMult`: the attacker's status-combo bonus (Tepkime Ustası blessing).
+     */
+    opts?: { hitFrom?: Vec2; comboMult?: number },
   ): number {
+    this.lastCombo = null;
+    this.lastBlocked = false;
+    this.lastAbsorbed = false;
     if (!this.state.alive) return 0;
 
     // Wraith is invulnerable while phased
@@ -694,16 +1117,67 @@ export class Monster implements MonsterContext {
       damage = Math.floor(damage * (1 - STONE_SHIELD_DR));
     }
 
+    // Warded by a Karanlık Çırak: most of the hit is wasted until the ward is cut.
+    if (this.wardTicks > 0) {
+      damage = Math.floor(damage * MONSTER_BEHAVIOR.cultist.wardDamageMult);
+      this.lastBlocked = true;
+    }
+
+    // Shield bearer: a hit that lands on the shield is mostly wasted. Flank it,
+    // or punish its recovery.
+    if (opts?.hitFrom && this.shieldCovers(opts.hitFrom)) {
+      damage = Math.floor(damage * MONSTER_BEHAVIOR.shield_bearer.blockedDamageMult);
+      this.lastBlocked = true;
+    }
+
+    // Status combo — Kırılma: a direct physical hit on a chilled or frozen target
+    // shatters the ice for bonus damage. Requires a source so DoT ticks (which
+    // are typed physical) can never trigger it.
+    if (damageType === 'physical' && sourceId && (this.state.freezeTicks > 0 || this.state.chillTicks > 0)) {
+      let bonus = (this.state.freezeTicks > 0 ? SHATTER_FROZEN_MULT : SHATTER_CHILLED_MULT) - 1;
+      bonus *= opts?.comboMult ?? 1;
+      if (this.monsterType.startsWith('boss_')) bonus *= COMBO_BOSS_FACTOR;
+      damage = Math.floor(damage * (1 + bonus));
+      this.state.freezeTicks = 0;
+      this.state.chillTicks = 0;
+      this.slowTicks = 0;
+      this.slowMultiplier = 1;
+      this.lastCombo = 'shatter';
+    }
+
     // Hybrid mitigation: flat subtraction bottomed out at max(1, …) and made high
     // defense meaningless once player damage scaled. Diminishing-returns keeps
     // armour relevant at every tier without ever hard-flooring damage.
-    const effectiveDamage = Math.max(1, Math.floor(damage * (DEF_K / (DEF_K + this.scaledDefense))));
+    let effectiveDamage = Math.max(1, Math.floor(damage * (DEF_K / (DEF_K + this.scaledDefense))));
+
+    // Shielded affix: the barrier soaks damage first, and nothing gets through
+    // to apply a status while it holds.
+    if (this.barrierHp > 0) {
+      const absorbed = Math.min(this.barrierHp, effectiveDamage);
+      this.barrierHp -= absorbed;
+      effectiveDamage -= absorbed;
+      this.lastAbsorbed = true;
+      if (this.barrierHp <= 0) {
+        this.barrierHp = 0;
+        this.barrierCooldown = SHIELD_BARRIER_RECHARGE_TICKS;
+      }
+      if (effectiveDamage <= 0) {
+        this.lastCombo = null;
+        return 0;
+      }
+    }
     this.state.hp -= effectiveDamage;
 
     // Elemental status application. Remember who applied the DoT so its ticks can
     // be credited back — DoT kills previously passed a literal 'burning'/'poison'
     // as killerId, which resolved to no player and silently awarded zero XP.
     if (damageType === 'fire') {
+      // Status combo — Patlama: fire on a poisoned target detonates the poison.
+      // GameRoom resolves the blast; here the poison is consumed and flagged.
+      if (this.state.poisonTicks > 0) {
+        this.state.poisonTicks = 0;
+        this.lastCombo = 'detonate';
+      }
       this.state.burnTicks = Math.max(this.state.burnTicks, 40); // 2s burn
       if (sourceId) this.burnSourceId = sourceId;
     } else if (damageType === 'ice') {
@@ -711,8 +1185,10 @@ export class Monster implements MonsterContext {
       if (this.state.burnTicks > 0) {
         this.state.freezeTicks = Math.max(this.state.freezeTicks, 30); // 1.5s freeze
         this.state.burnTicks = 0;
+        this.lastCombo = 'freeze';
       } else {
         this.applySlow(0.5, 40);
+        this.state.chillTicks = Math.max(this.state.chillTicks, 40);
       }
     } else if (damageType === 'poison') {
       this.state.poisonTicks = Math.max(this.state.poisonTicks, 60); // 3s poison
@@ -730,6 +1206,23 @@ export class Monster implements MonsterContext {
           endAttack(this, ATTACK_PROFILES[this.monsterType].cooldownTicks);
           this.state.staggerTicks = STAGGER_TICKS;
         }
+      }
+    }
+
+    // Breakable casts and channels (sniper's aim, cultist's ward, leech's tether).
+    if ((this.castTicks > 0 || this.channeling) && this.castPoise > 0) {
+      this.castDamageTaken += effectiveDamage;
+      if (this.castDamageTaken >= this.castPoise) this.breakCast();
+    }
+
+    // Bone mage: enough damage during the raise cast breaks the spell.
+    if (this.raiseCastTicks > 0) {
+      this.windupDamageTaken += effectiveDamage;
+      if (this.windupDamageTaken >= MONSTER_BEHAVIOR.bone_mage.castPoise) {
+        this.raiseCastTicks = 0;
+        this.windupDamageTaken = 0;
+        this.raiseCooldown = Math.floor(MONSTER_BEHAVIOR.bone_mage.raiseCooldownTicks / 2);
+        this.state.staggerTicks = STAGGER_TICKS;
       }
     }
 
@@ -760,10 +1253,18 @@ export class Monster implements MonsterContext {
 
   getState(): MonsterState {
     // Sync internal visual state flags for client rendering
-    this.state.shieldActive = this.shieldActive;
+    this.state.shieldActive = this.shieldActive || this.barrierHp > 0;
     this.state.phased = this.phaseActive;
-    this.state.casting = this.webCooldown <= 0 || this.slamCooldown <= 0 || this.spinCooldown <= 0;
-    this.state.enraged = this.monsterType === 'boss_forge_guardian' && this.state.hp < this.state.maxHp * FORGE_OVERHEAT_HP;
+    this.state.casting = this.monsterType === 'bone_mage'
+      ? this.raiseCastTicks > 0
+      : CAST_DRIVEN.has(this.monsterType)
+        ? this.castTicks > 0 || this.channeling || this.pendingAoe !== null
+        : this.webCooldown <= 0 || this.slamCooldown <= 0 || this.spinCooldown <= 0;
+    this.state.enraged = this.enrageStacks > 0
+      || (this.monsterType === 'boss_forge_guardian' && this.state.hp < this.state.maxHp * FORGE_OVERHEAT_HP);
+    this.state.hidden = this.hidden ? true : undefined;
+    this.state.warded = this.wardTicks > 0 ? true : undefined;
+    this.state.empowered = this.empowerTicks > 0 ? true : undefined;
     return this.state;
   }
 }

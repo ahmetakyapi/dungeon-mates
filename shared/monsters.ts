@@ -2,7 +2,13 @@
 // Dungeon Mates — Monster Types & Stats
 // ==========================================
 
-export type MonsterType = 'skeleton' | 'slime' | 'bat' | 'goblin' | 'rat' | 'spider' | 'wraith' | 'mushroom' | 'gargoyle' | 'dark_knight' | 'phantom' | 'lava_slime' | 'boss_spider_queen' | 'boss_demon' | 'boss_forge_guardian' | 'boss_stone_warden' | 'boss_flame_knight';
+export type MonsterType = 'skeleton' | 'slime' | 'bat' | 'goblin' | 'rat' | 'spider' | 'wraith' | 'mushroom' | 'gargoyle' | 'dark_knight' | 'phantom' | 'lava_slime' | 'bomber' | 'bone_mage' | 'shield_bearer' | 'frost_spirit' | 'fire_imp'
+  // İkinci içerik paketi: on iki davranış canavarı (bkz. MONSTER_BEHAVIOR)
+  | 'plague_zombie' | 'ghoul' | 'cursed_skull' | 'mimic' | 'minotaur' | 'deep_ranger' | 'naga' | 'cultist'
+  | 'evoker' | 'void_leech' | 'chaos_spawn' | 'chaos_mite'
+  // Bekçiler: ara boss'lar (bkz. shared/bosses.ts)
+  | 'boss_goblin_king' | 'boss_hag' | 'boss_spriggan' | 'boss_cinder_dragon'
+  | 'boss_spider_queen' | 'boss_demon' | 'boss_forge_guardian' | 'boss_stone_warden' | 'boss_flame_knight';
 
 // --- Monster İstatistikleri ---
 export const MONSTER_STATS: Record<MonsterType, {
@@ -26,9 +32,471 @@ export const MONSTER_STATS: Record<MonsterType, {
   dark_knight: { hp: 160, attack: 35, defense: 18, speed: 1.8, xp: 30, color: '#1e293b', size: 1.3 },
   phantom: { hp: 85, attack: 32, defense: 5, speed: 2.7, xp: 25, color: '#c4b5fd', size: 1.0 },
   lava_slime: { hp: 95, attack: 24, defense: 10, speed: 1.2, xp: 18, color: '#f97316', size: 1.0 },
+  // --- İçerik paketi: davranışı farklı beş canavar (bkz. MONSTER_BEHAVIOR) ---
+  // Fitilci: koşar, dibinde patlar. Düşük can — patlamadan önce indirmek ödül.
+  bomber: { hp: 40, attack: 30, defense: 2, speed: 2.5, xp: 9, color: '#f59e0b', size: 0.8 },
+  // Kemik Büyücü: mesafe tutar, kemik oku atar, iskelet diriltir.
+  bone_mage: { hp: 70, attack: 20, defense: 4, speed: 1.5, xp: 18, color: '#c4b5fd', size: 1.0 },
+  // Kalkanlı Muhafız: önden gelen hasarı keser, arkadan ya da toparlanırken vurulur.
+  shield_bearer: { hp: 130, attack: 28, defense: 12, speed: 1.45, xp: 24, color: '#64748b', size: 1.2 },
+  // Ayaz Ruhu: çevrende döner, okları yavaşlatır.
+  frost_spirit: { hp: 80, attack: 24, defense: 5, speed: 2.2, xp: 22, color: '#7dd3fc', size: 0.9 },
+  // Kor İblisi: ışınlanır, ateş topu atar.
+  fire_imp: { hp: 75, attack: 30, defense: 4, speed: 2.6, xp: 26, color: '#ef4444', size: 0.8 },
+  // --- İkinci içerik paketi ---
+  // Yüzey (mahzen ölüleri)
+  // Vebalı Hortlak: ağır yürür; ölünce cesedi zehir bulutu bırakır.
+  plague_zombie: { hp: 96, attack: 19, defense: 5, speed: 1.15, xp: 13, color: '#84a35b', size: 1.0 },
+  // Gulyabani: toprağa girer, en uzaktaki oyuncunun altından çıkar.
+  ghoul: { hp: 72, attack: 22, defense: 4, speed: 2.2, xp: 16, color: '#5b8c7a', size: 0.95 },
+  // Lanetli Kafatası: vurmaz; çevresindeki canavarları güçlendirir.
+  cursed_skull: { hp: 58, attack: 14, defense: 3, speed: 1.1, xp: 20, color: '#86efac', size: 0.85 },
+  // Yutan: sandık kılığında bekler, açana saldırır.
+  mimic: { hp: 150, attack: 28, defense: 8, speed: 2.0, xp: 34, color: '#f0abb4', size: 1.1 },
+  // Derinlikler (mağara yaratıkları)
+  // Minotor: çizgi boyunca hücum eder; duvara çarparsa sersemler.
+  minotaur: { hp: 175, attack: 33, defense: 12, speed: 1.6, xp: 30, color: '#b45309', size: 1.3 },
+  // Derin Nişancı: uzun nişan, ağır ok.
+  deep_ranger: { hp: 64, attack: 38, defense: 3, speed: 1.7, xp: 24, color: '#93c5fd', size: 0.95 },
+  // Zehir Nagası: yere yavaşlatan zehir gölleri tükürür.
+  naga: { hp: 96, attack: 22, defense: 6, speed: 1.5, xp: 22, color: '#65a30d', size: 1.05 },
+  // Karanlık Çırak: bir canavara koruma bağı kurar.
+  cultist: { hp: 74, attack: 18, defense: 4, speed: 1.7, xp: 22, color: '#7c3aed', size: 0.9 },
+  // Ateşin Kalbi (iblisler, elementaller)
+  // Ejder Soylu Çağırıcı: oyuncuların ayağının altında alev sütunu açar.
+  evoker: { hp: 100, attack: 30, defense: 6, speed: 1.5, xp: 28, color: '#f87171', size: 1.0 },
+  // Hiçlik Sülüğü: bağ kurup mana emer.
+  void_leech: { hp: 92, attack: 20, defense: 5, speed: 2.0, xp: 26, color: '#a78bfa', size: 0.95 },
+  // Kaos Dölü: ölünce iki Kaos Kırıntısı'na bölünür.
+  chaos_spawn: { hp: 120, attack: 26, defense: 6, speed: 1.5, xp: 20, color: '#e11d48', size: 1.15 },
+  chaos_mite: { hp: 30, attack: 12, defense: 1, speed: 2.6, xp: 4, color: '#fb923c', size: 0.55 },
+  // --- Bekçiler: ara boss'lar. Kendi katlarına göre ayarlı; bir kat boss'u
+  // olarak çıktıklarında MINIBOSS_AS_MAIN_HP_MULT uygulanır (shared/bosses.ts).
+  boss_goblin_king: { hp: 600, attack: 26, defense: 8, speed: 1.9, xp: 60, color: '#65a30d', size: 1.5 },
+  boss_hag: { hp: 1000, attack: 34, defense: 8, speed: 1.5, xp: 90, color: '#a855f7', size: 1.5 },
+  boss_spriggan: { hp: 1150, attack: 38, defense: 12, speed: 1.3, xp: 110, color: '#4ade80', size: 1.7 },
+  boss_cinder_dragon: { hp: 1500, attack: 58, defense: 18, speed: 1.6, xp: 180, color: '#ea580c', size: 2.2 },
   boss_forge_guardian: { hp: 1200, attack: 45, defense: 18, speed: 1.2, xp: 100, color: '#f97316', size: 1.8 },
   boss_spider_queen: { hp: 2000, attack: 55, defense: 18, speed: 1.5, xp: 150, color: '#7c3aed', size: 2.2 },
   boss_stone_warden: { hp: 1600, attack: 40, defense: 30, speed: 1.0, xp: 120, color: '#6b7280', size: 2.0 },
   boss_flame_knight: { hp: 1800, attack: 65, defense: 16, speed: 2.4, xp: 140, color: '#b91c1c', size: 1.6 },
   boss_demon: { hp: 3500, attack: 80, defense: 25, speed: 1.8, xp: 300, color: '#dc2626', size: 2.5 },
 } as const;
+
+/**
+ * Yeni canavarların davranış ayarları. Sayılar burada durur ki denge tek yerden
+ * okunabilsin; sunucu AI'ı (server/entities/MonsterAI.ts) yalnızca uygular.
+ * Süreler tick (20 tick = 1 sn), mesafeler kare cinsinden.
+ */
+export const MONSTER_BEHAVIOR = {
+  bomber: {
+    /** Patlamanın yarıçapı — telegraf çemberi tam olarak bu. */
+    blastRadius: 2.0,
+    /** Patlama hasarı = scaledAttack * bu çarpan. */
+    blastDamageMult: 1.6,
+    /** Fitil yanarken koşma hızı çarpanı (patlamadan önce son hamle yok: 0). */
+    chaseSpeedMult: 1.0,
+  },
+  bone_mage: {
+    /** Diriltmeler arası bekleme. */
+    raiseCooldownTicks: 150,
+    /** Diriltme büyüsünün hazırlığı — bu sürede kesilebilir. */
+    raiseCastTicks: 24,
+    /** Bir büyücünün aynı anda ayakta tutabileceği iskelet sayısı. */
+    maxRaised: 2,
+    /** Diriltilen iskeletin canı, normal iskelete oranla. */
+    raisedHpMult: 0.6,
+    /** Büyü bu kadar hasarla kesilir. */
+    castPoise: 16,
+  },
+  shield_bearer: {
+    /** Kalkanın kapattığı yarı açı (radyan) — ~65°. */
+    blockHalfArc: 1.13,
+    /** Kalkana gelen hasarın geçen kısmı. */
+    blockedDamageMult: 0.2,
+    /** Dönüş hızı (radyan/tick). Yavaş döner; etrafından dolaşılabilsin diye. */
+    turnRatePerTick: 0.075,
+  },
+  frost_spirit: {
+    /** Tercih ettiği mesafe — bu halkada döner. */
+    orbitRadius: 4.5,
+    slowMult: 0.55,
+    slowTicks: 44,
+  },
+  fire_imp: {
+    blinkCooldownTicks: 70,
+    /** Görünmez kaldığı süre — bu sırada hasar almaz, saldırmaz. */
+    blinkTicks: 8,
+    blinkMinDist: 3.2,
+    blinkMaxDist: 4.6,
+  },
+  // --- İkinci içerik paketi ---
+  plague_zombie: {
+    /** Cesedin bıraktığı bulut: önce kabarır (kaçma payı), sonra bu kadar kalır. */
+    cloudRadius: 1.9,
+    cloudArmTicks: 14,
+    cloudLingerTicks: 90,
+    /** Bulutun aralıklı hasarı = scaledAttack * bu çarpan. */
+    cloudTickDamageMult: 0.22,
+    cloudTickInterval: 10,
+  },
+  ghoul: {
+    burrowCooldownTicks: 150,
+    /** Toprağa girme süresi — bu sırada vurulamaz, saldırmaz. */
+    digTicks: 10,
+    /** Çıkış çemberinin dolma süresi: kaçma penceresi. */
+    emergeArmTicks: 20,
+    emergeRadius: 1.4,
+    emergeDamageMult: 1.4,
+    /** Çıktıktan sonra sersem kaldığı süre — karşı-atak penceresi. */
+    emergeStaggerTicks: 16,
+    /** Bu mesafeden uzaktaki hedefin altına girmez. */
+    maxBurrowDist: 10,
+  },
+  cursed_skull: {
+    auraRadius: 4.5,
+    /** Halkadaki canavarların saldırı / hız çarpanı. */
+    empowerAttackMult: 1.3,
+    empowerSpeedMult: 1.2,
+    /** Güç, halkadan çıkınca bu kadar tick daha sürer. */
+    empowerTicks: 16,
+  },
+  mimic: {
+    /** Sandık açılınca Yutan çıkma olasılığı (2. kattan itibaren). */
+    chestChance: 0.16,
+    minFloor: 2,
+    /** İlk ısırığın çemberi: sandık açıldıktan sonra bu kadar tick dolar. */
+    biteArmTicks: 18,
+    biteRadius: 1.5,
+    biteDamageMult: 1.2,
+    lootCount: 3,
+  },
+  minotaur: {
+    chargeCooldownTicks: 120,
+    chargeWindupTicks: 18,
+    /** Hücum şeridinin boyu ve yarı genişliği (telegraf tam olarak bu). */
+    chargeLength: 8,
+    chargeHalfWidth: 0.75,
+    /** Hücum hızı (kare/sn). */
+    chargeSpeed: 10,
+    chargeDamageMult: 1.6,
+    chargeMinDist: 3,
+    /** Duvara çarpınca sersem kaldığı süre. */
+    wallStunTicks: 34,
+  },
+  deep_ranger: {
+    /** Nişan süresi; son `lockTicks` tick'te yön kilitlenir. */
+    aimTicks: 30,
+    lockTicks: 8,
+    aimRange: 10,
+    aimHalfWidth: 0.28,
+    cooldownTicks: 54,
+    preferredMin: 5,
+    /** Nişan bu kadar hasarla bozulur. */
+    aimPoise: 12,
+  },
+  naga: {
+    spitCooldownTicks: 70,
+    spitCastTicks: 8,
+    spitRange: 7,
+    poolRadius: 1.6,
+    poolArmTicks: 16,
+    poolLingerTicks: 100,
+    poolImpactMult: 0.8,
+    poolTickDamageMult: 0.18,
+    poolTickInterval: 10,
+    poolSlowMult: 0.6,
+  },
+  cultist: {
+    /** Bağ kurabileceği / koruyabileceği azami mesafe. */
+    wardRange: 7.5,
+    /** Korunan canavara giden hasarın geçen kısmı. */
+    wardDamageMult: 0.25,
+    /** Bağ bu kadar hasarla kopar; sonra bu kadar tick kuramaz. */
+    wardPoise: 18,
+    wardBreakCooldownTicks: 70,
+  },
+  evoker: {
+    pillarCooldownTicks: 120,
+    pillarCastTicks: 10,
+    pillarRange: 8,
+    pillarRadius: 1.5,
+    pillarArmTicks: 22,
+    pillarLingerTicks: 40,
+    pillarDamageMult: 1.3,
+    pillarTickDamageMult: 0.2,
+  },
+  void_leech: {
+    tetherRange: 5,
+    tetherBreakRange: 6.5,
+    /** Bağın kurulma süresi — bu sırada uzaklaşılabilir. */
+    tetherCastTicks: 14,
+    drainInterval: 10,
+    drainMana: 6,
+    /** Mana bitince can emer: scaledAttack * bu çarpan. */
+    dryDamageMult: 0.3,
+    /** Her emişte kendi azami canının bu kadarını toplar. */
+    healFraction: 0.03,
+    tetherPoise: 22,
+    tetherCooldownTicks: 80,
+  },
+  chaos_spawn: {
+    splitCount: 2,
+  },
+} as const;
+
+/**
+ * Canavarın paketteki rolü. Oda doldurulurken `composePack` buna bakar: bir
+ * odada en çok bir destek (kalabalık odada iki) olur ve destek ya da menzilli
+ * varsa önlerinde duracak en az bir ön saf bulunur.
+ */
+export type MonsterRole = 'front' | 'ranged' | 'support' | 'swarm';
+
+export const MONSTER_ROLE: Record<MonsterType, MonsterRole> = {
+  skeleton: 'front', slime: 'front', bat: 'swarm', goblin: 'front', rat: 'swarm', spider: 'front',
+  wraith: 'front', mushroom: 'front', gargoyle: 'ranged', dark_knight: 'front', phantom: 'ranged',
+  lava_slime: 'front', bomber: 'swarm', bone_mage: 'support', shield_bearer: 'front',
+  frost_spirit: 'ranged', fire_imp: 'ranged',
+  plague_zombie: 'front', ghoul: 'swarm', cursed_skull: 'support', mimic: 'front', minotaur: 'front',
+  deep_ranger: 'ranged', naga: 'ranged', cultist: 'support', evoker: 'ranged', void_leech: 'support',
+  chaos_spawn: 'front', chaos_mite: 'swarm',
+  boss_goblin_king: 'front', boss_hag: 'ranged', boss_spriggan: 'front', boss_cinder_dragon: 'front',
+  boss_forge_guardian: 'front', boss_spider_queen: 'front', boss_stone_warden: 'front',
+  boss_flame_knight: 'front', boss_demon: 'front',
+};
+
+/** Havuzda yer almayan, yalnızca başka bir şeyden doğan tipler. */
+export const SUMMON_ONLY_MONSTERS: ReadonlySet<MonsterType> = new Set<MonsterType>(['chaos_mite', 'mimic']);
+
+/** Menzilli canavarın attığı mermi tipi (ProjectileState.type). */
+export const MONSTER_PROJECTILES: Partial<Record<MonsterType, 'stone_shard' | 'spirit_bolt' | 'bone_bolt' | 'frost_bolt' | 'ember_bolt' | 'sniper_bolt'>> = {
+  gargoyle: 'stone_shard',
+  phantom: 'spirit_bolt',
+  bone_mage: 'bone_bolt',
+  frost_spirit: 'frost_bolt',
+  fire_imp: 'ember_bolt',
+  cursed_skull: 'spirit_bolt',
+  deep_ranger: 'sniper_bolt',
+  cultist: 'spirit_bolt',
+  evoker: 'ember_bolt',
+  boss_hag: 'spirit_bolt',
+};
+
+/** Boss olmayan tüm canavar tipleri — havuz ve içerik denetimleri için. */
+export function isBossMonster(type: MonsterType): boolean {
+  return type.startsWith('boss_');
+}
+
+// --- Kat bazlı canavar havuzları ---
+// Sunucu oda doldururken buradan ağırlıklı seçer. shared/'da durur ki içerik
+// denetimi (scripts/content-check.ts) her canavarın gerçekten bir katta çıktığını
+// doğrulayabilsin. Her perdenin kimliği var: Yüzey'de mahzen ölüleri (iskelet,
+// hortlak, gulyabani, hayalet), Derinlikler'de mağara yaratıkları (örümcek,
+// naga, minotor, mantar, nişancı), Ateşin Kalbi'nde iblisler ve elementaller.
+// Her kat en çok bir-iki yeni davranış tanıtır; 1. kat öğretici kalır.
+export type WeightedMonster = { type: MonsterType; weight: number };
+
+export const MONSTER_POOL_BY_FLOOR: Record<number, WeightedMonster[]> = {
+  // Yüzey — mahzen ölüleri. 1. kat öğretici: yalnız üç basit tip.
+  1: [
+    { type: 'rat', weight: 3 },
+    { type: 'slime', weight: 3 },
+    { type: 'bat', weight: 2 },
+  ],
+  2: [
+    { type: 'skeleton', weight: 3 },
+    { type: 'spider', weight: 2 },
+    { type: 'rat', weight: 2 },
+    { type: 'slime', weight: 2 },
+    { type: 'bat', weight: 2 },
+    { type: 'bomber', weight: 1 },
+    { type: 'plague_zombie', weight: 1 },
+  ],
+  3: [
+    { type: 'skeleton', weight: 3 },
+    { type: 'goblin', weight: 2 },
+    { type: 'spider', weight: 1 },
+    { type: 'wraith', weight: 2 },
+    { type: 'mushroom', weight: 1 },
+    { type: 'bomber', weight: 2 },
+    { type: 'bone_mage', weight: 1 },
+    { type: 'plague_zombie', weight: 2 },
+    { type: 'ghoul', weight: 1 },
+  ],
+  4: [
+    { type: 'skeleton', weight: 2 },
+    { type: 'goblin', weight: 3 },
+    { type: 'wraith', weight: 3 },
+    { type: 'rat', weight: 1 },
+    { type: 'bat', weight: 1 },
+    { type: 'bomber', weight: 2 },
+    { type: 'bone_mage', weight: 2 },
+    { type: 'plague_zombie', weight: 2 },
+    { type: 'ghoul', weight: 2 },
+    { type: 'cursed_skull', weight: 1 },
+  ],
+  // Derinlikler — mağara yaratıkları, örümcekler, mantarlar.
+  5: [
+    { type: 'spider', weight: 3 },
+    { type: 'goblin', weight: 2 },
+    { type: 'mushroom', weight: 2 },
+    { type: 'wraith', weight: 1 },
+    { type: 'bat', weight: 1 },
+    { type: 'bone_mage', weight: 1 },
+    { type: 'shield_bearer', weight: 1 },
+    { type: 'naga', weight: 2 },
+    { type: 'minotaur', weight: 1 },
+    { type: 'ghoul', weight: 2 },
+  ],
+  6: [
+    { type: 'goblin', weight: 2 },
+    { type: 'gargoyle', weight: 2 },
+    { type: 'wraith', weight: 2 },
+    { type: 'mushroom', weight: 2 },
+    { type: 'spider', weight: 1 },
+    { type: 'shield_bearer', weight: 2 },
+    { type: 'frost_spirit', weight: 2 },
+    { type: 'naga', weight: 2 },
+    { type: 'minotaur', weight: 2 },
+    { type: 'deep_ranger', weight: 1 },
+    { type: 'cursed_skull', weight: 1 },
+  ],
+  7: [
+    { type: 'gargoyle', weight: 3 },
+    { type: 'dark_knight', weight: 2 },
+    { type: 'phantom', weight: 1 },
+    { type: 'mushroom', weight: 1 },
+    { type: 'shield_bearer', weight: 2 },
+    { type: 'frost_spirit', weight: 2 },
+    { type: 'minotaur', weight: 2 },
+    { type: 'deep_ranger', weight: 2 },
+    { type: 'naga', weight: 1 },
+    { type: 'cultist', weight: 1 },
+  ],
+  // Ateşin Kalbi — iblisler, elementaller, Karanmir'in müritleri.
+  8: [
+    { type: 'dark_knight', weight: 3 },
+    { type: 'phantom', weight: 2 },
+    { type: 'lava_slime', weight: 3 },
+    { type: 'fire_imp', weight: 2 },
+    { type: 'shield_bearer', weight: 1 },
+    { type: 'evoker', weight: 2 },
+    { type: 'chaos_spawn', weight: 2 },
+    { type: 'cultist', weight: 1 },
+    { type: 'deep_ranger', weight: 1 },
+  ],
+  9: [
+    { type: 'dark_knight', weight: 2 },
+    { type: 'phantom', weight: 2 },
+    { type: 'lava_slime', weight: 3 },
+    { type: 'fire_imp', weight: 3 },
+    { type: 'evoker', weight: 2 },
+    { type: 'chaos_spawn', weight: 2 },
+    { type: 'void_leech', weight: 2 },
+    { type: 'cultist', weight: 2 },
+    { type: 'cursed_skull', weight: 1 },
+  ],
+  10: [
+    { type: 'dark_knight', weight: 3 },
+    { type: 'phantom', weight: 2 },
+    { type: 'lava_slime', weight: 2 },
+    { type: 'fire_imp', weight: 2 },
+    { type: 'evoker', weight: 2 },
+    { type: 'void_leech', weight: 2 },
+    { type: 'chaos_spawn', weight: 2 },
+    { type: 'cultist', weight: 1 },
+    { type: 'shield_bearer', weight: 1 },
+    { type: 'gargoyle', weight: 1 },
+  ],
+};
+
+/**
+ * Bir oda için `count` canavarlık paket seçer. Ağırlıklı çekiliş, iki kuralla:
+ * destek sayısı sınırlıdır (bir; altı ve üstü kalabalıkta iki) ve destek ya da
+ * menzilli varsa en az bir ön saf bulunur. Böylece "üç büyücü, sıfır kalkan"
+ * gibi oynaması tatsız odalar çıkmaz; ön saf + menzilli + destek üçlüsü çıkar.
+ */
+export function composePack(pool: WeightedMonster[], count: number, rand: () => number = Math.random): MonsterType[] {
+  const roll = (filter?: (t: MonsterType) => boolean): MonsterType | null => {
+    const src = filter ? pool.filter((e) => filter(e.type)) : pool;
+    const sum = src.reduce((acc, e) => acc + e.weight, 0);
+    if (src.length === 0 || sum <= 0) return null;
+    let r = rand() * sum;
+    for (const e of src) {
+      r -= e.weight;
+      if (r <= 0) return e.type;
+    }
+    return src[src.length - 1].type;
+  };
+  const maxSupport = count >= 6 ? 2 : 1;
+  const out: MonsterType[] = [];
+  let support = 0;
+  for (let i = 0; i < count; i++) {
+    let type = roll() ?? pool[0].type;
+    if (MONSTER_ROLE[type] === 'support') {
+      if (support >= maxSupport || count < 3) type = roll((t) => MONSTER_ROLE[t] !== 'support') ?? type;
+      if (MONSTER_ROLE[type] === 'support') support++;
+    }
+    out.push(type);
+  }
+  const needsFront = out.some((t) => MONSTER_ROLE[t] === 'support' || MONSTER_ROLE[t] === 'ranged');
+  if (needsFront && out.length >= 2 && !out.some((t) => MONSTER_ROLE[t] === 'front')) {
+    const front = roll((t) => MONSTER_ROLE[t] === 'front');
+    if (front) {
+      const idx = out.findIndex((t) => MONSTER_ROLE[t] !== 'support');
+      out[idx >= 0 ? idx : 0] = front;
+    }
+  }
+  return out;
+}
+
+/** İlk göründüğü kat; hiçbir havuzda yoksa 0 (boss'lar ve çağrılanlar). */
+export function firstSpawnFloor(type: MonsterType): number {
+  for (let floor = 1; floor <= 10; floor++) {
+    const pool = MONSTER_POOL_BY_FLOOR[floor];
+    if (pool && pool.some((e) => e.type === type)) return floor;
+  }
+  return 0;
+}
+
+/**
+ * Elit, hazine bekçisi ya da şampiyon olabilecek tipler. Fitilci hariç: iki
+ * buçuk kat canlı, patlayınca ölen bir elit ne okunur ne adil.
+ */
+const NEVER_ELITE: ReadonlySet<MonsterType> = new Set<MonsterType>([
+  // Destekler ve doğanlar: iki buçuk kat canlı bir totem ya da kırıntı okunmuyor.
+  'bomber', 'cursed_skull', 'cultist', 'chaos_mite', 'mimic',
+]);
+export function canBeElite(type: MonsterType): boolean {
+  return !NEVER_ELITE.has(type) && !isBossMonster(type);
+}
+
+/** Şampiyon için en az bu taban cana sahip tipler seçilir. */
+export const CHAMPION_MIN_BASE_HP = 60;
+
+// --- Canavar aileleri ---
+// Mücadeleler ("25 Ölümsüz öldür") ve sefer özeti bu gruplarla sayar. Her normal
+// canavar tam bir aileye girer; bosslar aile dışıdır (`check:challenges` denetler).
+export type MonsterFamily = 'undead' | 'beast' | 'ooze' | 'guardian' | 'ember';
+
+export const MONSTER_FAMILIES: Record<MonsterFamily, { name: string; members: readonly MonsterType[] }> = {
+  undead: { name: 'Ölümsüz', members: ['skeleton', 'wraith', 'phantom', 'bone_mage', 'plague_zombie', 'ghoul', 'cursed_skull', 'cultist'] },
+  beast: { name: 'Yaratık', members: ['rat', 'bat', 'spider', 'goblin', 'minotaur', 'naga', 'mimic'] },
+  ooze: { name: 'Balçık', members: ['slime', 'lava_slime', 'mushroom', 'void_leech', 'chaos_spawn', 'chaos_mite'] },
+  guardian: { name: 'Muhafız', members: ['gargoyle', 'dark_knight', 'shield_bearer', 'deep_ranger'] },
+  ember: { name: 'Kor Soyu', members: ['bomber', 'fire_imp', 'frost_spirit', 'evoker'] },
+};
+
+export const MONSTER_FAMILY_ORDER: readonly MonsterFamily[] = ['undead', 'beast', 'ooze', 'guardian', 'ember'];
+
+export function familyOf(type: MonsterType): MonsterFamily | null {
+  for (const id of MONSTER_FAMILY_ORDER) {
+    if (MONSTER_FAMILIES[id].members.includes(type)) return id;
+  }
+  return null;
+}
+
+/** Beş boss, hikâyedeki sırasıyla. */
+export const BOSS_TYPES: readonly MonsterType[] = [
+  'boss_forge_guardian', 'boss_spider_queen', 'boss_stone_warden', 'boss_flame_knight', 'boss_demon',
+];

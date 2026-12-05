@@ -3,13 +3,12 @@
 import { useEffect, useRef } from 'react';
 import { SpriteRenderer } from '@/game/renderer/SpriteRenderer';
 import {
-  ATTACK_PROFILES, MONSTER_STATS, TELEGRAPH_CONE, TILE_SIZE, type MonsterType,
+  ATTACK_PROFILES, TELEGRAPH_CONE, TILE_SIZE, type MonsterType,
 } from '../../../shared/types';
 import {
-  ANIM_MS, MS_PER_TICK, buildRoom, createLighting, drawSlash, drawTorch, easeOut, flicker,
-  paintTiles, reducedMotion, span, sparks, sx, sy, telegraphShape,
+  ANIM_MS, MS_PER_TICK, blitLayer, buildRoom, createLighting, densityFor, drawSlash, drawTorch, easeOut, flicker,
+  monsterFigure, paintTiles, reducedMotion, span, sparks, sx, sy, telegraphShape, watchArt,
 } from './scene/kit';
-import { usePixelFit } from './scene/usePixelFit';
 
 export type ScenePhase = 'windup' | 'active' | 'recovery' | 'idle';
 
@@ -22,6 +21,10 @@ export type PhaseEvent = { phase: ScenePhase; durationMs: number };
 
 const COLS = 10;
 const ROWS = 7;
+const W = COLS * TILE_SIZE;
+const H = ROWS * TILE_SIZE;
+/** Largest whole CSS scale the scene is shown at. */
+const MAX_SCALE = 8;
 
 /**
  * One attack, slowed down: windup → active → recovery.
@@ -42,19 +45,16 @@ export function TelegraphScene({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const onPhaseRef = useRef(onPhase);
   onPhaseRef.current = onPhase;
-  usePixelFit(canvasRef, COLS * TILE_SIZE, ROWS * TILE_SIZE);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    canvas.width = COLS * TILE_SIZE;
-    canvas.height = ROWS * TILE_SIZE;
-    ctx.imageSmoothingEnabled = false;
 
     const sprites = new SpriteRenderer();
-    const layer = paintTiles(sprites, buildRoom(COLS, ROWS, 2), floor);
+    const tiles = buildRoom(COLS, ROWS, 2);
+    const layer = paintTiles(sprites, tiles, floor);
     const light = createLighting();
     const reduced = reducedMotion();
 
@@ -66,15 +66,24 @@ export function TelegraphScene({
     const IDLE = 900;
     const duration = WIND + ACT + REC + IDLE;
 
-    const box = Math.floor(TILE_SIZE * MONSTER_STATS[monster].size);
-    const m = { x: 3.6, y: 3.9 };
-    const home = { x: m.x + Math.min(profile.range * 0.8, 1.5), y: m.y + 0.1 };
-    const away = { x: m.x + profile.range + 1.7, y: m.y + 0.9 };
+    const box = monsterFigure(monster).box;
+    // The attacker is a painting about two and a half tiles across and the
+    // hero is over two tall: the target stands a little in front of it and
+    // low enough that neither hides the other's face.
+    const m = { x: 3.0, y: 4.0 };
+    const home = { x: m.x + Math.min(profile.range * 0.95, 1.9), y: m.y + 0.55 };
+    const away = { x: Math.min(COLS - 1.6, m.x + profile.range + 2.6), y: m.y + 1.25 };
     const cone = profile.telegraph === TELEGRAPH_CONE ? { dirX: 1, dirY: 0, arc: profile.arc } : null;
 
     let lastPhase: ScenePhase | null = null;
+    let dens = 0;
+    let lastT = WIND * 0.86;
+    let lastFrame = 0;
 
     const paint = (t: number, frame: number) => {
+      if (!dens) return;
+      lastT = t;
+      lastFrame = frame;
       let phase: ScenePhase;
       let wind = 0;
       let rec = 0;
@@ -90,8 +99,9 @@ export function TelegraphScene({
         });
       }
 
+      ctx.setTransform(dens, 0, 0, dens, 0, 0);
       ctx.globalAlpha = 1;
-      ctx.drawImage(layer, 0, 0);
+      blitLayer(ctx, layer);
       const cx = Math.round(m.x * TILE_SIZE);
       const cy = Math.round(m.y * TILE_SIZE);
       if (phase === 'windup' || phase === 'active') {
@@ -128,27 +138,47 @@ export function TelegraphScene({
       }
       sprites.drawPlayer(ctx, sx(px), sy(py), 'warrior', 'left', swing > 0.1 && swing < 0.7, frame, false, false, false, false, false, 0, moving);
       if (swing > 0) {
-        drawSlash(ctx, sx(px) + 6, sy(py) + 8, Math.PI, swing);
-        sparks(ctx, cx + 5, cy, span(rec, 0.34, 0.56), 8, '#ffb85c', 10);
+        drawSlash(ctx, sx(px) + 2, sy(py) - 2, Math.PI, swing);
+        sparks(ctx, cx + 12, cy - 8, span(rec, 0.34, 0.56), 8, '#ffb85c', 12);
       }
 
-      light.begin(canvas.width, canvas.height, 0.8);
+      light.begin(W, H, 0.8);
       const torches = [2, COLS - 3];
       for (let i = 0; i < torches.length; i++) {
         const f = flicker(frame, i + 3);
         light.cut(torches[i] * TILE_SIZE + 8, 36, 56 * f);
         light.glow(torches[i] * TILE_SIZE + 8, 26, 38 * f);
       }
-      light.cut(cx, cy, 44);
-      light.cut(px * TILE_SIZE, py * TILE_SIZE, 34);
+      light.cut(cx, cy - 10, 52);
+      light.cut(px * TILE_SIZE, py * TILE_SIZE - 10, 42);
       light.apply(ctx);
       for (let i = 0; i < torches.length; i++) drawTorch(ctx, sprites, torches[i] * TILE_SIZE + 8, 20, frame, i);
     };
 
-    if (reduced) {
-      paint(WIND * 0.86, 0);
-      return;
-    }
+    // A whole CSS multiple of the logical size (a fractional one makes the
+    // hero's pixels uneven), and a backing store at the device's density.
+    const parent = canvas.parentElement;
+    const fit = () => {
+      const k = Math.max(1, Math.min(MAX_SCALE, Math.floor((parent?.clientWidth ?? W) / W)));
+      canvas.style.width = `${W * k}px`;
+      canvas.style.height = `${H * k}px`;
+      const next = densityFor(k, W, H);
+      if (next !== dens) {
+        dens = next;
+        canvas.width = Math.round(W * dens);
+        canvas.height = Math.round(H * dens);
+      }
+      paint(lastT, lastFrame);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    if (parent) ro.observe(parent);
+    const offArt = watchArt(() => {
+      paintTiles(sprites, tiles, floor, layer);
+      paint(lastT, lastFrame);
+    });
+
+    if (reduced) return () => { ro.disconnect(); offArt(); };
 
     let visible = true;
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { rootMargin: '80px' });
@@ -170,12 +200,12 @@ export function TelegraphScene({
       paint((now - start) % duration, frame);
     };
     raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); };
+    return () => { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); offArt(); };
   }, [monster, floor, timeScale]);
 
   return (
     <div className={className}>
-      <canvas ref={canvasRef} aria-hidden style={{ imageRendering: 'pixelated', display: 'block' }} />
+      <canvas ref={canvasRef} aria-hidden className="lp-hd" style={{ display: 'block' }} />
     </div>
   );
 }

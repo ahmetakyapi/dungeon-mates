@@ -1,347 +1,108 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { BOSS_LORE } from '../../../shared/types';
+import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { BOSS_LORE, bossLore, MONSTER_STATS, type MonsterType } from '../../../shared/types';
+import type { GameModeId } from '../../../shared/types';
+import { floorHeading } from '@/lib/floor-label';
+import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
+import { Button, KeyHint, PixelIcon, type IconName } from './ui';
 
-const EASE = [0.22, 1, 0.36, 1] as const;
 const AUTO_COMPLETE_MS = 7000;
-const PARTICLE_COUNT = 30;
+const DIALOGUE_INTERVAL_MS = 1400;
+
 /**
- * Presentation only — colour and emoji. Names, titles and dialogue come from
+ * Presentation only — colour and icon. Names, titles and dialogue come from
  * shared/lore.ts, which is also what the floor transitions and the boss health
- * bar read from. This component used to carry its own copy and had already
- * drifted: it called the final boss by a name no other screen used.
+ * bar read from.
  */
-const BOSS_STYLE: Record<string, { color: string; emoji: string; monsterId: string }> = {
-  forge: { color: '#f97316', emoji: '🔨', monsterId: 'boss_forge_guardian' },
-  mid: { color: '#7c3aed', emoji: '🕸️', monsterId: 'boss_spider_queen' },
-  stone: { color: '#6b7280', emoji: '🗿', monsterId: 'boss_stone_warden' },
-  flame: { color: '#ef4444', emoji: '🔥', monsterId: 'boss_flame_knight' },
-  final: { color: '#dc2626', emoji: '👑', monsterId: 'boss_demon' },
+const BOSS_STYLE: Record<string, { color: string; icon: IconName; monsterId: string }> = {
+  forge: { color: '#ff8a3d', icon: 'hammer', monsterId: 'boss_forge_guardian' },
+  mid: { color: '#c9a0ff', icon: 'web', monsterId: 'boss_spider_queen' },
+  stone: { color: '#b9c0cf', icon: 'rock', monsterId: 'boss_stone_warden' },
+  flame: { color: '#ff7b6b', icon: 'flame', monsterId: 'boss_flame_knight' },
+  final: { color: '#ff5a5f', icon: 'crown', monsterId: 'boss_demon' },
 };
 
-const FLOOR_TO_BOSS: Record<number, string> = {
-  3: 'forge',
-  5: 'mid',
-  7: 'stone',
-  8: 'flame',
-  10: 'final',
-};
-const DIALOGUE_INTERVAL_MS = 1400;
+const FLOOR_TO_BOSS: Record<number, string> = { 3: 'forge', 5: 'mid', 7: 'stone', 8: 'flame', 10: 'final' };
 
 type BossIntroProps = {
   onComplete: () => void;
   floor?: number;
+  /** The boss actually in the room. Wins over `floor`: in Sonsuz Derinlik the boss is not tied to the floor. */
+  bossType?: string;
+  mode?: GameModeId;
 };
 
-type Particle = {
-  id: number;
-  x: number;
-  y: number;
-  size: number;
-  duration: number;
-  delay: number;
-  color: string;
-};
+/** Boss entrance card: who this is, what they say, then the fight. */
+export function BossIntro({ onComplete, floor, bossType, mode }: BossIntroProps) {
+  const byType = bossType ? Object.keys(BOSS_STYLE).find((k) => BOSS_STYLE[k].monsterId === bossType) : undefined;
+  const bossKey = byType ?? FLOOR_TO_BOSS[floor ?? 10] ?? 'final';
+  // A Bekçi promoted to a boss room (Boss Koşusu, Sonsuz Derinlik) has no
+  // hand-picked style: its colour comes from its stats, its words from the lore.
+  const extraLore = !byType && bossType ? bossLore(bossType) : undefined;
+  const style = extraLore && bossType && bossType in MONSTER_STATS
+    ? { ...BOSS_STYLE[bossKey], color: MONSTER_STATS[bossType as MonsterType].color, monsterId: bossType }
+    : BOSS_STYLE[bossKey];
+  const lore = extraLore ?? BOSS_LORE[style.monsterId];
+  const [lines, setLines] = useState(1);
 
-function generateParticles(): Particle[] {
-  const colors = [
-    'rgba(139, 92, 246, 0.5)',
-    'rgba(220, 38, 38, 0.4)',
-    'rgba(168, 85, 247, 0.35)',
-    'rgba(185, 28, 28, 0.45)',
-  ];
-  return Array.from({ length: PARTICLE_COUNT }, (_, i) => ({
-    id: i,
-    x: Math.random() * 100,
-    y: Math.random() * 100,
-    size: 2 + Math.random() * 4,
-    duration: 2 + Math.random() * 3,
-    delay: Math.random() * 2,
-    color: colors[i % colors.length],
-  }));
-}
-
-function EnergyRing({ delay, duration = 2.5, maxSize = 800, borderColor = 'rgba(239, 68, 68, 0.2)', thickness = 2 }: { delay: number; duration?: number; maxSize?: number; borderColor?: string; thickness?: number }) {
-  return (
-    <motion.div
-      className="absolute left-1/2 top-1/2 rounded-full"
-      style={{ borderStyle: 'solid', borderWidth: thickness, borderColor }}
-      initial={{ width: 0, height: 0, x: '-50%', y: '-50%', opacity: 0.8 }}
-      animate={{
-        width: maxSize,
-        height: maxSize,
-        x: '-50%',
-        y: '-50%',
-        opacity: 0,
-      }}
-      transition={{
-        duration,
-        delay: 2.5 + delay,
-        ease: 'easeOut',
-      }}
-    />
-  );
-}
-
-function LightningFlash({ delay }: { delay: number }) {
-  return (
-    <motion.div
-      className="pointer-events-none absolute inset-0 bg-red-600/20"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: [0, 0.6, 0, 0.3, 0] }}
-      transition={{ duration: 0.4, delay, ease: 'easeOut' }}
-    />
-  );
-}
-
-export function BossIntro({ onComplete, floor }: BossIntroProps) {
-  const bossKey = FLOOR_TO_BOSS[floor ?? 10] ?? 'final';
-  const style = BOSS_STYLE[bossKey];
-  const lore = BOSS_LORE[style.monsterId];
-  const boss = {
-    // The intro shouts the name; the lore stores it in normal case.
-    name: lore.name.toLocaleUpperCase('tr-TR'),
-    title: lore.title,
-    dialogue: lore.intro,
-    color: style.color,
-    emoji: style.emoji,
-    battleText: 'SAVAŞ BAŞLIYOR!',
-  };
-  const particles = useMemo(generateParticles, []);
-  const nameLetters = useMemo(() => boss.name.split(''), [boss.name]);
-  // Varied ring configs — different delay/size/thickness for visual richness
-  const ringConfigs = useMemo(() => [
-    { delay: 0,    duration: 2.5, maxSize: 800, borderColor: 'rgba(239,68,68,0.28)', thickness: 2 },
-    { delay: 0.35, duration: 2.2, maxSize: 650, borderColor: 'rgba(251,191,36,0.22)', thickness: 1 },
-    { delay: 0.75, duration: 2.8, maxSize: 950, borderColor: 'rgba(220,38,38,0.18)', thickness: 3 },
-  ], []);
-
-  const handleSkip = useCallback(() => {
-    onComplete();
-  }, [onComplete]);
-
-  // Auto-complete after 5 seconds
   useEffect(() => {
     const timer = setTimeout(onComplete, AUTO_COMPLETE_MS);
     return () => clearTimeout(timer);
   }, [onComplete]);
 
-  // Skip on Enter or click
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') handleSkip();
+    const id = setInterval(() => setLines((n) => n + 1), DIALOGUE_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') onComplete();
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleSkip]);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onComplete]);
 
   return (
     <motion.div
-      className="fixed inset-0 z-[92] flex items-center justify-center overflow-hidden"
+      className="gu fixed inset-0 z-[70] flex flex-col items-center justify-center overflow-hidden px-5 py-8 text-center"
+      style={{ background: '#0c0506' }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: 0.3, ease: EASE }}
-      onClick={handleSkip}
+      exit={{ opacity: 0, transition: { duration: 0.3 } }}
+      transition={{ duration: 0.3 }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${lore.name}, ${lore.title}`}
+      onClick={onComplete}
     >
-      {/* Dark red/black gradient background */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black via-red-950/90 to-black" />
-
-      {/* Vignette effect */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(ellipse at center, transparent 30%, rgba(0, 0, 0, 0.85) 100%)',
-        }}
-      />
-
-      {/* Screen shake container */}
-      <motion.div
-        className="absolute inset-0"
-        animate={{
-          x: [0, -6, 5, -4, 3, -2, 1, 0],
-          y: [0, 4, -5, 3, -3, 2, -1, 0],
-        }}
-        transition={{ duration: 0.5, delay: 0.4, ease: 'easeOut' }}
-      >
-        {/* Red ambient glow pulse */}
-        <motion.div
-          className="pointer-events-none absolute left-1/2 top-1/2 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(220, 38, 38, 0.25) 0%, transparent 70%)',
-          }}
-          initial={{ scale: 0, opacity: 0 }}
-          animate={{
-            scale: [0, 1.2, 0.9, 1.1, 1],
-            opacity: [0, 0.8, 0.5, 0.7, 0.6],
-          }}
-          transition={{ duration: 1.5, delay: 0.3, ease: EASE }}
-        />
-
-        {/* Lightning flashes */}
-        <LightningFlash delay={0.3} />
-        <LightningFlash delay={0.8} />
-        <LightningFlash delay={1.5} />
-
-        {/* Background particles */}
-        {particles.map((p) => (
-          <motion.div
-            key={p.id}
-            className="absolute rounded-full"
-            style={{
-              left: `${p.x}%`,
-              top: `${p.y}%`,
-              width: p.size,
-              height: p.size,
-              backgroundColor: p.color,
-            }}
-            animate={{
-              y: [0, -60, 0],
-              opacity: [0, 0.7, 0],
-              scale: [0.5, 1.2, 0.5],
-            }}
-            transition={{
-              duration: p.duration,
-              delay: p.delay,
-              repeat: Infinity,
-              ease: 'easeInOut',
-            }}
-          />
-        ))}
-
-        {/* Energy rings — varied delay/size/thickness */}
-        {ringConfigs.map((c, i) => (
-          <EnergyRing key={i} {...c} />
-        ))}
-      </motion.div>
-
-      {/* Content */}
-      <div className="relative z-10 flex flex-col items-center gap-4">
-        {/* Skull slam with rotation + scale pulse */}
-        <motion.div
-          className="text-6xl sm:text-7xl lg:text-8xl 2xl:text-9xl"
-          initial={{ scale: 4, opacity: 0, y: -100, rotate: -15 }}
-          animate={{ scale: [4, 0.8, 1.1, 1], opacity: [0, 1, 1, 1], y: 0, rotate: 0 }}
-          transition={{ duration: 0.7, delay: 0.5, ease: EASE }}
-        >
-          <motion.span
-            className="inline-block"
-            animate={{
-              opacity: [1, 0.6, 1],
-              filter: ['brightness(1) drop-shadow(0 0 12px rgba(220,38,38,0.6))', 'brightness(1.5) drop-shadow(0 0 24px rgba(239,68,68,0.9))', 'brightness(1) drop-shadow(0 0 12px rgba(220,38,38,0.6))'],
-              scale: [1, 1.08, 1],
-              rotate: [-3, 3, -3],
-            }}
-            transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          >
-            {boss.emoji}
-          </motion.span>
-        </motion.div>
-
-        {/* Boss name — letter by letter */}
-        <motion.div
-          className="flex gap-1 sm:gap-2"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 1 }}
-        >
-          {nameLetters.map((letter, i) => (
-            <motion.span
-              key={i}
-              className="font-pixel text-3xl text-dm-health sm:text-4xl lg:text-5xl xl:text-6xl 2xl:text-7xl"
-              style={{
-                textShadow:
-                  '0 0 20px rgba(239, 68, 68, 0.8), 0 0 40px rgba(220, 38, 38, 0.5)',
-              }}
-              initial={{ opacity: 0, y: -20, scale: 0.5 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{
-                delay: 1 + i * 0.08,
-                duration: 0.3,
-                ease: EASE,
-              }}
-            >
-              {letter}
-            </motion.span>
-          ))}
-        </motion.div>
-
-        {/* Subtitle */}
-        <motion.p
-          className="font-pixel text-[10px] tracking-widest text-red-400/80 lg:text-sm xl:text-sm 2xl:text-base"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.5, duration: 0.4, ease: EASE }}
-        >
-          {boss.title}
-        </motion.p>
-
-        {/* Dialogue — word-by-word reveal */}
-        <motion.div
-          className="mt-2 max-w-md px-4 text-center lg:max-w-lg"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 2, duration: 0.4, ease: EASE }}
-        >
-          <p
-            className="font-pixel text-[9px] leading-relaxed text-red-300/90 lg:text-[11px] xl:text-[12px] 2xl:text-[14px]"
-            style={{
-              textShadow: '0 0 12px rgba(239, 68, 68, 0.4)',
-            }}
-          >
-            <span>&ldquo;</span>
-            {boss.dialogue.join(' ').split(' ').map((word, i) => (
-              <motion.span
-                key={i}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 2.2 + i * 0.08, duration: 0.25, ease: EASE }}
-              >
-                {word}{' '}
-              </motion.span>
-            ))}
-            <span>&rdquo;</span>
-          </p>
-        </motion.div>
-
-        {/* "SAVAS BASLIYOR!" flash text */}
-        <motion.h2
-          className="mt-4 font-pixel text-2xl text-dm-gold sm:text-3xl lg:text-4xl xl:text-5xl 2xl:text-6xl"
-          style={{
-            textShadow:
-              '0 0 20px rgba(245, 158, 11, 0.8), 0 0 40px rgba(245, 158, 11, 0.4), 0 0 60px rgba(245, 158, 11, 0.2)',
-          }}
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={{
-            opacity: [0, 1, 0.7, 1],
-            scale: [0.5, 1.2, 0.95, 1],
-          }}
-          transition={{ delay: 3, duration: 0.6, ease: EASE }}
-        >
-          {boss.battleText}
-        </motion.h2>
-
-        {/* Skip hint */}
-        <motion.p
-          className="mt-6 font-pixel text-[7px] text-zinc-600 lg:text-[9px] xl:text-[10px] 2xl:text-[12px]"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 0.5 }}
-          transition={{ delay: 3.5, duration: 0.3 }}
-        >
-          Atlamak i\u00e7in t\u0131kla veya Enter&apos;a bas
-        </motion.p>
+      <div className="pointer-events-none absolute inset-0" aria-hidden>
+        <ScreenAtmosphere tone="ash" torches={false} density={0.6} />
       </div>
+      {/* Two bars close in from top and bottom, like a letterbox. */}
+      <motion.div aria-hidden className="absolute inset-x-0 top-0 h-[12vh] origin-top" style={{ background: '#05060b', boxShadow: `0 4px 0 0 ${style.color}` }} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.35, ease: 'easeOut' }} />
+      <motion.div aria-hidden className="absolute inset-x-0 bottom-0 h-[12vh] origin-bottom" style={{ background: '#05060b', boxShadow: `0 -4px 0 0 ${style.color}` }} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.35, ease: 'easeOut' }} />
 
-      {/* Final fade out */}
       <motion.div
-        className="pointer-events-none absolute inset-0 bg-black"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 4.5, duration: 0.5, ease: EASE }}
-      />
+        className="relative flex max-w-[760px] flex-col items-center gap-4"
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.25, duration: 0.45 }}
+      >
+        <PixelIcon name={style.icon} size={48} color={style.color} />
+        <p className="text-[16px] font-semibold text-[color:var(--gu-dim)]">{floorHeading(mode, floor ?? 10)} · {lore.title}</p>
+        <h2 className="gu-title gu-title--xl" style={{ color: style.color, textShadow: '4px 4px 0 #05060b' }}>{lore.name}</h2>
+        <div className="flex min-h-[5.5em] flex-col items-center gap-1.5">
+          {lore.intro.slice(0, lines).map((line) => (
+            <p key={line} className="gu-pop max-w-[52ch] text-[17px] leading-snug text-[color:var(--gu-parch)] sm:text-[19px]">{line}</p>
+          ))}
+        </div>
+        <Button variant="danger" size="lg" onClick={(e) => { e.stopPropagation(); onComplete(); }}>
+          Savaşa Gir <span className="max-sm:hidden"><KeyHint>Enter</KeyHint></span>
+        </Button>
+      </motion.div>
     </motion.div>
   );
 }

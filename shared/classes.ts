@@ -129,6 +129,59 @@ export const ABILITY_MAX_COOLDOWNS: Record<PlayerClass, number> = {
   alchemist: 260,
 } as const;
 
+// --- İkinci Yetenek (sağ tık / C) ---
+// Bekleme süresi tick, mana maliyeti yetenek indirimi (manaCostReduction) öncesi.
+// Sunucu (Player.useSecondary) ve HUD aynı tabloyu okur.
+export const SECONDARY_MAX_COOLDOWNS: Record<PlayerClass, number> = {
+  warrior: 200,
+  mage: 160,
+  archer: 180,
+  healer: 200,
+  rogue: 280,
+  alchemist: 180,
+} as const;
+
+export const SECONDARY_MANA_COSTS: Record<PlayerClass, number> = {
+  warrior: 10,
+  mage: 20,
+  archer: 15,
+  healer: 25,
+  rogue: 14,
+  alchemist: 18,
+} as const;
+
+/** İkinci yeteneklerin sayıları — sunucu mantığı ve denetim betiği buradan okur. */
+export const SECONDARY_TUNING = {
+  /** Yer Sarsıntısı */
+  quake: { leap: 2.5, radius: 2.2, damageMult: 1.3, stunTicks: 24, threat: 180 },
+  /** Işınlanma */
+  blink: { distance: 4.5, emberRadius: 1.6, emberTicks: 60, emberDamageMult: 0.45, iframeTicks: 5 },
+  /** Tuzak */
+  snare: { triggerRadius: 1.0, radius: 1.8, armTicks: 10, lifeTicks: 300, rootTicks: 40, damageMult: 1.2 },
+  /** Kutsal Kalkan */
+  ward: { range: 8, base: 25, attackMult: 1.5, ticks: 100 },
+  /** Sis Bombası */
+  smoke: { radius: 2.4, ticks: 80, ambushTicks: 120 },
+  /** Buz Şişesi */
+  frost: { range: 5, fallback: 3, radius: 2.0, damageMult: 0.9, ticks: 50, chillTicks: 40 },
+} as const;
+
+// --- Sınıf Pasifleri ---
+export const PASSIVE_TUNING = {
+  /** Savaşçı — Sarsılmaz Saf */
+  warrior: { soloReduction: 0.1, allyReduction: 0.2, allyRadius: 3, threatMult: 2 },
+  /** Büyücü — Arkan Birikimi */
+  mage: { every: 4, damageMult: 1.5, aoeMult: 1.6 },
+  /** Okçu — Uzak Nişan */
+  archer: { minDist: 2, maxDist: 6, maxBonus: 0.3 },
+  /** Şifacı — Şifalı Dokunuş */
+  healer: { radius: 6, base: 2, attackMult: 0.2 },
+  /** Haydut — Fırsat Vuruşu */
+  rogue: { mult: 1.4 },
+  /** Simyacı — Damıtma Artığı */
+  alchemist: { radius: 2.5, healBase: 6, healAttackMult: 0.3, mana: 5 },
+} as const;
+
 // --- Sınıf Yetenekleri (tek kaynak) ---
 // Sınıf seçimi, HUD, eğitim ve açılış sayfası yetenek adını ve açıklamasını
 // buradan okur; bileşenlere elle yazılmaz.
@@ -147,42 +200,58 @@ export const CLASS_SKILLS: Record<PlayerClass, {
   /** Temel saldırı ve varsa pasif özellik. */
   attack: string;
   ability: ClassSkillInfo;
+  /** İkinci yetenek — sağ tık / C. */
+  secondary: ClassSkillInfo;
   ultimate: ClassSkillInfo;
+  /** Her zaman açık sınıf özelliği. */
+  passive: { name: string; icon: string; description: string };
 }> = {
   warrior: {
     tagline: 'Öne geçer, darbeyi kalkanına alır, takımı arkasında tutar.',
     attack: 'Kılıç darbesi: yakın menzil, güçlü itme',
     ability: { name: 'Kalkan Duvarı', short: 'Kalkan', icon: '🛡', description: '4 saniye boyunca hasarı %70 azaltır ve yakındaki düşmanları üstüne çeker.' },
+    secondary: { name: 'Yer Sarsıntısı', short: 'Sarsıntı', icon: '💥', description: 'Nişan yönünde kısa bir sıçrayışla yere çakılır: çevredeki düşmanlara hasar verir, onları 1,2 saniye sersemletir ve üstüne çeker.' },
     ultimate: { name: 'Öfke Hücumu', short: 'Hücum', icon: '⚔', description: 'Öne doğru art arda beş kılıç darbesi savurur.' },
+    passive: { name: 'Sarsılmaz Saf', icon: '🧱', description: 'Her zaman %10 daha az hasar alır; 3 kare içinde bir takım arkadaşı varsa %20. Vuruşları iki kat tehdit üretir, düşman ona döner.' },
   },
   mage: {
     tagline: 'Uzaktan patlatır; kalabalığı tek büyüyle eritir.',
     attack: 'Ateş topu: çarptığı yerde patlar, mana harcar',
     ability: { name: 'Buz Fırtınası', short: 'Buz', icon: '❄', description: 'Çevredeki tüm düşmanlara hasar verir ve onları 3 saniye yavaşlatır.' },
+    secondary: { name: 'Işınlanma', short: 'Işınlan', icon: '🌀', description: 'Nişan yönünde 4,5 kare ışınlanır ve çıktığı yerde 3 saniye yanan bir alev alanı bırakır.' },
     ultimate: { name: 'Arkan Nova', short: 'Nova', icon: '✴', description: 'Geniş bir alanda ateş, buz ve zehri aynı anda patlatır.' },
+    passive: { name: 'Arkan Birikimi', icon: '🔥', description: 'Her dördüncü ateş topu güçlenir: %50 fazla hasar verir ve çok daha geniş bir alanda patlar.' },
   },
   archer: {
     tagline: 'En uzun menzil; mesafeyi korur, kritik yığar.',
     attack: 'Ok: hızlı ve uzun menzilli',
     ability: { name: 'Ok Yağmuru', short: 'Oklar', icon: '🏹', description: 'Yelpaze şeklinde beş ok fırlatır.' },
+    secondary: { name: 'Tuzak', short: 'Tuzak', icon: '🕸', description: 'Ayağının dibine 15 saniye bekleyen bir tuzak kurar. Üstüne basan düşman ve yanındakiler 2 saniye yere çakılır ve zehirlenir; ateşle vurulurlarsa Patlama tetiklenir.' },
     ultimate: { name: 'Delici Salvo', short: 'Salvo', icon: '➶', description: 'Düşmanların içinden geçen sekiz okluk geniş bir yaylım atar.' },
+    passive: { name: 'Uzak Nişan', icon: '🎯', description: 'Hedef ne kadar uzaksa ok o kadar sert vurur: 2 kareden sonra artar, 6 karede %30 fazla hasar.' },
   },
   healer: {
     tagline: 'Takımı ayakta tutar; zor anda herkesi kurtarır.',
     attack: 'Kutsal ok: orta menzil, mana harcar',
     ability: { name: 'Şifa Dalgası', short: 'Şifa', icon: '💚', description: 'Yakındaki tüm takım arkadaşlarını iyileştirir.' },
+    secondary: { name: 'Kutsal Kalkan', short: 'Kalkan', icon: '🔰', description: 'Canı en az olan yakındaki takım arkadaşını (yoksa kendini) 5 saniye boyunca hasar emen bir kalkanla sarar.' },
     ultimate: { name: 'İlahi Müdahale', short: 'Müdahale', icon: '✚', description: 'Tüm takımı iyileştirir ve 3 saniye dokunulmaz kılar.' },
+    passive: { name: 'Şifalı Dokunuş', icon: '💛', description: 'İsabet eden her kutsal ok, 6 kare içindeki canı en az olan takım arkadaşını (ya da kendini) biraz iyileştirir.' },
   },
   rogue: {
     tagline: 'Açık veren düşmanın dibinde biter, vurur ve kaybolur.',
-    attack: 'Çift hançer: çok hızlı. Hazırlanan, toparlanan ya da sersemlemiş düşmana %40 fazla hasar (Fırsat Vuruşu)',
+    attack: 'Çift hançer: çok hızlı, kısa menzilli',
     ability: { name: 'Gölge Adımı', short: 'Gölge', icon: '🌑', description: 'Nişan yönünde atılır, içinden geçtiği düşmanları biçer; atılırken hasar almaz.' },
+    secondary: { name: 'Sis Bombası', short: 'Sis', icon: '🌫', description: 'Ayağının dibinde 4 saniye kalan bir sis bulutu patlatır: içindeki düşmanlar hedefini kaybeder ve ıskalar. Sonraki vuruşu kesin kritiktir.' },
     ultimate: { name: 'Bıçak Fırtınası', short: 'Fırtına', icon: '🗡', description: 'Her yöne, düşmanları delip geçen on iki bıçak savurur.' },
+    passive: { name: 'Fırsat Vuruşu', icon: '👁', description: 'Saldırıya hazırlanan, toparlanan ya da sersemlemiş düşmana %40 fazla hasar verir.' },
   },
   alchemist: {
     tagline: 'Zemini silaha çevirir; düşman onun seçtiği yerde savaşır.',
     attack: 'Asit şişesi: düştüğü yerde küçük bir alana sıçrar ve zehirler',
     ability: { name: 'Asit Havuzu', short: 'Asit', icon: '🧪', description: 'Yere 5 saniye kalan bir asit havuzu bırakır; içindeki düşmanlar hasar alır ve yavaşlar.' },
+    secondary: { name: 'Buz Şişesi', short: 'Buz', icon: '🥶', description: 'Nişan aldığı yere donduran bir şişe atar: alandaki düşmanlar hasar alır ve üşür, zemin 2,5 saniye buz tutar. Üşüyen düşmana inen fiziksel vuruş Kırılma yapar.' },
     ultimate: { name: 'Büyük Karışım', short: 'Karışım', icon: '⚗', description: 'Kısa bir fitilden sonra patlayan dev bir şişe atar: düşmanlara ağır hasar verir, alandaki takım arkadaşlarını iyileştirir ve hızlandırır.' },
+    passive: { name: 'Damıtma Artığı', icon: '💧', description: 'Bıraktığı alanların içinde ölen düşman bir iksir buharı salar: yakındaki takım arkadaşlarını iyileştirir ve mana verir.' },
   },
 } as const;

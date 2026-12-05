@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FLOOR_LORE } from '../../../shared/types';
+import { floorLore } from '../../../shared/types';
 import { PixelButton } from '@/components/ui/PixelButton';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -110,7 +110,7 @@ export function StoryIntro({ onComplete, floor }: StoryIntroProps) {
 
   // ── Floor-specific intro ──
   if (floor != null) {
-    const floorData = FLOOR_LORE[floor];
+    const floorData = floorLore(floor);
     if (!floorData) {
       onComplete();
       return null;

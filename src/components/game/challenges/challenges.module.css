@@ -1,0 +1,451 @@
+/* ==========================================
+   Mücadeleler — panel, oyun içi izleyici, bildirim, oyun sonu bloğu.
+
+   Kendi içinde kapalı: oyunun arayüz sistemi yenilenirken bu dosya tek başına
+   taşınabilsin diye renkler ve ölçüler burada, `.root` değişkenlerinde durur.
+   Gövde metni en az 14px, küçük etiketler en az 12,5px. Bulanıklık ve cam kart
+   yok; kenarlar düz taş çerçeve.
+   ========================================== */
+
+.root {
+  --ch-bg: #0d111b;
+  --ch-surface: #151b29;
+  --ch-raised: #1c2435;
+  --ch-line: #2a3347;
+  --ch-line-strong: #3d4963;
+  --ch-text: #f1f2f6;
+  --ch-muted: #a9b1c3;
+  --ch-dim: #7d879c;
+  --ch-ember: #ff8a3d;
+  --ch-gold: #fbbf24;
+  --ch-green: #4ade80;
+  --ch-weekly: #34d399;
+  --ch-xp: #7dd3fc;
+  font-family: var(--font-body), system-ui, sans-serif;
+  color: var(--ch-text);
+}
+
+/* ---------- Açma düğmesi ---------- */
+
+.openButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 2px solid var(--ch-line-strong);
+  background: var(--ch-surface);
+  color: var(--ch-text);
+  font: 600 15px/1.2 var(--font-body), system-ui, sans-serif;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.openButton:hover { border-color: var(--ch-ember); background: var(--ch-raised); }
+.openButton:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.openButtonWide { width: 100%; }
+.openBadge {
+  min-width: 26px;
+  padding: 2px 7px;
+  background: var(--ch-ember);
+  color: #1a0d02;
+  font: 700 13px/1.3 var(--font-mono), ui-monospace, monospace;
+  text-align: center;
+}
+.openBadgeDone { background: var(--ch-green); color: #052e13; }
+
+/* ---------- Panel ---------- */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(4, 6, 12, 0.86);
+  animation: chFade 0.18s ease-out;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, 100%);
+  max-height: min(880px, calc(100dvh - 48px));
+  border: 2px solid var(--ch-line-strong);
+  background: var(--ch-bg);
+  box-shadow: 0 0 0 2px #05070c, 0 24px 80px rgba(0, 0, 0, 0.6);
+  animation: chRise 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px 14px;
+  border-bottom: 2px solid var(--ch-line);
+}
+.panelTitle {
+  margin: 0;
+  font: 400 34px/1 var(--font-display), var(--font-body), sans-serif;
+  letter-spacing: 0.01em;
+  color: var(--ch-text);
+}
+.closeButton {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 2px solid var(--ch-line-strong);
+  background: transparent;
+  color: var(--ch-muted);
+  font: 600 14px/1 var(--font-body), system-ui, sans-serif;
+  cursor: pointer;
+}
+.closeButton:hover { color: var(--ch-text); border-color: var(--ch-text); }
+.closeButton:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.panelBody {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px 28px;
+}
+
+/* ---------- Özet şeridi: rütbe, seri, şard ---------- */
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.tile {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 2px solid var(--ch-line);
+  background: var(--ch-surface);
+}
+.tileLabel { color: var(--ch-muted); }
+.tileValue {
+  margin-top: 4px;
+  font: 400 30px/1.05 var(--font-display), var(--font-body), sans-serif;
+}
+.tileNote { margin-top: 6px; color: var(--ch-muted); font-size: 14px; line-height: 1.4; }
+.rankRow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rankLevel { color: var(--ch-muted); font: 500 14px/1.3 var(--font-mono), ui-monospace, monospace; }
+
+.bar {
+  position: relative;
+  height: 10px;
+  margin-top: 10px;
+  background: #0a0d15;
+  border: 1px solid var(--ch-line-strong);
+  overflow: hidden;
+}
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--ch-ember);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.barFillXp { background: var(--ch-xp); }
+.barFillWeekly { background: var(--ch-weekly); }
+.barFillDone { background: var(--ch-green); }
+.barGhost {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(255, 255, 255, 0.28);
+}
+.barThin { height: 6px; margin-top: 6px; }
+
+/* ---------- Sekmeler ---------- */
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  margin: 22px 0 18px;
+  border-bottom: 2px solid var(--ch-line);
+}
+.tab {
+  min-height: 44px;
+  padding: 10px 16px;
+  margin-bottom: -2px;
+  border: 2px solid transparent;
+  border-bottom: 2px solid var(--ch-line);
+  background: transparent;
+  color: var(--ch-muted);
+  font: 600 15px/1.2 var(--font-body), system-ui, sans-serif;
+  cursor: pointer;
+}
+.tab:hover { color: var(--ch-text); }
+.tab:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.tabActive {
+  color: var(--ch-text);
+  border-color: var(--ch-line);
+  border-bottom-color: var(--ch-bg);
+  background: var(--ch-bg);
+  box-shadow: inset 0 3px 0 var(--ch-ember);
+}
+.tabCount { margin-left: 8px; color: var(--ch-dim); font: 500 13px/1 var(--font-mono), ui-monospace, monospace; }
+
+/* ---------- Mücadele sütunları ---------- */
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.sectionTitle {
+  margin: 0;
+  font: 400 26px/1.1 var(--font-display), var(--font-body), sans-serif;
+}
+.reset { color: var(--ch-muted); }
+.resetTime { color: var(--ch-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.card {
+  padding: 14px 16px;
+  border: 2px solid var(--ch-line);
+  background: var(--ch-surface);
+}
+.cardDone { border-color: rgba(74, 222, 128, 0.45); background: #111f1a; }
+.cardTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cardTitle { margin: 0; font: 700 16px/1.3 var(--font-body), system-ui, sans-serif; }
+.cardDesc { margin: 4px 0 0; color: var(--ch-muted); font-size: 14px; line-height: 1.45; }
+.cardCount {
+  flex-shrink: 0;
+  color: var(--ch-text);
+  font: 600 14px/1.3 var(--font-mono), ui-monospace, monospace;
+  white-space: nowrap;
+}
+.cardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.rewards { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+  padding: 3px 8px;
+  border: 1px solid var(--ch-line-strong);
+  background: var(--ch-raised);
+  color: var(--ch-text);
+  font: 600 13px/1.35 var(--font-body), system-ui, sans-serif;
+  white-space: nowrap;
+}
+.chipShard { color: var(--ch-gold); }
+.chipXp { color: var(--ch-xp); }
+.chipDone { color: var(--ch-green); border-color: rgba(74, 222, 128, 0.5); }
+.swap {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--ch-line-strong);
+  background: transparent;
+  color: var(--ch-muted);
+  font: 600 13px/1.2 var(--font-body), system-ui, sans-serif;
+  cursor: pointer;
+}
+.swap:hover { color: var(--ch-text); border-color: var(--ch-text); }
+.swap:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hint { margin: 10px 0 0; color: var(--ch-dim); font-size: 14px; line-height: 1.45; }
+
+/* Haftalık Sefer kartı */
+.weeklyRun { margin-top: 10px; border-color: rgba(52, 211, 153, 0.45); }
+.mutators { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.mutator { display: flex; gap: 10px; align-items: baseline; font-size: 14px; line-height: 1.4; }
+.mutatorName { flex-shrink: 0; color: var(--ch-weekly); font-weight: 700; }
+.mutatorDesc { color: var(--ch-muted); }
+
+/* ---------- Başarımlar ve unvanlar ---------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.titleGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.titleCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 2px solid var(--ch-line);
+  background: var(--ch-surface);
+  color: var(--ch-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.titleCard:hover:not(:disabled) { border-color: var(--ch-line-strong); background: var(--ch-raised); }
+.titleCard:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.titleCard:disabled { cursor: default; opacity: 0.62; }
+.titleCardActive { border-color: var(--ch-ember); box-shadow: inset 0 0 0 1px var(--ch-ember); }
+.titleName { font: 700 16px/1.25 var(--font-body), system-ui, sans-serif; }
+.titleReq { color: var(--ch-muted); font-size: 14px; line-height: 1.35; }
+
+/* ---------- Unvan rozeti (lobi, takım) ---------- */
+
+.titleBadge {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 12.5px/1.3 var(--font-body), system-ui, sans-serif;
+}
+
+/* ---------- Oyun içi izleyici ---------- */
+
+.tracker {
+  position: fixed;
+  /* Dokunmatik kumanda tuvalinin (z 50) üstünde: telefonda da açılıp kapanabilsin. */
+  z-index: 55;
+  /* Right edge under lives and gold: the left column holds the player, weapon and party frames. */
+  right: 16px;
+  top: 76px;
+  width: 264px;
+  border: 2px solid var(--ch-line);
+  background: rgba(10, 13, 21, 0.9);
+  pointer-events: auto;
+}
+.trackerToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ch-text);
+  font: 600 14px/1.2 var(--font-body), system-ui, sans-serif;
+  cursor: pointer;
+  text-align: left;
+}
+.trackerToggle:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.trackerCount { color: var(--ch-muted); font: 500 12.5px/1 var(--font-mono), ui-monospace, monospace; }
+.trackerCaret { color: var(--ch-muted); font-size: 11px; transition: transform 0.15s; }
+.trackerCaretOpen { transform: rotate(180deg); }
+.trackerList { margin: 0; padding: 2px 10px 10px; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.trackerRow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.trackerName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 14px/1.3 var(--font-body), system-ui, sans-serif;
+}
+.trackerValue { flex-shrink: 0; color: var(--ch-muted); font: 500 12.5px/1.3 var(--font-mono), ui-monospace, monospace; }
+.trackerDone .trackerName { color: var(--ch-green); }
+.trackerDone .trackerValue { color: var(--ch-green); }
+
+/* ---------- Bildirim ---------- */
+
+.toasts {
+  position: fixed;
+  z-index: 90;
+  left: 50%;
+  /* Below the floor header and its chips. */
+  top: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(420px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 2px solid var(--ch-green);
+  background: #0f1a17;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  animation: chToast 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.toastRank { border-color: var(--ch-gold); background: #1c170b; }
+.toastMark {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  background: var(--ch-green);
+  color: #052e13;
+  font: 700 15px/1 var(--font-mono), ui-monospace, monospace;
+}
+.toastRank .toastMark { background: var(--ch-gold); color: #2b1c02; }
+.toastText { min-width: 0; }
+.toastKind { color: var(--ch-muted); font-size: 13px; line-height: 1.3; }
+.toastTitle { font: 700 15px/1.3 var(--font-body), system-ui, sans-serif; }
+
+/* ---------- Oyun sonu bloğu ---------- */
+
+.results {
+  width: 100%;
+  padding: 16px 18px;
+  border: 2px solid var(--ch-line);
+  background: var(--ch-bg);
+  text-align: left;
+}
+.resultsHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.resultsTitle { margin: 0; font: 400 26px/1.1 var(--font-display), var(--font-body), sans-serif; }
+.resultRow { padding: 8px 0; border-top: 1px solid var(--ch-line); }
+.resultRow:first-child { border-top: 0; padding-top: 0; }
+.resultTop { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.resultName { font: 600 15px/1.3 var(--font-body), system-ui, sans-serif; }
+.resultScope { margin-left: 8px; color: var(--ch-dim); font-weight: 500; font-size: 13px; }
+.resultValue { flex-shrink: 0; color: var(--ch-muted); font: 500 14px/1.3 var(--font-mono), ui-monospace, monospace; }
+.resultDone .resultValue { color: var(--ch-green); }
+.resultExtras { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.resultsEmpty { margin: 0; color: var(--ch-muted); font-size: 14px; line-height: 1.5; }
+.resultsFoot { margin-top: 14px; }
+
+@keyframes chFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes chRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes chToast { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop, .panel, .toast { animation: none; }
+  .barFill { transition: none; }
+}
+
+/* ---------- Telefon ---------- */
+
+@media (max-width: 760px) {
+  .backdrop { padding: 0; align-items: stretch; }
+  .panel { width: 100%; max-height: none; height: 100dvh; border-width: 0; box-shadow: none; }
+  .panelHead { padding: 14px 16px 12px; }
+  .panelTitle { font-size: 28px; }
+  .panelBody { padding: 16px 16px 28px; }
+  .summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .summary > :first-child { grid-column: 1 / -1; }
+  .tileValue { font-size: 26px; }
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .grid, .titleGrid { grid-template-columns: minmax(0, 1fr); }
+  .tabs { gap: 2px; }
+  .tab { flex: 1; padding: 10px 6px; font-size: 14px; }
+  .tabCount { display: none; }
+  .mutator { flex-direction: column; gap: 0; }
+  /* Upright phone: under the map and weapon slot on the right. */
+  .tracker { right: 8px; top: 232px; width: 184px; }
+  .toasts { top: 45%; }
+}

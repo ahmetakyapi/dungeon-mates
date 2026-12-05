@@ -8,6 +8,8 @@
 import type { PlayerInput } from '../../../shared/types';
 
 // --- Constants ---
+import { drawTouchGlyph } from './touchGlyphs';
+
 const JOYSTICK_OUTER_RADIUS = 66;
 const JOYSTICK_INNER_RADIUS = 30;
 const JOYSTICK_DEADZONE = 0.12;
@@ -18,6 +20,7 @@ const SKILL_BTN_RADIUS = 40;
 const INTERACT_BTN_RADIUS = 32;
 const DODGE_BTN_RADIUS = 34;
 const ULTIMATE_BTN_RADIUS = 34;
+const SKILL2_BTN_RADIUS = 30;
 const BUTTON_HIT_EXTRA = 28; // Generous fat finger tolerance
 
 const HAPTIC_DURATION = 12;
@@ -39,7 +42,8 @@ const COLOR_WHITE_20 = 'rgba(255,255,255,0.2)';
 const COLOR_WHITE_35 = 'rgba(255,255,255,0.35)';
 const COLOR_WHITE_50 = 'rgba(255,255,255,0.5)';
 const COLOR_WHITE_70 = 'rgba(255,255,255,0.7)';
-const COLOR_ACCENT = 'rgba(139,92,246,';  // purple base (append alpha)
+const COLOR_ACCENT = 'rgba(255,138,61,';  // ember base (append alpha)
+const LABEL_FONT = '600 12.5px "Space Grotesk", system-ui, sans-serif';
 const COLOR_RED = 'rgba(239,68,68,';
 const COLOR_BLUE = 'rgba(59,130,246,';
 const COLOR_GREEN = 'rgba(16,185,129,';
@@ -112,6 +116,12 @@ export class TouchControls {
   // which meant touch players could not dodge the new attack telegraphs.
   private dodgePressed = false;
   private ultimatePressed = false;
+  // Second skill — a one-shot tap like dodge.
+  private skill2Pressed = false;
+  private skill2BtnX = 0;
+  private skill2BtnY = 0;
+  private skill2PressAnim = 0;
+  private _skill2Cooldown = 0;
   private dodgeBtnX = 0;
   private dodgeBtnY = 0;
   private ultimateBtnX = 0;
@@ -206,6 +216,7 @@ export class TouchControls {
       dy: this.smoothDy,
       attack: this.attackPressed,
       ability: this.skillPressed,
+      skill2: this.skill2Pressed,
       interact: this.interactPressed,
       // The interact button stays registered while the thumb is on it, which is
       // what the revive channel needs.
@@ -218,6 +229,7 @@ export class TouchControls {
     if (this.aimAngle !== null) input.aimAngle = this.aimAngle;
     this.attackPressed = false;
     this.skillPressed = false;
+    this.skill2Pressed = false;
     this.interactPressed = false;
     this.dodgePressed = false;
     this.ultimatePressed = false;
@@ -229,6 +241,7 @@ export class TouchControls {
   set ultimateReady(val: boolean) { this._ultimateReady = val; }
   set attackCooldown(val: number) { this._attackCooldown = Math.max(0, Math.min(1, val)); }
   set skillCooldown(val: number) { this._skillCooldown = Math.max(0, Math.min(1, val)); }
+  set skill2Cooldown(val: number) { this._skill2Cooldown = Math.max(0, Math.min(1, val)); }
   get zoom(): number { return this._zoom; }
 
   /** Set player HP for the mini HP bar near joystick */
@@ -269,6 +282,7 @@ export class TouchControls {
     // press flash just decays back to rest.
     this.dodgePressAnim += (0 - this.dodgePressAnim) * 0.18;
     this.ultimatePressAnim += (0 - this.ultimatePressAnim) * 0.18;
+    this.skill2PressAnim += (0 - this.skill2PressAnim) * 0.18;
 
     // Joystick active fade
     const joystickTarget = this.state.joystickId !== null ? 1 : 0;
@@ -293,12 +307,13 @@ export class TouchControls {
     }
 
     // Mini HP bar near joystick
-    this.drawMiniHpBar(ctx);
+    // Health lives in the HUD frame; a second bar under the stick only repeated it.
 
     // Action buttons
     this.drawAttackButton(ctx);
     this.drawSkillButton(ctx);
     this.drawDodgeButton(ctx);
+    this.drawSkill2Button(ctx);
     if (this._ultimateReady) this.drawUltimateButton(ctx);
 
     // Interact button (conditional)
@@ -354,6 +369,17 @@ export class TouchControls {
         if (this._dodgeCooldown === 0) {
           this.dodgePressed = true;
           this.dodgePressAnim = 1;
+        }
+        continue;
+      }
+
+      // Second skill. Tighter hit slop than the others: it sits between dodge
+      // and the HUD, and a stray tap up there should not spend a cooldown.
+      if (this.hitTestCircle(x, y, this.skill2BtnX, this.skill2BtnY, SKILL2_BTN_RADIUS + 10)) {
+        if (this._skill2Cooldown === 0) {
+          this.skill2Pressed = true;
+          this.skill2PressAnim = 1;
+          this.haptic(HAPTIC_DURATION);
         }
         continue;
       }
@@ -654,16 +680,14 @@ export class TouchControls {
     }
 
     // Icon — large and clear
-    ctx.font = `${30}px serif`;
+    drawTouchGlyph(ctx, 'sword', x, y, 3, '#ffe1dc');
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('⚔️', x, y);
 
     // Label — swaps to the aim hint while the thumb is down, so the gesture is
     // discoverable without a tutorial step.
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = LABEL_FONT;
     ctx.textBaseline = 'top';
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
     ctx.fillText(this.aimHeld ? 'Sürükle: nişan al' : 'Saldır', x, y + r + 6);
 
     this.drawAimIndicator(ctx, x, y, r);
@@ -728,10 +752,29 @@ export class TouchControls {
 
     ctx.save();
     ctx.fillStyle = ready ? '#ecfeff' : 'rgba(236, 254, 255, 0.5)';
-    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.font = LABEL_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('TAKLA', x, y);
+    ctx.fillText('Takla', x, y);
+    ctx.restore();
+  }
+
+  private drawSkill2Button(ctx: CanvasRenderingContext2D): void {
+    const x = this.skill2BtnX;
+    const y = this.skill2BtnY;
+    const r = SKILL2_BTN_RADIUS;
+    const ready = this._skill2Cooldown === 0;
+    this.drawGlassButton(ctx, x, y, r, this.skill2PressAnim, COLOR_BLUE, ready ? 1 : 0.55);
+    if (!ready) this.drawCooldownArc(ctx, x, y, r, this._skill2Cooldown);
+
+    // Same pixel spark as the E skill, one step smaller and in this button's blue.
+    if (ready) drawTouchGlyph(ctx, 'spark', x, y, 2, '#cfe4ff');
+    ctx.save();
+    ctx.font = LABEL_FONT;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = ready ? 'rgba(207,228,255,0.95)' : 'rgba(255,255,255,0.72)';
+    ctx.fillText('2. Yetenek', x - r - 8, y);
     ctx.restore();
   }
 
@@ -743,11 +786,7 @@ export class TouchControls {
     this.drawGlassButton(ctx, x, y, r, this.ultimatePressAnim, COLOR_GOLD, pulse);
 
     ctx.save();
-    ctx.fillStyle = '#fffbeb';
-    ctx.font = 'bold 15px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('\u2605', x, y - 1);
+    drawTouchGlyph(ctx, 'star', x, y, 2, '#fffbeb');
     ctx.restore();
   }
 
@@ -776,16 +815,14 @@ export class TouchControls {
     }
 
     // Icon — large and clear
-    ctx.font = `${26}px serif`;
+    if (isReady) drawTouchGlyph(ctx, 'spark', x, y, 3, '#fff1c9');
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('✨', x, y);
 
     // Label
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = LABEL_FONT;
     ctx.textBaseline = 'top';
-    ctx.fillStyle = isReady ? `${COLOR_GREEN}0.7)` : 'rgba(255,255,255,0.5)';
-    ctx.fillText(isReady ? 'Hazır!' : 'Yetenek', x, y + r + 6);
+    ctx.fillStyle = isReady ? `${COLOR_GREEN}0.95)` : 'rgba(255,255,255,0.72)';
+    ctx.fillText('Yetenek', x, y + r + 6);
   }
 
   private drawInteractButton(ctx: CanvasRenderingContext2D): void {
@@ -806,15 +843,13 @@ export class TouchControls {
     ctx.stroke();
 
     // Icon — larger for visibility
-    ctx.font = `${22}px serif`;
+    drawTouchGlyph(ctx, 'hand', x, y, 2, '#dbeafe');
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('🔑', x, y);
 
     // Label
-    ctx.font = 'bold 10px sans-serif';
+    ctx.font = LABEL_FONT;
     ctx.textBaseline = 'top';
-    ctx.fillStyle = `${COLOR_BLUE}0.7)`;
+    ctx.fillStyle = 'rgba(219,234,254,0.9)';
     ctx.fillText('Etkileşim', x, y + r + 6);
   }
 
@@ -841,26 +876,14 @@ export class TouchControls {
       ctx.fill();
     }
 
-    // Glass background
-    const bgGrad = ctx.createRadialGradient(x, y - r * 0.3, 0, x, y, r);
-    bgGrad.addColorStop(0, pressAnim > 0.3 ? `${colorBase}0.35)` : `${colorBase}0.15)`);
-    bgGrad.addColorStop(1, pressAnim > 0.3 ? `${colorBase}0.2)` : `${colorBase}0.08)`);
-
+    // Flat dark disc with a hard coloured ring: no gradients, no gloss.
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = bgGrad;
+    ctx.fillStyle = pressAnim > 0.3 ? `${colorBase}0.38)` : 'rgba(12,13,20,0.62)';
     ctx.fill();
-
-    // Glass border
-    ctx.strokeStyle = `${colorBase}${pressAnim > 0.3 ? 0.6 : 0.35})`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = `${colorBase}${pressAnim > 0.3 ? 1 : 0.8})`;
+    ctx.lineWidth = 3;
     ctx.stroke();
-
-    // Inner highlight (top shine)
-    ctx.beginPath();
-    ctx.arc(x, y - r * 0.2, r * 0.75, Math.PI, 0);
-    ctx.fillStyle = 'rgba(255,255,255,0.04)';
-    ctx.fill();
 
     ctx.restore();
   }
@@ -984,6 +1007,10 @@ export class TouchControls {
     // action so it must be reachable without moving the hand.
     this.dodgeBtnX = this.attackBtnX;
     this.dodgeBtnY = this.attackBtnY - ATTACK_BTN_RADIUS - DODGE_BTN_RADIUS - btnGap;
+
+    // Second skill: top of the attack column, above dodge.
+    this.skill2BtnX = this.attackBtnX;
+    this.skill2BtnY = this.dodgeBtnY - DODGE_BTN_RADIUS - SKILL2_BTN_RADIUS - btnGap + 4;
 
     // Ultimate: above the skill button, furthest from the thumb rest since it is
     // the least frequently used and the most costly to misfire.

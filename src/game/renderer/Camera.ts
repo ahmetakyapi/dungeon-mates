@@ -34,6 +34,8 @@ export class Camera {
   private y = 0;
   private targetX = 0;
   private targetY = 0;
+  /** Share of the view height the target sits below centre (upright phone: the HUD covers the top). */
+  private verticalBias = 0;
   private viewWidth: number;
   private viewHeight: number;
   private lerpSpeed = LERP_SMOOTH;
@@ -86,10 +88,15 @@ export class Camera {
   /** Follow a target position (in tile coords) */
   follow(target: Vec2, facing?: Direction): void {
     this.targetX = target.x * TILE_SIZE - this.viewWidth / (2 * this._zoom);
-    this.targetY = target.y * TILE_SIZE - this.viewHeight / (2 * this._zoom);
+    this.targetY = target.y * TILE_SIZE - (this.viewHeight / this._zoom) * (0.5 + this.verticalBias);
     if (facing) {
       this.playerFacing = facing;
     }
+  }
+
+  /** Push the followed target this share of the view height below centre (0 = centred). */
+  setVerticalBias(share: number): void {
+    this.verticalBias = share;
   }
 
   /** Set player facing for look-ahead */

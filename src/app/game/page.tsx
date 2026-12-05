@@ -2,12 +2,15 @@
 
 import { Suspense, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { motion, AnimatePresence, MotionConfig, type Variants } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useGameLoop } from '@/hooks/useGameLoop';
 import { useSound } from '@/hooks/useSound';
 import { HUD } from '@/components/game/HUD';
 import { GameOverScreen } from '@/components/game/GameOverScreen';
+import { ChallengeRuntime } from '@/components/game/challenges/ChallengeRuntime';
+import { ChallengesButton } from '@/components/game/challenges/ChallengesButton';
+import { PlayerTitle } from '@/components/game/challenges/PlayerTitle';
 import { ClassSelect } from '@/components/game/ClassSelect';
 import { TutorialOverlay } from '@/components/game/TutorialOverlay';
 import { LoadingScreen } from '@/components/game/LoadingScreen';
@@ -20,19 +23,21 @@ import { PrologueCinematic } from '@/components/game/PrologueCinematic';
 import { BossIntro } from '@/components/game/BossIntro';
 import { CinematicWipe } from '@/components/game/CinematicWipe';
 import { ChatBox } from '@/components/game/ChatBox';
+import { Lobby } from '@/components/game/Lobby';
 import { TalentSelect } from '@/components/game/TalentSelect';
+import { BlessingSelect } from '@/components/game/BlessingSelect';
+import { themeFloorOf, modeDef, dailyKey } from '../../../shared/types';
+import { DifficultyBadge } from '@/components/game/DifficultyBadge';
+import { BotControls } from '@/components/game/BotControls';
+import { ModePicker, ModeBadge } from '@/components/game/ModePicker';
 import { ShopScreen } from '@/components/game/ShopScreen';
 import { BuildSheet } from '@/components/game/BuildSheet';
-import { PixelButton } from '@/components/ui/PixelButton';
-import { PixelHero } from '@/components/game/PixelHero';
+import { Button, Chip, Panel, PixelIcon, Screen, CLASS_ICON } from '@/components/game/ui';
 import { GameErrorBoundary } from '@/components/game/ErrorBoundary';
 import { JoinPrompt } from '@/components/game/JoinPrompt';
-import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { useTransitionRouter } from '@/components/fx/PageTransition';
-import { SplitReveal } from '@/components/fx/RevealText';
-import { EASE_OUT_EXPO } from '@/lib/motion';
 import type { PlayerInput, GamePhase, PlayerState } from '../../../shared/types';
-import { CLASS_STATS, DIFFICULTY_INFO, ABILITY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay } from '../../../shared/types';
+import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay, resolveWeapon, WEAPON_BY_ID, WEAPON_PICKUP_RADIUS } from '../../../shared/types';
 import type { PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
@@ -52,26 +57,15 @@ const JOIN_FAILED_HINT: Record<string, string> = {
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
-/** Lobby choreography — children arrive one after another, lifting out of blur. */
-const LOBBY_STAGGER: Variants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.09, delayChildren: 0.05 } },
-};
-const LOBBY_ITEM: Variants = {
-  hidden: { opacity: 0, y: 24, filter: 'blur(6px)' },
-  show: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.8, ease: EASE_OUT_EXPO } },
-};
-
 /** User-initiated exits climb back out through the pixel shutter. */
 const EXIT_TO_MENU = { label: 'Yüzeye çıkılıyor', direction: 'up' } as const;
 
-// DIFFICULTY_INFO imported from shared/types
 
 
 export default function GamePageWrapper() {
   return (
     <GameErrorBoundary>
-      <Suspense fallback={<div className="flex h-dvh items-center justify-center bg-dm-bg font-pixel text-dm-accent">Yükleniyor...</div>}>
+      <Suspense fallback={<div className="gu grid h-dvh place-items-center bg-[#07080f]"><span className="gu-title gu-title--md">Yükleniyor</span></div>}>
         <GamePage />
       </Suspense>
     </GameErrorBoundary>
@@ -95,6 +89,8 @@ function GamePage() {
     phase,
     createRoom,
     createSoloRoom,
+    addBot,
+    removeBot,
     joinRoom,
     startRoom,
     selectClass,
@@ -135,6 +131,15 @@ function GamePage() {
     bossPhaseEvent,
     ultimateActivatedEvents,
     ping,
+    difficulty,
+    hostId,
+    setDifficulty,
+    mode,
+    setMode,
+    selectBlessing,
+    runSummary,
+    runProgress,
+    setTitle,
   } = useGameSocket();
 
   const [gameOverStats, setGameOverStats] = useState<{
@@ -219,10 +224,17 @@ function GamePage() {
   // Cinematics and blocking overlays must actually suspend control. Previously only
   // phase and the pause menu were checked, so the player kept moving — and could be
   // killed — behind the prologue, boss intro, tutorial and floor transition screens.
+  // A shrine's offer waits on the server until this player picks.
+  const blessingOffer = (playerId && gameState?.blessingOffers?.[playerId]) || null;
+
   const inputBlocked =
     showPauseMenu || showPrologue || showBossIntro || showTutorial ||
     showFloorTransition || showLoading || talentChoiceEvent !== null || shopOpenEvent !== null ||
-    showBuildSheet;
+    showBuildSheet || blessingOffer !== null;
+
+  // Read by the Tab handler without re-binding it on every overlay change.
+  const overlayOpenRef = useRef(false);
+  overlayOpenRef.current = showPauseMenu || talentChoiceEvent !== null || shopOpenEvent !== null || blessingOffer !== null;
 
   const handleInput = useCallback(
     (input: PlayerInput) => {
@@ -245,7 +257,7 @@ function GamePage() {
   useEffect(() => {
     // Solo mode
     if (modeParam === 'solo') {
-      createSoloRoom(cleanPlayerName(nameParam ?? '') || loadPlayerName() || DEFAULT_PLAYER_NAME);
+      createSoloRoom(cleanPlayerName(nameParam ?? '') || loadPlayerName() || DEFAULT_PLAYER_NAME, Number(searchParams.get('bots')) || 0);
       return;
     }
 
@@ -365,13 +377,23 @@ function GamePage() {
       floorKillsRef.current = 0;
       floorStartTime.current = Date.now();
       // Update music & ambience for the new floor
-      sound.playFloorMusic(currentFloor);
-      sound.startAmbience(currentFloor);
+      // themeFloorOf: past floor 10 (Sonsuz Derinlik) the soundtrack loops with the theme.
+      sound.playFloorMusic(themeFloorOf(currentFloor));
+      sound.startAmbience(themeFloorOf(currentFloor));
     }
     previousFloorRef.current = currentFloor;
   }, [gameState?.dungeon.currentFloor, gameState]);
 
   const localPlayer = gameState?.players[playerId];
+  // The boss on this floor, for the intro card (not tied to the floor number in every mode).
+  const activeBossType = useMemo(() => {
+    if (!gameState) return undefined;
+    for (const id in gameState.monsters) {
+      const m = gameState.monsters[id];
+      if (m.type.startsWith('boss_')) return m.type;
+    }
+    return undefined;
+  }, [gameState]);
 
   const abilityCooldownPct = useMemo(() => {
     if (!localPlayer || localPlayer.abilityCooldownTicks <= 0) return 0;
@@ -384,12 +406,13 @@ function GamePage() {
   // desktop radial and mobile arc alike — was permanently pinned at "ready".
   const attackCooldownPct = useMemo(() => {
     if (!localPlayer || !gameState) return 0;
-    const cdMs = CLASS_STATS[localPlayer.class].attackCooldown;
+    const cdMs = CLASS_STATS[localPlayer.class].attackCooldown
+      * resolveWeapon(localPlayer.class, localPlayer.weapon).cooldownMult;
     const cdTicks = Math.ceil(cdMs / (1000 / TICK_RATE));
     const elapsed = gameState.tick - localPlayer.lastAttackTime;
     if (elapsed >= cdTicks) return 0;
     return Math.min(1, Math.max(0, 1 - elapsed / cdTicks));
-  }, [localPlayer?.lastAttackTime, localPlayer?.class, gameState?.tick]);
+  }, [localPlayer?.lastAttackTime, localPlayer?.class, localPlayer?.weapon, gameState?.tick]);
 
   const dodgeCooldownPct = useMemo(() => {
     if (!localPlayer) return 0;
@@ -413,8 +436,11 @@ function GamePage() {
   // === Sync touch controls with game state ===
   useEffect(() => {
     if (!isTouchDevice) return;
-    setTouchCooldowns(attackCooldownPct, abilityCooldownPct);
-  }, [isTouchDevice, attackCooldownPct, abilityCooldownPct, setTouchCooldowns]);
+    const skill2Pct = localPlayer
+      ? Math.min(1, (localPlayer.skill2CooldownTicks ?? 0) / SECONDARY_MAX_COOLDOWNS[localPlayer.class])
+      : 0;
+    setTouchCooldowns(attackCooldownPct, abilityCooldownPct, skill2Pct);
+  }, [isTouchDevice, attackCooldownPct, abilityCooldownPct, localPlayer?.skill2CooldownTicks, localPlayer?.class, setTouchCooldowns]);
 
   useEffect(() => {
     if (!isTouchDevice) return;
@@ -436,8 +462,18 @@ function GamePage() {
         if (t === 'chest' || t === 'stairs') { near = true; break; }
       }
     }
+    // …or next to a weapon this class can equip.
+    if (!near) {
+      for (const item of Object.values(gameState.loot)) {
+        if (item.type !== 'weapon' || !item.weaponId) continue;
+        if (WEAPON_BY_ID[item.weaponId]?.class !== localPlayer.class) continue;
+        const wdx = item.position.x - localPlayer.position.x;
+        const wdy = item.position.y - localPlayer.position.y;
+        if (wdx * wdx + wdy * wdy <= WEAPON_PICKUP_RADIUS * WEAPON_PICKUP_RADIUS) { near = true; break; }
+      }
+    }
     setTouchInteractVisible(near);
-  }, [isTouchDevice, localPlayer?.position.x, localPlayer?.position.y, gameState?.dungeon.tiles, setTouchInteractVisible]);
+  }, [isTouchDevice, localPlayer?.position.x, localPlayer?.position.y, localPlayer?.class, gameState?.dungeon.tiles, gameState?.loot, setTouchInteractVisible]);
 
   useEffect(() => {
     if (!isTouchDevice || !localPlayer) return;
@@ -468,7 +504,7 @@ function GamePage() {
   // Phase change sounds + floor-based music & ambience
   useEffect(() => {
     if (phase === 'playing') {
-      const floor = gameState?.dungeon.currentFloor ?? 1;
+      const floor = themeFloorOf(gameState?.dungeon.currentFloor ?? 1);
       sound.playFloorMusic(floor);
       sound.startAmbience(floor);
     }
@@ -677,8 +713,8 @@ function GamePage() {
           ? Object.values(gameState.monsters).find((m) => m.type.startsWith('boss_') && m.alive)
           : null;
         defeatCause = bossAlive
-          ? `${monsterDisplay(bossAlive.type).name} tarafından yenildiniz`
-          : `Kat ${gameState?.dungeon.currentFloor ?? 1} zindan canavarları tarafından yenildiniz`;
+          ? `${monsterDisplay(bossAlive.type).name} seni yendi`
+          : `${gameState?.dungeon.currentFloor ?? 1}. katın canavarları seni yendi`;
       }
 
       setGameOverStats({
@@ -709,13 +745,17 @@ function GamePage() {
         gold: localPlayer?.goldCollected ?? 0,
         level: localPlayer?.level ?? 1,
         time: runSeconds,
+        difficulty: gameState?.difficulty ?? difficulty,
+        mode: gameState?.mode ?? mode,
+        // The day the server seeded the dungeon with; today's key until the summary arrives.
+        dailySeed: (gameState?.mode ?? mode) === 'daily' ? (runSummary?.dailySeed ?? dailyKey()) : undefined,
       };
       setEarnedShards(shardsForRun(record));
       const nextMeta = recordRun(loadMeta(), record);
       saveMeta(nextMeta);
       setBestFloorEver(nextMeta.bestFloor);
     }
-  }, [phase, gameState, playerId]);
+  }, [phase, gameState, playerId, difficulty, mode, runSummary]);
 
   // Hand the player's persistent bonuses to the server when the run starts.
   const handleSelectClass = useCallback((playerClass: PlayerClass) => {
@@ -791,11 +831,21 @@ function GamePage() {
   // Also trigger elemental SFX per damage event
   const lastDamageIdx = useRef(0);
   useEffect(() => {
-    const renderer = rendererRef.current as { queueDamageMeta?: (id: string, meta: Record<string, unknown>) => void } | null;
+    const renderer = rendererRef.current as {
+      queueDamageMeta?: (id: string, meta: Record<string, unknown>) => void;
+      addCombatLabel?: (id: string, text: string, color: string) => void;
+    } | null;
     // Process only new events since last run
     for (let i = lastDamageIdx.current; i < damageEvents.length; i++) {
       const ev = damageEvents[i];
       if (!ev?.targetId) continue;
+      // A swing that missed (Sis Bombası) or was soaked whole (Kutsal Kalkan):
+      // no damage happened, so only the word is shown.
+      if (ev.value === 0 && ev.label) {
+        const def = COMBAT_LABELS[ev.label];
+        renderer?.addCombatLabel?.(ev.targetId, def.text, def.color);
+        continue;
+      }
       if (renderer?.queueDamageMeta) {
         renderer.queueDamageMeta(ev.targetId, {
           isCrit: ev.type === 'critical',
@@ -806,6 +856,11 @@ function GamePage() {
           shake: ev.shake,
           value: ev.value,
         });
+      }
+      // Kırılma! / Patlama! / Blok — a word above the target, not just a number.
+      if (ev.label && renderer?.addCombatLabel) {
+        const def = COMBAT_LABELS[ev.label];
+        renderer.addCombatLabel(ev.targetId, def.text, def.color);
       }
       // Elemental SFX — type-aware variation (skip heals, they have own pickup sound)
       if (ev.type === 'heal') continue;
@@ -926,11 +981,15 @@ function GamePage() {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
       e.preventDefault();
+      // Another dialog (pause, talent, shop, blessing) owns the screen.
+      if (overlayOpenRef.current) return;
       setShowBuildSheet((v) => !v);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [phase]);
+
+  const openPauseMenu = useCallback(() => setShowPauseMenu(true), []);
 
   const handleToggleFps = useCallback(() => {
     setShowFps(!showFps);
@@ -945,6 +1004,8 @@ function GamePage() {
   }, [navigate]);
 
   const playerList = useMemo(() => Object.values(players), [players]);
+  // Chat is for people: with only bots alongside, it would just cover the screen.
+  const hasHumanMates = useMemo(() => playerList.some((p) => p.id !== playerId && !p.isBot), [playerList, playerId]);
 
   // ====== INVITE: ASK FOR A NAME ======
   if (awaitingName && roomParam) {
@@ -980,306 +1041,38 @@ function GamePage() {
 
   // ====== LOBBY PHASE ======
   if (phase === 'lobby') {
-    const difficultyInfo = DIFFICULTY_INFO[Math.min(playerList.length, 4)] ?? DIFFICULTY_INFO[1];
-    const canStart = !isSolo && playerList.length >= MIN_PLAYERS_TO_START;
     // The server turned the join down (a stale invite, a full room, a run that
-    // already started), so this player is in no room. The lobby used to render
-    // anyway: the dead code, an invite button for it and "Arkadaşın bekleniyor".
+    // already started), so this player is in no room.
     const joinFailed = !isSolo && !!error && !playerId;
 
     return (
       <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
-      <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-dm-bg px-4 py-10">
-        {/* Background — breathing glow, floor grid, drifting motes, scanlines */}
-        <motion.div
-          className="pointer-events-none absolute left-1/2 top-1/2 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-dm-accent/[0.07] blur-3xl"
-          animate={{ scale: [1, 1.12, 1], opacity: [0.7, 1, 0.7] }}
-          transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+        <Lobby
+          isSolo={isSolo}
+          joinFailed={joinFailed}
+          error={error}
+          errorHint={error ? JOIN_FAILED_HINT[error] : undefined}
+          roomCode={roomCode}
+          players={playerList}
+          playerId={playerId}
+          hostId={hostId}
+          difficulty={difficulty}
+          onDifficultyChange={setDifficulty}
+          difficultyLocked={!!modeDef(mode).fixedDifficulty}
+          rulesExtra={<ModePicker value={mode} canEdit={hostId === playerId} onChange={setMode} />}
+          headerExtra={<ChallengesButton />}
+          playersExtra={playerId ? <BotControls players={players} canEdit={hostId === playerId} onAdd={addBot} onRemove={removeBot} /> : undefined}
+          minPlayers={MIN_PLAYERS_TO_START}
+          onStart={startRoom}
+          onCopyCode={handleCopyCode}
+          copied={copied}
+          onShareLink={handleShareLink}
+          linkShared={linkShared}
+          onMainMenu={handleMainMenu}
+          chatMessages={chatMessages}
+          onSendChat={sendChat}
         />
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.06]"
-          aria-hidden
-          style={{
-            backgroundImage:
-              'linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)',
-            backgroundSize: '40px 40px',
-            maskImage: 'radial-gradient(ellipse at center, black 5%, transparent 70%)',
-            WebkitMaskImage: 'radial-gradient(ellipse at center, black 5%, transparent 70%)',
-          }}
-        />
-        <ScreenAtmosphere tone="arcane" density={0.3} />
-        <div className="dm-scanlines" aria-hidden />
-        <div className="dm-vignette" aria-hidden />
-
-        <motion.div
-          className="z-10 flex w-full max-w-lg flex-col items-center gap-6 lg:max-w-xl lg:gap-8 2xl:max-w-2xl 2xl:gap-10"
-          variants={LOBBY_STAGGER}
-          initial="hidden"
-          animate="show"
-        >
-          {/* Title — what the room is for sits under the heading, not above it */}
-          <motion.div className="flex flex-col items-center gap-3 text-center" variants={LOBBY_ITEM}>
-            <h1
-              className="font-pixel text-lg text-dm-accent sm:text-2xl lg:text-3xl 2xl:text-4xl"
-              style={{ textShadow: '0 0 24px rgba(139,92,246,0.45)' }}
-            >
-              <SplitReveal
-                key={joinFailed ? 'failed' : 'lobby'}
-                text={isSolo ? 'Hazırlanıyor' : joinFailed ? 'Odaya Girilemedi' : 'Bekleme Odası'}
-                delay={0.15}
-                stagger={0.035}
-              />
-            </h1>
-            {!isSolo && (
-              <p className="max-w-[40ch] text-sm leading-relaxed text-zinc-400 lg:text-base [text-wrap:balance]">
-                {joinFailed
-                  ? JOIN_FAILED_HINT[error] ?? 'Ana menüden yeniden dene ya da kendi odanı kur.'
-                  : 'Kodu ya da bağlantıyı arkadaşlarına gönder. Dört kişiye kadar aynı zindana inebilirsiniz.'}
-              </p>
-            )}
-          </motion.div>
-
-          {/* Error */}
-          <AnimatePresence>
-            {error && (
-              <motion.p
-                role="alert"
-                className="pixel-border rounded bg-red-900/40 px-4 py-2 font-pixel text-[10px] text-dm-health lg:text-sm xl:text-sm 2xl:text-base"
-                initial={{ scale: 0.9, opacity: 0, y: -6 }}
-                animate={{ scale: 1, opacity: 1, y: 0, x: [0, -4, 4, -2, 2, 0] }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-              >
-                {error}
-              </motion.p>
-            )}
-          </AnimatePresence>
-
-          {/* Room code (multiplayer only) */}
-          {roomCode && !isSolo && !joinFailed && (
-            <motion.div className="flex flex-col items-center gap-3" variants={LOBBY_ITEM}>
-              <p className="dm-label text-zinc-400">Oda Kodu</p>
-              <motion.button
-                className="dm-corners group relative flex cursor-pointer gap-1.5 rounded-sm border border-dm-gold/20 bg-dm-surface/80 px-4 py-4 sm:gap-2 sm:px-6 sm:py-5"
-                style={{ perspective: 600, ['--dm-corner' as string]: 'rgba(245,158,11,0.8)' }}
-                onClick={handleCopyCode}
-                whileHover={{ y: -3, boxShadow: '0 12px 40px -10px rgba(245,158,11,0.45)' }}
-                whileTap={{ scale: 0.97, y: 0 }}
-                transition={{ type: 'spring', stiffness: 380, damping: 24 }}
-                aria-label={`Oda kodu ${roomCode}, kopyalamak için bas`}
-              >
-                {/* Sheen that sweeps across on hover. It sits in its own clipped
-                    layer: unclipped, its parked -100% position showed as a grey
-                    bar beside the code. The corner brackets stay outside the clip. */}
-                <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-sm">
-                  <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full" />
-                </span>
-                {Array.from(roomCode).map((ch, i) => (
-                  <motion.span
-                    key={`${ch}-${i}`}
-                    className="grid h-12 w-9 place-items-center border border-dm-gold/25 bg-dm-bg/70 font-pixel text-2xl text-dm-gold sm:h-16 sm:w-12 sm:text-4xl lg:h-20 lg:w-14 lg:text-5xl"
-                    style={{ textShadow: '0 0 14px rgba(245,158,11,0.55)', transformOrigin: '50% 100%' }}
-                    initial={{ rotateX: -90, opacity: 0 }}
-                    animate={{ rotateX: 0, opacity: 1 }}
-                    transition={{ delay: 0.45 + i * 0.07, type: 'spring', stiffness: 260, damping: 18 }}
-                  >
-                    {ch}
-                  </motion.span>
-                ))}
-              </motion.button>
-              <div className="relative h-5 overflow-hidden" aria-live="polite">
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.p
-                    key={copied ? 'copied' : 'default'}
-                    className={`dm-label ${copied ? 'text-dm-xp' : 'text-zinc-400'}`}
-                    initial={{ y: '100%' }}
-                    animate={{ y: '0%' }}
-                    exit={{ y: '-100%' }}
-                    transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
-                  >
-                    {copied ? 'Kod kopyalandı' : 'Kopyalamak için koda bas'}
-                  </motion.p>
-                </AnimatePresence>
-              </div>
-
-              {/* Invite link */}
-              <motion.button
-                className="flex items-center gap-2 rounded border border-dm-border bg-dm-surface/60 px-4 py-2.5 text-sm font-medium text-zinc-300 transition-colors hover:border-dm-accent/40 hover:text-white lg:text-[15px]"
-                onClick={handleShareLink}
-                whileHover={{ scale: 1.03, y: -1 }}
-                whileTap={{ scale: 0.97 }}
-                transition={{ type: 'spring', stiffness: 400, damping: 22 }}
-              >
-                <svg aria-hidden viewBox="0 0 16 16" className="h-4 w-4 text-dm-accent" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                  <path d="M6.5 9.5l3-3M7 4.5l1-1a2.83 2.83 0 014 4l-1 1M9 11.5l-1 1a2.83 2.83 0 01-4-4l1-1" />
-                </svg>
-                <span aria-live="polite">
-                  {linkShared === 'copied' ? 'Bağlantı Kopyalandı' : linkShared === 'shared' ? 'Bağlantı Gönderildi' : 'Davet Bağlantısını Paylaş'}
-                </span>
-              </motion.button>
-            </motion.div>
-          )}
-
-          {/* Player slots */}
-          {!isSolo && !joinFailed && (
-            <motion.div className="mt-2 w-full" variants={LOBBY_ITEM}>
-              <div className="mb-3 flex items-center justify-between">
-                <p className="dm-label text-zinc-400">
-                  Oyuncular <span className="font-mono text-dm-accent">{playerList.length}/4</span>
-                </p>
-                <AnimatePresence>
-                  {playerList.length >= 2 && (
-                    <motion.span
-                      className="dm-label rounded border px-2 py-0.5"
-                      style={{
-                        color: difficultyInfo.color,
-                        borderColor: `${difficultyInfo.color}40`,
-                        backgroundColor: `${difficultyInfo.color}10`,
-                      }}
-                      initial={{ scale: 0, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0, opacity: 0 }}
-                      transition={{ type: 'spring', stiffness: 420, damping: 20 }}
-                    >
-                      Zorluk: {difficultyInfo.label}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <AnimatePresence mode="popLayout">
-                  {/* Filled slots */}
-                  {playerList.map((player, i) => {
-                    const isMe = player.id === playerId;
-                    return (
-                      <motion.div
-                        key={player.id}
-                        layout
-                        className={`pixel-border relative flex flex-col items-center gap-2 overflow-hidden rounded-lg bg-dm-surface p-4 ${
-                          isMe ? 'ring-1 ring-dm-accent/50' : ''
-                        }`}
-                        initial={{ scale: 0.7, opacity: 0, y: 16, rotate: -3 }}
-                        animate={{
-                          scale: 1, opacity: 1, y: 0, rotate: 0,
-                          transition: { type: 'spring', stiffness: 300, damping: 20, delay: 0.25 + i * 0.06 },
-                        }}
-                        exit={{ scale: 0.8, opacity: 0, filter: 'blur(4px)' }}
-                        whileHover={{ y: -4, rotate: i % 2 === 0 ? -1.2 : 1.2 }}
-                        transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-                      >
-                        {/* Arrival flash */}
-                        <motion.span
-                          aria-hidden
-                          className="pointer-events-none absolute inset-0 bg-dm-accent/30"
-                          initial={{ opacity: 1 }}
-                          animate={{ opacity: 0 }}
-                          transition={{ duration: 0.8, delay: 0.3 + i * 0.06 }}
-                        />
-                        <PixelHero
-                          playerClass={player.class ?? 'warrior'}
-                          size="sm"
-                          animate
-                          glow={isMe}
-                        />
-                        <span className="max-w-full truncate font-pixel text-[10px] text-white lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">
-                          {player.name}
-                        </span>
-                        {isMe && (
-                          <span className="dm-label -mt-1 text-dm-accent">Sen</span>
-                        )}
-                      </motion.div>
-                    );
-                  })}
-
-                  {/* Empty slots */}
-                  {Array.from({ length: Math.max(0, 4 - playerList.length) }).map((_, i) => (
-                    <motion.div
-                      key={`empty-${playerList.length + i}`}
-                      layout
-                      className="relative flex flex-col items-center justify-center gap-2 overflow-hidden rounded-lg border-2 border-dashed border-dm-border/70 p-4"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0, scale: 0.9 }}
-                      transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
-                    >
-                      {/* Scanning beam — a transform sweep. It animated `top`, a
-                          layout property, on every frame in every empty slot. */}
-                      <motion.span
-                        aria-hidden
-                        className="pointer-events-none absolute inset-x-0 top-0 h-1/3 bg-gradient-to-b from-transparent via-dm-accent/10 to-transparent"
-                        initial={{ y: '-105%' }}
-                        animate={{ y: ['-105%', '330%'] }}
-                        transition={{ duration: 2.4, repeat: Infinity, ease: 'linear', delay: i * 0.5 }}
-                      />
-                      <div className="grid grid-cols-3 gap-[2px] opacity-40" aria-hidden>
-                        {Array.from({ length: 9 }).map((__, k) => (
-                          <span
-                            key={k}
-                            className="dm-loader-block block h-1.5 w-1.5 bg-zinc-500"
-                            style={{ animationDelay: `${(k * 90 + i * 200) % 840}ms` }}
-                          />
-                        ))}
-                      </div>
-                      <span className="dm-label text-zinc-400">Boş Yer</span>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              </div>
-            </motion.div>
-          )}
-
-          {/* Start — the lobby had no way forward at all; see GameRoom.startClassSelect */}
-          {!isSolo && !joinFailed && (
-            <motion.div className="mt-2 flex flex-col items-center gap-3 text-center" variants={LOBBY_ITEM}>
-              <AnimatePresence mode="wait" initial={false}>
-                {canStart ? (
-                  <motion.div
-                    key="start"
-                    className="flex flex-col items-center gap-3"
-                    initial={{ opacity: 0, y: 10, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-                  >
-                    <PixelButton variant="primary" onClick={startRoom}>
-                      Oyunu Başlat
-                    </PixelButton>
-                    <p className="dm-label max-w-[36ch] text-zinc-400">
-                      Herkes geldiyse başlat. Geç kalan arkadaşın sınıf seçimi sırasında da katılabilir.
-                    </p>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="waiting"
-                    className="flex flex-col items-center gap-2"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.3 }}
-                  >
-                    <div className="flex gap-[3px]" aria-hidden>
-                      {Array.from({ length: 8 }).map((_, i) => (
-                        <span key={i} className="dm-loader-block block h-[5px] w-[5px] bg-dm-accent" style={{ animationDelay: `${i * 80}ms` }} />
-                      ))}
-                    </div>
-                    <p className="font-pixel text-[10px] text-zinc-400 lg:text-sm xl:text-sm 2xl:text-base">
-                      Arkadaşın bekleniyor
-                    </p>
-                    <p className="dm-label text-zinc-400">Oyun en az iki kişiyle başlar.</p>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </motion.div>
-          )}
-
-          {/* Back button */}
-          <motion.div variants={LOBBY_ITEM}>
-            <PixelButton variant="secondary" onClick={handleMainMenu}>
-              Ana Menü
-            </PixelButton>
-          </motion.div>
-        </motion.div>
-      </main>
+        <ChallengeRuntime playerId={playerId} phase={phase} runSummary={runSummary} runProgress={runProgress} onTitle={setTitle} />
       </MotionConfig>
     );
   }
@@ -1288,20 +1081,27 @@ function GamePage() {
   if (phase === 'class_select') {
     return (
       <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
-        <motion.div
-          className="relative"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.4, ease: EASE }}
-        >
-          <ClassSelect
-            players={players}
-            localPlayerId={playerId}
-            onSelectClass={handleSelectClass}
-            onReady={ready}
-            isSolo={isSolo}
-          />
-        </motion.div>
+        <ClassSelect
+          players={players}
+          localPlayerId={playerId}
+          onSelectClass={handleSelectClass}
+          onReady={ready}
+          isSolo={isSolo}
+          // Solo has no lobby, so the tier is chosen here; in co-op the host can
+          // still change it until the run starts.
+          headerSlot={(
+            <>
+              <ModeBadge value={mode} canEdit={isSolo || hostId === playerId} onChange={setMode} />
+              <BotControls variant="badge" players={players} canEdit={hostId === playerId} onAdd={addBot} onRemove={removeBot} />
+              <DifficultyBadge
+                value={difficulty}
+                canEdit={(isSolo || hostId === playerId) && !modeDef(mode).fixedDifficulty}
+                onChange={setDifficulty}
+              />
+            </>
+          )}
+        />
+        <ChallengeRuntime playerId={playerId} phase={phase} runSummary={runSummary} runProgress={runProgress} onTitle={setTitle} />
       </MotionConfig>
     );
   }
@@ -1335,6 +1135,9 @@ function GamePage() {
           isTouchDevice={isTouchDevice}
           bossDialogue={bossDialogue}
           floorModifiers={floorModifiers}
+          difficulty={gameState.difficulty ?? difficulty}
+          blessings={gameState.blessings?.[playerId]}
+          onPause={phase === 'playing' || phase === 'boss' ? openPauseMenu : undefined}
         />
       )}
 
@@ -1353,48 +1156,27 @@ function GamePage() {
       <AnimatePresence>
         {teammateNotice && (
           <motion.div
-            className="pointer-events-none absolute left-1/2 top-24 z-30 -translate-x-1/2"
+            className="gu pointer-events-none absolute left-1/2 top-[30%] z-30 -translate-x-1/2"
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25, ease: EASE }}
           >
-            <div
-              className={`rounded border px-3 py-1.5 font-pixel text-[9px] backdrop-blur-sm ${
-                teammateNotice.tone === 'danger'
-                  ? 'border-red-500/40 bg-red-950/70 text-red-300'
-                  : 'border-emerald-500/40 bg-emerald-950/70 text-emerald-300'
-              }`}
-            >
+            <Panel hud tone={teammateNotice.tone === 'danger' ? 'danger' : 'good'} className="flex items-center gap-2 px-3 py-1.5 text-[14px] font-semibold">
+              <PixelIcon
+                name={teammateNotice.tone === 'danger' ? 'skull' : 'up'}
+                size={12}
+                color={teammateNotice.tone === 'danger' ? 'var(--gu-danger-hi)' : 'var(--gu-good)'}
+              />
               {teammateNotice.text}
-            </div>
+            </Panel>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Chat box (hidden on touch — screen space reserved for controls) */}
-      {!isSolo && !isTouchDevice && (phase === 'playing' || phase === 'boss') && (
+      {!isSolo && !isTouchDevice && hasHumanMates && (phase === 'playing' || phase === 'boss') && (
         <ChatBox messages={chatMessages} onSend={sendChat} compact />
-      )}
-
-      {/* Pause button — larger on mobile for easy tap */}
-      {(phase === 'playing' || phase === 'boss') && (
-        <motion.button
-          className={`pointer-events-auto absolute z-40 flex items-center justify-center rounded-lg border border-dm-border bg-dm-bg/70 backdrop-blur-sm transition-colors hover:border-dm-accent/40 ${
-            isTouchDevice
-              ? 'right-3 top-3 h-11 w-11 text-xl'
-              : 'right-2 top-14 h-10 w-10 text-lg sm:right-4 sm:top-16'
-          }`}
-          onClick={() => setShowPauseMenu(true)}
-          aria-label="Duraklat ve ayarlar"
-          title="Duraklat (Esc)"
-          whileTap={{ scale: 0.9 }}
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.5, duration: 0.3, ease: EASE }}
-        >
-          <span aria-hidden>⚙️</span>
-        </motion.button>
       )}
 
       {/* Room entry flash */}
@@ -1402,13 +1184,13 @@ function GamePage() {
         {roomEntryFlash && (
           <motion.div
             key={roomEntryFlash.roomId}
-            className="pointer-events-none absolute left-1/2 top-1/3 z-30 -translate-x-1/2"
+            className="pointer-events-none absolute inset-x-0 top-1/3 z-[15] flex justify-center"
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.3, ease: EASE }}
           >
-            <span className="font-pixel text-base text-dm-gold sm:text-lg lg:text-xl 2xl:text-2xl" style={{ textShadow: '0 0 12px rgba(245, 158, 11, 0.4)' }}>
+            <span className="gu-title gu-title--md" style={{ color: 'var(--gu-torch)' }}>
               Oda {roomEntryFlash.roomNum}
             </span>
           </motion.div>
@@ -1419,21 +1201,21 @@ function GamePage() {
       <AnimatePresence>
         {showRoomCleared && (
           <motion.div
-            className="pointer-events-none absolute left-1/2 top-1/3 z-30 -translate-x-1/2"
+            className="pointer-events-none absolute inset-x-0 top-1/3 z-[15] flex justify-center"
             initial={{ opacity: 0, scale: 0.5, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 1.2, y: -20 }}
             transition={{ duration: 0.4, ease: EASE }}
           >
-            <div className="flex items-center gap-2 rounded border border-emerald-500/30 bg-emerald-950/60 px-4 py-2 backdrop-blur-sm">
-              <span className="text-sm sm:text-base">✅</span>
-              <span className="font-pixel text-sm text-emerald-400 sm:text-base lg:text-lg 2xl:text-xl" style={{ textShadow: '0 0 10px rgba(16, 185, 129, 0.4)' }}>
-                Oda Temizlendi!
-              </span>
-            </div>
+            <Panel tone="good" className="gu flex items-center gap-3 px-5 pb-2 pt-1.5">
+              <PixelIcon name="check" size={24} color="var(--gu-good)" />
+              <span className="gu-title gu-title--md" style={{ textShadow: '2px 2px 0 #12301a' }}>Oda Temizlendi</span>
+            </Panel>
           </motion.div>
         )}
       </AnimatePresence>
+
+      <ChallengeRuntime playerId={playerId} phase={phase} runSummary={runSummary} runProgress={runProgress} onTitle={setTitle} />
 
       {/* Game Over overlay */}
       <AnimatePresence>
@@ -1457,6 +1239,9 @@ function GamePage() {
             }}
             isSolo={isSolo}
             soloDeathsRemaining={soloDeathsRemaining}
+            runSummary={runSummary}
+            mode={gameState?.mode ?? mode}
+            localPlayerId={playerId}
             onPlayAgain={handlePlayAgain}
             onMainMenu={handleMainMenu}
           />
@@ -1491,6 +1276,7 @@ function GamePage() {
         nextFloor={floorTransitionData.next}
         monstersKilled={floorTransitionData.kills}
         timeSpent={floorTransitionData.time}
+        mode={gameState?.mode ?? mode}
         onContinue={handleFloorTransitionContinue}
       />
 
@@ -1512,7 +1298,7 @@ function GamePage() {
 
       {/* Boss intro */}
       <AnimatePresence>
-        {showBossIntro && <BossIntro onComplete={handleBossIntroComplete} floor={gameState?.dungeon.currentFloor} />}
+        {showBossIntro && <BossIntro onComplete={handleBossIntroComplete} floor={gameState?.dungeon.currentFloor} bossType={activeBossType} mode={gameState?.mode ?? mode} />}
       </AnimatePresence>
 
       {/* Tutorial */}
@@ -1526,6 +1312,7 @@ function GamePage() {
           <LoadingScreen
             message={loadingMessage}
             floor={gameState?.dungeon.currentFloor}
+            mode={gameState?.mode ?? mode}
           />
         )}
       </AnimatePresence>
@@ -1542,12 +1329,19 @@ function GamePage() {
         />
       )}
 
+      {/* Sunak kutsaması */}
+      {blessingOffer && (phase === 'playing' || phase === 'boss') && (
+        <BlessingSelect offer={blessingOffer} onSelect={selectBlessing} />
+      )}
+
       {/* Dükkan */}
       {shopOpenEvent && phase === 'shopping' && (
         <ShopScreen
           items={shopOpenEvent.items}
           playerGold={localPlayer?.gold ?? 0}
           playerLevel={localPlayer?.level ?? 1}
+          playerClass={localPlayer?.class}
+          playerWeapon={localPlayer?.weapon}
           floor={gameState?.dungeon.currentFloor ?? 1}
           rerollCost={shopOpenEvent.rerollCost ?? 30}
           onBuy={buyItem}

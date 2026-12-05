@@ -2,7 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import { Space_Grotesk, IBM_Plex_Mono, Press_Start_2P, Jersey_10 } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/next';
 import { PageTransitionProvider } from '@/components/fx/PageTransition';
+import { CLASS_ORDER, MONSTER_STATS, isBossType } from '../../shared/types';
+import { GAME_MODES, MODE_ORDER, STORY_FLOORS } from '../../shared/modes';
 import './globals.css';
+import '@/styles/game-ui.css';
 
 // Body face. Space Grotesk has a slightly mechanical, drawn quality that sits
 // next to pixel type without fighting it — Inter read as a neutral default and
@@ -40,6 +43,16 @@ const jersey = Jersey_10({
   display: 'swap',
 });
 
+// The numbers and mode names in the descriptions come from the game's own
+// tables, so a new class, monster or mode cannot leave them stale.
+const MONSTER_TYPES = Object.keys(MONSTER_STATS);
+const BOSS_COUNT = MONSTER_TYPES.filter(isBossType).length;
+const MONSTER_COUNT = MONSTER_TYPES.length - BOSS_COUNT;
+const CLASS_COUNT = CLASS_ORDER.length;
+const MODE_NAMES = MODE_ORDER.map((id) => GAME_MODES[id].name);
+const MODE_LIST = `${MODE_NAMES.slice(0, -1).join(', ')} ve ${MODE_NAMES[MODE_NAMES.length - 1]}`;
+const COUNTS = `${STORY_FLOORS} kat, ${CLASS_COUNT} sınıf, ${MONSTER_COUNT} canavar, ${BOSS_COUNT} boss`;
+
 export const metadata: Metadata = {
   metadataBase: new URL('https://dungeon-mates.vercel.app'),
   title: {
@@ -47,7 +60,7 @@ export const metadata: Metadata = {
     template: '%s · Dungeon Mates',
   },
   description:
-    'Zephara\'nın yozlaşmış katlarını arkadaşlarınla dolaş, 17 canavar türüyle savaş, sınıfını seç — kurulum yok, tarayıcıda anında başla.',
+    `Zephara'nın ${STORY_FLOORS} katına arkadaşlarınla in: ${CLASS_COUNT} sınıf, ${MONSTER_COUNT} canavar türü, ${BOSS_COUNT} boss. ${MODE_LIST} modları. Kurulum yok, tarayıcıda anında başla.`,
   keywords: [
     'co-op dungeon crawler',
     'browser game',
@@ -67,14 +80,14 @@ export const metadata: Metadata = {
     siteName: 'Dungeon Mates',
     title: 'Dungeon Mates — Arkadaşlarınla Zindan Derinliklerine Dal',
     description:
-      'Zephara\'nın 10 katı, 17 canavar, 4 sınıf. Kurulum yok, tarayıcıda anında başla. Solo ya da 2-4 kişi co-op.',
+      `${COUNTS}, ${MODE_ORDER.length} oyun modu. Kurulum yok, tarayıcıda anında başla. Solo ya da 2-4 kişi co-op.`,
     // Image auto-discovered from src/app/opengraph-image.tsx (1200×630, edge-generated)
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Dungeon Mates — Co-op Zindan Macerası',
     description:
-      'Zephara\'nın derinliklerine dal. 10 kat, 17 canavar, 4 sınıf. Tarayıcıda anında başla.',
+      `Zephara'nın derinliklerine dal. ${COUNTS}. ${MODE_LIST}. Tarayıcıda anında başla.`,
     // Image auto-discovered from src/app/twitter-image.tsx
   },
   robots: {

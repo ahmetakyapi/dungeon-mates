@@ -13,8 +13,17 @@ import {
   type MetaState,
   type MetaUpgradeId,
 } from '@/lib/meta-progression';
+import { BOSS_RUSH_FLOORS, dailyKey } from '../../../shared/types';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
+
+/** Today's daily result, or how many days have been played. */
+function dailyLabel(meta: MetaState): string {
+  const today = meta.daily[dailyKey()];
+  if (today) return today.outcome === 'victory' ? 'Bugün: Zafer' : `Bugün: Kat ${today.floors}`;
+  const days = Object.keys(meta.daily).length;
+  return days > 0 ? `${days} gün oynandı` : '—';
+}
 
 /**
  * Between-run upgrade panel. Shards earned from finished runs are spent here, which
@@ -55,7 +64,7 @@ export function MetaProgression({ open, onClose }: { open: boolean; onClose: () 
           onClick={onClose}
         >
           <motion.div
-            className="glass-strong relative w-full max-w-2xl overflow-hidden rounded-xl border border-white/10 p-6"
+            className="glass-strong relative max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-xl border border-white/10 p-6"
             initial={{ opacity: 0, y: 24, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.98 }}
@@ -86,6 +95,15 @@ export function MetaProgression({ open, onClose }: { open: boolean; onClose: () 
               <StatChip label="Run" value={meta.totalRuns} />
               <StatChip label="Zafer" value={meta.victories} />
             </div>
+
+            {/* Mode records — only once there is something to show */}
+            {(meta.bestEndless > 0 || meta.bestBossRush > 0 || Object.keys(meta.daily).length > 0) && (
+              <div className="mb-5 grid grid-cols-3 gap-2">
+                <StatChip label="Sonsuz Derinlik" value={meta.bestEndless > 0 ? `Derinlik ${meta.bestEndless}` : '—'} />
+                <StatChip label="Boss Koşusu" value={meta.bestBossRush > 0 ? `${meta.bestBossRush}/${BOSS_RUSH_FLOORS.length} Boss` : '—'} />
+                <StatChip label="Günlük Sefer" value={dailyLabel(meta)} />
+              </div>
+            )}
 
             {/* Upgrades */}
             <div className="flex flex-col gap-2">

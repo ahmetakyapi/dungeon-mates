@@ -1,3 +1,4 @@
+import { themeFloorOf } from './modes';
 // ==========================================
 // Dungeon Mates — Kat Temaları / Renk Paleti
 //
@@ -134,7 +135,8 @@ const THEMES: Record<number, FloorTheme> = {
 const FALLBACK = THEMES[1];
 
 export function floorTheme(floor: number): FloorTheme {
-  return THEMES[floor] ?? FALLBACK;
+  // Sonsuz Derinlik'te 10'dan sonraki katlar temayı baştan dolaşır.
+  return THEMES[floor] ?? THEMES[themeFloorOf(floor)] ?? FALLBACK;
 }
 
 /** Toplam kat sayısı — tema tablosunun boyutundan türetilir. */

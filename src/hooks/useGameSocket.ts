@@ -16,7 +16,15 @@ import type {
   DamageType,
   MonsterType,
   MetaBonusPayload,
+  DifficultyId,
+  GameModeId,
+  BlessingId,
+  CombatLabel,
+  RunSummary,
+  RunProgress,
+  TitleId,
 } from '../../shared/types';
+import { DEFAULT_DIFFICULTY, DEFAULT_MODE } from '../../shared/types';
 import type { ChatMessage } from '@/components/game/ChatBox';
 
 /**
@@ -40,6 +48,8 @@ type DamageEvent = {
   kx?: number;
   ky?: number;
   shake?: number;
+  /** Combo / block tag — drawn as a floating word above the target. */
+  label?: CombatLabel;
   x?: number;
   y?: number;
   _ts?: number; // timestamp for auto-cleanup
@@ -76,7 +86,12 @@ type UseGameSocketReturn = {
   /** Round-trip time in ms, 0 until the first heartbeat lands. */
   ping: number;
   createRoom: (playerName: string) => void;
-  createSoloRoom: (playerName: string) => void;
+  /** `bots` (0-3): start the private room with AI companions already in it. */
+  createSoloRoom: (playerName: string, bots?: number) => void;
+  /** Host only: add an AI companion (class optional — the party's gap decides). */
+  addBot: (playerClass?: PlayerClass) => void;
+  /** Host only. */
+  removeBot: (botId: string) => void;
   joinRoom: (roomCode: string, playerName: string) => void;
   /** Move a multiplayer lobby on to class select (needs a second player). */
   startRoom: () => void;
@@ -97,6 +112,22 @@ type UseGameSocketReturn = {
   buyItem: (itemId: string) => void;
   shopDone: () => void;
   rerollShop: () => void;
+  // Difficulty, blessings, run summary
+  /** The room's tier. Authoritative copy lives on the server. */
+  difficulty: DifficultyId;
+  /** Who may change it (the first player; passes on when they leave). */
+  hostId: string;
+  setDifficulty: (difficulty: DifficultyId) => void;
+  /** The room's game mode (shared/modes.ts); host-owned like the difficulty. */
+  mode: GameModeId;
+  setMode: (mode: GameModeId) => void;
+  selectBlessing: (blessingId: BlessingId) => void;
+  /** Per-player statistics and awards, sent once when the run ends. */
+  runSummary: RunSummary | null;
+  /** Counters of the run in progress, for the challenge tracker. */
+  runProgress: RunProgress | null;
+  /** Tell the room which title to show next to this player's name. */
+  setTitle: (title: TitleId | null) => void;
 };
 
 export function useGameSocket(): UseGameSocketReturn {
@@ -135,6 +166,11 @@ export function useGameSocket(): UseGameSocketReturn {
   const [floorModifiers, setFloorModifiers] = useState<FloorModifier[]>([]);
   const [bossDialogue, setBossDialogue] = useState<{ bossType: string; dialogue: string; phase: number } | null>(null);
   const [bossPhaseEvent, setBossPhaseEvent] = useState<{ monsterId: string; phase: number } | null>(null);
+  const [difficulty, setDifficultyState] = useState<DifficultyId>(DEFAULT_DIFFICULTY);
+  const [hostId, setHostId] = useState('');
+  const [mode, setModeState] = useState<GameModeId>(DEFAULT_MODE);
+  const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
+  const [runProgress, setRunProgress] = useState<RunProgress | null>(null);
   const [ultimateActivatedEvents, setUltimateActivatedEvents] = useState<Array<{ playerId: string; playerClass: string; kind: string; _ts: number }>>([]);
 
   /**
@@ -166,6 +202,7 @@ export function useGameSocket(): UseGameSocketReturn {
     type: 'create' | 'join' | 'solo';
     playerName: string;
     roomCode?: string;
+    bots?: number;
   } | null>(null);
   const roomJoinedRef = useRef(false);
   const roomCodeRef = useRef('');
@@ -184,7 +221,7 @@ export function useGameSocket(): UseGameSocketReturn {
     } else if (intent.type === 'create') {
       socket.emit('room:create', { playerName: intent.playerName });
     } else if (intent.type === 'solo') {
-      socket.emit('room:create_solo', { playerName: intent.playerName });
+      socket.emit('room:create_solo', { playerName: intent.playerName, bots: intent.bots });
     } else if (intent.type === 'join' && intent.roomCode) {
       socket.emit('room:join', { roomCode: intent.roomCode, playerName: intent.playerName });
     }
@@ -318,7 +355,7 @@ export function useGameSocket(): UseGameSocketReturn {
           roomCodeRef.current = '';
           if (intent.type === 'solo') {
             pendingEmitRef.current = true;
-            socket.emit('room:create_solo', { playerName: intent.playerName });
+            socket.emit('room:create_solo', { playerName: intent.playerName, bots: intent.bots });
             return;
           }
           if (intent.type === 'create') {
@@ -336,9 +373,27 @@ export function useGameSocket(): UseGameSocketReturn {
       setPhase(data.phase);
     });
 
+    socket.on('room:difficulty', (data) => {
+      setDifficultyState(data.difficulty);
+      setHostId(data.hostId);
+      if (data.mode) setModeState(data.mode);
+    });
+
+    socket.on('game:run_summary', (data) => {
+      setRunSummary(data);
+    });
+
+    socket.on('game:run_progress', (data) => {
+      setRunProgress(data);
+    });
+
     socket.on('game:state', (data) => {
       setGameState(data);
       setPlayers(data.players);
+      // Same values every tick — React bails out of the re-render.
+      setDifficultyState(data.difficulty);
+      setHostId(data.hostId);
+      if (data.mode) setModeState(data.mode);
       if (data.isSolo) {
         setIsSolo(true);
         setSoloDeathsRemaining(data.soloDeathsRemaining ?? 0);
@@ -360,6 +415,7 @@ export function useGameSocket(): UseGameSocketReturn {
             kx: d.kx,
             ky: d.ky,
             shake: d.shake,
+            label: d.label,
             _ts: now,
           };
         });
@@ -439,12 +495,14 @@ export function useGameSocket(): UseGameSocketReturn {
       setPhase('defeat');
     });
 
+    // Both events are broadcast to the room. Only our own may touch the picker:
+    // a teammate's offer used to overwrite ours, and their pick used to close it.
     socket.on('game:talent_choice', (data) => {
-      setTalentChoiceEvent(data);
+      if (data.playerId === socket.id) setTalentChoiceEvent(data);
     });
 
-    socket.on('game:talent_selected', () => {
-      setTalentChoiceEvent(null);
+    socket.on('game:talent_selected', (data) => {
+      if (data.playerId === socket.id) setTalentChoiceEvent(null);
     });
 
     socket.on('game:level_up', (data) => {
@@ -537,9 +595,9 @@ export function useGameSocket(): UseGameSocketReturn {
     // If not connected, the 'connect' handler will pick up the intent
   }, [executeRoomIntent]);
 
-  const createSoloRoom = useCallback((playerName: string) => {
+  const createSoloRoom = useCallback((playerName: string, bots = 0) => {
     setIsSolo(true);
-    roomIntentRef.current = { type: 'solo', playerName };
+    roomIntentRef.current = { type: 'solo', playerName, bots };
     roomJoinedRef.current = false;
     pendingEmitRef.current = false;
     roomCodeRef.current = '';
@@ -580,6 +638,7 @@ export function useGameSocket(): UseGameSocketReturn {
   const lastInputTimeRef = useRef(0);
   const pendingAttackRef = useRef(false);
   const pendingAbilityRef = useRef(false);
+  const pendingSkill2Ref = useRef(false);
   const pendingInteractRef = useRef(false);
   const pendingUltimateRef = useRef(false);
   const pendingDodgeRef = useRef(false);
@@ -594,6 +653,7 @@ export function useGameSocket(): UseGameSocketReturn {
     // latching, any press landing inside the 45ms throttle window was dropped.
     if (input.attack) pendingAttackRef.current = true;
     if (input.ability) pendingAbilityRef.current = true;
+    if (input.skill2) pendingSkill2Ref.current = true;
     if (input.interact) pendingInteractRef.current = true;
     if (input.ultimate) pendingUltimateRef.current = true;
     if (input.dodge) pendingDodgeRef.current = true;
@@ -619,6 +679,10 @@ export function useGameSocket(): UseGameSocketReturn {
     if (pendingAbilityRef.current) {
       socket.emit('player:use_ability');
       pendingAbilityRef.current = false;
+    }
+    if (pendingSkill2Ref.current) {
+      socket.emit('player:use_skill2');
+      pendingSkill2Ref.current = false;
     }
     if (pendingInteractRef.current) {
       socket.emit('player:interact');
@@ -654,6 +718,30 @@ export function useGameSocket(): UseGameSocketReturn {
     setShopOpenEvent(null);
   }, []);
 
+  const setDifficulty = useCallback((next: DifficultyId) => {
+    socketRef.current?.emit('room:set_difficulty', { difficulty: next });
+  }, []);
+
+  const addBot = useCallback((playerClass?: PlayerClass) => {
+    socketRef.current?.emit('room:add_bot', playerClass ? { playerClass } : {});
+  }, []);
+
+  const removeBot = useCallback((botId: string) => {
+    socketRef.current?.emit('room:remove_bot', { botId });
+  }, []);
+
+  const setMode = useCallback((next: GameModeId) => {
+    socketRef.current?.emit('room:set_mode', { mode: next });
+  }, []);
+
+  const setTitle = useCallback((title: TitleId | null) => {
+    socketRef.current?.emit('player:set_title', { title });
+  }, []);
+
+  const selectBlessing = useCallback((blessingId: BlessingId) => {
+    socketRef.current?.emit('player:select_blessing', { blessingId });
+  }, []);
+
   const retryConnection = useCallback(() => {
     const socket = socketRef.current;
     if (!socket) return;
@@ -671,6 +759,12 @@ export function useGameSocket(): UseGameSocketReturn {
     socket.connect();
   }, [executeRoomIntent]);
 
+  // A private room with AI companions plays by co-op rules (revive, no lives).
+  let hasBots = false;
+  for (const id in players) {
+    if (players[id].isBot) { hasBots = true; break; }
+  }
+
   return {
     connectionState,
     roomCode,
@@ -681,7 +775,7 @@ export function useGameSocket(): UseGameSocketReturn {
     error,
     damageEvents,
     chatMessages,
-    isSolo,
+    isSolo: isSolo && !hasBots,
     soloDeathsRemaining,
     monsterKillEvents,
     roomClearedEvents,
@@ -701,6 +795,8 @@ export function useGameSocket(): UseGameSocketReturn {
     ping,
     createRoom,
     createSoloRoom,
+    addBot,
+    removeBot,
     joinRoom,
     startRoom,
     selectClass,
@@ -719,5 +815,14 @@ export function useGameSocket(): UseGameSocketReturn {
     buyItem,
     shopDone,
     rerollShop,
+    difficulty,
+    hostId,
+    setDifficulty,
+    mode,
+    setMode,
+    selectBlessing,
+    runSummary,
+    runProgress,
+    setTitle,
   };
 }

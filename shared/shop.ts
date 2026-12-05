@@ -3,7 +3,9 @@
 // ==========================================
 
 // --- Dükkan Sistemi ---
-export type ShopItemType = 'consumable' | 'upgrade';
+import { WEAPON_RARITY, weaponShopCost, type WeaponDef } from './weapons';
+
+export type ShopItemType = 'consumable' | 'upgrade' | 'weapon';
 export type ShopItem = {
   id: string;
   name: string;
@@ -13,6 +15,8 @@ export type ShopItem = {
   emoji: string;
   floorRequirement?: number;
   levelRequirement?: number;
+  /** Yalnız `type: 'weapon'` — satın alınca kuşanılan silah (yalnız kendi sınıfı alabilir). */
+  weaponId?: string;
   effect: {
     hp?: number;
     mana?: number;
@@ -152,4 +156,21 @@ export function rollShopStock(
 
   // Ucuzdan pahalıya — göz önce ödeyebileceği şeyi görsün.
   return picked.sort((a, b) => a.cost - b.cost);
+}
+
+/** Dükkân kimliği öneki — silah eşyaları katalogda durmaz, ziyaret başına üretilir. */
+export const SHOP_WEAPON_PREFIX = 'weapon:';
+
+/** Tezgâha konacak silah eşyası. Fiyat nadirlik ve kata göre (`weaponShopCost`). */
+export function weaponShopItem(def: WeaponDef, floor: number): ShopItem {
+  return {
+    id: `${SHOP_WEAPON_PREFIX}${def.id}`,
+    name: def.name,
+    description: `${WEAPON_RARITY[def.rarity].label} silah · ${def.effect}`,
+    cost: weaponShopCost(def, floor),
+    type: 'weapon',
+    emoji: '⚔️',
+    weaponId: def.id,
+    effect: {},
+  };
 }

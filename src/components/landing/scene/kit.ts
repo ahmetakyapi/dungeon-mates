@@ -8,7 +8,13 @@
  */
 
 import type { SpriteRenderer } from '@/game/renderer/SpriteRenderer';
-import { TILE_SIZE, TICK_RATE, type Direction, type MonsterType, type TileType } from '../../../../shared/types';
+import { HD, loadPaintedWorld } from '@/game/renderer/PaintedWorld';
+import { initEntityArt } from '@/game/renderer/EntityArt';
+import {
+  MONSTER_STATS, TILE_SIZE, TICK_RATE, type Direction, type MonsterType, type TileType,
+} from '../../../../shared/types';
+
+export { HD };
 
 export const MS_PER_TICK = 1000 / TICK_RATE;
 /** The game's 8fps sprite clock. */
@@ -50,17 +56,98 @@ export function setTile(tiles: TileType[][], x: number, y: number, type: TileTyp
   if (y >= 0 && y < tiles.length && x >= 0 && x < tiles[y].length) tiles[y][x] = type;
 }
 
-/** Rasterise a tile grid once. Scenes blit this instead of redrawing tiles per frame. */
+// ── density and painted art ───────────────────────────────────────────────
+
+/**
+ * Backing pixels per logical pixel for a canvas shown at `cssScale` CSS pixels
+ * per logical pixel. Scenes keep their 16px-per-tile coordinates and scale the
+ * context by this, so painted textures and illustrated monsters land on real
+ * device pixels while a pixel-art hero stays on whole ones. `budget` caps the
+ * backing store of large canvases on dense screens.
+ */
+export function densityFor(cssScale: number, logicalW: number, logicalH: number, budget = 5_500_000): number {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const cap = Math.sqrt(budget / Math.max(1, logicalW * logicalH));
+  if (cssScale * dpr <= cap) return cssScale * dpr;
+  // Over budget: step the device ratio down by halves, so the canvas is still
+  // a simple multiple of its CSS size.
+  for (let m = Math.floor(dpr * 2) / 2; m >= 1; m -= 0.5) if (cssScale * m <= cap) return cssScale * m;
+  return Math.max(1, Math.min(cssScale, Math.floor(cap)));
+}
+
+type ArtState = 'pending' | 'ready' | 'missing';
+const artListeners = new Set<() => void>();
+const tokenState = new Map<string, ArtState>();
+let artStarted = false;
+let artTimer = 0;
+
+function fireArt(): void {
+  artTimer = 0;
+  artListeners.forEach((fn) => fn());
+}
+/** Textures arrive in a burst; one rebake a moment later covers the lot. */
+function queueArt(): void {
+  if (!artTimer) artTimer = window.setTimeout(fireArt, 90);
+}
+
+/**
+ * Start loading the painted world and the illustrated monsters (once), and
+ * call back, coalesced, whenever some of it becomes drawable. Scenes rebake
+ * their tile layers and still frames redraw from here. Returns the unsubscribe.
+ *
+ * The renderer loads its own copies and does not announce them, so the same
+ * files are watched here; the browser serves both from one fetch, and the
+ * renderer asked first.
+ */
+export function watchArt(onChange: () => void): () => void {
+  artListeners.add(onChange);
+  if (!artStarted) {
+    artStarted = true;
+    initEntityArt();
+    loadPaintedWorld(queueArt);
+    for (const type in MONSTER_STATS) {
+      tokenState.set(type, 'pending');
+      const img = new Image();
+      img.onload = () => { tokenState.set(type, 'ready'); queueArt(); };
+      img.onerror = () => { tokenState.set(type, 'missing'); queueArt(); };
+      img.src = `/art/tokens/mon_${type}.webp`;
+    }
+  }
+  return () => { artListeners.delete(onChange); };
+}
+
+/** Whether a monster's illustration can be drawn yet (or never will be). */
+export function monsterArtState(type: string): ArtState {
+  return tokenState.get(type) ?? 'pending';
+}
+
+/**
+ * How tall SpriteRenderer.drawMonster paints an illustrated monster, in
+ * logical pixels, and the box around its hit square that holds the figure.
+ */
+export function monsterFigure(type: MonsterType): { box: number; height: number } {
+  const box = Math.floor(TILE_SIZE * MONSTER_STATS[type].size);
+  return { box, height: type.startsWith('boss_') ? box * 2 : Math.max(26, box * 1.9) };
+}
+
+/**
+ * Rasterise a tile grid at the renderer's own HD density. Scenes blit this
+ * (see `blitLayer`) instead of redrawing tiles per frame, and call it again
+ * with `into` when a painted texture arrives. `dress` draws on top in logical
+ * units (banners, litter) and is replayed on every rebake.
+ */
 export function paintTiles(
   sprites: SpriteRenderer, tiles: TileType[][], floor: number,
+  into?: HTMLCanvasElement, dress?: (ctx: CanvasRenderingContext2D) => void,
 ): HTMLCanvasElement {
   const rows = tiles.length;
   const cols = tiles[0].length;
-  const canvas = document.createElement('canvas');
-  canvas.width = cols * TILE_SIZE;
-  canvas.height = rows * TILE_SIZE;
+  const canvas = into ?? document.createElement('canvas');
+  canvas.width = cols * TILE_SIZE * HD;
+  canvas.height = rows * TILE_SIZE * HD;
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
+  ctx.setTransform(HD, 0, 0, HD, 0, 0);
   ctx.imageSmoothingEnabled = false;
   sprites.setFloorTheme(floor);
   for (let y = 0; y < rows; y++) {
@@ -68,7 +155,15 @@ export function paintTiles(
       sprites.drawTile(ctx, x * TILE_SIZE, y * TILE_SIZE, tiles[y][x], true, x, y, tiles, cols, rows, 0);
     }
   }
+  dress?.(ctx);
   return canvas;
+}
+
+/** Draw a `paintTiles` layer at the origin of a context that works in logical units. */
+export function blitLayer(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement): void {
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(layer, 0, 0, layer.width / HD, layer.height / HD);
+  ctx.imageSmoothingEnabled = false;
 }
 
 // ── light ─────────────────────────────────────────────────────────────────
@@ -144,6 +239,9 @@ export function createLighting(): Lighting {
     },
     glow(x, y, radius) { glows.push(Math.round(x), Math.round(y), Math.round(radius)); },
     apply(ctx) {
+      // The layer is in logical pixels; the context may be denser. Smoothed,
+      // the bands keep their steps without stair-stepping across painted art.
+      ctx.imageSmoothingEnabled = true;
       ctx.drawImage(layer, 0, 0);
       ctx.globalCompositeOperation = 'lighter';
       for (let i = 0; i < glows.length; i += 3) {
@@ -151,6 +249,7 @@ export function createLighting(): Lighting {
         ctx.drawImage(warm, glows[i] - r, glows[i + 1] - r, r * 2, r * 2);
       }
       ctx.globalCompositeOperation = 'source-over';
+      ctx.imageSmoothingEnabled = false;
     },
   };
 }
@@ -275,13 +374,14 @@ export function drawDeath(
 ): void {
   ctx.save();
   ctx.globalAlpha = 1 - easeIn(k);
-  ctx.translate(px + 8, py + 14);
+  const box = Math.floor(TILE_SIZE * MONSTER_STATS[type].size);
+  ctx.translate(px + box / 2, py + box);
   ctx.rotate((facing === 'left' ? -1 : 1) * k * 1.35);
   ctx.scale(1, 1 - k * 0.35);
-  ctx.translate(-8, -14);
+  ctx.translate(-box / 2, -box);
   sprites.drawMonster(ctx, 0, 0, type, facing, frame, k < 0.25);
   ctx.restore();
-  sparks(ctx, px + 8, py + 8, k, 8, '#f1e7d0', 11);
+  sparks(ctx, px + box / 2, py + box / 2 - 6, k, 8, '#f1e7d0', 11);
 }
 
 /** An expanding stepped ring (heal pulse, shockwave). */

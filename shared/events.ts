@@ -16,12 +16,25 @@ export type MetaBonusPayload = {
   goldMult: number;
   dodgeCdrMult: number;
   xpMult: number;
+  /** İkinci kademe kalıntılar — eski istemciler göndermez, sunucu nötr sayar. */
+  maxMana?: number;
+  defense?: number;
+  startGold?: number;
+  potionMult?: number;
+  critChance?: number;
+  reviveHpBonus?: number;
 };
 import type { MonsterType } from './monsters';
 import type { TalentId, TalentDef } from './talents';
 import type { ShopItem } from './shop';
 import type { FloorModifier } from './floor-modifiers';
 import type { PlayerState, LootState, GamePhase, GameState, PlayerInput, DamageType, UltimateKind } from './entities';
+import type { DifficultyId } from './difficulty';
+import type { GameModeId } from './modes';
+import type { BlessingId } from './blessings';
+import type { CombatLabel } from './status-combos';
+import type { RunSummary, RunProgress } from './run-stats';
+import type { TitleId } from './progression';
 
 // Rich damage event metadata — broadcast per hit for premium feedback
 export type DamageEventMeta = {
@@ -36,6 +49,8 @@ export type DamageEventMeta = {
   ky?: number;
   // Screen shake strength hint (0-1) for client-only gating
   shake?: number;
+  /** Short floating label for a combo or a block ("Kırılma!", "Blok"). */
+  label?: CombatLabel;
 };
 
 // --- Socket Events ---
@@ -43,21 +58,36 @@ export type DamageEventMeta = {
 // Client → Server
 export type ClientEvents = {
   'room:create': (data: { playerName: string }) => void;
-  'room:create_solo': (data: { playerName: string }) => void;
+  /** `bots` (1-3): start the private run with that many AI companions (shared/bots.ts). */
+  'room:create_solo': (data: { playerName: string; bots?: number }) => void;
   'room:join': (data: { roomCode: string; playerName: string }) => void;
   /** Any player in a multiplayer lobby moves the whole room on to class select. */
   'room:start': () => void;
+  /** Host (or the solo player) picks the run's difficulty before it starts. */
+  'room:set_difficulty': (data: { difficulty: DifficultyId }) => void;
+  /** Host (or the solo player) picks the game mode before the run starts. */
+  'room:set_mode': (data: { mode: GameModeId }) => void;
+  /** Host adds an AI companion before the run starts; without a class the bot fills the missing role. */
+  'room:add_bot': (data?: { playerClass?: PlayerClass }) => void;
+  /** Host removes an AI companion before the run starts. */
+  'room:remove_bot': (data: { botId: string }) => void;
+  /** Take one of the blessings a shrine is offering this player. */
+  'player:select_blessing': (data: { blessingId: BlessingId }) => void;
   'player:class_select': (data: { playerClass: PlayerClass; meta?: MetaBonusPayload }) => void;
   'player:ready': () => void;
   'player:input': (data: PlayerInput) => void;
   'player:attack': () => void;
   'player:use_ability': () => void;
   'player:use_ultimate': () => void;
+  /** İkinci yetenek (sağ tık / C). */
+  'player:use_skill2': () => void;
   'player:interact': () => void;
   'player:select_talent': (data: { talentId: TalentId }) => void;
   'player:buy_item': (data: { itemId: string }) => void;
   'player:shop_reroll': () => void;
   'player:shop_done': () => void;
+  /** Adın yanında görünen unvan (yerel ilerlemeden); null kaldırır. */
+  'player:set_title': (data: { title: TitleId | null }) => void;
   'chat:send': (data: { text: string }) => void;
 };
 
@@ -68,6 +98,15 @@ export type ServerEvents = {
   'room:player_joined': (data: { player: PlayerState }) => void;
   'room:player_left': (data: { playerId: string }) => void;
   'room:error': (data: { message: string }) => void;
+  /** Room settings: tier, mode and who may change them. */
+  'room:difficulty': (data: { difficulty: DifficultyId; hostId: string; mode: GameModeId }) => void;
+  /** Per-player statistics and awards, sent once when the run ends. */
+  'game:run_summary': (data: RunSummary) => void;
+  /** Sefer sürerken ara sayaçlar: mücadele izleyicisi için, birkaç saniyede bir. */
+  'game:run_progress': (data: RunProgress) => void;
+  'game:blessing_taken': (data: { playerId: string; blessingId: BlessingId }) => void;
+  'game:arena_started': (data: { roomId: number }) => void;
+  'game:arena_cleared': (data: { roomId: number }) => void;
   'game:phase_change': (data: { phase: GamePhase }) => void;
   'game:state': (data: GameState) => void;
   'game:damage': (data: DamageEventMeta) => void;

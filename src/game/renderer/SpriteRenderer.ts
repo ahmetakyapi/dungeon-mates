@@ -6,8 +6,12 @@
 import type { Direction, PlayerClass, MonsterType, TileType, LootType, ProjectileState } from '../../../shared/types';
 import { CLASS_STATS, MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
 import type { FloorTheme } from '../../../shared/types';
+import { drawSparkBolt } from './WeaponFx';
+import { drawEntityArt, monsterArtKey } from './EntityArt';
+import { drawFallbackMonster, drawSniperBolt } from './ContentFx';
+import { HD, drawPainted, loadPaintedWorld, paintedAct, paintedVersion } from './PaintedWorld';
+import { HERO_ACTION, HERO_HEAD_ROOM, drawHero, heroIdlePhase, type HeroAction } from './HeroSprites';
 import {
-  drawRogue, drawAlchemist,
   drawDaggerSlashProjectile, drawThrowingKnifeProjectile, drawFlaskProjectile,
 } from './ClassSprites';
 
@@ -34,6 +38,12 @@ const withAlpha = (hex: string, alpha: number): string => {
 };
 
 // Pixel helper: draws a filled rect at pixel-art scale
+import {
+  CONTENT_IDLE_BASE, CONTENT_IDLE_FRAMES,
+  drawBomber, drawBoneMage, drawShieldBearer, drawFrostSpirit, drawFireImp,
+  drawBoneBolt, drawFrostBolt, drawEmberBolt,
+} from './ContentSprites';
+
 const px = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void => {
   ctx.fillStyle = color;
   ctx.fillRect(Math.floor(x), Math.floor(y), w, h);
@@ -68,6 +78,8 @@ const N = 1, E = 2, S = 4, W = 8;
 // more room than a dry one. Overflow clears the whole map rather than evicting
 // one entry, so running out mid-floor costs a re-bake of everything on screen.
 const TILE_CACHE_MAX = 2600;
+/** How far each act's painted floor is pulled down so characters read against it. */
+const FLOOR_SHADE_BY_ACT = [0.4, 0.3, 0] as const;
 /** Entries dropped per overflow. Small, so the re-bake cost stays spread out. */
 const TILE_CACHE_EVICT = 64;
 
@@ -140,20 +152,16 @@ const BOSS_ANIM_PERIOD = 24; // covers %8 and %24 as well
 // Monsters whose sprites actually read `facing`. The rest ignore it entirely, so
 // caching four identical variants of them was pure waste.
 const DIRECTIONAL_MONSTERS: ReadonlySet<string> = new Set([
-  'rat', 'dark_knight', 'boss_flame_knight',
+  'rat', 'dark_knight', 'boss_flame_knight', 'shield_bearer',
+]);
+// Content-pack monsters (ContentSprites.ts) have a separate idle loop: frames
+// CONTENT_IDLE_BASE.. instead of the single frozen idle frame the older ones use.
+const CONTENT_MONSTERS: ReadonlySet<string> = new Set([
+  'bomber', 'bone_mage', 'shield_bearer', 'frost_spirit', 'fire_imp',
 ]);
 /** Painted width of bosses whose art is wider than their hit box. */
 const WIDE_BOSS_ART: Readonly<Partial<Record<MonsterType, number>>> = { boss_flame_knight: 40, boss_demon: 40 };
 const spriteCache = new Map<CacheKey, HTMLCanvasElement>();
-
-/**
- * Margin baked around a player sprite. Player sprites are authored against a
- * 16×16 cell but routinely draw outside it — helmet plumes, hat tips, a sword
- * at full extension — and a cell-sized cache canvas silently cropped all of
- * that. The cell is unchanged; the canvas is simply larger than it.
- */
-const PLAYER_SPRITE_PAD = 8;
-const PLAYER_SPRITE_SIZE = 16 + PLAYER_SPRITE_PAD * 2;
 
 // Tile cache moved to SpriteRenderer instance to avoid HMR stale cache issues
 
@@ -251,6 +259,36 @@ export class SpriteRenderer {
   private wallTop: string = floorTheme(1).wall[1];
   private wallDeep = darken(floorTheme(1).wall[0], 0.55);
   private wallFace = darken(floorTheme(1).wall[1], 0.06);
+  /** Grid position of the tile being rasterised, for the painted texture cell. */
+  private paintTileX = 0;
+  private paintTileY = 0;
+
+  /**
+   * Lay the painted surface for the current tile, pulled toward the floor's own
+   * palette so every floor keeps its colour identity. False while it loads.
+   */
+  private paintSurface(
+    ctx: CanvasRenderingContext2D, kind: 'floor' | 'wall' | 'top' | 'lava',
+    x: number, y: number, tint: string, tintAlpha: number, shade: number,
+  ): boolean {
+    loadPaintedWorld();
+    ctx.imageSmoothingEnabled = true;
+    const ok = drawPainted(ctx, kind, paintedAct(this.themeFloor), this.paintTileX, this.paintTileY, x, y);
+    ctx.imageSmoothingEnabled = false;
+    if (!ok) return false;
+    if (tintAlpha > 0) {
+      ctx.globalCompositeOperation = 'color';
+      ctx.globalAlpha = tintAlpha;
+      px(ctx, x, y, TILE_SIZE, TILE_SIZE, tint);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (shade > 0) {
+      ctx.globalAlpha = shade;
+      px(ctx, x, y, TILE_SIZE, TILE_SIZE, '#05060c');
+    }
+    ctx.globalAlpha = 1;
+    return true;
+  }
 
   /** Current light source for dynamic shadows — set by renderer per-entity before draw */
   private currentLightSource: { dx: number; dy: number; strength: number } | null = null;
@@ -353,7 +391,16 @@ export class SpriteRenderer {
 
   // ===== PLAYER SPRITES =====
 
-  /** Draw a player character (16x16 pixel art) -- detailed per class */
+  /**
+   * Draw a player character. (x, y) is the top-left of the entity's 16×16 tile;
+   * the chibi figure stands on that tile and rises above it. The art itself
+   * lives in HeroSprites.ts (baked and cached there) — this method picks the
+   * frame and layers the status overlays on top.
+   *
+   * `action` < 0 derives the frame from `attacking` / `moving`, which is what
+   * the landing scenes use; the game passes an explicit action and phase so an
+   * attack plays anticipation → strike → follow-through from its first frame.
+   */
   drawPlayer(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -369,58 +416,36 @@ export class SpriteRenderer {
     slowed = false,
     stunTicks = 0,
     moving = true,
+    weapon?: string,
+    action = -1,
+    phase = 0,
   ): void {
     // Elliptical shadow beneath (dynamic if light source set)
-    this.drawEntityShadow(ctx, x, y, 16, 16, this.currentLightSource ?? undefined);
+    this.drawEntityShadow(ctx, x - 2, y, 20, 16, this.currentLightSource ?? undefined);
 
-    // Breathing. Deeper while standing, where it is the only motion; shallower
-    // while walking, where the stride already carries a bob of its own and the
-    // two used to fight each other.
-    const breatheY = Math.sin(frame * 0.21) * (moving ? 0.25 : 0.7);
-
-    if (flashWhite) {
-      this.drawPlayerWhiteFlash(ctx, x, y + breatheY, playerClass, facing, attacking, frame);
-      return;
+    let act: HeroAction;
+    let ph = phase;
+    if (action >= 0 && action <= HERO_ACTION.downed) {
+      act = action as HeroAction;
+    } else if (attacking) {
+      act = HERO_ACTION.attack;
+      ph = ((frame % 3) + 3) % 3;
+    } else if (moving) {
+      act = HERO_ACTION.walk;
+      ph = frame & 3;
+    } else {
+      act = HERO_ACTION.idle;
+      ph = heroIdlePhase(playerClass, frame);
     }
-
-    // Cache player sprite per animation state — avoids 50+ px() calls per frame
-    const atkFrame = attacking ? 1 : 0;
-    // An attack plays its own animation regardless of footing.
-    const animIdx = moving || attacking
-      ? ((frame % ANIM_PERIOD) + ANIM_PERIOD) % ANIM_PERIOD
-      : IDLE_ANIM_IDX;
-    const cacheKey = `player_${playerClass}_${facing}_${atkFrame}_${animIdx}`;
-    const cached = getCachedSprite(cacheKey, PLAYER_SPRITE_SIZE, PLAYER_SPRITE_SIZE, (sprCtx) => {
-      const o = PLAYER_SPRITE_PAD;
-      switch (playerClass) {
-        case 'warrior':
-          this.drawWarrior(sprCtx, o, o, facing, attacking, animIdx);
-          break;
-        case 'mage':
-          this.drawMage(sprCtx, o, o, facing, attacking, animIdx);
-          break;
-        case 'archer':
-          this.drawArcher(sprCtx, o, o, facing, attacking, animIdx);
-          break;
-        case 'healer':
-          this.drawHealer(sprCtx, o, o, facing, attacking, animIdx);
-          break;
-        case 'rogue':
-          drawRogue(sprCtx, o, o, facing, attacking, animIdx);
-          break;
-        case 'alchemist':
-          drawAlchemist(sprCtx, o, o, facing, attacking, animIdx);
-          break;
-      }
-    }, true);
-    ctx.drawImage(cached, Math.floor(x) - PLAYER_SPRITE_PAD, Math.floor(y + breatheY) - PLAYER_SPRITE_PAD);
+    drawHero(ctx, x, y, playerClass, facing, act, ph, weapon, flashWhite);
+    if (flashWhite) return;
 
     // Shield glow overlay for warrior ability
     if (abilityActive && playerClass === 'warrior') {
       const cx = x + 8;
-      const cy = y + 8;
+      const cy = y - 2;
       const pulse = 1 + Math.sin(frame * 0.8) * 0.15;
-      const radius = 10 * pulse;
+      const radius = 18 * pulse;
       ctx.globalAlpha = 0.2;
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -434,13 +459,12 @@ export class SpriteRenderer {
       ctx.globalAlpha = 1;
     }
 
-    // Poison status — green tint + dripping particles
+    // Poison status — rising bubbles and a drip
     if (poisoned) {
-      ctx.globalAlpha = 0.15 + Math.sin(frame * 0.4) * 0.05;
-      ctx.fillStyle = '#22c55e';
-      ctx.fillRect(x + 2, y + 2, 12, 12);
-      ctx.globalAlpha = 1;
-      // Poison drip particles
+      const rise = (frame * 2) % 10;
+      ctx.globalAlpha = 0.85 - rise * 0.06;
+      px(ctx, x + 1 + (frame % 3) * 5, y + 2 - rise, 2, 2, '#4ade80');
+      px(ctx, x + 12 - (frame % 2) * 4, y - 4 - (rise >> 1), 1, 1, '#bbf7d0');
       const dripY = (frame * 2) % 8;
       ctx.globalAlpha = 0.7 - dripY * 0.08;
       px(ctx, x + 4 + (frame % 3) * 3, y + 12 + dripY, 1, 2, '#4ade80');
@@ -464,862 +488,14 @@ export class SpriteRenderer {
     if (stunTicks > 0) {
       for (let i = 0; i < 3; i++) {
         const angle = (frame * 0.25) + (i * Math.PI * 2 / 3);
-        const starX = x + 8 + Math.cos(angle) * 5;
-        const starY = y - 3 + Math.sin(angle) * 2;
+        const starX = x + 8 + Math.cos(angle) * 7;
+        const starY = y - HERO_HEAD_ROOM - 3 + Math.sin(angle) * 2;
         ctx.globalAlpha = 0.8;
         px(ctx, starX, starY, 1, 1, '#fbbf24');
         px(ctx, starX - 1, starY, 1, 1, '#fde68a');
         ctx.globalAlpha = 1;
       }
     }
-  }
-
-  private drawPlayerWhiteFlash(
-    ctx: CanvasRenderingContext2D,
-    x: number, y: number,
-    playerClass: PlayerClass,
-    facing: Direction,
-    attacking: boolean,
-    frame: number,
-  ): void {
-    // Draw entire player silhouette with red tint overlay for damage
-    const walkY = WALK_OFFSETS[frame % 4];
-    const legOff = frame % 2;
-    const flashColor = '#ff8888'; // red-tinted white for damage indication
-    // Head
-    px(ctx, x + 5, y + 1, 6, 5, flashColor);
-    // Body
-    px(ctx, x + 4, y + 6 + walkY, 8, 5, flashColor);
-    // Arms
-    px(ctx, x + 2, y + 6 + walkY, 2, 5, flashColor);
-    px(ctx, x + 12, y + 6 + walkY, 2, 5, flashColor);
-    // Legs
-    px(ctx, x + 5, y + 11, 2, 3 + legOff, flashColor);
-    px(ctx, x + 9, y + 11, 2, 3 - legOff, flashColor);
-    // Red tint overlay
-    ctx.globalAlpha = 0.3;
-    px(ctx, x + 2, y + 1, 14, 14, '#ff0000');
-    ctx.globalAlpha = 1;
-    // Outline
-    this.drawOutline(ctx, x, y, 16, 16, '#ffffff');
-  }
-
-  private drawWarrior(
-    ctx: CanvasRenderingContext2D,
-    x: number, y: number,
-    facing: Direction,
-    attacking: boolean,
-    frame: number,
-  ): void {
-    const walkY = WALK_OFFSETS[frame % 4];
-    const legPhase = LEG_CYCLE[frame % 4];
-    const legLeft = legPhase;
-    const legRight = LEG_CYCLE[(frame + 2) % 4];
-    const isHoriz = facing === 'left' || facing === 'right';
-    const facingRight = facing === 'right';
-    const facingUp = facing === 'up';
-    const armSwing = Math.sin(frame * 1.2) * 1;
-
-    // Steel boots -- 4-frame smooth stride with steel toe
-    px(ctx, x + 4, y + 13 + legLeft, 3, 2, '#6b7280');
-    px(ctx, x + 9, y + 13 + legRight, 3, 2, '#6b7280');
-    px(ctx, x + 4, y + 13 + legLeft, 1, 1, '#9ca3af');
-    px(ctx, x + 9, y + 13 + legRight, 1, 1, '#9ca3af');
-    // Boot ankle guard
-    px(ctx, x + 4, y + 12 + legLeft, 3, 1, '#4b5563');
-    px(ctx, x + 9, y + 12 + legRight, 3, 1, '#4b5563');
-
-    // Legs (dark armor greaves)
-    px(ctx, x + 5, y + 11, 2, 3 + legLeft, '#991b1b');
-    px(ctx, x + 9, y + 11, 2, 3 + legRight, '#991b1b');
-    // Greave highlights
-    px(ctx, x + 5, y + 11, 1, 1, '#b91c1c');
-    px(ctx, x + 9, y + 11, 1, 1, '#b91c1c');
-
-    // Red cape flowing behind -- direction-aware with layered folds
-    if (!facingUp) {
-      const capeDir = facingRight ? -1 : 1;
-      const capeWave = Math.sin(frame * 0.8) * 1.5;
-      const capeWave2 = Math.sin(frame * 0.6 + 1) * 0.8;
-      px(ctx, x + 5, y + 7 + walkY, 6, 5, '#b91c1c');
-      px(ctx, x + 4 + capeWave * capeDir * 0.3, y + 10 + walkY, 8, 2, '#991b1b');
-      // Cape fold detail
-      px(ctx, x + 6, y + 9 + walkY, 1, 2, '#7f1d1d');
-      px(ctx, x + 9, y + 8 + walkY + capeWave2, 1, 2, '#dc2626');
-      // Cape edge fringe
-      px(ctx, x + 5, y + 11 + walkY, 1, 1, '#7f1d1d');
-      px(ctx, x + 10, y + 11 + walkY, 1, 1, '#7f1d1d');
-      // Cape flow highlights
-      px(ctx, x + 6, y + 8 + walkY, 2, 1, '#dc2626');
-      px(ctx, x + 7, y + 7 + walkY, 1, 1, '#ef4444');
-    }
-
-    // Body -- ornate plate armor with engraved detail
-    px(ctx, x + 4, y + 6 + walkY, 8, 5, '#9ca3af');
-    px(ctx, x + 5, y + 6 + walkY, 6, 1, '#d1d5db'); // chest highlight
-    px(ctx, x + 6, y + 8 + walkY, 4, 1, '#fbbf24'); // gold belt
-    px(ctx, x + 7, y + 7 + walkY, 1, 3, '#6b7280'); // center line
-    // Armor engravings
-    px(ctx, x + 5, y + 7 + walkY, 1, 1, '#b0b8c4');
-    px(ctx, x + 10, y + 7 + walkY, 1, 1, '#b0b8c4');
-    // Chest emblem glow
-    ctx.globalAlpha = 0.3 + Math.sin(frame * 0.3) * 0.1;
-    px(ctx, x + 7, y + 6 + walkY, 2, 1, '#fbbf24');
-    ctx.globalAlpha = 1;
-
-    // Shield on arm -- ornate with lion emblem and animated light
-    const glintOffset = (frame % 8);
-    if (isHoriz) {
-      const sx2 = facingRight ? x + 0 : x + 12;
-      px(ctx, sx2, y + 5 + walkY, 4, 7, '#6b7280');
-      px(ctx, sx2, y + 6 + walkY, 4, 5, '#3b82f6');
-      // Shield emblem (ornate cross)
-      px(ctx, sx2 + 1, y + 7 + walkY, 2, 1, '#fbbf24');
-      px(ctx, sx2 + 1, y + 6 + walkY, 1, 3, '#fbbf24');
-      // Shield center gem
-      px(ctx, sx2 + 1, y + 8 + walkY, 1, 1, '#ef4444');
-      // Shield rim — double line
-      px(ctx, sx2, y + 5 + walkY, 4, 1, '#4b5563');
-      px(ctx, sx2, y + 11 + walkY, 4, 1, '#4b5563');
-      px(ctx, sx2, y + 5 + walkY, 1, 7, '#374151');
-      // Reflect light -- moving highlight
-      const reflectY = y + 6 + walkY + (glintOffset % 4);
-      if (reflectY < y + 10 + walkY) {
-        px(ctx, sx2 + 3, reflectY, 1, 1, '#93c5fd');
-      }
-      // Shield glow when attacking
-      if (attacking) {
-        ctx.globalAlpha = 0.2;
-        px(ctx, sx2 - 1, y + 4 + walkY, 6, 9, '#60a5fa');
-        ctx.globalAlpha = 1;
-      }
-    } else {
-      px(ctx, x + 2, y + 5 + walkY, 3, 6, '#6b7280');
-      px(ctx, x + 2, y + 6 + walkY, 3, 4, '#3b82f6');
-      px(ctx, x + 3, y + 7 + walkY, 1, 2, '#fbbf24');
-      px(ctx, x + 2, y + 8 + walkY, 3, 1, '#fbbf24');
-      px(ctx, x + 4, y + 7 + walkY + (glintOffset % 3), 1, 1, '#93c5fd');
-    }
-
-    // Right arm (sword arm) with swing
-    if (!isHoriz) {
-      px(ctx, x + 12, y + 6 + walkY + armSwing * 0.3, 2, 5, '#9ca3af');
-    } else {
-      const swordArmX = facingRight ? x + 12 : x + 2;
-      px(ctx, swordArmX, y + 6 + walkY, 2, 5, '#9ca3af');
-    }
-
-    // Imposing sword with rune channel and fire glint
-    const swordGlintPos = (frame % 12);
-    if (attacking) {
-      const slashDir = facingRight ? 1 : -1;
-      if (isHoriz) {
-        const bladeX = facingRight ? x + 14 : x - 7;
-        px(ctx, bladeX, y + 3 + walkY, 7, 1, '#d1d5db');
-        px(ctx, bladeX, y + 4 + walkY, 7, 1, '#e5e7eb');
-        px(ctx, bladeX, y + 5 + walkY, 7, 1, '#b0b0b0');
-        // Rune channel on blade (glowing red)
-        px(ctx, bladeX + 1, y + 4 + walkY, 4, 1, '#ef4444');
-        ctx.globalAlpha = 0.4;
-        px(ctx, bladeX + 1, y + 3 + walkY, 4, 1, '#fca5a5');
-        ctx.globalAlpha = 1;
-        // Sword glint
-        px(ctx, bladeX + (swordGlintPos % 6), y + 3 + walkY, 1, 1, '#ffffff');
-        // Motion trail -- layered
-        ctx.globalAlpha = 0.5;
-        px(ctx, bladeX - slashDir * 2, y + 2 + walkY, 9, 4, '#ffffff');
-        ctx.globalAlpha = 0.3;
-        px(ctx, bladeX - slashDir * 4, y + 1 + walkY, 11, 6, '#fecaca');
-        ctx.globalAlpha = 0.12;
-        px(ctx, bladeX - slashDir * 6, y + 0 + walkY, 13, 7, '#ef4444');
-        ctx.globalAlpha = 1;
-      } else {
-        const bladeY = facingUp ? y - 5 : y + 14;
-        px(ctx, x + 9, bladeY, 1, 7, '#d1d5db');
-        px(ctx, x + 10, bladeY, 1, 7, '#e5e7eb');
-        px(ctx, x + 11, bladeY, 1, 7, '#b0b0b0');
-        px(ctx, x + 10, bladeY + 1, 1, 4, '#ef4444');
-        px(ctx, x + 10, bladeY + (swordGlintPos % 6), 1, 1, '#ffffff');
-        ctx.globalAlpha = 0.4;
-        px(ctx, x + 7, bladeY, 7, 7, '#ffffff');
-        ctx.globalAlpha = 0.15;
-        px(ctx, x + 6, bladeY - 1, 9, 9, '#fecaca');
-        ctx.globalAlpha = 1;
-      }
-      px(ctx, x + 11, y + 10 + walkY, 2, 2, '#78350f');
-      // Crossguard glow
-      px(ctx, x + 10, y + 10 + walkY, 1, 1, '#fbbf24');
-      px(ctx, x + 13, y + 10 + walkY, 1, 1, '#fbbf24');
-    } else {
-      // Idle: sword with rune glow
-      px(ctx, x + 12, y + 3 + walkY, 1, 8, '#9ca3af');
-      px(ctx, x + 13, y + 3 + walkY, 1, 8, '#d1d5db');
-      px(ctx, x + 14, y + 4 + walkY, 1, 6, '#b0b0b0');
-      // Rune channel — glowing red pulse
-      const runePulse = 0.3 + Math.sin(frame * 0.25) * 0.2;
-      ctx.globalAlpha = runePulse;
-      px(ctx, x + 13, y + 4 + walkY, 1, 4, '#ef4444');
-      ctx.globalAlpha = 1;
-      px(ctx, x + 13, y + 2 + walkY, 1, 1, '#e5e7eb');
-      // Glint moves along blade
-      const glintY = y + 3 + walkY + (swordGlintPos % 7);
-      if (glintY < y + 10 + walkY) {
-        px(ctx, x + 13, glintY, 1, 1, '#ffffff');
-      }
-      // Crossguard with gold
-      px(ctx, x + 11, y + 10 + walkY, 4, 1, '#fbbf24');
-      px(ctx, x + 12, y + 11 + walkY, 2, 1, '#78350f');
-    }
-
-    // Head
-    px(ctx, x + 5, y + 2, 6, 4, '#fcd5b4');
-    // Horned helmet — more imposing
-    px(ctx, x + 4, y + 1, 8, 2, '#6b7280');
-    px(ctx, x + 5, y + 0, 6, 1, '#9ca3af');
-    // Horns — larger with gold tips
-    px(ctx, x + 3, y - 1, 2, 3, '#fbbf24');
-    px(ctx, x + 11, y - 1, 2, 3, '#fbbf24');
-    px(ctx, x + 3, y - 2, 1, 1, '#fde68a');
-    px(ctx, x + 12, y - 2, 1, 1, '#fde68a');
-
-    // Red feather plume — fuller
-    const plumeWave = Math.sin(frame * 0.6) * 0.5;
-    px(ctx, x + 5, y - 2, 6, 1, '#dc2626');
-    px(ctx, x + 6, y - 3, 4, 1, '#ef4444');
-    px(ctx, x + 7, y - 4 + plumeWave, 2, 1, '#f87171');
-    px(ctx, x + 8, y - 5 + plumeWave, 1, 1, '#fca5a5');
-    // Plume side feather wisps
-    px(ctx, x + 5, y - 3, 1, 1, '#b91c1c');
-    px(ctx, x + 10, y - 3, 1, 1, '#b91c1c');
-
-    // Helmet visor slit with glow
-    if (facing !== 'up') {
-      px(ctx, x + 5, y + 2, 6, 1, '#4b5563');
-      px(ctx, x + 6, y + 2, 4, 1, '#374151');
-      // Red eye glow through visor
-      ctx.globalAlpha = 0.5 + Math.sin(frame * 0.4) * 0.2;
-      px(ctx, x + 6, y + 2, 1, 1, '#ef4444');
-      px(ctx, x + 9, y + 2, 1, 1, '#ef4444');
-      ctx.globalAlpha = 1;
-    }
-
-    // Face — visible below visor
-    if (facing !== 'up') {
-      px(ctx, x + 6, y + 3, 1, 1, '#1a1a2e');
-      px(ctx, x + 9, y + 3, 1, 1, '#1a1a2e');
-    }
-
-    // Shoulder pads (gold trim) — larger, more prominent
-    px(ctx, x + 3, y + 5 + walkY, 2, 2, '#fbbf24');
-    px(ctx, x + 11, y + 5 + walkY, 2, 2, '#fbbf24');
-    px(ctx, x + 3, y + 5 + walkY, 1, 1, '#fde68a');
-    px(ctx, x + 12, y + 5 + walkY, 1, 1, '#fde68a');
-    // Shoulder spikes
-    px(ctx, x + 2, y + 4 + walkY, 1, 2, '#d97706');
-    px(ctx, x + 13, y + 4 + walkY, 1, 2, '#d97706');
-
-    // Idle animation: cape flutter + armor glow
-    if (!attacking) {
-      const capeFlutter = Math.sin(frame * 0.4) * 0.8;
-      px(ctx, x + 4, y + 12 + walkY + capeFlutter, 1, 1, '#991b1b');
-      px(ctx, x + 11, y + 12 + walkY - capeFlutter, 1, 1, '#991b1b');
-      // Subtle armor edge glow
-      ctx.globalAlpha = 0.1 + Math.sin(frame * 0.2) * 0.05;
-      px(ctx, x + 4, y + 5 + walkY, 1, 6, '#d1d5db');
-      px(ctx, x + 11, y + 5 + walkY, 1, 6, '#d1d5db');
-      ctx.globalAlpha = 1;
-    }
-
-    this.drawSpriteOutline(ctx, x, y);
-  }
-
-  private drawMage(
-    ctx: CanvasRenderingContext2D,
-    x: number, y: number,
-    facing: Direction,
-    attacking: boolean,
-    frame: number,
-  ): void {
-    const walkY = WALK_OFFSETS[frame % 4];
-    const facingRight = facing === 'right';
-    const robeBillow = Math.sin(frame * 0.6) * 1;
-
-    // Flowing purple robe — layered with inner/outer folds
-    px(ctx, x + 3, y + 7 + walkY, 10, 6, '#7c3aed');
-    px(ctx, x + 2 + robeBillow * 0.3, y + 10 + walkY, 12, 3, '#6d28d9');
-    px(ctx, x + 4, y + 13, 3, 2, '#5b21b6');
-    px(ctx, x + 9, y + 13, 3, 2, '#5b21b6');
-    // Inner robe fold (depth)
-    px(ctx, x + 7, y + 10 + walkY, 2, 3, '#4c1d95');
-    // Robe edge detail
-    px(ctx, x + 2, y + 12 + walkY, 1, 1, '#5b21b6');
-    px(ctx, x + 13, y + 12 + walkY, 1, 1, '#5b21b6');
-    // Robe hem glow
-    ctx.globalAlpha = 0.15;
-    px(ctx, x + 3, y + 14, 10, 1, '#c4b5fd');
-    ctx.globalAlpha = 1;
-
-    // Runic patterns — animated glowing runes
-    const runeShift = (frame % 12) < 6 ? 0 : 1;
-    const runeGlow = 0.5 + Math.sin(frame * 0.2) * 0.3;
-    ctx.globalAlpha = runeGlow;
-    px(ctx, x + 5 + runeShift, y + 9 + walkY, 1, 1, '#ddd6fe');
-    px(ctx, x + 7 - runeShift, y + 10 + walkY, 1, 1, '#e9d5ff');
-    px(ctx, x + 10 + runeShift, y + 9 + walkY, 1, 1, '#ddd6fe');
-    px(ctx, x + 4, y + 11 + walkY, 1, 1, '#c4b5fd');
-    px(ctx, x + 8 + runeShift, y + 11 + walkY, 1, 1, '#c4b5fd');
-    px(ctx, x + 11, y + 10 + walkY, 1, 1, '#ddd6fe');
-    ctx.globalAlpha = 1;
-
-    // Constellation pattern — shimmering stars on robe
-    const starPulse = 0.3 + Math.sin(frame * 0.15) * 0.3;
-    ctx.globalAlpha = starPulse;
-    px(ctx, x + 4, y + 8 + walkY, 1, 1, '#fef3c7');
-    px(ctx, x + 6, y + 12 + walkY, 1, 1, '#fef3c7');
-    px(ctx, x + 9, y + 9 + walkY, 1, 1, '#fef3c7');
-    px(ctx, x + 12, y + 11 + walkY, 1, 1, '#fef3c7');
-    ctx.globalAlpha = starPulse * 0.5;
-    px(ctx, x + 5, y + 10 + walkY, 1, 1, '#ffffff');
-    px(ctx, x + 10, y + 8 + walkY, 1, 1, '#ffffff');
-    ctx.globalAlpha = 1;
-    // Constellation lines
-    const constFrame = frame % 20;
-    if (constFrame < 10) {
-      ctx.globalAlpha = 0.12;
-      px(ctx, x + 5, y + 9 + walkY, 1, 1, '#ddd6fe');
-      px(ctx, x + 7, y + 10 + walkY, 1, 1, '#ddd6fe');
-      px(ctx, x + 10, y + 10 + walkY, 1, 1, '#ddd6fe');
-      ctx.globalAlpha = 1;
-    }
-
-    // Body with arcane collar
-    px(ctx, x + 4, y + 5 + walkY, 8, 3, '#8b5cf6');
-    px(ctx, x + 5, y + 5 + walkY, 6, 1, '#a78bfa');
-    // Collar gems
-    px(ctx, x + 5, y + 5 + walkY, 1, 1, '#fbbf24');
-    px(ctx, x + 10, y + 5 + walkY, 1, 1, '#fbbf24');
-
-    // Arms (robe sleeves with arcane trim)
-    px(ctx, x + 2, y + 6 + walkY, 2, 4, '#7c3aed');
-    px(ctx, x + 12, y + 6 + walkY, 2, 4, '#7c3aed');
-    // Arcane cuff glow
-    px(ctx, x + 2, y + 9 + walkY, 2, 1, '#a78bfa');
-    px(ctx, x + 12, y + 9 + walkY, 2, 1, '#a78bfa');
-
-    // Staff with glowing/pulsing crystal
-    const staffX = facingRight ? x + 13 : x + 1;
-    const crystalPulse = 0.5 + Math.sin(frame * 0.4) * 0.5;
-    const crystalGlow = crystalPulse > 0.7;
-    if (attacking) {
-      // Staff raised, magic circle beneath
-      px(ctx, staffX, y - 2, 1, 14, '#78350f');
-      // Staff ring decoration
-      px(ctx, staffX - 1, y + 3, 3, 1, '#fbbf24');
-      // Crystal housing
-      px(ctx, staffX - 1, y - 3, 3, 3, '#a78bfa');
-      px(ctx, staffX, y - 2, 1, 1, crystalGlow ? '#ffffff' : '#ddd6fe');
-      // Crystal rays
-      ctx.globalAlpha = crystalPulse * 0.4;
-      px(ctx, staffX - 2, y - 3, 5, 1, '#c4b5fd');
-      px(ctx, staffX, y - 4, 1, 2, '#ddd6fe');
-      ctx.globalAlpha = 1;
-      // Magic circle beneath player — double ring
-      ctx.globalAlpha = 0.4 + Math.sin(frame * 0.5) * 0.2;
-      px(ctx, x + 1, y + 13, 14, 1, '#a78bfa');
-      px(ctx, x + 2, y + 14, 12, 1, '#8b5cf6');
-      px(ctx, x + 0, y + 12, 1, 2, '#a78bfa');
-      px(ctx, x + 15, y + 12, 1, 2, '#a78bfa');
-      // Inner circle symbols
-      ctx.globalAlpha = 0.3;
-      px(ctx, x + 4, y + 13, 1, 1, '#fef3c7');
-      px(ctx, x + 7, y + 14, 1, 1, '#fef3c7');
-      px(ctx, x + 11, y + 13, 1, 1, '#fef3c7');
-      ctx.globalAlpha = 1;
-    } else {
-      px(ctx, staffX, y + 1, 1, 12, '#78350f');
-      // Staff ring
-      px(ctx, staffX - 1, y + 5, 3, 1, '#fbbf24');
-      // Crystal
-      px(ctx, staffX - 1, y + 0, 3, 2, '#a78bfa');
-      px(ctx, staffX, y + 0, 1, 1, crystalGlow ? '#ffffff' : '#ddd6fe');
-      if (crystalGlow) {
-        ctx.globalAlpha = 0.3;
-        px(ctx, staffX - 1, y - 1, 3, 1, '#c4b5fd');
-        px(ctx, staffX, y - 1, 1, 1, '#ddd6fe');
-        ctx.globalAlpha = 1;
-      }
-    }
-
-    // Magic particle trail when moving
-    if (walkY !== 0) {
-      ctx.globalAlpha = 0.4;
-      const trailX = x + 6 + Math.sin(frame * 0.7) * 3;
-      const trailY = y + 14 + Math.cos(frame * 0.5) * 1;
-      px(ctx, trailX, trailY, 1, 1, '#c4b5fd');
-      px(ctx, trailX + 2, trailY - 1, 1, 1, '#a78bfa');
-      px(ctx, trailX - 1, trailY + 1, 1, 1, '#8b5cf6');
-      ctx.globalAlpha = 1;
-    }
-
-    // White beard — flowing
-    if (facing !== 'up') {
-      px(ctx, x + 6, y + 5, 4, 2, '#e5e7eb');
-      px(ctx, x + 7, y + 6, 2, 1, '#d1d5db');
-      px(ctx, x + 7, y + 7 + walkY, 2, 1, '#d1d5db');
-    }
-
-    // Head
-    px(ctx, x + 5, y + 2, 6, 4, '#fcd5b4');
-
-    // Glowing eyes — more intense
-    if (facing !== 'up') {
-      const eyeColor = crystalGlow ? '#e9d5ff' : '#c4b5fd';
-      px(ctx, x + 6, y + 3, 1, 1, eyeColor);
-      px(ctx, x + 9, y + 3, 1, 1, eyeColor);
-      // Eye glow aura
-      if (crystalGlow) {
-        ctx.globalAlpha = 0.2;
-        px(ctx, x + 5, y + 3, 1, 1, '#c4b5fd');
-        px(ctx, x + 10, y + 3, 1, 1, '#c4b5fd');
-        ctx.globalAlpha = 1;
-      }
-    }
-
-    // Pointed wizard hat — taller with star at tip
-    px(ctx, x + 4, y + 1, 8, 2, '#7c3aed');
-    px(ctx, x + 5, y + 0, 6, 1, '#6d28d9');
-    px(ctx, x + 6, y - 1, 4, 1, '#5b21b6');
-    px(ctx, x + 7, y - 2, 2, 1, '#4c1d95');
-    px(ctx, x + 7, y - 3, 2, 1, '#3b0764');
-    px(ctx, x + 8, y - 4, 1, 1, '#4c1d95');
-    // Hat fold
-    px(ctx, x + 9, y - 4, 1, 1, '#5b21b6');
-    px(ctx, x + 10, y - 3, 1, 1, '#6d28d9');
-    // Hat star at tip
-    ctx.globalAlpha = 0.5 + Math.sin(frame * 0.5) * 0.3;
-    px(ctx, x + 8, y - 5, 1, 1, '#fef3c7');
-    ctx.globalAlpha = 1;
-    // Hat band with gems
-    px(ctx, x + 4, y + 0, 8, 1, '#451a03');
-    px(ctx, x + 7, y + 0, 2, 1, crystalGlow ? '#fde68a' : '#fbbf24');
-    // Extra hat gems
-    px(ctx, x + 5, y + 0, 1, 1, '#c4b5fd');
-    px(ctx, x + 10, y + 0, 1, 1, '#c4b5fd');
-
-    // Staff crystal sparkle orbit
-    if (!attacking) {
-      const sparkleAngle1 = frame * 0.25;
-      const sparkleAngle2 = frame * 0.25 + Math.PI;
-      const sparkleAngle3 = frame * 0.25 + Math.PI * 0.5;
-      const orbitR = 2.5;
-      const scx = (facingRight ? x + 14 : x + 2);
-      const scy = y + 0;
-      ctx.globalAlpha = 0.5 + Math.sin(frame * 0.4) * 0.3;
-      px(ctx, scx + Math.cos(sparkleAngle1) * orbitR, scy + Math.sin(sparkleAngle1) * orbitR, 1, 1, '#fef3c7');
-      ctx.globalAlpha = 0.3 + Math.sin(frame * 0.3) * 0.2;
-      px(ctx, scx + Math.cos(sparkleAngle2) * orbitR, scy + Math.sin(sparkleAngle2) * orbitR, 1, 1, '#c4b5fd');
-      ctx.globalAlpha = 0.2 + Math.sin(frame * 0.35) * 0.15;
-      px(ctx, scx + Math.cos(sparkleAngle3) * orbitR * 0.7, scy + Math.sin(sparkleAngle3) * orbitR * 0.7, 1, 1, '#ddd6fe');
-      ctx.globalAlpha = 1;
-    }
-
-    // Ambient magic aura beneath feet
-    ctx.globalAlpha = 0.08 + Math.sin(frame * 0.15) * 0.04;
-    px(ctx, x + 3, y + 14, 10, 1, '#a78bfa');
-    ctx.globalAlpha = 1;
-
-    // Staff crystal emits more particles when moving
-    if (walkY !== 0) {
-      ctx.globalAlpha = 0.35;
-      const pX = (facingRight ? x + 13 : x + 1) + Math.sin(frame * 0.8) * 2;
-      const pY = y - 1 + Math.cos(frame * 0.6) * 1.5;
-      px(ctx, pX, pY, 1, 1, '#ddd6fe');
-      px(ctx, pX + 1, pY - 1, 1, 1, '#c4b5fd');
-      px(ctx, pX - 1, pY + 1, 1, 1, '#a78bfa');
-      ctx.globalAlpha = 1;
-    }
-
-    this.drawSpriteOutline(ctx, x, y);
-  }
-
-  private drawArcher(
-    ctx: CanvasRenderingContext2D,
-    x: number, y: number,
-    facing: Direction,
-    attacking: boolean,
-    frame: number,
-  ): void {
-    const walkY = WALK_OFFSETS[frame % 4];
-    const legPhaseA = LEG_CYCLE[frame % 4];
-    const legPhaseB = LEG_CYCLE[(frame + 2) % 4];
-    const facingRight = facing === 'right';
-    const facingUp = facing === 'up';
-    const armSwing = Math.sin(frame * 1.0) * 1;
-
-    // Legs -- smooth stride with wrap detail
-    px(ctx, x + 5, y + 11, 2, 3 + legPhaseA, '#374151');
-    px(ctx, x + 9, y + 11, 2, 3 + legPhaseB, '#374151');
-    // Leg wraps
-    px(ctx, x + 5, y + 12, 2, 1, '#4b5563');
-    px(ctx, x + 9, y + 12, 2, 1, '#4b5563');
-
-    // Boots — ranger style with buckle
-    px(ctx, x + 4, y + 13 + legPhaseA, 3, 2, '#78350f');
-    px(ctx, x + 9, y + 13 + legPhaseB, 3, 2, '#78350f');
-    px(ctx, x + 5, y + 13 + legPhaseA, 1, 1, '#92400e');
-    px(ctx, x + 10, y + 13 + legPhaseB, 1, 1, '#92400e');
-    // Boot buckle
-    px(ctx, x + 4, y + 13 + legPhaseA, 1, 1, '#fbbf24');
-    px(ctx, x + 9, y + 13 + legPhaseB, 1, 1, '#fbbf24');
-
-    // Leather armor body — reinforced with studs
-    px(ctx, x + 4, y + 6 + walkY, 8, 5, '#854d0e');
-    px(ctx, x + 5, y + 6 + walkY, 6, 1, '#a16207');
-    px(ctx, x + 6, y + 8 + walkY, 4, 1, '#713f12');
-    // Leather stitch pattern
-    px(ctx, x + 5, y + 7 + walkY, 1, 1, '#713f12');
-    px(ctx, x + 7, y + 7 + walkY, 1, 1, '#713f12');
-    px(ctx, x + 9, y + 7 + walkY, 1, 1, '#713f12');
-    px(ctx, x + 10, y + 9 + walkY, 1, 1, '#713f12');
-    // Metal studs on chest
-    px(ctx, x + 5, y + 8 + walkY, 1, 1, '#9ca3af');
-    px(ctx, x + 10, y + 8 + walkY, 1, 1, '#9ca3af');
-    // Belt buckle
-    px(ctx, x + 7, y + 8 + walkY, 2, 1, '#fbbf24');
-
-    // Green hooded cloak — flowing with wind effect
-    const windWave = Math.sin(frame * 0.5) * 0.8;
-    px(ctx, x + 3, y + 4 + walkY, 10, 4, '#15803d');
-    px(ctx, x + 3, y + 8 + walkY, 2, 4, '#166534');
-    px(ctx, x + 11, y + 8 + walkY, 2, 4, '#166534');
-    // Cloak wind flutter
-    if (!facingUp) {
-      px(ctx, x + 3, y + 11 + walkY + windWave, 1, 2, '#0f5132');
-      px(ctx, x + 12, y + 11 + walkY - windWave, 1, 2, '#0f5132');
-    }
-    // Cloak inner lining
-    px(ctx, x + 4, y + 5 + walkY, 8, 1, '#064e3b');
-
-    // Arms with bracers and swing
-    px(ctx, x + 2, y + 6 + walkY + armSwing * 0.3, 2, 4, '#854d0e');
-    px(ctx, x + 2, y + 9 + walkY, 2, 1, '#713f12');
-    px(ctx, x + 12, y + 6 + walkY - armSwing * 0.3, 2, 4, '#854d0e');
-    px(ctx, x + 12, y + 9 + walkY, 2, 1, '#713f12');
-    // Bracer detail
-    px(ctx, x + 2, y + 8 + walkY, 2, 1, '#5c3d1e');
-    px(ctx, x + 12, y + 8 + walkY, 2, 1, '#5c3d1e');
-
-    // Quiver on back — ornate with golden rim
-    if (!facingUp) {
-      px(ctx, x + 10, y + 3 + walkY, 3, 6, '#78350f');
-      px(ctx, x + 10, y + 3 + walkY, 3, 1, '#fbbf24'); // gold rim
-      if (attacking) {
-        px(ctx, x + 11, y + 1 + walkY, 1, 1, '#9ca3af');
-      } else {
-        px(ctx, x + 10, y + 2 + walkY, 1, 1, '#9ca3af');
-        px(ctx, x + 11, y + 1 + walkY, 1, 1, '#d1d5db');
-        px(ctx, x + 12, y + 2 + walkY, 1, 1, '#9ca3af');
-        // Arrow fletching — green feathers
-        px(ctx, x + 10, y + 3 + walkY, 1, 1, '#4ade80');
-        px(ctx, x + 12, y + 3 + walkY, 1, 1, '#4ade80');
-      }
-      px(ctx, x + 10, y + 4 + walkY, 1, 1, '#5c3d1e');
-      px(ctx, x + 10, y + 8 + walkY, 3, 1, '#5c3d1e');
-    }
-
-    // Enchanted bow with rune markings
-    const bowX = facingRight ? x + 14 : x + 0;
-    const runeGlow = 0.3 + Math.sin(frame * 0.3) * 0.2;
-    if (attacking) {
-      // Drawn bow — full tension with energy
-      px(ctx, bowX, y + 3 + walkY, 1, 8, '#78350f');
-      px(ctx, bowX + (facingRight ? -1 : 1), y + 3 + walkY, 1, 1, '#78350f');
-      px(ctx, bowX + (facingRight ? -1 : 1), y + 10 + walkY, 1, 1, '#78350f');
-      // Rune markings glow bright when attacking
-      ctx.globalAlpha = 0.8;
-      px(ctx, bowX, y + 4 + walkY, 1, 1, '#4ade80');
-      px(ctx, bowX, y + 6 + walkY, 1, 1, '#4ade80');
-      px(ctx, bowX, y + 8 + walkY, 1, 1, '#4ade80');
-      // Full bow glow
-      ctx.globalAlpha = 0.25;
-      px(ctx, bowX - 1, y + 3 + walkY, 3, 8, '#4ade80');
-      ctx.globalAlpha = 1;
-      // Bowstring pulled back — taut with energy
-      const stringX = facingRight ? bowX - 2 : bowX + 2;
-      px(ctx, stringX, y + 4 + walkY, 1, 6, '#fbbf24');
-      px(ctx, stringX, y + 7 + walkY, 1, 1, '#fef3c7');
-      // Arrow with energy trail
-      const arrowDir = facingRight ? 1 : -1;
-      px(ctx, bowX + arrowDir * 2, y + 7 + walkY, 4, 1, '#d1d5db');
-      px(ctx, bowX + arrowDir * 5, y + 6 + walkY, 1, 3, '#9ca3af');
-      // Energy trail on arrow
-      ctx.globalAlpha = 0.3;
-      px(ctx, bowX + arrowDir * 2, y + 6 + walkY, 4, 1, '#4ade80');
-      px(ctx, bowX + arrowDir * 2, y + 8 + walkY, 4, 1, '#4ade80');
-      ctx.globalAlpha = 0.15;
-      px(ctx, bowX + arrowDir * 1, y + 5 + walkY, 3, 5, '#ffffff');
-      ctx.globalAlpha = 1;
-    } else {
-      // Bow at rest — subtle rune glow pulse
-      px(ctx, bowX, y + 4 + walkY, 1, 7, '#78350f');
-      px(ctx, bowX + (facingRight ? 1 : -1), y + 4 + walkY, 1, 1, '#78350f');
-      px(ctx, bowX + (facingRight ? 1 : -1), y + 10 + walkY, 1, 1, '#78350f');
-      // Rune markings — pulsing
-      ctx.globalAlpha = runeGlow;
-      px(ctx, bowX, y + 5 + walkY, 1, 1, '#4ade80');
-      px(ctx, bowX, y + 7 + walkY, 1, 1, '#4ade80');
-      px(ctx, bowX, y + 9 + walkY, 1, 1, '#4ade80');
-      ctx.globalAlpha = 1;
-      // String
-      px(ctx, bowX + (facingRight ? 1 : -1), y + 5 + walkY, 1, 5, '#fbbf24');
-      px(ctx, bowX + (facingRight ? 1 : -1), y + 7 + walkY, 1, 1, '#fef3c7');
-      if ((frame % 24) < 4) {
-        px(ctx, bowX, y + 3 + walkY, 1, 1, '#92400e');
-      }
-    }
-
-    // Head
-    px(ctx, x + 5, y + 2, 6, 4, '#fcd5b4');
-    // Hood — with feather decoration and fur trim
-    px(ctx, x + 4, y + 1, 8, 2, '#15803d');
-    px(ctx, x + 5, y + 0, 6, 1, '#166534');
-    px(ctx, x + 6, y - 1, 4, 1, '#0f5132');
-    // Hood feather — elegant
-    const featherWave = Math.sin(frame * 0.5) * 0.3;
-    px(ctx, x + 10, y - 1 + featherWave, 1, 2, '#4ade80');
-    px(ctx, x + 11, y - 2 + featherWave, 1, 2, '#22c55e');
-    px(ctx, x + 11, y - 3 + featherWave, 1, 1, '#86efac');
-    // Hood stitching
-    px(ctx, x + 6, y + 0, 1, 1, '#0f5132');
-    px(ctx, x + 8, y + 0, 1, 1, '#0f5132');
-    // Fur trim
-    px(ctx, x + 4, y + 2, 1, 1, '#a8a29e');
-    px(ctx, x + 11, y + 2, 1, 1, '#a8a29e');
-    px(ctx, x + 5, y + 1, 1, 1, '#d6d3d1');
-    px(ctx, x + 10, y + 1, 1, 1, '#d6d3d1');
-    // Hood shadow on face
-    if (facing !== 'up') {
-      if (facingRight) {
-        px(ctx, x + 5, y + 2, 2, 1, '#d4a574');
-      } else if (facing === 'left') {
-        px(ctx, x + 9, y + 2, 2, 1, '#d4a574');
-      } else {
-        px(ctx, x + 5, y + 2, 6, 1, '#d4a574');
-      }
-    }
-
-    // Eyes — sharp green
-    if (facing !== 'up') {
-      px(ctx, x + 6, y + 3, 1, 1, '#065f46');
-      px(ctx, x + 9, y + 3, 1, 1, '#065f46');
-      // Eye glint
-      ctx.globalAlpha = 0.4;
-      px(ctx, x + 6, y + 3, 1, 1, '#4ade80');
-      px(ctx, x + 9, y + 3, 1, 1, '#4ade80');
-      ctx.globalAlpha = 1;
-    }
-
-    // Wind trail particles
-    if (walkY !== 0) {
-      ctx.globalAlpha = 0.2;
-      const wX = x + 7 + Math.sin(frame * 0.6) * 3;
-      px(ctx, wX, y + 14, 1, 1, '#86efac');
-      px(ctx, wX + 2, y + 13, 1, 1, '#4ade80');
-      ctx.globalAlpha = 1;
-    }
-
-    this.drawSpriteOutline(ctx, x, y);
-  }
-
-  private drawHealer(
-    ctx: CanvasRenderingContext2D,
-    x: number, y: number,
-    facing: Direction,
-    attacking: boolean,
-    frame: number,
-  ): void {
-    const walkY = WALK_OFFSETS[frame % 4];
-    const facingRight = facing === 'right';
-    const facingUp = facing === 'up';
-
-    // Flowing white-gold robe — layered with inner folds
-    px(ctx, x + 3, y + 7 + walkY, 10, 6, '#fefce8');
-    px(ctx, x + 2, y + 10 + walkY, 12, 3, '#fef3c7');
-    px(ctx, x + 4, y + 13, 3, 2, '#fde68a');
-    px(ctx, x + 9, y + 13, 3, 2, '#fde68a');
-    // Robe inner fold
-    px(ctx, x + 7, y + 10 + walkY, 2, 3, '#fbbf24');
-    // Robe edge — gold trim
-    px(ctx, x + 2, y + 12 + walkY, 12, 1, '#d97706');
-    px(ctx, x + 3, y + 14, 10, 1, '#f59e0b');
-    // Robe hem glow
-    ctx.globalAlpha = 0.12;
-    px(ctx, x + 3, y + 14, 10, 1, '#fef3c7');
-    ctx.globalAlpha = 1;
-
-    // Holy symbol patterns — animated glowing runes
-    const symbolShift = (frame % 12) < 6 ? 0 : 1;
-    const symbolGlow = 0.4 + Math.sin(frame * 0.2) * 0.2;
-    ctx.globalAlpha = symbolGlow;
-    px(ctx, x + 5 + symbolShift, y + 9 + walkY, 1, 1, '#ffffff');
-    px(ctx, x + 9 - symbolShift, y + 10 + walkY, 1, 1, '#ffffff');
-    px(ctx, x + 4, y + 11 + walkY, 1, 1, '#fef3c7');
-    px(ctx, x + 11, y + 10 + walkY, 1, 1, '#fef3c7');
-    ctx.globalAlpha = 1;
-    // Cross pattern on chest — larger, more ornate
-    px(ctx, x + 6, y + 7 + walkY, 4, 1, '#f59e0b');
-    px(ctx, x + 7, y + 6 + walkY, 2, 3, '#f59e0b');
-    // Cross center gem
-    px(ctx, x + 7, y + 7 + walkY, 2, 1, '#fbbf24');
-
-    // Healing aura glow — dual layer
-    const auraPulse = 0.12 + Math.sin(frame * 0.2) * 0.08;
-    ctx.globalAlpha = auraPulse;
-    px(ctx, x + 1, y + 5 + walkY, 14, 10, '#fef3c7');
-    ctx.globalAlpha = auraPulse * 0.5;
-    px(ctx, x + 0, y + 4 + walkY, 16, 12, '#fde68a');
-    ctx.globalAlpha = 1;
-
-    // Body — white robes with gold collar
-    px(ctx, x + 4, y + 5 + walkY, 8, 3, '#fefce8');
-    px(ctx, x + 5, y + 5 + walkY, 6, 1, '#ffffff'); // white collar
-    // Gold collar trim
-    px(ctx, x + 4, y + 5 + walkY, 1, 1, '#fbbf24');
-    px(ctx, x + 11, y + 5 + walkY, 1, 1, '#fbbf24');
-
-    // Arms — white sleeves with gold cuffs
-    px(ctx, x + 2, y + 6 + walkY, 2, 4, '#fefce8');
-    px(ctx, x + 12, y + 6 + walkY, 2, 4, '#fefce8');
-    // Gold cuff trim
-    px(ctx, x + 2, y + 9 + walkY, 2, 1, '#fbbf24');
-    px(ctx, x + 12, y + 9 + walkY, 2, 1, '#fbbf24');
-
-    // Holy staff with cross top
-    const staffX = facingRight ? x + 13 : x + 1;
-    const crystalPulse = 0.5 + Math.sin(frame * 0.35) * 0.5;
-    const crystalGlow = crystalPulse > 0.7;
-    if (attacking) {
-      // Staff raised — holy cross top glowing
-      px(ctx, staffX, y - 2, 1, 14, '#92400e');
-      // Cross top
-      px(ctx, staffX - 1, y - 4, 3, 1, '#fbbf24');
-      px(ctx, staffX, y - 5, 1, 3, '#fbbf24');
-      // Crystal at cross center
-      px(ctx, staffX, y - 4, 1, 1, crystalGlow ? '#ffffff' : '#fef3c7');
-      // Crystal rays
-      ctx.globalAlpha = crystalPulse * 0.4;
-      px(ctx, staffX - 2, y - 4, 5, 1, '#fde68a');
-      px(ctx, staffX, y - 6, 1, 3, '#fde68a');
-      ctx.globalAlpha = 1;
-      // Healing circle beneath — ornate ring
-      ctx.globalAlpha = 0.5 + Math.sin(frame * 0.5) * 0.2;
-      px(ctx, x + 1, y + 13, 14, 1, '#fbbf24');
-      px(ctx, x + 2, y + 14, 12, 1, '#f59e0b');
-      px(ctx, x + 0, y + 12, 1, 2, '#fbbf24');
-      px(ctx, x + 15, y + 12, 1, 2, '#fbbf24');
-      // Inner healing symbols
-      ctx.globalAlpha = 0.3;
-      px(ctx, x + 4, y + 13, 1, 1, '#ffffff');
-      px(ctx, x + 7, y + 14, 1, 1, '#ffffff');
-      px(ctx, x + 11, y + 13, 1, 1, '#ffffff');
-      ctx.globalAlpha = 1;
-    } else {
-      px(ctx, staffX, y + 1, 1, 12, '#92400e');
-      // Staff ring decorations
-      px(ctx, staffX - 1, y + 4, 3, 1, '#fbbf24');
-      // Cross top
-      px(ctx, staffX - 1, y - 1, 3, 1, '#fbbf24');
-      px(ctx, staffX, y - 2, 1, 3, '#fbbf24');
-      // Crystal
-      px(ctx, staffX, y - 1, 1, 1, crystalGlow ? '#ffffff' : '#fef3c7');
-      if (crystalGlow) {
-        ctx.globalAlpha = 0.3;
-        px(ctx, staffX - 1, y - 2, 3, 1, '#fde68a');
-        px(ctx, staffX, y - 3, 1, 1, '#fef3c7');
-        ctx.globalAlpha = 1;
-      }
-    }
-
-    // Healing particles — golden sparkles
-    if (walkY !== 0) {
-      ctx.globalAlpha = 0.4;
-      const trailX = x + 6 + Math.sin(frame * 0.7) * 3;
-      const trailY = y + 14 + Math.cos(frame * 0.5) * 1;
-      px(ctx, trailX, trailY, 1, 1, '#fde68a');
-      px(ctx, trailX + 2, trailY - 1, 1, 1, '#fbbf24');
-      px(ctx, trailX - 1, trailY + 1, 1, 1, '#f59e0b');
-      ctx.globalAlpha = 1;
-    }
-
-    // Floating holy sparkles (always visible, gentle)
-    const sp1 = frame * 0.15;
-    const sp2 = frame * 0.15 + Math.PI * 0.66;
-    const sp3 = frame * 0.15 + Math.PI * 1.33;
-    ctx.globalAlpha = 0.3 + Math.sin(frame * 0.3) * 0.15;
-    px(ctx, x + 2 + Math.cos(sp1) * 4, y + 3 + Math.sin(sp1) * 2, 1, 1, '#fef3c7');
-    px(ctx, x + 12 + Math.cos(sp2) * 3, y + 4 + Math.sin(sp2) * 2, 1, 1, '#fbbf24');
-    px(ctx, x + 7 + Math.cos(sp3) * 5, y + 1 + Math.sin(sp3) * 1, 1, 1, '#fde68a');
-    ctx.globalAlpha = 1;
-
-    // Head
-    px(ctx, x + 5, y + 2, 6, 4, '#fcd5b4');
-
-    // Eyes — warm amber glow
-    if (!facingUp) {
-      const eyeColor = crystalGlow ? '#fde68a' : '#92400e';
-      px(ctx, x + 6, y + 3, 1, 1, eyeColor);
-      px(ctx, x + 9, y + 3, 1, 1, eyeColor);
-      // Eye glow aura
-      if (crystalGlow) {
-        ctx.globalAlpha = 0.2;
-        px(ctx, x + 5, y + 3, 1, 1, '#fde68a');
-        px(ctx, x + 10, y + 3, 1, 1, '#fde68a');
-        ctx.globalAlpha = 1;
-      }
-    }
-
-    // Hood/cowl — white with gold trim, more elaborate
-    px(ctx, x + 4, y + 1, 8, 2, '#fefce8');
-    px(ctx, x + 5, y + 0, 6, 1, '#fef3c7');
-    px(ctx, x + 6, y - 1, 4, 1, '#fde68a');
-    px(ctx, x + 7, y - 2, 2, 1, '#fbbf24');
-    // Hood gold band
-    px(ctx, x + 4, y + 0, 8, 1, '#d97706');
-    // Gem on hood — prominent, pulsing
-    px(ctx, x + 7, y + 0, 2, 1, crystalGlow ? '#ffffff' : '#fef3c7');
-    // Hood side decoration
-    px(ctx, x + 4, y + 1, 1, 1, '#fbbf24');
-    px(ctx, x + 11, y + 1, 1, 1, '#fbbf24');
-
-    // Halo — subtle glow above head
-    ctx.globalAlpha = 0.15 + Math.sin(frame * 0.25) * 0.08;
-    px(ctx, x + 5, y - 3, 6, 1, '#fde68a');
-    px(ctx, x + 6, y - 4, 4, 1, '#fef3c7');
-    ctx.globalAlpha = 1;
-
-    // Staff crystal sparkle orbit — triple orbs
-    if (!attacking) {
-      const sparkleAngle1 = frame * 0.2;
-      const sparkleAngle2 = frame * 0.2 + Math.PI;
-      const sparkleAngle3 = frame * 0.2 + Math.PI * 0.5;
-      const orbitR = 2.5;
-      const scx = facingRight ? x + 14 : x + 2;
-      const scy = y + 0;
-      ctx.globalAlpha = 0.5 + Math.sin(frame * 0.35) * 0.3;
-      px(ctx, scx + Math.cos(sparkleAngle1) * orbitR, scy + Math.sin(sparkleAngle1) * orbitR, 1, 1, '#fef3c7');
-      ctx.globalAlpha = 0.3 + Math.sin(frame * 0.25) * 0.2;
-      px(ctx, scx + Math.cos(sparkleAngle2) * orbitR, scy + Math.sin(sparkleAngle2) * orbitR, 1, 1, '#fbbf24');
-      ctx.globalAlpha = 0.2 + Math.sin(frame * 0.3) * 0.15;
-      px(ctx, scx + Math.cos(sparkleAngle3) * orbitR * 0.6, scy + Math.sin(sparkleAngle3) * orbitR * 0.6, 1, 1, '#ffffff');
-      ctx.globalAlpha = 1;
-    }
-
-    // Ambient holy ground glow
-    ctx.globalAlpha = 0.08 + Math.sin(frame * 0.15) * 0.04;
-    px(ctx, x + 3, y + 14, 10, 1, '#fbbf24');
-    ctx.globalAlpha = 1;
-
-    this.drawSpriteOutline(ctx, x, y);
   }
 
   // ===== MONSTER SPRITES =====
@@ -1365,6 +541,17 @@ export class SpriteRenderer {
       ctx.globalAlpha = 0.3 + Math.sin(frame * 0.4) * 0.15;
     }
 
+    const isBossArt = type.startsWith('boss_');
+    if (drawEntityArt(
+      ctx, monsterArtKey(type), x + renderSize / 2, y + renderSize + 1,
+      isBossArt ? renderSize * 2 : Math.max(26, renderSize * 1.9), frame, moving, attacking, flashWhite,
+      facing === 'left', type.length * 3,
+    )) {
+      ctx.globalAlpha = 1;
+      if (isElite && !flashWhite) ctx.restore();
+      return;
+    }
+
     if (flashWhite) {
       // White silhouette with red tint
       px(ctx, x + 2, y + 2, renderSize - 4, renderSize - 4, '#ff8888');
@@ -1381,7 +568,9 @@ export class SpriteRenderer {
     // sprites carry idle motion the walk cycle does not duplicate.
     const animIdx = moving || attacking || type.startsWith('boss_')
       ? ((frame % period) + period) % period
-      : IDLE_ANIM_IDX;
+      : CONTENT_MONSTERS.has(type)
+        ? CONTENT_IDLE_BASE + ((frame >> 1) % CONTENT_IDLE_FRAMES)
+        : IDLE_ANIM_IDX;
     // Collapse facing for types whose sprites ignore it.
     const facingKey = DIRECTIONAL_MONSTERS.has(type) ? facing : '-';
     const mCacheKey = `mon_${type}_${facingKey}_${atkFrame}_${animIdx}`;
@@ -1401,7 +590,7 @@ export class SpriteRenderer {
       const outlineKey = `mon_${type}_${facingKey}_${atkFrame}_${animIdx}_goldOutline`;
       const outlineCanvas = getCachedSprite(outlineKey, cw, cw, (sprCtx) => {
         // Draw sprite then tint gold via source-atop
-        this.drawMonsterSprite(sprCtx, artOff, artOff, type, facing, frame, attacking);
+        this.drawMonsterSprite(sprCtx, artOff, artOff, type, facing, animIdx, attacking);
         sprCtx.globalCompositeOperation = 'source-atop';
         sprCtx.fillStyle = '#fbbf24';
         sprCtx.fillRect(0, 0, cw, cw);
@@ -1544,11 +733,19 @@ export class SpriteRenderer {
       case 'dark_knight': this.drawDarkKnight(ctx, x, y, facing, frame, attacking); break;
       case 'phantom': this.drawPhantom(ctx, x, y, facing, frame); break;
       case 'lava_slime': this.drawLavaSlime(ctx, x, y, frame); break;
+      case 'bomber': drawBomber(ctx, x, y, frame, attacking); break;
+      case 'bone_mage': drawBoneMage(ctx, x, y, frame, attacking); break;
+      case 'shield_bearer': drawShieldBearer(ctx, x, y, facing, frame, attacking); break;
+      case 'frost_spirit': drawFrostSpirit(ctx, x, y, frame, attacking); break;
+      case 'fire_imp': drawFireImp(ctx, x, y, frame, attacking); break;
       case 'boss_spider_queen': this.drawBossSpiderQueen(ctx, x, y, facing, frame); break;
       case 'boss_demon': this.drawBossDemon(ctx, x, y, facing, frame); break;
       case 'boss_forge_guardian': this.drawBossForgeGuardian(ctx, x, y, facing, frame); break;
       case 'boss_stone_warden': this.drawBossStoneWarden(ctx, x, y, facing, frame); break;
       case 'boss_flame_knight': this.drawBossFlameKnight(ctx, x, y, facing, frame); break;
+      // Content pack 2 is painted (public/art/tokens); until the image loads,
+      // or if it never does, a tinted body stands in.
+      default: drawFallbackMonster(ctx, x, y, TILE_SIZE * MONSTER_STATS[type].size, MONSTER_STATS[type].color, frame); break;
     }
   }
 
@@ -3224,14 +2421,22 @@ export class SpriteRenderer {
     const hash = reducedHash | (reducedHash << 12);
     const torch = type === 'wall' && !(mask & S) && isTorchWall(tileX, tileY) ? 1 : 0;
     const phase = isLiquid ? Math.floor((_animFrame ?? 0) / 2) % LIQUID_PHASES : 0;
-    const cacheKey = `t${type}_${reducedHash}_${roomCleared ? 1 : 0}_${mask}_${variant}${torch}_${this.themeFloor}_${phase}`;
+    // Painted surfaces are continuous across tiles, so the texture cell a tile
+    // shows is part of what makes it unique.
+    const painted = type === 'floor' || type === 'wall' || type === 'lava';
+    const cell = painted ? (tileX & 7) | ((tileY & 7) << 3) : 0;
+    this.paintTileX = tileX;
+    this.paintTileY = tileY;
+    const cacheKey = `t${type}_${reducedHash}_${roomCleared ? 1 : 0}_${mask}_${variant}${torch}_${this.themeFloor}_${phase}_${cell}_${paintedVersion()}`;
     let cached = this.tileCache.get(cacheKey);
     if (!cached) {
       cached = document.createElement('canvas');
-      cached.width = TILE_SIZE;
-      cached.height = TILE_SIZE;
+      cached.width = TILE_SIZE * HD;
+      cached.height = TILE_SIZE * HD;
       const sprCtx = cached.getContext('2d');
       if (sprCtx) {
+        sprCtx.imageSmoothingEnabled = false;
+        sprCtx.scale(HD, HD);
         switch (type) {
           case 'floor': this.drawFloorTile(sprCtx, 0, 0, hash, mask, variant); break;
           case 'wall': this.drawWallTile(sprCtx, 0, 0, hash, mask, torch === 1); break;
@@ -3267,7 +2472,7 @@ export class SpriteRenderer {
       this.tileCache.delete(cacheKey);
       this.tileCache.set(cacheKey, cached);
     }
-    ctx.drawImage(cached, Math.floor(x), Math.floor(y));
+    ctx.drawImage(cached, Math.floor(x), Math.floor(y), TILE_SIZE, TILE_SIZE);
   }
 
   /**
@@ -3278,10 +2483,18 @@ export class SpriteRenderer {
   private drawLavaTile(
     ctx: CanvasRenderingContext2D, x: number, y: number, hash: number, mask: number, phase: number,
   ): void {
-    px(ctx, x, y, TILE_SIZE, TILE_SIZE, '#4a1206');
+    const paintedLava = this.paintSurface(ctx, 'lava', x, y, '#000000', 0, 0);
+    if (paintedLava) {
+      // The painted flow is still; a slow brightness swell keeps it alive.
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.06 + 0.1 * Math.abs(phase / (LIQUID_PHASES - 1) - 0.5);
+      px(ctx, x, y, TILE_SIZE, TILE_SIZE, '#ffb347');
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    } else px(ctx, x, y, TILE_SIZE, TILE_SIZE, '#4a1206');
 
     // Convection cells: bright blobs that shift with the phase.
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; !paintedLava && i < 5; i++) {
       const n = (hash >> (i * 3)) & 7;
       const drift = (phase + i * 2) % LIQUID_PHASES;
       const bx = x + ((n + drift) % TILE_SIZE);
@@ -3290,7 +2503,7 @@ export class SpriteRenderer {
       px(ctx, bx, by, w, 2, i % 2 === 0 ? '#c2410c' : '#ea580c');
     }
     // Hottest veins, thinner and faster.
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; !paintedLava && i < 3; i++) {
       const n = (hash >> (i * 4 + 2)) & 15;
       const drift = (phase * 2 + i * 3) % TILE_SIZE;
       px(ctx, x + ((n + drift) % TILE_SIZE), y + ((n * 3) % TILE_SIZE), 2, 1, '#fbbf24');
@@ -3355,7 +2568,10 @@ export class SpriteRenderer {
     const T = TILE_SIZE;
     const detail = hash % 10;
 
-    if (pattern === 'cobble') {
+    const paintedFloor = this.paintSurface(ctx, 'floor', x, y, base, 0.25, FLOOR_SHADE_BY_ACT[paintedAct(this.themeFloor)] + tone * 0.04);
+    if (paintedFloor) {
+      // surface comes from the texture
+    } else if (pattern === 'cobble') {
       px(ctx, x, y, T, T, t.mortar);
       for (let i = 0; i < 4; i++) {
         const sx = x + (i & 1) * 8;
@@ -3488,7 +2704,7 @@ export class SpriteRenderer {
     }
 
     // Speck of lighter aggregate for texture
-    if ((hash >> 8) % 6 === 0) px(ctx, x + 2 + (hash >> 3) % 11, y + 2 + (hash >> 5) % 11, 1, 1, hi);
+    if (!paintedFloor && (hash >> 8) % 6 === 0) px(ctx, x + 2 + (hash >> 3) % 11, y + 2 + (hash >> 5) % 11, 1, 1, hi);
 
     // Walls stand over the floor: a long soft shadow under the face to the
     // north, a shorter one beside walls. This is where the sense of height
@@ -3533,22 +2749,25 @@ export class SpriteRenderer {
     if (!openS) {
       // ---- Top surface ----
       const buried = !openN && !openE && !openW;
-      px(ctx, x, y, T, T, buried ? this.wallDeep : this.wallTop);
+      const paintedTop = !buried && this.paintSurface(ctx, 'top', x, y, base, 0.5, 0.3);
+      if (!paintedTop) px(ctx, x, y, T, T, buried ? this.wallDeep : this.wallTop);
       if (buried) {
         if ((hash >> 3) % 5 === 0) px(ctx, x + 3 + (hash % 8), y + 4 + ((hash >> 6) % 8), 2, 1, this.wallTop);
         return;
       }
       // Capstones: the top is the brightest part of a wall, split into blocks
       const j = 4 + (hash % 8);
-      if (openE || openW) {
+      if (paintedTop) {
+        // the texture carries its own blocks
+      } else if (openE || openW) {
         px(ctx, x, y + j, T, 1, dark);
         ctx.globalAlpha = 0.25; px(ctx, x, y + j + 1, T, 1, hi); ctx.globalAlpha = 1;
       } else {
         px(ctx, x + j, y, 1, T, dark);
         ctx.globalAlpha = 0.25; px(ctx, x + j + 1, y, 1, T, hi); ctx.globalAlpha = 1;
       }
-      if ((hash >> 3) % 3 === 0) px(ctx, x + 4 + ((hash >> 5) % 7), y + 5 + ((hash >> 6) % 6), 2, 1, light);
-      if ((hash >> 5) % 4 === 0) px(ctx, x + 3 + ((hash >> 9) % 9), y + 9 + ((hash >> 2) % 4), 1, 1, dark);
+      if (!paintedTop && (hash >> 3) % 3 === 0) px(ctx, x + 4 + ((hash >> 5) % 7), y + 5 + ((hash >> 6) % 6), 2, 1, light);
+      if (!paintedTop && (hash >> 5) % 4 === 0) px(ctx, x + 3 + ((hash >> 9) % 9), y + 9 + ((hash >> 2) % 4), 1, 1, dark);
       if ((hash >> 7) % 6 === 0) px(ctx, x + 5 + ((hash >> 4) % 6), y + 6, 2, 2, t.growth);
       // Edges: a bright lip where the top drops into a room, a dark seam where
       // it meets buried rock
@@ -3563,32 +2782,35 @@ export class SpriteRenderer {
     }
 
     // ---- Front face ---- (kept a step darker than the tops)
-    px(ctx, x, y, T, T, this.wallFace);
+    const paintedFace = this.paintSurface(ctx, 'wall', x, y, base, 0.25, 0.05);
+    if (!paintedFace) {
+      px(ctx, x, y, T, T, this.wallFace);
 
-    // Brick courses: rows 3-7, 8-12, 13-15 under the cap lip
-    px(ctx, x, y + 7, T, 1, t.mortar);
-    px(ctx, x, y + 12, T, 1, t.mortar);
-    const off = (hash >> 1) & 3;
-    px(ctx, x + 3 + off, y + 3, 1, 4, t.mortar);
-    px(ctx, x + 11 + off, y + 3, 1, 4, t.mortar);
-    px(ctx, x + 7 + off, y + 8, 1, 4, t.mortar);
-    px(ctx, x + off - 1, y + 8, 1, 4, t.mortar);
-    px(ctx, x + 3 + off, y + 13, 1, 3, t.mortar);
-    px(ctx, x + 11 + off, y + 13, 1, 3, t.mortar);
+      // Brick courses: rows 3-7, 8-12, 13-15 under the cap lip
+      px(ctx, x, y + 7, T, 1, t.mortar);
+      px(ctx, x, y + 12, T, 1, t.mortar);
+      const off = (hash >> 1) & 3;
+      px(ctx, x + 3 + off, y + 3, 1, 4, t.mortar);
+      px(ctx, x + 11 + off, y + 3, 1, 4, t.mortar);
+      px(ctx, x + 7 + off, y + 8, 1, 4, t.mortar);
+      px(ctx, x + off - 1, y + 8, 1, 4, t.mortar);
+      px(ctx, x + 3 + off, y + 13, 1, 3, t.mortar);
+      px(ctx, x + 11 + off, y + 13, 1, 3, t.mortar);
 
-    // Per-brick tone
-    const b1 = (hash >> 2) % 4;
-    if (b1 === 0) px(ctx, x + 4 + off, y + 3, 7, 4, base);
-    else if (b1 === 1) px(ctx, x + 4 + off, y + 3, 7, 4, dark);
-    const b2 = (hash >> 5) % 4;
-    if (b2 === 0) px(ctx, x + off, y + 8, 7, 4, dark);
-    else if (b2 === 2) px(ctx, x + 8 + off, y + 8, Math.min(7, T - 8 - off), 4, base);
-    if ((hash >> 7) % 3 === 0) px(ctx, x + 4 + off, y + 13, 7, 3, dark);
-    // Brick top highlights
-    ctx.globalAlpha = 0.28;
-    px(ctx, x, y + 8, T, 1, hi);
-    px(ctx, x, y + 3, T, 1, hi);
-    ctx.globalAlpha = 1;
+      // Per-brick tone
+      const b1 = (hash >> 2) % 4;
+      if (b1 === 0) px(ctx, x + 4 + off, y + 3, 7, 4, base);
+      else if (b1 === 1) px(ctx, x + 4 + off, y + 3, 7, 4, dark);
+      const b2 = (hash >> 5) % 4;
+      if (b2 === 0) px(ctx, x + off, y + 8, 7, 4, dark);
+      else if (b2 === 2) px(ctx, x + 8 + off, y + 8, Math.min(7, T - 8 - off), 4, base);
+      if ((hash >> 7) % 3 === 0) px(ctx, x + 4 + off, y + 13, 7, 3, dark);
+      // Brick top highlights
+      ctx.globalAlpha = 0.28;
+      px(ctx, x, y + 8, T, 1, hi);
+      px(ctx, x, y + 3, T, 1, hi);
+      ctx.globalAlpha = 1;
+    }
 
     // Cap lip: the edge of the wall's top, catching the light
     px(ctx, x, y, T, 2, hi);
@@ -3616,7 +2838,10 @@ export class SpriteRenderer {
     }
 
     // Wall dressing — one piece at most, so faces stay readable
-    const dress = (hash >> 11) % 14;
+    // On a painted face only the banner survives: the small pixel props
+    // (chains, drains, skulls) read as noise against brushwork.
+    const rolled = (hash >> 11) % 14;
+    const dress = paintedFace && rolled !== 0 ? 99 : rolled;
     if (dress === 0) {
       // Hanging banner in the floor's accent
       const c = t.accent;
@@ -3966,6 +3191,11 @@ export class SpriteRenderer {
       case 'holy_bolt': this.drawHolyBoltProjectile(ctx, x, y, frame, vx, vy); break;
       case 'stone_shard': this.drawStoneShardProjectile(ctx, x, y, frame); break;
       case 'spirit_bolt': this.drawSpiritBoltProjectile(ctx, x, y, frame); break;
+      case 'bone_bolt': drawBoneBolt(ctx, x, y, frame); break;
+      case 'frost_bolt': drawFrostBolt(ctx, x, y, frame, vx, vy); break;
+      case 'ember_bolt': drawEmberBolt(ctx, x, y, frame, vx, vy); break;
+      case 'spark_bolt': drawSparkBolt(ctx, x, y, frame, vx, vy); break;
+      case 'sniper_bolt': drawSniperBolt(ctx, x, y, vx, vy); break;
     }
   }
 

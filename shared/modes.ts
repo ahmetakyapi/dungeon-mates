@@ -1,0 +1,194 @@
+// ==========================================
+// Dungeon Mates — Oyun Modları
+//
+// Tek mod vardı: 10 kat in, Karanmir'i yen. Bu dosya beş modu ve her birinin
+// kat akışını tanımlar. Sunucu kuralları buradan okur (GameRoom), arayüz ad ve
+// açıklamayı buradan okur (ModePicker, HUD, oyun sonu) — sayı bileşene yazılmaz.
+//
+//   story    Sefer            : 10 katlık hikâye seferi (varsayılan).
+//   endless  Sonsuz Derinlik  : 10. kattan sonra da iner; temalar döner, canavarlar
+//                               güçlenir, her 3 katta bir rastgele boss, modifiye
+//                               ediciler birikir. Skor: ulaşılan en derin kat.
+//   bossrush Boss Koşusu      : beş boss art arda, küçük arenalarda; aralarında
+//                               dükkân ve sunak. Seviye ve yetenekler baştan verilir.
+//   daily    Günlük Sefer     : UTC tarihinden tohumlanan sefer — o gün herkes aynı
+//                               zindanı görür. Zorluk sabit: Zor.
+//   weekly   Haftalık Sefer   : ISO haftasından tohumlanan sefer; o haftanın üç
+//                               mutatörü her katta geçerli (shared/challenges.ts).
+//                               Zorluk sabit: Zor. En iyi sonuç yerelde tutulur.
+// ==========================================
+
+import type { DifficultyId } from './difficulty';
+
+export type GameModeId = 'story' | 'endless' | 'bossrush' | 'daily' | 'weekly';
+
+export type GameModeDef = {
+  id: GameModeId;
+  name: string;
+  /** Tek satır — mod seçicide ve HUD ipucunda. */
+  description: string;
+  /** Kısa kural listesi; mod seçicinin alt satırı. */
+  rules: string;
+  color: string;
+  /** Mod zorluğu sabitliyorsa o kademe. */
+  fixedDifficulty?: DifficultyId;
+};
+
+export const STORY_FLOORS = 10;
+/** Hikâyedeki boss katları (tema katı olarak sonsuz modda da geçerli, ilk 10 kat). */
+export const STORY_BOSS_FLOORS: readonly number[] = [3, 5, 7, 8, 10];
+
+// --- Sonsuz Derinlik ---
+/** 10. kattan sonra her kat için canavar canı / saldırısı çarpanı (bileşik). */
+export const ENDLESS_HP_GROWTH = 1.14;
+export const ENDLESS_ATTACK_GROWTH = 1.09;
+/** 10. kattan sonra boss, kat numarası buna bölünüyorsa gelir (12, 15, 18…). */
+export const ENDLESS_BOSS_EVERY = 3;
+/** 10. kattan sonra modifiye edici sayısı: taban + her N katta bir tane daha. */
+export const ENDLESS_MODIFIER_BASE = 2;
+export const ENDLESS_MODIFIER_STEP_FLOORS = 3;
+export const ENDLESS_MODIFIER_CAP = 5;
+
+// --- Boss Koşusu ---
+/** Sırayla dövüşülen bossların katları; tema, boss ve güç o kattan gelir. */
+export const BOSS_RUSH_FLOORS: readonly number[] = [3, 5, 7, 8, 10];
+/** Her aşamaya girerken oyuncuların çıkarıldığı seviye. */
+export const BOSS_RUSH_LEVEL_BY_FLOOR: Readonly<Record<number, number>> = { 3: 5, 5: 7, 7: 9, 8: 10, 10: 12 };
+/** Başlangıçta ve her boss'tan sonra verilen altın (dükkân için). */
+export const BOSS_RUSH_START_GOLD = 150;
+export const BOSS_RUSH_STAGE_GOLD = 110;
+
+// --- Günlük Sefer ---
+export const DAILY_DIFFICULTY: DifficultyId = 'hard';
+
+// --- Haftalık Sefer ---
+export const WEEKLY_DIFFICULTY: DifficultyId = 'hard';
+/** Haftalık Sefer'de her katta geçerli sabit mutatör sayısı. */
+export const WEEKLY_MUTATOR_COUNT = 3;
+
+export const GAME_MODES: Record<GameModeId, GameModeDef> = {
+  story: {
+    id: 'story', name: 'Sefer', color: '#fbbf24',
+    description: 'Zephara\'nın on katı ve dipte bekleyen Karanmir.',
+    rules: `${STORY_FLOORS} kat · 5 boss · hikâye`,
+  },
+  endless: {
+    id: 'endless', name: 'Sonsuz Derinlik', color: '#a78bfa',
+    description: 'Onuncu kattan sonra da in. Ne kadar derine dayanabilirsin?',
+    rules: `Sonu yok · 10. kattan sonra her kat canavar canı +%${Math.round((ENDLESS_HP_GROWTH - 1) * 100)} · her ${ENDLESS_BOSS_EVERY} katta boss · skor: en derin kat`,
+  },
+  bossrush: {
+    id: 'bossrush', name: 'Boss Koşusu', color: '#f43f5e',
+    description: 'Beş boss art arda. Aralarında yalnızca dükkân ve bir sunak.',
+    rules: `${BOSS_RUSH_FLOORS.length} boss · seviye ${BOSS_RUSH_LEVEL_BY_FLOOR[BOSS_RUSH_FLOORS[0]]} ile başla · yetenekler baştan seçilir`,
+  },
+  daily: {
+    id: 'daily', name: 'Günlük Sefer', color: '#38bdf8',
+    description: 'Bugünün zindanı herkes için aynı. Bir gün, bir harita.',
+    rules: `${STORY_FLOORS} kat · tarihe bağlı harita ve modifiye ediciler · zorluk sabit`,
+    fixedDifficulty: DAILY_DIFFICULTY,
+  },
+  weekly: {
+    id: 'weekly', name: 'Haftalık Sefer', color: '#34d399',
+    description: 'Bu haftanın zindanı ve üç mutatörü herkes için aynı.',
+    rules: `${STORY_FLOORS} kat · ${WEEKLY_MUTATOR_COUNT} sabit mutatör · haftaya bağlı harita · zorluk sabit`,
+    fixedDifficulty: WEEKLY_DIFFICULTY,
+  },
+} as const;
+
+export const MODE_ORDER: readonly GameModeId[] = ['story', 'endless', 'bossrush', 'daily', 'weekly'];
+export const DEFAULT_MODE: GameModeId = 'story';
+
+export function isGameModeId(value: unknown): value is GameModeId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(GAME_MODES, value);
+}
+
+export function modeDef(id: GameModeId | undefined | null): GameModeDef {
+  return GAME_MODES[id ?? DEFAULT_MODE] ?? GAME_MODES[DEFAULT_MODE];
+}
+
+/**
+ * Herhangi bir kat numarasını 1-10 arası tema katına çevirir. Palet, canavar
+ * havuzu, tehlike sıvısı, müzik ve anlatı hep bu değerle aranır; böylece
+ * sonsuz modda 11. kat 1. katın temasına döner.
+ */
+export function themeFloorOf(floor: number): number {
+  if (!Number.isFinite(floor) || floor < 1) return 1;
+  const f = Math.floor(floor);
+  return f <= STORY_FLOORS ? f : ((f - 1) % STORY_FLOORS) + 1;
+}
+
+/** Sonsuz modda kaçıncı tur (ilk 10 kat = 0). */
+export function loopOf(floor: number): number {
+  return Math.max(0, Math.floor((floor - 1) / STORY_FLOORS));
+}
+
+export function firstFloor(mode: GameModeId): number {
+  return mode === 'bossrush' ? BOSS_RUSH_FLOORS[0] : 1;
+}
+
+/** Bu kattan sonra gelen kat; sefer burada bitiyorsa null. */
+export function nextFloor(mode: GameModeId, floor: number): number | null {
+  if (mode === 'endless') return floor + 1;
+  if (mode === 'bossrush') {
+    const i = BOSS_RUSH_FLOORS.indexOf(floor);
+    return i >= 0 && i < BOSS_RUSH_FLOORS.length - 1 ? BOSS_RUSH_FLOORS[i + 1] : null;
+  }
+  return floor < STORY_FLOORS ? floor + 1 : null;
+}
+
+/** Bu katın boss'u yenilince sefer zaferle biter mi? */
+export function isFinalFloor(mode: GameModeId, floor: number): boolean {
+  return nextFloor(mode, floor) === null;
+}
+
+export function isBossFloor(mode: GameModeId, floor: number): boolean {
+  if (mode === 'bossrush') return true;
+  if (floor <= STORY_FLOORS) return STORY_BOSS_FLOORS.includes(floor);
+  return mode === 'endless' && floor % ENDLESS_BOSS_EVERY === 0;
+}
+
+/** 10. katın değerleri üstüne binen sonsuz mod çarpanları (kat ≤ 10 için 1). */
+export function endlessHpMult(floor: number): number {
+  return floor <= STORY_FLOORS ? 1 : Math.pow(ENDLESS_HP_GROWTH, floor - STORY_FLOORS);
+}
+export function endlessAttackMult(floor: number): number {
+  return floor <= STORY_FLOORS ? 1 : Math.pow(ENDLESS_ATTACK_GROWTH, floor - STORY_FLOORS);
+}
+
+/** Bu katta kaç modifiye edici çekilir. */
+export function modifierCount(mode: GameModeId, floor: number): number {
+  if (mode === 'bossrush') return 0;
+  // Haftalık Sefer: kat başına çekiliş yok, haftanın sabit üçlüsü geçerli.
+  if (mode === 'weekly') return 0;
+  if (floor > STORY_FLOORS) {
+    return Math.min(
+      ENDLESS_MODIFIER_CAP,
+      ENDLESS_MODIFIER_BASE + Math.floor((floor - STORY_FLOORS) / ENDLESS_MODIFIER_STEP_FLOORS),
+    );
+  }
+  return floor >= 7 ? 2 : floor >= 4 ? 1 : 0;
+}
+
+/** Boss Koşusu'nda kaçıncı boss (1 tabanlı); diğer modlarda 0. */
+export function bossRushStage(floor: number): number {
+  return BOSS_RUSH_FLOORS.indexOf(floor) + 1;
+}
+
+/** HUD ve oyun sonu için ilerleme etiketi: "Kat 3/10", "Derinlik 14", "Boss 2/5". */
+export function floorLabel(mode: GameModeId, floor: number): string {
+  if (mode === 'endless') return `Derinlik ${floor}`;
+  if (mode === 'bossrush') return `Boss ${Math.max(1, bossRushStage(floor))}/${BOSS_RUSH_FLOORS.length}`;
+  return `Kat ${floor}/${STORY_FLOORS}`;
+}
+
+/** İlerleme noktaları: kaç adım var, kaçıncısındayız (sonsuzda turun içindeki kat). */
+export function floorProgress(mode: GameModeId, floor: number): { step: number; total: number } {
+  if (mode === 'bossrush') return { step: Math.max(1, bossRushStage(floor)), total: BOSS_RUSH_FLOORS.length };
+  return { step: themeFloorOf(floor), total: STORY_FLOORS };
+}
+
+/** Skor olarak kaydedilen derinlik: Boss Koşusu'nda yenilen boss sayısı değil, aşama. */
+export function runDepth(mode: GameModeId, floor: number): number {
+  return mode === 'bossrush' ? Math.max(1, bossRushStage(floor)) : floor;
+}

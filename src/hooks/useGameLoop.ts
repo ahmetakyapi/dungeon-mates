@@ -13,6 +13,7 @@ type TouchControlsAPI = {
   zoom: number;
   attackCooldown: number;
   skillCooldown: number;
+  skill2Cooldown: number;
   dodgeCooldown: number;
   ultimateReady: boolean;
   interactVisible: boolean;
@@ -31,7 +32,7 @@ type UseGameLoopOptions = {
 type UseGameLoopReturn = {
   fps: number;
   isTouchDevice: boolean;
-  setTouchCooldowns: (attack: number, skill: number) => void;
+  setTouchCooldowns: (attack: number, skill: number, skill2?: number) => void;
   setTouchInteractVisible: (visible: boolean) => void;
   setTouchDodgeState: (dodgeCooldown: number, ultimateReady: boolean) => void;
   setTouchPlayerHp: (hp: number, maxHp: number) => void;
@@ -67,11 +68,12 @@ export function useGameLoop({
   }, [gameState]);
 
   // Callbacks to set touch control state from game page
-  const setTouchCooldowns = useCallback((attack: number, skill: number) => {
+  const setTouchCooldowns = useCallback((attack: number, skill: number, skill2 = 0) => {
     const tc = touchControlsRef.current;
     if (!tc) return;
     tc.attackCooldown = attack;
     tc.skillCooldown = skill;
+    tc.skill2Cooldown = skill2;
   }, []);
 
   const setTouchDodgeState = useCallback((dodgeCooldown: number, ultimateReady: boolean) => {
@@ -270,6 +272,7 @@ export function useGameLoop({
           }
           input.attack = input.attack || touchInput.attack;
           input.ability = input.ability || touchInput.ability;
+          input.skill2 = input.skill2 || touchInput.skill2;
           if (touchInput.interact) input.interact = true;
         } else {
           input = touchInput;

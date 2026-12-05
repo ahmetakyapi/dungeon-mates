@@ -69,7 +69,7 @@ export function KillFeed({ entries, onExpire }: KillFeedProps) {
   const visibleEntries = entries.slice(-MAX_VISIBLE);
 
   return (
-    <div className="pointer-events-none absolute bottom-16 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1 sm:bottom-20">
+    <div className="flex flex-col items-end gap-1" aria-live="off">
       <AnimatePresence mode="popLayout">
         {visibleEntries.map((entry) => {
           const classColor = CLASS_STATS[entry.playerClass].color;
@@ -78,18 +78,17 @@ export function KillFeed({ entries, onExpire }: KillFeedProps) {
             <motion.div
               key={entry.id}
               layout
-              className="rounded border border-dm-border/50 bg-dm-bg/70 px-3 py-1 backdrop-blur-sm"
-              initial={{ y: 20, opacity: 0, scale: 0.9 }}
-              animate={{ y: 0, opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, y: -10, scale: 0.9 }}
-              transition={{ duration: 0.3, ease: EASE }}
+              className="gu-feed"
+              style={{ ['--c' as string]: classColor }}
+              initial={{ x: 16, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ opacity: 0, x: 8 }}
+              transition={{ duration: 0.2, ease: EASE }}
             >
-              <span className="font-pixel text-[7px] sm:text-[8px] lg:text-[9px] xl:text-[10px] 2xl:text-[12px]">
-                <span style={{ color: classColor }}>{entry.playerName}</span>
-                <span className="text-zinc-500"> → </span>
-                <span className="text-zinc-300">{entry.monsterName}</span>
-                <span className="text-dm-xp"> (+{entry.xp} XP)</span>
-              </span>
+              <span className="font-semibold" style={{ color: classColor }}>{entry.playerName}</span>
+              {' '}
+              <span className="text-[color:var(--gu-parch)]">{entry.monsterName}</span>
+              <span className="gu-num ml-2 text-[12.5px] font-semibold text-[color:var(--gu-xp)]">+{entry.xp} XP</span>
             </motion.div>
           );
         })}

@@ -68,7 +68,7 @@ export function FloorShaft() {
                     <FloorStrip floor={f} />
                     {boss && (
                       <SpriteCanvas
-                        kind="monster" type={boss} color={MONSTER_STATS[boss].color} facing="left"
+                        kind="monster" type={boss} color={MONSTER_STATS[boss].color} facing="left" moving={false}
                         className="lp-floor-boss"
                       />
                     )}

@@ -28,6 +28,8 @@ const seen = {
   wavesSpawned: 0,
   eliteAffixes: new Set(),
   roomsCleared: 0,
+  skill2Cooldown: 0,
+  zoneKinds: new Set(),
 };
 
 let myId = '';
@@ -129,8 +131,11 @@ socket.on('game:state', (state) => {
     seen.projectileTypes.add(state.projectiles[id].type);
   }
 
+  for (const id in state.zones ?? {}) seen.zoneKinds.add(state.zones[id].kind);
+
   const me = state.players[myId];
   if (!me) return;
+  seen.skill2Cooldown = Math.max(seen.skill2Cooldown, me.skill2CooldownTicks ?? 0);
   seen.lastMonsterCount = Object.values(state.monsters).filter((m) => m.alive).length;
   seen.lastPos = `${me.position.x.toFixed(1)},${me.position.y.toFixed(1)}`;
   if (lastHp !== null && me.hp < lastHp) { /* took damage */ }
@@ -159,6 +164,8 @@ socket.on('game:state', (state) => {
   }
   socket.emit('player:input', { dx: ix, dy: iy, attack: false, ability: false, interact: true });
   socket.emit('player:attack');
+  // Second skill (Yer Sarsıntısı) whenever something is in reach.
+  if (bestD < 2.5) socket.emit('player:use_skill2');
   socket.emit('player:interact');
 });
 
@@ -186,5 +193,7 @@ setTimeout(() => {
   ok('stagger/interrupt fires', seen.staggerObserved);
   ok('rooms lock during combat', seen.lockedDoorsSeen);
   ok('rooms get cleared', seen.roomsCleared > 0);
+  ok('second skill goes on cooldown', seen.skill2Cooldown > 0);
+  ok('second skill leaves its zone marker', seen.zoneKinds.has('quake'));
   process.exit(0);
 }, 60000);

@@ -5,7 +5,8 @@ import * as shared from '../../../shared/types';
 import { CLASS_ROLES, CLASS_STATS, TALENT_BRANCH_NAMES, TILE_SIZE, type TileType } from '../../../shared/types';
 import { formatStat } from '@/lib/format';
 import { SpriteCanvas, sharedSprites } from './SpriteCanvas';
-import { INK, drawTorch, paintTiles } from './scene/kit';
+import { ClassPortrait } from './ClassPortrait';
+import { HD, INK, blitLayer, drawTorch, paintTiles, watchArt } from './scene/kit';
 
 /*
  * The party, one hero at a time.
@@ -26,7 +27,7 @@ type ClassKey = keyof typeof CLASS_STATS;
  * them up the moment they do.
  */
 type Skill = { name: string; description: string };
-type SkillSheet = { tagline?: string; ability?: Skill; ultimate?: Skill };
+type SkillSheet = { tagline?: string; ability?: Skill; secondary?: Skill; ultimate?: Skill; passive?: Skill };
 const extras: Record<string, unknown> = { ...shared };
 
 const isKey = (k: unknown): k is ClassKey => typeof k === 'string' && k in CLASS_STATS;
@@ -74,29 +75,37 @@ const MAX = Object.fromEntries(
 const STAGE_COLS = 4;
 const STAGE_ROWS = 3;
 
-/** A small lit alcove for the hero to stand in, painted once. */
+/** A small lit alcove for the hero to stand in; repainted only when a texture arrives. */
 function Stage() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    canvas.width = STAGE_COLS * TILE_SIZE;
-    canvas.height = STAGE_ROWS * TILE_SIZE;
-    ctx.imageSmoothingEnabled = false;
+    const W = STAGE_COLS * TILE_SIZE;
+    const H = STAGE_ROWS * TILE_SIZE;
+    canvas.width = W * HD;
+    canvas.height = H * HD;
     const tiles: TileType[][] = Array.from({ length: STAGE_ROWS }, (_, y) =>
       Array.from({ length: STAGE_COLS }, () => (y === 0 ? 'wall' : 'floor') as TileType));
     const sprites = sharedSprites();
-    ctx.drawImage(paintTiles(sprites, tiles, 2), 0, 0);
-    // A flat dusk rather than banded light: at this magnification the bands turn to noise.
-    ctx.globalAlpha = 0.1;
-    ctx.fillStyle = INK;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.globalAlpha = 1;
-    drawTorch(ctx, sprites, 8, 3, 0, 0);
-    drawTorch(ctx, sprites, (STAGE_COLS - 1) * TILE_SIZE + 8, 3, 1, 1);
+    let layer: HTMLCanvasElement | undefined;
+    const paint = () => {
+      layer = paintTiles(sprites, tiles, 2, layer);
+      ctx.setTransform(HD, 0, 0, HD, 0, 0);
+      blitLayer(ctx, layer);
+      // A flat dusk rather than banded light: at this magnification the bands turn to noise.
+      ctx.globalAlpha = 0.1;
+      ctx.fillStyle = INK;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+      drawTorch(ctx, sprites, 8, 3, 0, 0);
+      drawTorch(ctx, sprites, (STAGE_COLS - 1) * TILE_SIZE + 8, 3, 1, 1);
+    };
+    paint();
+    return watchArt(paint);
   }, []);
-  return <canvas ref={ref} aria-hidden className="lp-class-room" />;
+  return <canvas ref={ref} aria-hidden className="lp-class-room lp-hd" />;
 }
 
 export function ClassShowcase() {
@@ -121,7 +130,7 @@ export function ClassShowcase() {
         <div className="lp-class-stage lp-px">
           <Stage />
           <SpriteCanvas
-            key={active} kind="player" type={active} color={s.color} attackEvery={14}
+            key={active} kind="player" type={active} color={s.color} attackEvery={14} heroBox="full"
             className="lp-class-hero"
           />
         </div>
@@ -141,7 +150,7 @@ export function ClassShowcase() {
                 onClick={() => setActive(key)}
                 onKeyDown={(e) => onKey(e, i)}
               >
-                <SpriteCanvas kind="player" type={key} color={c.color} scale={3} moving={on} />
+                <SpriteCanvas kind="player" type={key} color={c.color} scale={2} facing="left" moving={on} />
                 <span className="lp-roster-text">
                   <span className="lp-roster-name">{c.label}</span>
                   <span className="lp-roster-role">{CLASS_ROLES[key] ?? ''}</span>
@@ -153,17 +162,28 @@ export function ClassShowcase() {
       </div>
 
       <div className="lp-class-sheet" role="tabpanel" id="cls-panel" aria-labelledby={`cls-tab-${active}`}>
-        <p className="lp-class-role">{CLASS_ROLES[active] ?? ''}</p>
-        <h3 className="lp-display lp-class-name">{s.label}</h3>
-        {sheet.tagline && <p className="lp-class-line">{sheet.tagline}</p>}
+        <div className="lp-class-head">
+          <div>
+            <p className="lp-class-role">{CLASS_ROLES[active] ?? ''}</p>
+            <h3 className="lp-display lp-class-name">{s.label}</h3>
+            {sheet.tagline && <p className="lp-class-line">{sheet.tagline}</p>}
+          </div>
+          <ClassPortrait key={active} cls={active} height={144} className="lp-class-face" />
+        </div>
 
-        {(sheet.ability || sheet.ultimate) && (
+        {(sheet.ability || sheet.secondary || sheet.ultimate) && (
           <ul className="lp-abilities">
             {sheet.ability && (
               <li><span className="lp-key">E</span><p><strong>{sheet.ability.name}</strong>{sheet.ability.description}</p></li>
             )}
+            {sheet.secondary && (
+              <li><span className="lp-key">C</span><p><strong>{sheet.secondary.name}</strong>{sheet.secondary.description}</p></li>
+            )}
             {sheet.ultimate && (
               <li><span className="lp-key">F</span><p><strong>{sheet.ultimate.name}</strong>{sheet.ultimate.description}</p></li>
+            )}
+            {sheet.passive && (
+              <li><span className="lp-key" aria-label="Pasif">✦</span><p><strong>{sheet.passive.name}</strong>{sheet.passive.description}</p></li>
             )}
           </ul>
         )}

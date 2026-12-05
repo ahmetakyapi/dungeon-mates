@@ -20,6 +20,8 @@
 // değil, öğrenmek de oluyor.
 // ==========================================
 
+import { themeFloorOf, loopOf } from './modes';
+
 export type ActId = 1 | 2 | 3;
 
 export type Act = {
@@ -133,6 +135,8 @@ export type BossLore = {
   intro: string[];
   /** Yenildiğinde. */
   fall: string;
+  /** Bestiary ve Bekçi duyurusu için tek satır. */
+  note?: string;
 };
 
 export const BOSS_LORE: Readonly<Record<string, BossLore>> = {
@@ -180,6 +184,56 @@ export const BOSS_LORE: Readonly<Record<string, BossLore>> = {
   },
 };
 
+/**
+ * Bekçiler: boss'suz katlarda yolu tutan dört ara boss. Hikâye boss'ları gibi
+ * onlar da kötü değil, görevde: her biri şehrin bir parçasını altı yüz yıldır
+ * bırakmıyor. Aynı tablo (`bossLore`) Sonsuz Derinlik ve Boss Koşusu'nda kat
+ * boss'u olarak çıktıklarında da kullanılır.
+ */
+export const MINI_BOSS_LORE: Readonly<Record<string, BossLore>> = {
+  boss_goblin_king: {
+    name: 'Gorbak Reis', title: 'Sessiz Sokakların Haraççısı', floor: 2,
+    intro: [
+      'Boş sokakta bir ıslık. Sonra onlarca ayak sesi.',
+      '"Zephara\'da geçiş bedava değil. Altı yüz yıldır değil."',
+    ],
+    fall: 'Taç yuvarlanıyor. İçine kazınmış bir mühür: şehrin eski vergi memurluğu.',
+    note: 'Şehir düştüğünde vergi memuruydu. Hâlâ topluyor — artık kimden olduğunu bilmeden.',
+  },
+  boss_hag: {
+    name: 'Morga Ana', title: 'Pazarın Son Falcısı', floor: 4,
+    intro: [
+      'Devrik tezgâhların arasında tek bir kazan hâlâ kaynıyor.',
+      '"Falına baktım. Aşağı iniyorsun. Hepsi indi. Hiçbiri dinlemedi."',
+    ],
+    fall: '"Bu sefer... yanılmış olayım." Kazan soğuyor.',
+    note: 'Ateş-i Kadim\'in söneceğini ilk o gördü. Kimse inanmadı; o da pazardan hiç ayrılmadı.',
+  },
+  boss_spriggan: {
+    name: 'Kirli Filiz', title: 'Sayfaları Saran Kök', floor: 6,
+    intro: [
+      'Raflar kıpırdıyor. Kitapların arasından yeşil bir alev sızıyor.',
+      '"Burada her şey çürüdü. Ben büyüdüm. Dokunma."',
+    ],
+    fall: 'Kökler gevşiyor. Altlarından el değmemiş tek bir kitap çıkıyor.',
+    note: 'Kütüphanenin iç bahçesindeki son filiz. Ateş\'in sızıntısıyla büyüdü; sayfaları korumak için sardı.',
+  },
+  boss_cinder_dragon: {
+    name: 'Azhar', title: 'Kül Ejderi', floor: 9,
+    intro: [
+      'Tapınağın kubbesi çatlıyor. Küllerin içinde bir çift göz yanıyor.',
+      '"Rahipler bana dua etti. Ben de onlara cevap verdim."',
+    ],
+    fall: 'Azhar\'ın nefesi sönüyor. Külleri, altı yüz yıllık duaların üstüne yağıyor.',
+    note: 'Rahiplerin Ateş-i Kadim\'e adadığı dualardan doğdu. Tapınağı yakan o değil; onu ayakta tutan o.',
+  },
+};
+
+/** Herhangi bir boss'un anlatısı: hikâye boss'u ya da Bekçi. */
+export function bossLore(type: string): BossLore | undefined {
+  return BOSS_LORE[type] ?? MINI_BOSS_LORE[type];
+}
+
 /** Açılış anlatısı. Her satır kendi sahnesi. */
 export const PROLOGUE: readonly string[] = [
   'Ateş-i Kadim altı yüz yıl Zephara\'yı ısıttı.',
@@ -220,12 +274,41 @@ export const MERCHANT_LINES: Readonly<Record<ActId, string>> = {
   3: 'Bu kadar aşağı inen olmamıştı. Alabildiğinizi alın — geri dönerseniz anlatırsınız.',
 };
 
-export function merchantLine(floor: number): string {
+export function merchantLine(rawFloor: number): string {
+  const floor = themeFloorOf(rawFloor);
+  if (rawFloor > 10) return MERCHANT_ENDLESS_LINE;
   if (floor <= 4) return MERCHANT_LINES[1];
   if (floor <= 7) return MERCHANT_LINES[2];
   return MERCHANT_LINES[3];
 }
 
 export function actForFloor(floor: number): Act {
-  return ACTS.find((a) => a.floors.includes(floor)) ?? ACTS[0];
+  const f = themeFloorOf(floor);
+  return ACTS.find((a) => a.floors.includes(f)) ?? ACTS[0];
+}
+
+/** Sonsuz Derinlik: tüccarın 10. kattan sonraki tek cümlesi. */
+export const MERCHANT_ENDLESS_LINE =
+  'Karanmir\'den sonrası haritada yok. Ben de neden hâlâ buradayım bilmiyorum — ama tezgâh açık.';
+
+/** Her turun (10 kat) adı: 11-20 "Yankı", 21-30 "İkinci Yankı"… */
+const LOOP_ORDINALS: readonly string[] = ['', 'İkinci ', 'Üçüncü ', 'Dördüncü ', 'Beşinci ', 'Altıncı ', 'Yedinci ', 'Sekizinci ', 'Dokuzuncu '];
+
+/**
+ * Herhangi bir kat için anlatı. İlk 10 kat `FLOOR_LORE`den gelir; Sonsuz
+ * Derinlik'in sonraki katları için ad ve metin üretilir: zindan aynı yerleri
+ * daha derinde, bozularak yeniden kurar ("Yıkık Kapılar · Yankı").
+ */
+export function floorLore(floor: number): FloorLore {
+  const direct = FLOOR_LORE[floor];
+  if (direct) return direct;
+  const base = FLOOR_LORE[themeFloorOf(floor)] ?? FLOOR_LORE[1];
+  const loop = loopOf(floor);
+  const ordinal = LOOP_ORDINALS[loop - 1] ?? `${loop}. `;
+  return {
+    name: `${base.name} · ${ordinal}Yankı`,
+    lore: `Derinlik ${floor}. Ateş burada aynı yeri yeniden kuruyor — ${base.name}, ama daha eski ve daha öfkeli.`,
+    reveal: 'Aşağıda yeni bir şey yok. Yalnızca aynı şehrin, kendini unutmamak için tekrar ettiği katlar var.',
+    icon: base.icon,
+  };
 }

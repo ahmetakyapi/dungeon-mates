@@ -12,6 +12,10 @@ import {
   TalentBranch,
   CLASS_STATS,
   ABILITY_MAX_COOLDOWNS,
+  SECONDARY_MAX_COOLDOWNS,
+  SECONDARY_MANA_COSTS,
+  SECONDARY_TUNING,
+  PASSIVE_TUNING,
   PLAYER_SPEED,
   TICK_RATE,
   DEF_K,
@@ -19,8 +23,15 @@ import {
   levelFromXp,
   xpForLevel,
   totalXpForLevel,
+  createBlessingMods,
+  type BlessingMods,
+  DEFAULT_WEAPON,
+  MELEE_WEAPON_KINDS,
+  resolveWeapon,
+  type WeaponDef,
 } from '../../shared/types';
 import { Projectile } from './Projectile';
+import { buildWeaponAttack } from '../WeaponEffects';
 
 export type ServerAbilityResult =
   | { type: 'shield_wall' }
@@ -29,6 +40,15 @@ export type ServerAbilityResult =
   | { type: 'healing_wave'; position: Vec2; healAmount: number; radius: number }
   | { type: 'shadow_step'; from: Vec2; to: Vec2; damage: number; width: number }
   | { type: 'acid_flask'; position: Vec2; radius: number; splashDamage: number; tickDamage: number; durationTicks: number };
+
+/** İkinci yetenek (sağ tık / C) sonuçları — alan/etki kısmını SkillEffects çözer. */
+export type ServerSecondaryResult =
+  | { type: 'ground_slam'; position: Vec2; radius: number; damage: number; stunTicks: number; threat: number }
+  | { type: 'blink'; from: Vec2; to: Vec2; radius: number; tickDamage: number; durationTicks: number }
+  | { type: 'snare'; position: Vec2; radius: number; triggerRadius: number; damage: number; rootTicks: number; armTicks: number; lifeTicks: number }
+  | { type: 'holy_ward'; targetId: string; amount: number; ticks: number }
+  | { type: 'smoke_bomb'; position: Vec2; radius: number; durationTicks: number }
+  | { type: 'frost_flask'; position: Vec2; radius: number; damage: number; durationTicks: number; chillTicks: number };
 
 export type ServerUltimateResult =
   | { type: 'berserker_rush'; slashes: Projectile[] }
@@ -66,7 +86,7 @@ const PIERCING_VOLLEY_PIERCE = 2;
 /** Crit chance the rogue has before any talent. */
 const ROGUE_BASE_CRIT = 0.15;
 /** Fırsat Vuruşu: damage multiplier against a monster that is winding up, recovering or staggered. */
-export const ROGUE_OPPORTUNITY_MULT = 1.4;
+export const ROGUE_OPPORTUNITY_MULT = PASSIVE_TUNING.rogue.mult;
 const SHADOW_STEP_DISTANCE = 3.6;   // tiles
 const SHADOW_STEP_STEP = 0.2;       // wall-march resolution
 const SHADOW_STEP_WIDTH = 0.85;     // half-width of the cut along the path
@@ -77,6 +97,10 @@ const BLADE_STORM_PIERCE = 2;
 
 // --- Simyacı ---
 const FLASK_MANA = 3;
+/** Mana one basic attack costs, by class. */
+const BASIC_ATTACK_MANA: Record<PlayerClass, number> = {
+  warrior: 0, archer: 0, rogue: 0, mage: 12, healer: 8, alchemist: FLASK_MANA,
+};
 const ACID_MANA = 22;
 const ACID_RADIUS = 1.8;
 const ACID_DURATION_TICKS = 5 * TICK_RATE;
@@ -143,6 +167,17 @@ export type AuraBuffs = {
   manaRegenPerTick?: number;
 };
 
+/** Persistent between-run bonuses (src/lib/meta-progression.ts), clamped by GameRoom. */
+export type MetaBonuses = {
+  maxHp: number; attack: number; goldMult: number; dodgeCdrMult: number; xpMult: number;
+  maxMana: number; defense: number; startGold: number; potionMult: number; critChance: number; reviveHpBonus: number;
+};
+
+const NEUTRAL_META_BONUSES: MetaBonuses = {
+  maxHp: 0, attack: 0, goldMult: 1, dodgeCdrMult: 1, xpMult: 1,
+  maxMana: 0, defense: 0, startGold: 0, potionMult: 1, critChance: 0, reviveHpBonus: 0,
+};
+
 export class Player {
   public state: PlayerState;
   public totalDeaths: number;
@@ -150,6 +185,14 @@ export class Player {
   public shieldActive: boolean;
   /** Active co-op aura buffs — recomputed per tick by GameRoom */
   public auraBuffs: AuraBuffs = { defense: 0, critChance: 0, hpRegenPerTick: 0, eleDmgMult: 0 };
+  /** Run-long shrine blessing modifiers (shared/blessings.ts) — GameRoom writes, see applyBlessingMods. */
+  public blessingMods: BlessingMods = createBlessingMods();
+  /** Deaths a solo player may spend — set from the difficulty tier at run start. */
+  public soloMaxDeaths = SOLO_MAX_DEATHS;
+  /** Lifetime damage absorbed this run, for the end-of-run statistics. */
+  public damageTakenTotal = 0;
+  /** Attack from damage_boost pickups. Kept apart so a stat recalculation (level-up, blessing) cannot wipe it. */
+  private lootAttackBonus = 0;
   // Talent sistemi — toplam birikmiş efektler
   private talentBonuses: {
     maxHp: number; maxMana: number; attack: number; defense: number; speed: number;
@@ -172,6 +215,17 @@ export class Player {
   private speedBoostTicks: number;
   private slowMultiplier: number;
   private slowTicks: number;
+  // --- İkinci yetenek + pasifler ---
+  private skill2CooldownTicks = 0;
+  /** Kutsal Kalkan: remaining absorb and its clock. */
+  private barrierHp = 0;
+  private barrierTicks = 0;
+  /** Sis Bombası: next hit is a guaranteed crit while this runs. */
+  private ambushTicks = 0;
+  /** Büyücü pasifi: fireballs thrown since the last empowered one. */
+  private basicAttackCount = 0;
+  /** Savaşçı pasifi: an ally is standing close — GameRoom refreshes this. */
+  public allyNear = false;
   /** Accumulated ticks of a teammate's revive channel on this player. */
   private reviveTicks = 0;
   private poisonTicks: number;
@@ -179,6 +233,13 @@ export class Player {
   /** Ticks left on a buffered attack press (see ATTACK_BUFFER_TICKS). */
   private attackBufferTicks = 0;
   private attackBufferAim: number | undefined = undefined;
+  /**
+   * Second projectile of a basic attack (Çifte Yay). processInput returns the
+   * first; GameRoom drains this right after and empties it.
+   */
+  public readonly extraProjectiles: Projectile[] = [];
+  /** Server tick from which the next ground-weapon swap is allowed. */
+  public weaponSwapReadyTick = 0;
   // Dodge/roll state
   private dodging: boolean;
   private dodgeTicks: number;
@@ -191,7 +252,7 @@ export class Player {
   /** Stat gains from levels earned after the talent tree is exhausted. */
   private postCapBonuses: { maxHp: number; attack: number; defense: number };
   /** Persistent between-run bonuses from the player's meta progression. */
-  private metaBonuses: { maxHp: number; attack: number; goldMult: number; dodgeCdrMult: number; xpMult: number };
+  private metaBonuses: MetaBonuses;
 
   constructor(id: string, name: string, spawnPos: Vec2) {
     this.spawnPosition = { ...spawnPos };
@@ -226,12 +287,13 @@ export class Player {
     };
     this.shopBonuses = { maxHp: 0, maxMana: 0, attack: 0, defense: 0, speed: 0 };
     this.postCapBonuses = { maxHp: 0, attack: 0, defense: 0 };
-    this.metaBonuses = { maxHp: 0, attack: 0, goldMult: 1, dodgeCdrMult: 1, xpMult: 1 };
+    this.metaBonuses = { ...NEUTRAL_META_BONUSES };
 
     this.state = {
       id,
       name,
       class: 'warrior',
+      weapon: DEFAULT_WEAPON.warrior,
       position: { ...spawnPos },
       velocity: { x: 0, y: 0 },
       hp: 100,
@@ -326,8 +388,39 @@ export class Player {
     return Math.floor(this.state.maxMana * ULTIMATE_MANA_COST_RATIO * costReduction);
   }
 
+  /** The equipped weapon — always one of this class's (`resolveWeapon`). */
+  getWeapon(): WeaponDef {
+    return resolveWeapon(this.state.class, this.state.weapon);
+  }
+
+  /**
+   * Equip a weapon found in the run. Returns the weapon it replaced, or null when
+   * the id is unknown, belongs to another class, or is already in hand.
+   */
+  equipWeapon(weaponId: string): WeaponDef | null {
+    const next = resolveWeapon(this.state.class, weaponId);
+    if (next.id !== weaponId) return null;
+    const previous = this.getWeapon();
+    if (previous.id === next.id) return null;
+    this.state.weapon = next.id;
+    return previous;
+  }
+
+  /** Basic attack cooldown in ticks, weapon included. */
+  getAttackCooldownTicks(): number {
+    const ms = CLASS_STATS[this.state.class].attackCooldown * this.getWeapon().cooldownMult;
+    return Math.ceil(ms / (1000 / TICK_RATE));
+  }
+
+  /** Auto-aim / targeting reach in tiles, weapon included. */
+  getAttackRange(): number {
+    return CLASS_STATS[this.state.class].attackRange * this.getWeapon().rangeMult;
+  }
+
   selectClass(playerClass: PlayerClass): void {
     this.state.class = playerClass;
+    // Every run starts with the class's own weapon; nothing carries over.
+    this.state.weapon = DEFAULT_WEAPON[playerClass];
     this.recalculateStats();
     this.state.hp = this.state.maxHp;
     this.state.mana = this.state.maxMana;
@@ -352,6 +445,12 @@ export class Player {
     if (this.abilityCooldownTicks > 0) this.abilityCooldownTicks--;
     if (this.ultimateCooldownTicks > 0) this.ultimateCooldownTicks--;
     if (this.immunityTicks > 0) this.immunityTicks--;
+    if (this.skill2CooldownTicks > 0) this.skill2CooldownTicks--;
+    if (this.ambushTicks > 0) this.ambushTicks--;
+    if (this.barrierTicks > 0) {
+      this.barrierTicks--;
+      if (this.barrierTicks <= 0) this.barrierHp = 0;
+    }
 
     // Tick down shield
     if (this.abilityActiveTicks > 0) {
@@ -497,7 +596,7 @@ export class Player {
     // buys repositioning rather than being a free permanent speed bonus.
     const sprintMult = this.sprinting ? SPRINT_SPEED_MULT : 1;
     const auraSpeed = 1 + (this.auraBuffs.speedMult ?? 0);
-    const speed = totalSpeed * PLAYER_SPEED * this.speedBoostMultiplier * this.slowMultiplier * dodgeMult * sprintMult * auraSpeed / TICK_RATE;
+    const speed = totalSpeed * PLAYER_SPEED * this.speedBoostMultiplier * this.slowMultiplier * dodgeMult * sprintMult * auraSpeed * this.blessingMods.speedMult / TICK_RATE;
 
     // During dodge, use dodge direction; otherwise use input
     const moveX = this.dodging ? this.dodgeDir.x : dx;
@@ -536,8 +635,7 @@ export class Player {
     }
 
     if ((input.attack || this.attackBufferTicks > 0) && !this.sprinting) {
-      const cooldown = classStats.attackCooldown;
-      const tickCooldown = Math.ceil(cooldown / (1000 / TICK_RATE));
+      const tickCooldown = this.getAttackCooldownTicks();
 
       if (currentTick - this.state.lastAttackTime >= tickCooldown) {
         const aimAngle = input.attack ? input.aimAngle : this.attackBufferAim;
@@ -553,7 +651,8 @@ export class Player {
           this.state.lastAttackTime = currentTick;
           // Melee swings step into the hit. Only when a target was actually
           // found, so swinging at air never drags the player around.
-          if (aimDir && (this.state.class === 'warrior' || this.state.class === 'rogue')) {
+          if (aimDir && MELEE_WEAPON_KINDS.has(this.getWeapon().kind)
+            && (this.state.class === 'warrior' || this.state.class === 'rogue')) {
             const lx = this.state.position.x + aimDir.x * MELEE_LUNGE;
             const ly = this.state.position.y + aimDir.y * MELEE_LUNGE;
             if (!this.collidesWithWall(lx, this.state.position.y, tiles)) this.state.position.x = lx;
@@ -592,77 +691,27 @@ export class Player {
       this.applyAimFacing(aimDir);
     }
     const dir = aimDir ?? this.getFacingVector();
-    const classStats = CLASS_STATS[this.state.class];
 
-    const spawnPos: Vec2 = {
-      x: this.state.position.x + dir.x * 0.5,
-      y: this.state.position.y + dir.y * 0.5,
-    };
+    // Mana is the class's cost, whatever it is holding.
+    const manaCost = BASIC_ATTACK_MANA[this.state.class];
+    if (this.state.mana < manaCost) return null;
+    this.state.mana -= manaCost;
 
-    switch (this.state.class) {
-      case 'warrior': {
-        return new Projectile(
-          this.state.id,
-          spawnPos,
-          dir,
-          this.state.attack,
-          'sword_slash',
-        );
-      }
-      case 'archer': {
-        return new Projectile(
-          this.state.id,
-          spawnPos,
-          dir,
-          this.state.attack,
-          'arrow',
-        );
-      }
-      case 'mage': {
-        const manaCost = 12;
-        if (this.state.mana < manaCost) return null;
-        this.state.mana -= manaCost;
-        return new Projectile(
-          this.state.id,
-          spawnPos,
-          dir,
-          this.state.attack,
-          'fireball',
-        );
-      }
-      case 'healer': {
-        const manaCost = 8;
-        if (this.state.mana < manaCost) return null;
-        this.state.mana -= manaCost;
-        return new Projectile(
-          this.state.id,
-          spawnPos,
-          dir,
-          this.state.attack,
-          'holy_bolt',
-        );
-      }
-      case 'rogue': {
-        return new Projectile(
-          this.state.id,
-          spawnPos,
-          dir,
-          this.state.attack,
-          'dagger_slash',
-        );
-      }
-      case 'alchemist': {
-        if (this.state.mana < FLASK_MANA) return null;
-        this.state.mana -= FLASK_MANA;
-        return new Projectile(
-          this.state.id,
-          spawnPos,
-          dir,
-          this.state.attack,
-          'flask',
-        );
+    // The weapon decides the projectile: its type, damage, reach and special.
+    const projectile = buildWeaponAttack(
+      this.state.id, this.state.class, this.state.attack, this.state.position, dir,
+      this.getWeapon(), this.extraProjectiles,
+    );
+
+    if (this.state.class === 'mage') {
+      // Arkan Birikimi — every Nth cast is the big one.
+      this.basicAttackCount += 1;
+      if (this.basicAttackCount >= PASSIVE_TUNING.mage.every) {
+        this.basicAttackCount = 0;
+        projectile.empower(PASSIVE_TUNING.mage.damageMult, PASSIVE_TUNING.mage.aoeMult);
       }
     }
+    return projectile;
   }
 
   /**
@@ -736,7 +785,7 @@ export class Player {
 
     const ax = Math.cos(aimAngle);
     const ay = Math.sin(aimAngle);
-    const range = CLASS_STATS[this.state.class].attackRange;
+    const range = this.getAttackRange();
     const maxDistSq = (range * 1.5) * (range * 1.5);
     const cosTolerance = Math.cos(AIM_SNAP_TOLERANCE);
 
@@ -765,7 +814,7 @@ export class Player {
   }
 
   findNearestTarget(monsters: MonsterTarget[]): Vec2 | null {
-    const range = CLASS_STATS[this.state.class].attackRange;
+    const range = this.getAttackRange();
     const maxDistSq = (range * 1.5) * (range * 1.5);
     const minDistSq = 0.0001;
     let closestDistSq = Infinity;
@@ -836,8 +885,12 @@ export class Player {
     return false;
   }
 
-  takeDamage(damage: number, severity: 'normal' | 'crit' | 'boss' = 'normal'): { effectiveDamage: number; thornsDamage: number; dodged: boolean } {
+  /** The player's connection dropped; the hero waits, untargeted and unharmed. */
+  away = false;
+
+  takeDamage(damage: number, severity: 'normal' | 'crit' | 'boss' = 'normal'): { effectiveDamage: number; thornsDamage: number; dodged: boolean; absorbed?: number } {
     if (!this.state.alive) return { effectiveDamage: 0, thornsDamage: 0, dodged: false };
+    if (this.away) return { effectiveDamage: 0, thornsDamage: 0, dodged: true };
 
     // Dodge roll invincibility
     if (this.dodging) return { effectiveDamage: 0, thornsDamage: 0, dodged: true };
@@ -863,11 +916,28 @@ export class Player {
       damage = Math.floor(damage * (1 - this.auraBuffs.defense));
     }
 
+    // Savaşçı pasifi — Sarsılmaz Saf: tougher always, tougher still beside an ally.
+    if (this.state.class === 'warrior') {
+      const cut = this.allyNear ? PASSIVE_TUNING.warrior.allyReduction : PASSIVE_TUNING.warrior.soloReduction;
+      damage = Math.floor(damage * (1 - cut));
+    }
+
     // Hybrid mitigation — see DEF_K in shared/constants.ts. Flat subtraction let
     // stacked defense (warrior Kale + shop reaches ~76) reduce every hit to the
     // max(1, …) floor, which made the whole late game damage-immune.
-    const effectiveDamage = Math.max(1, Math.floor(damage * (DEF_K / (DEF_K + this.state.defense))));
+    let effectiveDamage = Math.max(1, Math.floor(damage * this.blessingMods.damageTakenMult * (DEF_K / (DEF_K + this.state.defense))));
+
+    // Kutsal Kalkan soaks what is left. A hit it swallows whole does not stagger,
+    // break the combo or count as "damage taken" — that is the point of it.
+    if (this.barrierHp > 0) {
+      const absorbed = Math.min(this.barrierHp, effectiveDamage);
+      this.barrierHp -= absorbed;
+      effectiveDamage -= absorbed;
+      if (this.barrierHp <= 0) this.barrierTicks = 0;
+      if (effectiveDamage <= 0) return { effectiveDamage: 0, thornsDamage: 0, dodged: false, absorbed };
+    }
     this.state.hp -= effectiveDamage;
+    this.damageTakenTotal += effectiveDamage;
 
     // Thorns hasarı
     const thornsDamage = this.talentBonuses.thornsDamage;
@@ -887,9 +957,12 @@ export class Player {
       this.state.hp = 0;
       this.state.alive = false;
       this.totalDeaths += 1;
+      this.barrierHp = 0;
+      this.barrierTicks = 0;
+      this.ambushTicks = 0;
 
       if (this.isSolo) {
-        if (this.totalDeaths < SOLO_MAX_DEATHS) {
+        if (this.totalDeaths < this.soloMaxDeaths) {
           this.respawnTimer = SOLO_RESPAWN_DELAY_TICKS;
         }
       } else {
@@ -901,7 +974,7 @@ export class Player {
   }
 
   getSoloDeathsRemaining(): number {
-    return Math.max(0, SOLO_MAX_DEATHS - this.totalDeaths);
+    return Math.max(0, this.soloMaxDeaths - this.totalDeaths);
   }
 
   /** Check if player can be revived by a teammate standing nearby */
@@ -938,7 +1011,7 @@ export class Player {
     if (this.state.alive) return;
     this.reviveTicks = 0;
     this.state.alive = true;
-    this.state.hp = Math.floor(this.state.maxHp * 0.65);
+    this.state.hp = Math.floor(this.state.maxHp * (0.65 + this.metaBonuses.reviveHpBonus));
     this.state.mana = Math.floor(this.state.maxMana * 0.5);
     this.immunityTicks = Math.max(this.immunityTicks, TICK_RATE); // 1s to reposition
     this.slowMultiplier = 1;
@@ -962,6 +1035,8 @@ export class Player {
 
   tryPickupLoot(loot: LootState): boolean {
     if (!this.state.alive) return false;
+    // Weapons are a choice, not a pickup: they wait for an interact press.
+    if (loot.type === 'weapon') return false;
 
     const dx = this.state.position.x - loot.position.x;
     const dy = this.state.position.y - loot.position.y;
@@ -976,12 +1051,13 @@ export class Player {
   private applyLoot(loot: LootState): void {
     switch (loot.type) {
       case 'health_potion':
-        this.state.hp = Math.min(this.state.maxHp, this.state.hp + loot.value);
+        this.state.hp = Math.min(this.state.maxHp, this.state.hp + Math.round(loot.value * this.metaBonuses.potionMult));
         break;
       case 'mana_potion':
-        this.state.mana = Math.min(this.state.maxMana, this.state.mana + loot.value);
+        this.state.mana = Math.min(this.state.maxMana, this.state.mana + Math.round(loot.value * this.metaBonuses.potionMult));
         break;
       case 'damage_boost':
+        this.lootAttackBonus += loot.value;
         this.state.attack += loot.value;
         break;
       case 'speed_boost':
@@ -989,12 +1065,14 @@ export class Player {
         this.speedBoostTicks = 10 * TICK_RATE; // 10 seconds
         break;
       case 'gold': {
-        const amount = Math.max(1, Math.floor(loot.value * this.metaBonuses.goldMult));
+        const amount = Math.max(1, Math.floor(loot.value * this.metaBonuses.goldMult * this.blessingMods.goldMult));
         this.state.gold += amount;
         this.state.score += amount;
         this.state.goldCollected += amount;
         break;
       }
+      case 'weapon':
+        break;
     }
   }
 
@@ -1026,11 +1104,16 @@ export class Player {
   }
 
   /** Apply persistent meta-progression bonuses. Called once, at class select. */
-  applyMetaBonuses(bonuses: { maxHp: number; attack: number; goldMult: number; dodgeCdrMult: number; xpMult: number }): void {
+  applyMetaBonuses(bonuses: MetaBonuses): void {
     this.metaBonuses = bonuses;
     this.recalculateStats();
     this.state.hp = this.state.maxHp;
     this.state.mana = this.state.maxMana;
+  }
+
+  /** Gold handed out at the start of the run (Erzak). */
+  getMetaStartGold(): number {
+    return this.metaBonuses.startGold;
   }
 
   /** Gold multiplier from meta progression (Fortune). */
@@ -1147,6 +1230,7 @@ export class Player {
     // Reduce current ability cooldown by up to 20 ticks (1s) scaled by refund chance
     if (Math.random() < refund * 2) {
       this.abilityCooldownTicks = Math.max(0, this.abilityCooldownTicks - 20);
+      this.skill2CooldownTicks = Math.max(0, this.skill2CooldownTicks - 20);
       this.ultimateCooldownTicks = Math.max(0, this.ultimateCooldownTicks - 20);
     }
   }
@@ -1180,10 +1264,10 @@ export class Player {
     const prevMaxHp = this.state.maxHp;
     const prevMaxMana = this.state.maxMana;
 
-    this.state.maxHp = baseStats.maxHp + this.talentBonuses.maxHp + this.shopBonuses.maxHp + this.postCapBonuses.maxHp + this.metaBonuses.maxHp;
-    this.state.maxMana = baseStats.maxMana + this.talentBonuses.maxMana + this.shopBonuses.maxMana;
-    this.state.attack = baseStats.attack + this.talentBonuses.attack + this.shopBonuses.attack + this.postCapBonuses.attack + this.metaBonuses.attack;
-    this.state.defense = baseStats.defense + this.talentBonuses.defense + this.shopBonuses.defense + this.postCapBonuses.defense;
+    this.state.maxHp = Math.floor((baseStats.maxHp + this.talentBonuses.maxHp + this.shopBonuses.maxHp + this.postCapBonuses.maxHp + this.metaBonuses.maxHp) * this.blessingMods.maxHpMult);
+    this.state.maxMana = baseStats.maxMana + this.talentBonuses.maxMana + this.shopBonuses.maxMana + this.metaBonuses.maxMana;
+    this.state.attack = Math.floor((baseStats.attack + this.talentBonuses.attack + this.shopBonuses.attack + this.postCapBonuses.attack + this.metaBonuses.attack + this.lootAttackBonus) * this.blessingMods.attackMult);
+    this.state.defense = baseStats.defense + this.talentBonuses.defense + this.shopBonuses.defense + this.postCapBonuses.defense + this.blessingMods.defenseFlat + this.metaBonuses.defense;
 
     // HP/Mana artışlarını koru
     if (this.state.maxHp > prevMaxHp) {
@@ -1194,6 +1278,11 @@ export class Player {
     }
     this.state.hp = Math.min(this.state.hp, this.state.maxHp);
     this.state.mana = Math.min(this.state.mana, this.state.maxMana);
+  }
+
+  /** Re-derive stats after GameRoom changed `blessingMods`. */
+  applyBlessingMods(): void {
+    this.recalculateStats();
   }
 
   getTalentBonuses() {
@@ -1336,6 +1425,208 @@ export class Player {
     }
   }
 
+  /** Mana the second skill costs right now (after Mana maliyeti talents). */
+  getSecondaryManaCost(): number {
+    return Math.floor(SECONDARY_MANA_COSTS[this.state.class] * (1 - this.talentBonuses.manaCostReduction));
+  }
+
+  /** Kutsal Kalkan — never replaces a stronger barrier with a weaker one. */
+  grantBarrier(amount: number, ticks: number): void {
+    if (!this.state.alive) return;
+    this.barrierHp = Math.max(this.barrierHp, amount);
+    this.barrierTicks = Math.max(this.barrierTicks, ticks);
+  }
+
+  getBarrierHp(): number {
+    return this.barrierHp;
+  }
+
+  /** Straight-line travel that stops at the first wall. Returns the end point. */
+  private marchTo(dir: Vec2, distance: number, tiles: TileType[][] | undefined): Vec2 {
+    let x = this.state.position.x;
+    let y = this.state.position.y;
+    if (!tiles) return { x: x + dir.x * distance, y: y + dir.y * distance };
+    for (let d = 0; d < distance; d += SHADOW_STEP_STEP) {
+      const nx = x + dir.x * SHADOW_STEP_STEP;
+      const ny = y + dir.y * SHADOW_STEP_STEP;
+      if (this.collidesWithWall(nx, ny, tiles)) break;
+      x = nx;
+      y = ny;
+    }
+    return { x, y };
+  }
+
+  /**
+   * İkinci yetenek (sağ tık / C). One per class, each a different job from the
+   * class's E: the warrior's is an opener, the mage's an escape, the archer's a
+   * trap to kite through, the healer's a single-target save, the rogue's a
+   * reset, the alchemist's a combo setup.
+   *
+   * `allies` is only read by the healer.
+   */
+  useSecondary(
+    monsters: MonsterTarget[] = [], aimAngle?: number, tiles?: TileType[][],
+    allies?: Iterable<Player>,
+  ): ServerSecondaryResult | null {
+    if (!this.state.alive || this.state.stunTicks > 0) return null;
+    if (this.skill2CooldownTicks > 0) return null;
+    const cls = this.state.class;
+    const cost = this.getSecondaryManaCost();
+    if (this.state.mana < cost) return null;
+    const abilityDmgMult = 1 + this.talentBonuses.abilityDamageBonus;
+
+    this.state.mana -= cost;
+    this.skill2CooldownTicks = SECONDARY_MAX_COOLDOWNS[cls];
+
+    switch (cls) {
+      case 'warrior': {
+        // Yer Sarsıntısı — hop toward the aim, land on top of them.
+        const T = SECONDARY_TUNING.quake;
+        const dir = this.resolveAimDirection(monsters, aimAngle) ?? this.getFacingVector();
+        this.applyAimFacing(dir);
+        // Do not sail past the thing being jumped at.
+        let leap: number = T.leap;
+        for (const m of monsters) {
+          if (!m.alive) continue;
+          const dx = m.position.x - this.state.position.x;
+          const dy = m.position.y - this.state.position.y;
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d < 0.01 || d > T.leap + 1) continue;
+          if ((dx / d) * dir.x + (dy / d) * dir.y < 0.9) continue;
+          leap = Math.min(leap, Math.max(0, d - 0.8));
+        }
+        const to = this.marchTo(dir, leap, tiles);
+        this.state.position.x = to.x;
+        this.state.position.y = to.y;
+        this.state.knockbackTicks = 0;
+        this.state.knockbackVx = 0;
+        this.state.knockbackVy = 0;
+        this.attackAnimTicks = 6;
+        return {
+          type: 'ground_slam',
+          position: { x: to.x, y: to.y },
+          radius: T.radius,
+          damage: Math.floor(this.state.attack * T.damageMult * abilityDmgMult),
+          stunTicks: T.stunTicks,
+          threat: T.threat,
+        };
+      }
+      case 'mage': {
+        // Işınlanma — an escape, so it never auto-aims at the nearest enemy:
+        // the mouse if it is in use, otherwise wherever the mage is walking.
+        const T = SECONDARY_TUNING.blink;
+        let dir: Vec2;
+        if (aimAngle !== undefined) {
+          dir = { x: Math.cos(aimAngle), y: Math.sin(aimAngle) };
+        } else {
+          const vx = this.state.velocity.x;
+          const vy = this.state.velocity.y;
+          const vm = Math.sqrt(vx * vx + vy * vy);
+          dir = vm > 0.001 ? { x: vx / vm, y: vy / vm } : this.getFacingVector();
+        }
+        const from: Vec2 = { x: this.state.position.x, y: this.state.position.y };
+        const to = this.marchTo(dir, T.distance, tiles);
+        this.state.position.x = to.x;
+        this.state.position.y = to.y;
+        this.immunityTicks = Math.max(this.immunityTicks, T.iframeTicks);
+        this.state.knockbackTicks = 0;
+        this.state.knockbackVx = 0;
+        this.state.knockbackVy = 0;
+        return {
+          type: 'blink',
+          from,
+          to,
+          radius: T.emberRadius,
+          tickDamage: Math.max(1, Math.floor(this.state.attack * T.emberDamageMult * abilityDmgMult)),
+          durationTicks: T.emberTicks,
+        };
+      }
+      case 'archer': {
+        // Tuzak — dropped at the feet: set it, back off, let them walk in.
+        const T = SECONDARY_TUNING.snare;
+        return {
+          type: 'snare',
+          position: { x: this.state.position.x, y: this.state.position.y },
+          radius: T.radius,
+          triggerRadius: T.triggerRadius,
+          damage: Math.floor(this.state.attack * T.damageMult * abilityDmgMult),
+          rootTicks: T.rootTicks,
+          armTicks: T.armTicks,
+          lifeTicks: T.lifeTicks,
+        };
+      }
+      case 'healer': {
+        // Kutsal Kalkan — whoever is hurting most, healer included.
+        const T = SECONDARY_TUNING.ward;
+        let target: Player = this;
+        let lowest = this.state.hp / Math.max(1, this.state.maxHp);
+        if (allies) {
+          for (const ally of allies) {
+            if (ally === this || !ally.state.alive) continue;
+            const dx = ally.state.position.x - this.state.position.x;
+            const dy = ally.state.position.y - this.state.position.y;
+            if (dx * dx + dy * dy > T.range * T.range) continue;
+            const ratio = ally.state.hp / Math.max(1, ally.state.maxHp);
+            if (ratio < lowest) {
+              lowest = ratio;
+              target = ally;
+            }
+          }
+        }
+        const amount = Math.floor((T.base + this.state.attack * T.attackMult) * abilityDmgMult);
+        target.grantBarrier(amount, T.ticks);
+        return { type: 'holy_ward', targetId: target.state.id, amount, ticks: T.ticks };
+      }
+      case 'rogue': {
+        // Sis Bombası — drop it where you stand; the next cut is a sure crit.
+        const T = SECONDARY_TUNING.smoke;
+        this.ambushTicks = T.ambushTicks;
+        return {
+          type: 'smoke_bomb',
+          position: { x: this.state.position.x, y: this.state.position.y },
+          radius: T.radius,
+          durationTicks: T.ticks,
+        };
+      }
+      case 'alchemist': {
+        // Buz Şişesi — thrown like the acid, but it sets up everyone else's hit.
+        const T = SECONDARY_TUNING.frost;
+        this.attackAnimTicks = 4;
+        const position = this.resolveThrowPoint(monsters, aimAngle, tiles, T.range, T.fallback);
+        return {
+          type: 'frost_flask',
+          position,
+          radius: T.radius,
+          damage: Math.floor(this.state.attack * T.damageMult * abilityDmgMult),
+          durationTicks: T.ticks,
+          chillTicks: T.chillTicks,
+        };
+      }
+    }
+  }
+
+  // ---------- Pasifler ----------
+
+  /** Okçu — Uzak Nişan: damage multiplier for a hit landing `dist` tiles away. */
+  getRangeBonusMult(dist: number): number {
+    if (this.state.class !== 'archer') return 1;
+    const T = PASSIVE_TUNING.archer;
+    if (dist <= T.minDist) return 1;
+    const k = Math.min(1, (dist - T.minDist) / (T.maxDist - T.minDist));
+    return 1 + T.maxBonus * k;
+  }
+
+  /** Savaşçı — Sarsılmaz Saf: how much louder this player's hits are to a monster. */
+  getThreatMult(): number {
+    return this.state.class === 'warrior' ? PASSIVE_TUNING.warrior.threatMult : 1;
+  }
+
+  /** Şifacı — Şifalı Dokunuş: heal per landed basic attack (0 for other classes). */
+  getTouchHeal(): number {
+    if (this.state.class !== 'healer') return 0;
+    return Math.floor(PASSIVE_TUNING.healer.base + this.state.attack * PASSIVE_TUNING.healer.attackMult);
+  }
+
   /** Per-class ultimate ability — level 5+ required, 45s cooldown, 60 mana */
   useUltimate(monsters: MonsterTarget[] = [], aimAngle?: number, tiles?: TileType[][]): ServerUltimateResult | null {
     if (this.state.level < ULTIMATE_UNLOCK_LEVEL) return null;
@@ -1449,8 +1740,9 @@ export class Player {
 
   /** Lifesteal uygula (hasar sonrası) */
   applyLifesteal(damageDealt: number): void {
-    if (this.talentBonuses.lifesteal > 0 && this.state.alive) {
-      const heal = Math.floor(damageDealt * this.talentBonuses.lifesteal);
+    const lifesteal = this.talentBonuses.lifesteal + this.blessingMods.lifesteal;
+    if (lifesteal > 0 && this.state.alive) {
+      const heal = Math.floor(damageDealt * lifesteal);
       if (heal > 0) {
         this.state.hp = Math.min(this.state.maxHp, this.state.hp + heal);
       }
@@ -1459,8 +1751,13 @@ export class Player {
 
   /** Kritik vuruş kontrolü */
   rollCrit(): { isCrit: boolean; multiplier: number } {
+    // Sis Bombası — the first hit out of the smoke always lands as a crit.
+    if (this.ambushTicks > 0) {
+      this.ambushTicks = 0;
+      return { isCrit: true, multiplier: this.talentBonuses.critMultiplier };
+    }
     const baseCrit = this.state.class === 'rogue' ? ROGUE_BASE_CRIT : 0;
-    const totalCrit = baseCrit + this.talentBonuses.critChance + this.auraBuffs.critChance;
+    const totalCrit = baseCrit + this.talentBonuses.critChance + this.auraBuffs.critChance + this.blessingMods.critChance + this.metaBonuses.critChance;
     if (totalCrit > 0 && Math.random() < totalCrit) {
       return { isCrit: true, multiplier: this.talentBonuses.critMultiplier };
     }
@@ -1494,7 +1791,33 @@ export class Player {
       ultimateCooldownTicks: this.ultimateCooldownTicks,
       ultimateReady: this.state.level >= ULTIMATE_UNLOCK_LEVEL && this.ultimateCooldownTicks <= 0 && this.state.mana >= this.getUltimateManaCost(1 - this.talentBonuses.manaCostReduction),
       auraFrom: auraParts.join(','),
+      skill2CooldownTicks: this.skill2CooldownTicks,
+      barrierHp: this.barrierHp,
+      ambushReady: this.ambushTicks > 0,
+      empoweredNext: this.state.class === 'mage' && this.basicAttackCount === PASSIVE_TUNING.mage.every - 1,
     };
+  }
+
+  // --- Read-only views of the private timers, for the server-side companion AI
+  // (server/BotController.ts). A client sees the same numbers in PlayerState. ---
+  getAbilityCooldownTicks(): number {
+    return this.abilityCooldownTicks;
+  }
+
+  getSkill2CooldownTicks(): number {
+    return this.skill2CooldownTicks;
+  }
+
+  getUltimateCooldownTicks(): number {
+    return this.ultimateCooldownTicks;
+  }
+
+  isUltimateUnlocked(): boolean {
+    return this.state.level >= ULTIMATE_UNLOCK_LEVEL;
+  }
+
+  getUltimateCost(): number {
+    return this.getUltimateManaCost(1 - this.talentBonuses.manaCostReduction);
   }
 
   /** Aura radius multiplier (auraBoost talent adds to base 3 tile radius) */

@@ -7,8 +7,9 @@
 //   - stats, role, ability cooldown and skill texts exist
 //   - a full talent tree: three branches × levels 2-7, unique ids, and every
 //     effect key is one Player actually reads
-//   - basic attack, ability and ultimate execute without throwing
-// and for the two newest classes, that their mechanics do what the text says.
+//   - basic attack, ability, second skill and ultimate execute without throwing
+//   - the second skill enforces its cooldown and mana cost from the shared tables
+// and that each second skill and class passive does what its text says.
 import {
   ABILITY_MAX_COOLDOWNS,
   CLASS_ORDER,
@@ -16,6 +17,10 @@ import {
   CLASS_SKILLS,
   CLASS_STATS,
   DEF_K,
+  PASSIVE_TUNING,
+  SECONDARY_MANA_COSTS,
+  SECONDARY_MAX_COOLDOWNS,
+  SECONDARY_TUNING,
   TALENT_BRANCH_NAMES,
   TALENT_TREE,
   TICK_RATE,
@@ -115,10 +120,14 @@ for (const cls of CLASS_ORDER) {
   ok(ABILITY_MAX_COOLDOWNS[cls] > 0, `${cls}: ability cooldown`);
   const skills = CLASS_SKILLS[cls];
   ok(Boolean(skills?.tagline && skills.attack), `${cls}: tagline/attack text`);
-  for (const key of ['ability', 'ultimate'] as const) {
+  for (const key of ['ability', 'secondary', 'ultimate'] as const) {
     const sk = skills?.[key];
     ok(Boolean(sk?.name && sk.short && sk.icon && sk.description), `${cls}: ${key} text`);
   }
+  ok(Boolean(skills?.passive?.name && skills.passive.icon && skills.passive.description), `${cls}: passive text`);
+  ok(SECONDARY_MAX_COOLDOWNS[cls] > 0, `${cls}: second skill cooldown`);
+  ok(SECONDARY_MANA_COSTS[cls] > 0 && SECONDARY_MANA_COSTS[cls] <= CLASS_STATS[cls].maxMana, `${cls}: second skill is castable from the base mana pool`);
+  ok(skills.secondary.name !== skills.ability.name, `${cls}: second skill is not the first one renamed`);
 
   const tree = TALENT_TREE[cls] ?? [];
   const ids = new Set(tree.map((t) => t.id));
@@ -173,11 +182,22 @@ for (const cls of CLASS_ORDER) {
       if (ability) room.skills.resolveAbility(p, ability);
       ok(p.getState().abilityCooldownTicks === ABILITY_MAX_COOLDOWNS[cls], `${cls}/${branch}: ability cooldown matches shared table`);
 
+      // Second skill: fires, charges the shared cooldown and the (talent-reduced) cost.
+      p.state.mana = p.state.maxMana;
+      const cost = p.getSecondaryManaCost();
+      ok(cost <= SECONDARY_MANA_COSTS[cls], `${cls}/${branch}: mana talents never raise the second skill's cost`);
+      const second = p.useSecondary(targetsOf(room), undefined, tiles, room.players.values());
+      ok(second !== null, `${cls}/${branch}: second skill fires`);
+      if (second) room.skills.resolveSecondary(p, second);
+      ok(p.getState().skill2CooldownTicks === SECONDARY_MAX_COOLDOWNS[cls], `${cls}/${branch}: second skill cooldown matches shared table`);
+      ok(Math.abs(p.state.maxMana - p.state.mana - cost) < 0.001, `${cls}/${branch}: second skill spends its mana cost`);
+      ok(p.useSecondary(targetsOf(room), undefined, tiles, room.players.values()) === null, `${cls}/${branch}: second skill refused while on cooldown`);
+
       p.state.mana = p.state.maxMana;
       const ult = p.useUltimate(targetsOf(room), undefined, tiles);
       ok(ult !== null, `${cls}/${branch}: ultimate fires at level 7`);
       if (ult) room.skills.resolveUltimate(p, ult);
-      for (let i = 0; i < 200; i++) room.skills.update();
+      for (let i = 0; i < 340; i++) room.skills.update();
       ok(room.skills.getZoneCount() === 0, `${cls}/${branch}: zones expire`);
       ok(Number.isFinite(p.state.position.x) && Number.isFinite(p.state.position.y), `${cls}/${branch}: position finite`);
     } catch (err) {
@@ -294,6 +314,293 @@ console.log('— Simyacı —');
     ok(ally.getState().speedBoosted, 'ally in the radius is hasted');
     ok(room.skills.getZoneCount() === 0, 'brew is consumed');
   }
+}
+
+// ---------------------------------------------------------------------------
+console.log('— ikinci yetenekler: bekleme süresi ve mana —');
+for (const cls of CLASS_ORDER) {
+  const p = makePlayer(cls);
+  const room = makeRoom([p]);
+  addMonster(room, 12, 10);
+  const cast = () => p.useSecondary(targetsOf(room), 0, tiles, room.players.values());
+
+  // Not enough mana: refused, nothing spent, no cooldown started.
+  p.state.mana = SECONDARY_MANA_COSTS[cls] - 1;
+  ok(cast() === null, `${cls}: refused without mana`);
+  ok(p.state.mana === SECONDARY_MANA_COSTS[cls] - 1, `${cls}: a refused cast spends nothing`);
+  ok(p.getState().skill2CooldownTicks === 0, `${cls}: a refused cast starts no cooldown`);
+
+  // Exactly enough: fires once.
+  p.state.mana = SECONDARY_MANA_COSTS[cls];
+  const first = cast();
+  ok(first !== null, `${cls}: fires with exactly the listed cost`);
+  if (first) room.skills.resolveSecondary(p, first);
+  ok(p.state.mana < 0.001, `${cls}: cost deducted in full`);
+
+  // Cooldown holds for its whole length, then releases.
+  p.state.mana = p.state.maxMana;
+  const idle = idleInput();
+  for (let i = 0; i < SECONDARY_MAX_COOLDOWNS[cls] - 1; i++) p.processInput(idle, tiles, 1000 + i, []);
+  ok(p.getState().skill2CooldownTicks === 1, `${cls}: cooldown counts down one tick at a time`);
+  ok(cast() === null, `${cls}: still refused on the last cooldown tick`);
+  p.processInput(idle, tiles, 5000, []);
+  p.state.mana = p.state.maxMana;
+  ok(cast() !== null, `${cls}: fires again once the cooldown ends`);
+
+  // Dead players cast nothing.
+  const dead = makePlayer(cls);
+  dead.state.alive = false;
+  ok(dead.useSecondary([], 0, tiles) === null, `${cls}: dead players cannot cast`);
+}
+
+// ---------------------------------------------------------------------------
+console.log('— Savaşçı: Yer Sarsıntısı + Sarsılmaz Saf —');
+{
+  const p = makePlayer('warrior');
+  const room = makeRoom([p]);
+  const near = addMonster(room, 12.5, 10);
+  const far = addMonster(room, 20, 20);
+  const res = p.useSecondary(targetsOf(room), 0, tiles);
+  ok(res?.type === 'ground_slam', 'second skill is ground_slam');
+  if (res?.type === 'ground_slam') {
+    ok(p.state.position.x > 10.5 && p.state.position.x < 12.5 - 0.5, `leaps toward the target without passing it (x=${p.state.position.x.toFixed(2)})`);
+    room.skills.resolveSecondary(p, res);
+    ok(room.hits.some((h) => h.monsterId === near.state.id && h.type === 'physical'), 'slam hits the monster in range');
+    ok(!room.hits.some((h) => h.monsterId === far.state.id), 'slam leaves a distant monster alone');
+    ok(near.state.staggerTicks >= SECONDARY_TUNING.quake.stunTicks, 'slam stuns');
+    ok(far.state.staggerTicks === 0, 'distant monster is not stunned');
+    ok(Object.values(room.skills.getZonesRecord() ?? {}).some((z) => z.kind === 'quake'), 'slam leaves a visual marker');
+  }
+  const boss = new Monster('boss_demon' as never, { x: 5, y: 5 }, 0);
+  ok(boss.applyStun(20) === false && boss.state.staggerTicks === 0, 'bosses cannot be stunned');
+
+  // Leap stops at a wall.
+  const w = makePlayer('warrior');
+  w.state.position = { x: 2, y: 2 };
+  w.useSecondary([], Math.PI, tiles);
+  ok(w.state.position.x >= 1.4 && w.state.position.x <= 2, `leap stops at the wall (x=${w.state.position.x.toFixed(2)})`);
+
+  // Passive: 10% alone, 20% beside an ally. Compare against a non-warrior
+  // with identical defense so only the passive differs.
+  const base = makePlayer('mage');
+  base.state.defense = p.state.defense;
+  base.state.hp = base.state.maxHp = 1000;
+  const solo = makePlayer('warrior');
+  solo.state.hp = solo.state.maxHp = 1000;
+  const paired = makePlayer('warrior');
+  paired.state.hp = paired.state.maxHp = 1000;
+  paired.allyNear = true;
+  const d0 = base.takeDamage(200).effectiveDamage;
+  const d1 = solo.takeDamage(200).effectiveDamage;
+  const d2 = paired.takeDamage(200).effectiveDamage;
+  ok(Math.abs(d1 / d0 - (1 - PASSIVE_TUNING.warrior.soloReduction)) < 0.02, `takes ${PASSIVE_TUNING.warrior.soloReduction * 100}% less alone (${d1}/${d0})`);
+  ok(Math.abs(d2 / d0 - (1 - PASSIVE_TUNING.warrior.allyReduction)) < 0.02, `takes ${PASSIVE_TUNING.warrior.allyReduction * 100}% less beside an ally (${d2}/${d0})`);
+  ok(solo.getThreatMult() === PASSIVE_TUNING.warrior.threatMult && base.getThreatMult() === 1, 'only the warrior generates extra threat');
+}
+
+// ---------------------------------------------------------------------------
+console.log('— Büyücü: Işınlanma + Arkan Birikimi —');
+{
+  const p = makePlayer('mage');
+  const room = makeRoom([p]);
+  const atOrigin = addMonster(room, 10.5, 10.5);
+  const res = p.useSecondary(targetsOf(room), 0, tiles);
+  ok(res?.type === 'blink', 'second skill is blink');
+  if (res?.type === 'blink') {
+    ok(Math.abs(p.state.position.x - (10 + SECONDARY_TUNING.blink.distance)) < 0.25, `blinks ~${SECONDARY_TUNING.blink.distance} tiles along the aim (x=${p.state.position.x.toFixed(2)})`);
+    room.skills.resolveSecondary(p, res);
+    const kinds = Object.values(room.skills.getZonesRecord() ?? {}).map((z) => z.kind);
+    ok(kinds.includes('ember') && kinds.includes('blink'), 'leaves a fire patch at the origin and an arrival marker');
+    for (let i = 0; i < SECONDARY_TUNING.blink.emberTicks; i++) room.skills.update();
+    const burns = room.hits.filter((h) => h.monsterId === atOrigin.state.id && h.type === 'fire').length;
+    ok(burns >= 5, `fire patch burns what stands in it (${burns} ticks)`);
+    ok(atOrigin.state.burnTicks > 0, 'fire patch sets targets burning');
+    ok(room.skills.getZoneCount() === 0, 'fire patch burns out');
+  }
+  // With no mouse aim it follows movement, never the nearest enemy.
+  const q = makePlayer('mage');
+  q.state.velocity = { x: 0, y: -0.1 };
+  q.useSecondary([{ position: { x: 12, y: 10 }, alive: true }], undefined, tiles);
+  ok(q.state.position.y < 10 - 3 && Math.abs(q.state.position.x - 10) < 0.01, 'without aim it blinks along the movement direction');
+  // Blink stops at a wall.
+  const w = makePlayer('mage');
+  w.state.position = { x: 3, y: 3 };
+  w.useSecondary([], Math.PI, tiles);
+  ok(w.state.position.x >= 1.4 && w.state.position.x < 3, `blink stops at the wall (x=${w.state.position.x.toFixed(2)})`);
+
+  // Passive: every 4th fireball is empowered.
+  const m = makePlayer('mage');
+  const flags: boolean[] = [];
+  const dmg: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    m.state.mana = m.state.maxMana;
+    const input = idleInput();
+    input.attack = true;
+    const shot = m.processInput(input, tiles, 1000 + i * 40, []);
+    flags.push(Boolean(shot?.state.empowered));
+    dmg.push(shot?.state.damage ?? 0);
+  }
+  ok(flags.join() === [false, false, false, true, false, false, false, true].join(), `every ${PASSIVE_TUNING.mage.every}th fireball is empowered (${flags.map((f) => (f ? 'X' : '.')).join('')})`);
+  ok(dmg[3] === Math.floor(dmg[0] * PASSIVE_TUNING.mage.damageMult), 'empowered fireball hits harder');
+}
+
+// ---------------------------------------------------------------------------
+console.log('— Okçu: Tuzak + Uzak Nişan —');
+{
+  const p = makePlayer('archer');
+  const room = makeRoom([p]);
+  const res = p.useSecondary([], undefined, tiles);
+  ok(res?.type === 'snare', 'second skill is snare');
+  if (res?.type === 'snare') {
+    room.skills.resolveSecondary(p, res);
+    for (let i = 0; i < 60; i++) room.skills.update();
+    ok(room.hits.length === 0 && room.skills.getZoneCount() === 1, 'an untouched trap waits');
+    const walker = addMonster(room, 10.3, 10);
+    const beside = addMonster(room, 11.2, 10.4);
+    const away = addMonster(room, 16, 10);
+    room.skills.update();
+    ok(room.hits.some((h) => h.monsterId === walker.state.id && h.type === 'poison'), 'the monster that steps on it is hit');
+    ok(room.hits.some((h) => h.monsterId === beside.state.id), 'so is one standing beside it');
+    ok(!room.hits.some((h) => h.monsterId === away.state.id), 'one across the room is not');
+    ok((walker.state.rootTicks ?? 0) > 0 && walker.state.poisonTicks > 0, 'trap roots and poisons');
+    // Rooted monsters do not move.
+    const x0 = walker.state.position.x;
+    for (let i = 0; i < 10; i++) walker.update([{ id: 'p_archer', position: { x: 20, y: 10 }, alive: true }], tiles);
+    ok(walker.state.position.x === x0, 'a rooted monster stays put');
+    const hitsAfterSpring = room.hits.length;
+    for (let i = 0; i < 20; i++) room.skills.update();
+    ok(room.hits.length === hitsAfterSpring, 'a trap springs once');
+    ok(room.skills.getZoneCount() === 0, 'a sprung trap is removed');
+    // Sets up Patlama: fire on the poisoned target detonates.
+    walker.takeDamage(10, 'normal', 'fire', p.state.id);
+    ok(walker.lastCombo === 'detonate', 'fire on a trapped target triggers Patlama');
+  }
+  // A trap nobody steps on expires.
+  const room2 = makeRoom([p]);
+  p.processInput(idleInput(), tiles, 1, []);
+  const q = makePlayer('archer');
+  const res2 = q.useSecondary([], undefined, tiles);
+  if (res2) room2.skills.resolveSecondary(q, res2);
+  for (let i = 0; i < SECONDARY_TUNING.snare.lifeTicks; i++) room2.skills.update();
+  ok(room2.skills.getZoneCount() === 0, 'an unused trap expires');
+
+  ok(p.getRangeBonusMult(1) === 1, 'no range bonus up close');
+  ok(Math.abs(p.getRangeBonusMult(PASSIVE_TUNING.archer.maxDist) - (1 + PASSIVE_TUNING.archer.maxBonus)) < 0.001, 'full range bonus at max distance');
+  ok(p.getRangeBonusMult(4) > 1 && p.getRangeBonusMult(4) < p.getRangeBonusMult(6), 'range bonus grows with distance');
+  ok(p.getRangeBonusMult(40) === p.getRangeBonusMult(PASSIVE_TUNING.archer.maxDist), 'range bonus is capped');
+  ok(makePlayer('mage').getRangeBonusMult(6) === 1, 'other classes get no range bonus');
+}
+
+// ---------------------------------------------------------------------------
+console.log('— Şifacı: Kutsal Kalkan + Şifalı Dokunuş —');
+{
+  const p = makePlayer('healer');
+  const hurt = makePlayer('warrior');
+  hurt.state.id = 'hurt';
+  hurt.state.position = { x: 12, y: 10 };
+  hurt.state.hp = 30;
+  const fine = makePlayer('archer');
+  fine.state.id = 'fine';
+  fine.state.position = { x: 11, y: 11 };
+  const distant = makePlayer('mage');
+  distant.state.id = 'distant';
+  distant.state.position = { x: 28, y: 28 };
+  distant.state.hp = 5;
+  const room = makeRoom([p, hurt, fine, distant]);
+  const res = p.useSecondary([], undefined, tiles, room.players.values());
+  ok(res?.type === 'holy_ward' && res.targetId === 'hurt', 'shield goes to the lowest-HP ally in range, not one across the map');
+  if (res?.type === 'holy_ward') {
+    ok(hurt.getState().barrierHp === res.amount && res.amount > 0, 'ally carries the barrier');
+    ok(!fine.getState().barrierHp && !p.getState().barrierHp, 'nobody else is shielded');
+    const hp = hurt.state.hp;
+    const soaked = hurt.takeDamage(20);
+    ok(hurt.state.hp === hp && soaked.effectiveDamage === 0 && (soaked.absorbed ?? 0) > 0, 'barrier absorbs a hit entirely');
+    hurt.takeDamage(5000);
+    ok(hurt.state.hp < hp && hurt.getState().barrierHp === 0, 'barrier breaks under a big hit and the rest goes through');
+  }
+  // Alone, it shields the healer; and it runs out.
+  const solo = makePlayer('healer');
+  const self = solo.useSecondary([], undefined, tiles, [solo]);
+  ok(self?.type === 'holy_ward' && self.targetId === solo.state.id && (solo.getState().barrierHp ?? 0) > 0, 'alone, the healer shields themself');
+  for (let i = 0; i < SECONDARY_TUNING.ward.ticks; i++) solo.processInput(idleInput(), tiles, 2000 + i, []);
+  ok(solo.getState().barrierHp === 0, 'barrier expires after its duration');
+
+  ok(p.getTouchHeal() === Math.floor(PASSIVE_TUNING.healer.base + p.state.attack * PASSIVE_TUNING.healer.attackMult), 'touch heal matches shared tuning');
+  ok(makePlayer('mage').getTouchHeal() === 0, 'other classes have no touch heal');
+}
+
+// ---------------------------------------------------------------------------
+console.log('— Haydut: Sis Bombası —');
+{
+  const p = makePlayer('rogue');
+  const room = makeRoom([p]);
+  const inside = addMonster(room, 11, 10);
+  const outside = addMonster(room, 18, 10);
+  inside.addThreat(p.state.id, 500);
+  const res = p.useSecondary([], undefined, tiles);
+  ok(res?.type === 'smoke_bomb', 'second skill is smoke_bomb');
+  if (res?.type === 'smoke_bomb') {
+    room.skills.resolveSecondary(p, res);
+    ok(inside.isBlinded() && !outside.isBlinded(), 'monsters in the cloud are blinded, others are not');
+    for (let i = 0; i < 20; i++) { room.skills.update(); inside.update([], tiles); outside.update([], tiles); }
+    ok(inside.isBlinded(), 'blindness holds while the monster stays in the cloud');
+    ok(p.getState().ambushReady === true, 'ambush is primed');
+    ok(p.rollCrit().isCrit, 'the next hit is a guaranteed crit');
+    ok(p.getState().ambushReady === false, 'ambush is spent after one hit');
+    for (let i = 0; i < SECONDARY_TUNING.smoke.ticks; i++) { room.skills.update(); inside.update([], tiles); }
+    ok(room.skills.getZoneCount() === 0 && !inside.isBlinded(), 'the cloud clears and sight returns');
+  }
+}
+
+// ---------------------------------------------------------------------------
+console.log('— Simyacı: Buz Şişesi + Damıtma Artığı —');
+{
+  const p = makePlayer('alchemist');
+  const ally = makePlayer('warrior');
+  ally.state.id = 'ally';
+  ally.state.position = { x: 12.5, y: 10.5 };
+  ally.state.hp = 40;
+  ally.state.mana = 0;
+  const room = makeRoom([p, ally]);
+  const target = addMonster(room, 13, 10);
+  const outside = addMonster(room, 20, 20);
+  const res = p.useSecondary(targetsOf(room), undefined, tiles);
+  ok(res?.type === 'frost_flask', 'second skill is frost_flask');
+  if (res?.type === 'frost_flask') {
+    ok(Math.hypot(res.position.x - 13, res.position.y - 10) < 0.4, 'flask lands on the nearest enemy');
+    room.skills.resolveSecondary(p, res);
+    ok(room.hits.some((h) => h.monsterId === target.state.id && h.type === 'ice'), 'flask deals ice damage');
+    ok(target.state.chillTicks > 0 && target.slowMultiplier < 1, 'target is chilled and slowed');
+    ok(outside.state.chillTicks === 0, 'monster outside is not chilled');
+    // Kırılma: a physical hit on the chilled target shatters.
+    target.takeDamage(10, 'normal', 'physical', ally.state.id);
+    ok(target.lastCombo === 'shatter' && target.state.chillTicks === 0, 'physical hit on the chilled target triggers Kırılma');
+    // The frost patch re-chills what stays in it.
+    for (let i = 0; i < 10; i++) room.skills.update();
+    ok(target.state.chillTicks > 0, 'frost patch chills again');
+
+    // Passive: a kill inside the zone releases a healing, mana-giving puff.
+    target.state.alive = false;
+    room.skills.onMonsterKilled(target);
+    ok(room.heals.some((h) => h.id === 'ally' && h.amount > 0), 'kill inside the zone heals a nearby ally');
+    ok(ally.state.mana === PASSIVE_TUNING.alchemist.mana, 'and gives them mana');
+    ok(Object.values(room.skills.getZonesRecord() ?? {}).some((z) => z.kind === 'puff'), 'the puff is visible');
+    const healsBefore = room.heals.length;
+    outside.state.alive = false;
+    room.skills.onMonsterKilled(outside);
+    ok(room.heals.length === healsBefore, 'a kill outside any zone releases nothing');
+    for (let i = 0; i < 80; i++) room.skills.update();
+    ok(room.skills.getZoneCount() === 0, 'frost and puff expire');
+  }
+  // Another class's zone never produces a puff.
+  const rogue = makePlayer('rogue');
+  const room2 = makeRoom([rogue]);
+  const m = addMonster(room2, 10.5, 10);
+  const smoke = rogue.useSecondary([], undefined, tiles);
+  if (smoke) room2.skills.resolveSecondary(rogue, smoke);
+  m.state.alive = false;
+  room2.skills.onMonsterKilled(m);
+  ok(room2.heals.length === 0, 'only the alchemist\'s zones release a puff');
 }
 
 // ---------------------------------------------------------------------------

@@ -15,6 +15,7 @@
  *   yaratiklar  every monster in the game, then the five bosses
  *   hikaye      why Zephara is dark, in the game's own words
  *   katlar      ten floors as a vertical shaft, grouped by act
+ *   modlar      the four ways to run the dungeon (shared/modes.ts)
  *   kalintilar  what a failed run still leaves you
  *   basla       the play block again, over the Fire
  *
@@ -27,7 +28,9 @@
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import Link from 'next/link';
 import { ACTS, CALLING, CLASS_STATS, PROLOGUE, THEMED_FLOOR_COUNT, floorTheme } from '../../shared/types';
+import { GAME_MODES, MODE_ORDER } from '../../shared/modes';
 import { MetaProgression } from '@/components/game/MetaProgression';
 import { META_UPGRADES, loadMeta, rankOf, type MetaState, type MetaUpgradeId } from '@/lib/meta-progression';
 import { EASE_OUT_EXPO } from '@/lib/motion';
@@ -46,7 +49,7 @@ import '../styles/landing.css';
 
 const NAV: ReadonlyArray<readonly [id: string, label: string]> = [
   ['nasil', 'Nasıl Oynanır'], ['siniflar', 'Sınıflar'], ['dovus', 'Dövüş'],
-  ['yaratiklar', 'Yaratıklar'], ['katlar', 'Katlar'], ['kalintilar', 'Kalıntılar'],
+  ['yaratiklar', 'Yaratıklar'], ['katlar', 'Katlar'], ['modlar', 'Modlar'], ['kalintilar', 'Kalıntılar'],
 ];
 
 /** Counts in headings are written out, the way Turkish titles read. */
@@ -71,13 +74,13 @@ type ControlRow = readonly [ReadonlyArray<string>, string];
 
 const KEY_CONTROLS: ReadonlyArray<ControlRow> = [
   [['W', 'A', 'S', 'D'], 'Hareket'], [['Fare'], 'Nişan'], [['Sol Tık'], 'Saldırı'],
-  [['Q'], 'Takla'], [['E'], 'Yetenek'], [['F'], 'Ultimate'], [['R'], 'Etkileşim'],
+  [['Q'], 'Takla'], [['E'], 'Yetenek'], [['C', 'Sağ Tık'], 'İkinci Yetenek'], [['F'], 'Ultimate'], [['R'], 'Etkileşim'],
 ];
 
 // What a phone actually shows (src/game/input/TouchControls.ts).
 const TOUCH_CONTROLS: ReadonlyArray<ControlRow> = [
   [['Ekranın Solu'], 'Hareket'], [['Kılıç Tuşu'], 'Saldırı'], [['Kılıcı Sürükle'], 'Nişan'],
-  [['Takla Tuşu'], 'Saldırıdan Kaç'], [['Parıltı Tuşu'], 'Yetenek'], [['Yıldız Tuşu'], 'Ultimate'],
+  [['Takla Tuşu'], 'Saldırıdan Kaç'], [['Parıltı Tuşu'], 'Yetenek'], [['2 Tuşu'], 'İkinci Yetenek'], [['Yıldız Tuşu'], 'Ultimate'],
   [['Anahtar Tuşu'], 'Etkileşim'],
 ];
 
@@ -271,7 +274,7 @@ export default function HomePage() {
               <li className="lp-step">
                 <div className="lp-step-art lp-step-art--party" aria-hidden>
                   {PARTY_PREVIEW.map((c) => (
-                    <SpriteCanvas key={c} kind="player" type={c} color={CLASS_STATS[c].color} scale={4} />
+                    <SpriteCanvas key={c} kind="player" type={c} color={CLASS_STATS[c].color} scale={2} />
                   ))}
                 </div>
                 <h3 className="lp-display"><span>3</span>Birlikte İnin</h3>
@@ -285,6 +288,7 @@ export default function HomePage() {
               <div><dt>Sınıf</dt><dd className="lp-display">{CLASS_COUNT}</dd></div>
               <div><dt>Canavar</dt><dd className="lp-display">{MONSTERS.length}</dd></div>
               <div><dt>Boss</dt><dd className="lp-display">{BOSSES.length}</dd></div>
+              <div><dt>Mod</dt><dd className="lp-display">{MODE_ORDER.length}</dd></div>
             </dl>
           </Section>
 
@@ -365,10 +369,31 @@ export default function HomePage() {
           {/* ── Floors ────────────────────────────────────────── */}
           <Section
             id="katlar" floor={7} title={`${word(THEMED_FLOOR_COUNT)} Kat, ${word(ACTS.length)} Perde`}
-            lead="Her kat ayrı bir mahalle: kendi taşı, kendi tehlikesi, kendi sırrı. Gördüğün taşlar oyunun kendi çizimi."
+            lead="Her kat ayrı bir mahalle: kendi taşı, kendi tehlikesi, kendi sırrı. Gördüğün zemin ve duvarlar oyundakilerin aynısı."
             className="lp-katlar"
           >
             <FloorShaft />
+          </Section>
+
+          {/* ── Modes ─────────────────────────────────────────── */}
+          <Section
+            id="modlar" floor={8} title={`${word(MODE_ORDER.length)} Mod, ${word(MODE_ORDER.length)} Ayrı İniş`}
+            lead="Aynı zindan, aynı sınıflar, başka kurallar. Modu oda sahibi lobide ya da sınıf seçiminde belirler."
+          >
+            <ul className="lp-modes">
+              {MODE_ORDER.map((id) => {
+                const mode = GAME_MODES[id];
+                return (
+                  <li key={id} className="lp-mode" style={{ ['--mode' as string]: mode.color }}>
+                    <h3 className="lp-display">{mode.name}</h3>
+                    <p>{mode.description}</p>
+                    <ul>
+                      {mode.rules.split(' · ').map((rule) => <li key={rule}>{rule}</li>)}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ul>
           </Section>
 
           {/* ── Meta progression ──────────────────────────────── */}
@@ -433,8 +458,11 @@ export default function HomePage() {
 
             <footer className="lp-wrap lp-footer">
               <span>© Dungeon Mates</span>
-              <span>Bütün sprite&apos;lar Canvas ile kodla çizilir, sprite sheet yok.</span>
-              <button type="button" onClick={() => scrollToTarget(0)}>Başa Dön</button>
+              <span>Kahramanlar kodla çizilir; canavarlar ve dokular açık lisanslı boyamalardır.</span>
+              <span className="lp-footer-links">
+                <Link href="/kunye">Görsel Künyesi</Link>
+                <button type="button" onClick={() => scrollToTarget(0)}>Başa Dön</button>
+              </span>
             </footer>
           </section>
         </main>

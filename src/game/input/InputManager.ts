@@ -1,7 +1,7 @@
 // ==========================================
 // Dungeon Mates — Input Manager
 // Keyboard + Gamepad support
-// WASD/Arrows + Space/E/R/Shift/Tab
+// WASD/Arrows + Space/E/C/R/Shift/Tab, mouse: left = attack, right = second skill
 // ==========================================
 
 import type { PlayerInput } from '../../../shared/types';
@@ -13,6 +13,7 @@ const KEY_BINDINGS = {
   right: ['ArrowRight', 'KeyD'] as const,
   attack: ['Space'] as const,
   ability: ['KeyE'] as const,
+  skill2: ['KeyC'] as const,
   interact: ['KeyR'] as const,
   dodge: ['KeyQ'] as const,
   ultimate: ['KeyF'] as const,
@@ -32,6 +33,7 @@ export class InputManager {
   private readonly keysDown: Set<string> = new Set();
   private attackPressed = false;
   private abilityPressed = false;
+  private skill2Pressed = false;
   private interactPressed = false;
   private dodgePressed = false;
   private ultimatePressed = false;
@@ -49,6 +51,7 @@ export class InputManager {
   private lastPointerMove = 0;
   private readonly handlePointerMove: (e: PointerEvent) => void;
   private readonly handlePointerDown: (e: PointerEvent) => void;
+  private readonly handleContextMenu: (e: Event) => void;
 
   // Gamepad state
   private gamepadIndex: number | null = null;
@@ -57,6 +60,7 @@ export class InputManager {
   private gamepadInteractPressed = false;
   private prevGpDodge = false;
   private prevGpUltimate = false;
+  private prevGpSkill2 = false;
 
   // Bound handlers for clean detach
   private readonly handleKeyDown: (e: KeyboardEvent) => void;
@@ -100,8 +104,13 @@ export class InputManager {
           this.attackPressed = true;
           this.lastAttackTime = now;
         }
+      } else if (e.button === 2) {
+        // Right mouse button — second skill, aimed where the pointer is.
+        this.skill2Pressed = true;
       }
     };
+    // The right button is a game key on the canvas, not a browser menu.
+    this.handleContextMenu = (e: Event) => { e.preventDefault(); };
     this.handleKeyDown = (e: KeyboardEvent) => {
       // Listeners are on window, so without this guard typing in the chat box moved
       // the character and preventDefault ate the space/E/R characters outright.
@@ -121,6 +130,9 @@ export class InputManager {
       }
       if (this.isKeyInBinding(e.code, KEY_BINDINGS.ability)) {
         this.abilityPressed = true;
+      }
+      if (!e.repeat && this.isKeyInBinding(e.code, KEY_BINDINGS.skill2)) {
+        this.skill2Pressed = true;
       }
       if (this.isKeyInBinding(e.code, KEY_BINDINGS.interact)) {
         this.interactPressed = true;
@@ -168,6 +180,7 @@ export class InputManager {
     window.addEventListener('blur', this.handleBlur);
     window.addEventListener('pointermove', this.handlePointerMove);
     (this.canvas ?? window).addEventListener('pointerdown', this.handlePointerDown as EventListener);
+    this.canvas?.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('gamepadconnected', this.handleGamepadConnected);
     window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
     this.attached = true;
@@ -181,6 +194,7 @@ export class InputManager {
     window.removeEventListener('blur', this.handleBlur);
     window.removeEventListener('pointermove', this.handlePointerMove);
     (this.canvas ?? window).removeEventListener('pointerdown', this.handlePointerDown as EventListener);
+    this.canvas?.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('gamepadconnected', this.handleGamepadConnected);
     window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
     this.keysDown.clear();
@@ -243,6 +257,9 @@ export class InputManager {
     const gpUltDown = this.isGamepadButtonDown(5);   // R1
     const dodge = this.dodgePressed || (gpDodgeDown && !this.prevGpDodge);
     const ultimate = this.ultimatePressed || (gpUltDown && !this.prevGpUltimate);
+    const gpSkill2Down = this.isGamepadButtonDown(3); // Y / Triangle
+    const skill2 = this.skill2Pressed || (gpSkill2Down && !this.prevGpSkill2);
+    this.prevGpSkill2 = gpSkill2Down;
     this.prevGpDodge = gpDodgeDown;
     this.prevGpUltimate = gpUltDown;
     const toggleMap = this.toggleMapPressed;
@@ -251,6 +268,7 @@ export class InputManager {
     // Consume edge-triggered presses
     this.attackPressed = false;
     this.abilityPressed = false;
+    this.skill2Pressed = false;
     this.interactPressed = false;
     this.dodgePressed = false;
     this.ultimatePressed = false;
@@ -259,7 +277,7 @@ export class InputManager {
     this.gamepadAbilityPressed = false;
     this.gamepadInteractPressed = false;
 
-    return { dx, dy, attack, ability, interact, interactHeld, dodge, ultimate, sprint, toggleMap, aimAngle: this.getAimAngle() };
+    return { dx, dy, attack, ability, skill2, interact, interactHeld, dodge, ultimate, sprint, toggleMap, aimAngle: this.getAimAngle() };
   }
 
   /**
@@ -319,6 +337,7 @@ export class InputManager {
       KEY_BINDINGS.right,
       KEY_BINDINGS.attack,
       KEY_BINDINGS.ability,
+      KEY_BINDINGS.skill2,
       KEY_BINDINGS.interact,
       KEY_BINDINGS.sprint,
       KEY_BINDINGS.toggleMap,

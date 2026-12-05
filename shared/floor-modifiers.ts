@@ -14,14 +14,17 @@
 
 export type FloorModifierId =
   | 'reduced_healing' | 'darkness' | 'haste_monsters' | 'fragile' | 'drought' | 'burning_ground'
-  | 'glass_cannon' | 'swarm' | 'frenzy' | 'brittle_foes';
+  | 'glass_cannon' | 'swarm' | 'frenzy' | 'brittle_foes'
+  | 'glass_ball' | 'famine' | 'short_fuse' | 'bounty' | 'elite_tide';
 
 /**
  * `curse` tek yönlü ceza, `tradeoff` iki yönlü.
  * Arayüz ikisini farklı renklendiriyor — oyuncu neyle karşılaştığını
  * okumadan önce görebilmeli.
+ * `mutator` kat başına çekilmez: Haftalık Sefer'in o haftaki sabit üçlüsüne
+ * girer (`shared/challenges.ts` → `weeklyMutators`) ve seferin her katında geçerlidir.
  */
-export type FloorModifierKind = 'curse' | 'tradeoff';
+export type FloorModifierKind = 'curse' | 'tradeoff' | 'mutator';
 
 export type FloorModifier = {
   id: FloorModifierId;
@@ -56,7 +59,37 @@ export const FLOOR_MODIFIERS: Record<FloorModifierId, FloorModifier> = {
     id: 'brittle_foes', name: 'Çatlak Kabuk', kind: 'tradeoff',
     description: 'Canavarların savunması yok, ama %25 daha sert vuruyorlar',
   },
+
+  // --- mutatörler: yalnız Haftalık Sefer'de, seferin tamamında ---
+  glass_ball: {
+    id: 'glass_ball', name: 'Cam Top', kind: 'mutator',
+    description: 'Herkes iki kat vurur: sen de, canavarlar da',
+  },
+  famine: {
+    id: 'famine', name: 'Kıtlık', kind: 'mutator',
+    description: 'Dükkânda iksir satılmaz',
+  },
+  short_fuse: {
+    id: 'short_fuse', name: 'Kısa Fitil', kind: 'mutator',
+    description: 'Her elit ölürken patlar',
+  },
+  bounty: {
+    id: 'bounty', name: 'Bereket', kind: 'mutator',
+    description: 'Altın %50 fazla düşer, canavarların canı %25 artar',
+  },
+  elite_tide: {
+    id: 'elite_tide', name: 'Seçkin Akını', kind: 'mutator',
+    description: 'Elit çıkma şansı iki katına çıkar',
+  },
 } as const;
+
+/** Kat başına çekilebilenler: mutatörler bu havuza girmez. */
+export const ROLLABLE_MODIFIER_IDS: readonly FloorModifierId[] = (Object.keys(FLOOR_MODIFIERS) as FloorModifierId[])
+  .filter((id) => FLOOR_MODIFIERS[id].kind !== 'mutator');
+
+export function isFloorModifierId(value: unknown): value is FloorModifierId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(FLOOR_MODIFIERS, value);
+}
 
 /** Sayısal etkiler tek yerde: sunucu bunları okuyor, arayüz açıklamayı. */
 export const MODIFIER_EFFECTS = {
@@ -69,4 +102,8 @@ export const MODIFIER_EFFECTS = {
   brittleDamageMult: 1.25,
   fragileDamageTaken: 1.2,
   hasteSpeedMult: 1.3,
+  glassBallDamageMult: 2,
+  bountyGoldMult: 1.5,
+  bountyHpMult: 1.25,
+  eliteTideChanceMult: 2,
 } as const;

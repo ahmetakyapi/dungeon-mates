@@ -8,7 +8,13 @@
  *   npx tsx scripts/boss-check.ts
  */
 import { Monster } from '../server/entities/Monster';
-import { TELEGRAPH_NONE, type MonsterType } from '../shared/types';
+import {
+  TELEGRAPH_NONE, TELEGRAPH_LINE, MONSTER_STATS, BOSS_PHASES, bossPhaseCount, isBossMonster, isMiniBoss,
+  BOSS_ENRAGE_AFTER_TICKS, MINIBOSS_ENRAGE_AFTER_TICKS, BOSS_ENRAGE_STEP_TICKS, BOSS_ENRAGE_MAX_STACKS,
+  MINI_BOSS_BY_FLOOR, MINI_BOSSES, BOSS_RUSH_POOL, ENDLESS_BOSS_POOL, STORY_BOSS_BY_FLOOR, BOSS_PHASE_LINES,
+  bossRushPoolComplete, bossLore, partyExtra, MONSTER_NAMES,
+  type MonsterType,
+} from '../shared/types';
 
 const tiles = Array.from({ length: 48 }, () => Array.from({ length: 48 }, () => 'floor' as const));
 
@@ -107,6 +113,162 @@ console.log('\nBoss fights');
   const fled = hit(true);
   check('standing in the nova gets hit', stood > 0, `${stood} hits`);
   check('walking out of the nova avoids it', fled < stood, `stood=${stood} fled=${fled}`);
+}
+
+// ---------------------------------------------------------------------------
+// Content pack 2: nine bosses, every one with phases, a soft enrage and
+// mechanics that grow with the party.
+// ---------------------------------------------------------------------------
+const ALL_BOSSES = (Object.keys(MONSTER_STATS) as MonsterType[]).filter(isBossMonster);
+
+/** HP ratio in the middle of phase `k`'s band. */
+function ratioForPhase(type: MonsterType, k: number): number {
+  const steps = BOSS_PHASES[type] ?? [];
+  const hi = k === 0 ? 1 : steps[k - 1];
+  const lo = k < steps.length ? steps[k] : 0;
+  return lo + (hi - lo) * 0.5;
+}
+
+type Watch = {
+  phase: number; dangers: number; kinds: Set<string>; minArm: number; summoned: number;
+  lineTelegraph: boolean; anyTell: boolean; hidden: boolean;
+};
+/** Pin a boss in one phase and count what it asks the room for. */
+function watch(type: MonsterType, hpRatio: number, partySize: number, ticks: number, playerCount = partySize, kite = false): Watch {
+  const m = new Monster(type, { x: 24, y: 24 }, 0);
+  m.scaleForPlayerCount(partySize);
+  const spots = [[27, 24], [21, 26], [25, 29], [30, 20]];
+  const players = spots.slice(0, playerCount).map(([x, y], i) => ({ id: `p${i}`, position: { x, y }, alive: true }));
+  const w: Watch = { phase: 0, dangers: 0, kinds: new Set(), minArm: 999, summoned: 0, lineTelegraph: false, anyTell: false, hidden: false };
+  for (let i = 0; i < ticks; i++) {
+    m.state.hp = Math.max(1, Math.floor(m.state.maxHp * hpRatio));
+    m.combatTicks = 0; // keep the enrage out of this measurement
+    // A kiting player: every few seconds they are five tiles off again.
+    if (kite && i % 70 === 0) {
+      players[0].position.x = m.state.position.x + (i % 140 === 0 ? 5 : -5);
+      players[0].position.y = m.state.position.y;
+    }
+    m.update(players, tiles);
+    w.phase = Math.max(w.phase, m.state.bossPhase);
+    for (const d of m.dangerRequests) { w.dangers++; w.kinds.add(d.kind); if ((d.damage ?? 0) > 0) w.minArm = Math.min(w.minArm, d.armTicks); }
+    for (const r of m.summonRequests) w.summoned += r.count;
+    if (m.shouldSummon) { w.summoned++; m.shouldSummon = false; }
+    if (m.state.telegraphKind === TELEGRAPH_LINE) w.lineTelegraph = true;
+    if (m.state.telegraphKind !== TELEGRAPH_NONE) w.anyTell = true;
+    if (m.hidden) w.hidden = true;
+    m.aoeHits.length = 0;
+  }
+  return w;
+}
+
+console.log('\nBoss roster');
+{
+  check('nine bosses: five story, four Bekçi', ALL_BOSSES.length === 9 && MINI_BOSSES.length === 4 && MINI_BOSSES.every(isMiniBoss),
+    `${ALL_BOSSES.length} / ${MINI_BOSSES.length}`);
+  for (const b of ALL_BOSSES) {
+    const lore = bossLore(b);
+    check(`${b} has a name, a title, intro and phase lines`,
+      !!MONSTER_NAMES[b]?.name && !!lore && lore.title.length > 0 && lore.intro.length > 0
+      && Object.keys(BOSS_PHASE_LINES[b] ?? {}).length >= bossPhaseCount(b) - 1,
+      `${lore?.name} lines=${Object.keys(BOSS_PHASE_LINES[b] ?? {}).length}`);
+    check(`${b} has at least two phases`, bossPhaseCount(b) >= 2, String(bossPhaseCount(b)));
+  }
+  check('story bosses keep their floors', STORY_BOSS_BY_FLOOR[3] === 'boss_forge_guardian' && STORY_BOSS_BY_FLOOR[5] === 'boss_spider_queen'
+    && STORY_BOSS_BY_FLOOR[7] === 'boss_stone_warden' && STORY_BOSS_BY_FLOOR[8] === 'boss_flame_knight' && STORY_BOSS_BY_FLOOR[10] === 'boss_demon');
+  const miniFloors = Object.keys(MINI_BOSS_BY_FLOOR).map(Number);
+  check('Bekçi live on boss-less floors only', miniFloors.length === 4 && miniFloors.every((f) => !STORY_BOSS_BY_FLOOR[f]), miniFloors.join(','));
+  check('Boss Koşusu pool covers every stop and holds every boss', bossRushPoolComplete()
+    && ALL_BOSSES.every((b) => Object.values(BOSS_RUSH_POOL).some((pool) => pool.includes(b))));
+  check('Boss Koşusu still ends on Karanmir', BOSS_RUSH_POOL[10].length === 1 && BOSS_RUSH_POOL[10][0] === 'boss_demon');
+  check('Sonsuz Derinlik rotates all nine', ENDLESS_BOSS_POOL.length === 9 && new Set(ENDLESS_BOSS_POOL).size === 9);
+  check('a Bekçi is lighter than the story boss of its act',
+    MONSTER_STATS.boss_goblin_king.hp < MONSTER_STATS.boss_forge_guardian.hp
+    && MONSTER_STATS.boss_hag.hp < MONSTER_STATS.boss_spider_queen.hp
+    && MONSTER_STATS.boss_spriggan.hp < MONSTER_STATS.boss_stone_warden.hp
+    && MONSTER_STATS.boss_cinder_dragon.hp < MONSTER_STATS.boss_demon.hp);
+}
+
+console.log('\nBoss phases');
+for (const b of ALL_BOSSES) {
+  const count = bossPhaseCount(b);
+  // A whole fight: HP falls steadily and every phase is entered in order.
+  {
+    const m = new Monster(b, { x: 24, y: 24 }, 0);
+    const player = { id: 'p1', position: { x: 27, y: 24 }, alive: true };
+    const order: number[] = [];
+    const total = 900;
+    for (let i = 0; i < total; i++) {
+      m.state.hp = Math.max(1, Math.floor(m.state.maxHp * (1 - i / total)));
+      m.update([player], tiles);
+      if (order[order.length - 1] !== m.state.bossPhase) order.push(m.state.bossPhase);
+    }
+    check(`${b} enters all ${count} phases in order`, order.join() === Array.from({ length: count }, (_, i) => i).join(), order.join('>'));
+  }
+  const first = watch(b, ratioForPhase(b, 0), 1, 900);
+  const last = watch(b, ratioForPhase(b, count - 1), 1, 900);
+  console.log(`  ${b}: p0 dangers=${first.dangers} [${[...first.kinds].join()}] summons=${first.summoned} | last dangers=${last.dangers} [${[...last.kinds].join()}] summons=${last.summoned}`);
+  check(`${b} stays in the pinned phase`, first.phase === 0 && last.phase === count - 1, `${first.phase}/${last.phase}`);
+  const lastFar = b === 'boss_flame_knight' ? watch(b, ratioForPhase(b, count - 1), 1, 900, 1, true) : last;
+  check(`${b} final phase adds ground mechanics`, lastFar.dangers > 0 && lastFar.dangers + lastFar.summoned > first.dangers + first.summoned,
+    `${first.dangers}+${first.summoned} → ${lastFar.dangers}+${lastFar.summoned}`);
+  check(`${b} ground mechanics are telegraphed (≥0.5s to arm)`, last.minArm >= 10, `${last.minArm} ticks`);
+}
+
+console.log('\nNew boss mechanics');
+{
+  const knight = watch('boss_flame_knight', 0.9, 1, 900, 1, true);
+  check('Alev Şövalyesi telegraphs its charge with a lane', knight.lineTelegraph);
+  const knightLate = watch('boss_flame_knight', 0.2, 1, 900, 1, true);
+  check('…and leaves a burning trail later on', knightLate.kinds.has('fire'), [...knightLate.kinds].join());
+  const queen = watch('boss_spider_queen', 0.2, 1, 1200);
+  check('Selvira leaves the floor and drops back down', queen.hidden && queen.kinds.has('burrow'), [...queen.kinds].join());
+  check('Selvira spins web fields from her second phase', watch('boss_spider_queen', 0.5, 1, 900).kinds.has('web'));
+  check('Taş Muhafız brings the ceiling down', watch('boss_stone_warden', 0.5, 1, 900).kinds.has('rock'));
+  check('Demirci Koruyucu throws sparks from the forge', watch('boss_forge_guardian', 0.5, 1, 900).kinds.has('fire'));
+  const demon = watch('boss_demon', 0.4, 1, 1200);
+  check('Karanmir raises fire pillars and sweeps lanes', demon.kinds.has('fire') && demon.dangers > 4, `${demon.dangers}`);
+  check('Gorbak Reis lobs bombs and calls his gang', watch('boss_goblin_king', 0.9, 1, 900).kinds.has('blast')
+    && watch('boss_goblin_king', 0.3, 1, 900).summoned > 0);
+  const hag = watch('boss_hag', 0.2, 1, 1200);
+  check('Morga Ana hexes the ground and raises puppets', hag.kinds.has('hex') && hag.summoned > 0, `${[...hag.kinds].join()} s=${hag.summoned}`);
+  const sprig = watch('boss_spriggan', 0.5, 1, 1200);
+  check('Kirli Filiz roots lanes and grows saplings', sprig.kinds.has('root') && sprig.summoned > 0, `${[...sprig.kinds].join()} s=${sprig.summoned}`);
+  const dragon = watch('boss_cinder_dragon', 0.2, 1, 1200);
+  check('Azhar breathes a telegraphed cone and rains cinders', dragon.anyTell && dragon.kinds.has('fire') && dragon.dangers > 6, `${dragon.dangers}`);
+}
+
+console.log('\nParty scaling');
+{
+  check('partyExtra: 0 for one or two, 1 for three, 2 for four', partyExtra(1) === 0 && partyExtra(2) === 0 && partyExtra(3) === 1 && partyExtra(4) === 2);
+  // Same four targets on the floor; only the size the boss was scaled for changes.
+  for (const b of ALL_BOSSES) {
+    const k = bossPhaseCount(b) - 1;
+    let small = 0; let big = 0;
+    for (let run = 0; run < 3; run++) {
+      const a = watch(b, ratioForPhase(b, k), 1, 1200, 4);
+      const c = watch(b, ratioForPhase(b, k), 4, 1200, 4);
+      small += a.dangers + a.summoned; big += c.dangers + c.summoned;
+    }
+    check(`${b} asks more of a party of four`, big > small, `${small} → ${big}`);
+  }
+}
+
+console.log('\nSoft enrage');
+for (const b of ALL_BOSSES) {
+  const m = new Monster(b, { x: 24, y: 24 }, 0);
+  const player = { id: 'p1', position: { x: 27, y: 24 }, alive: true };
+  const after = isMiniBoss(b) ? MINIBOSS_ENRAGE_AFTER_TICKS : BOSS_ENRAGE_AFTER_TICKS;
+  const base = m.scaledAttack;
+  m.update([player], tiles);
+  const calm = m.enrageStacks === 0;
+  m.combatTicks = after + 1;
+  m.update([player], tiles);
+  const one = m.enrageStacks; const atkOne = m.scaledAttack;
+  m.combatTicks = after + BOSS_ENRAGE_STEP_TICKS * 100;
+  m.update([player], tiles);
+  check(`${b} enrages on a timer, in steps, with a cap`,
+    calm && one === 1 && atkOne > base && m.enrageStacks === BOSS_ENRAGE_MAX_STACKS && m.scaledAttack > atkOne && m.getState().enraged === true,
+    `${base} → ${atkOne} → ${m.scaledAttack} (${m.enrageStacks} stacks)`);
 }
 
 console.log(failures === 0 ? '\nAll boss checks passed.\n' : `\n${failures} boss check(s) failed.\n`);

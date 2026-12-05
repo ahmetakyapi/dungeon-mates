@@ -4,6 +4,8 @@ import {
   TileType,
   TILE_SIZE,
   TICK_RATE,
+  type DamageType,
+  type WeaponDef,
 } from '../../shared/types';
 
 let nextProjectileId = 0;
@@ -13,7 +15,7 @@ const generateProjectileId = (): string => {
   return `proj_${nextProjectileId}_${Date.now()}`;
 };
 
-const PROJECTILE_CONFIG = {
+export const PROJECTILE_CONFIG = {
   arrow: { speed: 8, lifetime: 1.2, radius: 0.2, aoe: false },
   fireball: { speed: 5, lifetime: 1.5, radius: 0.3, aoe: true, aoeRadius: 1.5 },
   sword_slash: { speed: 0, lifetime: 0.15, radius: 1.2, aoe: false },
@@ -29,6 +31,14 @@ const PROJECTILE_CONFIG = {
   // Simyacı — a lobbed flask. Lifetime IS its range (~4.2 tiles): it bursts where
   // it lands even when it hits nothing, see SkillEffects.onProjectileExpired.
   flask: { speed: 6.5, lifetime: 0.65, radius: 0.28, aoe: true, aoeRadius: 1.25 },
+  bone_bolt: { speed: 4.8, lifetime: 1.9, radius: 0.26, aoe: false },
+  // Slow on purpose: the hit also slows, so the dodge window has to be generous.
+  frost_bolt: { speed: 4.2, lifetime: 2.0, radius: 0.28, aoe: false },
+  ember_bolt: { speed: 5.8, lifetime: 1.6, radius: 0.27, aoe: false },
+  // Fırtına Kitabı — quick and single-target; the chain is resolved on hit.
+  spark_bolt: { speed: 7, lifetime: 1.07, radius: 0.25, aoe: false },
+  // Derin Nişancı: the dodge is the 1.5 s aim, not the flight. Fast and thin.
+  sniper_bolt: { speed: 12, lifetime: 1.0, radius: 0.22, aoe: false },
 } as const;
 
 export class Projectile {
@@ -40,9 +50,16 @@ export class Projectile {
   public pierceRemaining = 0;
   /** Monsters already hit, so one pass cannot damage the same target twice. */
   public readonly piercedIds: string[] = [];
-  private readonly radius: number;
+  /**
+   * The weapon behind a BASIC attack (null for abilities, ultimates and monster
+   * shots). `server/WeaponEffects.ts` reads it to apply the weapon's special.
+   */
+  public weapon: WeaponDef | null = null;
+  /** Overrides the damage type GameRoom derives from the projectile type. */
+  public damageType: DamageType | null = null;
+  private radius: number;
   private readonly isAoe: boolean;
-  private readonly aoeRadius: number;
+  private aoeRadius: number;
 
   constructor(
     ownerId: string,
@@ -72,6 +89,31 @@ export class Projectile {
 
   getRadius(): number {
     return this.radius;
+  }
+
+  /** Büyücü pasifi (Arkan Birikimi): harder hit, wider blast. */
+  empower(damageMult: number, aoeMult: number): void {
+    this.state.damage = Math.floor(this.state.damage * damageMult);
+    this.aoeRadius *= aoeMult;
+    this.state.empowered = true;
+  }
+
+  /** Weapon shaping — basic attacks only (`server/WeaponEffects.ts`). */
+  setSpeed(speed: number): void {
+    this.state.velocity.x = this.state.direction.x * speed;
+    this.state.velocity.y = this.state.direction.y * speed;
+  }
+
+  setLifetimeTicks(ticks: number): void {
+    this.state.lifetime = Math.max(1, Math.round(ticks));
+  }
+
+  setRadius(radius: number): void {
+    this.radius = radius;
+  }
+
+  scaleAoe(mult: number): void {
+    this.aoeRadius *= mult;
   }
 
   getIsAoe(): boolean {

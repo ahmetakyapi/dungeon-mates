@@ -425,6 +425,116 @@ export class SoundManager {
     this.playTone(base * 1.5, 0.36, 'sine', 0.09, undefined, ctx.currentTime + 0.24);
   }
 
+  // ----- İkinci yetenekler (sağ tık / C) -----
+
+  /** Yer Sarsıntısı — a body landing: sub thump, cracking stone, falling grit. */
+  playGroundSlam(): void {
+    if (!this.canPlay('groundSlam', 250)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(120, 0.32, 'sine', 0.36, 30);
+    this.playTone(70, 0.22, 'triangle', 0.22, 38);
+    this.playNoise(0.2, 0.3, 700, 'lowpass');
+    this.playNoise(0.07, 0.16, 3200, 'bandpass', ctx.currentTime + 0.03);
+    for (let i = 0; i < 4; i++) {
+      const t = ctx.currentTime + 0.1 + i * 0.05 + Math.random() * 0.02;
+      this.playNoise(0.04, 0.07, 1800 + Math.random() * 1400, 'bandpass', t);
+    }
+  }
+
+  /** Işınlanma — air folding shut, then a bright arrival two octaves up. */
+  playBlink(): void {
+    if (!this.canPlay('blink', 200)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(880, 0.12, 'sine', 0.14, 180);
+    this.playNoise(0.1, 0.1, 2600, 'bandpass');
+    this.playTone(330, 0.14, 'triangle', 0.12, 1320, ctx.currentTime + 0.09);
+    this.playTone(1760, 0.1, 'sine', 0.07, 2640, ctx.currentTime + 0.15);
+    this.playNoise(0.2, 0.08, 900, 'lowpass', ctx.currentTime + 0.1);
+  }
+
+  /** Tuzak kuruluyor — a spring pulled back and a latch catching. */
+  playTrapSet(): void {
+    if (!this.canPlay('trapSet', 200)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(240, 0.12, 'sawtooth', 0.07, 520);
+    this.playTone(1500, 0.025, 'square', 0.09, 900, ctx.currentTime + 0.13);
+    this.playNoise(0.03, 0.1, 5200, 'highpass', ctx.currentTime + 0.13);
+    this.playTone(900, 0.02, 'square', 0.06, 700, ctx.currentTime + 0.19);
+  }
+
+  /** Tuzak kapanıyor — steel jaws, then the hiss of the poison. */
+  playTrapSnap(): void {
+    if (!this.canPlay('trapSnap', 150)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const v = 0.94 + Math.random() * 0.12;
+    this.playTone(2100 * v, 0.05, 'square', 0.16, 700 * v);
+    this.playNoise(0.05, 0.26, 4800, 'highpass');
+    this.playTone(150, 0.12, 'triangle', 0.2, 60);
+    this.playTone(3100 * v, 0.18, 'sine', 0.05, 2500 * v, ctx.currentTime + 0.03);
+    this.playNoise(0.3, 0.09, 2800, 'bandpass', ctx.currentTime + 0.06);
+  }
+
+  /** Kutsal Kalkan — a bell-like fifth settling over a soft shimmer. */
+  playHolyWard(): void {
+    if (!this.canPlay('holyWard', 250)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const base = 587;
+    this.playTone(base, 0.5, 'sine', 0.13);
+    this.playTone(base * 1.5, 0.5, 'sine', 0.1, undefined, ctx.currentTime + 0.05);
+    this.playTone(base * 2, 0.4, 'triangle', 0.06, undefined, ctx.currentTime + 0.1);
+    this.playNoise(0.3, 0.05, 6000, 'highpass', ctx.currentTime + 0.02);
+  }
+
+  /** Kalkan kırıldı — the same bell, cracked and falling. */
+  playWardBreak(): void {
+    if (!this.canPlay('wardBreak', 200)) return;
+    this.playTone(1174, 0.16, 'triangle', 0.1, 420);
+    this.playNoise(0.08, 0.12, 5200, 'highpass');
+  }
+
+  /** Sis Bombası — a dull pop and a long exhale of smoke. */
+  playSmokeBomb(): void {
+    if (!this.canPlay('smokeBomb', 300)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(180, 0.1, 'sine', 0.24, 55);
+    this.playNoise(0.05, 0.2, 1200, 'lowpass');
+    this.playNoise(0.7, 0.14, 1500, 'bandpass', ctx.currentTime + 0.04);
+    this.playNoise(0.5, 0.06, 500, 'lowpass', ctx.currentTime + 0.1);
+  }
+
+  /** Buz Şişesi — glass, then the creak of a floor freezing over. */
+  playFrostFlask(): void {
+    if (!this.canPlay('frostFlask', 250)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const v = 0.92 + Math.random() * 0.16;
+    this.playNoise(0.06, 0.2, 5800 * v, 'highpass');
+    this.playTone(2600 * v, 0.04, 'square', 0.06, 1700 * v);
+    for (let i = 0; i < 5; i++) {
+      const t = ctx.currentTime + 0.04 + i * 0.05;
+      this.playTone(1900 + i * 260, 0.07, 'sine', 0.07, 2600 + i * 300, t);
+    }
+    this.playNoise(0.35, 0.07, 4200, 'bandpass', ctx.currentTime + 0.05);
+    this.playTone(140, 0.2, 'triangle', 0.1, 90, ctx.currentTime + 0.02);
+  }
+
+  /** Damıtma Artığı — a cork and a small rising major third. */
+  playPotionPuff(): void {
+    if (!this.canPlay('potionPuff', 250)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(420, 0.05, 'sine', 0.12, 900);
+    this.playNoise(0.2, 0.07, 2200, 'bandpass', ctx.currentTime + 0.03);
+    this.playTone(660, 0.18, 'sine', 0.08, undefined, ctx.currentTime + 0.06);
+    this.playTone(830, 0.22, 'sine', 0.07, undefined, ctx.currentTime + 0.13);
+  }
+
   // =====================
   // SFX - Hit/Damage
   // =====================

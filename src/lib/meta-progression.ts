@@ -9,7 +9,8 @@
 // simülasyona ait, meta ilerleme oyuncunun kendi cihazına ait.
 // ==========================================
 
-import type { PlayerClass } from '../../shared/types';
+import type { PlayerClass, DifficultyId, GameModeId } from '../../shared/types';
+import { DIFFICULTIES, isDifficultyId, isGameModeId, bossRushStage, STORY_FLOORS } from '../../shared/types';
 
 const STORAGE_KEY = 'dungeon-mates-meta-v1';
 
@@ -25,14 +26,39 @@ export type RunRecord = {
   level: number;
   /** Saniye */
   time: number;
+  /** Zorluk kademesi. Eski kayıtlarda yok — Normal sayılır. */
+  difficulty?: DifficultyId;
+  /** Oyun modu. Eski kayıtlarda yok — Sefer sayılır. */
+  mode?: GameModeId;
+  /** Günlük Sefer: zindanın tohumlandığı UTC günü ("2026-12-05"). */
+  dailySeed?: string;
 };
+
+/** Günlük Sefer'in o günkü en iyi sonucu. */
+export type DailyResult = {
+  outcome: 'victory' | 'defeat';
+  floors: number;
+  /** Saniye */
+  time: number;
+  playerClass: PlayerClass;
+};
+
+/** Yerelde tutulan günlük sonuç sayısı. */
+const DAILY_HISTORY_DAYS = 30;
 
 export type MetaUpgradeId =
   | 'vitality'
   | 'might'
   | 'fortune'
   | 'swiftness'
-  | 'insight';
+  | 'insight'
+  // İkinci kademe — mücadele ödülleriyle haftalar boyunca biriktirilecek hedefler.
+  | 'reserve'
+  | 'bulwark'
+  | 'provisions'
+  | 'mender'
+  | 'keen'
+  | 'resolve';
 
 export type MetaUpgradeDef = {
   id: MetaUpgradeId;
@@ -42,6 +68,8 @@ export type MetaUpgradeDef = {
   maxRank: number;
   /** Her rank için maliyet (kadim şard). */
   costPerRank: number;
+  /** 2: ikinci kademe (pahalı, uzun vadeli). Yoksa birinci kademe. */
+  tier?: 2;
 };
 
 export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
@@ -85,6 +113,54 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
     maxRank: 4,
     costPerRank: 4,
   },
+  reserve: {
+    id: 'reserve', tier: 2,
+    name: 'Mana Kaynağı',
+    description: 'Her rank +6 başlangıç max mana',
+    emoji: '🔷',
+    maxRank: 5,
+    costPerRank: 6,
+  },
+  bulwark: {
+    id: 'bulwark', tier: 2,
+    name: 'Zırh Ustalığı',
+    description: 'Her rank +1 başlangıç savunma',
+    emoji: '🛡️',
+    maxRank: 4,
+    costPerRank: 10,
+  },
+  provisions: {
+    id: 'provisions', tier: 2,
+    name: 'Erzak',
+    description: 'Her rank sefere +20 altınla başlatır',
+    emoji: '🎒',
+    maxRank: 4,
+    costPerRank: 7,
+  },
+  mender: {
+    id: 'mender', tier: 2,
+    name: 'Şifa Bilgisi',
+    description: 'Her rank yerden alınan iksirleri %10 güçlendirir',
+    emoji: '🧪',
+    maxRank: 3,
+    costPerRank: 10,
+  },
+  keen: {
+    id: 'keen', tier: 2,
+    name: 'Keskin Göz',
+    description: 'Her rank +%2 kritik şansı',
+    emoji: '🎯',
+    maxRank: 4,
+    costPerRank: 9,
+  },
+  resolve: {
+    id: 'resolve', tier: 2,
+    name: 'Küllerden',
+    description: 'Her rank canlandırıldığında +%5 can',
+    emoji: '🔥',
+    maxRank: 3,
+    costPerRank: 12,
+  },
 } as const;
 
 export type MetaState = {
@@ -95,9 +171,16 @@ export type MetaState = {
   upgrades: Partial<Record<MetaUpgradeId, number>>;
   /** En iyi run'lar, en yeniden eskiye, en fazla 20 kayıt. */
   history: RunRecord[];
+  /** Sefer ve Günlük Sefer'de ulaşılan en derin kat (1-10). */
   bestFloor: number;
   totalRuns: number;
   victories: number;
+  /** Sonsuz Derinlik rekoru: ulaşılan en derin kat. */
+  bestEndless: number;
+  /** Boss Koşusu rekoru: yenilen boss sayısı (0-5). */
+  bestBossRush: number;
+  /** Günlük Sefer sonuçları, gün anahtarıyla; her gün için en iyisi. */
+  daily: Record<string, DailyResult>;
 };
 
 const EMPTY: MetaState = {
@@ -108,6 +191,9 @@ const EMPTY: MetaState = {
   bestFloor: 0,
   totalRuns: 0,
   victories: 0,
+  bestEndless: 0,
+  bestBossRush: 0,
+  daily: {},
 };
 
 export function loadMeta(): MetaState {
@@ -121,6 +207,7 @@ export function loadMeta(): MetaState {
       ...parsed,
       upgrades: { ...parsed.upgrades },
       history: Array.isArray(parsed.history) ? parsed.history : [],
+      daily: parsed.daily && typeof parsed.daily === 'object' ? { ...parsed.daily } : {},
     };
   } catch {
     // Corrupt or unavailable storage should never block play.
@@ -141,21 +228,59 @@ export function saveMeta(state: MetaState): void {
  * Shards earned from a finished run. Deliberately rewards depth over kill count so
  * pushing further is always worth more than farming an early floor.
  */
-export function shardsForRun(record: Pick<RunRecord, 'floors' | 'outcome' | 'level'>): number {
-  const depth = Math.max(0, record.floors - 1) * 2;
+export function shardsForRun(record: Pick<RunRecord, 'floors' | 'outcome' | 'level' | 'difficulty' | 'mode'>): number {
+  const mode = isGameModeId(record.mode) ? record.mode : 'story';
+  // Depth pays 2 per floor through the story's ten; Sonsuz Derinlik pays 1 per
+  // floor after that, and Boss Koşusu pays 4 per boss beaten (its "floors" are
+  // the bosses' own floor numbers, not a distance travelled).
+  const depth = mode === 'bossrush'
+    ? bossesBeaten(record) * 4
+    : Math.max(0, Math.min(STORY_FLOORS, record.floors) - 1) * 2 + Math.max(0, record.floors - STORY_FLOORS);
   const levelBonus = Math.floor(record.level / 2);
   const victoryBonus = record.outcome === 'victory' ? 15 : 0;
-  return depth + levelBonus + victoryBonus;
+  // Higher tiers pay more (shared/difficulty.ts → shardMult). A stored value
+  // that is not a known tier counts as Normal.
+  const mult = isDifficultyId(record.difficulty) ? DIFFICULTIES[record.difficulty].shardMult : 1;
+  return Math.round((depth + levelBonus + victoryBonus) * mult);
+}
+
+/** Boss Koşusu: bu kayıtta kaç boss yenildi (zaferde hepsi, yenilgide bir eksiği). */
+export function bossesBeaten(record: Pick<RunRecord, 'floors' | 'outcome'>): number {
+  const stage = Math.max(1, bossRushStage(record.floors));
+  return record.outcome === 'victory' ? stage : stage - 1;
+}
+
+/** İki günlük sonuçtan iyisi: önce zafer, sonra derinlik, sonra süre. */
+function betterDaily(a: DailyResult | undefined, b: DailyResult): DailyResult {
+  if (!a) return b;
+  if (a.outcome !== b.outcome) return a.outcome === 'victory' ? a : b;
+  if (a.floors !== b.floors) return a.floors > b.floors ? a : b;
+  return a.time <= b.time ? a : b;
 }
 
 export function recordRun(state: MetaState, record: RunRecord): MetaState {
   const earned = shardsForRun(record);
+  const mode = isGameModeId(record.mode) ? record.mode : 'story';
+  let daily = state.daily;
+  if (mode === 'daily' && record.dailySeed) {
+    daily = { ...state.daily };
+    daily[record.dailySeed] = betterDaily(daily[record.dailySeed], {
+      outcome: record.outcome, floors: record.floors, time: record.time, playerClass: record.playerClass,
+    });
+    // Tarih anahtarları sözlük sırasıyla zaman sırasındadır; en eskileri at.
+    const keys = Object.keys(daily).sort();
+    for (let i = 0; i < keys.length - DAILY_HISTORY_DAYS; i++) delete daily[keys[i]];
+  }
   return {
     ...state,
     shards: state.shards + earned,
     lifetimeShards: state.lifetimeShards + earned,
     history: [record, ...state.history].slice(0, 20),
-    bestFloor: Math.max(state.bestFloor, record.floors),
+    // Boss Koşusu'nun kat numaraları derinlik değil; "en iyi kat"a sayılmaz.
+    bestFloor: mode === 'bossrush' ? state.bestFloor : Math.max(state.bestFloor, Math.min(STORY_FLOORS, record.floors)),
+    bestEndless: mode === 'endless' ? Math.max(state.bestEndless, record.floors) : state.bestEndless,
+    bestBossRush: mode === 'bossrush' ? Math.max(state.bestBossRush, bossesBeaten(record)) : state.bestBossRush,
+    daily,
     totalRuns: state.totalRuns + 1,
     victories: state.victories + (record.outcome === 'victory' ? 1 : 0),
   };
@@ -192,6 +317,12 @@ export type MetaBonuses = {
   goldMult: number;
   dodgeCdrMult: number;
   xpMult: number;
+  maxMana: number;
+  defense: number;
+  startGold: number;
+  potionMult: number;
+  critChance: number;
+  reviveHpBonus: number;
 };
 
 export function metaBonuses(state: MetaState): MetaBonuses {
@@ -201,5 +332,21 @@ export function metaBonuses(state: MetaState): MetaBonuses {
     goldMult: 1 + rankOf(state, 'fortune') * 0.1,
     dodgeCdrMult: 1 - rankOf(state, 'swiftness') * 0.08,
     xpMult: 1 + rankOf(state, 'insight') * 0.08,
+    maxMana: rankOf(state, 'reserve') * 6,
+    defense: rankOf(state, 'bulwark'),
+    startGold: rankOf(state, 'provisions') * 20,
+    potionMult: 1 + rankOf(state, 'mender') * 0.1,
+    critChance: rankOf(state, 'keen') * 0.02,
+    reviveHpBonus: rankOf(state, 'resolve') * 0.05,
   };
+}
+
+/**
+ * Sefer dışı kazanç (mücadele, başarım, rütbe ödülü): şardı ekler, başka hiçbir
+ * kayda dokunmaz.
+ */
+export function grantShards(state: MetaState, amount: number): MetaState {
+  const n = Math.max(0, Math.floor(amount));
+  if (n === 0) return state;
+  return { ...state, shards: state.shards + n, lifetimeShards: state.lifetimeShards + n };
 }

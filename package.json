@@ -20,7 +20,14 @@
     "check:audio": "tsx scripts/audio-check.ts",
     "check:boss": "tsx scripts/boss-check.ts",
     "check:lobby": "tsx scripts/lobby-check.ts",
-    "check:classes": "tsx scripts/class-check.ts"
+    "check:classes": "tsx scripts/class-check.ts",
+    "check:content": "tsx scripts/content-check.ts",
+    "check:coop": "tsx scripts/coop-smoke.ts",
+    "check:maps": "tsx scripts/map-check.ts",
+    "check:modes": "tsx scripts/mode-check.ts",
+    "check:weapons": "tsx scripts/weapon-check.ts",
+    "check:challenges": "tsx scripts/challenge-check.ts",
+    "check:bots": "tsx scripts/bot-check.ts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
@@ -43,5 +50,8 @@
     "postcss": "^8.4.0",
     "tsx": "^4.7.0",
     "typescript": "^5.4.0"
+  },
+  "engines": {
+    "node": ">=20.19"
   }
 }

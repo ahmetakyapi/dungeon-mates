@@ -2,6 +2,8 @@
 // Dungeon Mates — Core Entity Types
 // ==========================================
 
+import type { GameModeId } from './modes';
+import type { LayoutId } from './layouts';
 import type { PlayerClass } from './classes';
 import type { TalentId, TalentBranch } from './talents';
 import type { MonsterType } from './monsters';
@@ -9,6 +11,10 @@ import type { AttackPhase, TelegraphKind } from './combat';
 import type { LootType } from './loot';
 import type { FloorModifier } from './floor-modifiers';
 import type { EliteAffix } from './elites';
+import type { DifficultyId } from './difficulty';
+import type { BlessingId } from './blessings';
+import type { TitleId } from './progression';
+import type { DangerState } from './dangers';
 
 // --- Enum'lar ---
 export type GamePhase = 'lobby' | 'class_select' | 'playing' | 'boss' | 'victory' | 'defeat' | 'game_over' | 'shopping';
@@ -31,6 +37,12 @@ export type PlayerState = {
   id: string;
   name: string;
   class: PlayerClass;
+  /** Sunucunun yönettiği yol arkadaşı (shared/bots.ts). Arayüz rozetle gösterir. */
+  isBot?: boolean;
+  /** `shared/weapons.ts` kimliği. Yoksa sınıfın varsayılan silahı çizilir. */
+  weapon?: string;
+  /** Oyuncunun seçtiği unvan (`shared/progression.ts` → `TITLES`). */
+  title?: TitleId;
   position: Vec2;
   velocity: Vec2;
   hp: number;
@@ -87,6 +99,14 @@ export type PlayerState = {
   // Co-op aura — which classes are currently providing aura to this player
   // (used by client to render class-colored halo rings)
   auraFrom: string; // bitmask-like string "warrior,mage" for cheap serialization
+  /** İkinci yetenek (sağ tık / C) bekleme süresi. Azami: SECONDARY_MAX_COOLDOWNS. */
+  skill2CooldownTicks?: number;
+  /** Kutsal Kalkan'ın kalan emme gücü; 0 / tanımsız = kalkan yok. */
+  barrierHp?: number;
+  /** Sis Bombası sonrası: sıradaki vuruş kesin kritik. */
+  ambushReady?: boolean;
+  /** Büyücü pasifi — sıradaki ateş topu güçlü. */
+  empoweredNext?: boolean;
 };
 
 export type MonsterState = {
@@ -102,6 +122,10 @@ export type MonsterState = {
   isElite: boolean;
   /** Elite modifier, '' when not an elite. Drives both behaviour and visuals. */
   eliteAffix: EliteAffix;
+  /** Second affix — champions only, '' otherwise. */
+  eliteAffix2: EliteAffix;
+  /** Display name of a champion mini-boss, '' for everything else. */
+  championName: string;
   bossPhase: number;
   // Visual state for client rendering
   shieldActive: boolean;
@@ -117,6 +141,8 @@ export type MonsterState = {
   burnTicks: number;
   freezeTicks: number;
   poisonTicks: number;
+  /** Chilled by ice (slowed, not frozen) — a physical hit now shatters. */
+  chillTicks: number;
   // --- Saldırı anatomisi (windup → active → recovery) ---
   /** Saldırı state machine'inin mevcut fazı. */
   attackPhase: AttackPhase;
@@ -133,6 +159,23 @@ export type MonsterState = {
   telegraphArc: number;
   /** Sersemleme — windup hasarla kesildiğinde. */
   staggerTicks: number;
+  /** Tuzakla yere çakılı (hareket edemez, saldırabilir). */
+  rootTicks?: number;
+  /** Sisin içinde — saldırıları ıskalar. */
+  blindTicks?: number;
+  // --- İkinci içerik paketi: yalnızca ilgili tiplerde gönderilir ---
+  /** Yerin altında / havada: çizilmez, vurulamaz (Gulyabani, Selvira'nın inişi). */
+  hidden?: boolean;
+  /** Bağ kurduğu hedefin id'si (Karanlık Çırak → canavar, Hiçlik Sülüğü → oyuncu). */
+  tetherId?: string;
+  /** Güçlendirme halkasının yarıçapı (Lanetli Kafatası). */
+  auraRadius?: number;
+  /** Bir Karanlık Çırak tarafından korunuyor — hasarın çoğu geçmez. */
+  warded?: boolean;
+  /** Bir Lanetli Kafatası'nın halkasında — daha hızlı, daha sert. */
+  empowered?: boolean;
+  /** Boss'un yumuşak öfke yığını (0 = yok). */
+  enrageStacks?: number;
 };
 
 // --- Damage / Event Metadata ---
@@ -147,7 +190,10 @@ export type ProjectileState = {
   damage: number;
   lifetime: number;
   type: 'arrow' | 'fireball' | 'sword_slash' | 'holy_bolt' | 'stone_shard' | 'spirit_bolt'
-    | 'dagger_slash' | 'throwing_knife' | 'flask';
+    | 'dagger_slash' | 'throwing_knife' | 'flask' | 'bone_bolt' | 'frost_bolt' | 'ember_bolt'
+    | 'spark_bolt' | 'sniper_bolt';
+  /** Büyücü pasifi: güçlenmiş ateş topu (daha büyük çizilir). */
+  empowered?: boolean;
 };
 
 export type LootState = {
@@ -155,9 +201,12 @@ export type LootState = {
   type: LootType;
   position: Vec2;
   value: number;
+  /** Yalnız `type: 'weapon'` — yerde duran silahın `shared/weapons.ts` kimliği. */
+  weaponId?: string;
 };
 
-export type RoomCategory = 'normal' | 'boss' | 'start' | 'treasure' | 'rest' | 'trap';
+/** Display names, minimap glyphs and tunables per category: shared/rooms.ts. */
+export type RoomCategory = 'normal' | 'boss' | 'start' | 'treasure' | 'rest' | 'trap' | 'shrine' | 'arena' | 'champion';
 
 export type DungeonRoom = {
   id: number;
@@ -176,6 +225,12 @@ export type DungeonRoom = {
   category: RoomCategory;
   cleared: boolean;
   monsterIds: string[];
+  /** Shrine already awakened / arena already completed. */
+  featureUsed?: boolean;
+  /** Arena: current wave, 1-based. 0 or undefined = not started. */
+  arenaWave?: number;
+  /** Arena: server tick at which the next wave arrives regardless. */
+  arenaDeadlineTick?: number;
 };
 
 // --- Zemin Alanları ---
@@ -183,7 +238,14 @@ export type DungeonRoom = {
 // ama sınıfa bağlı değil: tür ne yaptığını, sunucu ne zaman biteceğini söyler.
 //   acid — içindeki canavarlara aralıklı hasar verir ve yavaşlatır
 //   brew — fitili yanan Büyük Karışım; süre bitince patlar (düşmana hasar, dosta şifa)
-export type GroundZoneKind = 'acid' | 'brew';
+//   ember — Işınlanma'nın çıkış noktasında yanan alev (aralıklı ateş hasarı)
+//   snare — Okçu tuzağı: kurulu bekler (phase 0), basılınca kapanır (phase 1)
+//   smoke — Sis Bombası: içindeki canavarlar ıskalar
+//   frost — Buz Şişesi'nin bıraktığı buz: içindekileri üşütür
+//   quake / blink / puff — yalnız görsel işaret (Yer Sarsıntısı, ışınlanma varışı,
+//                          Simyacı pasifinin iksir buharı); birkaç tick yaşar
+export type GroundZoneKind =
+  | 'acid' | 'brew' | 'ember' | 'snare' | 'smoke' | 'frost' | 'quake' | 'blink' | 'puff';
 
 export type GroundZoneState = {
   id: string;
@@ -195,6 +257,8 @@ export type GroundZoneState = {
   ticksLeft: number;
   /** Başlangıç ömrü — istemci dolum/sönüm oranını bundan çıkarır. */
   totalTicks: number;
+  /** snare: 0 kurulu, 1 kapandı. Diğer türlerde yok. */
+  phase?: number;
 };
 
 // --- Oyun Durumu ---
@@ -208,17 +272,31 @@ export type GameState = {
   loot: Record<string, LootState>;
   /** Oyuncuların bıraktığı zemin alanları. Boşken hiç gönderilmez. */
   zones?: Record<string, GroundZoneState>;
+  /** Canavarların tehlike alanları (shared/dangers.ts). Boşken hiç gönderilmez. */
+  dangers?: Record<string, DangerState>;
   dungeon: {
     tiles: TileType[][];
     rooms: DungeonRoom[];
     width: number;
     height: number;
     currentFloor: number;
+    /** Layout archetype of this floor (shared/layouts.ts). */
+    layout?: LayoutId;
   };
   currentRoomId: number;
   isSolo: boolean;
   soloDeathsRemaining: number;
   currentFloorModifiers: FloorModifier[];
+  /** Run difficulty tier (shared/difficulty.ts). */
+  difficulty: DifficultyId;
+  /** Game mode of the run (shared/modes.ts). */
+  mode: GameModeId;
+  /** The player who may change room settings in the lobby. */
+  hostId: string;
+  /** Blessings each player has taken this run, by player id. */
+  blessings: Record<string, BlessingId[]>;
+  /** Shrine offers still waiting for a pick, by player id. */
+  blessingOffers: Record<string, BlessingId[]>;
 };
 
 // Player Input (her tick gönderilir)
@@ -242,6 +320,8 @@ export type PlayerInput = {
   dodge?: boolean;
   toggleMap?: boolean;
   ultimate?: boolean; // F key — per-class ultimate (level 5+)
+  /** Sağ tık / C — ikinci yetenek. */
+  skill2?: boolean;
   /**
    * Manual aim direction in radians, when the player is actively aiming.
    * Omitted (undefined) means "auto-target the nearest enemy", which stays the

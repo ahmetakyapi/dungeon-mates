@@ -48,14 +48,7 @@ export function levelFromXp(xp: number): number {
   return level;
 }
 
-// --- Zorluk Seviyeleri ---
-export const DIFFICULTY_INFO: Record<number, { label: string; color: string }> = {
-  1: { label: 'Kolay', color: '#4ade80' },
-  2: { label: 'Normal', color: '#facc15' },
-  3: { label: 'Zor', color: '#f97316' },
-  4: { label: 'Çok Zor', color: '#ef4444' },
-} as const;
-
+// Zorluk kademeleri: shared/difficulty.ts
 
 // --- Oda nüfusu ---
 // Sürü modifiye edicisinin etkisi tamamen bu tavana bağlı: odalar zaten tavanda

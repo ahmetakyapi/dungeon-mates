@@ -22,7 +22,7 @@
 
 ## Oyun Hakkında
 
-**Dungeon Mates**, tarayıcıda çalışan bir co-op zindan oyunudur. Kurulum ve hesap yok: tek başına başlarsın ya da bir oda kurup dört haneli kodu (veya davet bağlantısını) arkadaşlarına gönderirsin. Hedef, Zephara'nın 10 katını inip Taht Salonu'nda Kral Karanmir'e ulaşmak. Zindanlar her oyunda yeniden üretilir; zorluk oyuncu sayısına göre ölçeklenir. Hikâyenin tamamı `STORY.md` dosyasında.
+**Dungeon Mates**, tarayıcıda çalışan bir co-op zindan oyunudur. Kurulum ve hesap yok: tek başına başlarsın ya da bir oda kurup dört haneli kodu (veya davet bağlantısını) arkadaşlarına gönderirsin. Hedef, Zephara'nın 10 katını inip Taht Salonu'nda Kral Karanmir'e ulaşmak. Zindanlar her oyunda yeniden üretilir; zorluk dört kademeden seçilir ve oyuncu sayısına göre ölçeklenir. Hikâyenin tamamı `STORY.md` dosyasında.
 
 ### Nasıl Oynanır
 
@@ -41,6 +41,7 @@
 | Saldırı | Sol Tık / Space | ⚔️ tuşu (basılı tutunca seri saldırı) |
 | Takla | Q | Takla tuşu |
 | Yetenek | E | ✨ tuşu |
+| İkinci Yetenek | C / Sağ Tık | 2 tuşu |
 | Ultimate (5. seviyeden) | F | ★ tuşu |
 | Etkileşim (sandık, merdiven) | R | 🔑 tuşu (yakındayken belirir) |
 | Koşu | Shift | — |
@@ -62,7 +63,17 @@ Değerlerin tek kaynağı `shared/classes.ts`.
 | **Haydut** | Suikast | 80 | 11 | 4 | 3,0 | Gölge Adımı — nişan yönünde atılır, içinden geçtiği düşmanı biçer, atılırken hasar almaz |
 | **Simyacı** | Alan Kontrolü | 85 | 15 | 5 | 2,3 | Asit Havuzu — yerde 5 sn kalan, yakan ve yavaşlatan alan |
 
-Haydut, saldırıya hazırlanan ya da toparlanan düşmana %40 fazla vurur (Fırsat Vuruşu).
+Her sınıfın bir **ikinci yeteneği** (C / sağ tık) ve her zaman açık bir **pasifi** vardır:
+
+| Sınıf | İkinci Yetenek | Bekleme · Mana | Pasif |
+|-------|----------------|----------------|-------|
+| **Savaşçı** | Yer Sarsıntısı — sıçrayıp yere çakılır, 1,2 sn sersemletir, düşmanı üstüne çeker | 10 sn · 10 | Sarsılmaz Saf — %10 az hasar (yanında takım arkadaşı varsa %20), iki kat tehdit |
+| **Büyücü** | Işınlanma — 4,5 kare ışınlanır, çıktığı yerde 3 sn yanan alev bırakır | 8 sn · 20 | Arkan Birikimi — her 4. ateş topu %50 güçlü ve geniş alanlı |
+| **Okçu** | Tuzak — basan düşmanı ve yanındakileri 2 sn yere çakar, zehirler | 9 sn · 15 | Uzak Nişan — 6 karede %30'a varan mesafe hasarı |
+| **Şifacı** | Kutsal Kalkan — canı en az olana 5 sn hasar emen kalkan | 10 sn · 25 | Şifalı Dokunuş — isabet eden ok canı en az olanı iyileştirir |
+| **Haydut** | Sis Bombası — içindeki düşman ıskalar; sonraki vuruş kesin kritik | 14 sn · 14 | Fırsat Vuruşu — hazırlanan, toparlanan ya da sersemlemiş düşmana %40 fazla hasar |
+| **Simyacı** | Buz Şişesi — alanı üşütür (Kırılma'yı hazırlar), zemin 2,5 sn buz tutar | 9 sn · 18 | Damıtma Artığı — alanlarında ölen düşman şifa ve mana veren buhar salar |
+
 Simyacı'nın şişeleri düştüğü yerde patlar. 5. seviyede açılan ultimate'ler (F), rol
 etiketleri ve yetenek metinleri de `shared/classes.ts` → `CLASS_SKILLS` içindedir.
 
@@ -70,9 +81,13 @@ etiketleri ve yetenek metinleri de `shared/classes.ts` → `CLASS_SKILLS` içind
 
 ## Katlar ve Canavarlar
 
+- **Dört mod** (`shared/modes.ts`): **Sefer** (hikâye, 10 kat), **Sonsuz Derinlik** (kat sınırı yok, her üç katta rastgele boss, skor en derin kat), **Boss Koşusu** (beş boss art arda, arada dükkân), **Günlük Sefer** (o günün herkese aynı zindanı, zorluk Zor).
 - **10 kat, 3 perde**: Yüzey (1–4), Derinlikler (5–7), Ateşin Kalbi (8–10). Kat adları ve hikâye `shared/lore.ts` içinde.
-- **12 canavar türü**: sıçan, balçık, yarasa, iskelet, örümcek, goblin, zehirli mantar, hayalet, gargoyle, kara şövalye, fantom, lav balçığı. Elit canavarlar ek bir özellik (affix) taşır.
-- **5 boss**: Demirci Koruyucu (kat 3), Selvira — Örümcek Kraliçe (5), Taş Muhafız (7), Alev Şövalyesi (8), Karanmir (10, final).
+- **29 canavar türü** (aşağıdaki 17 + ikinci paket: Vebalı Hortlak ölünce veba bulutu bırakır, Gulyabani yerin altından arka safa çıkar, Lanetli Kafatası halkasındakileri güçlendirir, Minotor hat boyunca hücum eder ve duvara toslar, Derin Nişancı uzun nişan alır — vurunca bozulur, Zehir Nagası zehir gölü tükürür, Karanlık Çırak en iri dostunu kalkanlar, Ejder Soylu Çağırıcı ayağının altından alev sütunu çıkarır, Hiçlik Sülüğü bağ kurup mana emer, Kaos Dölü ölünce ikiye bölünür, Yutan sandık kılığındadır): sıçan, balçık, yarasa, iskelet, örümcek, goblin, zehirli mantar, hayalet, gargoyle, kara şövalye, fantom, lav balçığı; ayrıca kendine özgü davranışlı beş tür — Fitilci (koşup kendini patlatır), Kemik Büyücü (iskelet diriltir, büyüsü bölünebilir), Kalkanlı Muhafız (önden gelen hasarı keser, arkasına geç), Ayaz Ruhu (çevrende döner, yavaşlatır), Kor İblisi (ışınlanır, ateş topu atar).
+- **Elitler** sekiz özellikten birini taşır (Zırhlı, Vampirik, Kararsız, Tez, Çağırıcı, Ayazlı, Bölünen, Kalkanlı); boss'suz katlarda iki özellikli, adlı bir **şampiyon** çıkabilir.
+- **Oda türleri**: hazine, dinlenme, tuzak, **Sunak** (üç kutsamadan birini seç, sefer boyunca kalır), **Meydan** (isteğe bağlı üç dalgalık arena, garantili ödül), **Şampiyon** odası.
+- **Durum komboları**: üşümüş ya da donmuş hedefe fiziksel vuruş **Kırılma**, zehirli hedefe ateş **Patlama** yaratır — hangi sınıf tetiklerse tetiklesin.
+- **9 boss**: Demirci Koruyucu (kat 3), Selvira — Örümcek Kraliçe (5), Taş Muhafız (7), Alev Şövalyesi (8), Karanmir (10, final); boss'suz katlarda dört **Bekçi** çıkabilir — Gorbak Reis (2), Morga Ana (4), Kirli Filiz (6), Azhar (9). Her boss can eşiklerinde faz değiştirir, takım büyüdükçe mekanikleri çoğalır, dövüş uzarsa öfkelenir. Boss Koşusu her durakta iki adaydan birini, Sonsuz Derinlik dokuzundan birini çıkarır.
 - Düşman saldırıları üç aşamalıdır — hazırlık, vuruş, toparlanma. Vurulacak alan hazırlık sırasında zeminde görünür; alandan zamanında çıkan hasar almaz.
 
 ### Oyuncu Sayısına Göre Ölçek
@@ -83,6 +98,20 @@ etiketleri ve yetenek metinleri de `shared/classes.ts` → `CLASS_SKILLS` içind
 | Canavar Çarpanı | 0,85× | 1,5× | 1,9× | 2,4× |
 
 Kaynak: `server/dungeon/DungeonGenerator.ts`.
+
+### Zorluk Kademeleri
+
+Oda sahibi lobide (solo oyuncu sınıf seçiminde) belirler; yukarıdaki ölçeğin üstüne çarpılır.
+
+| | Kolay | Normal | Zor | Kâbus |
+|---|:---:|:---:|:---:|:---:|
+| Canavar Canı | 0,8× | 1× | 1,25× | 1,55× |
+| Canavar Hasarı | 0,75× | 1× | 1,25× | 1,5× |
+| Altın / XP | 0,9× / 0,9× | 1× / 1× | 1,25× / 1,15× | 1,6× / 1,3× |
+| Kadim Şard | 0,75× | 1× | 1,5× | 2,25× |
+| Solo Can | 3 | 2 | 2 | 1 |
+
+Kaynak: `shared/difficulty.ts`.
 
 ---
 
@@ -121,15 +150,13 @@ Oyun HTML5 Canvas üzerinde pixel-art tarzında render edilir:
 5. **Fog of War** — 3 durumlu (gizli / keşif / görünür)
 6. **Kalite Otomatiği** — FPS izleme ile otomatik kalite ayarlama (Low / Medium / High)
 
-### Prosedürel Sprite Sistemi
+### Görsel Sistem
 
-Oyundaki tüm sprite'lar **prosedürel olarak çizilir** — sprite sheet kullanılmaz. Her karakter, canavar, tile ve efekt piksel piksel Canvas API ile oluşturulur:
-
-- **~2.600 satır** sprite render kodu
-- Her canavar için benzersiz animasyon (yürüme, saldırı, ölüm, özel efektler)
-- Frame bazlı animasyon sistemi (8 FPS anim tick)
-- Offscreen sprite cache ile performans optimizasyonu
-- Hasar flash, nefes alma, pelerin dalgalanma gibi detaylar
+- **Kahramanlar kodla çizilir** — altı sınıfın chibi figürleri, silahları ve portreleri piksel piksel Canvas API ile (`HeroSprites.ts`, `HeroArt.ts`, `PortraitRenderer.ts`)
+- **Canavar ve boss görselleri** — açık lisanslı (CC-BY 4.0) boyama görseller, arka planı kaldırılmış; oyunda zıplama, nefes, saldırı hamlesi ve hasar parlaması koddan verilir (`EntityArt.ts`)
+- **Zemin, duvar ve lav** — perde başına el boyaması CC0 dokular (`PaintedWorld.ts`), arka depo cihaz yoğunluğunda
+- **Uyarlanır çözünürlük** — kalite kademesine göre 1×–3× çizim, kare süresi izlenerek düşürülür
+- Künye: `public/art/CREDITS.md`
 
 ### Parçacık Sistemi
 
@@ -141,13 +168,15 @@ Pool bazlı parçacık motoru (768 öncelik önbellekli parçacık):
 
 ### Zindan Üretimi
 
-**BSP (Binary Space Partition)** algoritması ile prosedürel zindan üretimi:
+Her kat yedi düzenden biriyle üretilir (`shared/layouts.ts`, kat başına ağırlıklı seçim):
 
-- Dengeli oda dağılımından rastgele şekilli, birbirine bağlı odalar üretir
-- Oda boyutları: 7×7 – 13×13 tile arası
-- Koridorlarla bağlantı, kapı yerleştirme
-- Boss odası, başlangıç odası, sandık ve merdiven yerleştirme
-- Harita boyutu oyuncu sayısına göre dinamik
+- **Odalar** (koridorlu klasik düzen), **Mağara** (hücresel otomat, kıvrımlı tüneller),
+  **Büyük Salon** (sütunlu ana salon ve yan şapeller), **Dehliz** (labirent, çıkmazlarda sandık),
+  **Adalar** (su ya da lav üstünde köprülerle bağlı odalar), **Halka** (boss katları),
+  **Arena** (Boss Koşusu)
+- Oda içleri de değişir: L, T, artı ve sekizgen odalar, sütunlar, alçak duvarlar
+- Kapılar 1-2 karo; bağlantı her üretimde doğrulanır, gerekirse onarılır
+- Boss odası, başlangıç odası, sandık ve merdiven yerleştirme; harita boyutu oyuncu sayısına göre
 
 ### Ses Motoru
 
@@ -173,7 +202,7 @@ dungeon-mates/
 │   │   ├── Monster.ts           # Canavar durumu ve saldırı döngüsü
 │   │   └── Projectile.ts        # Mermi fiziği, çarpışma
 │   └── dungeon/
-│       └── DungeonGenerator.ts  # BSP zindan üretici
+│       └── DungeonGenerator.ts  # Kat düzenleri (oda, mağara, salon, dehliz, ada, halka, arena)
 └── src/
     ├── app/
     │   ├── page.tsx             # Landing page
@@ -243,6 +272,9 @@ npx tsc --noEmit        # tip kontrolü
 npm run check:lobby     # çok oyunculu lobi: başlatma, geç katılım, hazır olma
 npm run check:classes   # altı sınıf: değerler, yetenek ağacı, yetenek ve ultimate, denge tablosu
 npm run check:combat    # ayrıca: decals, hazards, revive, shop, modifiers, audio, boss
+npm run check:content   # canavar kataloğu, zorluk, elit özellikleri, sunak/meydan/şampiyon, kombolar, sefer istatistikleri
+npm run check:maps      # kat düzenleri: bağlantı, kapılar, oda türleri, duvara doğan yok
+npm run check:modes     # dört mod: akış, 10'dan derin katlar, boss koşusu, günlük tohum
 npm run check:smoke     # çalışan sunucuya karşı gerçek bir solo oyun (DM_SERVER ile port)
 ```
 
@@ -298,12 +330,16 @@ Environment variable olarak `ALLOWED_ORIGINS` değerini frontend domain'ine ayar
 
 - **Gerçek Zamanlı Co-op** — 2–4 oyuncu, oda kodu ile anında bağlantı
 - **Davet Bağlantısı** — Bağlantıyı açan arkadaş ismini yazıp doğrudan odaya katılır
-- **Solo Mod** — Tek başına 3 canla oyna
+- **Solo Mod** — Tek başına oyna; can sayısı zorluğa göre 3, 2 ya da 1
 - **Prosedürel Zindanlar** — Her oyun benzersiz harita
-- **12 Canavar + 5 Boss** — Farklı AI, sprite ve zorluk
+- **29 Canavar + 9 Boss** — Her birinin önceden belli olan kendi tehlikesi; bosslarda evreler
 - **6 Kahraman Sınıfı** — Benzersiz yetenekler ve oyun tarzları
-- **Dinamik Zorluk** — Oyuncu sayısına göre otomatik ölçekleme
-- **Pixel Art Görseller** — 2.500+ satır prosedürel sprite kodu
+- **Dört Zorluk Kademesi** — Kolay'dan Kâbus'a; üstüne oyuncu sayısına göre otomatik ölçek
+- **Görseller** — kodla çizilen kahramanlar, boyama canavarlar ve dokular
+- **Bot Yoldaşlar** — 3'e kadar bot; rolünü bilir, seni izler, düşeni kaldırır
+- **Silahlar** — 18 silah, her birinin kendi etkisi; düşer, dükkânda satılır
+- **Beş Mod** — Sefer, Sonsuz Derinlik, Boss Koşusu, Günlük ve Haftalık Sefer
+- **Günlük ve Haftalık Mücadeleler** — rütbe, unvan, seri ve başarımlar
 - **Dinamik Aydınlatma** — Entity bazlı ışık ve gölge sistemi
 - **Parçacık Efektleri** — 30+ efekt, 768 parçacık havuzu
 - **Mobil Destek** — Dokunmatik kontroller, responsive UI

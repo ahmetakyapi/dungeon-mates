@@ -1,26 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence, type Variants } from 'framer-motion';
-import { PixelButton } from '@/components/ui/PixelButton';
+import { useState, useEffect, useCallback, useId, type CSSProperties, type ReactNode } from 'react';
 import { useSound } from '@/hooks/useSound';
-import { SplitReveal } from '@/components/fx/RevealText';
-import { EASE_OUT_EXPO, EASE_IN_OUT } from '@/lib/motion';
 import type { GameSettings } from '@/lib/settings';
-
-const EASE = EASE_OUT_EXPO;
-
-/** Menu rows arrive top-down and leave bottom-up, like a deck being cut. */
-const LIST: Variants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.045, delayChildren: 0.18 } },
-  exit: { transition: { staggerChildren: 0.03, staggerDirection: -1 } },
-};
-const ROW: Variants = {
-  hidden: { x: -24, opacity: 0, filter: 'blur(4px)' },
-  show: { x: 0, opacity: 1, filter: 'blur(0px)', transition: { type: 'spring', stiffness: 420, damping: 30 } },
-  exit: { x: 16, opacity: 0, transition: { duration: 0.18, ease: EASE_IN_OUT } },
-};
+import { Button, KeyHint, Modal, Panel, PixelIcon, type IconName } from './ui';
 
 type QualityLevel = 'low' | 'medium' | 'high';
 
@@ -38,464 +21,275 @@ type PauseMenuProps = {
   onSettingsChange?: (patch: Partial<GameSettings>) => void;
 };
 
-const MENU_ITEMS_MULTIPLAYER = [
-  { key: 'resume', label: 'Devam Et', icon: '▶️', variant: 'primary' as const },
-  { key: 'controls', label: 'Kontroller', icon: '🎮', variant: 'secondary' as const },
-  { key: 'sound', label: 'Ses Ayarları', icon: '🔊', variant: 'secondary' as const },
-  { key: 'graphics', label: 'Grafik Ayarları', icon: '🖥️', variant: 'secondary' as const },
-  { key: 'leave', label: 'Çıkış', icon: '🚪', variant: 'danger' as const },
-] as const;
+type Tab = 'controls' | 'sound' | 'display' | 'access';
 
-const MENU_ITEMS_SOLO = [
-  { key: 'resume', label: 'Devam Et', icon: '▶️', variant: 'primary' as const },
-  { key: 'restart', label: 'Yeniden Başla', icon: '🔄', variant: 'gold' as const },
-  { key: 'controls', label: 'Kontroller', icon: '🎮', variant: 'secondary' as const },
-  { key: 'sound', label: 'Ses Ayarları', icon: '🔊', variant: 'secondary' as const },
-  { key: 'graphics', label: 'Grafik Ayarları', icon: '🖥️', variant: 'secondary' as const },
-  { key: 'leave', label: 'Çıkış', icon: '🚪', variant: 'danger' as const },
-] as const;
+const TABS: readonly { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'controls', label: 'Kontroller', icon: 'help' },
+  { id: 'sound', label: 'Ses', icon: 'volume' },
+  { id: 'display', label: 'Görüntü', icon: 'eye' },
+  { id: 'access', label: 'Erişilebilirlik', icon: 'user' },
+];
 
-const QUALITY_LABELS: Record<QualityLevel, string> = {
-  low: 'Düşük',
-  medium: 'Orta',
-  high: 'Yüksek',
+const TOUCH_CONTROLS: readonly [IconName, string, string][] = [
+  ['boot', 'Yürü', 'Ekranın sol yarısına dokun ve sürükle'],
+  ['sword', 'Saldır', 'Sağ alttaki büyük düğme; sürüklersen nişanı sen alırsın'],
+  ['spark', 'Yetenek', 'Saldırının üstündeki düğme'],
+  ['spark', 'İkinci Yetenek', 'Saldırı sütununun en üstündeki mavi düğme; mana harcar'],
+  ['dash', 'Takla', 'Kısa atılış, o sırada hasar almazsın'],
+  ['chest', 'Etkileşim', 'Sandık ya da merdivenin yanında düğme kendiliğinden çıkar'],
+  ['map', 'Harita', 'Sağ üstteki haritaya dokun'],
+];
+
+const QUALITY_LABELS: Record<QualityLevel, string> = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
+const QUALITY_NOTES: Record<QualityLevel, string> = {
+  low: 'Parçacıklar kapalı, sis sade, kare hızı 15 ile sınırlı. Eski cihazlar için.',
+  medium: 'Daha az parçacık, kare hızı 45 ile sınırlı.',
+  high: 'Bütün efektler açık, saniyede 60 kare.',
 };
 
-function GraphicsSettings({
-  quality,
-  onQualityChange,
-  showFps,
-  onToggleFps,
-  settings,
-  onSettingsChange,
-}: {
-  quality: QualityLevel;
-  onQualityChange: (q: QualityLevel) => void;
-  showFps: boolean;
-  onToggleFps: () => void;
-  settings?: GameSettings;
-  onSettingsChange?: (patch: Partial<GameSettings>) => void;
+const CONTROLS: readonly [string[], string][] = [
+  [['W', 'A', 'S', 'D'], 'Yürü'],
+  [['Shift'], 'Koş'],
+  [['Boşluk'], 'Saldır (sol tık da olur)'],
+  [['Q'], 'Takla at, hasardan kaç'],
+  [['E'], 'Yetenek'],
+  [['C'], 'İkinci yetenek (sağ tık da olur)'],
+  [['F'], 'Ulti (5. seviyede açılır)'],
+  [['R'], 'Etkileşim, arkadaşını kaldır'],
+  [['M'], 'Harita'],
+  [['Tab'], 'Karakter sayfası'],
+  [['Esc'], 'Bu menü'],
+];
+
+function Slider({ label, value, onChange, max = 100, step = 1, suffix = '%' }: {
+  label: string; value: number; onChange: (v: number) => void; max?: number; step?: number; suffix?: string;
 }) {
+  const id = useId();
+  const pct = Math.round((value / max) * 100);
   return (
-    <motion.div
-      className="mt-4 flex flex-col gap-4 rounded border border-dm-border bg-dm-bg/60 p-4"
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: 'auto', opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
-      transition={{ duration: 0.3, ease: EASE }}
-    >
-      {/* Quality selector */}
-      <div className="flex flex-col gap-2">
-        <span className="font-pixel text-[9px] text-dm-accent lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">Grafik Kalitesi</span>
-        <div className="flex gap-2">
-          {(['low', 'medium', 'high'] as QualityLevel[]).map((q) => (
-            <button
-              key={q}
-              onClick={() => onQualityChange(q)}
-              className={`flex-1 rounded border px-2 py-1.5 font-pixel text-[8px] transition-colors lg:text-[10px] xl:text-[11px] 2xl:text-[13px] ${
-                quality === q
-                  ? 'border-dm-accent/60 bg-dm-accent/20 text-dm-accent'
-                  : 'border-dm-border bg-dm-surface text-zinc-500 hover:border-dm-accent/30 hover:text-zinc-400'
-              }`}
-            >
-              {QUALITY_LABELS[q]}
-            </button>
-          ))}
-        </div>
-        <p className="dm-label text-zinc-400">
-          {quality === 'low' && 'Partiküller kapalı, basit sis, 15 FPS cap'}
-          {quality === 'medium' && 'Azaltılmış partiküller, 45 FPS cap'}
-          {quality === 'high' && 'Tüm efektler aktif, 60 FPS cap'}
-        </p>
+    <div className="flex flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className="text-[15px] font-semibold">{label}</label>
+        <span className="gu-num text-[14px] text-[color:var(--gu-dim)]">{suffix}{pct}</span>
       </div>
-
-      {/* FPS counter toggle */}
-      <button
-        onClick={onToggleFps}
-        className={`flex items-center justify-center gap-2 rounded border px-3 py-2 font-pixel text-[9px] transition-colors lg:text-[11px] xl:text-[12px] 2xl:text-[14px] ${
-          showFps
-            ? 'border-dm-accent/40 bg-dm-accent/10 text-dm-accent'
-            : 'border-dm-border bg-dm-surface text-zinc-400 hover:border-dm-accent/30 hover:text-zinc-300'
-        }`}
-      >
-        FPS Sayacı: {showFps ? 'Açık' : 'Kapalı'}
-      </button>
-
-      {/* Accessibility — screen shake and full-screen flashes are the two effects
-          most likely to cause motion sickness or photosensitivity trouble, so both
-          are user-controllable rather than baked in. */}
-      {settings && onSettingsChange && (
-        <>
-          <div className="h-px bg-dm-border" />
-          <p className="font-pixel text-[9px] text-dm-accent lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">Erişilebilirlik</p>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="flex items-center justify-between font-pixel text-[9px] text-zinc-400 lg:text-[11px]">
-              <span>Ekran Sarsıntısı</span>
-              <span className="text-zinc-500">{Math.round(settings.screenShake * 100)}%</span>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.1}
-              value={settings.screenShake}
-              onChange={(e) => onSettingsChange({ screenShake: Number(e.target.value) })}
-              className="accent-dm-accent"
-              aria-label="Ekran sarsıntısı şiddeti"
-            />
-          </label>
-
-          <button
-            onClick={() => onSettingsChange({ screenFlash: !settings.screenFlash })}
-            className={`flex items-center justify-center gap-2 rounded border px-3 py-2 font-pixel text-[9px] transition-colors lg:text-[11px] ${
-              settings.screenFlash
-                ? 'border-dm-accent/40 bg-dm-accent/10 text-dm-accent'
-                : 'border-dm-border bg-dm-surface text-zinc-400 hover:border-dm-accent/30'
-            }`}
-            aria-pressed={settings.screenFlash}
-          >
-            Ekran Parlamaları: {settings.screenFlash ? 'Açık' : 'Kapalı'}
-          </button>
-
-          <button
-            onClick={() => onSettingsChange({ ambientEffects: !settings.ambientEffects })}
-            className={`flex items-center justify-center gap-2 rounded border px-3 py-2 font-pixel text-[9px] transition-colors lg:text-[11px] ${
-              settings.ambientEffects
-                ? 'border-dm-accent/40 bg-dm-accent/10 text-dm-accent'
-                : 'border-dm-border bg-dm-surface text-zinc-400 hover:border-dm-accent/30'
-            }`}
-            aria-pressed={settings.ambientEffects}
-          >
-            Atmosfer Efektleri: {settings.ambientEffects ? 'Açık' : 'Kapalı'}
-          </button>
-
-          <button
-            onClick={() => onSettingsChange({ reducedMotion: !settings.reducedMotion })}
-            className={`flex items-center justify-center gap-2 rounded border px-3 py-2 font-pixel text-[9px] transition-colors lg:text-[11px] ${
-              settings.reducedMotion
-                ? 'border-dm-accent/40 bg-dm-accent/10 text-dm-accent'
-                : 'border-dm-border bg-dm-surface text-zinc-400 hover:border-dm-accent/30'
-            }`}
-            aria-pressed={settings.reducedMotion}
-          >
-            Azaltılmış Hareket: {settings.reducedMotion ? 'Açık' : 'Kapalı'}
-          </button>
-
-          <button
-            onClick={() => onSettingsChange({ highContrastTelegraph: !settings.highContrastTelegraph })}
-            className={`flex items-center justify-center gap-2 rounded border px-3 py-2 font-pixel text-[9px] transition-colors lg:text-[11px] ${
-              settings.highContrastTelegraph
-                ? 'border-dm-accent/40 bg-dm-accent/10 text-dm-accent'
-                : 'border-dm-border bg-dm-surface text-zinc-400 hover:border-dm-accent/30'
-            }`}
-            aria-pressed={settings.highContrastTelegraph}
-          >
-            Telegraf Kontrastı: {settings.highContrastTelegraph ? 'Yüksek' : 'Normal'}
-          </button>
-        </>
-      )}
-    </motion.div>
+      <input
+        id={id}
+        type="range"
+        className="gu-range"
+        min={0}
+        max={max}
+        step={step}
+        value={value}
+        style={{ ['--v' as string]: `${pct}%` } as CSSProperties}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+    </div>
   );
 }
 
-function ControlsInfo() {
+function Toggle({ label, note, checked, onChange }: { label: string; note?: string; checked: boolean; onChange: () => void }) {
+  const id = useId();
   return (
-    <motion.div
-      className="mt-4 flex flex-col gap-3 rounded border border-dm-border bg-dm-bg/60 p-4"
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: 'auto', opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
-      transition={{ duration: 0.3, ease: EASE }}
-    >
-      <p className="font-pixel text-[9px] text-dm-accent lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">Masaüstü</p>
-      <div className="grid grid-cols-2 gap-2 text-[10px] text-zinc-400 lg:text-sm xl:text-sm 2xl:text-base">
-        <span>W/A/S/D</span><span>Hareket</span>
-        <span>Fare</span><span>Nişan (otomatik hedefi geçersiz kılar)</span>
-        <span>Space / Sol tık</span><span>Saldırı</span>
-        <span>Q</span><span>Takla (kaçınma)</span>
-        <span>E</span><span>Yetenek</span>
-        <span>F</span><span>Ultimate (Seviye 5+)</span>
-        <span>R</span><span>Etkileşim</span>
-        <span>ESC</span><span>Menü</span>
+    <div className="flex items-center justify-between gap-4">
+      <div className="min-w-0">
+        <p id={id} className="text-[15px] font-semibold">{label}</p>
+        {note && <p className="gu-label mt-0.5">{note}</p>}
       </div>
-      <div className="h-px bg-dm-border" />
-      <p className="font-pixel text-[9px] text-dm-accent lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">Mobil</p>
-      <div className="grid grid-cols-2 gap-2 text-[10px] text-zinc-400 lg:text-sm xl:text-sm 2xl:text-base">
-        <span>Sol Joystick</span><span>Hareket</span>
-        <span>Sağ Butonlar</span><span>Saldırı, Yetenek, Takla, Ultimate</span>
-      </div>
-    </motion.div>
+      <button type="button" role="switch" aria-checked={checked} aria-labelledby={id} className="gu-switch" onClick={onChange} />
+    </div>
   );
 }
 
-function SoundSettings() {
+function SoundTab() {
   const sound = useSound();
-  const [masterVol, setMasterVol] = useState(() => sound.getMasterVolume() * 100);
-  const [sfxVol, setSfxVol] = useState(() => sound.getSfxVolume() * 100);
-  const [musicVol, setMusicVol] = useState(() => sound.getMusicVolume() * 100);
+  const [master, setMaster] = useState(() => sound.getMasterVolume() * 100);
+  const [sfx, setSfx] = useState(() => sound.getSfxVolume() * 100);
+  const [music, setMusic] = useState(() => sound.getMusicVolume() * 100);
   const [muted, setMuted] = useState(() => sound.isMuted());
 
-  const handleMasterChange = useCallback((val: number) => {
-    setMasterVol(val);
-    sound.setMasterVolume(val / 100);
-  }, [sound]);
-
-  const handleSfxChange = useCallback((val: number) => {
-    setSfxVol(val);
-    sound.setSfxVolume(val / 100);
-  }, [sound]);
-
-  const handleMusicChange = useCallback((val: number) => {
-    setMusicVol(val);
-    sound.setMusicVolume(val / 100);
-  }, [sound]);
-
-  const handleToggleMute = useCallback(() => {
-    const newMuted = sound.toggleMute() ?? false;
-    setMuted(newMuted);
-  }, [sound]);
-
   return (
-    <motion.div
-      className="mt-4 flex flex-col gap-4 rounded border border-dm-border bg-dm-bg/60 p-4"
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: 'auto', opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
-      transition={{ duration: 0.3, ease: EASE }}
-    >
-      {/* Master Volume */}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between">
-          <span className="font-pixel text-[9px] text-dm-accent lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">Ana Ses</span>
-          <span className="font-pixel text-[8px] text-zinc-500 lg:text-[10px] xl:text-[11px] 2xl:text-[13px]">{Math.round(masterVol)}%</span>
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={masterVol}
-          onChange={(e) => handleMasterChange(Number(e.target.value))}
-          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-zinc-800 accent-dm-accent [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-dm-accent"
-        />
-      </div>
+    <div className="flex flex-col gap-4">
+      <Slider label="Ana Ses" value={master} onChange={(v) => { setMaster(v); sound.setMasterVolume(v / 100); }} />
+      <Slider label="Efektler" value={sfx} onChange={(v) => { setSfx(v); sound.setSfxVolume(v / 100); }} />
+      <Slider label="Müzik" value={music} onChange={(v) => { setMusic(v); sound.setMusicVolume(v / 100); }} />
+      <Toggle label="Sessize Al" checked={muted} onChange={() => setMuted(sound.toggleMute() ?? false)} />
+    </div>
+  );
+}
 
-      {/* SFX Volume */}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between">
-          <span className="font-pixel text-[9px] text-zinc-400 lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">Efektler</span>
-          <span className="font-pixel text-[8px] text-zinc-500 lg:text-[10px] xl:text-[11px] 2xl:text-[13px]">{Math.round(sfxVol)}%</span>
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={sfxVol}
-          onChange={(e) => handleSfxChange(Number(e.target.value))}
-          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-zinc-800 accent-dm-gold [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-dm-gold"
-        />
-      </div>
-
-      {/* Music Volume */}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between">
-          <span className="font-pixel text-[9px] text-zinc-400 lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">Müzik</span>
-          <span className="font-pixel text-[8px] text-zinc-500 lg:text-[10px] xl:text-[11px] 2xl:text-[13px]">{Math.round(musicVol)}%</span>
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={musicVol}
-          onChange={(e) => handleMusicChange(Number(e.target.value))}
-          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-zinc-800 accent-dm-xp [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-dm-xp"
-        />
-      </div>
-
-      {/* Mute Toggle */}
-      <button
-        onClick={handleToggleMute}
-        className={`flex items-center justify-center gap-2 rounded border px-3 py-2 font-pixel text-[9px] transition-colors lg:text-[11px] xl:text-[12px] 2xl:text-[14px] ${
-          muted
-            ? 'border-dm-health/40 bg-dm-health/10 text-dm-health'
-            : 'border-dm-border bg-dm-surface text-zinc-400 hover:border-dm-accent/30 hover:text-zinc-300'
-        }`}
-      >
-        <span>{muted ? '🔇' : '🔊'}</span>
-        {muted ? 'Sesi Aç' : 'Sessize Al'}
-      </button>
-    </motion.div>
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4">
+      <h3 className="gu-display text-[26px] text-[color:var(--gu-torch)]">{title}</h3>
+      {children}
+    </section>
   );
 }
 
 export function PauseMenu({
-  isOpen,
-  isSolo,
-  onResume,
-  onRestart,
-  onLeave,
-  quality = 'high',
-  onQualityChange,
-  showFps = false,
-  onToggleFps,
-  settings,
-  onSettingsChange,
+  isOpen, isSolo, onResume, onRestart, onLeave,
+  quality = 'high', onQualityChange, showFps = false, onToggleFps, settings, onSettingsChange,
 }: PauseMenuProps) {
-  const [showControls, setShowControls] = useState(false);
-  const [showSound, setShowSound] = useState(false);
-  const [showGraphics, setShowGraphics] = useState(false);
+  const [tab, setTab] = useState<Tab>('controls');
+  const [confirm, setConfirm] = useState<'leave' | 'restart' | null>(null);
+  const [touch, setTouch] = useState(false);
+  const titleId = useId();
 
-  const handleAction = useCallback(
-    (key: string) => {
-      switch (key) {
-        case 'resume':
-          onResume();
-          break;
-        case 'restart':
-          onRestart?.();
-          break;
-        case 'controls':
-          setShowControls((prev) => !prev);
-          setShowSound(false);
-          setShowGraphics(false);
-          break;
-        case 'sound':
-          setShowSound((prev) => !prev);
-          setShowControls(false);
-          setShowGraphics(false);
-          break;
-        case 'graphics':
-          setShowGraphics((prev) => !prev);
-          setShowControls(false);
-          setShowSound(false);
-          break;
-        case 'leave':
-          onLeave();
-          break;
-      }
-    },
-    [onResume, onRestart, onLeave],
-  );
-
-  // ESC to close
   useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onResume();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [isOpen, onResume]);
+    setTouch(window.matchMedia?.('(pointer: coarse)').matches ?? false);
+  }, []);
 
-  // Reset panels when menu closes
   useEffect(() => {
-    if (!isOpen) {
-      setShowControls(false);
-      setShowSound(false);
-      setShowGraphics(false);
-    }
+    if (!isOpen) { setConfirm(null); setTab('controls'); }
   }, [isOpen]);
 
-  const menuItems = isSolo ? MENU_ITEMS_SOLO : MENU_ITEMS_MULTIPLAYER;
+  const set = useCallback((patch: Partial<GameSettings>) => onSettingsChange?.(patch), [onSettingsChange]);
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          className="fixed inset-0 z-[80] flex items-center justify-center"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25, ease: EASE }}
-        >
-          {/* Backdrop */}
-          <motion.div
-            className="absolute inset-0 bg-black/70 backdrop-blur-md"
-            onClick={onResume}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <div className="dm-scanlines" aria-hidden />
-            <div className="dm-vignette" aria-hidden />
-          </motion.div>
+    <Modal open={isOpen} onClose={onResume} labelledBy={titleId} width={860} z={80}>
+      <Panel size="lg" className="flex max-h-[calc(100dvh-32px)] flex-col md:flex-row">
+        {/* Actions */}
+        <div className="flex flex-none flex-col gap-3 p-4 sm:p-5 md:w-[270px]">
+          <h2 id={titleId} className="gu-title gu-title--md">Oyun Durdu</h2>
+          <p className="gu-label -mt-1">
+            {isSolo ? 'Zindan seni bekliyor.' : 'Dikkat: çok oyunculu seferde zindan durmaz.'}
+          </p>
+          <Button variant="ember" size="lg" block onClick={onResume}>Devam Et</Button>
 
-          {/* Menu card */}
-          <motion.div
-            className="glass-strong dm-corners relative z-10 mx-4 max-h-[92dvh] w-full max-w-sm overflow-y-auto overflow-x-hidden rounded-2xl p-6 sm:p-8 lg:max-w-md lg:p-10 2xl:max-w-lg 2xl:p-12"
-            style={{ ['--dm-corner' as string]: 'rgba(139,92,246,0.9)' }}
-            initial={{ opacity: 0, scale: 0.96, y: 14, clipPath: 'inset(48% 0% 48% 0% round 16px)' }}
-            animate={{ opacity: 1, scale: 1, y: 0, clipPath: 'inset(0% 0% 0% 0% round 16px)' }}
-            exit={{ opacity: 0, scale: 0.97, y: 8, clipPath: 'inset(48% 0% 48% 0% round 16px)', transition: { duration: 0.3, ease: EASE_IN_OUT } }}
-            transition={{ duration: 0.55, ease: EASE }}
-          >
-            {/* Title */}
-            <div className="mb-6 flex flex-col items-center gap-2">
-              <h2
-                className="text-center font-pixel text-base text-dm-accent sm:text-lg lg:text-xl xl:text-2xl 2xl:text-3xl"
-                style={{ textShadow: '0 0 20px rgba(139,92,246,0.5)' }}
-              >
-                <SplitReveal text="Duraklatıldı" delay={0.12} stagger={0.03} duration={0.6} />
-              </h2>
-              <motion.div
-                className="h-px w-24"
-                style={{ background: 'linear-gradient(90deg, transparent, rgba(139,92,246,0.8), transparent)' }}
-                initial={{ scaleX: 0 }}
-                animate={{ scaleX: 1 }}
-                transition={{ delay: 0.25, duration: 0.7, ease: EASE }}
-              />
-            </div>
-
-            {/* Menu items */}
-            <motion.div className="flex flex-col gap-3" variants={LIST} initial="hidden" animate="show" exit="exit">
-              {menuItems.map((item) => (
-                <motion.div key={item.key} variants={ROW} className="group relative" whileHover={{ x: 4 }}>
-                  {/* Pixel marker that slides in on hover / focus */}
-                  <span
-                    aria-hidden
-                    className="pointer-events-none absolute -left-3 top-1/2 h-2 w-2 -translate-y-1/2 scale-0 bg-dm-accent opacity-0 shadow-[0_0_8px_#8b5cf6] transition-all duration-200 group-focus-within:scale-100 group-focus-within:opacity-100 group-hover:scale-100 group-hover:opacity-100"
-                  />
-                  <PixelButton
-                    variant={item.variant}
-                    fullWidth
-                    onClick={() => handleAction(item.key)}
-                  >
-                    <span className="mr-2">{item.icon}</span>
-                    {item.label}
-                  </PixelButton>
-                </motion.div>
-              ))}
-            </motion.div>
-
-            {/* Controls panel */}
-            <AnimatePresence>
-              {showControls && <ControlsInfo />}
-            </AnimatePresence>
-
-            {/* Sound settings panel */}
-            <AnimatePresence>
-              {showSound && <SoundSettings />}
-            </AnimatePresence>
-
-            {/* Graphics settings panel */}
-            <AnimatePresence>
-              {showGraphics && onQualityChange && onToggleFps && (
-                <GraphicsSettings
-                  quality={quality}
-                  onQualityChange={onQualityChange}
-                  showFps={showFps}
-                  onToggleFps={onToggleFps}
-                  settings={settings}
-                  onSettingsChange={onSettingsChange}
-                />
+          {confirm ? (
+            <Panel flat tone="danger" className="flex flex-col gap-3 p-3" role="alertdialog" aria-label="Onay">
+              <p className="text-[14.5px] leading-snug">
+                {confirm === 'leave'
+                  ? 'Seferden çıkarsan bu inişteki ilerlemen kaybolur.'
+                  : 'Baştan başlarsan bu inişteki ilerlemen kaybolur.'}
+              </p>
+              <div className="flex gap-2">
+                <Button size="sm" variant="stone" className="flex-1" onClick={() => setConfirm(null)}>Vazgeç</Button>
+                <Button size="sm" variant="danger" className="flex-1" onClick={confirm === 'leave' ? onLeave : onRestart}>
+                  {confirm === 'leave' ? 'Evet, Çık' : 'Evet, Başla'}
+                </Button>
+              </div>
+            </Panel>
+          ) : (
+            <>
+              {isSolo && onRestart && (
+                <Button variant="stone" block onClick={() => setConfirm('restart')}>
+                  Baştan Başla
+                </Button>
               )}
-            </AnimatePresence>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+              <Button variant="danger" block onClick={() => setConfirm('leave')}>
+                <PixelIcon name="door" size={12} /> Seferden Çık
+              </Button>
+            </>
+          )}
+          <p className="gu-label mt-auto hidden items-center gap-1 md:flex">Kapatmak için <KeyHint>Esc</KeyHint></p>
+        </div>
+
+        {/* Settings */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col border-t-2 border-[color:var(--gu-line)] md:border-l-2 md:border-t-0">
+          <div role="tablist" aria-label="Ayarlar" className="gu-seg flex-none p-3 max-sm:!grid-flow-row max-sm:!grid-cols-2 sm:px-5 sm:pt-5">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                aria-pressed={tab === t.id}
+                className="gu-seg-btn flex items-center justify-center gap-1.5"
+                style={{ ['--c' as string]: 'var(--gu-torch)' } as CSSProperties}
+                onClick={() => setTab(t.id)}
+              >
+                <PixelIcon name={t.icon} size={12} className="max-sm:!hidden" />
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 pt-2 sm:p-5 sm:pt-2 md:min-h-[390px]" role="tabpanel">
+            {tab === 'controls' && (
+              <Section title="Kontroller">
+                {touch ? (
+                  <ul className="flex flex-col">
+                    {TOUCH_CONTROLS.map(([icon, name, how]) => (
+                      <li key={name} className="flex items-center gap-3 border-b-2 border-[color:var(--gu-line)] py-2.5 last:border-b-0">
+                        <PixelIcon name={icon} size={24} color="var(--gu-torch)" />
+                        <span className="w-[84px] flex-none text-[15px] font-semibold">{name}</span>
+                        <span className="gu-text min-w-0 flex-1">{how}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                <dl className="flex flex-col">
+                  {CONTROLS.map(([keys, what]) => (
+                    <div key={what} className="gu-stat items-center">
+                      <dt className="flex flex-wrap items-center">{keys.map((k) => <KeyHint key={k}>{k}</KeyHint>)}</dt>
+                      <dd style={{ font: 'inherit', fontSize: 14.5, textAlign: 'right' }}>{what}</dd>
+                    </div>
+                  ))}
+                </dl>
+                )}
+                {!touch && (
+                  <p className="gu-text">
+                    Fareyle nişan alabilirsin; almazsan saldırı en yakın düşmana gider.
+                  </p>
+                )}
+              </Section>
+            )}
+
+            {tab === 'sound' && <Section title="Ses"><SoundTab /></Section>}
+
+            {tab === 'display' && (
+              <Section title="Görüntü">
+                {onQualityChange && (
+                  <div>
+                    <p className="mb-2 text-[15px] font-semibold">Grafik Kalitesi</p>
+                    <div role="radiogroup" aria-label="Grafik kalitesi" className="gu-seg">
+                      {(['low', 'medium', 'high'] as QualityLevel[]).map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          role="radio"
+                          aria-checked={quality === q}
+                          className="gu-seg-btn"
+                          style={{ ['--c' as string]: 'var(--gu-torch)' } as CSSProperties}
+                          onClick={() => onQualityChange(q)}
+                        >
+                          {QUALITY_LABELS[q]}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="gu-label mt-2">{QUALITY_NOTES[quality]}</p>
+                  </div>
+                )}
+                {onToggleFps && <Toggle label="Kare Hızı Sayacı" note="Sağ üstte saniyedeki kare sayısını gösterir." checked={showFps} onChange={onToggleFps} />}
+                {settings && (
+                  <Toggle
+                    label="Atmosfer Efektleri"
+                    note="Toz, kor ve hava efektleri."
+                    checked={settings.ambientEffects}
+                    onChange={() => set({ ambientEffects: !settings.ambientEffects })}
+                  />
+                )}
+              </Section>
+            )}
+
+            {tab === 'access' && (
+              <Section title="Erişilebilirlik">
+                {settings ? (
+                  <>
+                    <Slider label="Ekran Sarsıntısı" value={settings.screenShake} max={1} step={0.1} onChange={(v) => set({ screenShake: v })} />
+                    <Toggle label="Ekran Parlamaları" note="Darbe ve patlamalardaki tam ekran parlamalar." checked={settings.screenFlash} onChange={() => set({ screenFlash: !settings.screenFlash })} />
+                    <Toggle label="Azaltılmış Hareket" note="Menü ve arayüz animasyonlarını sadeleştirir." checked={settings.reducedMotion} onChange={() => set({ reducedMotion: !settings.reducedMotion })} />
+                    <Toggle label="Yüksek Kontrastlı Uyarılar" note="Düşman saldırı alanlarını daha belirgin çizer." checked={settings.highContrastTelegraph} onChange={() => set({ highContrastTelegraph: !settings.highContrastTelegraph })} />
+                  </>
+                ) : (
+                  <p className="gu-text">Bu ayarlar şu an kullanılamıyor.</p>
+                )}
+              </Section>
+            )}
+          </div>
+        </div>
+      </Panel>
+    </Modal>
   );
 }

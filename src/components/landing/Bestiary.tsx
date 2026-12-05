@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  ATTACK_PROFILES, BOSS_LORE, MONSTER_STATS, TELEGRAPH_CIRCLE, TELEGRAPH_CONE, TELEGRAPH_LINE,
+  ATTACK_PROFILES, bossLore, MONSTER_STATS, TELEGRAPH_CIRCLE, TELEGRAPH_CONE, TELEGRAPH_LINE,
   floorTheme, isBossType, monsterDisplay, type MonsterType,
 } from '../../../shared/types';
 import { SpriteCanvas } from './SpriteCanvas';
@@ -13,6 +13,10 @@ import { SpriteCanvas } from './SpriteCanvas';
  * the game appears here on its own. What each one is tagged with is the shape
  * of its attack telegraph (shared/combat.ts), because that is the thing a
  * player actually has to learn about it.
+ *
+ * The figures are the game's painted illustrations, drawn by its own renderer
+ * and given the room to be looked at: each stands whole in its pen, sized by
+ * its height (bigger monsters stand taller, within reason) and breathing.
  */
 
 const TYPES = Object.keys(MONSTER_STATS) as MonsterType[];
@@ -23,7 +27,10 @@ export const MONSTERS = TYPES
 
 export const BOSSES = TYPES
   .filter(isBossType)
-  .sort((a, b) => (BOSS_LORE[a]?.floor ?? 99) - (BOSS_LORE[b]?.floor ?? 99));
+  .sort((a, b) => (bossLore(a)?.floor ?? 99) - (bossLore(b)?.floor ?? 99));
+
+/** Figure height in CSS pixels: the game's relative sizes, compressed so the smallest still reads. */
+const figureFor = (type: MonsterType) => Math.round(92 + Math.min(1, (MONSTER_STATS[type].size - 0.5) / 0.8) * 40);
 
 type Shape = 'none' | 'cone' | 'circle' | 'line';
 
@@ -57,7 +64,7 @@ export function MonsterGrid() {
         return (
           <li key={type} className="lp-beast" style={{ ['--tone' as string]: stats.color }}>
             <div className="lp-beast-pen">
-              <SpriteCanvas kind="monster" type={type} color={stats.color} facing="left" scale={5} />
+              <SpriteCanvas kind="monster" type={type} color={stats.color} facing="left" figure={figureFor(type)} moving={false} />
             </div>
             <h3>{monsterDisplay(type).name}</h3>
             <p className="lp-beast-shape" data-shape={shape}><ShapeGlyph shape={shape} />{label}</p>
@@ -76,7 +83,7 @@ export function BossLineup() {
   return (
     <ul className="lp-bosses">
       {BOSSES.map((type) => {
-        const lore = BOSS_LORE[type];
+        const lore = bossLore(type);
         const stats = MONSTER_STATS[type];
         const theme = floorTheme(lore?.floor ?? 1);
         return (
@@ -90,11 +97,15 @@ export function BossLineup() {
             }}
           >
             <div className="lp-boss-pen">
-              <SpriteCanvas kind="monster" type={type} color={stats.color} facing="left" />
+              <SpriteCanvas kind="monster" type={type} color={stats.color} facing="left" figure={200} moving={false} />
             </div>
             {lore && <p className="lp-boss-floor">Kat {lore.floor}</p>}
             <h4>{lore?.name ?? monsterDisplay(type).name}</h4>
             {lore && <p className="lp-boss-title">{lore.title}</p>}
+            <dl className="lp-beast-stats">
+              <div><dt>Can</dt><dd>{stats.hp}</dd></div>
+              <div><dt>Saldırı</dt><dd>{stats.attack}</dd></div>
+            </dl>
           </li>
         );
       })}

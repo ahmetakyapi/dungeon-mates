@@ -1,7 +1,7 @@
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import type { ClientEvents, ServerEvents } from '../shared/types';
-import { ROOM_CODE_LENGTH, isPlayerClass } from '../shared/types';
+import { ROOM_CODE_LENGTH, isPlayerClass, isDifficultyId, isBlessingId, isGameModeId, isTitleId, MAX_BOTS, isBotId } from '../shared/types';
 import { GameRoom } from './GameRoom';
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -124,10 +124,11 @@ io.on('connection', (socket) => {
       playerId,
       players: room.getAllPlayers(),
     });
+    room.sendDifficulty(socket);
     console.log(`[Room] ${roomCode} created by ${name}`);
   });
 
-  socket.on('room:create_solo', ({ playerName }) => {
+  socket.on('room:create_solo', ({ playerName, bots }) => {
     if (!checkRateLimit(socket.id)) return;
     const name = sanitizePlayerName(playerName);
     if (!name) {
@@ -154,10 +155,18 @@ io.on('connection', (socket) => {
       playerId,
       players: room.getAllPlayers(),
     });
+    room.sendDifficulty(socket);
 
     // Solo: immediately transition to class_select (skip lobby waiting)
     room.skipToClassSelect();
     socket.emit('game:phase_change', { phase: 'class_select' });
+
+    // "Tek Oyna" with company: the same private room, with AI companions in it.
+    // Their classes are settled when the run starts, around what the player picks.
+    const wanted = typeof bots === 'number' && Number.isFinite(bots)
+      ? Math.max(0, Math.min(MAX_BOTS, Math.floor(bots)))
+      : 0;
+    for (let i = 0; i < wanted; i++) room.addBot(socket.id);
 
     console.log(`[Room] ${roomCode} created as SOLO by ${name}`);
   });
@@ -197,6 +206,8 @@ io.on('connection', (socket) => {
       players: allPlayers,
     });
 
+    room.sendDifficulty(socket);
+
     const joinedPlayer = allPlayers[playerId];
     if (joinedPlayer) {
       socket.to(code).emit('room:player_joined', { player: joinedPlayer });
@@ -221,6 +232,67 @@ io.on('connection', (socket) => {
     if (room.startClassSelect(socket.id)) {
       console.log(`[Room] ${currentRoomCode} moved to class select`);
     }
+  });
+
+  socket.on('room:add_bot', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    // Optional class; anything else means "fill the missing role".
+    const playerClass = isPlayerClass(data?.playerClass) ? data.playerClass : undefined;
+    if (room.addBot(socket.id, playerClass)) {
+      console.log(`[Room] ${currentRoomCode} bot added (${room.getBotCount()})`);
+    }
+  });
+
+  socket.on('room:remove_bot', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    if (typeof data?.botId !== 'string' || data.botId.length > 40 || !isBotId(data.botId)) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.removeBot(socket.id, data.botId);
+  });
+
+  socket.on('room:set_difficulty', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    // Never trust the payload: it must be one of the four known tier ids.
+    if (!isDifficultyId(data?.difficulty)) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handleSetDifficulty(socket.id, data.difficulty);
+  });
+
+  socket.on('room:set_mode', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    // Never trust the payload: it must be one of the known mode ids.
+    if (!isGameModeId(data?.mode)) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handleSetMode(socket.id, data.mode);
+  });
+
+  socket.on('player:set_title', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    // Cosmetic and client-owned (there are no accounts), but it must be a known id.
+    const title = data?.title ?? null;
+    if (title !== null && !isTitleId(title)) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handleSetTitle(socket.id, title);
+  });
+
+  socket.on('player:select_blessing', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    if (!isBlessingId(data?.blessingId)) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handleSelectBlessing(socket.id, data.blessingId);
   });
 
   socket.on('player:class_select', ({ playerClass, meta }) => {
@@ -265,6 +337,13 @@ io.on('connection', (socket) => {
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleUltimate(socket.id);
+  });
+
+  socket.on('player:use_skill2', () => {
+    if (!currentRoomCode) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handleSkill2(socket.id);
   });
 
   socket.on('player:interact', () => {

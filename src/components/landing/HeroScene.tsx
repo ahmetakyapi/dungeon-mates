@@ -2,15 +2,16 @@
 
 import { useEffect, useRef } from 'react';
 import { SpriteRenderer } from '@/game/renderer/SpriteRenderer';
+import { HERO_HEAD_ROOM } from '@/game/renderer/HeroSprites';
 import {
-  ATTACK_PROFILES, CLASS_STATS, MONSTER_STATS, TILE_SIZE,
+  ATTACK_PROFILES, CLASS_STATS, TILE_SIZE,
   type LootType, type MonsterType,
 } from '../../../shared/types';
 import {
-  ANIM_MS, MS_PER_TICK, buildRoom, clamp01, createLighting, drawBanner, drawBrazier, drawDeath, drawEmbers,
-  drawLitter, drawMarker, drawRing,
-  drawSlash, drawTorch, easeOut, flicker, lerp, paintTiles, reducedMotion, setTile, span, sparks,
-  sx, sy, telegraphShape,
+  ANIM_MS, MS_PER_TICK, blitLayer, buildRoom, clamp01, createLighting, densityFor, drawBanner, drawBrazier,
+  drawDeath, drawEmbers, drawLitter, drawMarker, drawRing,
+  drawSlash, drawTorch, easeOut, flicker, lerp, monsterFigure, paintTiles, reducedMotion, setTile, span, sparks,
+  sx, sy, telegraphShape, watchArt,
 } from './scene/kit';
 
 /*
@@ -21,20 +22,22 @@ import {
  * where a torch, a fire bowl, a hero or a fireball reaches. On a mouse the
  * reader carries a torch of their own.
  *
- * The room is a fixed 30×17 grid and the choreography is a pure function of
+ * The room is a fixed 40×26 grid and the choreography is a pure function of
  * time, so it loops seamlessly and reduced motion can hold one telling frame.
- * The canvas is the viewport at an integer pixel scale; a camera crops the
- * room around the fight, so a phone sees the same scene, closer.
+ * The canvas is the viewport at a whole CSS scale (three on a desktop, two on
+ * a phone: the heroes are 36 pixels tall and the monsters are paintings, so
+ * the room needs air around them), backed at the device's own density. A
+ * camera crops the room around the fight.
  */
 
-const COLS = 30;
-const ROWS = 17;
+const COLS = 40;
+const ROWS = 26;
 const ROOM_W = COLS * TILE_SIZE;
 const ROOM_H = ROWS * TILE_SIZE;
 const FLOOR = 1;
 
 /** The middle of the fight, in tiles. The camera keeps this in frame. */
-const FOCUS = { x: 19.3, y: 8.9 };
+const FOCUS = { x: 20.4, y: 9.4 };
 
 const LOOP = 9600;
 const HOLD_AT = 2360;
@@ -47,23 +50,28 @@ const ACT = KNIGHT.activeTicks * MS_PER_TICK * SLOW;
 const REC = KNIGHT.recoveryTicks * MS_PER_TICK * SLOW;
 const KNIGHT_AT = [1100, 5900] as const;
 
+// Tile centres of where each figure's feet stand. A hero is about 1.3 tiles
+// wide and 2.3 tall, the knight nearer 2.4 square, so neighbours keep two
+// tiles between them and rows step down the screen from back to front.
 const POS = {
-  archer: { x: 16.6, y: 6.1 },
-  healer: { x: 17.5, y: 7.9 },
-  warrior: { x: 20.4, y: 8.9 },
-  warriorBack: { x: 18.6, y: 9.7 },
-  knight: { x: 21.9, y: 8.7 },
-  mage: { x: 16.3, y: 10.3 },
-  slimeA: { x: 20.5, y: 11.3 },
-  slimeB: { x: 22.5, y: 10.4 },
+  archer: { x: 16.2, y: 6.6 },
+  healer: { x: 17.6, y: 9.3 },
+  warrior: { x: 21.1, y: 9.7 },
+  warriorBack: { x: 19.3, y: 10.9 },
+  knight: { x: 23.4, y: 9.5 },
+  mage: { x: 16.0, y: 12.3 },
+  slimeA: { x: 20.6, y: 13.0 },
+  slimeB: { x: 23.6, y: 12.3 },
 } as const;
+/** The row the archer's targets walk in on. */
+const LANE_Y = 6.5;
 
-const TORCH_COLS = [5, 10, 15, 20, 25] as const;
-const BRAZIERS = [{ x: 15.7, y: 9.2 }, { x: 23.0, y: 7.1 }, { x: 9.4, y: 10.4 }] as const;
+const TORCH_COLS = [5, 10, 15, 20, 25, 30, 35] as const;
+const BRAZIERS = [{ x: 14.4, y: 9.9 }, { x: 25.6, y: 7.4 }, { x: 8.6, y: 12.4 }, { x: 28.4, y: 13.6 }] as const;
 const LOOT: ReadonlyArray<{ type: LootType; x: number; y: number }> = [
-  { type: 'gold', x: 23.0, y: 4.5 },
-  { type: 'health_potion', x: 25.3, y: 4.8 },
-  { type: 'mana_potion', x: 24.6, y: 13.3 },
+  { type: 'gold', x: 26.0, y: 4.4 },
+  { type: 'health_potion', x: 28.2, y: 4.9 },
+  { type: 'mana_potion', x: 26.6, y: 15.4 },
 ];
 
 // The archer's lane: one enemy at a time walks in through the east door.
@@ -87,13 +95,13 @@ const SLIME_A_BACK = 8300;
 const HEALS = [3300, 8100] as const;
 
 function monsterBox(type: MonsterType): number {
-  return Math.floor(TILE_SIZE * MONSTER_STATS[type].size);
+  return monsterFigure(type).box;
 }
 /** Top-left pixel for a monster whose feet stand where a hero's would at this tile centre. */
 const mx = (type: MonsterType, tileX: number) => Math.round(tileX * TILE_SIZE - monsterBox(type) / 2);
 const my = (type: MonsterType, tileY: number) => Math.round(tileY * TILE_SIZE + TILE_SIZE / 2 - monsterBox(type));
 
-const laneX = (local: number) => lerp(28.5, 21.9, clamp01(local / LANE_WALK));
+const laneX = (local: number) => lerp(30.5, 22.8, clamp01(local / LANE_WALK));
 
 export function HeroScene({ className = '' }: { className?: string }) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -108,26 +116,28 @@ export function HeroScene({ className = '' }: { className?: string }) {
 
     const sprites = new SpriteRenderer();
     const tiles = buildRoom(COLS, ROWS, 2);
-    for (const [x, y] of [[7, 6], [7, 7], [11, 12], [11, 13], [26, 9], [26, 10]]) setTile(tiles, x, y, 'wall');
-    setTile(tiles, 24, 3, 'chest');
-    setTile(tiles, 27, 13, 'stairs');
+    for (const [x, y] of [[7, 6], [7, 7], [11, 15], [11, 16], [30, 9], [30, 10], [33, 17], [34, 17]]) setTile(tiles, x, y, 'wall');
+    setTile(tiles, 27, 3, 'chest');
+    setTile(tiles, 31, 14, 'stairs');
     setTile(tiles, COLS - 1, 6, 'door');
     setTile(tiles, 0, 9, 'door');
-    const floorLayer = paintTiles(sprites, tiles, FLOOR);
-    const fctx = floorLayer.getContext('2d');
-    if (fctx) {
-      // Dressing baked into the floor layer: banners between the torches, litter in the corners.
-      for (const col of [7, 12, 17, 22]) drawBanner(fctx, col * TILE_SIZE + 5, 17, col % 2 ? '#a3312a' : '#7c2d6b', col % 2 ? '#6e1f1b' : '#4f1c45');
-      const litter: ReadonlyArray<readonly [number, number]> = [
-        [3.4, 4.2], [5.8, 12.6], [9.1, 7.3], [13.2, 13.6], [14.3, 4.6], [18.7, 13.2], [20.2, 3.4],
-        [23.6, 12.1], [25.4, 6.9], [27.2, 4.1], [17.9, 6.9], [22.8, 14.4], [4.6, 9.8], [12.4, 9.9],
-      ];
+    // Dressing baked into the floor layer: banners between the torches, litter in the corners.
+    const litter: ReadonlyArray<readonly [number, number]> = [
+      [3.4, 4.2], [5.8, 12.6], [9.1, 7.3], [13.2, 14.6], [13.6, 4.6], [18.4, 15.2], [20.2, 3.4],
+      [26.6, 11.1], [28.4, 6.9], [30.2, 4.1], [19.4, 4.9], [24.8, 15.4], [4.6, 9.8], [11.4, 10.3],
+      [33.4, 12.2], [36.1, 7.6], [22.3, 18.4], [9.2, 19.3], [29.8, 19.1], [15.6, 21.2], [35.2, 21.6],
+    ];
+    const dress = (fctx: CanvasRenderingContext2D) => {
+      for (const col of [7, 12, 17, 22, 27, 32]) drawBanner(fctx, col * TILE_SIZE + 5, 17, col % 2 ? '#a3312a' : '#7c2d6b', col % 2 ? '#6e1f1b' : '#4f1c45');
       litter.forEach(([lx, ly], i) => drawLitter(fctx, Math.round(lx * TILE_SIZE), Math.round(ly * TILE_SIZE), i));
-    }
+    };
+    const floorLayer = paintTiles(sprites, tiles, FLOOR, undefined, dress);
     const light = createLighting();
     const reduced = reducedMotion();
 
-    let scale = 4;
+    let scale = 3;
+    /** Backing pixels per logical pixel; the context is scaled by it every frame. */
+    let dens = 4;
     let viewW = 0;
     let viewH = 0;
     let camX = 0;
@@ -137,20 +147,27 @@ export function HeroScene({ className = '' }: { className?: string }) {
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
       if (!w || !h) return;
-      const cover = Math.ceil(Math.max(w / ROOM_W, h / ROOM_H));
-      scale = Math.max(cover, w < 640 ? 3 : 4);
+      // Stacked layouts (under 1024px) show the fight above the copy, where
+      // it has less height: two CSS pixels per sprite pixel, or two and a
+      // half where that is still a whole number of device pixels.
+      const wide = w >= 1024;
+      const dense = (window.devicePixelRatio || 1) >= 2;
+      const step = dense ? 2 : 1;
+      const cover = Math.ceil(Math.max(w / ROOM_W, h / ROOM_H) * step) / step;
+      scale = Math.max(cover, wide ? 3 : w >= 640 && dense ? 2.5 : 2);
       viewW = Math.min(ROOM_W, Math.ceil(w / scale));
       viewH = Math.min(ROOM_H, Math.ceil(h / scale));
-      canvas.width = viewW;
-      canvas.height = viewH;
+      dens = densityFor(scale, viewW, viewH);
+      canvas.width = Math.round(viewW * dens);
+      canvas.height = Math.round(viewH * dens);
       canvas.style.width = `${viewW * scale}px`;
       canvas.style.height = `${viewH * scale}px`;
-      ctx.imageSmoothingEnabled = false;
       // Wide screens keep the fight right of the copy; narrow ones centre it
       // in the part of the room the panel does not cover.
-      const wide = w >= 900;
-      const fx = wide ? (w >= 1180 ? 0.66 : 0.8) : 0.5;
-      const fy = wide ? 0.63 : 0.45;
+      // The copy sits beside the scene from 1024px up (landing.css), and the
+      // narrower that is, the further right the fight has to stand to clear it.
+      const fx = wide ? (w >= 1360 ? 0.7 : w >= 1180 ? 0.74 : 0.76) : 0.5;
+      const fy = wide ? 0.52 : 0.4;
       camX = Math.round(Math.min(ROOM_W - viewW, Math.max(0, FOCUS.x * TILE_SIZE - fx * viewW)));
       camY = Math.round(Math.min(ROOM_H - viewH, Math.max(0, FOCUS.y * TILE_SIZE - fy * viewH)));
       if (reduced) paint(HOLD_AT, 0, 0);
@@ -167,11 +184,11 @@ export function HeroScene({ className = '' }: { className?: string }) {
     const onLeave = () => { ptrOn = false; };
 
     const paint = (t: number, frame: number, now: number) => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.setTransform(dens, 0, 0, dens, 0, 0);
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, viewW, viewH);
       ctx.translate(-camX, -camY);
-      ctx.drawImage(floorLayer, 0, 0);
+      blitLayer(ctx, floorLayer);
 
       // ── knight: windup → active → recovery, twice a loop ──
       let phase: 'idle' | 'windup' | 'active' | 'recovery' = 'idle';
@@ -195,7 +212,7 @@ export function HeroScene({ className = '' }: { className?: string }) {
 
       // ── bat, circling the far torch ──
       const ba = (t / LOOP) * Math.PI * 4;
-      sprites.drawMonster(ctx, mx('bat', 9.6 + Math.cos(ba) * 2.3), my('bat', 5.6 + Math.sin(ba) * 1.1), 'bat', 'right', frame);
+      sprites.drawMonster(ctx, mx('bat', 31.5 + Math.cos(ba) * 2.6), my('bat', 7.2 + Math.sin(ba) * 1.2), 'bat', Math.sin(ba) > 0 ? 'left' : 'right', frame);
 
       // ── archer's lane ──
       let archerShooting = false;
@@ -204,7 +221,7 @@ export function HeroScene({ className = '' }: { className?: string }) {
         if (local < 0 || local >= 4800) continue;
         const lastHit = ARROWS[ARROWS.length - 1] + ARROW_FLIGHT;
         const dead = span(local, lastHit, lastHit + LANE_DEATH);
-        const fy = 6.0 + Math.sin(local * 0.004) * 0.08;
+        const fy = LANE_Y + Math.sin(local * 0.004) * 0.08;
         const fxTile = laneX(Math.min(local, lastHit));
         let flash = false;
         let knock = 0;
@@ -214,12 +231,12 @@ export function HeroScene({ className = '' }: { className?: string }) {
           if (local >= hit && local < hit + 130) { flash = true; knock = 2; }
           const k = span(local, a, hit);
           if (k > 0 && k < 1) {
-            const tx = laneX(hit) - 0.3;
-            const ax = lerp(POS.archer.x + 0.5, tx, k) * TILE_SIZE;
-            sprites.drawProjectile(ctx, Math.round(ax), Math.round(6.05 * TILE_SIZE), 'arrow', frame, 1, 0, 1, 0);
+            const tx = laneX(hit) - 0.6;
+            const ax = lerp(POS.archer.x + 0.8, tx, k) * TILE_SIZE;
+            sprites.drawProjectile(ctx, Math.round(ax), Math.round((LANE_Y - 0.45) * TILE_SIZE), 'arrow', frame, 1, 0, 1, 0);
           }
           if (local >= hit && local < hit + 240) {
-            sparks(ctx, laneX(hit) * TILE_SIZE - 4, 6.0 * TILE_SIZE, (local - hit) / 240, 6, '#f1e7d0', 8);
+            sparks(ctx, laneX(hit) * TILE_SIZE - 6, (LANE_Y - 0.45) * TILE_SIZE, (local - hit) / 240, 6, '#f1e7d0', 8);
           }
         }
         const px = mx(foe.type, fxTile) + knock;
@@ -242,8 +259,8 @@ export function HeroScene({ className = '' }: { className?: string }) {
         const k = span(t, at, at + 900);
         if (k > 0 && k < 1) {
           healing = k < 0.4;
-          drawRing(ctx, POS.healer.x * TILE_SIZE, POS.healer.y * TILE_SIZE + 4, 46, k, '#fde68a');
-          sparks(ctx, POS.warrior.x * TILE_SIZE, POS.warrior.y * TILE_SIZE - 4, k, 6, '#86efac', 9);
+          drawRing(ctx, POS.healer.x * TILE_SIZE, POS.healer.y * TILE_SIZE + 4, 62, k, '#fde68a');
+          sparks(ctx, POS.warrior.x * TILE_SIZE, POS.warrior.y * TILE_SIZE - 10, k, 6, '#86efac', 11);
         }
       }
       const boltK = span(t, 4650, 5150);
@@ -251,12 +268,12 @@ export function HeroScene({ className = '' }: { className?: string }) {
         healing = healing || boltK < 0.3;
         sprites.drawProjectile(
           ctx,
-          Math.round(lerp(POS.healer.x + 0.5, POS.knight.x - 0.4, boltK) * TILE_SIZE),
-          Math.round(lerp(POS.healer.y, POS.knight.y - 0.2, boltK) * TILE_SIZE),
+          Math.round(lerp(POS.healer.x + 0.7, POS.knight.x - 0.8, boltK) * TILE_SIZE),
+          Math.round(lerp(POS.healer.y - 0.6, POS.knight.y - 0.9, boltK) * TILE_SIZE),
           'holy_bolt', frame, 1, 0.15, 1, 0.15,
         );
       }
-      sparks(ctx, kx - 6, ky - 4, span(t, 5150, 5400), 7, '#fde68a', 9);
+      sparks(ctx, kx - 12, ky - 14, span(t, 5150, 5400), 7, '#fde68a', 11);
       sprites.drawPlayer(ctx, sx(POS.healer.x), sy(POS.healer.y), 'healer', 'right', healing, frame, false, false, false, false, false, 0, false);
 
       // ── the duel ──
@@ -293,12 +310,13 @@ export function HeroScene({ className = '' }: { className?: string }) {
       }
       sprites.drawPlayer(ctx, sx(wx), sy(wy), 'warrior', 'right', swing > 0.1 && swing < 0.7, frame, false, false, false, false, false, 0, moving);
       if (swing > 0) {
-        drawSlash(ctx, sx(wx) + 10, sy(wy) + 8, 0, swing);
-        sparks(ctx, kx - 5, ky, span(rec, 0.3, 0.5), 8, '#ffb85c', 10);
+        drawSlash(ctx, sx(wx) + 14, sy(wy) - 2, 0, swing);
+        sparks(ctx, kx - 14, ky - 8, span(rec, 0.3, 0.5), 8, '#ffb85c', 12);
       }
 
       drawBrazier(ctx, Math.round(BRAZIERS[0].x * TILE_SIZE), Math.round(BRAZIERS[0].y * TILE_SIZE), frame, 1);
       drawBrazier(ctx, Math.round(BRAZIERS[2].x * TILE_SIZE), Math.round(BRAZIERS[2].y * TILE_SIZE), frame, 3);
+      drawBrazier(ctx, Math.round(BRAZIERS[3].x * TILE_SIZE), Math.round(BRAZIERS[3].y * TILE_SIZE), frame, 4);
 
       // ── mage and the slimes ──
       let casting = false;
@@ -313,12 +331,12 @@ export function HeroScene({ className = '' }: { className?: string }) {
         const k = span(t, c.at, c.at + CAST_FLIGHT);
         if (k > 0 && k < 1) {
           ballOn = true;
-          ballX = lerp(POS.mage.x + 0.6, target.x - 0.2, k) * TILE_SIZE;
-          ballY = lerp(POS.mage.y - 0.1, target.y - 0.1, k) * TILE_SIZE - Math.sin(k * Math.PI) * 3;
+          ballX = lerp(POS.mage.x + 0.9, target.x - 0.3, k) * TILE_SIZE;
+          ballY = lerp(POS.mage.y - 0.7, target.y - 0.5, k) * TILE_SIZE - Math.sin(k * Math.PI) * 4;
         }
         const hit = c.at + CAST_FLIGHT;
         if (t >= hit && t < hit + 140) { if (c.b) flashB = true; else flashA = true; }
-        sparks(ctx, target.x * TILE_SIZE, target.y * TILE_SIZE, span(t, hit, hit + 320), 10, '#ff8a3d', 12);
+        sparks(ctx, target.x * TILE_SIZE, (target.y - 0.4) * TILE_SIZE, span(t, hit, hit + 320), 10, '#ff8a3d', 14);
       }
 
       const hopB = Math.abs(Math.sin(t * 0.0065 + 1.3)) * 2;
@@ -337,7 +355,7 @@ export function HeroScene({ className = '' }: { className?: string }) {
         const hop = Math.abs(Math.sin(t * 0.0065)) * 2;
         ctx.globalAlpha = clamp01((t - SLIME_A_BACK) / 300);
         sprites.drawMonster(
-          ctx, mx('slime', lerp(24.2, POS.slimeA.x, k)), my('slime', lerp(13.6, POS.slimeA.y, k)) - Math.round(hop),
+          ctx, mx('slime', lerp(25.4, POS.slimeA.x, k)), my('slime', lerp(15.8, POS.slimeA.y, k)) - Math.round(hop),
           'slime', 'left', frame,
         );
         ctx.globalAlpha = 1;
@@ -355,7 +373,7 @@ export function HeroScene({ className = '' }: { className?: string }) {
       if (ballOn) sprites.drawProjectile(ctx, Math.round(ballX), Math.round(ballY), 'fireball', frame, 1, 0, 1, 0);
 
       // ── light ──
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.setTransform(dens, 0, 0, dens, 0, 0);
       light.begin(viewW, viewH, 0.82);
       for (let i = 0; i < TORCH_COLS.length; i++) {
         const tx = TORCH_COLS[i] * TILE_SIZE + 8 - camX;
@@ -372,14 +390,14 @@ export function HeroScene({ className = '' }: { className?: string }) {
         light.glow(bx, by - 5, 48 * f);
       }
       // The fight itself is plainly lit; the banding only shows where the room falls away.
-      light.cut(FOCUS.x * TILE_SIZE - camX, FOCUS.y * TILE_SIZE - camY, 104);
-      light.cut(POS.archer.x * TILE_SIZE - camX, POS.archer.y * TILE_SIZE - camY, 34);
-      light.cut(POS.healer.x * TILE_SIZE - camX, POS.healer.y * TILE_SIZE - camY, 34);
-      light.cut(wx * TILE_SIZE - camX, wy * TILE_SIZE - camY, 36);
-      light.cut(kx - camX, ky - camY, 34);
-      light.cut(POS.mage.x * TILE_SIZE - camX, POS.mage.y * TILE_SIZE - camY, 34);
-      light.cut(24.5 * TILE_SIZE - camX, 3.9 * TILE_SIZE - camY, 26);
-      light.cut(27.5 * TILE_SIZE - camX, 13.5 * TILE_SIZE - camY, 20);
+      light.cut(FOCUS.x * TILE_SIZE - camX, FOCUS.y * TILE_SIZE - camY, 128);
+      light.cut(POS.archer.x * TILE_SIZE - camX, (POS.archer.y - 0.8) * TILE_SIZE - camY, 44);
+      light.cut(POS.healer.x * TILE_SIZE - camX, (POS.healer.y - 0.8) * TILE_SIZE - camY, 44);
+      light.cut(wx * TILE_SIZE - camX, (wy - 0.8) * TILE_SIZE - camY, 46);
+      light.cut(kx - camX, ky - 14 - camY, 48);
+      light.cut(POS.mage.x * TILE_SIZE - camX, (POS.mage.y - 0.8) * TILE_SIZE - camY, 46);
+      light.cut(27.5 * TILE_SIZE - camX, 3.9 * TILE_SIZE - camY, 26);
+      light.cut(31.5 * TILE_SIZE - camX, 14.5 * TILE_SIZE - camY, 22);
       if (ballOn) { light.cut(ballX - camX, ballY - camY, 24); light.glow(ballX - camX, ballY - camY, 18); }
       for (const at of HEALS) {
         const k = span(t, at, at + 900);
@@ -399,10 +417,10 @@ export function HeroScene({ className = '' }: { className?: string }) {
 
       // Flames sit above the dark: they are the light.
       ctx.translate(-camX, -camY);
-      drawMarker(ctx, Math.round(POS.archer.x * TILE_SIZE), sy(POS.archer.y), CLASS_STATS.archer.color, frame);
-      drawMarker(ctx, Math.round(POS.healer.x * TILE_SIZE), sy(POS.healer.y), CLASS_STATS.healer.color, frame + 2);
-      drawMarker(ctx, Math.round(wx * TILE_SIZE), sy(wy), CLASS_STATS.warrior.color, frame + 4);
-      drawMarker(ctx, Math.round(POS.mage.x * TILE_SIZE), sy(POS.mage.y), CLASS_STATS.mage.color, frame + 6);
+      drawMarker(ctx, Math.round(POS.archer.x * TILE_SIZE), sy(POS.archer.y) - HERO_HEAD_ROOM, CLASS_STATS.archer.color, frame);
+      drawMarker(ctx, Math.round(POS.healer.x * TILE_SIZE), sy(POS.healer.y) - HERO_HEAD_ROOM, CLASS_STATS.healer.color, frame + 2);
+      drawMarker(ctx, Math.round(wx * TILE_SIZE), sy(wy) - HERO_HEAD_ROOM, CLASS_STATS.warrior.color, frame + 4);
+      drawMarker(ctx, Math.round(POS.mage.x * TILE_SIZE), sy(POS.mage.y) - HERO_HEAD_ROOM - 3, CLASS_STATS.mage.color, frame + 6);
       for (let i = 0; i < TORCH_COLS.length; i++) {
         drawTorch(ctx, sprites, TORCH_COLS[i] * TILE_SIZE + 8, 20, frame, i);
         drawEmbers(ctx, TORCH_COLS[i] * TILE_SIZE + 8, 16, t, i);
@@ -410,14 +428,19 @@ export function HeroScene({ className = '' }: { className?: string }) {
       for (let i = 0; i < BRAZIERS.length; i++) {
         drawEmbers(ctx, Math.round(BRAZIERS[i].x * TILE_SIZE), Math.round(BRAZIERS[i].y * TILE_SIZE) - 12, t, i + 5);
       }
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
 
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(wrap);
+    // Painted stone and monsters arrive after mount: rebake the room, and
+    // redraw the still frame if nothing else is going to.
+    const offArt = watchArt(() => {
+      paintTiles(sprites, tiles, FLOOR, floorLayer, dress);
+      if (reduced && viewW) paint(HOLD_AT, 0, 0);
+    });
 
-    if (reduced) return () => ro.disconnect();
+    if (reduced) return () => { ro.disconnect(); offArt(); };
 
     let visible = true;
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
@@ -449,6 +472,7 @@ export function HeroScene({ className = '' }: { className?: string }) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       io.disconnect();
+      offArt();
       window.removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
     };
@@ -456,7 +480,7 @@ export function HeroScene({ className = '' }: { className?: string }) {
 
   return (
     <div ref={wrapRef} className={className} aria-hidden>
-      <canvas ref={canvasRef} style={{ display: 'block', imageRendering: 'pixelated' }} />
+      <canvas ref={canvasRef} className="lp-hd" style={{ display: 'block' }} />
     </div>
   );
 }

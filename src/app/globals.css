@@ -356,28 +356,6 @@ body {
   overflow: hidden;
 }
 
-/* Landscape optimization — compact HUD */
-@media (orientation: landscape) and (max-height: 500px) {
-  .hud-compact .hud-stats {
-    transform: scale(0.85);
-    transform-origin: top left;
-  }
-
-  .hud-compact .hud-floor-info {
-    transform: scale(0.85);
-    transform-origin: top right;
-  }
-
-  .hud-compact .hud-minimap {
-    display: none;
-  }
-
-  .hud-compact .hud-score {
-    transform: scale(0.85);
-    transform-origin: bottom right;
-  }
-}
-
 /* Mobile touch overlay — always on top, receives all touch events */
 .touch-overlay {
   position: fixed;
@@ -677,6 +655,3 @@ html.lenis, html.lenis body { height: auto; }
   .dm-room-flame--a { opacity: 1; }
 }
 
-/* Class select: on a wide screen the cards grow, so the portraits do too. */
-@media (min-width: 1280px) { .dm-cs-portrait { height: 156px !important; } }
-@media (min-width: 1536px) { .dm-cs-portrait { height: 184px !important; } }

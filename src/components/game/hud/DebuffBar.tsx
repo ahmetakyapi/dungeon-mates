@@ -1,87 +1,69 @@
 'use client';
 
-import { motion, AnimatePresence } from 'framer-motion';
+import type { CSSProperties } from 'react';
 import type { PlayerState } from '../../../../shared/types';
+import { PixelIcon, type IconName } from '../ui';
 
 type DebuffBarProps = {
   player: PlayerState;
 };
 
-type DebuffEntry = {
+type Entry = {
   key: string;
-  icon: string;
+  icon: IconName;
   label: string;
   color: string;
-  glow: string;
-  ticks: number; // remaining ticks (20/sec)
-  max: number;  // expected max (for progress bar)
+  /** Remaining ticks (20 per second) and the span they are measured against. */
+  ticks: number;
+  max: number;
+  good?: boolean;
 };
 
-/** Premium debuff indicator bar — shows poison/slow/stun/burn/freeze above HP */
+/**
+ * What is on the player right now: poison, slow, stun, burn, freeze, and the
+ * two buffs the state carries (shield, speed). Each is a framed pixel icon with
+ * a drain bar under it; the name is spoken and shown on hover.
+ */
 export function DebuffBar({ player }: DebuffBarProps) {
-  const entries: DebuffEntry[] = [];
-
-  if (player.poisoned) {
-    entries.push({ key: 'poison', icon: '☠', label: 'Zehir', color: '#c4b5fd', glow: 'rgba(196,181,253,0.4)', ticks: 60, max: 60 });
-  }
-  if (player.slowed) {
-    entries.push({ key: 'slow', icon: '❄', label: 'Yavaş', color: '#bae6fd', glow: 'rgba(186,230,253,0.4)', ticks: 60, max: 60 });
-  }
-  if (player.stunTicks > 0) {
-    entries.push({ key: 'stun', icon: '✦', label: 'Sersem', color: '#fcd34d', glow: 'rgba(252,211,77,0.45)', ticks: player.stunTicks, max: 60 });
-  }
+  const entries: Entry[] = [];
+  if (player.shieldActive) entries.push({ key: 'shield', icon: 'shield', label: 'Kalkan', color: '#7fd1ff', ticks: 1, max: 1, good: true });
+  if (player.speedBoosted) entries.push({ key: 'speed', icon: 'dash', label: 'Hız', color: '#ffb85c', ticks: 1, max: 1, good: true });
+  if (player.poisoned) entries.push({ key: 'poison', icon: 'venom', label: 'Zehir', color: '#9bd45a', ticks: 60, max: 60 });
+  if (player.slowed) entries.push({ key: 'slow', icon: 'snow', label: 'Yavaş', color: '#9fd8ff', ticks: 60, max: 60 });
+  if (player.stunTicks > 0) entries.push({ key: 'stun', icon: 'spark', label: 'Sersem', color: '#f5c04a', ticks: player.stunTicks, max: 60 });
   const ps = player as PlayerState & { burnTicks?: number; freezeTicks?: number };
-  if (ps.burnTicks && ps.burnTicks > 0) {
-    entries.push({ key: 'burn', icon: '🔥', label: 'Yanma', color: '#fb923c', glow: 'rgba(251,146,60,0.4)', ticks: ps.burnTicks, max: 40 });
-  }
-  if (ps.freezeTicks && ps.freezeTicks > 0) {
-    entries.push({ key: 'freeze', icon: '❄', label: 'Donmuş', color: '#7dd3fc', glow: 'rgba(125,211,252,0.45)', ticks: ps.freezeTicks, max: 30 });
-  }
+  if (ps.burnTicks && ps.burnTicks > 0) entries.push({ key: 'burn', icon: 'flame', label: 'Yanma', color: '#ff8a3d', ticks: ps.burnTicks, max: 40 });
+  if (ps.freezeTicks && ps.freezeTicks > 0) entries.push({ key: 'freeze', icon: 'snow', label: 'Donmuş', color: '#7dd3fc', ticks: ps.freezeTicks, max: 30 });
+
+  if (entries.length === 0) return null;
 
   return (
-    <div className="pointer-events-none flex gap-1.5">
-      <AnimatePresence>
-        {entries.map((e) => {
-          const pct = Math.max(0, Math.min(1, e.ticks / e.max));
-          const urgent = e.ticks <= 20; // <1s
-          return (
-            <motion.div
-              key={e.key}
-              initial={{ scale: 0.5, opacity: 0, y: -6 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.6, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-              className={`relative flex h-9 w-9 items-center justify-center rounded-md border font-pixel text-[10px] sm:h-10 sm:w-10 sm:text-xs ${urgent ? 'animate-pulse' : ''}`}
-              style={{
-                borderColor: `${e.color}99`,
-                background: `linear-gradient(135deg, ${e.color}18, ${e.color}05)`,
-                boxShadow: `0 0 6px ${e.glow}`,
-                color: e.color,
-                textShadow: `0 0 3px ${e.glow}`,
-              }}
-              title={e.label}
-            >
-              <span className="text-lg leading-none sm:text-xl">{e.icon}</span>
-              {/* Countdown ring (SVG) */}
-              <svg className="pointer-events-none absolute inset-0" viewBox="0 0 36 36">
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="16"
-                  fill="none"
-                  stroke={e.color}
-                  strokeWidth="1.5"
-                  strokeDasharray={`${pct * 100} 100`}
-                  strokeDashoffset="25"
-                  opacity="0.5"
-                  pathLength="100"
-                  transform="rotate(-90 18 18)"
-                />
-              </svg>
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
-    </div>
+    <ul className="mt-2 flex flex-wrap gap-2" aria-label="Üzerindeki etkiler">
+      {entries.map((e) => {
+        const pct = Math.max(0, Math.min(1, e.ticks / e.max));
+        return (
+          <li
+            key={e.key}
+            className="gu-pop relative grid h-8 w-8 place-items-center"
+            style={{
+              color: e.color,
+              background: '#10121b',
+              boxShadow: `0 -2px 0 0 ${e.color}, 0 2px 0 0 ${e.color}, -2px 0 0 0 ${e.color}, 2px 0 0 0 ${e.color}`,
+            } as CSSProperties}
+            title={e.label}
+          >
+            <PixelIcon name={e.icon} size={24} />
+            <span className="sr-only">{e.label}</span>
+            {!e.good && (
+              <span
+                aria-hidden
+                className="absolute inset-x-0 bottom-0 h-[3px] origin-left"
+                style={{ background: e.color, transform: `scaleX(${pct})` }}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

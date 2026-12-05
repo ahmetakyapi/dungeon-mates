@@ -1,29 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { motion, animate, useMotionValue, useTransform } from 'framer-motion';
-import { PixelButton } from '@/components/ui/PixelButton';
+import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { motion } from 'framer-motion';
+import { ChallengeResults } from './challenges/ChallengeResults';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
-import { SplitReveal } from '@/components/fx/RevealText';
-import { EASE_OUT_EXPO, prefersReducedMotion } from '@/lib/motion';
-
-const EASE = EASE_OUT_EXPO;
-
-/** Counts a stat up from zero once its row has landed. */
-function CountUp({ value, delay, prefix = '' }: { value: number; delay: number; prefix?: string }) {
-  // Reduced motion starts at the final number. It used to start at 0 and set
-  // the value from an effect, which never reached the DOM here: every stat on
-  // the summary read 0 for anyone with reduced motion on.
-  const [reduced] = useState(prefersReducedMotion);
-  const mv = useMotionValue(reduced ? value : 0);
-  const text = useTransform(mv, (v) => `${prefix}${Math.round(v).toLocaleString('tr-TR')}`);
-  useEffect(() => {
-    if (reduced) { mv.set(value); return; }
-    const c = animate(mv, value, { delay, duration: 1.2, ease: EASE_OUT_EXPO });
-    return () => c.stop();
-  }, [mv, value, delay, reduced]);
-  return <motion.span className="tabular-nums">{text}</motion.span>;
-}
+import { RunSummaryPanel } from '@/components/game/RunSummaryPanel';
+import { formatCount, formatDuration } from '@/lib/format';
+import type { GameModeId, RunSummary } from '../../../shared/types';
+import { DEFAULT_MODE, DIFFICULTIES, floorLore, floorProgress } from '../../../shared/types';
+import { floorHeading } from '@/lib/floor-label';
+import { ModeTag } from './ModeTag';
+import { Bar, Button, Chip, Panel, PixelIcon, type IconName } from './ui';
 
 type PartyMemberStat = {
   name: string;
@@ -58,125 +45,28 @@ type GameOverScreenProps = {
   earnedShards?: number;
   /** Deepest floor ever reached, for context on the summary. */
   bestFloor?: number;
+  /** Server's per-player statistics and awards. */
+  runSummary?: RunSummary | null;
+  localPlayerId?: string;
+  /** The run's mode; the server's summary wins when it has arrived. */
+  mode?: GameModeId;
+  /** Extra chips beside the difficulty and the mode. */
+  headerExtra?: ReactNode;
   onPlayAgain: () => void;
   onMainMenu: () => void;
 };
 
-function ConfettiParticle({ index }: { index: number }) {
-  const style = useMemo(() => {
-    const colors = ['#f59e0b', '#8b5cf6', '#10b981', '#ef4444', '#3b82f6', '#ec4899', '#06b6d4'];
-    return {
-      left: `${(index * 13 + 7) % 100}%`,
-      color: colors[index % colors.length],
-      size: 4 + (index % 4) * 2,
-      duration: 2.5 + (index % 4) * 0.5,
-      delay: (index * 0.12) % 2.5,
-      rotation: index * 37,
-    };
-  }, [index]);
-
+function Tile({ icon, label, value, note, color = 'var(--gu-parch)', className = '' }: { icon: IconName; label: string; value: ReactNode; note?: string; color?: string; className?: string }) {
   return (
-    <motion.div
-      className="absolute top-0"
-      style={{
-        left: style.left,
-        width: style.size,
-        height: style.size,
-        backgroundColor: style.color,
-      }}
-      initial={{ y: -20, opacity: 1, rotate: 0 }}
-      animate={{
-        y: '100vh',
-        opacity: [1, 1, 1, 0],
-        rotate: style.rotation + 720,
-        x: [0, (index % 2 === 0 ? 40 : -40), (index % 3 === 0 ? -20 : 20), 0],
-      }}
-      transition={{
-        duration: style.duration,
-        delay: style.delay,
-        repeat: Infinity,
-        ease: 'linear',
-      }}
-    />
+    <Panel flat className={`flex min-w-0 flex-col gap-1 px-3 py-3 sm:px-4 ${className}`}>
+      <span className="flex items-center gap-2 text-[14px] font-medium text-[color:var(--gu-dim)]">
+        <PixelIcon name={icon} size={12} color={color} />
+        {label}
+      </span>
+      <span className="gu-display truncate text-[34px] sm:text-[40px]" style={{ color }}>{value}</span>
+      {note && <span className="gu-label">{note}</span>}
+    </Panel>
   );
-}
-
-function SoundRing({ delay, isVictory }: { delay: number; isVictory: boolean }) {
-  return (
-    <motion.div
-      className="absolute left-1/2 top-1/2 rounded-full border-2"
-      style={{
-        borderColor: isVictory ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-      }}
-      initial={{ width: 0, height: 0, x: '-50%', y: '-50%', opacity: 0.6 }}
-      animate={{
-        width: 600,
-        height: 600,
-        x: '-50%',
-        y: '-50%',
-        opacity: 0,
-      }}
-      transition={{
-        duration: 3,
-        delay,
-        repeat: Infinity,
-        ease: 'easeOut',
-      }}
-    />
-  );
-}
-
-function StarRating({ stars }: { stars: number }) {
-  const items = [0, 1, 2] as const;
-  return (
-    <div className="flex items-center gap-2">
-      {items.map((i) => (
-        <motion.span
-          key={i}
-          className="text-2xl sm:text-3xl lg:text-4xl 2xl:text-5xl"
-          initial={{ scale: 0, rotate: -180 }}
-          animate={{
-            scale: i < stars ? 1 : 0.6,
-            rotate: 0,
-            opacity: i < stars ? 1 : 0.2,
-          }}
-          transition={{
-            delay: 1.2 + i * 0.2,
-            duration: 0.5,
-            ease: EASE,
-            type: 'spring',
-            stiffness: 200,
-          }}
-        >
-          {i < stars ? '\u2B50' : '\u2606'}
-        </motion.span>
-      ))}
-    </div>
-  );
-}
-
-function SkullAnimation() {
-  return (
-    <motion.div
-      className="text-5xl sm:text-6xl lg:text-7xl 2xl:text-8xl"
-      initial={{ scale: 0, rotate: -30 }}
-      animate={{ scale: [0, 1.3, 1], rotate: [-30, 10, 0] }}
-      transition={{ delay: 0.5, duration: 0.6, ease: EASE }}
-    >
-      <motion.span
-        animate={{ opacity: [1, 0.6, 1] }}
-        transition={{ duration: 2, repeat: Infinity }}
-      >
-        💀
-      </motion.span>
-    </motion.div>
-  );
-}
-
-function formatTime(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins} dk ${secs} sn`;
 }
 
 export function GameOverScreen({
@@ -186,377 +76,180 @@ export function GameOverScreen({
   soloDeathsRemaining = 0,
   earnedShards = 0,
   bestFloor = 0,
+  runSummary = null,
+  localPlayerId = '',
+  mode: modeProp = DEFAULT_MODE,
+  headerExtra,
   onPlayAgain,
   onMainMenu,
 }: GameOverScreenProps) {
   const isVictory = result === 'victory';
-  const confettiCount = isVictory ? 25 : 0;
-  const confettiIndices = useMemo(
-    () => Array.from({ length: confettiCount }, (_, i) => i),
-    [confettiCount],
-  );
+  const accent = isVictory ? 'var(--gu-gold)' : 'var(--gu-danger-hi)';
+  const primaryRef = useRef<HTMLButtonElement>(null);
 
-  // Nuanced star rating based on multiple factors
+  // Keyboard players land on the way forward.
+  useEffect(() => {
+    const t = window.setTimeout(() => primaryRef.current?.focus({ preventScroll: true }), 700);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  // Stars on a win: no deaths, under ten minutes, a steady kill pace.
   const starCount = useMemo(() => {
     let score = 0;
-    // No deaths: +1 point
     if (stats.deaths === 0) score += 1;
-    // Good time: under 10 minutes: +1 point
     if (stats.timePlayed < 600) score += 1;
-    // High kill efficiency: at least 1 kill per 15 seconds of play
     const killRate = stats.timePlayed > 0 ? stats.monstersKilled / (stats.timePlayed / 15) : 0;
     if (killRate >= 1) score += 1;
-    // Ensure at least 1 star for victory
     return Math.max(1, Math.min(3, score));
   }, [stats.deaths, stats.timePlayed, stats.monstersKilled]);
 
-  const statRows = useMemo(() => {
-    const rows: Array<{ label: string; value: string | number; icon: string; prefix?: string }> = [
-      { label: 'Canavarlar Öldürüldü', value: stats.monstersKilled, icon: '💀' },
-      { label: 'Toplam Hasar', value: Math.round(stats.damageDealt), icon: '⚔️' },
-      { label: 'Altın Toplandı', value: stats.goldCollected, icon: '🪙' },
-      { label: 'Ulaşılan Kat', value: stats.floorsCleared, icon: '🏰' },
-      { label: 'Süre', value: formatTime(stats.timePlayed), icon: '⏱️' },
-      { label: 'Seviye', value: stats.level, icon: '⭐' },
-      { label: 'Ölüm Sayısı', value: stats.deaths, icon: '☠️' },
-    ];
-    // Meta currency earned this run — the reason to start another one.
-    if (earnedShards > 0) {
-      rows.push({ label: 'Kadim Şard', value: earnedShards, prefix: '+', icon: '🔷' });
-    }
-    if (bestFloor > 0) {
-      rows.push({ label: 'En İyi Kat', value: `${Math.max(bestFloor, stats.floorsCleared)}/10`, icon: '🏆' });
-    }
-    if (isSolo) {
-      rows.push({ label: 'Kalan Can', value: `${soloDeathsRemaining}/3`, icon: '❤️' });
-    }
-    return rows;
-  }, [stats, isSolo, soloDeathsRemaining, earnedShards, bestFloor]);
-
-  const ringDelays = [0, 1, 2] as const;
+  const tier = runSummary ? DIFFICULTIES[runSummary.difficulty] : null;
+  const floor = Math.max(1, stats.floorsCleared);
+  const mode = runSummary?.mode ?? modeProp;
+  const floorName = floorLore(floor).name;
+  // Ten floors, five bosses, or no end at all (Sonsuz Derinlik shows the depth alone).
+  const progress = floorProgress(mode, floor);
+  const story = mode === 'story' || mode === 'daily';
+  const deepest = Math.max(bestFloor, stats.floorsCleared);
+  // bestFloor is the story record; the other modes keep their own (shown in the mode picker).
+  const newRecord = story && !isVictory && bestFloor > 0 && stats.floorsCleared >= bestFloor && stats.floorsCleared > 1;
+  const hasSummary = !!runSummary && runSummary.players.length > 0;
+  const history = stats.floorHistory ?? [];
+  const slowest = Math.max(1, ...history.map((f) => f.seconds));
 
   return (
     <motion.div
-      className="absolute inset-0 z-50 overflow-y-auto overflow-x-hidden bg-black/80 backdrop-blur-md"
+      className="gu absolute inset-0 z-50 overflow-y-auto overflow-x-hidden"
+      style={{ background: isVictory ? '#0b0903' : '#0c0506' }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.4 } }}
-      transition={{ duration: 0.5 }}
+      exit={{ opacity: 0, transition: { duration: 0.3 } }}
+      transition={{ duration: 0.4 }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="gameover-title"
     >
       <div className="pointer-events-none fixed inset-0" aria-hidden>
-        <div
-          className="absolute inset-0"
-          style={{
-            background: isVictory
-              ? 'radial-gradient(ellipse at 50% 25%, rgba(245,158,11,0.16), transparent 60%)'
-              : 'radial-gradient(ellipse at 50% 25%, rgba(127,29,29,0.35), transparent 60%)',
-          }}
-        />
         <ScreenAtmosphere tone={isVictory ? 'gold' : 'ash'} torches={false} density={isVictory ? 0.7 : 0.2} />
-        <div className="dm-scanlines" />
-        <div className="dm-vignette" />
       </div>
-      <div className="relative flex min-h-full items-center justify-center py-10">
-      {/* Sound wave rings */}
-      {ringDelays.map((d) => (
-        <SoundRing key={d} delay={d} isVictory={isVictory} />
-      ))}
 
-      {/* Confetti */}
-      {confettiIndices.map((i) => (
-        <ConfettiParticle key={i} index={i} />
-      ))}
+      <div className="relative mx-auto flex min-h-full w-full max-w-[1040px] flex-col justify-center gap-5 px-4 py-8 sm:px-6 sm:py-10">
+        {/* Outcome */}
+        <header className="flex flex-col items-center gap-3 text-center">
+          <PixelIcon name={isVictory ? 'trophy' : 'skull'} size={48} color={accent} />
+          <h1 id="gameover-title" className="gu-title gu-title--xl" style={{ color: accent, textShadow: isVictory ? '4px 4px 0 #5a3a08' : '4px 4px 0 #4a0f12' }}>
+            {isVictory ? 'Zafer!' : 'Yenildin'}
+          </h1>
+          {isVictory && (
+            <div className="flex gap-2" role="img" aria-label={`Üç yıldızdan ${starCount}`}>
+              {[0, 1, 2].map((i) => (
+                <PixelIcon key={i} name="star" size={24} color={i < starCount ? 'var(--gu-gold)' : 'var(--gu-stone-lo)'} />
+              ))}
+            </div>
+          )}
+          <p className="gu-lede max-w-[60ch] text-[color:var(--gu-parch)]">
+            {isVictory
+              ? 'Karanmir’in laneti kırıldı. Altı yüz yıl sonra Ateş-i Kadim yeniden ılık yanıyor; Zephara artık bir mezar değil.'
+              : 'Zephara bu sefer seni yuttu. Karanmir hâlâ aşağıda bekliyor; kapıyı bir kez açan yine açar.'}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-1">
+            {tier && <Chip color={tier.color}>Zorluk: {tier.name}</Chip>}
+            <ModeTag mode={mode} dailySeed={runSummary?.dailySeed} />
+            {headerExtra}
+            <Chip color="var(--gu-dim)"><PixelIcon name="user" size={12} />{isSolo ? 'Tek Kişilik' : `${runSummary?.players.length ?? stats.partyStats?.length ?? 2} Oyuncu`}</Chip>
+            {stats.isMVP && !isSolo && <Chip color="var(--gu-gold)" solid><PixelIcon name="crown" size={12} />Takımın Yıldızı</Chip>}
+          </div>
+          {!isVictory && stats.defeatCause && (
+            <Panel tone="danger" flat className="px-4 py-2 text-[15px] font-semibold text-[color:var(--gu-danger-hi)]">
+              {stats.defeatCause}
+            </Panel>
+          )}
+        </header>
 
-      <motion.div
-        className="relative z-10 flex w-full max-w-md flex-col items-center gap-5 px-4 lg:max-w-lg lg:gap-6 2xl:max-w-xl 2xl:gap-8"
-        initial={{ opacity: 0, y: 40, filter: 'blur(10px)' }}
-        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-        transition={{ duration: 0.9, ease: EASE, delay: 0.1 }}
-      >
-        {/* Title */}
-        <div className="flex flex-col items-center gap-3">
-          <motion.h1
-            className={`font-pixel text-4xl sm:text-6xl lg:text-7xl 2xl:text-8xl ${
-              isVictory ? 'text-dm-gold' : 'text-dm-health'
-            }`}
-            style={{
-              textShadow: isVictory
-                ? '0 0 36px rgba(245,158,11,0.55), 0 0 2px rgba(255,255,255,0.6)'
-                : '0 0 30px rgba(239,68,68,0.45)',
-            }}
-            // Defeat lands with a heavy jolt once the letters have fallen in.
-            animate={isVictory ? undefined : { x: [0, 0, -5, 5, -3, 3, -1, 1, 0] }}
-            transition={isVictory ? undefined : { duration: 0.9, delay: 0.25, times: [0, 0.45, 0.52, 0.6, 0.68, 0.76, 0.84, 0.92, 1] }}
-          >
-            <SplitReveal
-              text={isVictory ? 'Zafer!' : 'Yenildin!'}
-              variant={isVictory ? 'rise' : 'drop'}
-              delay={0.15}
-              stagger={isVictory ? 0.06 : 0.045}
-              duration={0.9}
-            />
-          </motion.h1>
+        {/* The run in five numbers */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <Tile
+            icon="stairs"
+            label={mode === 'bossrush' ? 'Ulaşılan Boss' : mode === 'endless' ? 'Ulaşılan Derinlik' : 'Ulaşılan Kat'}
+            value={mode === 'endless' ? floor : <>{progress.step}<span className="text-[0.6em] text-[color:var(--gu-mute)]"> / {progress.total}</span></>}
+            note={newRecord ? 'Yeni rekorun' : floorName}
+            color={newRecord ? 'var(--gu-gold)' : undefined}
+          />
+          <Tile icon="clock" label="Süre" value={formatDuration(stats.timePlayed)} note={stats.bestTime ? `En iyin ${formatDuration(stats.bestTime)}` : undefined} />
+          <Tile icon="skull" label="Öldürülen Canavar" value={formatCount(stats.monstersKilled)} />
+          <Tile icon="up" label="Seviye" value={stats.level} note={stats.deaths > 0 ? `${stats.deaths} kez yere düştün` : 'Hiç yere düşmedin'} />
+          <Tile
+            icon="gem"
+            label="Kadim Şard"
+            value={`+${formatCount(earnedShards)}`}
+            note="Kalıcı yükseltmeler için"
+            color="#7fd6ff"
+            className="max-sm:col-span-2 sm:max-lg:col-span-2"
+          />
         </div>
 
-        {/* Victory: pulse glow, Defeat: skull */}
-        {isVictory ? (
-          <>
-            <motion.div
-              className="font-pixel text-[10px] text-dm-gold/80 lg:text-sm xl:text-sm 2xl:text-base"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.6 }}
-            >
-              Karanmir&apos;in laneti kırıldı. Ateş-i Kadim yeniden ılık parladı.
-            </motion.div>
-            <motion.p
-              className="max-w-xs text-center font-body text-[13px] text-zinc-400 lg:text-sm"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.8 }}
-            >
-              Altı yüz yıllık lanet sona erdi. Karanmir&apos;in ruhu özgür. Zephara tam olarak eski haline dönmeyecek ama artık bir mezar değil.
-            </motion.p>
-          </>
+        {hasSummary && runSummary ? (
+          <RunSummaryPanel summary={runSummary} localPlayerId={localPlayerId} />
         ) : (
-          <>
-            <SkullAnimation />
-            <motion.p
-              className="font-pixel text-[9px] text-zinc-500 lg:text-[11px] xl:text-[12px] 2xl:text-[14px]"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 1 }}
-            >
-              Zephara seni yuttu... Bu sefer. Ama hikaye bitmedi.
-            </motion.p>
-            <motion.p
-              className="max-w-xs text-center font-body text-xs italic text-zinc-400 lg:text-sm"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 1.2 }}
-            >
-              Karanmir hâlâ bekliyor. Zephara&apos;nın karanlığı galip geldi ama kapıyı bir kez açan, tekrar açabilir.
-            </motion.p>
-          </>
+          // No summary from the server (a dropped connection): the client's own totals.
+          <Panel className="p-4 sm:p-5">
+            <h3 className="gu-display mb-2 text-[26px] text-[color:var(--gu-torch)]">Senin Seferin</h3>
+            <dl className="grid gap-x-8 sm:grid-cols-2">
+              <div className="gu-stat"><dt>Verilen hasar</dt><dd>{formatCount(stats.damageDealt)}</dd></div>
+              <div className="gu-stat"><dt>Toplanan altın</dt><dd>{formatCount(stats.goldCollected)}</dd></div>
+            </dl>
+          </Panel>
         )}
 
-        {/* Stars (victory only) */}
-        {isVictory && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1 }}
-          >
-            <StarRating stars={starCount} />
-          </motion.div>
-        )}
+        <div className={history.length > 0 ? 'grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]' : 'grid'}>
+          {/* Per-floor breakdown: each floor's time against the slowest one, so
+              the floor that cost the run is obvious at a glance. */}
+          {history.length > 0 ? (
+            <Panel className="p-4 sm:p-5">
+              <h3 className="gu-display mb-2 text-[26px] text-[color:var(--gu-torch)]">Kat Kat</h3>
+              <ul className="flex flex-col gap-2">
+                {history.map((f) => (
+                  <li key={f.floor} className="grid grid-cols-[minmax(0,190px)_minmax(0,1fr)_auto] items-center gap-3 max-sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+                    <span className="truncate text-[14px]">
+                      <span className="gu-num font-semibold text-[color:var(--gu-torch)]">{floorHeading(mode, f.floor)}</span>
+                      <span className="ml-2 text-[color:var(--gu-dim)] max-sm:hidden">{floorLore(f.floor).name}</span>
+                    </span>
+                    <Bar value={f.seconds} max={slowest} height={10} color="var(--gu-ember)" label={`${floorHeading(mode, f.floor)} süresi`} />
+                    <span className="gu-num text-right text-[13.5px] text-[color:var(--gu-dim)]">
+                      {formatDuration(f.seconds)} · {f.kills} canavar
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
 
-        {/* MVP badge */}
-        {stats.isMVP && (
-          <motion.div
-            className="rounded border border-dm-gold/40 bg-dm-gold/10 px-4 py-1"
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 1.5, ease: EASE }}
-          >
-            <span className="font-pixel text-[10px] text-dm-gold lg:text-sm xl:text-sm 2xl:text-base">
-              ⭐ MVP ⭐
-            </span>          </motion.div>
-        )}
-
-        {/* Stats — scrollable on small screens */}
-        <motion.div
-          className={`pixel-border max-h-[40vh] w-full overflow-y-auto rounded p-4 sm:max-h-none ${
-            isVictory ? 'bg-dm-surface' : 'bg-dm-surface/70'
-          }`}
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: isVictory ? 1.4 : 1.2, ease: EASE }}
-        >
-          <p className="mb-3 font-pixel text-[10px] text-dm-accent lg:text-sm xl:text-sm 2xl:text-base">
-            İstatistikler
-          </p>
-          <div className="flex flex-col gap-2.5">
-            {statRows.map((row, i) => (
-              <motion.div
-                key={row.label}
-                className="relative flex items-center justify-between"
-                initial={{ x: -15, opacity: 0, clipPath: 'inset(0 100% 0 0)' }}
-                animate={{ x: 0, opacity: 1, clipPath: 'inset(0 0% 0 0)' }}
-                transition={{
-                  delay: (isVictory ? 1.6 : 1.4) + i * 0.08,
-                  duration: 0.7,
-                  ease: EASE,
-                }}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-sm lg:text-base xl:text-lg 2xl:text-xl">{row.icon}</span>
-                  <span
-                    className={`font-pixel text-[8px] lg:text-[10px] xl:text-[11px] 2xl:text-[13px] ${
-                      isVictory ? 'text-zinc-300' : 'text-zinc-500'
-                    }`}
-                  >
-                    {row.label}
-                  </span>
+          <Panel className="flex flex-col justify-center p-4 sm:p-5">
+            <dl className={history.length > 0 ? undefined : 'grid gap-x-8 sm:grid-cols-2'}>
+              {story && <div className="gu-stat"><dt>En derin inişin</dt><dd>Kat {Math.min(deepest, progress.total)} / {progress.total}</dd></div>}
+              {!story && <div className="gu-stat"><dt>Bu seferde</dt><dd>{floorHeading(mode, floor)}</dd></div>}
+              {isSolo && (
+                <div className="gu-stat">
+                  <dt>Kalan can</dt>
+                  <dd>{soloDeathsRemaining} / {tier ? tier.soloLives : Math.max(2, soloDeathsRemaining)}</dd>
                 </div>
-                <span
-                  className={`font-pixel text-[10px] lg:text-sm xl:text-sm 2xl:text-base ${
-                    isVictory ? 'text-dm-gold' : 'text-zinc-400'
-                  }`}
-                >
-                  {typeof row.value === 'number' ? (
-                    <CountUp value={row.value} prefix={row.prefix} delay={(isVictory ? 1.75 : 1.55) + i * 0.08} />
-                  ) : (
-                    row.value
-                  )}
-                </span>
-              </motion.div>
-            ))}
-          </div>
-        </motion.div>
+              )}
+              {story && bestFloor > 0 && <div className="gu-stat"><dt>Önceki rekorun</dt><dd>Kat {bestFloor}</dd></div>}
+            </dl>
+          </Panel>
+        </div>
 
-        {/* Defeat cause */}
-        {!isVictory && stats.defeatCause && (
-          <motion.div
-            className="w-full rounded border border-red-500/20 bg-red-950/30 px-4 py-2 text-center"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1.8 }}
-          >
-            <span className="font-pixel text-[9px] text-dm-health lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">
-              {stats.defeatCause}
-            </span>
-          </motion.div>
-        )}
+        <ChallengeResults runId={runSummary?.runId} className="mt-2 w-full" />
 
-        {/* Per-floor breakdown. The bar is each floor's time against the
-            slowest one, so the floor that actually cost the run is obvious at a
-            glance rather than something to work out from a list of numbers. */}
-        {stats.floorHistory && stats.floorHistory.length > 0 && (
-          <motion.div
-            className="pixel-border w-full rounded bg-dm-surface/70 p-3"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: isVictory ? 1.8 : 1.6, ease: EASE }}
-          >
-            <div className="dm-label mb-2 text-zinc-400">Kat Kat</div>
-            <div className="flex flex-col gap-1">
-              {(() => {
-                const slowest = Math.max(...stats.floorHistory.map((f) => f.seconds), 1);
-                return stats.floorHistory.map((f, fi) => (
-                  <div key={f.floor} className="flex items-center gap-2">
-                    <span className="w-8 shrink-0 font-pixel text-[8px] text-dm-gold lg:text-[10px]">
-                      {String(f.floor).padStart(2, '0')}
-                    </span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-sm bg-black/40">
-                      <motion.div
-                        className="h-full rounded-sm bg-dm-accent/70"
-                        style={{ boxShadow: '0 0 6px rgba(139,92,246,0.5)' }}
-                        initial={{ width: '0%' }}
-                        animate={{ width: `${Math.max(4, (f.seconds / slowest) * 100)}%` }}
-                        transition={{ delay: (isVictory ? 2.0 : 1.8) + fi * 0.06, duration: 0.9, ease: EASE }}
-                      />
-                    </div>
-                    <span className="w-14 shrink-0 text-right font-pixel text-[8px] text-dm-text-dim lg:text-[10px]">
-                      {Math.floor(f.seconds / 60)}:{String(f.seconds % 60).padStart(2, '0')}
-                    </span>
-                    <span className="w-12 shrink-0 text-right font-pixel text-[8px] text-dm-text-dim lg:text-[10px]">
-                      {f.kills} öl.
-                    </span>
-                  </div>
-                ));
-              })()}
-            </div>
-          </motion.div>
-        )}
-
-        {/* Party stats breakdown */}
-        {stats.partyStats && stats.partyStats.length > 1 && (
-          <motion.div
-            className="pixel-border w-full rounded bg-dm-surface/70 p-3"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: isVictory ? 2 : 1.8, ease: EASE }}
-          >
-            <p className="mb-2 font-pixel text-[9px] text-dm-accent lg:text-[11px] xl:text-[12px] 2xl:text-[14px]">
-              Takım İstatistikleri
-            </p>
-            <div className="flex flex-col gap-2">
-              {/* Most damage */}
-              {(() => {
-                const topDamage = [...stats.partyStats].sort((a, b) => b.damage - a.damage)[0];
-                const topKills = [...stats.partyStats].sort((a, b) => b.kills - a.kills)[0];
-                const topGold = [...stats.partyStats].sort((a, b) => b.gold - a.gold)[0];
-                return (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <span className="font-pixel text-[7px] text-zinc-400 lg:text-[9px] xl:text-[10px] 2xl:text-[12px]">
-                        En çok hasar
-                      </span>
-                      <span className="font-pixel text-[8px] text-dm-gold lg:text-[10px] xl:text-[11px] 2xl:text-[13px]">
-                        {topDamage.name} ({Math.round(topDamage.damage)})
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-pixel text-[7px] text-zinc-400 lg:text-[9px] xl:text-[10px] 2xl:text-[12px]">
-                        En çok öldürme
-                      </span>
-                      <span className="font-pixel text-[8px] text-dm-gold lg:text-[10px] xl:text-[11px] 2xl:text-[13px]">
-                        {topKills.name} ({topKills.kills})
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-pixel text-[7px] text-zinc-400 lg:text-[9px] xl:text-[10px] 2xl:text-[12px]">
-                        En çok altın
-                      </span>
-                      <span className="font-pixel text-[8px] text-dm-gold lg:text-[10px] xl:text-[11px] 2xl:text-[13px]">
-                        {topGold.name} ({topGold.gold})
-                      </span>
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
-          </motion.div>
-        )}
-
-        {/* Time comparison */}
-        {stats.bestTime !== undefined && stats.bestTime > 0 && (
-          <motion.div
-            className="flex items-center gap-3"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: isVictory ? 2.4 : 2.2 }}
-          >
-            <span className="font-pixel text-[8px] text-zinc-400 lg:text-[10px] 2xl:text-[12px]">
-              Bu sefer: {formatTime(stats.timePlayed)}
-            </span>
-            <span className="font-pixel text-[8px] text-zinc-600 lg:text-[10px] 2xl:text-[12px]">|</span>
-            <span className="font-pixel text-[8px] text-dm-gold lg:text-[10px] 2xl:text-[12px]">
-              En iyi: {formatTime(stats.bestTime)}
-            </span>
-          </motion.div>
-        )}
-
-        {/* Buttons */}
-        <motion.div
-          className="flex w-full gap-3"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: isVictory ? 2.2 : 2, duration: 0.7, ease: EASE }}
-        >
-          <PixelButton
-            variant={isVictory ? 'gold' : 'primary'}
-            fullWidth
-            onClick={onPlayAgain}
-          >
-            {isVictory ? 'Tekrar Oyna' : 'Tekrar Dene'}
-          </PixelButton>
-          <PixelButton variant="secondary" fullWidth onClick={onMainMenu}>
-            Ana Menü
-          </PixelButton>
-        </motion.div>
-      </motion.div>
+        {/* The way forward */}
+        <div className="flex flex-col-reverse items-stretch justify-center gap-3 pb-[env(safe-area-inset-bottom)] sm:flex-row sm:items-center">
+          <Button variant="stone" size="lg" onClick={onMainMenu}>
+            <PixelIcon name="home" size={12} /> Ana Sayfa
+          </Button>
+          <Button ref={primaryRef} variant="ember" size="lg" onClick={onPlayAgain} style={{ minWidth: 'min(100%, 280px)' } as CSSProperties}>
+            Tekrar Oyna
+          </Button>
+        </div>
       </div>
     </motion.div>
   );

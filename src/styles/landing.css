@@ -41,6 +41,8 @@
 .lp ::selection { background: var(--ember); color: #1d0c04; }
 .lp ul, .lp ol { list-style: none; }
 .lp canvas { image-rendering: pixelated; }
+/* Canvases that carry painted art are backed at device density and sampled smoothly. */
+.lp canvas.lp-hd { image-rendering: auto; }
 
 .lp :focus-visible { outline: 3px solid #ffd98a; outline-offset: 3px; }
 .lp .lp-btn:focus-visible, .lp .lp-input:focus-visible, .lp .lp-roster-item:focus-visible { outline-offset: 7px; }
@@ -232,7 +234,13 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(3) { animation-delay: 1920
 html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000ms; }
 @keyframes lp-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
-@media (max-width: 899px) {
+/* Beside the scene but short of room: a narrower column keeps the fight clear of the panel. */
+@media (min-width: 1024px) and (max-width: 1179px) {
+  .lp-hero-copy { max-width: 452px; }
+  .lp-hero-title { font-size: 64px; }
+  .lp-hero .lp-play { max-width: 452px; }
+}
+@media (max-width: 1023px) {
   .lp-hero { --scene-h: max(60svh, 430px); display: block; min-height: 0; }
   .lp-hero-scene { bottom: auto; height: var(--scene-h); }
   .lp-hero-shade {
@@ -241,6 +249,7 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
       rgba(7, 8, 15, 0) calc(var(--scene-h) * 0.5), rgba(7, 8, 15, 0.8) calc(var(--scene-h) * 0.74), var(--ink) var(--scene-h));
   }
   .lp-hero-inner { padding-top: calc(var(--scene-h) * 0.68); padding-bottom: 44px; }
+  @media (min-width: 640px) { .lp-hero { --scene-h: max(64svh, 520px); } }
   .lp-hero-copy { max-width: 560px; }
   .lp-hero-title { font-size: clamp(50px, 13.6vw, 84px); }
   .lp-hero-lead { margin-top: 14px; }
@@ -343,7 +352,7 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
     calc(-1 * var(--px)) 0 0 0 var(--stone-lo), var(--px) 0 0 0 var(--stone);
   overflow: hidden;
 }
-.lp-step-art--party { align-items: flex-end; gap: 6px; padding-bottom: 26px; background: linear-gradient(180deg, #0d0e16 0 72%, #1f2330 72% 100%); }
+.lp-step-art--party { align-items: flex-end; gap: 10px; padding-bottom: 26px; background: linear-gradient(180deg, #0d0e16 0 72%, #1f2330 72% 100%); }
 .lp-code { display: flex; gap: 14px; }
 .lp-code i {
   display: grid; place-items: center; width: 54px; height: 64px; padding-bottom: 4px;
@@ -409,7 +418,7 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
 .lp-class-room { position: absolute; left: 50%; top: 0; width: calc(64px * var(--k)); height: 100%; max-width: none; transform: translateX(-50%); }
 .lp-class-hero {
   --sprite-scale: var(--k);
-  position: absolute; left: 50%; bottom: calc(5px * var(--k));
+  position: absolute; left: 50%; bottom: calc(2px * var(--k));
   transform: translateX(-50%);
 }
 .lp-class-stage::after {
@@ -419,6 +428,9 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
     radial-gradient(ellipse 95% 95% at 50% 50%, transparent 58%, rgba(7, 8, 15, 0.5) 100%);
 }
 
+.lp-class-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.lp-class-head > div { min-width: 0; }
+.lp-class-face { flex: none; margin: 0 !important; }
 .lp-class-role { font-size: 15.5px; font-weight: 600; color: var(--cls); }
 .lp-class-name { margin-top: 4px; font-size: clamp(56px, 5vw, 76px); text-shadow: 0.055em 0.055em 0 rgba(0, 0, 0, 0.5); }
 .lp-class-line { margin-top: 16px; max-width: 46ch; font-size: 18px; color: color-mix(in srgb, var(--parch) 86%, transparent); }
@@ -458,6 +470,7 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
   .lp-roster { --cols: 2 !important; gap: 14px; }
   .lp-roster-item { gap: 6px; padding: 4px 8px 4px 2px; }
   .lp-roster-item canvas { --sprite-scale: 2; }
+  .lp-class-face { height: 96px !important; }
   .lp-roster-name { font-size: 17px; }
   .lp-stats, .lp-branches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -515,12 +528,13 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
   box-shadow: 0 var(--px) 0 0 rgba(0, 0, 0, 0.5);
 }
 .lp-beast-pen {
-  height: 124px; margin: 0 -14px 14px; padding-bottom: 12px;
+  height: 176px; margin: 0 -14px 14px; padding: 14px 0 12px; overflow: hidden;
   display: flex; align-items: flex-end; justify-content: center;
   background:
-    linear-gradient(180deg, transparent 0 calc(100% - 22px), color-mix(in srgb, var(--stone) 60%, var(--ink)) calc(100% - 22px) calc(100% - 18px), color-mix(in srgb, var(--stone-lo) 90%, var(--ink)) calc(100% - 18px)),
-    radial-gradient(ellipse 60% 70% at 50% 100%, color-mix(in srgb, var(--tone) 20%, transparent), transparent 70%),
+    radial-gradient(ellipse 46% 9% at 50% calc(100% - 16px), rgba(0, 0, 0, 0.6), transparent 100%),
+    radial-gradient(ellipse 70% 78% at 50% 100%, color-mix(in srgb, var(--tone) 24%, transparent), transparent 72%),
     #0b0c13;
+  box-shadow: inset 0 calc(-1 * var(--px)) 0 0 color-mix(in srgb, var(--stone) 55%, var(--ink));
 }
 .lp-beast h3 { font-size: 18px; font-weight: 600; line-height: 1.25; }
 .lp-beast-shape { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14.5px; line-height: 1.3; color: var(--parch-dim); }
@@ -541,20 +555,26 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
   background: linear-gradient(180deg, color-mix(in srgb, var(--stone) 70%, var(--ink)), color-mix(in srgb, var(--stone) 30%, var(--ink)));
   box-shadow: 0 calc(-1 * var(--px)) 0 0 var(--tone), 0 var(--px) 0 0 rgba(0, 0, 0, 0.5);
 }
+.lp-bosses { --figure: clamp(150px, 13vw, 184px); }
 .lp-boss-pen {
-  height: 204px; margin: 0 -18px 16px; padding-bottom: 14px;
+  height: calc(var(--figure) * 1.13 + 42px);
+  margin: 0 -18px 16px; padding: 26px 0 14px; overflow: hidden;
   display: flex; align-items: flex-end; justify-content: center;
   background:
-    radial-gradient(ellipse 58% 62% at 50% 92%, color-mix(in srgb, var(--light) 26%, transparent), transparent 72%),
+    radial-gradient(ellipse 44% 7% at 50% calc(100% - 20px), rgba(0, 0, 0, 0.65), transparent 100%),
+    radial-gradient(ellipse 64% 70% at 50% 96%, color-mix(in srgb, var(--light) 30%, transparent), transparent 72%),
     #090a10;
 }
+.lp-boss .lp-beast-stats { margin-top: 12px; }
 .lp-boss-floor { font-size: 14.5px; font-weight: 600; color: var(--tone); }
 .lp-boss h4 { margin-top: 2px; font-family: var(--display); font-weight: 400; font-size: 32px; line-height: 0.95; }
 .lp-boss-title { margin-top: 8px; font-size: 14.5px; line-height: 1.4; color: var(--parch-dim); }
 
 @media (max-width: 1180px) {
   .lp-beasts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .lp-bosses { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Three and two: the last of them, the king, takes the wider seat. */
+  .lp-bosses { grid-template-columns: repeat(3, minmax(0, 1fr)); --figure: clamp(150px, 21vw, 210px); }
+  .lp-boss:last-child { grid-column: span 2; }
 }
 @media (max-width: 760px) {
   .lp-beasts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -564,9 +584,12 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
   .lp-beast { padding: 0 12px 14px; }
   .lp-beast-stats { display: none; }
   .lp-beast-pen { margin: 0 -12px 12px; }
+  .lp-beast-pen { height: 156px; }
+  .lp-beast-pen canvas { --figure: 96px; }
+  .lp-bosses { --figure: clamp(104px, 30vw, 150px); }
+  .lp-boss:last-child { --figure: clamp(150px, 46vw, 200px); }
   .lp-boss { padding: 0 14px 18px; }
-  .lp-boss-pen { height: 168px; margin: 0 -14px 14px; }
-  .lp-boss-pen canvas { --sprite-scale: 3; }
+  .lp-boss-pen { height: calc(var(--figure) * 1.13 + 34px); margin: 0 -14px 14px; padding-top: 18px; }
   .lp-boss h4 { font-size: 28px; }
 }
 
@@ -596,8 +619,8 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
 .lp-floor { --edge: var(--stone); --panel: color-mix(in srgb, var(--stone-lo) 78%, var(--ink)); }
 .lp-floor-view { position: relative; }
 .lp-floor-boss {
-  --sprite-scale: var(--strip-k);
-  position: absolute; left: 58%; bottom: calc(3px * var(--strip-k));
+  --figure: calc(40px * var(--strip-k));
+  position: absolute; left: 58%; bottom: calc(2px * var(--strip-k));
   filter: drop-shadow(0 0 calc(4px * var(--strip-k)) color-mix(in srgb, var(--light) 40%, transparent));
 }
 .lp-floor-body { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 8px 22px; align-items: start; padding: 18px 24px 22px; }
@@ -618,6 +641,25 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
   .lp-floor-depth { grid-column: 2; padding-top: 2px; }
   .lp-floor-text h4 { font-size: 20px; }
 }
+
+/* ── Modes ─────────────────────────────────────────────── */
+
+.lp-modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; padding: var(--px) 0 0; }
+.lp-mode {
+  display: grid; align-content: start; gap: 10px;
+  padding: 22px 20px 24px;
+  background: color-mix(in srgb, var(--stone-lo) 58%, var(--ink));
+  box-shadow: 0 calc(-1 * var(--px)) 0 0 var(--mode), 0 var(--px) 0 0 rgba(0, 0, 0, 0.5);
+}
+.lp-mode h3 { font-size: 36px; color: var(--mode); text-shadow: 0.06em 0.06em 0 rgba(0, 0, 0, 0.55); }
+.lp-mode > p { font-size: 16.5px; line-height: 1.45; color: color-mix(in srgb, var(--parch) 88%, transparent); }
+.lp-mode ul { display: grid; gap: 6px; margin-top: 6px; padding-top: 14px; border-top: var(--px) solid color-mix(in srgb, var(--stone) 45%, transparent); }
+.lp-mode li { position: relative; padding-left: 16px; font-size: 14.5px; line-height: 1.4; color: var(--parch-dim); }
+.lp-mode li::first-letter { text-transform: uppercase; }
+.lp-mode li::before { content: ''; position: absolute; left: 0; top: 0.5em; width: 6px; height: 6px; background: var(--mode); }
+
+@media (max-width: 1040px) { .lp-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lp-modes > :first-child { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .lp-modes { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
 
 /* ── Relics ────────────────────────────────────────────── */
 
@@ -662,7 +704,23 @@ html[data-dm-intro="play"] .lp-hero-copy > :nth-child(4) { animation-delay: 2000
   font-size: 15px; color: color-mix(in srgb, var(--parch) 82%, transparent);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }
-.lp-footer button { padding: 8px 0; background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.lp-footer button, .lp-footer a { padding: 8px 0; background: none; border: 0; cursor: pointer; color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+.lp-footer-links { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+
+/* ── Credits page ──────────────────────────────────────── */
+
+.lp-credits { min-height: 100dvh; padding: clamp(40px, 7vw, 88px) 0 72px; background: color-mix(in srgb, var(--bg) 60%, var(--ink)); }
+.lp-credits .lp-wrap { max-width: 860px; }
+.lp-credits-back { display: inline-block; padding: 8px 0; font-size: 16px; color: var(--parch-dim); text-underline-offset: 4px; }
+.lp-credits h1 { margin-top: 20px; font-size: clamp(48px, 7vw, 80px); text-shadow: 0.055em 0.055em 0 rgba(0, 0, 0, 0.5); }
+.lp-credits h2 { margin-top: 44px; padding-top: 22px; font-size: clamp(30px, 4vw, 40px); color: var(--torch); border-top: var(--px) solid color-mix(in srgb, var(--stone-lo) 85%, transparent); }
+.lp-credits p { margin-top: 14px; max-width: 64ch; color: color-mix(in srgb, var(--parch) 86%, transparent); }
+.lp-credits ul { display: grid; gap: 8px; margin-top: 14px; }
+.lp-credits li { position: relative; padding-left: 18px; max-width: 64ch; color: color-mix(in srgb, var(--parch) 86%, transparent); }
+.lp-credits li::before { content: ''; position: absolute; left: 0; top: 0.6em; width: 6px; height: 6px; background: var(--ember); }
+.lp-credits h2 code { font-size: 0.5em; }
+.lp-credits a { color: var(--torch); text-underline-offset: 3px; }
+.lp-credits code { font-family: var(--font-mono), ui-monospace, monospace; font-size: 0.86em; color: var(--parch-dim); overflow-wrap: anywhere; }
 
 @media (max-width: 899px) { .lp-final-grid { grid-template-columns: minmax(0, 1fr); } }
 

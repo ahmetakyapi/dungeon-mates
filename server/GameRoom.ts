@@ -1,4 +1,5 @@
 import { Server, Socket } from 'socket.io';
+import { nanoid } from 'nanoid';
 import {
   GameState,
   GamePhase,
@@ -35,99 +36,149 @@ import {
   VOLATILE_DEATH_DAMAGE_MULT,
   VOLATILE_DEATH_RADIUS,
   VAMPIRIC_LIFESTEAL,
+  MONSTER_POOL_BY_FLOOR,
+  composePack,
+  isBossMonster,
+  STORY_BOSS_BY_FLOOR,
+  MINI_BOSS_BY_FLOOR,
+  BOSS_RUSH_POOL,
+  ENDLESS_BOSS_POOL,
+  BOSS_MINION,
+  BOSS_PHASE_LINES,
+  MINIBOSS_AS_MAIN_HP_MULT,
+  MINIBOSS_GUARDS,
+  MINIBOSS_CHANCE,
+  isMiniBoss,
+  partyExtra,
+  bossLore,
+  MONSTER_PROJECTILES,
+  MONSTER_BEHAVIOR,
+  canBeElite,
+  CHAMPION_MIN_BASE_HP,
+  type WeightedMonster,
+  type DifficultyId,
+  type DifficultyDef,
+  DEFAULT_DIFFICULTY,
+  ELITE_CHANCE_CAP,
+  difficultyDef,
+  type BlessingId,
+  BLESSINGS,
+  applyBlessing,
+  rollBlessingOffer,
+  type CombatLabel,
+  type StatusCombo,
+  DETONATE_RADIUS,
+  DETONATE_DAMAGE_MULT,
+  DETONATE_FLOOR_BONUS,
+  COMBO_BOSS_FACTOR,
+  type PlayerRunStats,
+  type RunSummary,
+  computeRunAwards,
+  roomHasCenterProp,
+  ROOM_PROP_INTERACT_RADIUS,
+  ARENA_WAVES,
+  ARENA_WAVE_TICKS,
+  ARENA_WAVE_BASE_COUNT,
+  ARENA_WAVE_COUNT_STEP,
+  ARENA_COOP_COUNT_MULT,
+  ARENA_GOLD_PILES,
+  ARENA_GOLD_MULT,
+  CHAMPION_GUARDS,
+  CHAMPION_GOLD_PILES,
+  CHAMPION_GOLD_MULT,
+  CHAMPION_XP_MULT,
+  FROST_AURA_RADIUS,
+  FROST_AURA_SLOW_MULT,
+  FROST_AURA_SLOW_TICKS,
+  SPLIT_COUNT,
+  SPLIT_HP_FRACTION,
+  PASSIVE_TUNING,
+  TALENT_TREE,
+  totalXpForLevel,
+  type TalentDef,
+  type GameModeId,
+  type LayoutId,
+  LAYOUT_INFO,
+  type Rng,
+  DEFAULT_MODE,
+  isGameModeId,
+  modeDef,
+  themeFloorOf,
+  firstFloor,
+  nextFloor,
+  isFinalFloor,
+  isBossFloor,
+  endlessHpMult,
+  endlessAttackMult,
+  modifierCount,
+  STORY_FLOORS,
+  BOSS_RUSH_LEVEL_BY_FLOOR,
+  BOSS_RUSH_START_GOLD,
+  BOSS_RUSH_STAGE_GOLD,
+  createRng,
+  hashSeed,
+  dailyKey,
+  WEAPON_BY_ID,
+  WEAPON_DROP_CHANCE,
+  WEAPON_PICKUP_RADIUS,
+  WEAPON_SHOP_CHANCE,
+  WEAPON_SWAP_COOLDOWN_TICKS,
+  rollWeaponDrop,
+  weaponShopItem,
+  type WeaponDropSource,
+  ROLLABLE_MODIFIER_IDS,
+  isoWeekKey,
+  weeklySeed,
+  weeklyMutators,
+  familyOf,
+  emptyFamilyKills,
+  type RunPartyFacts,
+  type RunProgress,
+  type TitleId,
+  MAX_BOTS,
+  BOT_ID_PREFIX,
+  isBotId,
+  BOT_NAMES,
+  BOT_TUNING,
+  pickBotClass,
 } from '../shared/types';
 import { Player } from './entities/Player';
 import { Monster } from './entities/Monster';
 import { Projectile } from './entities/Projectile';
-import { SkillEffects, type SkillHitOptions } from './SkillEffects';
-import { DungeonGenerator, MONSTER_MULTIPLIER_BY_PLAYERS } from './dungeon/DungeonGenerator';
+import { SkillEffects, type SkillHitOptions, type SkillHost } from './SkillEffects';
+import { applyWeaponOnHit, weaponPreHitMult, weaponSplashBurnTicks } from './WeaponEffects';
+import { ContentDirector } from './ContentDirector';
+import { BotController, botPickTalent, botPickBlessing, botShoppingList, type BotWorld } from './BotController';
+import { DungeonGenerator, MONSTER_MULTIPLIER_BY_PLAYERS, FLOOR_CONFIG } from './dungeon/DungeonGenerator';
 
 type ReadyState = {
   classSelected: boolean;
   ready: boolean;
 };
 
-// Floor-based monster pools with weights
-type WeightedMonster = { type: MonsterType; weight: number };
-
-const MONSTER_POOL_BY_FLOOR: Record<number, WeightedMonster[]> = {
-  1: [
-    { type: 'rat', weight: 3 },
-    { type: 'slime', weight: 3 },
-    { type: 'bat', weight: 2 },
-  ],
-  2: [
-    { type: 'skeleton', weight: 3 },
-    { type: 'spider', weight: 2 },
-    { type: 'rat', weight: 2 },
-    { type: 'slime', weight: 2 },
-    { type: 'bat', weight: 2 },
-  ],
-  3: [
-    { type: 'skeleton', weight: 3 },
-    { type: 'goblin', weight: 2 },
-    { type: 'spider', weight: 2 },
-    { type: 'wraith', weight: 2 },
-    { type: 'mushroom', weight: 1 },
-  ],
-  4: [
-    { type: 'skeleton', weight: 2 },
-    { type: 'goblin', weight: 3 },
-    { type: 'spider', weight: 2 },
-    { type: 'wraith', weight: 3 },
-    { type: 'mushroom', weight: 1 },
-    { type: 'rat', weight: 1 },
-    { type: 'bat', weight: 1 },
-    { type: 'slime', weight: 1 },
-  ],
-  5: [
-    { type: 'skeleton', weight: 2 },
-    { type: 'goblin', weight: 3 },
-    { type: 'spider', weight: 2 },
-    { type: 'wraith', weight: 3 },
-    { type: 'mushroom', weight: 1 },
-    { type: 'rat', weight: 1 },
-    { type: 'bat', weight: 1 },
-  ],
-  6: [
-    { type: 'skeleton', weight: 2 },
-    { type: 'goblin', weight: 3 },
-    { type: 'gargoyle', weight: 3 },
-    { type: 'wraith', weight: 2 },
-    { type: 'mushroom', weight: 2 },
-    { type: 'spider', weight: 1 },
-  ],
-  7: [
-    { type: 'gargoyle', weight: 3 },
-    { type: 'dark_knight', weight: 2 },
-    { type: 'phantom', weight: 2 },
-    { type: 'wraith', weight: 2 },
-    { type: 'goblin', weight: 2 },
-    { type: 'mushroom', weight: 1 },
-  ],
-  8: [
-    { type: 'dark_knight', weight: 3 },
-    { type: 'phantom', weight: 3 },
-    { type: 'gargoyle', weight: 2 },
-    { type: 'lava_slime', weight: 2 },
-    { type: 'wraith', weight: 2 },
-  ],
-  9: [
-    { type: 'dark_knight', weight: 3 },
-    { type: 'phantom', weight: 3 },
-    { type: 'lava_slime', weight: 3 },
-    { type: 'gargoyle', weight: 2 },
-    { type: 'wraith', weight: 1 },
-  ],
-  10: [
-    { type: 'dark_knight', weight: 3 },
-    { type: 'phantom', weight: 2 },
-    { type: 'lava_slime', weight: 2 },
-    { type: 'gargoyle', weight: 2 },
-    { type: 'wraith', weight: 2 },
-    { type: 'goblin', weight: 1 },
-  ],
+/**
+ * Per-player bookkeeping for one run: the counters behind the end-of-run table,
+ * and shrine blessings. Keyed by the Player object rather than the socket id so
+ * it survives a reconnect, which re-keys the player under a new id.
+ */
+type RunData = {
+  kills: number;
+  eliteKills: number;
+  healingDone: number;
+  revives: number;
+  combos: number;
+  /** İkinci yetenek kullanımları (mücadele sayacı). */
+  secondaryUses: number;
+  blessings: BlessingId[];
+  /** Blessings a shrine is currently offering this player, or null. */
+  offer: BlessingId[] | null;
 };
+
+/** How often the in-run counters go out for the challenge tracker (4 s). */
+const RUN_PROGRESS_EVERY_TICKS = TICK_RATE * 4;
+
+/** How deep a Patlama chain may run (a blast that sets off another poisoned target). */
+const DETONATE_CHAIN_LIMIT = 3;
 
 // A monster stays awake while any player is this close, even outside its spawn room.
 // Slightly beyond a screen width so nothing visibly pops into motion.
@@ -151,6 +202,13 @@ function clampMeta(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+// Which boss stands where — story bosses, Bekçi mini-bosses, and the rotating
+// pools of Boss Koşusu and Sonsuz Derinlik — is data: shared/bosses.ts.
+
+function isSpawnBlocked(t: TileType | undefined): boolean {
+  return t === undefined || t === 'wall' || t === 'void' || t === 'door' || t === 'door_locked' || t === 'door_sealed';
+}
+
 const MONSTER_ACTIVATION_RADIUS = 14; // tiles
 const MONSTER_ACTIVATION_RADIUS_SQ = MONSTER_ACTIVATION_RADIUS * MONSTER_ACTIVATION_RADIUS;
 
@@ -166,7 +224,8 @@ function pickWeightedMonster(pool: WeightedMonster[]): MonsterType {
 }
 
 // --- Game constants ---
-const RECONNECT_TIMEOUT_MS = 30_000;
+// Long enough for a phone to drop Wi-Fi, switch to mobile data and come back.
+const RECONNECT_TIMEOUT_MS = 90_000;
 // Room population constants live in shared/constants.ts so they can be
 // verified — Swarm's whole effect depends on the per-room cap.
 const AOE_DAMAGE_MULTIPLIER = 0.6;
@@ -216,7 +275,28 @@ export class GameRoom {
 
   private currentFloor: number;
   private floorAdvancedThisTick: boolean;
-  private readonly maxFloors: number;
+  /** Game mode — chosen like the difficulty, fixed once the run starts (shared/modes.ts). */
+  private mode: GameModeId = DEFAULT_MODE;
+  /** RNG for map generation, room hand-out and modifier rolls; seeded in Günlük Sefer. */
+  private mapRng: Rng = Math.random;
+  /** UTC day key the daily run was seeded with ('' outside daily mode). */
+  private dailySeed = '';
+  /** Layout archetype of the current floor. */
+  private currentLayout: LayoutId = 'classic';
+  /** Boss type rolled for the current floor (endless floors past 10 pick at random). */
+  private currentBossType: MonsterType = 'boss_demon';
+  /** Development aid: floor forced by DM_START_FLOOR, or 0. */
+  private readonly devStartFloor: number;
+  /** Development aid: DM_GOD=1 keeps the party at full health. */
+  private readonly devGod: boolean;
+  /** Development aid: monsters forced by DM_SPAWN, placed around the start point. */
+  private readonly devSpawn: { type: MonsterType; hp: number }[] = [];
+  /** Development aid: layout forced by DM_LAYOUT, for looking at one archetype. */
+  private readonly devLayout: LayoutId | undefined;
+  /** Dev aid: drop a weapon next to the start of every floor (DM_WEAPON_DROPS=1). */
+  private readonly devWeaponDrops: boolean;
+  /** Per-room walkable spawn tiles (x, y pairs), rebuilt each floor. */
+  private readonly roomSpawnTiles: Map<number, number[]> = new Map();
   private floorHpMultiplier: number;
   private floorAttackMultiplier: number;
   private playerCount: number;
@@ -231,6 +311,26 @@ export class GameRoom {
   private bossPhaseTracker: Map<string, number> = new Map();
   /** Boss room stays sealed until the rest of the floor is cleared. */
   private bossRoomOpened = false;
+
+  /** Run difficulty tier — chosen in the lobby / at class select, fixed once the run starts. */
+  private difficulty: DifficultyId = DEFAULT_DIFFICULTY;
+  /** Cached definition of `difficulty` so hot paths do not re-look it up. */
+  private diff: DifficultyDef = difficultyDef(DEFAULT_DIFFICULTY);
+  /** Socket id of the player who may change room settings. */
+  private hostId = '';
+  private readonly runData: Map<Player, RunData> = new Map();
+  private runSummarySent = false;
+  /** ISO week the weekly run was seeded with ('' outside Haftalık Sefer). */
+  private weeklyKey = '';
+  /** Identifies this run in its summary, so a client never applies one twice. */
+  private runId = '';
+  /** Party-wide counters behind the challenges (shared/challenges.ts). */
+  private partyFacts: RunPartyFacts = GameRoom.emptyPartyFacts();
+  /** Downs on the floor in progress: zero at the end means a flawless floor. */
+  private floorDowns = 0;
+  private runStartTick = 0;
+  private bossFightStartTick = 0;
+  private detonateDepth = 0;
 
   // Reusable buffers to avoid per-tick allocations
   private readonly _roomCountsMap = new Map<number, number>();
@@ -248,9 +348,26 @@ export class GameRoom {
   // Spatial lookup: tileRoomGrid[y][x] = roomId (-1 = no room) — built once per floor
   private tileRoomGrid: Int16Array[] = [];
 
+  // --- AI companions (server/BotController.ts) ---
+  /** One controller per bot, keyed by the bot's player id. */
+  private readonly bots: Map<string, BotController> = new Map();
+  /** The room was created solo and turned co-op by adding a bot; removing the last one turns it back. */
+  private soloOrigin = false;
+  /** Rooms a human has stood in this floor — bots follow in, they never open a fight themselves. */
+  private readonly humanRooms: Set<number> = new Set();
+  /** Tick each loot item was first seen: bots leave fresh drops to the humans. */
+  private readonly lootSeenAt: Map<string, number> = new Map();
+  private readonly botBuyBuf: string[] = [];
+  /** What the bots see. One object, refreshed in place every tick. */
+  private readonly botWorld: BotWorld;
+
   private onEmpty: (code: string) => void;
   /** Ground zones and other non-projectile class skills (Haydut, Simyacı). */
   private readonly skills: SkillEffects;
+  /** The narrow surface skills and weapon effects act through. */
+  private readonly skillHost: SkillHost;
+  /** Content pack 2: ground dangers, summons, support links (ContentDirector.ts). */
+  private readonly content: ContentDirector;
 
   constructor(io: Server, roomCode: string, onEmpty: (code: string) => void) {
     this.io = io;
@@ -271,17 +388,48 @@ export class GameRoom {
     this.tiles = [];
     this.rooms = [];
     this.currentRoomId = 0;
-    // DM_START_FLOOR is a development aid for looking at later floors; ignored in production.
-    this.currentFloor = process.env.NODE_ENV !== 'production'
-      ? Math.min(10, Math.max(1, Number(process.env.DM_START_FLOOR) || 1))
-      : 1;
+    // DM_START_FLOOR / DM_MODE are development aids for looking at later floors and
+    // other modes without clicking through; both are ignored in production.
+    const dev = process.env.NODE_ENV !== 'production';
+    this.devStartFloor = dev ? Math.min(200, Math.max(0, Math.floor(Number(process.env.DM_START_FLOOR) || 0))) : 0;
+    if (dev && isGameModeId(process.env.DM_MODE)) this.mode = process.env.DM_MODE;
+    const devLayout = process.env.DM_LAYOUT;
+    this.devWeaponDrops = dev && process.env.DM_WEAPON_DROPS === '1';
+    this.devLayout = dev && devLayout !== undefined && devLayout in LAYOUT_INFO ? (devLayout as LayoutId) : undefined;
+    this.devGod = dev && process.env.DM_GOD === '1';
+    // DM_SPAWN=minotaur,boss_hag@0.4 — put these next to the start point on every
+    // floor (optionally at a fraction of their health, to look at a boss phase).
+    if (dev && process.env.DM_SPAWN) {
+      for (const entry of process.env.DM_SPAWN.split(',')) {
+        const [name, ratio] = entry.trim().split('@');
+        if (name in MONSTER_STATS) {
+          this.devSpawn.push({ type: name as MonsterType, hp: Math.min(1, Math.max(0.01, Number(ratio) || 1)) });
+        }
+      }
+    }
+    this.currentFloor = 1;
     this.floorAdvancedThisTick = false;
-    this.maxFloors = 10;
     this.floorHpMultiplier = 1.0;
     this.floorAttackMultiplier = 1.0;
     this.playerCount = 1;
     this.onEmpty = onEmpty;
-    this.skills = new SkillEffects({
+    this.botWorld = {
+      tiles: this.tiles,
+      rooms: this.rooms,
+      roomGrid: this.tileRoomGrid,
+      roomBlocked: new Uint8Array(256),
+      players: this.players,
+      monsters: this.monsters,
+      projectiles: this.projectiles,
+      loot: this.loot,
+      lootSeenAt: this.lootSeenAt,
+      tick: 0,
+      stairsX: -1,
+      stairsY: -1,
+      stairsWaitTicks: 0,
+      dangers: () => this.content.dangerStates(),
+    };
+    this.skillHost = {
       monsters: this.monsters,
       players: this.players,
       findPlayer: (playerId) => this.findPlayerById(playerId),
@@ -292,6 +440,44 @@ export class GameRoom {
         target.state.hp = Math.min(target.state.maxHp, target.state.hp + amount);
         const healed = target.state.hp - prevHp;
         if (healed > 0) this.queueDamage(target.state.id, healed, sourceId, { isHeal: true, damageType: 'holy' });
+      },
+    };
+    this.skills = new SkillEffects(this.skillHost);
+    this.content = new ContentDirector({
+      monsters: this.monsters,
+      players: this.players,
+      getTiles: () => this.tiles,
+      getFloor: () => this.currentFloor,
+      findRoom: (roomId) => this.rooms.find((r) => r.id === roomId),
+      roomAt: (pos) => {
+        const id = this.getRoomAtPosition(pos);
+        return id === null ? undefined : this.rooms.find((r) => r.id === id);
+      },
+      spawnMonster: (type, pos, room) => this.createScaledMonster(type, pos, room),
+      safePoint: (room, pos) => this.safePoint(room, pos),
+      hurtPlayer: (player, rawDamage, sourceId, opts) => {
+        const scaled = Math.floor(rawDamage * this.incomingDamageMult() * this.diff.monsterDamage);
+        const result = player.takeDamage(scaled, 'boss');
+        if (result.absorbed) this.queueDamage(player.state.id, 0, sourceId, { label: 'barrier' });
+        const landed = !result.dodged && result.effectiveDamage > 0;
+        if (landed) {
+          const kx = player.state.position.x - opts.fromX;
+          const ky = player.state.position.y - opts.fromY;
+          if (opts.knockback && opts.knockback > 0) player.applyKnockback(kx, ky, opts.knockback, 5);
+          this.queueDamage(player.state.id, result.effectiveDamage, sourceId, {
+            kx, ky, shake: opts.shake ?? 0.5, damageType: opts.damageType,
+          });
+        }
+        if (!player.state.alive) this.handlePlayerDeath(player);
+        return landed;
+      },
+      dropLoot: (pos) => this.dropLoot(pos),
+      dropTreasure: (pos, goldMult, withBoost) => this.dropTreasure(pos, goldMult, withBoost),
+      announce: (text) => {
+        this.io.to(this.roomCode).emit('chat:message', { playerId: 'system', name: 'Sistem', text });
+      },
+      bossSay: (monsterId, bossType, dialogue, phase) => {
+        this.io.to(this.roomCode).emit('game:boss_dialogue', { monsterId, bossType, dialogue, phase });
       },
     });
   }
@@ -327,15 +513,20 @@ export class GameRoom {
     }
     const actual = monster.takeDamage(
       Math.floor(dmg * this.outgoingDamageMult()), isCrit ? 'crit' : opts.severity, opts.damageType, ownerId,
+      owner ? { comboMult: owner.blessingMods.comboDamageMult } : undefined,
     );
-    monster.addThreat(ownerId, actual);
+    // Same bookkeeping as a projectile hit, so a slam can shatter a chilled
+    // target and an ember patch can set off a poisoned one.
+    const label = this.afterPlayerHit(monster, owner, actual);
+    monster.addThreat(ownerId, actual * (owner?.getThreatMult() ?? 1));
     if (owner) {
       owner.state.totalDamageDealt += actual;
       owner.applyLifesteal(actual);
     }
     if (opts.knockback > 0) monster.applyKnockback(opts.kx, opts.ky, opts.knockback);
+    if (opts.burnTicks && actual > 0) monster.applyBurn(opts.burnTicks, ownerId);
     this.queueDamage(monsterId, actual, ownerId, {
-      isCrit, damageType: opts.damageType, kx: opts.kx, ky: opts.ky, shake: opts.shake,
+      isCrit, damageType: opts.damageType, kx: opts.kx, ky: opts.ky, shake: opts.shake, label,
     });
     if (!monster.state.alive) this.handleMonsterKilled(monster, ownerId);
   }
@@ -424,15 +615,30 @@ export class GameRoom {
   /** Spawn a reinforcement wave inside an already-active room. */
   private spawnWave(room: DungeonRoom): void {
     const clampedPlayers = Math.max(1, Math.min(4, this.playerCount));
-    const pool = MONSTER_POOL_BY_FLOOR[this.currentFloor] ?? MONSTER_POOL_BY_FLOOR[1];
-    const count = Math.max(2, Math.round((2 + this.currentFloor * 0.3) * (clampedPlayers > 1 ? 1.4 : 1)));
+    const pool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[1];
+    let count = Math.max(2, Math.round((2 + this.currentFloor * 0.3) * (clampedPlayers > 1 ? 1.4 : 1)));
 
+    // Arena waves escalate, run on a clock, and the last one brings an elite.
+    if (room.category === 'arena') {
+      const wave = (room.arenaWave ?? 0) + 1;
+      room.arenaWave = wave;
+      count = Math.round(
+        (ARENA_WAVE_BASE_COUNT + wave * ARENA_WAVE_COUNT_STEP) * (clampedPlayers > 1 ? ARENA_COOP_COUNT_MULT : 1),
+      );
+      room.arenaDeadlineTick = room.wavesRemaining > 0 ? this.tick + ARENA_WAVE_TICKS : 0;
+      if (wave >= ARENA_WAVES) {
+        const elite = this.createScaledMonster(this.pickEliteType(), this.safePoint(room, {
+          x: room.centerX + 0.5 + (Math.random() - 0.5) * 2,
+          y: room.centerY + 0.5 + (Math.random() - 0.5) * 2,
+        }), room);
+        elite.makeElite(this.currentFloor);
+      }
+    }
+
+    const wavePack = composePack(pool, count);
     for (let i = 0; i < count; i++) {
-      const type = pickWeightedMonster(pool);
-      const pos = {
-        x: room.x + 1 + Math.random() * Math.max(1, room.width - 2),
-        y: room.y + 1 + Math.random() * Math.max(1, room.height - 2),
-      };
+      const type = wavePack[i];
+      const pos = this.spawnPoint(room);
       const monster = new Monster(type, pos, room.id);
       monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
       if (this.isSolo) monster.scaleForSolo();
@@ -441,6 +647,7 @@ export class GameRoom {
       this.monsters.set(monster.state.id, monster);
       room.monsterIds.push(monster.state.id);
     }
+    this.settleMonsters();
 
     this.io.to(this.roomCode).emit('game:wave_spawned', {
       roomId: room.id,
@@ -453,7 +660,40 @@ export class GameRoom {
    * all, so the core loop had no payoff beyond the monsters' own drops.
    */
   private grantRoomClearReward(room: DungeonRoom): void {
+    // Arena and champion rooms pay out a guaranteed, strong reward — the whole
+    // point of opting into a harder fight is knowing what it buys.
+    if (room.category === 'arena' || room.category === 'champion') {
+      const isArena = room.category === 'arena';
+      const cx = room.centerX + 0.5;
+      const cy = room.centerY + 0.5;
+      const piles = isArena ? ARENA_GOLD_PILES : CHAMPION_GOLD_PILES;
+      const goldMult = isArena ? ARENA_GOLD_MULT : CHAMPION_GOLD_MULT;
+      for (let i = 0; i < piles; i++) {
+        const angle = (i / piles) * Math.PI * 2;
+        this.spawnLoot('gold', { x: cx + Math.cos(angle) * 1.3, y: cy + Math.sin(angle) * 1.3 },
+          Math.round(goldValueForFloor(this.currentFloor) * this.diff.gold * goldMult));
+      }
+      // One permanent attack boost per player, so nobody has to race for it.
+      const boosts = Math.max(1, this.players.size);
+      for (let slot = 0; slot < boosts; slot++) {
+        const angle = (slot / boosts) * Math.PI * 2 + 0.6;
+        this.spawnLoot('damage_boost', { x: cx + Math.cos(angle) * 0.8, y: cy + Math.sin(angle) * 0.8 }, LOOT_TABLE.damage_boost.value);
+      }
+      this.spawnLoot('health_potion', { x: cx, y: cy + 1.6 }, LOOT_TABLE.health_potion.value * 2);
+      if (isArena) {
+        room.featureUsed = true;
+        room.arenaDeadlineTick = 0;
+        this.partyFacts.arenasCleared += 1;
+        this.io.to(this.roomCode).emit('game:arena_cleared', { roomId: room.id });
+      }
+    }
+
     const isTreasure = room.category === 'treasure';
+    if (isTreasure || room.category === 'champion') {
+      this.rollWeaponLoot(isTreasure ? 'treasure' : 'champion', this.safePoint(room, {
+        x: room.centerX + 0.5, y: room.centerY - 0.9,
+      }));
+    }
     const drops = isTreasure ? 4 : 2;
     for (let i = 0; i < drops; i++) {
       this.dropLoot({
@@ -496,6 +736,267 @@ export class GameRoom {
     return this.phase;
   }
 
+  private static emptyPartyFacts(): RunPartyFacts {
+    return {
+      partySize: 0, durationSec: 0, floorsCleared: 0, flawlessFloors: 0, killsByFamily: emptyFamilyKills(),
+      championKills: 0, bossKills: [], chestsOpened: 0, arenasCleared: 0, downs: 0, mutators: [],
+    };
+  }
+
+  /** The title shown next to a player's name; validated by the caller (isTitleId). */
+  handleSetTitle(socketId: string, title: TitleId | null): void {
+    const player = this.players.get(socketId);
+    if (!player) return;
+    player.state.title = title ?? undefined;
+    // Before the run the lobby list is fed by join events; in a run the next
+    // state packet carries it.
+    if (this.phase === 'lobby' || this.phase === 'class_select') {
+      this.io.to(this.roomCode).emit('room:player_joined', { player: player.state });
+    }
+  }
+
+  getDifficulty(): DifficultyId {
+    return this.difficulty;
+  }
+
+  getHostId(): string {
+    return this.hostId;
+  }
+
+  /** Tell one socket (a joiner) the current difficulty and who the host is. */
+  sendDifficulty(socket: Socket): void {
+    socket.emit('room:difficulty', { difficulty: this.difficulty, hostId: this.hostId, mode: this.mode });
+  }
+
+  private broadcastDifficulty(): void {
+    this.io.to(this.roomCode).emit('room:difficulty', { difficulty: this.difficulty, hostId: this.hostId, mode: this.mode });
+  }
+
+  getMode(): GameModeId {
+    return this.mode;
+  }
+
+  /**
+   * Pick the run's mode. Same rules as the difficulty: host only, before the run
+   * starts. A mode with a fixed tier (Günlük Sefer) sets the difficulty with it.
+   * The value is validated by the caller (isGameModeId).
+   */
+  handleSetMode(socketId: string, mode: GameModeId): boolean {
+    if (this.phase !== 'lobby' && this.phase !== 'class_select') return false;
+    if (socketId !== this.hostId) return false;
+    this.mode = mode;
+    const fixed = modeDef(mode).fixedDifficulty;
+    if (fixed) {
+      this.difficulty = fixed;
+      this.diff = difficultyDef(fixed);
+    }
+    this.broadcastDifficulty();
+    return true;
+  }
+
+  /**
+   * Pick the run's difficulty. Only the host may (in solo the only player is the
+   * host), and only before the run starts — every multiplier is baked into the
+   * monsters as they spawn, so changing it mid-run would be meaningless.
+   * The value is validated by the caller (isDifficultyId).
+   */
+  handleSetDifficulty(socketId: string, difficulty: DifficultyId): boolean {
+    if (this.phase !== 'lobby' && this.phase !== 'class_select') return false;
+    if (socketId !== this.hostId) return false;
+    // Günlük Sefer is the same run for everyone, tier included.
+    if (modeDef(this.mode).fixedDifficulty) return false;
+    this.difficulty = difficulty;
+    this.diff = difficultyDef(difficulty);
+    this.broadcastDifficulty();
+    return true;
+  }
+
+  private getRunData(player: Player): RunData {
+    let data = this.runData.get(player);
+    if (!data) {
+      data = { kills: 0, eliteKills: 0, healingDone: 0, revives: 0, combos: 0, secondaryUses: 0, blessings: [], offer: null };
+      this.runData.set(player, data);
+    }
+    return data;
+  }
+
+  /** Take one of the blessings a shrine is offering this player. */
+  handleSelectBlessing(socketId: string, blessingId: BlessingId): boolean {
+    const player = this.players.get(socketId);
+    if (!player) return false;
+    const data = this.getRunData(player);
+    if (!data.offer || !data.offer.includes(blessingId)) return false;
+    if (data.blessings.includes(blessingId)) return false;
+
+    data.offer = null;
+    data.blessings.push(blessingId);
+    applyBlessing(player.blessingMods, blessingId);
+    player.applyBlessingMods();
+
+    this.io.to(this.roomCode).emit('game:blessing_taken', { playerId: socketId, blessingId });
+    this.io.to(this.roomCode).emit('chat:message', {
+      playerId: socketId,
+      name: 'Sistem',
+      text: `${player.state.name}: ${BLESSINGS[blessingId].name}`,
+    });
+    return true;
+  }
+
+  /**
+   * Wake a shrine. One touch offers the same three blessings to everyone in the
+   * party — each player then picks their own — so nobody has to walk over, and
+   * nobody's choice is made for them.
+   */
+  private awakenShrine(room: DungeonRoom, by: Player): void {
+    room.featureUsed = true;
+    const offer = rollBlessingOffer(this.currentFloor);
+    for (const player of this.players.values()) {
+      const data = this.getRunData(player);
+      const fresh = offer.filter((id) => !data.blessings.includes(id));
+      if (fresh.length > 0) {
+        data.offer = fresh;
+        if (player.state.isBot) {
+          // Bots choose straight away, and only ever a boon.
+          const pick = botPickBlessing(player, fresh);
+          if (!pick || !this.handleSelectBlessing(player.state.id, pick)) data.offer = null;
+        }
+      } else {
+        // Already holds all three: the shrine pays in gold instead.
+        this.spawnLoot('gold', {
+          x: player.state.position.x + (Math.random() - 0.5),
+          y: player.state.position.y + (Math.random() - 0.5),
+        }, Math.round(goldValueForFloor(this.currentFloor) * this.diff.gold * 4));
+      }
+    }
+    this.io.to(this.roomCode).emit('chat:message', {
+      playerId: by.state.id,
+      name: 'Sistem',
+      text: `${by.state.name} sunağı uyandırdı — herkes bir kutsama seçiyor.`,
+    });
+  }
+
+  /** Light an arena's brazier: seal the fight in and send the first wave. */
+  private startArena(room: DungeonRoom, by: Player): void {
+    room.cleared = false;
+    room.arenaWave = 0;
+    room.wavesRemaining = ARENA_WAVES - 1;
+    this.spawnWave(room);
+    this.io.to(this.roomCode).emit('game:arena_started', { roomId: room.id });
+    this.io.to(this.roomCode).emit('chat:message', {
+      playerId: by.state.id,
+      name: 'Sistem',
+      text: `${by.state.name} meydan ateşini yaktı — ${ARENA_WAVES} dalga geliyor!`,
+    });
+  }
+
+  /** Spawn one fully scaled monster into a room and register it. */
+  private createScaledMonster(type: MonsterType, pos: Vec2, room: DungeonRoom): Monster {
+    const monster = new Monster(type, pos, room.id);
+    monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+    if (this.isSolo) monster.scaleForSolo();
+    monster.scaleForPlayerCount(Math.max(1, Math.min(4, this.playerCount)));
+    if (this.hasModifier('haste_monsters')) monster.floorSpeedMultiplier *= MODIFIER_EFFECTS.hasteSpeedMult;
+    this.monsters.set(monster.state.id, monster);
+    room.monsterIds.push(monster.state.id);
+    return monster;
+  }
+
+  /** A pool pick that is allowed to carry an elite affix. */
+  private pickEliteType(minBaseHp = 0): MonsterType {
+    const pool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[4];
+    for (let i = 0; i < 12; i++) {
+      const type = pickWeightedMonster(pool);
+      if (canBeElite(type) && MONSTER_STATS[type].hp >= minBaseHp) return type;
+    }
+    return 'skeleton';
+  }
+
+  /**
+   * Maybe drop a weapon here. Only weapons the party can use (a class present
+   * in it), never one somebody already holds or that already lies on this floor.
+   */
+  private rollWeaponLoot(source: WeaponDropSource, position: Vec2): void {
+    if (Math.random() >= WEAPON_DROP_CHANCE[source]) return;
+    const def = rollWeaponDrop(this.partyClasses(), this.weaponsInPlay());
+    if (def) this.spawnWeaponLoot(def.id, position);
+  }
+
+  private partyClasses(): PlayerClass[] {
+    const classes: PlayerClass[] = [];
+    for (const p of this.players.values()) {
+      if (!classes.includes(p.state.class)) classes.push(p.state.class);
+    }
+    return classes;
+  }
+
+  private weaponsInPlay(): Set<string> {
+    const ids = new Set<string>();
+    for (const p of this.players.values()) ids.add(p.getWeapon().id);
+    for (const item of this.loot.values()) if (item.weaponId) ids.add(item.weaponId);
+    return ids;
+  }
+
+  private spawnWeaponLoot(weaponId: string, position: Vec2): void {
+    const item: LootState = {
+      id: generateLootId(), type: 'weapon', position: { x: position.x, y: position.y }, value: 0, weaponId,
+    };
+    this.loot.set(item.id, item);
+  }
+
+  /**
+   * Interact next to a ground weapon of the player's class: equip it and leave
+   * the old one where the new one lay, so the swap can be undone.
+   */
+  private tryPickupWeapon(player: Player): boolean {
+    let bestId = '';
+    let best: LootState | null = null;
+    let bestSq = WEAPON_PICKUP_RADIUS * WEAPON_PICKUP_RADIUS;
+    for (const [lootId, item] of this.loot) {
+      if (item.type !== 'weapon' || !item.weaponId) continue;
+      if (WEAPON_BY_ID[item.weaponId]?.class !== player.state.class) continue;
+      const dx = item.position.x - player.state.position.x;
+      const dy = item.position.y - player.state.position.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= bestSq) {
+        bestSq = dSq;
+        best = item;
+        bestId = lootId;
+      }
+    }
+    if (!best || !best.weaponId) return false;
+    // One press can reach the server twice (input packet + interact event); without
+    // a short lock the second would swap straight back.
+    if (this.tick < player.weaponSwapReadyTick) return true;
+    player.weaponSwapReadyTick = this.tick + WEAPON_SWAP_COOLDOWN_TICKS;
+    const previous = player.equipWeapon(best.weaponId);
+    if (!previous) return false;
+    this.loot.delete(bestId);
+    this.spawnWeaponLoot(previous.id, best.position);
+    return true;
+  }
+
+  /** A weapon for the shop counter, or null (chance, and only what the party can use). */
+  private rollShopWeapon(): ShopItem | null {
+    if (Math.random() >= WEAPON_SHOP_CHANCE) return null;
+    const def = rollWeaponDrop(this.partyClasses(), this.weaponsInPlay());
+    return def ? weaponShopItem(def, this.currentFloor) : null;
+  }
+
+  /** The shop's stock; Kıtlık (Haftalık Sefer) takes the potions off the shelf. */
+  private rollStock(): ShopItem[] {
+    const rolled = rollShopStock(this.currentFloor, this.maxPlayerLevel());
+    const stock = this.hasModifier('famine') ? rolled.filter((item) => item.type !== 'consumable') : rolled;
+    const weapon = this.rollShopWeapon();
+    if (weapon) stock.push(weapon);
+    return stock;
+  }
+
+  /** Drop one specific loot item (dropLoot rolls the table instead). */
+  private spawnLoot(type: LootType, position: Vec2, value: number): void {
+    const item: LootState = { id: generateLootId(), type, position: { x: position.x, y: position.y }, value };
+    this.loot.set(item.id, item);
+  }
+
   /** Transition to class_select phase immediately (used for solo mode). */
   skipToClassSelect(): void {
     this.phase = 'class_select';
@@ -523,13 +1024,213 @@ export class GameRoom {
     return this.getPlayersRecord();
   }
 
-  addPlayer(socket: Socket, playerName: string): string {
-    if (this.players.size >= MAX_PLAYERS) {
-      socket.emit('room:error', { message: 'Oda dolu' });
-      return '';
+  // ===========================================================================
+  // AI companions
+  // ===========================================================================
+
+  getBotCount(): number {
+    return this.bots.size;
+  }
+
+  /** Players with a person behind them, connected or waiting to reconnect. */
+  private humanCount(): number {
+    return this.players.size - this.bots.size;
+  }
+
+  /** Is at least one human actually here (not dropped and waiting to reconnect)? */
+  private hasPresentHuman(): boolean {
+    for (const p of this.players.values()) {
+      if (!p.state.isBot && !p.away) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Add an AI companion to the room. Host only, before the run starts, at most
+   * MAX_BOTS of them. A bot is a normal Player in a normal slot — it counts
+   * toward MIN_PLAYERS_TO_START and toward player-count scaling — and is ready
+   * from the moment it joins. Without a class it fills whichever role the party
+   * is missing. Returns the bot's player id, or '' when it could not be added.
+   */
+  addBot(socketId: string, playerClass?: PlayerClass): string {
+    if (this.phase !== 'lobby' && this.phase !== 'class_select') return '';
+    if (socketId !== this.hostId) return '';
+    if (this.bots.size >= MAX_BOTS || this.players.size >= MAX_PLAYERS) return '';
+
+    // A solo room with a companion is a co-op room: revive instead of lives,
+    // party scaling instead of solo scaling.
+    if (this.isSolo) {
+      this.isSolo = false;
+      this.soloOrigin = true;
     }
 
-    if (this.phase !== 'lobby' && this.phase !== 'class_select') {
+    const id = `${BOT_ID_PREFIX}${nanoid(10)}`;
+    const player = new Player(id, this.pickBotName(), { x: 5, y: 5 });
+    player.state.isBot = true;
+    player.selectClass(playerClass ?? pickBotClass(this.takenClasses()));
+    this.players.set(id, player);
+    this.readyStates.set(id, { classSelected: true, ready: true });
+    this.playerInputs.set(id, { dx: 0, dy: 0, attack: false, ability: false });
+    this.bots.set(id, new BotController(player, playerClass === undefined));
+    this.renumberBots();
+
+    this.io.to(this.roomCode).emit('room:player_joined', { player: player.getState() });
+    this.assignBotClasses(true);
+    return id;
+  }
+
+  /** Remove an AI companion. Host only, before the run starts. */
+  removeBot(socketId: string, botId: string): boolean {
+    if (this.phase !== 'lobby' && this.phase !== 'class_select') return false;
+    if (socketId !== this.hostId) return false;
+    return this.dropBot(botId);
+  }
+
+  private dropBot(botId: string): boolean {
+    if (!this.bots.has(botId)) return false;
+    this.bots.delete(botId);
+    this.players.delete(botId);
+    this.readyStates.delete(botId);
+    this.playerInputs.delete(botId);
+    this.renumberBots();
+    if (this.bots.size === 0 && this.soloOrigin) {
+      this.soloOrigin = false;
+      this.isSolo = true;
+    }
+    this.io.to(this.roomCode).emit('room:player_left', { playerId: botId });
+    if (this.phase === 'lobby' || this.phase === 'class_select') this.assignBotClasses(true);
+    return true;
+  }
+
+  private renumberBots(): void {
+    let slot = 0;
+    for (const bot of this.bots.values()) bot.slot = slot++;
+  }
+
+  private pickBotName(): string {
+    const offset = Math.floor(Math.random() * BOT_NAMES.length);
+    for (let i = 0; i < BOT_NAMES.length; i++) {
+      const name = BOT_NAMES[(offset + i) % BOT_NAMES.length];
+      let used = false;
+      for (const p of this.players.values()) {
+        if (p.state.name === name) { used = true; break; }
+      }
+      if (!used) return name;
+    }
+    return BOT_NAMES[offset];
+  }
+
+  /** Classes already spoken for: humans who have picked, and bots the host chose a class for. */
+  private takenClasses(): PlayerClass[] {
+    const taken: PlayerClass[] = [];
+    for (const [id, p] of this.players) {
+      const bot = this.bots.get(id);
+      if (bot ? !bot.autoClass : this.readyStates.get(id)?.classSelected) taken.push(p.state.class);
+    }
+    return taken;
+  }
+
+  /** Bots without a host-chosen class fill the gaps around what the humans picked. */
+  private assignBotClasses(announce = false): void {
+    const taken = this.takenClasses();
+    for (const bot of this.bots.values()) {
+      if (!bot.autoClass) continue;
+      const cls = pickBotClass(taken);
+      taken.push(cls);
+      if (bot.player.state.class === cls) continue;
+      bot.player.selectClass(cls);
+      // Before the run the lobby shows what each bot will play; the same event
+      // that announced the bot carries the change (clients upsert by id).
+      if (announce) this.io.to(this.roomCode).emit('room:player_joined', { player: bot.player.getState() });
+    }
+  }
+
+  /** Bots shop the moment the doors open: a potion if hurt, then what their role uses. */
+  private runBotShopping(): void {
+    for (const [id, bot] of this.bots) {
+      botShoppingList(bot.player, this.shopStock, this.botBuyBuf);
+      for (let i = 0; i < this.botBuyBuf.length; i++) this.handleBuyItem(id, this.botBuyBuf[i]);
+    }
+    // Marked done without going through handleShopDone: a bot being ready is
+    // never what closes the shop, a human (or the timer) does that.
+    for (const id of this.bots.keys()) this.shopReadyPlayers.add(id);
+  }
+
+  /** Refresh the bots' view of the room and let each one fill in its input. */
+  private updateBots(): void {
+    const w = this.botWorld;
+    w.tiles = this.tiles;
+    w.rooms = this.rooms;
+    w.roomGrid = this.tileRoomGrid;
+    w.tick = this.tick;
+
+    // A room counts as opened by the humans once one of them has walked in, or
+    // has picked a fight with what lives there (an archer shooting through the
+    // door): from then on the bots may go in and help.
+    if (this.tick % 5 === 0) {
+      for (const m of this.monsters.values()) {
+        const targetId = m.state.targetPlayerId;
+        if (!m.state.alive || targetId === null || isBotId(targetId)) continue;
+        this.humanRooms.add(m.roomId);
+      }
+    }
+
+    let allCleared = true;
+    for (const room of this.rooms) {
+      if (!room.cleared && !room.isStartRoom) allCleared = false;
+      if (room.id < 0 || room.id >= w.roomBlocked.length) continue;
+      w.roomBlocked[room.id] = !room.cleared && !room.isStartRoom && room.monsterIds.length > 0
+        && !this.humanRooms.has(room.id) ? 1 : 0;
+    }
+
+    // Stairs: bots go down only when every living human is standing there waiting.
+    let waiting = false;
+    if (allCleared && w.stairsX >= 0 && nextFloor(this.mode, this.currentFloor) !== null) {
+      const r2 = BOT_TUNING.stairsWaitRadius * BOT_TUNING.stairsWaitRadius;
+      let humans = 0;
+      waiting = true;
+      for (const p of this.players.values()) {
+        if (p.state.isBot || p.away || !p.state.alive) continue;
+        humans++;
+        const dx = p.state.position.x - (w.stairsX + 0.5);
+        const dy = p.state.position.y - (w.stairsY + 0.5);
+        if (dx * dx + dy * dy > r2) { waiting = false; break; }
+      }
+      if (humans === 0) waiting = false;
+    }
+    w.stairsWaitTicks = waiting ? w.stairsWaitTicks + 1 : 0;
+
+    // Loot ages, so a bot can tell a fresh drop from one the humans walked past.
+    for (const id of this.loot.keys()) {
+      if (!this.lootSeenAt.has(id)) this.lootSeenAt.set(id, this.tick);
+    }
+    if (this.lootSeenAt.size > this.loot.size + 48) {
+      for (const id of this.lootSeenAt.keys()) {
+        if (!this.loot.has(id)) this.lootSeenAt.delete(id);
+      }
+    }
+
+    for (const [id, bot] of this.bots) {
+      const input = this.playerInputs.get(id);
+      if (input) bot.update(w, input);
+    }
+  }
+
+  addPlayer(socket: Socket, playerName: string): string {
+    const preGame = this.phase === 'lobby' || this.phase === 'class_select';
+    // A returning player is still in `players` (their hero waits for them), so a
+    // full room must not turn them away: capacity only applies before the run.
+    if (preGame && this.players.size >= MAX_PLAYERS) {
+      // A friend always outranks a bot: the newest companion gives up its slot.
+      let lastBot = '';
+      for (const id of this.bots.keys()) lastBot = id;
+      if (!lastBot || !this.dropBot(lastBot)) {
+        socket.emit('room:error', { message: 'Oda dolu' });
+        return '';
+      }
+    }
+
+    if (!preGame) {
       // Check for reconnection
       const disconnected = this.disconnectedPlayers.get(socket.id);
       if (!disconnected) {
@@ -544,7 +1245,9 @@ export class GameRoom {
             if (existingPlayer) {
               this.players.delete(oldId);
               existingPlayer.state.id = socket.id;
+              existingPlayer.away = false;
               this.players.set(socket.id, existingPlayer);
+              if (this.hostId === oldId) this.hostId = socket.id;
 
               const inputState = this.playerInputs.get(oldId);
               if (inputState) {
@@ -573,6 +1276,7 @@ export class GameRoom {
     const player = new Player(socket.id, playerName, spawnPos);
 
     this.players.set(socket.id, player);
+    if (!this.hostId || !this.players.has(this.hostId)) this.hostId = socket.id;
     this.readyStates.set(socket.id, { classSelected: false, ready: false });
     this.playerInputs.set(socket.id, { dx: 0, dy: 0, attack: false, ability: false });
 
@@ -585,8 +1289,14 @@ export class GameRoom {
     const player = this.players.get(socketId);
     if (!player) return;
 
-    if (this.phase === 'playing' || this.phase === 'boss') {
-      // Store for reconnection (30 seconds timeout)
+    if (this.phase === 'playing' || this.phase === 'boss' || this.phase === 'shopping') {
+      // The hero stays in the run for a while so the same player can come back.
+      // Stop it where it stands — otherwise the last held input keeps walking it.
+      this.playerInputs.set(socketId, { dx: 0, dy: 0, attack: false, ability: false });
+      // Monsters ignore the empty hero and nothing can hurt it until its player returns.
+      player.away = true;
+      // A dropped player must not hold the whole party in the shop.
+      if (this.phase === 'shopping') this.handleShopDone(socketId);
       const timeout = setTimeout(() => {
         this.disconnectedPlayers.delete(socketId);
         this.finalizeRemovePlayer(socketId);
@@ -610,7 +1320,24 @@ export class GameRoom {
 
     this.io.to(this.roomCode).emit('room:player_left', { playerId: socketId });
 
-    if (this.players.size === 0 && this.disconnectedPlayers.size === 0) {
+    // Hand the room to whoever is left, so the lobby never loses its settings
+    // owner. A bot never owns a room.
+    if (this.hostId === socketId) {
+      this.hostId = '';
+      for (const [id, p] of this.players) {
+        if (!p.state.isBot) { this.hostId = id; break; }
+      }
+      if (this.hostId) this.broadcastDifficulty();
+    }
+
+    // Bots never keep a room alive: once the last human is gone, so is the room.
+    if (this.humanCount() === 0 && this.disconnectedPlayers.size === 0) {
+      for (const id of this.bots.keys()) {
+        this.players.delete(id);
+        this.readyStates.delete(id);
+        this.playerInputs.delete(id);
+      }
+      this.bots.clear();
       this.stopGameLoop();
       this.onEmpty(this.roomCode);
     }
@@ -637,9 +1364,17 @@ export class GameRoom {
         goldMult: clampMeta(meta.goldMult, 1, 1.3),
         dodgeCdrMult: clampMeta(meta.dodgeCdrMult, 0.76, 1),
         xpMult: clampMeta(meta.xpMult, 1, 1.32),
+        // Second-tier relics; an older client sends none and gets the neutral value.
+        maxMana: clampMeta(meta.maxMana ?? 0, 0, 30),
+        defense: clampMeta(meta.defense ?? 0, 0, 4),
+        startGold: clampMeta(meta.startGold ?? 0, 0, 80),
+        potionMult: clampMeta(meta.potionMult ?? 1, 1, 1.3),
+        critChance: clampMeta(meta.critChance ?? 0, 0, 0.08),
+        reviveHpBonus: clampMeta(meta.reviveHpBonus ?? 0, 0, 0.15),
       });
     }
     readyState.classSelected = true;
+    this.assignBotClasses(true);
 
     this.broadcastState();
   }
@@ -710,6 +1445,14 @@ export class GameRoom {
     }
   }
 
+  /** İkinci yetenek (sağ tık / C). Validated in Player.useSecondary on the next tick. */
+  handleSkill2(socketId: string): void {
+    const input = this.playerInputs.get(socketId);
+    if (input) {
+      input.skill2 = true;
+    }
+  }
+
   handleInteract(socketId: string): void {
     const input = this.playerInputs.get(socketId);
     if (input) {
@@ -726,7 +1469,50 @@ export class GameRoom {
         playerId: socketId,
         talentId,
       });
+      // More than one level can be owed at once (Boss Koşusu grants several up
+      // front): offer the next tier straight away.
+      this.offerPendingTalent(player);
     }
+  }
+
+  /**
+   * The lowest talent tier this player has reached but not picked from, limited
+   * to their branch once one is chosen. Player.getAvailableTalents only looks at
+   * the current level, which skips tiers when several levels arrive together.
+   */
+  private pendingTalents(player: Player): TalentDef[] {
+    const tree = TALENT_TREE[player.state.class];
+    if (!tree) return [];
+    for (let level = 2; level <= player.state.level; level++) {
+      const tier = tree.filter((t) => t.level === level);
+      if (tier.length === 0) continue;
+      if (tier.some((t) => player.state.talents.includes(t.id))) continue;
+      const branch = player.state.talentBranch;
+      const offer = branch === null ? tier : tier.filter((t) => t.branch === branch);
+      if (offer.length > 0) return offer;
+    }
+    return [];
+  }
+
+  private offerPendingTalent(player: Player): void {
+    const talents = this.pendingTalents(player);
+    player.state.pendingTalentChoice = talents.length > 0;
+    if (talents.length === 0) return;
+    if (player.state.isBot) {
+      // A bot picks on the spot; handleSelectTalent comes back here for the next tier.
+      const pick = botPickTalent(player, talents);
+      if (pick) this.handleSelectTalent(player.state.id, pick.id);
+      return;
+    }
+    this.io.to(this.roomCode).emit('game:talent_choice', { playerId: player.state.id, talents });
+  }
+
+  /** Raise a player to `level` (never lowers) and queue the talent picks that come with it. */
+  private grantLevel(player: Player, level: number): void {
+    if (player.state.level >= level) return;
+    player.addXp(Math.max(0, totalXpForLevel(level) - player.state.xp));
+    this.io.to(this.roomCode).emit('game:level_up', { playerId: player.state.id, level: player.state.level });
+    this.offerPendingTalent(player);
   }
 
   handleBuyItem(socketId: string, itemId: string): void {
@@ -746,6 +1532,21 @@ export class GameRoom {
       const bought = this.shopPurchaseCounts.get(socketId);
       const count = bought?.get(itemId) ?? 0;
       if (count >= SHOP_UPGRADE_LIMIT) return;
+    }
+
+    // A weapon is bought by, and only by, a player of its class; it replaces the
+    // one in hand (there is no floor to drop the old one on between floors).
+    if (item.type === 'weapon') {
+      const def = item.weaponId ? WEAPON_BY_ID[item.weaponId] : undefined;
+      if (!def || def.class !== player.state.class || player.getWeapon().id === def.id) return;
+      if (player.state.gold < item.cost) return;
+      if (!player.buyShopItem(item.effect, item.cost)) return;
+      player.equipWeapon(def.id);
+      this.shopStock = this.shopStock.filter((i) => i.id !== item.id);
+      this.io.to(this.roomCode).emit('game:item_purchased', {
+        playerId: socketId, itemId, remainingGold: player.state.gold,
+      });
+      return;
     }
 
     const success = player.buyShopItem(item.effect, item.cost);
@@ -778,13 +1579,14 @@ export class GameRoom {
     this.shopRerollCount = 0;
     // A limited, rolled stock rather than the full catalogue. Showing every
     // item every time meant the shop was a list, not a choice.
-    this.shopStock = rollShopStock(this.currentFloor, this.maxPlayerLevel());
+    this.shopStock = this.rollStock();
     this.io.to(this.roomCode).emit('game:phase_change', { phase: 'shopping' });
     this.emitShopState();
     // 30 saniye timeout
     this.shopTimeout = setTimeout(() => {
       this.endShoppingPhase();
     }, 30000);
+    this.runBotShopping();
   }
 
   /** Highest level in the party — gates which tiers can appear in stock. */
@@ -822,7 +1624,7 @@ export class GameRoom {
 
     player.state.gold -= cost;
     this.shopRerollCount++;
-    this.shopStock = rollShopStock(this.currentFloor, this.maxPlayerLevel());
+    this.shopStock = this.rollStock();
     this.emitShopState();
   }
 
@@ -836,38 +1638,238 @@ export class GameRoom {
   }
 
   private startGame(): void {
-    // Store player count at game start for scaling
+    // Store player count at game start for scaling (bots are players)
     this.playerCount = this.players.size;
+    this.assignBotClasses();
 
     // Mark solo players
     if (this.isSolo) {
       for (const player of this.players.values()) {
         player.isSolo = true;
+        player.soloMaxDeaths = this.diff.soloLives;
       }
     }
+
+    // Mode setup. The daily run seeds everything map-shaped from the UTC date,
+    // so two rooms started on the same day walk the same dungeon.
+    const fixed = modeDef(this.mode).fixedDifficulty;
+    if (fixed) {
+      this.difficulty = fixed;
+      this.diff = difficultyDef(fixed);
+    }
+    this.dailySeed = '';
+    this.weeklyKey = '';
+    if (this.mode === 'daily') {
+      this.dailySeed = dailyKey();
+      this.mapRng = createRng(hashSeed(`dungeon-mates:${this.dailySeed}`));
+    } else if (this.mode === 'weekly') {
+      // Haftalık Sefer: one dungeon and one set of mutators per ISO week.
+      this.weeklyKey = isoWeekKey();
+      this.mapRng = createRng(weeklySeed(this.weeklyKey));
+    } else {
+      this.mapRng = Math.random;
+    }
+    this.runId = `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    this.partyFacts = GameRoom.emptyPartyFacts();
+    this.partyFacts.partySize = this.players.size;
+    if (this.weeklyKey) this.partyFacts.mutators = weeklyMutators(this.weeklyKey);
+    this.floorDowns = 0;
+    this.runStartTick = this.tick;
+    for (const player of this.players.values()) player.state.gold += player.getMetaStartGold();
+    this.currentFloor = firstFloor(this.mode);
+    if (this.devStartFloor > 0) {
+      this.currentFloor = this.mode === 'endless'
+        ? this.devStartFloor
+        : this.mode === 'bossrush'
+          ? (BOSS_RUSH_LEVEL_BY_FLOOR[this.devStartFloor] ? this.devStartFloor : this.currentFloor)
+          : Math.min(STORY_FLOORS, this.devStartFloor);
+    }
+    this.rollFloorModifiers();
+    this.prepareBossRushStage(true);
 
     this.generateFloor(this.currentFloor);
 
     this.setPhase('playing');
     this.startGameLoop();
+    // Talent picks owed from the start (Boss Koşusu) are offered once the
+    // clients are in the playing phase and can show the picker.
+    for (const player of this.players.values()) this.offerPendingTalent(player);
+    this.emitRunProgress();
+  }
+
+  /** 1-10 theme floor: monster pool, hazards, palette and lore all key off this. */
+  private get themeFloor(): number {
+    return themeFloorOf(this.currentFloor);
+  }
+
+  /**
+   * Boss Koşusu: bring everyone up to the stage's level and hand out gold for
+   * the shop, since there are no rooms to earn either in.
+   */
+  private prepareBossRushStage(first: boolean): void {
+    if (this.mode !== 'bossrush') return;
+    const level = BOSS_RUSH_LEVEL_BY_FLOOR[this.currentFloor] ?? 1;
+    for (const player of this.players.values()) {
+      player.state.gold += first ? BOSS_RUSH_START_GOLD : BOSS_RUSH_STAGE_GOLD;
+      if (first) {
+        // Silent on the first stage: startGame offers the picks after the phase change.
+        if (player.state.level < level) player.addXp(Math.max(0, totalXpForLevel(level) - player.state.xp));
+      } else {
+        this.grantLevel(player, level);
+      }
+    }
+  }
+
+  /** Which boss waits on this floor. */
+  private bossTypeForFloor(): MonsterType {
+    if (this.mode !== 'bossrush' && isFinalFloor(this.mode, this.currentFloor)) return 'boss_demon';
+    // Boss Koşusu: each stage draws from a small pool, so no two runs are the
+    // same five fights (the last stage is always Karanmir).
+    if (this.mode === 'bossrush') {
+      const pool = BOSS_RUSH_POOL[this.currentFloor];
+      if (pool && pool.length > 0) return pool[Math.floor(this.mapRng() * pool.length)];
+    }
+    if (this.currentFloor <= STORY_FLOORS) return STORY_BOSS_BY_FLOOR[this.currentFloor] ?? 'boss_spider_queen';
+    // Sonsuz Derinlik past floor 10: any of the nine.
+    return ENDLESS_BOSS_POOL[Math.floor(this.mapRng() * ENDLESS_BOSS_POOL.length)];
+  }
+
+  /**
+   * Walkable tiles of each room that a monster can actually stand on. Rooms are
+   * no longer plain rectangles (L and cross shapes, cave blobs, pillars), so a
+   * random point in the bounding box may be inside a wall. Tiles are collected
+   * by flood fill from the room centre without crossing doors; "open" tiles
+   * (whole 3×3 walkable) come first so large monsters get room to move.
+   */
+  private buildRoomSpawnTiles(): void {
+    this.roomSpawnTiles.clear();
+    const h = this.tiles.length;
+    const w = this.tiles[0]?.length ?? 0;
+    const seen = new Uint8Array(w * h);
+    for (const room of this.rooms) {
+      seen.fill(0);
+      const open: number[] = [];
+      const tight: number[] = [];
+      const queue: number[] = [];
+      if (!isSpawnBlocked(this.tiles[room.centerY]?.[room.centerX])) {
+        queue.push(room.centerY * w + room.centerX);
+        seen[room.centerY * w + room.centerX] = 1;
+      }
+      for (let head = 0; head < queue.length; head++) {
+        const cur = queue[head];
+        const cx = cur % w;
+        const cy = (cur - cx) / w;
+        const t = this.tiles[cy][cx];
+        if (t === 'floor' || t === 'water') {
+          let clear = true;
+          for (let dy = -1; dy <= 1 && clear; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const n = this.tiles[cy + dy]?.[cx + dx];
+              if (n === undefined || n === 'wall' || n === 'void' || n === 'door' || n === 'door_sealed' || n === 'door_locked') { clear = false; break; }
+            }
+          }
+          (clear ? open : tight).push(cx, cy);
+        }
+        for (let d = 0; d < 4; d++) {
+          const nx = cx + (d === 0 ? 1 : d === 1 ? -1 : 0);
+          const ny = cy + (d === 2 ? 1 : d === 3 ? -1 : 0);
+          if (nx < room.x || ny < room.y || nx >= room.x + room.width || ny >= room.y + room.height) continue;
+          const idx = ny * w + nx;
+          if (seen[idx] || isSpawnBlocked(this.tiles[ny][nx])) continue;
+          seen[idx] = 1;
+          queue.push(idx);
+        }
+      }
+      this.roomSpawnTiles.set(room.id, open.length >= 4 ? open : open.concat(tight));
+    }
+  }
+
+  /** A random standable point in the room (tile centre). */
+  private spawnPoint(room: DungeonRoom): Vec2 {
+    const list = this.roomSpawnTiles.get(room.id);
+    if (!list || list.length === 0) return { x: room.centerX + 0.5, y: room.centerY + 0.5 };
+    const i = Math.floor(Math.random() * (list.length / 2)) * 2;
+    return { x: list[i] + 0.5, y: list[i + 1] + 0.5 };
+  }
+
+  /** Keep `pos` if a monster can stand there, otherwise snap to the nearest spawn tile. */
+  private safePoint(room: DungeonRoom, pos: Vec2): Vec2 {
+    const list = this.roomSpawnTiles.get(room.id);
+    if (!list || list.length === 0) return pos;
+    const tx = Math.floor(pos.x);
+    const ty = Math.floor(pos.y);
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < list.length; i += 2) {
+      if (list[i] === tx && list[i + 1] === ty) return pos;
+      const dx = list[i] + 0.5 - pos.x;
+      const dy = list[i + 1] + 0.5 - pos.y;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best >= 0 ? { x: list[best] + 0.5, y: list[best + 1] + 0.5 } : pos;
+  }
+
+  /**
+   * Spawn tiles are judged for a one-tile body. A larger monster (or one dropped
+   * in a cramped cave pocket) can still overlap a wall there, so anything that
+   * cannot stand where it was put moves to the nearest tile of its room where it can.
+   */
+  private settleMonsters(): void {
+    for (const m of this.monsters.values()) {
+      const pos = m.state.position;
+      if (!m.state.alive || m.canStandAt(pos.x, pos.y, this.tiles)) continue;
+      const list = this.roomSpawnTiles.get(m.roomId);
+      if (!list) continue;
+      let best = -1;
+      let bestD = Infinity;
+      for (let i = 0; i < list.length; i += 2) {
+        const x = list[i] + 0.5;
+        const y = list[i + 1] + 0.5;
+        const d = (x - pos.x) * (x - pos.x) + (y - pos.y) * (y - pos.y);
+        if (d < bestD && m.canStandAt(x, y, this.tiles)) { bestD = d; best = i; }
+      }
+      if (best < 0) continue;
+      pos.x = list[best] + 0.5;
+      pos.y = list[best + 1] + 0.5;
+      m.spawnPosition.x = pos.x;
+      m.spawnPosition.y = pos.y;
+    }
   }
 
   private generateFloor(floor: number): void {
     this.bossRoomOpened = false;
+    // Scale each floor for the party that is actually here, not the one that started.
+    this.playerCount = Math.max(1, Math.min(4, this.players.size));
     // Clear existing monsters, projectiles, loot, opened chests
     this.monsters.clear();
     this.projectiles.clear();
     this.skills.clear();
+    this.content.clear();
     this.loot.clear();
     this.openedChests.clear();
 
     // Generate dungeon for current floor (scaled by player count)
     const generator = new DungeonGenerator();
-    const dungeon = generator.generate(floor, this.playerCount);
+    const hasBoss = isBossFloor(this.mode, floor);
+    const dungeon = generator.generate(floor, this.playerCount, {
+      rng: this.mapRng,
+      hasBoss,
+      layout: this.mode === 'bossrush' ? 'gauntlet' : this.devLayout,
+    });
     this.tiles = dungeon.tiles;
     this.rooms = dungeon.rooms;
-    this.floorHpMultiplier = dungeon.floorDifficulty.hpMultiplier;
-    this.floorAttackMultiplier = dungeon.floorDifficulty.attackMultiplier;
+    this.currentLayout = dungeon.layout;
+    // Past floor 10 (Sonsuz Derinlik) the theme loops but the numbers keep climbing.
+    const base = FLOOR_CONFIG[STORY_FLOORS];
+    this.floorHpMultiplier = floor > STORY_FLOORS
+      ? base.hpMultiplier * endlessHpMult(floor)
+      : dungeon.floorDifficulty.hpMultiplier;
+    this.floorAttackMultiplier = floor > STORY_FLOORS
+      ? base.attackMultiplier * endlessAttackMult(floor)
+      : dungeon.floorDifficulty.attackMultiplier;
+    if (hasBoss) this.currentBossType = this.bossTypeForFloor();
+    this.buildRoomSpawnTiles();
 
     // Invalidate dungeon cache — tiles/rooms references changed
     this._cachedDungeon = null;
@@ -875,22 +1877,58 @@ export class GameRoom {
     // Build spatial room lookup grid (O(1) room-at-position instead of O(rooms) linear scan)
     this.buildTileRoomGrid(dungeon.width, dungeon.height);
 
+    // Bots start the floor knowing nothing: no room is open to them yet.
+    this.humanRooms.clear();
+    this.lootSeenAt.clear();
+    this.botWorld.stairsX = -1;
+    this.botWorld.stairsY = -1;
+    this.botWorld.stairsWaitTicks = 0;
+    for (let y = 0; y < this.tiles.length && this.botWorld.stairsX < 0; y++) {
+      const x = this.tiles[y].indexOf('stairs');
+      if (x >= 0) { this.botWorld.stairsX = x; this.botWorld.stairsY = y; }
+    }
+    for (const bot of this.bots.values()) bot.onFloorChanged();
+
     // Spawn players in start room
     const startRoom = this.rooms.find((r) => r.isStartRoom);
     if (startRoom) {
       this.currentRoomId = startRoom.id;
       let offset = 0;
       for (const player of this.players.values()) {
-        const spawnX = startRoom.centerX + (offset % 2 === 0 ? -1 : 1) * Math.ceil(offset / 2);
-        const spawnY = startRoom.centerY;
-        player.state.position = { x: spawnX, y: spawnY };
-        player.setSpawnPosition({ x: spawnX, y: spawnY });
+        // Side by side on the centre row; snapped onto real floor in case the
+        // start room is narrow or oddly shaped.
+        const spot = this.safePoint(startRoom, {
+          x: startRoom.centerX + 0.5 + (offset % 2 === 0 ? -1 : 1) * Math.ceil(offset / 2),
+          y: startRoom.centerY + 0.5,
+        });
+        player.state.position = { x: spot.x, y: spot.y };
+        player.setSpawnPosition({ x: spot.x, y: spot.y });
         offset++;
+      }
+      // DM_WEAPON_DROPS: a weapon for the party beside the start, every floor.
+      if (this.devWeaponDrops) {
+        const def = rollWeaponDrop(this.partyClasses(), this.weaponsInPlay());
+        if (def) {
+          this.spawnWeaponLoot(def.id, this.safePoint(startRoom, {
+            x: startRoom.centerX + 3, y: startRoom.centerY + 0.5,
+          }));
+        }
       }
     }
 
     // Populate rooms with monsters (scaled for floor and solo)
     this.spawnMonstersInRooms();
+
+    if (startRoom && this.devSpawn.length > 0) {
+      this.devSpawn.forEach((entry, i) => {
+        const angle = (i / this.devSpawn.length) * Math.PI * 2;
+        const monster = this.createScaledMonster(entry.type, this.safePoint(startRoom, {
+          x: startRoom.centerX + 0.5 + Math.cos(angle) * 4,
+          y: startRoom.centerY + 0.5 + Math.sin(angle) * 3,
+        }), startRoom);
+        monster.state.hp = Math.max(1, Math.floor(monster.state.maxHp * entry.hp));
+      });
+    }
   }
 
   private spawnMonstersInRooms(): void {
@@ -904,6 +1942,47 @@ export class GameRoom {
       // monsters in them anyway produced a room that was full of enemies yet already
       // counted as cleared, which falsely opened the full-clear stairs gate.
       if (room.category === 'rest') continue;
+      // Shrine and arena start empty too: the altar is safe, the arena only
+      // fills once someone lights its brazier.
+      if (roomHasCenterProp(room.category)) continue;
+
+      // Champion: a named, two-affix elite and a small escort. Floors without a
+      // boss get one, so every floor has a fight worth remembering.
+      if (room.category === 'champion') {
+        // Bekçi: on the boss-less floors a mini-boss usually holds this room
+        // instead of a champion (MINIBOSS_CHANCE), so a run meets both kinds.
+        const miniBoss = MINI_BOSS_BY_FLOOR[this.themeFloor];
+        if (miniBoss && this.mapRng() < MINIBOSS_CHANCE) {
+          this.createScaledMonster(miniBoss, { x: room.centerX + 0.5, y: room.centerY + 0.5 }, room);
+          const escorts = MINIBOSS_GUARDS + (clampedPlayers >= 3 ? 1 : 0);
+          const escortPool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[1];
+          const escortTypes = composePack(escortPool, escorts);
+          for (let i = 0; i < escorts; i++) {
+            const angle = (i / escorts) * Math.PI * 2 + Math.PI / 2;
+            this.createScaledMonster(escortTypes[i], this.safePoint(room, {
+              x: room.centerX + 0.5 + Math.cos(angle) * 2.5,
+              y: room.centerY + 0.5 + Math.sin(angle) * 2.5,
+            }), room);
+          }
+          continue;
+        }
+        const champion = this.createScaledMonster(
+          this.pickEliteType(CHAMPION_MIN_BASE_HP),
+          { x: room.centerX + 0.5, y: room.centerY + 0.5 },
+          room,
+        );
+        champion.makeChampion(this.currentFloor);
+        const guards = CHAMPION_GUARDS + (clampedPlayers >= 3 ? 1 : 0);
+        const guardPool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[1];
+        for (let i = 0; i < guards; i++) {
+          const angle = (i / guards) * Math.PI * 2;
+          this.createScaledMonster(pickWeightedMonster(guardPool), this.safePoint(room, {
+            x: room.centerX + 0.5 + Math.cos(angle) * 2,
+            y: room.centerY + 0.5 + Math.sin(angle) * 2,
+          }), room);
+        }
+        continue;
+      }
 
       // Combat rooms get reinforcement waves from floor 2 onward, scaling with
       // depth. Boss and special rooms stay single-encounter.
@@ -915,7 +1994,7 @@ export class GameRoom {
       // detour is a genuine risk/reward call rather than a free room.
       if (room.category === 'treasure') {
         const guard = new Monster(
-          pickWeightedMonster(MONSTER_POOL_BY_FLOOR[this.currentFloor] ?? MONSTER_POOL_BY_FLOOR[1]),
+          this.pickEliteType(),
           { x: room.centerX, y: room.centerY },
           room.id,
         );
@@ -930,20 +2009,18 @@ export class GameRoom {
 
       if (room.isBossRoom) {
         // Boss room: spawn boss type based on floor
-        const bossTypeMap: Record<number, MonsterType> = {
-          3: 'boss_forge_guardian',
-          5: 'boss_spider_queen',
-          7: 'boss_stone_warden',
-          8: 'boss_flame_knight',
-        };
-        const bossType: MonsterType = this.currentFloor === this.maxFloors
-          ? 'boss_demon'
-          : (bossTypeMap[this.currentFloor] ?? 'boss_spider_queen');
+        // Boss per floor: BOSS_BY_FLOOR / bossTypeForFloor (mode aware).
+        const bossType: MonsterType = this.currentBossType;
         const boss = new Monster(bossType, { x: room.centerX, y: room.centerY }, room.id);
         // Boss uses its own MONSTER_STATS HP, then scale for floor + players
         boss.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
         if (this.isSolo) boss.scaleForSolo();
         boss.scaleForPlayerCount(clampedPlayers);
+        // A Bekçi standing in as a floor boss gets a floor boss's health.
+        if (isMiniBoss(bossType)) {
+          boss.state.maxHp = Math.floor(boss.state.maxHp * MINIBOSS_AS_MAIN_HP_MULT);
+          boss.state.hp = boss.state.maxHp;
+        }
         this.monsters.set(boss.state.id, boss);
         room.monsterIds.push(boss.state.id);
 
@@ -951,9 +2028,10 @@ export class GameRoom {
         const skeletonCount = 1 + clampedPlayers;
         for (let i = 0; i < skeletonCount; i++) {
           const angle = (i / skeletonCount) * Math.PI * 2;
-          const sx = room.centerX + Math.cos(angle) * 2;
-          const sy = room.centerY + Math.sin(angle) * 2;
-          const skel = new Monster('skeleton', { x: sx, y: sy }, room.id);
+          const skel = new Monster('skeleton', this.safePoint(room, {
+            x: room.centerX + Math.cos(angle) * 2,
+            y: room.centerY + Math.sin(angle) * 2,
+          }), room.id);
           skel.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
           if (this.isSolo) skel.scaleForSolo();
           skel.scaleForPlayerCount(clampedPlayers);
@@ -967,7 +2045,7 @@ export class GameRoom {
           for (let i = 0; i < goblinCount; i++) {
             const gx = room.centerX + (i === 0 ? -3 : 3);
             const gy = room.centerY + (i === 0 ? 2 : -2);
-            const goblin = new Monster('goblin', { x: gx, y: gy }, room.id);
+            const goblin = new Monster('goblin', this.safePoint(room, { x: gx, y: gy }), room.id);
             goblin.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
             goblin.scaleForPlayerCount(clampedPlayers);
             this.monsters.set(goblin.state.id, goblin);
@@ -984,13 +2062,17 @@ export class GameRoom {
           Math.max(1, Math.round(baseCount * monsterMultiplier * swarmMult)),
         );
 
-        const pool = MONSTER_POOL_BY_FLOOR[this.currentFloor] ?? MONSTER_POOL_BY_FLOOR[4];
+        const pool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[4];
+        // A composed pack rather than independent rolls: supports are capped and
+        // never arrive without something to stand behind (shared/monsters.ts).
+        const pack = composePack(pool, scaledCount);
 
         for (let i = 0; i < scaledCount; i++) {
-          const type = pickWeightedMonster(pool);
+          const type = pack[i];
 
-          const mx = room.x + 1 + Math.floor(Math.random() * (room.width - 2));
-          const my = room.y + 1 + Math.floor(Math.random() * (room.height - 2));
+          const spot = this.spawnPoint(room);
+          const mx = spot.x - 0.5;
+          const my = spot.y - 0.5;
 
           // Rats spawn in groups of 2-3
           if (type === 'rat') {
@@ -998,7 +2080,7 @@ export class GameRoom {
             for (let r = 0; r < groupSize; r++) {
               const rx = mx + (Math.random() - 0.5) * 1.5;
               const ry = my + (Math.random() - 0.5) * 1.5;
-              const rat = new Monster('rat', { x: rx + 0.5, y: ry + 0.5 }, room.id);
+              const rat = new Monster('rat', this.safePoint(room, { x: rx + 0.5, y: ry + 0.5 }), room.id);
               rat.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
               if (this.isSolo) rat.scaleForSolo();
               rat.scaleForPlayerCount(clampedPlayers);
@@ -1016,13 +2098,16 @@ export class GameRoom {
         }
 
         // Elite monster: %15 + kat*3% şansla bir elite canavar spawn et (max %60)
-        const eliteChance = Math.min(0.6, 0.15 + this.currentFloor * 0.03);
+        // The difficulty tier scales the chance on top; ELITE_CHANCE_CAP keeps
+        // even Kâbus from putting an elite in literally every room.
+        const eliteChance = Math.min(
+          ELITE_CHANCE_CAP,
+          Math.min(0.6, 0.15 + this.currentFloor * 0.03) * this.diff.eliteChance
+            * (this.hasModifier('elite_tide') ? MODIFIER_EFFECTS.eliteTideChanceMult : 1),
+        );
         if (Math.random() < eliteChance) {
-          const elitePool = MONSTER_POOL_BY_FLOOR[this.currentFloor] ?? MONSTER_POOL_BY_FLOOR[4];
-          const eliteType = pickWeightedMonster(elitePool);
-          const ex = room.x + 1 + Math.floor(Math.random() * (room.width - 2));
-          const ey = room.y + 1 + Math.floor(Math.random() * (room.height - 2));
-          const elite = new Monster(eliteType, { x: ex + 0.5, y: ey + 0.5 }, room.id);
+          const eliteType = this.pickEliteType();
+          const elite = new Monster(eliteType, this.spawnPoint(room), room.id);
           elite.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
           if (this.isSolo) elite.scaleForSolo();
           elite.scaleForPlayerCount(clampedPlayers);
@@ -1032,6 +2117,8 @@ export class GameRoom {
         }
       }
     }
+
+    this.settleMonsters();
 
     // Floor modifier: hızlı canavarlar
     if (hasteMultiplier > 1) {
@@ -1070,7 +2157,9 @@ export class GameRoom {
 
   /** Scales damage the players deal. */
   private outgoingDamageMult(): number {
-    return this.hasModifier('glass_cannon') ? MODIFIER_EFFECTS.glassCannonPlayerDamage : 1;
+    let m = this.hasModifier('glass_cannon') ? MODIFIER_EFFECTS.glassCannonPlayerDamage : 1;
+    if (this.hasModifier('glass_ball')) m *= MODIFIER_EFFECTS.glassBallDamageMult;
+    return m;
   }
 
   /** Monsters hit harder or softer depending on the floor's trade-offs. */
@@ -1078,7 +2167,8 @@ export class GameRoom {
     let m = 1;
     if (this.hasModifier('frenzy')) m *= MODIFIER_EFFECTS.frenzyDamageMult;
     if (this.hasModifier('brittle_foes')) m *= MODIFIER_EFFECTS.brittleDamageMult;
-    return m;
+    if (this.hasModifier('glass_ball')) m *= MODIFIER_EFFECTS.glassBallDamageMult;
+    return m * this.diff.monsterDamage;
   }
 
   /**
@@ -1088,7 +2178,9 @@ export class GameRoom {
    * multiplier applied inline would sooner or later be applied at two of them.
    */
   private get monsterHpMult(): number {
-    return this.floorHpMultiplier * (this.hasModifier('swarm') ? MODIFIER_EFFECTS.swarmHpMult : 1);
+    return this.floorHpMultiplier * this.diff.monsterHp
+      * (this.hasModifier('swarm') ? MODIFIER_EFFECTS.swarmHpMult : 1)
+      * (this.hasModifier('bounty') ? MODIFIER_EFFECTS.bountyHpMult : 1);
   }
 
   private hasModifier(id: string): boolean {
@@ -1101,9 +2193,18 @@ export class GameRoom {
 
   private gameTick(): void {
     if (this.phase !== 'playing' && this.phase !== 'boss') return;
+    // With every human dropped the run holds its breath: bots do not play on
+    // alone, and the room closes when the reconnect window runs out.
+    if (this.bots.size > 0 && !this.hasPresentHuman()) return;
 
     this.tick += 1;
     this.floorAdvancedThisTick = false;
+    if (this.tick % RUN_PROGRESS_EVERY_TICKS === 0) this.emitRunProgress();
+
+    // DM_GOD: the party is topped up every tick, so a fight can be watched.
+    if (this.devGod) {
+      for (const p of this.players.values()) if (p.state.alive) p.state.hp = p.state.maxHp;
+    }
 
     // Co-op aura computation (every 5 ticks, 4x/sec — cheap but not per-frame)
     if (this.tick % 5 === 0) {
@@ -1132,6 +2233,15 @@ export class GameRoom {
       }
     }
 
+    // Arena clock: a wave that is not finished in time gets the next one on top.
+    for (const room of this.rooms) {
+      if (room.category !== 'arena' || room.cleared || room.wavesRemaining <= 0) continue;
+      if (room.arenaDeadlineTick && this.tick >= room.arenaDeadlineTick) {
+        room.wavesRemaining -= 1;
+        this.spawnWave(room);
+      }
+    }
+
     // Single-pass: determine active rooms + find most-populated room
     const activeRoomIds = this._activeRoomIds;
     activeRoomIds.clear();
@@ -1143,6 +2253,7 @@ export class GameRoom {
       const roomId = this.getRoomAtPosition(player.state.position);
       if (roomId !== null) {
         activeRoomIds.add(roomId);
+        if (!player.state.isBot) this.humanRooms.add(roomId);
         // Entering an uncleared combat room seals it.
         const entered = this.rooms.find((r) => r.id === roomId);
         if (entered && !entered.cleared && !entered.isStartRoom && entered.monsterIds.length > 0) {
@@ -1168,13 +2279,16 @@ export class GameRoom {
     for (const m of this.monsters.values()) {
       if (mtIdx < monsterTargets.length) {
         monsterTargets[mtIdx].position = m.state.position;
-        monsterTargets[mtIdx].alive = m.state.alive;
+        monsterTargets[mtIdx].alive = m.state.alive && !m.hidden;
       } else {
-        monsterTargets.push({ position: m.state.position, alive: m.state.alive });
+        monsterTargets.push({ position: m.state.position, alive: m.state.alive && !m.hidden });
       }
       mtIdx++;
     }
     monsterTargets.length = mtIdx;
+
+    // AI companions decide their inputs for this tick
+    if (this.bots.size > 0) this.updateBots();
 
     // Process player inputs
     for (const [socketId, player] of this.players) {
@@ -1185,6 +2299,10 @@ export class GameRoom {
       const projectile = player.processInput(input, this.tiles, this.tick, monsterTargets, droughtActive);
       if (projectile) {
         this.projectiles.set(projectile.state.id, projectile);
+      }
+      if (player.extraProjectiles.length > 0) {
+        for (const extra of player.extraProjectiles) this.projectiles.set(extra.state.id, extra);
+        player.extraProjectiles.length = 0;
       }
 
       // Process ability
@@ -1215,13 +2333,14 @@ export class GameRoom {
                 const dist = Math.sqrt(dx * dx + dy * dy);
                 if (dist <= abilityResult.radius) {
                   const actualDamage = monster.takeDamage(abilityResult.damage, 'heavy', 'ice');
+                  const label = this.afterPlayerHit(monster, player, actualDamage);
                   player.state.totalDamageDealt += actualDamage;
                   player.applyLifesteal(actualDamage);
                   monster.applySlow(0.5, 60); // %50 yavaşlama, 3 saniye
                   // Radial knockback from storm center
                   monster.applyKnockback(dx, dy, 4);
                   this.queueDamage(monsterId, actualDamage, player.state.id, {
-                    damageType: 'ice', kx: dx, ky: dy, shake: 0.5,
+                    damageType: 'ice', kx: dx, ky: dy, shake: 0.5, label,
                   });
                   if (!monster.state.alive) {
                     this.handleMonsterKilled(monster, player.state.id);
@@ -1265,6 +2384,16 @@ export class GameRoom {
         }
       }
 
+      // İkinci yetenek (sağ tık / C). Cooldown and mana are checked inside
+      // useSecondary; everything it does to the room goes through SkillEffects.
+      if (input.skill2) {
+        const secondary = player.useSecondary(monsterTargets, input.aimAngle, this.tiles, this.players.values());
+        if (secondary) {
+          this.getRunData(player).secondaryUses += 1;
+          this.skills.resolveSecondary(player, secondary);
+        }
+      }
+
       // Ultimate handling — per-class powerful ability (F key, level 5+, 45s CD)
       if (input.ultimate) {
         const ultResult = player.useUltimate(monsterTargets, input.aimAngle, this.tiles);
@@ -1292,11 +2421,12 @@ export class GameRoom {
                 if (dist <= ultResult.radius) {
                   const elem = elements[Math.floor(Math.random() * elements.length)];
                   const actual = monster.takeDamage(ultResult.damage, 'heavy', elem);
+                  const label = this.afterPlayerHit(monster, player, actual);
                   player.state.totalDamageDealt += actual;
                   player.applyLifesteal(actual);
                   monster.applyKnockback(dx, dy, 6, 4);
                   this.queueDamage(monsterId, actual, player.state.id, {
-                    damageType: elem, isCrit: true, kx: dx, ky: dy, shake: 0.9,
+                    damageType: elem, isCrit: true, kx: dx, ky: dy, shake: 0.9, label,
                   });
                   if (!monster.state.alive) this.handleMonsterKilled(monster, player.state.id);
                 }
@@ -1343,6 +2473,7 @@ export class GameRoom {
       input.attack = false;
       input.ability = false;
       input.ultimate = false;
+      input.skill2 = false;
     }
 
     // Burning ground: random fire damage to players every 40 ticks
@@ -1389,6 +2520,15 @@ export class GameRoom {
           this.queueDamage(monsterId, actual, poisonSrc, { damageType: 'poison', shake: 0.05 });
           if (!monster.state.alive) this.handleMonsterKilled(monster, poisonSrc);
         }
+        // Weapon bleed (Kıvrık Pala) — no source on the hit, so it never shatters ice.
+        if (monster.state.alive && monster.bleedTicks > 0) {
+          const actual = monster.takeDamage(monster.bleedDamage, 'normal', 'physical');
+          const bleedSrc = monster.bleedSourceId ?? 'bleed';
+          const bleeder = this.players.get(bleedSrc);
+          if (bleeder) bleeder.state.totalDamageDealt += actual;
+          this.queueDamage(monsterId, actual, bleedSrc, { damageType: 'physical', shake: 0.05 });
+          if (!monster.state.alive) this.handleMonsterKilled(monster, bleedSrc);
+        }
 
         // Lava burns monsters too.
         //
@@ -1415,7 +2555,7 @@ export class GameRoom {
     const alivePlayers = this._alivePlayersBuf;
     alivePlayers.length = 0;
     for (const p of this.players.values()) {
-      if (p.state.alive) {
+      if (p.state.alive && !p.away) {
         alivePlayers.push({ id: p.state.id, position: p.state.position, alive: true });
       }
     }
@@ -1433,7 +2573,13 @@ export class GameRoom {
       // of the collision loop already existed but nothing had ever produced one.
       if (monster.pendingProjectile) {
         const shot = monster.pendingProjectile;
-        const projType = monster.state.type === 'phantom' ? 'spirit_bolt' : 'stone_shard';
+        // Sis Bombası: a blinded caster still fires, just not at anyone.
+        if (monster.isBlinded()) {
+          const wild = Math.atan2(shot.dirY, shot.dirX) + (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.6);
+          shot.dirX = Math.cos(wild);
+          shot.dirY = Math.sin(wild);
+        }
+        const projType = MONSTER_PROJECTILES[monster.state.type] ?? 'stone_shard';
         const proj = new Projectile(
           monsterId,
           {
@@ -1441,7 +2587,7 @@ export class GameRoom {
             y: monster.state.position.y + shot.dirY * 0.6,
           },
           { x: shot.dirX, y: shot.dirY },
-          shot.damage,
+          Math.floor(shot.damage * this.diff.monsterDamage * monster.damageOutMult()),
           projType,
         );
         this.projectiles.set(proj.state.id, proj);
@@ -1449,15 +2595,19 @@ export class GameRoom {
 
       if (attackResult) {
         const targetPlayer = this.players.get(attackResult.targetId);
-        if (targetPlayer) {
+        // Sis Bombası: a swing thrown from inside the smoke hits nothing.
+        if (targetPlayer && monster.isBlinded()) {
+          this.queueDamage(attackResult.targetId, 0, monsterId, { label: 'miss' });
+        } else if (targetPlayer) {
           const fragileMultiplier = this.incomingDamageMult();
           const isBoss = monster.state.type.startsWith('boss_');
           const severity: 'normal' | 'crit' | 'boss' = isBoss ? 'boss' : 'normal';
-          const scaled = attackResult.damage * fragileMultiplier * this.monsterDamageMult();
+          const scaled = attackResult.damage * fragileMultiplier * this.monsterDamageMult() * monster.damageOutMult();
           const result = targetPlayer.takeDamage(Math.floor(scaled), severity);
+          if (result.absorbed) this.queueDamage(attackResult.targetId, 0, monsterId, { label: 'barrier' });
           if (!result.dodged && result.effectiveDamage > 0) {
             // Vampiric elites heal off the damage they land.
-            if (monster.state.isElite && monster.state.eliteAffix === 'vampiric') {
+            if (monster.hasAffix('vampiric')) {
               monster.state.hp = Math.min(
                 monster.state.maxHp,
                 monster.state.hp + Math.floor(result.effectiveDamage * VAMPIRIC_LIFESTEAL),
@@ -1485,6 +2635,9 @@ export class GameRoom {
           }
         }
       }
+
+      // Content pack 2: danger zones, summons and mana drains this monster asked for.
+      this.content.afterMonsterUpdate(monster);
 
       // Spider web: apply slow debuff to targeted player
       if (monster.webTarget) {
@@ -1517,7 +2670,9 @@ export class GameRoom {
         const aoePlayer = this.players.get(aoeHit.playerId);
         if (aoePlayer && aoePlayer.state.alive) {
           const fragileMultiplier = this.incomingDamageMult();
-          const aoeResult = aoePlayer.takeDamage(Math.floor(aoeHit.damage * fragileMultiplier), 'boss');
+          const aoeResult = aoePlayer.takeDamage(
+            Math.floor(aoeHit.damage * fragileMultiplier * this.diff.monsterDamage * monster.damageOutMult()), 'boss',
+          );
           if (!aoeResult.dodged && aoeResult.effectiveDamage > 0) {
             const ndx = aoePlayer.state.position.x - monster.state.position.x;
             const ndy = aoePlayer.state.position.y - monster.state.position.y;
@@ -1532,6 +2687,46 @@ export class GameRoom {
         }
       }
 
+      // Bomber: the fuse ran out this tick. Its blast was applied through aoeHits
+      // just above; all that is left is to show it and free its summoner's slot.
+      if (monster.selfDestructed) {
+        monster.selfDestructed = false;
+        this.io.to(this.roomCode).emit('game:elite_explosion', {
+          x: monster.state.position.x,
+          y: monster.state.position.y,
+          radius: MONSTER_BEHAVIOR.bomber.blastRadius,
+        });
+        continue;
+      }
+
+      // Ayazlı elites chill the ground around them: stand in the ring and you
+      // are slowed, which is exactly when you least want to be.
+      if (monster.hasAffix('frost_aura')) {
+        for (const p of this.players.values()) {
+          if (!p.state.alive) continue;
+          const fdx = p.state.position.x - monster.state.position.x;
+          const fdy = p.state.position.y - monster.state.position.y;
+          if (fdx * fdx + fdy * fdy <= FROST_AURA_RADIUS * FROST_AURA_RADIUS) {
+            p.applySlow(FROST_AURA_SLOW_MULT, FROST_AURA_SLOW_TICKS);
+          }
+        }
+      }
+
+      // Bone mage finished its raise cast: a weaker skeleton claws its way up.
+      if (monster.shouldSummon && monster.state.type === 'bone_mage') {
+        const parentRoom = this.rooms.find((r) => r.id === monster.roomId);
+        if (parentRoom) {
+          const raised = this.createScaledMonster('skeleton', {
+            x: monster.state.position.x + (Math.random() - 0.5) * 2,
+            y: monster.state.position.y + (Math.random() - 0.5) * 2,
+          }, parentRoom);
+          raised.state.maxHp = Math.max(1, Math.floor(raised.state.maxHp * MONSTER_BEHAVIOR.bone_mage.raisedHpMult));
+          raised.state.hp = raised.state.maxHp;
+          raised.summonerId = monsterId;
+          monster.raisedAlive += 1;
+        }
+      }
+
       // Side boss stun targets (stone warden petrify, spider queen web)
       for (const stunTarget of monster.stunTargets) {
         const stunPlayer = this.players.get(stunTarget.playerId);
@@ -1541,9 +2736,9 @@ export class GameRoom {
       }
 
       // Summoner elites call for help too, not just bosses.
-      if (monster.state.isElite && monster.state.eliteAffix === 'summoner' && monster.summonCooldown <= 0) {
+      if (monster.hasAffix('summoner') && monster.summonCooldown <= 0) {
         monster.summonCooldown = SUMMONER_COOLDOWN_TICKS;
-        const pool = MONSTER_POOL_BY_FLOOR[this.currentFloor] ?? MONSTER_POOL_BY_FLOOR[1];
+        const pool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[1];
         const helper = new Monster(pickWeightedMonster(pool), {
           x: monster.state.position.x + (Math.random() - 0.5) * 2,
           y: monster.state.position.y + (Math.random() - 0.5) * 2,
@@ -1556,35 +2751,20 @@ export class GameRoom {
         if (parentRoom) parentRoom.monsterIds.push(helper.state.id);
       }
 
-      // Boss summon minions
-      if (monster.shouldSummon) {
-        const isBossType = monster.state.type === 'boss_demon' ||
-          monster.state.type === 'boss_spider_queen' ||
-          monster.state.type === 'boss_forge_guardian' ||
-          monster.state.type === 'boss_stone_warden' ||
-          monster.state.type === 'boss_flame_knight';
-
-        if (isBossType) {
-          const room = this.rooms.find((r) => r.id === monster.roomId);
-          if (room) {
-            // Boss-specific minion type
-            const minionTypeMap: Record<string, MonsterType> = {
-              boss_demon: 'skeleton',
-              boss_spider_queen: 'spider',
-              boss_forge_guardian: 'skeleton',
-              boss_stone_warden: 'gargoyle',
-              boss_flame_knight: 'lava_slime',
-            };
-            const minionType = minionTypeMap[monster.state.type] ?? 'skeleton';
-            const minion = new Monster(minionType, {
+      // Boss summon minions — one, plus one more for a party of three or four.
+      // The type per boss is data (shared/bosses.ts → BOSS_MINION).
+      if (monster.shouldSummon && isBossMonster(monster.state.type)) {
+        const room = this.rooms.find((r) => r.id === monster.roomId);
+        const minionType = BOSS_MINION[monster.state.type] ?? 'skeleton';
+        if (room) {
+          let aliveAdds = 0;
+          for (const id of room.monsterIds) if (this.monsters.get(id)?.state.alive) aliveAdds++;
+          const count = 1 + (partyExtra(monster.partySize) > 0 ? 1 : 0);
+          for (let i = 0; i < count && aliveAdds < 10; i++, aliveAdds++) {
+            this.createScaledMonster(minionType, this.safePoint(room, {
               x: monster.state.position.x + (Math.random() - 0.5) * 3,
               y: monster.state.position.y + (Math.random() - 0.5) * 3,
-            }, monster.roomId);
-            minion.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
-            if (this.isSolo) minion.scaleForSolo();
-            minion.scaleForPlayerCount(this.playerCount);
-            this.monsters.set(minion.state.id, minion);
-            room.monsterIds.push(minion.state.id);
+            }), room);
           }
         }
       }
@@ -1599,22 +2779,8 @@ export class GameRoom {
             phase: monster.state.bossPhase,
           });
 
-          // Boss dialogue per phase
-          const phaseDialogues: Record<string, Record<number, string>> = {
-            boss_demon: {
-              1: 'Acı... her yeri sarıyor...',
-              2: 'Ateş! Daha fazla ateş!',
-              3: 'DURDURUN BENİ!',
-            },
-            boss_spider_queen: {
-              1: 'Ağlarım... her yere yayılacak!',
-            },
-            boss_forge_guardian: {
-              1: 'Ocak kızışıyor!',
-            },
-          };
-
-          const dialogue = phaseDialogues[monster.state.type]?.[monster.state.bossPhase];
+          // Boss dialogue per phase (shared/bosses.ts)
+          const dialogue = BOSS_PHASE_LINES[monster.state.type]?.[monster.state.bossPhase];
           if (dialogue) {
             this.io.to(this.roomCode).emit('game:boss_dialogue', {
               monsterId,
@@ -1629,6 +2795,8 @@ export class GameRoom {
 
     // Ground zones (acid pools, fused brews)
     this.skills.update();
+    // Monster-side ground dangers: arm, hit, linger.
+    this.content.update();
 
     // Update projectiles
     const projectilesToRemove = this._projRemoveBuf;
@@ -1651,10 +2819,11 @@ export class GameRoom {
 
         // Element ve knockback projectile tipine göre
         const projType = projectile.state.type;
-        let dmgType: DamageType = projType === 'fireball' ? 'fire'
+        let dmgType: DamageType = projectile.damageType
+          ?? (projType === 'fireball' ? 'fire'
           : projType === 'holy_bolt' ? 'holy'
           : projType === 'flask' ? 'poison'
-          : 'physical';
+          : 'physical');
         // Talent-based elemental infusion (warrior/archer attacks can roll fire/ice/poison)
         if (owner && dmgType === 'physical') {
           const infused = owner.rollElementalInfusion();
@@ -1676,6 +2845,12 @@ export class GameRoom {
             if (owner) {
               // Haydut — Fırsat Vuruşu (1 for every other class).
               projDmg = Math.floor(projDmg * owner.getOpportunityMult(monster.state.attackPhase, monster.state.staggerTicks));
+              // Okçu — Uzak Nişan (1 for every other class).
+              const rdx = monster.state.position.x - owner.state.position.x;
+              const rdy = monster.state.position.y - owner.state.position.y;
+              projDmg = Math.floor(projDmg * owner.getRangeBonusMult(Math.sqrt(rdx * rdx + rdy * rdy)));
+              // Weapon — Güneş Topuzu hits a staggered target harder (1 otherwise).
+              projDmg = Math.floor(projDmg * weaponPreHitMult(projectile.weapon, monster));
               const comboCrit = owner.registerComboHit(this.tick);
               const crit = owner.rollCrit();
               isCrit = crit.isCrit || comboCrit;
@@ -1693,13 +2868,19 @@ export class GameRoom {
             const severity: 'normal' | 'crit' | 'heavy' = isCrit ? 'crit' : 'normal';
             const actualDamage = monster.takeDamage(
               Math.floor(projDmg * this.outgoingDamageMult()), severity, dmgType, projectile.state.ownerId,
+              owner ? { hitFrom: owner.state.position, comboMult: owner.blessingMods.comboDamageMult } : undefined,
             );
+            const hitLabel = this.afterPlayerHit(monster, owner, actualDamage);
             // Threat drives target selection — without this the tank has no way
             // to pull anything off a teammate.
-            monster.addThreat(projectile.state.ownerId, actualDamage);
+            monster.addThreat(projectile.state.ownerId, actualDamage * (owner?.getThreatMult() ?? 1));
             if (owner) {
               owner.state.totalDamageDealt += actualDamage;
               owner.applyLifesteal(actualDamage);
+              // Şifacı — Şifalı Dokunuş.
+              // Follows the healer's basic attack, whatever weapon throws it.
+              const healerBasic = projType === 'holy_bolt' || projectile.weapon?.class === 'healer';
+              if (healerBasic && actualDamage > 0) this.applyTouchHeal(owner);
             }
             // Knockback (direction = projectile velocity normalized)
             const pvx = projectile.state.velocity.x;
@@ -1715,7 +2896,11 @@ export class GameRoom {
               kx,
               ky,
               shake: isCrit ? 0.6 : 0.3,
+              label: hitLabel,
             });
+
+            // Weapon special: slow, chain, stun, bleed, burn, heal on hit.
+            applyWeaponOnHit(this.skillHost, projectile, owner, monsterId, monster, actualDamage);
 
             if (!monster.state.alive) {
               this.handleMonsterKilled(monster, projectile.state.ownerId);
@@ -1729,7 +2914,10 @@ export class GameRoom {
                 if (!otherMonster.state.alive || otherId === monsterId) continue;
                 if (projectile.getAoeTargetsInRange(otherMonster.state.position, otherMonster.getRadius())) {
                   const aoeDamage = otherMonster.takeDamage(Math.floor(projectile.state.damage * AOE_DAMAGE_MULTIPLIER), 'normal', dmgType);
+                  const aoeLabel = this.afterPlayerHit(otherMonster, owner, aoeDamage);
                   if (owner) owner.state.totalDamageDealt += aoeDamage;
+                  const splashBurn = weaponSplashBurnTicks(projectile.weapon);
+                  if (splashBurn > 0 && aoeDamage > 0) otherMonster.applyBurn(splashBurn, projectile.state.ownerId);
                   // Light knockback radially from center
                   const adx = otherMonster.state.position.x - projectile.state.position.x;
                   const ady = otherMonster.state.position.y - projectile.state.position.y;
@@ -1739,6 +2927,7 @@ export class GameRoom {
                     kx: adx,
                     ky: ady,
                     shake: 0.2,
+                    label: aoeLabel,
                   });
                   if (!otherMonster.state.alive) {
                     this.handleMonsterKilled(otherMonster, projectile.state.ownerId);
@@ -1777,8 +2966,14 @@ export class GameRoom {
               const kx = pmag > 0.001 ? pvx / pmag : 0;
               const ky = pmag > 0.001 ? pvy / pmag : 0;
               player.applyKnockback(kx, ky, 3);
+              const boltType = projectile.state.type;
+              // Frost bolts chill on hit — the damage is modest, the slow is the threat.
+              if (boltType === 'frost_bolt') {
+                player.applySlow(MONSTER_BEHAVIOR.frost_spirit.slowMult, MONSTER_BEHAVIOR.frost_spirit.slowTicks);
+              }
               this.queueDamage(player.state.id, projResult.effectiveDamage, projectile.state.ownerId, {
                 kx, ky, shake: 0.5,
+                damageType: boltType === 'frost_bolt' ? 'ice' : boltType === 'ember_bolt' ? 'fire' : undefined,
               });
             }
 
@@ -1802,6 +2997,15 @@ export class GameRoom {
     lootToRemove.length = 0;
     for (const [lootId, lootItem] of this.loot) {
       for (const player of this.players.values()) {
+        // A bot only takes what it has decided it should (BotController.wantsLoot),
+        // so walking over a drop never costs the humans their loot.
+        if (player.state.isBot) {
+          const bdx = player.state.position.x - lootItem.position.x;
+          const bdy = player.state.position.y - lootItem.position.y;
+          if (bdx * bdx + bdy * bdy > 1) continue;
+          const bot = this.bots.get(player.state.id);
+          if (bot && !bot.wantsLoot(lootItem, this.botWorld)) continue;
+        }
         if (player.tryPickupLoot(lootItem)) {
           lootToRemove.push(lootId);
           this.io.to(this.roomCode).emit('game:loot_pickup', {
@@ -1848,6 +3052,7 @@ export class GameRoom {
 
           if (deadPlayer.tickReviveChannel()) {
             deadPlayer.revive();
+            this.getRunData(player).revives += 1;
             this.io.to(this.roomCode).emit('chat:message', {
               playerId: socketId,
               name: 'Sistem',
@@ -1872,12 +3077,30 @@ export class GameRoom {
       if (!input?.interact) continue;
       input.interact = false; // Consume the interact input
 
+      // A weapon underfoot takes the press; chests and stairs wait for the next.
+      if (this.tryPickupWeapon(player)) continue;
+
       const px = player.state.position.x;
       const py = player.state.position.y;
       const startX = Math.max(0, Math.floor(px - INTERACT_RADIUS));
       const endX = Math.min(this.tiles[0].length - 1, Math.floor(px + INTERACT_RADIUS));
       const startY = Math.max(0, Math.floor(py - INTERACT_RADIUS));
       const endY = Math.min(this.tiles.length - 1, Math.floor(py + INTERACT_RADIUS));
+
+      // Shrine altar / arena brazier: a room feature standing on the centre tile.
+      const propRoomId = this.getRoomAtPosition(player.state.position);
+      const propRoom = propRoomId === null ? undefined : this.rooms.find((r) => r.id === propRoomId);
+      if (propRoom && roomHasCenterProp(propRoom.category) && !propRoom.featureUsed) {
+        const pdx = px - (propRoom.centerX + 0.5);
+        const pdy = py - (propRoom.centerY + 0.5);
+        if (pdx * pdx + pdy * pdy <= ROOM_PROP_INTERACT_RADIUS * ROOM_PROP_INTERACT_RADIUS) {
+          if (propRoom.category === 'shrine') {
+            this.awakenShrine(propRoom, player);
+          } else if (propRoom.cleared && !(propRoom.arenaWave && propRoom.arenaWave > 0)) {
+            this.startArena(propRoom, player);
+          }
+        }
+      }
 
       for (let ty = startY; ty <= endY; ty++) {
         for (let tx = startX; tx <= endX; tx++) {
@@ -1888,21 +3111,26 @@ export class GameRoom {
           // Sandık etkileşimi
           if (this.tiles[ty][tx] === 'chest' && !this.openedChests.has(this.posKey(tx, ty))) {
             this.openedChests.add(this.posKey(tx, ty));
+            this.partyFacts.chestsOpened += 1;
             this.tiles[ty][tx] = 'floor';
 
             this.io.to(this.roomCode).emit('game:chest_opened', { x: tx, y: ty });
+
+            // Sometimes the chest was a Yutan all along; its hoard drops when it dies.
+            if (this.content.onChestOpened(tx, ty)) continue;
 
             // 1-2 loot düşür (sandıklar nadir, ödülü iyi)
             const lootCount = 1 + Math.floor(Math.random() * 2);
             for (let i = 0; i < lootCount; i++) {
               this.dropLoot({ x: tx + 0.5, y: ty + 0.5 });
             }
+            this.rollWeaponLoot('chest', { x: tx + 0.5, y: ty + 0.5 });
           }
 
           // Merdiven etkileşimi
           if (this.tiles[ty][tx] === 'stairs') {
             const allRoomsCleared = this.rooms.every(r => r.cleared || r.isStartRoom);
-            if (allRoomsCleared && this.currentFloor < this.maxFloors) {
+            if (allRoomsCleared && nextFloor(this.mode, this.currentFloor) !== null) {
               this.io.to(this.roomCode).emit('game:stairs_used');
               this.advanceToNextFloor();
               break;
@@ -1926,9 +3154,25 @@ export class GameRoom {
   }
 
   private handlePlayerDeath(player: Player): void {
+    // Anka Közü: the blessing spends itself to stand the player straight back up.
+    // The death is undone entirely — no life lost, no gold dropped.
+    if (player.blessingMods.phoenixCharges > 0 && !player.state.alive) {
+      player.blessingMods.phoenixCharges -= 1;
+      player.totalDeaths = Math.max(0, player.totalDeaths - 1);
+      player.revive();
+      this.queueDamage(player.state.id, player.state.hp, player.state.id, { isHeal: true });
+      this.io.to(this.roomCode).emit('chat:message', {
+        playerId: player.state.id,
+        name: 'Sistem',
+        text: `${player.state.name} Anka Közü ile küllerinden doğdu!`,
+      });
+      return;
+    }
     this.io.to(this.roomCode).emit('game:player_died', {
       playerId: player.state.id,
     });
+    this.partyFacts.downs += 1;
+    this.floorDowns += 1;
     // Co-op ölüm cezası: %20 altın kaybı
     if (!this.isSolo && player.state.gold > 0) {
       const goldLoss = Math.max(5, Math.floor(player.state.gold * 0.2));
@@ -1948,10 +3192,34 @@ export class GameRoom {
   }
 
   private handleMonsterKilled(monster: Monster, killerId: string): void {
+    // Idempotent: a chained Patlama can kill a monster that an outer hit is
+    // still in the middle of resolving, and both would otherwise pay out.
+    if (monster.killProcessed) return;
+    monster.killProcessed = true;
+    // Simyacı — Damıtma Artığı.
+    this.skills.onMonsterKilled(monster);
+    // Plague cloud, chaos split, mimic hoard.
+    this.content.onMonsterKilled(monster);
+    if (isMiniBoss(monster.state.type) && !this.rooms.find((r) => r.id === monster.roomId)?.isBossRoom) {
+      const lore = bossLore(monster.state.type);
+      this.io.to(this.roomCode).emit('chat:message', {
+        playerId: killerId, name: 'Sistem', text: `Bekçi ${lore?.name ?? ''} yenildi!`,
+      });
+      if (lore) {
+        this.io.to(this.roomCode).emit('game:boss_dialogue', {
+          monsterId: monster.state.id, bossType: monster.state.type, dialogue: lore.fall, phase: 99,
+        });
+      }
+      // A Bekçi pays out like the mini-boss it is.
+      this.dropTreasure(monster.state.position, 4, true);
+      for (let i = 0; i < 2; i++) this.dropLoot(monster.state.position);
+    }
+
     // Volatile elites detonate on death — the corpse is still a threat, so the
     // kill is not automatically the end of the exchange.
-    if (monster.state.isElite && monster.state.eliteAffix === 'volatile') {
-      const blastDamage = Math.floor(monster.scaledAttack * VOLATILE_DEATH_DAMAGE_MULT);
+    // Kısa Fitil (Haftalık Sefer) lights that fuse on every elite.
+    if (monster.hasAffix('volatile') || (monster.state.isElite && this.hasModifier('short_fuse'))) {
+      const blastDamage = Math.floor(monster.scaledAttack * VOLATILE_DEATH_DAMAGE_MULT * this.diff.monsterDamage);
       for (const player of this.players.values()) {
         if (!player.state.alive) continue;
         const dx = player.state.position.x - monster.state.position.x;
@@ -1973,7 +3241,42 @@ export class GameRoom {
       });
     }
 
+    // Bölünen elites come apart into smaller, plain copies. They join the room's
+    // roster, so the room is not cleared until the pieces are dealt with too.
+    if (monster.hasAffix('splitting')) {
+      const room = this.rooms.find((r) => r.id === monster.roomId);
+      if (room) {
+        for (let i = 0; i < SPLIT_COUNT; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const piece = this.createScaledMonster(monster.state.type, {
+            x: monster.state.position.x + Math.cos(angle) * 0.6,
+            y: monster.state.position.y + Math.sin(angle) * 0.6,
+          }, room);
+          piece.state.maxHp = Math.max(1, Math.floor(monster.state.maxHp * SPLIT_HP_FRACTION));
+          piece.state.hp = piece.state.maxHp;
+          piece.applyKnockback(Math.cos(angle), Math.sin(angle), 5, 4);
+        }
+      }
+    }
+
+    // A raised skeleton frees a slot on the bone mage that raised it.
+    if (monster.summonerId) {
+      const summoner = this.monsters.get(monster.summonerId);
+      if (summoner) summoner.raisedAlive = Math.max(0, summoner.raisedAlive - 1);
+    }
+
     const stats = MONSTER_STATS[monster.state.type];
+
+    // Party-wide challenge counters: whoever landed the hit, everyone gets credit.
+    const family = familyOf(monster.state.type);
+    if (family) this.partyFacts.killsByFamily[family] += 1;
+    if (monster.isChampion()) this.partyFacts.championKills += 1;
+    if (isBossMonster(monster.state.type)) {
+      this.partyFacts.bossKills.push({
+        type: monster.state.type,
+        seconds: Math.max(1, Math.round((this.tick - this.bossFightStartTick) / TICK_RATE)),
+      });
+    }
 
     this.io.to(this.roomCode).emit('game:monster_killed', {
       monsterId: monster.state.id,
@@ -1989,12 +3292,28 @@ export class GameRoom {
     const killer = this.players.get(killerId);
     if (killer) {
       killer.applyKillRefund();
+      const data = this.getRunData(killer);
+      data.kills += 1;
+      if (monster.state.isElite) data.eliteKills += 1;
+      // Hasat blessing: every kill gives a little back.
+      if (killer.blessingMods.killHealPct > 0 && killer.state.alive) {
+        const before = killer.state.hp;
+        killer.state.hp = Math.min(killer.state.maxHp, before + Math.ceil(killer.state.maxHp * killer.blessingMods.killHealPct));
+        if (killer.state.hp > before) this.queueDamage(killerId, killer.state.hp - before, killerId, { isHeal: true });
+      }
+    }
+    if (monster.isChampion()) {
+      this.io.to(this.roomCode).emit('chat:message', {
+        playerId: killerId,
+        name: 'Sistem',
+        text: `Şampiyon ${monster.state.championName} yenildi!`,
+      });
     }
 
     const clampedPlayers = Math.max(1, Math.min(4, this.playerCount));
     const xpMultipliers: Record<number, number> = { 1: 1.0, 2: 0.75, 3: 0.6, 4: 0.5 };
     const xpScale = xpMultipliers[clampedPlayers] ?? 1.0;
-    const eliteXpMult = monster.state.isElite ? 3 : 1;
+    const eliteXpMult = monster.isChampion() ? CHAMPION_XP_MULT : monster.state.isElite ? 3 : 1;
 
     // Anyone alive and within range of the kill shares it; the killer always does.
     const recipients: Player[] = [];
@@ -2008,7 +3327,9 @@ export class GameRoom {
     if (recipients.length === 0 && killer) recipients.push(killer);
 
     for (const p of recipients) {
-      const scaledXp = Math.max(1, Math.floor(stats.xp * xpScale * eliteXpMult * p.getXpMultiplier()));
+      const scaledXp = Math.max(1, Math.floor(
+        stats.xp * xpScale * eliteXpMult * p.getXpMultiplier() * this.diff.xp * p.blessingMods.xpMult,
+      ));
       const leveled = p.addXp(scaledXp);
       // Score still tracks the killer, so the run summary's MVP stays meaningful.
       if (p === killer) p.state.score += scaledXp;
@@ -2018,13 +3339,9 @@ export class GameRoom {
           playerId: p.state.id,
           level: p.state.level,
         });
-        const availableTalents = p.getAvailableTalents();
-        if (availableTalents.length > 0) {
-          this.io.to(this.roomCode).emit('game:talent_choice', {
-            playerId: p.state.id,
-            talents: availableTalents,
-          });
-        }
+        // The lowest unpicked tier, not just this level's — two levels from one
+        // kill used to skip a talent for good.
+        this.offerPendingTalent(p);
       }
     }
 
@@ -2033,6 +3350,21 @@ export class GameRoom {
     for (let i = 0; i < dropCount; i++) {
       this.dropLoot(monster.state.position);
     }
+    // Weapons: bosses always, elites sometimes. A champion pays out with its room.
+    if (monster.state.type.startsWith('boss_')) {
+      this.rollWeaponLoot('boss', monster.state.position);
+    } else if (monster.state.isElite && !monster.isChampion()) {
+      this.rollWeaponLoot('elite', monster.state.position);
+    }
+  }
+
+  /** A guaranteed payout: a fat gold pile, a potion and (optionally) a damage boost. */
+  private dropTreasure(position: Vec2, goldMult: number, withBoost: boolean): void {
+    const gold = Math.max(1, Math.round(goldValueForFloor(this.currentFloor) * this.diff.gold * goldMult));
+    this.spawnLoot('gold', { x: position.x - 0.5, y: position.y + 0.3 }, gold);
+    this.spawnLoot('health_potion', { x: position.x + 0.5, y: position.y + 0.3 },
+      this.hasModifier('reduced_healing') ? Math.floor(LOOT_TABLE.health_potion.value * 0.5) : LOOT_TABLE.health_potion.value);
+    if (withBoost) this.spawnLoot('damage_boost', { x: position.x, y: position.y - 0.5 }, LOOT_TABLE.damage_boost.value);
   }
 
   private dropLoot(position: Vec2): void {
@@ -2044,7 +3376,8 @@ export class GameRoom {
 
     for (const lootType of lootTypes) {
       const lootInfo = LOOT_TABLE[lootType];
-      if (Math.random() < lootInfo.chance * dropMultiplier) {
+      const isPotion = lootType === 'health_potion' || lootType === 'mana_potion';
+      if (Math.random() < lootInfo.chance * dropMultiplier * (isPotion ? this.diff.potionDrop : 1)) {
         const lootItem: LootState = {
           id: generateLootId(),
           type: lootType,
@@ -2053,7 +3386,8 @@ export class GameRoom {
             y: position.y + (Math.random() - 0.5) * 1.5,
           },
           value: lootType === 'gold'
-            ? goldValueForFloor(this.currentFloor)
+            ? Math.max(1, Math.round(goldValueForFloor(this.currentFloor) * this.diff.gold
+              * (this.hasModifier('bounty') ? MODIFIER_EFFECTS.bountyGoldMult : 1)))
             : (lootType === 'health_potion' || lootType === 'mana_potion') && this.hasModifier('reduced_healing')
               ? Math.floor(lootInfo.value * 0.5)
               : lootInfo.value,
@@ -2089,8 +3423,10 @@ export class GameRoom {
 
         // Check if boss room cleared
         if (room.isBossRoom) {
-          if (this.currentFloor >= this.maxFloors) {
+          if (isFinalFloor(this.mode, this.currentFloor)) {
             // Final floor boss defeated — victory!
+            this.countFloorCleared();
+            this.emitRunSummary('victory');
             this.setPhase('victory');
             this.io.to(this.roomCode).emit('game:victory');
             this.stopGameLoop();
@@ -2112,10 +3448,14 @@ export class GameRoom {
     if (this.floorAdvancedThisTick) return;
     this.floorAdvancedThisTick = true;
 
-    this.currentFloor += 1;
+    const completed = this.currentFloor;
+    const next = nextFloor(this.mode, completed);
+    if (next === null) return;
+    this.currentFloor = next;
+    this.countFloorCleared();
 
     // Notify clients about floor completion
-    this.io.to(this.roomCode).emit('game:floor_complete', { floor: this.currentFloor - 1 });
+    this.io.to(this.roomCode).emit('game:floor_complete', { floor: completed });
 
     // Heal players between floors — recovery scales with difficulty (fewer players = more recovery)
     const recoveryByPlayers: Record<number, number> = { 1: 0.25, 2: 0.2, 3: 0.15, 4: 0.1 };
@@ -2132,24 +3472,39 @@ export class GameRoom {
     // rolled after it closed, so players were shopping blind against a curse they
     // could not yet see.
     this.rollFloorModifiers();
+    this.prepareBossRushStage(false);
 
-    // Dükkan fazı aç (final boss katı hariç)
-    if (this.currentFloor <= this.maxFloors) {
-      this.startShoppingPhase();
-    }
+    // Dükkân her kat arasında açılır (son kat zaferle biter, buraya gelmez).
+    this.startShoppingPhase();
+  }
+
+  /** A floor is behind the party: count it, and count it flawless if nobody went down. */
+  private countFloorCleared(): void {
+    this.partyFacts.floorsCleared += 1;
+    if (this.floorDowns === 0) this.partyFacts.flawlessFloors += 1;
+    this.floorDowns = 0;
   }
 
   /** Pick the curses for the current floor and announce them. */
   private rollFloorModifiers(): void {
     this.currentFloorModifiers = [];
-    if (this.currentFloor >= 4) {
-      const allModIds = Object.keys(FLOOR_MODIFIERS) as Array<keyof typeof FLOOR_MODIFIERS>;
-      // Fisher-Yates shuffle
+    // Haftalık Sefer: no per-floor roll, the week's three mutators hold all run.
+    if (this.mode === 'weekly' && this.weeklyKey) {
+      for (const id of weeklyMutators(this.weeklyKey)) this.currentFloorModifiers.push(FLOOR_MODIFIERS[id]);
+      this.io.to(this.roomCode).emit('game:floor_modifier', { modifiers: this.currentFloorModifiers });
+      return;
+    }
+    // How many: shared/modes.ts → modifierCount (1 from floor 4, 2 from floor 7,
+    // stacking further in Sonsuz Derinlik, none in Boss Koşusu).
+    const count = modifierCount(this.mode, this.currentFloor);
+    if (count > 0) {
+      // Mutators are not in this pool (shared/floor-modifiers.ts).
+      const allModIds = ROLLABLE_MODIFIER_IDS.slice();
+      // Fisher-Yates shuffle (seeded in Günlük Sefer)
       for (let i = allModIds.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(this.mapRng() * (i + 1));
         const tmp = allModIds[i]; allModIds[i] = allModIds[j]; allModIds[j] = tmp;
       }
-      const count = this.currentFloor >= 7 ? 2 : 1;
       for (let i = 0; i < count && i < allModIds.length; i++) {
         this.currentFloorModifiers.push(FLOOR_MODIFIERS[allModIds[i]]);
       }
@@ -2171,6 +3526,7 @@ export class GameRoom {
       // Solo defeat: player has died 3 times total
       const soloPlayer = this.players.values().next().value ?? null;
       if (soloPlayer && soloPlayer.getSoloDeathsRemaining() <= 0 && !soloPlayer.state.alive) {
+        this.emitRunSummary('defeat');
         this.setPhase('defeat');
         this.io.to(this.roomCode).emit('game:defeat');
         this.stopGameLoop();
@@ -2183,6 +3539,7 @@ export class GameRoom {
         if (p.state.alive) { anyAlive = true; break; }
       }
       if (!anyAlive && this.players.size > 0) {
+        this.emitRunSummary('defeat');
         this.setPhase('defeat');
         this.io.to(this.roomCode).emit('game:defeat');
         this.stopGameLoop();
@@ -2199,6 +3556,7 @@ export class GameRoom {
           const roomId = this.getRoomAtPosition(player.state.position);
           if (roomId === bossRoom.id) {
             this.setPhase('boss');
+            this.bossFightStartTick = this.tick;
             break;
           }
         }
@@ -2277,19 +3635,172 @@ export class GameRoom {
     return rid === -1 ? null : rid;
   }
 
+  /**
+   * Şifacı pasifi — a landed holy bolt mends whoever nearby is hurting most
+   * (the healer counts). Nothing happens when everyone is full.
+   */
+  private applyTouchHeal(healer: Player): void {
+    const amount = healer.getTouchHeal();
+    if (amount <= 0) return;
+    const radiusSq = PASSIVE_TUNING.healer.radius * PASSIVE_TUNING.healer.radius;
+    let target: Player | null = null;
+    let lowest = 1;
+    for (const ally of this.players.values()) {
+      if (!ally.state.alive) continue;
+      const dx = ally.state.position.x - healer.state.position.x;
+      const dy = ally.state.position.y - healer.state.position.y;
+      if (dx * dx + dy * dy > radiusSq) continue;
+      const ratio = ally.state.hp / Math.max(1, ally.state.maxHp);
+      if (ratio < lowest) {
+        lowest = ratio;
+        target = ally;
+      }
+    }
+    if (!target) return;
+    const before = target.state.hp;
+    target.state.hp = Math.min(target.state.maxHp, target.state.hp + amount);
+    const healed = Math.floor(target.state.hp - before);
+    if (healed > 0) this.queueDamage(target.state.id, healed, healer.state.id, { isHeal: true, damageType: 'holy' });
+  }
+
   /** Queue damage event for batch emit at end of tick */
   private queueDamage(
     targetId: string,
     damage: number,
     sourceId: string,
-    meta?: { isCrit?: boolean; isHeal?: boolean; damageType?: DamageType; kx?: number; ky?: number; shake?: number },
+    meta?: { isCrit?: boolean; isHeal?: boolean; damageType?: DamageType; kx?: number; ky?: number; shake?: number; label?: CombatLabel },
   ): void {
+    // Healing someone else, or healing through an ability (typed holy), counts
+    // toward the healer's run statistics. Passive regen and pickups do not.
+    if (meta?.isHeal && (sourceId !== targetId || meta.damageType === 'holy')) {
+      const healer = this.players.get(sourceId);
+      if (healer) this.getRunData(healer).healingDone += damage;
+    }
     this._damageBatch.push({
       targetId,
       damage,
       sourceId,
       ...(meta ?? {}),
     });
+  }
+
+  /**
+   * Bookkeeping for a player-sourced hit on a monster. Call it right after
+   * `monster.takeDamage`, before anything else touches the monster: it reads the
+   * per-hit flags takeDamage just set, resolves a Patlama blast, and returns the
+   * label to attach to the damage event ("Kırılma!", "Blok" …).
+   */
+  private afterPlayerHit(monster: Monster, attacker: Player | undefined, dealt: number): CombatLabel | undefined {
+    const combo: StatusCombo | null = monster.lastCombo;
+    const blocked = monster.lastBlocked;
+    const absorbed = monster.lastAbsorbed;
+    monster.lastCombo = null;
+
+    if (combo) {
+      if (attacker) this.getRunData(attacker).combos += 1;
+      if (combo === 'detonate') this.detonate(monster, attacker, dealt);
+      return combo;
+    }
+    if (blocked) return 'block';
+    if (absorbed) return 'barrier';
+    return undefined;
+  }
+
+  /**
+   * Patlama: the poison on `center` goes up. Everything within DETONATE_RADIUS —
+   * the target included — takes fire damage, and a poisoned neighbour caught in
+   * it detonates in turn, up to DETONATE_CHAIN_LIMIT deep.
+   */
+  private detonate(center: Monster, attacker: Player | undefined, triggerDamage: number): void {
+    if (this.detonateDepth >= DETONATE_CHAIN_LIMIT) return;
+    this.detonateDepth += 1;
+    const comboMult = attacker?.blessingMods.comboDamageMult ?? 1;
+    const base = (triggerDamage * DETONATE_DAMAGE_MULT + this.currentFloor * DETONATE_FLOOR_BONUS) * comboMult;
+    const cx = center.state.position.x;
+    const cy = center.state.position.y;
+    const attackerId = attacker?.state.id ?? 'detonate';
+
+    for (const [otherId, other] of this.monsters) {
+      if (!other.state.alive) continue;
+      const dx = other.state.position.x - cx;
+      const dy = other.state.position.y - cy;
+      if (dx * dx + dy * dy > DETONATE_RADIUS * DETONATE_RADIUS) continue;
+      const isBoss = other.state.type.startsWith('boss_');
+      const dealt = other.takeDamage(Math.floor(base * (isBoss ? COMBO_BOSS_FACTOR : 1)), 'heavy', 'fire');
+      // A poisoned neighbour chains; the label goes on whichever blast this is.
+      const chained = other !== center ? this.afterPlayerHit(other, attacker, dealt) : undefined;
+      other.lastCombo = null;
+      if (attacker) {
+        attacker.state.totalDamageDealt += dealt;
+        other.addThreat(attackerId, dealt);
+      }
+      if (other !== center) other.applyKnockback(dx, dy, 4);
+      this.queueDamage(otherId, dealt, attackerId, { damageType: 'fire', shake: 0.45, label: chained });
+      // The centre's own death is handled by the caller, which is mid-hit on it.
+      if (other !== center && !other.state.alive) this.handleMonsterKilled(other, attackerId);
+    }
+
+    this.io.to(this.roomCode).emit('game:elite_explosion', { x: cx, y: cy, radius: DETONATE_RADIUS });
+    this.detonateDepth -= 1;
+  }
+
+  /** Per-player statistics for the end-of-run table. */
+  private buildRunStats(): PlayerRunStats[] {
+    const out: PlayerRunStats[] = [];
+    for (const [id, player] of this.players) {
+      const data = this.getRunData(player);
+      out.push({
+        playerId: id,
+        name: player.state.name,
+        playerClass: player.state.class,
+        level: player.state.level,
+        damageDealt: Math.round(player.state.totalDamageDealt),
+        damageTaken: Math.round(player.damageTakenTotal),
+        kills: data.kills,
+        eliteKills: data.eliteKills,
+        healingDone: Math.round(data.healingDone),
+        revives: data.revives,
+        goldCollected: player.state.goldCollected,
+        combosTriggered: data.combos,
+        deaths: player.totalDeaths,
+        blessings: data.blessings.slice(),
+        secondaryUses: data.secondaryUses,
+      });
+    }
+    return out;
+  }
+
+  /** Send the run's statistics and awards once, just before the end phase. */
+  private emitRunSummary(outcome: 'victory' | 'defeat'): void {
+    if (this.runSummarySent) return;
+    this.runSummarySent = true;
+    const players = this.buildRunStats();
+    const summary: RunSummary = {
+      ...this.buildRunProgress(players),
+      outcome,
+      awards: computeRunAwards(players),
+    };
+    this.io.to(this.roomCode).emit('game:run_summary', summary);
+  }
+
+  private buildRunProgress(players: PlayerRunStats[]): RunProgress {
+    this.partyFacts.durationSec = Math.round((this.tick - this.runStartTick) / TICK_RATE);
+    return {
+      runId: this.runId,
+      difficulty: this.difficulty,
+      mode: this.mode,
+      dailySeed: this.dailySeed || undefined,
+      weeklySeed: this.weeklyKey || undefined,
+      floor: this.currentFloor,
+      players,
+      party: { ...this.partyFacts, bossKills: this.partyFacts.bossKills.slice() },
+    };
+  }
+
+  /** The same counters mid-run, for the in-run challenge tracker. */
+  private emitRunProgress(): void {
+    if (this.runSummarySent || !this.runId) return;
+    this.io.to(this.roomCode).emit('game:run_progress', this.buildRunProgress(this.buildRunStats()));
   }
 
   /** Flush accumulated damage events as a single batch emit */
@@ -2304,6 +3815,7 @@ export class GameRoom {
     // Only worth computing in multiplayer
     if (this.players.size < 2) {
       for (const [, p] of this.players) {
+        p.allyNear = false;
         p.auraBuffs.defense = 0;
         p.auraBuffs.critChance = 0;
         p.auraBuffs.hpRegenPerTick = 0;
@@ -2322,7 +3834,22 @@ export class GameRoom {
       p.auraBuffs.eleDmgMult = 0;
       p.auraBuffs.speedMult = 0;
       p.auraBuffs.manaRegenPerTick = 0;
+      p.allyNear = false;
       if (p.state.alive) alive.push(p);
+    }
+    // Savaşçı pasifi — Sarsılmaz Saf: is anyone standing shoulder to shoulder?
+    const nearSq = PASSIVE_TUNING.warrior.allyRadius * PASSIVE_TUNING.warrior.allyRadius;
+    for (const a of alive) {
+      if (a.state.class !== 'warrior') continue;
+      for (const b of alive) {
+        if (a === b) continue;
+        const dx = a.state.position.x - b.state.position.x;
+        const dy = a.state.position.y - b.state.position.y;
+        if (dx * dx + dy * dy <= nearSq) {
+          a.allyNear = true;
+          break;
+        }
+      }
     }
     // O(n²) — tiny n, fine
     for (const provider of alive) {
@@ -2424,8 +3951,18 @@ export class GameRoom {
         width: this.tiles[0]?.length ?? 0,
         height: this.tiles.length,
         currentFloor: this.currentFloor,
+        layout: this.currentLayout,
       };
       this._cachedDungeonFloor = this.currentFloor;
+    }
+
+    const blessings: Record<string, BlessingId[]> = {};
+    const blessingOffers: Record<string, BlessingId[]> = {};
+    for (const [id, player] of this.players) {
+      const data = this.runData.get(player);
+      if (!data) continue;
+      if (data.blessings.length > 0) blessings[id] = data.blessings;
+      if (data.offer) blessingOffers[id] = data.offer;
     }
 
     const state: GameState = {
@@ -2437,11 +3974,17 @@ export class GameRoom {
       projectiles: this.getProjectilesRecord(),
       loot: this.getLootRecord(),
       zones: this.skills.getZonesRecord(),
+      dangers: this.content.getDangersRecord(),
       dungeon: this._cachedDungeon,
       currentRoomId: this.currentRoomId,
       isSolo: this.isSolo,
       soloDeathsRemaining,
       currentFloorModifiers: this.currentFloorModifiers,
+      difficulty: this.difficulty,
+      mode: this.mode,
+      hostId: this.hostId,
+      blessings,
+      blessingOffers,
     };
 
     this.io.to(this.roomCode).emit('game:state', state);
