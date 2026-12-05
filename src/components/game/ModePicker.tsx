@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { GAME_MODES, MODE_ORDER, DIFFICULTIES, dailyKey } from '../../../shared/types';
-import type { GameModeId } from '../../../shared/types';
+import type { CurseLoadout, GameModeId } from '../../../shared/types';
 import { loadMeta, type MetaState } from '@/lib/meta-progression';
-import { Button, Panel, PixelIcon } from './ui';
+import { loadModeRecords, type ModeRecords } from '@/lib/mode-records';
+import { formatRushTime } from '../../../shared/types';
+import { CursePicker } from './CursePicker';
+import { Button, Panel, Icon } from './ui';
 
 type ModePickerProps = {
   value: GameModeId;
@@ -14,11 +17,16 @@ type ModePickerProps = {
   /** Tighter variant for the class-select overlay. */
   compact?: boolean;
   className?: string;
+  /** Lanetli Sefer'in lanetleri; verilmezse seçici görünmez. */
+  curses?: CurseLoadout;
+  onCursesChange?: (curses: CurseLoadout) => void;
 };
 
 /** The player's own record in a mode, from local storage ('' if none yet). */
-function personalBest(meta: MetaState | null, mode: GameModeId): string {
+function personalBest(meta: MetaState | null, mode: GameModeId, records: ModeRecords | null): string {
   if (!meta) return '';
+  if (mode === 'horde') return records && records.hordeBestWaves > 0 ? `Rekorun: ${records.hordeBestWaves} dalga` : '';
+  if (mode === 'timerush') return records && records.rushBestMs > 0 ? `Rekorun: ${formatRushTime(records.rushBestMs)}` : '';
   if (mode === 'endless') return meta.bestEndless > 0 ? `Rekorun: Derinlik ${meta.bestEndless}` : '';
   if (mode === 'bossrush') return meta.bestBossRush > 0 ? `Rekorun: ${meta.bestBossRush} boss` : '';
   if (mode === 'daily') {
@@ -35,12 +43,13 @@ function personalBest(meta: MetaState | null, mode: GameModeId): string {
  * every word comes from shared/ (shared/modes.ts), so the picker can never
  * describe a rule the server does not run.
  */
-export function ModePicker({ value, canEdit, onChange, compact = false, className = '' }: ModePickerProps) {
+export function ModePicker({ value, canEdit, onChange, compact = false, className = '', curses, onCursesChange }: ModePickerProps) {
   const active = GAME_MODES[value] ?? GAME_MODES.story;
   // localStorage is client-only: read it after mount.
   const [meta, setMeta] = useState<MetaState | null>(null);
-  useEffect(() => { setMeta(loadMeta()); }, []);
-  const best = personalBest(meta, value);
+  const [records, setRecords] = useState<ModeRecords | null>(null);
+  useEffect(() => { setMeta(loadMeta()); setRecords(loadModeRecords()); }, []);
+  const best = personalBest(meta, value, records);
 
   return (
     <div className={`w-full ${className}`}>
@@ -76,6 +85,9 @@ export function ModePicker({ value, canEdit, onChange, compact = false, classNam
         {active.fixedDifficulty ? ` (${DIFFICULTIES[active.fixedDifficulty].name})` : ''}
       </p>
       {best && <p className="gu-label mt-1 text-[color:var(--gu-dim)]">{best}</p>}
+      {value === 'cursed' && curses && onCursesChange && (
+        <CursePicker value={curses} canEdit={canEdit} onChange={onCursesChange} />
+      )}
     </div>
   );
 }
@@ -84,6 +96,8 @@ type ModeBadgeProps = {
   value: GameModeId;
   canEdit: boolean;
   onChange: (mode: GameModeId) => void;
+  curses?: CurseLoadout;
+  onCursesChange?: (curses: CurseLoadout) => void;
 };
 
 /**
@@ -91,7 +105,7 @@ type ModeBadgeProps = {
  * badge: shows the mode, opens the picker in a panel that hangs under it. Solo has no lobby, so this is where a solo
  * player chooses.
  */
-export function ModeBadge({ value, canEdit, onChange }: ModeBadgeProps) {
+export function ModeBadge({ value, canEdit, onChange, curses, onCursesChange }: ModeBadgeProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const def = GAME_MODES[value] ?? GAME_MODES.story;
@@ -119,14 +133,14 @@ export function ModeBadge({ value, canEdit, onChange }: ModeBadgeProps) {
       >
         <span className="font-[family-name:var(--font-body)] text-[14px] font-medium text-[color:var(--gu-dim)]">Mod</span>
         <span style={{ color: def.color }}>{def.name}</span>
-        <PixelIcon name={open ? 'up' : 'down'} size={12} />
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
       </Button>
       {open && (
         <Panel
           id="mode-panel"
-          className="gu-pop absolute right-0 top-full z-40 mt-3 w-[min(26rem,calc(100vw-1.75rem))] p-4 max-sm:left-0 max-sm:right-auto"
+          className={`gu-pop absolute right-0 top-full z-40 mt-3 p-4 max-sm:left-0 max-sm:right-auto overflow-y-auto max-h-[calc(100dvh-7rem)] ${value === 'cursed' ? 'w-[min(36rem,calc(100vw-1.75rem))]' : 'w-[min(26rem,calc(100vw-1.75rem))]'}`}
         >
-          <ModePicker compact value={value} canEdit={canEdit} onChange={onChange} />
+          <ModePicker compact value={value} canEdit={canEdit} onChange={onChange} curses={curses} onCursesChange={onCursesChange} />
         </Panel>
       )}
     </div>

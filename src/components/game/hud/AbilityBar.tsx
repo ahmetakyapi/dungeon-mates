@@ -1,7 +1,8 @@
 'use client';
 
-import { memo, useEffect, useState, type CSSProperties } from 'react';
-import { KeyHint, PixelIcon, type IconName } from '../ui';
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { SkillIconName } from '@/game/ui/skillIcons';
+import { Icon, SkillIcon, type IconName } from '../ui';
 
 /**
  * One slot of the action bar. The bar is plain data — to add an action (a
@@ -12,9 +13,14 @@ export type AbilitySlot = {
   id: string;
   /** Label of the key that fires it. */
   keyLabel: string;
-  /** Short name under the slot. */
+  /** Short name (spoken; shown in the tooltip). */
   label: string;
-  icon: IconName;
+  /** Vector skill icon (src/game/ui/skillIcons.ts). */
+  skill?: SkillIconName;
+  /** Anything else drawn in the well (the equipped weapon). Wins over `skill`. */
+  iconNode?: ReactNode;
+  /** Pixel icon fallback for slots that come from elsewhere (items). */
+  icon?: IconName;
   color: string;
   /** Remaining cooldown, 1 = just used, 0 = ready. */
   cooldown: number;
@@ -22,42 +28,81 @@ export type AbilitySlot = {
   seconds?: number;
   /** The effect is running right now. */
   active?: boolean;
-  /** Not available yet; the text replaces the label ("Sv 5"). */
+  /** Not available yet; the text shows over the slot ("Sv 5"). */
   locked?: string;
-  /** Off cooldown but cannot be paid for; the text replaces the label ("Mana Yok"). */
+  /** Off cooldown but cannot be paid for; the text shows over the slot ("Mana Yok"). */
   starved?: string;
-  /** Room for a two-part key label ("C / Sağ Tık"); the label is centred over the box. */
+  /** Key label is two words ("C / Sağ Tık"): the badge is centred under the slot. */
   wide?: boolean;
   /** Bigger box for the main attack. */
   primary?: boolean;
-  /** Spoken description: full skill name and what it does. */
+  /** Smaller box for movement. */
+  small?: boolean;
+  /** Full name and description for the tooltip and screen readers. */
   title?: string;
+  /** Tooltip heading; defaults to the part of `title` before the colon. */
+  name?: string;
+  /** Keyboard codes (KeyboardEvent.code) that fire it, for the press feedback. */
+  codes?: string[];
+  /** Mouse buttons that fire it (0 left, 2 right). */
+  buttons?: number[];
 };
 
-const Slot = memo(function Slot({ slot }: { slot: AbilitySlot }) {
+const Slot = memo(function Slot({ slot, setRef }: { slot: AbilitySlot; setRef: (id: string, el: HTMLDivElement | null) => void }) {
   const state = slot.locked ? 'locked' : slot.active ? 'active' : slot.cooldown > 0.001 ? 'cooldown' : slot.starved ? 'starved' : 'ready';
+  // A one-shot flash the moment a cooldown ends (the key restarts the animation).
+  const readyFlash = useReadyFlash(state === 'ready');
+  const iconSize = slot.primary ? 40 : slot.small ? 24 : 34;
+  const [head, ...rest] = (slot.title ?? slot.label).split(': ');
   return (
-    <div className="gu-slot" data-state={state} data-size={slot.primary ? 'lg' : undefined} data-wide={slot.wide ? '' : undefined} title={slot.title}>
-      <div className="gu-slot-box" style={{ ['--c' as string]: slot.color } as CSSProperties}>
-        <PixelIcon name={slot.icon} size={slot.primary ? 36 : 24} />
-        {state === 'cooldown' && (
-          <>
-            <span className="gu-slot-cd" style={{ ['--cd' as string]: Math.min(1, slot.cooldown) } as CSSProperties} />
-            {slot.seconds !== undefined && slot.seconds > 0 && <span className="gu-slot-secs">{slot.seconds}</span>}
-          </>
-        )}
-        {state === 'locked' && <span className="absolute bottom-0.5 right-0.5 text-[color:var(--gu-mute)]"><PixelIcon name="lock" size={12} /></span>}
-        {(state === 'ready' && !slot.primary) && <span className="gu-slot-ring gu-ready" />}
-        {state === 'active' && <span className="gu-slot-ring gu-blink" />}
+    <div
+      ref={(el) => setRef(slot.id, el)}
+      className="gh-skill"
+      data-state={state}
+      data-size={slot.primary ? 'lg' : slot.small ? 'sm' : undefined}
+      style={{ ['--c' as string]: slot.color } as CSSProperties}
+      role="img"
+      aria-label={`${slot.title ?? slot.label}${slot.locked ? `, ${slot.locked}` : ''}${state === 'starved' && slot.starved ? `, ${slot.starved}` : ''}`}
+    >
+      <div className="gh-skill-bezel">
+        <div className="gh-skill-well">
+          <span className="gh-skill-icon">
+            {slot.iconNode ?? (slot.skill ? <SkillIcon name={slot.skill} size={iconSize} /> : <Icon name={slot.icon ?? 'spark'} size={24} color={slot.color} />)}
+          </span>
+          {state === 'cooldown' && (
+            <>
+              <span className="gh-skill-cd" style={{ ['--cd' as string]: Math.min(1, slot.cooldown) } as CSSProperties} />
+              {slot.seconds !== undefined && slot.seconds > 0 && <span className="gh-skill-secs">{slot.seconds}</span>}
+            </>
+          )}
+          {state === 'locked' && <span className="gh-skill-lock" aria-hidden><SkillIcon name="lock" size={slot.small ? 16 : 20} /></span>}
+        </div>
       </div>
-      <KeyHint className="gu-slot-key">{slot.keyLabel}</KeyHint>
-      <span className="gu-slot-label">{slot.locked ?? (state === 'starved' ? slot.starved : slot.label)}</span>
+      {readyFlash > 0 && <span key={readyFlash} className="gh-skill-flash" aria-hidden />}
+      {state === 'locked' && slot.locked && <span className="gh-skill-badge" aria-hidden>{slot.locked}</span>}
+      {state === 'starved' && slot.starved && <span className="gh-skill-badge" data-tone="mana" aria-hidden>{slot.starved}</span>}
+      <span className="gh-skill-key" data-wide={slot.wide ? '' : undefined} aria-hidden>{slot.keyLabel}</span>
+      <span className="gh-skill-tip" aria-hidden>
+        <b>{slot.name ?? head}</b>
+        {rest.length > 0 ? rest.join(': ') : null}
+      </span>
     </div>
   );
 });
 
-/** Shift is held, not pressed: a small tag that lights while you run. */
-function SprintTag() {
+/** Counts the times `ready` turned true after being false (0 until the first). */
+function useReadyFlash(ready: boolean): number {
+  const [n, setN] = useState(0);
+  const was = useRef(ready);
+  useEffect(() => {
+    if (ready && !was.current) setN((v) => v + 1);
+    was.current = ready;
+  }, [ready]);
+  return n;
+}
+
+/** Shift is held, not pressed: the run slot lights while you run. */
+function useSprint(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     const down = (e: KeyboardEvent) => { if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') setOn(true); };
@@ -72,23 +117,65 @@ function SprintTag() {
       window.removeEventListener('blur', blur);
     };
   }, []);
-  return (
-    <div className="gu-slot" data-state={on ? 'active' : 'ready'} title="Basılı tutunca koşarsın; koşarken saldıramazsın">
-      <div className="gu-slot-box" style={{ ['--c' as string]: on ? '#ffb85c' : '#8f8878', width: 44, height: 44 } as CSSProperties}>
-        <PixelIcon name="boot" size={24} />
-      </div>
-      <KeyHint className="gu-slot-key">Shift</KeyHint>
-      <span className="gu-slot-label">{on ? 'Koşuyorsun' : 'Koş'}</span>
-    </div>
-  );
+  return on;
 }
 
-/** Bottom-centre action bar (keyboard players; touch draws its own buttons). */
-export const AbilityBar = memo(function AbilityBar({ slots }: { slots: AbilitySlot[] }) {
+/**
+ * Bottom-centre action bar (keyboard players; touch draws its own buttons).
+ * Pressing a slot's key dips it for as long as the key is held; that is a DOM
+ * attribute set from the listener, so it costs no React render.
+ */
+export const AbilityBar = memo(function AbilityBar({ slots, movement }: { slots: AbilitySlot[]; movement: AbilitySlot[] }) {
+  const sprint = useSprint();
+  const els = useRef(new Map<string, HTMLDivElement>());
+  const slotsRef = useRef<AbilitySlot[]>([]);
+  slotsRef.current = slots.concat(movement);
+
+  const setRef = useRef((id: string, el: HTMLDivElement | null) => {
+    if (el) els.current.set(id, el);
+    else els.current.delete(id);
+  }).current;
+
+  useEffect(() => {
+    const mark = (match: (s: AbilitySlot) => boolean, on: boolean) => {
+      for (const s of slotsRef.current) {
+        if (!match(s)) continue;
+        const el = els.current.get(s.id);
+        if (!el) continue;
+        if (on) el.setAttribute('data-pressed', '');
+        else el.removeAttribute('data-pressed');
+      }
+    };
+    const kd = (e: KeyboardEvent) => { if (!e.repeat) mark((s) => !!s.codes?.includes(e.code), true); };
+    const ku = (e: KeyboardEvent) => mark((s) => !!s.codes?.includes(e.code), false);
+    const md = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('.gu-hud-tap, .gu-scrim, button, a, input')) return;
+      mark((s) => !!s.buttons?.includes(e.button), true);
+    };
+    const mu = (e: MouseEvent) => mark((s) => !!s.buttons?.includes(e.button), false);
+    const clear = () => mark(() => true, false);
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+    window.addEventListener('mousedown', md);
+    window.addEventListener('mouseup', mu);
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+      window.removeEventListener('mousedown', md);
+      window.removeEventListener('mouseup', mu);
+      window.removeEventListener('blur', clear);
+    };
+  }, []);
+
   return (
-    <div className="gu-slots" role="group" aria-label="Yetenekler">
-      <SprintTag />
-      {slots.map((slot) => <Slot key={slot.id} slot={slot} />)}
+    <div className="gh-skills gh-frame gh-orn" role="group" aria-label="Yetenekler">
+      {slots.map((slot) => <Slot key={slot.id} slot={slot} setRef={setRef} />)}
+      {movement.length > 0 && <span className="gh-skills-sep" aria-hidden />}
+      {movement.map((slot) => (
+        <Slot key={slot.id} slot={slot.id === 'run' ? { ...slot, active: sprint } : slot} setRef={setRef} />
+      ))}
     </div>
   );
 });

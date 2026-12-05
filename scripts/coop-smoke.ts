@@ -8,6 +8,7 @@
 import { io, type Socket } from 'socket.io-client';
 import { MONSTER_STATS } from '../shared/types';
 import type { GameState, MonsterType } from '../shared/types';
+import { applyStateFrame, type StateFrame } from '../shared/state-frame';
 
 const SERVER = process.env.DM_SERVER ?? 'http://localhost:3001';
 const CLASSES = ['warrior', 'healer', 'archer'] as const;
@@ -107,23 +108,36 @@ function makeBot(name: string, classIdx: number): Bot {
     }
     if (d.phase === 'shopping') setTimeout(() => socket.emit('player:shop_done'), 300);
   });
-  socket.on('game:talent_choice', (d: { choices?: { id: string }[] }) => {
-    const first = d.choices?.[0];
-    if (first) socket.emit('player:select_talent', { talentId: first.id });
-  });
+  let lastOfferSeq = -1;
   socket.on('game:damage_batch', (batch: { targetId: string; sourceId?: string; damage: number }[]) => {
     if (name !== 'Ada') return;
     for (const d of batch) {
       if (d.sourceId && bot.last?.players[d.sourceId]) facts.damageByPlayer.set(d.sourceId, (facts.damageByPlayer.get(d.sourceId) ?? 0) + d.damage);
     }
   });
-  socket.on('game:state', (state: GameState) => {
+  // The live server streams keyframes + deltas (shared/state-frame.ts).
+  let frameState: GameState | null = null;
+  let frameSeq = -1;
+  socket.on('game:frame', (frame: StateFrame) => {
+    const next = applyStateFrame(frameState, frameSeq, frame);
+    if (!next) { socket.emit('state:resync'); return; }
+    frameState = next;
+    frameSeq = frame.s;
+    onState(next);
+  });
+  const onState = (state: GameState): void => {
     bot.ticks += 1;
     bot.last = state;
     const playerCount = Object.keys(state.players).length;
     facts.maxPlayersSeen = Math.max(facts.maxPlayersSeen, playerCount);
     const me = state.players[bot.id];
     if (!me || !bot.active) return;
+    // Level-up / relic cards wait in the state until taken: take the first.
+    const offer = state.buildOffers?.[bot.id];
+    if (offer && offer.seq !== lastOfferSeq && offer.cards.length > 0) {
+      lastOfferSeq = offer.seq;
+      socket.emit('player:pick_card', { cardId: offer.cards[0] });
+    }
 
     for (const id in state.players) {
       const p = state.players[id];
@@ -163,7 +177,7 @@ function makeBot(name: string, classIdx: number): Bot {
     socket.emit('player:attack');
     if (bot.ticks % 40 === 0) socket.emit('player:use_ability');
     socket.emit('player:interact');
-  });
+  };
   return bot;
 }
 

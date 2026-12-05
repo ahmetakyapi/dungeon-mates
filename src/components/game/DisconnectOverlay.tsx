@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Bar, Button, Modal, Panel, PixelIcon } from './ui';
+import { Bar, Button, Modal, Panel, Icon } from './ui';
 
 const SHOW_LEAVE_AFTER_MS = 10_000;
 const RETRY_SECONDS = 5;
@@ -45,7 +45,7 @@ export function DisconnectOverlay({ isDisconnected, onLeave }: DisconnectOverlay
   return (
     <Modal open={isDisconnected} labelledBy="disconnect-title" tone="danger" width={460} z={95}>
       <Panel size="lg" tone="danger" className="flex flex-col items-center gap-4 p-6 text-center sm:p-7">
-        <PixelIcon name="plug" size={36} color="var(--gu-danger-hi)" className="gu-blink" />
+        <Icon name="plug" size={36} color="var(--gu-danger-hi)" className="gu-blink" />
         <h2 id="disconnect-title" className="gu-title gu-title--md">Bağlantı Koptu</h2>
         <p className="gu-lede text-[15.5px]">
           Yeniden bağlanmayı deniyoruz. Bağlantı gelirse sefer kaldığı yerden sürer.
@@ -58,7 +58,7 @@ export function DisconnectOverlay({ isDisconnected, onLeave }: DisconnectOverlay
         </div>
         {showLeave ? (
           <Button variant="danger" onClick={onLeave}>
-            <PixelIcon name="home" size={12} /> Ana Sayfaya Dön
+            <Icon name="home" size={16} /> Ana Sayfaya Dön
           </Button>
         ) : (
           <p className="gu-label">Uzun sürerse buradan ana sayfaya dönebileceksin.</p>

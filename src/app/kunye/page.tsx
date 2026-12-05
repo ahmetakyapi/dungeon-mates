@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { floorTheme } from '../../../shared/types';
+import { CREDITS, OG_BASE } from '@/lib/site-meta';
 import '../../styles/landing.css';
 
 /*
@@ -17,9 +18,13 @@ import '../../styles/landing.css';
 
 export const dynamic = 'force-static';
 
+// The share image comes from ./opengraph-image.tsx and ./twitter-image.tsx.
 export const metadata: Metadata = {
   title: 'Görsel Künyesi',
-  description: 'Dungeon Mates\'teki boyama görsellerin kaynakları, sanatçıları ve lisansları.',
+  description: CREDITS.description,
+  alternates: { canonical: '/kunye' },
+  openGraph: { ...OG_BASE, url: '/kunye', title: CREDITS.title, description: CREDITS.description },
+  twitter: { card: 'summary_large_image', title: CREDITS.title, description: CREDITS.description },
 };
 
 const SOURCE = readFileSync(join(process.cwd(), 'public', 'art', 'CREDITS.md'), 'utf8');

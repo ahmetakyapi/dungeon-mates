@@ -11,12 +11,17 @@ import type { Server, Socket } from 'socket.io';
 import { GameRoom } from '../server/GameRoom';
 import { Monster } from '../server/entities/Monster';
 import type { Player } from '../server/entities/Player';
+import type { RelicEffects } from '../server/RelicEffects';
 import {
   GAME_MODES, MODE_ORDER, DEFAULT_MODE, isGameModeId, themeFloorOf, nextFloor, isBossFloor, isFinalFloor,
   floorLabel, modifierCount, endlessHpMult, floorLore, FLOOR_LORE, BOSS_RUSH_FLOORS, BOSS_RUSH_LEVEL_BY_FLOOR,
   BOSS_RUSH_START_GOLD, DAILY_DIFFICULTY, isBossMonster, dailyKey, createRng, hashSeed,
-  type GameModeId, type GameState, type TileType, type RunSummary, type TalentDef, type PlayerClass, type LayoutId,
+  type GameModeId, type GameState, type TileType, type RunSummary, type PlayerClass, type LayoutId,
   BOSS_RUSH_POOL,
+  HORDE_WAVES, HORDE_FIRST_BREAK_TICKS, HORDE_TELEGRAPH_TICKS, HORDE_SPAWN_MIN_DIST, HORDE_BOSS_EVERY, HORDE_ELITE_EVERY,
+  HORDE_WAVE_TICKS, hordeBossFor, hordeWaveCount, TIMERUSH_FLOORS, TIMERUSH_START_SEC, TIMERUSH_ROOM_BONUS_SEC,
+  TIMERUSH_FINAL_BOSS, TICK_RATE, heatOf, curseShards, factsFor, dailyChallenges, DAILY_POOL, WEEKLY_POOL,
+  challengeGain, type ChallengeInstance, type HordeState, type RunEventPayload, type TimeRushState,
 } from '../shared/types';
 
 let failures = 0;
@@ -120,7 +125,17 @@ function spawnProblems(room: GameRoom): number {
 // ---------------------------------------------------------------------------
 section('Mode data');
 {
-  check('five modes, Sefer is the default', MODE_ORDER.length === 5 && DEFAULT_MODE === 'story' && MODE_ORDER.every((id) => !!GAME_MODES[id]?.name));
+  check('eight modes, Sefer is the default', MODE_ORDER.length === 8 && DEFAULT_MODE === 'story' && MODE_ORDER.every((id) => !!GAME_MODES[id]?.name && !!GAME_MODES[id].rules));
+  check('mode ids are unique and listed once', new Set(MODE_ORDER).size === MODE_ORDER.length && Object.keys(GAME_MODES).length === MODE_ORDER.length);
+  check('Kuşatma is a single arena: no next floor, no boss floor, no modifiers',
+    nextFloor('horde', 1) === null && !isBossFloor('horde', 1) && modifierCount('horde', 1) === 0 && floorLabel('horde', 1) === 'Kuşatma');
+  check('Hız Koşusu is five floors, the boss on the last',
+    nextFloor('timerush', 1) === 2 && nextFloor('timerush', TIMERUSH_FLOORS) === null && isBossFloor('timerush', TIMERUSH_FLOORS)
+    && !isBossFloor('timerush', 3) && modifierCount('timerush', 4) === 0 && floorLabel('timerush', 2) === `Kat 2/${TIMERUSH_FLOORS}`);
+  check('Lanetli Sefer walks the ten story floors', nextFloor('cursed', 10) === null && isBossFloor('cursed', 3) && modifierCount('cursed', 7) === 2);
+  check('horde bosses every fifth wave, Karanmir last', hordeBossFor(HORDE_BOSS_EVERY) !== null && hordeBossFor(HORDE_BOSS_EVERY + 1) === null
+    && hordeBossFor(HORDE_WAVES) === 'boss_demon');
+  check('horde waves grow with depth and party', hordeWaveCount(10, 1) > hordeWaveCount(1, 1) && hordeWaveCount(5, 4) > hordeWaveCount(5, 1));
   check('mode ids are validated', isGameModeId('endless') && !isGameModeId('speedrun') && !isGameModeId(undefined) && !isGameModeId('toString'));
   check('themes loop after floor 10', themeFloorOf(10) === 10 && themeFloorOf(11) === 1 && themeFloorOf(20) === 10 && themeFloorOf(23) === 3);
   check('story ends at floor 10', nextFloor('story', 9) === 10 && nextFloor('story', 10) === null && isFinalFloor('story', 10));
@@ -259,14 +274,19 @@ section('Boss Koşusu (boss rush)');
   const a = players.get('a')!;
   check('starts at the first boss floor in a gauntlet', floorOf(room) === 3 && room['currentLayout'] === 'gauntlet');
   check('players start at the stage level with gold', a.state.level === BOSS_RUSH_LEVEL_BY_FLOOR[3] && a.state.gold === BOSS_RUSH_START_GOLD, `lvl ${a.state.level} gold ${a.state.gold}`);
-  const firstOffers = eventsOf<{ playerId: string; talents: TalentDef[] }>('game:talent_choice');
-  check('each player is offered a talent straight away', ['a', 'b'].every((id) => firstOffers.some((o) => o.playerId === id && o.talents.length > 0)));
-  // Take every pick that is owed.
+  // Level-ups are build offers now (shared/relics.ts): the first one owed is the
+  // branch choice, every one after carries the branch's next talent.
+  const relicFx = room['relics'] as RelicEffects;
+  const playerA = (room['players'] as Map<string, Player>).get('a')!;
+  const playerB = (room['players'] as Map<string, Player>).get('b')!;
+  const talentCard = (p: Player): string | undefined => relicFx.activeOffer(p)?.cards.find((c) => c.startsWith('t:'));
+  check('each player is offered a talent straight away', [playerA, playerB].every((p) => talentCard(p) !== undefined));
+  // Take every pick that is owed, always the talent.
   let picks = 0;
   for (let i = 0; i < 12; i++) {
-    const offer = eventsOf<{ playerId: string; talents: TalentDef[] }>('game:talent_choice').filter((o) => o.playerId === 'a').pop();
-    if (!offer || a.state.talents.includes(offer.talents[0].id)) break;
-    room.handleSelectTalent('a', offer.talents[0].id);
+    const card = talentCard(playerA);
+    if (!card) break;
+    room.handleSelectTalent('a', card.slice(2));
     picks++;
   }
   check('all talent tiers up to the start level can be taken', picks === BOSS_RUSH_LEVEL_BY_FLOOR[3] - 1 && !a.state.pendingTalentChoice, `${picks} picks`);
@@ -333,6 +353,222 @@ section('Günlük Sefer (daily)');
   const summary = eventsOf<RunSummary>('game:run_summary').pop();
   check('the summary names the day it was seeded with', summary !== undefined && (summary.mode === 'daily' && summary.dailySeed === dailyKey()), JSON.stringify(summary?.dailySeed));
   one.destroy(); two.destroy(); story.destroy();
+}
+
+// ---------------------------------------------------------------------------
+section('Kuşatma (horde)');
+{
+  broadcasts.length = 0;
+  const room = startRun('horde', [['a', 'warrior'], ['b', 'mage']]);
+  const rooms = room['rooms'] as Array<{ isStartRoom: boolean; width: number; height: number }>;
+  const tiles = room['tiles'] as TileType[][];
+  check('one big arena, no stairs', rooms.length === 1 && rooms[0].isStartRoom && rooms[0].width * rooms[0].height >= 900
+    && !tiles.some((r) => r.includes('stairs')), `${rooms.length} rooms ${rooms[0]?.width}×${rooms[0]?.height}`);
+  check('reported as the Arena layout', room['currentLayout'] === 'gauntlet');
+  check('the arena starts empty', monstersOf(room).size === 0);
+  const hordeOf = (): HordeState => eventsOf<GameState>('game:state').pop()!.horde!;
+  tick(room, 1);
+  check('state carries the horde in a break before wave 1', hordeOf()?.phase === 'break' && hordeOf().wave === 0);
+  tick(room, HORDE_FIRST_BREAK_TICKS + 1);
+  const ev = eventsOf<RunEventPayload>('game:run_event');
+  check('wave 1 is announced', ev.some((e) => e.kind === 'horde_wave' && e.value === 1));
+  const h1 = hordeOf();
+  check('spawns are telegraphed before anything appears', h1.phase === 'wave' && h1.telegraphs.length > 0 && monstersOf(room).size === 0,
+    `${h1.telegraphs.length} marks, ${monstersOf(room).size} monsters`);
+  const players = room['players'] as Map<string, Player>;
+  let minDist = Infinity;
+  for (const t of h1.telegraphs) for (const p of players.values()) minDist = Math.min(minDist, Math.hypot(t.x - p.state.position.x, t.y - p.state.position.y));
+  check('…away from the players', minDist >= HORDE_SPAWN_MIN_DIST - 0.01, minDist.toFixed(1));
+  tick(room, HORDE_TELEGRAPH_TICKS + 1);
+  check('…and become monsters', monstersOf(room).size > 0 && spawnProblems(room) === 0);
+
+  // Play the waves: kill whatever is out, keep the party alive.
+  const kill = (): number => {
+    let n = 0;
+    for (const m of monstersOf(room).values()) {
+      if (!m.state.alive) continue;
+      m.state.alive = false; m.state.hp = 0;
+      room['handleMonsterKilled'](m, 'a');
+      n++;
+    }
+    return n;
+  };
+  const a = players.get('a')!;
+  const levelBefore = a.state.level;
+  let sawElite = false; let sawBoss = false; let sawGems = false; let stackOk = true;
+  let lastWave = 0; let guard = 0;
+  while (room.getPhase() === 'playing' && guard++ < 40_000) {
+    sustain(room);
+    tick(room, 1);
+    for (const m of monstersOf(room).values()) {
+      if (m.state.alive && m.state.isElite) sawElite = true;
+      if (m.state.alive && isBossMonster(m.state.type)) sawBoss = true;
+    }
+    const h = hordeOf();
+    if (!h) break;
+    if (h.gems.length > 0) sawGems = true;
+    if (h.wave !== lastWave) {
+      if (h.wave !== lastWave + 1) stackOk = false;
+      lastWave = h.wave;
+    }
+    // Walk to the gems so they are picked up, then clear the field.
+    if (h.gems.length > 0) { a.state.position.x = h.gems[0].x; a.state.position.y = h.gems[0].y; }
+    if (h.telegraphs.length === 0) kill();
+  }
+  check('waves advance one by one to the last', stackOk && lastWave === HORDE_WAVES, `wave ${lastWave}`);
+  check(`elites every ${HORDE_ELITE_EVERY} waves, a boss every ${HORDE_BOSS_EVERY}`, sawElite && sawBoss);
+  check('kills drop XP gems that level the party', sawGems && a.state.level > levelBefore + 4, `lvl ${levelBefore} → ${a.state.level}`);
+  const summary = eventsOf<RunSummary>('game:run_summary').pop();
+  const mr = summary?.modeResult;
+  check('clearing the last wave breaks the siege', room.getPhase() === 'victory' && summary?.outcome === 'victory'
+    && mr?.kind === 'horde' && mr.wavesCleared === HORDE_WAVES && mr.won && summary.party.hordeWaves === HORDE_WAVES,
+    `${room.getPhase()} ${JSON.stringify(mr)}`);
+  room.destroy();
+}
+{
+  // Not keeping up: the next wave lands on top, and a wipe ends it with the score.
+  broadcasts.length = 0;
+  const room = startRun('horde', [['a', 'archer']], true);
+  tick(room, HORDE_FIRST_BREAK_TICKS + 2);
+  const hordeOf = (): HordeState => eventsOf<GameState>('game:state').pop()!.horde!;
+  for (let i = 0; i < HORDE_WAVE_TICKS + 5; i++) { sustain(room); tick(room, 1); }
+  check('an unfinished wave gets the next one on top', hordeOf().wave === 2 && hordeOf().remaining > hordeWaveCount(2, 1), `wave ${hordeOf().wave} remaining ${hordeOf().remaining}`);
+  for (const p of (room['players'] as Map<string, Player>).values()) { p.state.alive = false; p.state.hp = 0; p.totalDeaths = 99; p['respawnTimer'] = 9999; }
+  tick(room, 2);
+  const summary = eventsOf<RunSummary>('game:run_summary').pop();
+  check('a wipe ends the siege with the waves held as the score', room.getPhase() === 'defeat' && summary?.modeResult?.kind === 'horde'
+    && summary.modeResult.wavesCleared === 0 && summary.modeResult.timeSec > 30, JSON.stringify(summary?.modeResult));
+  room.destroy();
+}
+
+// ---------------------------------------------------------------------------
+section('Hız Koşusu (time rush)');
+{
+  broadcasts.length = 0;
+  const room = startRun('timerush', [['a', 'rogue']], true);
+  const rushOf = (): TimeRushState => eventsOf<GameState>('game:state').pop()!.rush!;
+  tick(room, 1);
+  check('the clock starts full and runs', rushOf().remaining === TIMERUSH_START_SEC * TICK_RATE - 1 && rushOf().elapsed === 1);
+  // A room cleared quickly, with nobody hit, earns every bonus.
+  const rooms = room["rooms"] as Array<{ id: number; cleared: boolean; isStartRoom: boolean; isBossRoom: boolean; locked: boolean; monsterIds: string[]; category: string; wavesRemaining: number }>;
+  const target = rooms.find((r) => !r.isStartRoom && !r.isBossRoom && r.category === 'normal' && r.monsterIds.length > 0)!;
+  target.locked = true;
+  tick(room, 1);
+  const before = rushOf().remaining;
+  target.wavesRemaining = 0;
+  for (const id of target.monsterIds) { const m = monstersOf(room).get(id); if (m) { m.state.alive = false; } }
+  tick(room, 1);
+  const bonus = eventsOf<RunEventPayload>('game:run_event').filter((e) => e.kind === 'rush_bonus').pop();
+  check('a fast, clean room clear adds time', target.cleared && (bonus?.value ?? 0) > TIMERUSH_ROOM_BONUS_SEC
+    && rushOf().remaining > before, `${bonus?.value} s, ${bonus?.text}`);
+  // Walk the five floors.
+  let stuck = 0;
+  for (let f = 1; f < TIMERUSH_FLOORS; f++) {
+    finishFloor(room);
+    if (room.getPhase() !== 'shopping') { stuck = f; break; }
+    const pausedAt = rushOf().elapsed;
+    leaveShop(room);
+    if (rushOf().elapsed !== pausedAt) stuck = 100 + f;
+  }
+  check('floors 1-4 lead on through the shop; the clock waits in the shop', stuck === 0 && floorOf(room) === TIMERUSH_FLOORS, `stuck ${stuck}`);
+  const boss = [...monstersOf(room).values()].find((m) => isBossMonster(m.state.type));
+  check('the last floor holds Selvira, not Karanmir', boss?.state.type === TIMERUSH_FINAL_BOSS, boss?.state.type);
+  broadcasts.length = 0;
+  finishFloor(room);
+  const summary = eventsOf<RunSummary>('game:run_summary').pop();
+  const mr = summary?.modeResult;
+  check('beating it wins with five splits', room.getPhase() === 'victory' && mr?.kind === 'timerush' && mr.splitsMs.length === TIMERUSH_FLOORS
+    && mr.splitsMs.every((s, i) => i === 0 || s >= mr.splitsMs[i - 1]) && !mr.timedOut && mr.timeMs > 0, JSON.stringify(mr));
+  room.destroy();
+}
+{
+  broadcasts.length = 0;
+  const room = startRun('timerush', [['a', 'warrior'], ['b', 'healer']]);
+  room['modes']['rush']!.remaining = 5;
+  sustain(room);
+  tick(room, 6);
+  const summary = eventsOf<RunSummary>('game:run_summary').pop();
+  check('running out of time ends the run', room.getPhase() === 'defeat' && summary?.modeResult?.kind === 'timerush' && summary.modeResult.timedOut
+    && eventsOf<RunEventPayload>('game:run_event').some((e) => e.kind === 'rush_timeout'));
+  tick(room, 3);
+  check('…exactly once', eventsOf<RunSummary>('game:run_summary').length === 1 && eventsOf('game:defeat').length === 1);
+  room.destroy();
+}
+
+// ---------------------------------------------------------------------------
+section('Lanetli Sefer (cursed)');
+{
+  const room = new GameRoom(io, 'CURSE', () => {});
+  room.addPlayer(socket('a'), 'Ali');
+  room.addPlayer(socket('b'), 'Veli');
+  room.handleSetMode('a', 'cursed');
+  check('a guest cannot pick the curses', !room.handleSetCurses('b', { thick_hide: 2 }));
+  room.handleSetCurses('a', { thick_hide: 9, sharp_fangs: 2, endless_waves: 1, bogus: 3, dry_flasks: -1 });
+  const loadout = room.getCurses();
+  check('the loadout is clamped and cleaned', loadout.thick_hide === 3 && loadout.sharp_fangs === 2 && loadout.endless_waves === 1
+    && !('bogus' in loadout) && loadout.dry_flasks === undefined, JSON.stringify(loadout));
+  check('heat adds up rank × heat', heatOf(loadout) === 3 + 2 + 2);
+  room.startClassSelect('a');
+  for (const id of ['a', 'b']) { room.handleClassSelect(id, 'warrior'); room.handleReady(id); }
+  check('curses are locked once the run starts', !room.handleSetCurses('a', {}));
+  const rooms = room['rooms'] as Array<{ category: string; isBossRoom: boolean; wavesRemaining: number }>;
+  check('Bitmeyen Dalga adds a wave to every combat room', rooms.filter((r) => r.category === 'normal' && !r.isBossRoom).every((r) => r.wavesRemaining >= 1));
+  const sample = [...monstersOf(room).values()][0];
+  const hpBefore = sample.state.maxHp; const atkBefore = sample.scaledAttack;
+  broadcasts.length = 0;
+  tick(room, 1);
+  check('Kalın Deri and Keskin Diş land on the monsters once', sample.state.maxHp === Math.round(hpBefore * 1.6) && sample.scaledAttack === Math.round(atkBefore * 1.3), `${hpBefore}→${sample.state.maxHp}`);
+  tick(room, 1);
+  check('…and not twice', sample.state.maxHp === Math.round(hpBefore * 1.6));
+  const st = eventsOf<GameState>('game:state').pop();
+  check('the state carries the loadout', st?.curses?.thick_hide === 3);
+  for (const p of (room['players'] as Map<string, Player>).values()) { p.state.alive = false; p.state.hp = 0; p['respawnTimer'] = 9999; }
+  tick(room, 2);
+  const summary = eventsOf<RunSummary>('game:run_summary').pop()!;
+  check('the summary carries the heat', summary.modeResult?.kind === 'cursed' && summary.modeResult.heat === 7 && summary.party.heat === 7);
+  const facts = factsFor(summary, 'a')!;
+  const hot = DAILY_POOL.find((d) => d.id === 'd_cursed')!;
+  const inst: ChallengeInstance = { id: hot.id, def: hot, scope: 'daily', title: hot.title, description: hot.description, target: hot.target, reward: hot.reward };
+  check('heat gates the cursed objectives', challengeGain(inst, { ...facts, floorsCleared: 5 }) === 5 && challengeGain(inst, { ...facts, floorsCleared: 5, heat: 1 }) === 0);
+  check('more heat, more shards', curseShards(7, 10, true) > curseShards(3, 10, true) && curseShards(0, 10, true) === 0);
+  check('the weekly heat objective exists', WEEKLY_POOL.some((d) => d.when?.minHeat && d.when.modes?.includes('cursed')));
+  void dailyChallenges;
+  room.destroy();
+}
+{
+  // An uncursed mode ignores a loadout left over in the room.
+  const room = new GameRoom(io, 'NOCURSE', () => {});
+  room.addPlayer(socket('a'), 'Ali');
+  room.isSolo = true;
+  room.skipToClassSelect();
+  room.handleSetCurses('a', { thick_hide: 3 });
+  room.handleSetMode('a', 'story');
+  room.handleClassSelect('a', 'warrior'); room.handleReady('a');
+  const m = [...monstersOf(room).values()][0];
+  const hp = m.state.maxHp;
+  tick(room, 2);
+  check('curses only apply in Lanetli Sefer', m.state.maxHp === hp);
+  room.destroy();
+}
+
+// ---------------------------------------------------------------------------
+section('Seeded events (daily)');
+{
+  const evs = (room: GameRoom): string => {
+    const ev = room['events'];
+    return `${ev.debugFloorEvent()}|${ev.debugProps().map((p: { kind: string; x: number; y: number }) => `${p.kind}@${p.x},${p.y}`).join(';')}`;
+  };
+  const one = startRun('daily', [['a', 'warrior']], true);
+  const two = startRun('daily', [['x', 'mage']], true);
+  let same = true; let any = false;
+  for (let f = 1; f < 8; f++) {
+    if (evs(one) !== evs(two)) same = false;
+    if (evs(one) !== 'null|') any = true;
+    finishFloor(one); leaveShop(one);
+    finishFloor(two); leaveShop(two);
+  }
+  check('two daily rooms roll the same floor events and props', same && any);
+  one.destroy(); two.destroy();
 }
 
 console.log(failures === 0 ? '\nAll mode checks passed.\n' : `\n${failures} mode check(s) failed.\n`);

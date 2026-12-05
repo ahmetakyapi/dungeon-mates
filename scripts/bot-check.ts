@@ -28,12 +28,13 @@ import type { Server, Socket } from 'socket.io';
 import { GameRoom } from '../server/GameRoom';
 import { Monster } from '../server/entities/Monster';
 import type { Player } from '../server/entities/Player';
-import { BotController, botPickBlessing, botPickTalent, botShoppingList } from '../server/BotController';
+import { BotController, botPickBlessing, botPickCard, botShoppingList } from '../server/BotController';
+import type { RelicEffects } from '../server/RelicEffects';
 import {
   BLESSINGS, BOT_NAMES, BOT_TUNING, CLASS_STATS, MAX_BOTS, MAX_PLAYERS, TICK_RATE,
-  createRng, isBotId, pickBotClass,
+  createRng, isBotId, pickBotClass, SHOP_ITEMS,
   type BlessingId, type DungeonRoom, type LootState, type MonsterType, type PlayerClass,
-  type PlayerInput, type TalentDef, type TileType,
+  type PlayerInput, type TileType,
 } from '../shared/types';
 
 // --- determinism ------------------------------------------------------------
@@ -212,7 +213,6 @@ class Human {
   private stuckTicks = 0;
   private shake = 0;
   private shakeDir = { x: 0, y: 0 };
-  private seenTalents = 0;
   private foe: Monster | null = null;
   private foeUntil = 0;
 
@@ -324,14 +324,14 @@ class Human {
     if (step) { input.dx = step.x; input.dy = step.y; }
   }
 
+  /** Level-up and relic cards: the stand-in human picks like a bot would. */
   private pickTalents(): void {
-    for (; this.seenTalents < broadcasts.length; this.seenTalents++) {
-      const b = broadcasts[this.seenTalents];
-      if (b.event !== 'game:talent_choice') continue;
-      const data = b.data as { playerId: string; talents: TalentDef[] };
-      if (data.playerId !== HUMAN) continue;
-      const pick = botPickTalent(this.player, data.talents);
-      if (pick) this.room.handleSelectTalent(HUMAN, pick.id);
+    const relics = this.room['relics'] as RelicEffects;
+    for (let guard = 0; guard < 8; guard++) {
+      const offer = relics.activeOffer(this.player);
+      if (!offer) return;
+      const pick = botPickCard(this.player, offer.cards, relics.relicsOf(this.player));
+      if (!pick || !this.room.handlePickCard(HUMAN, pick)) return;
     }
   }
 
@@ -906,7 +906,11 @@ section('Talents, blessings, shop');
   arena(room);
   const bots = [...botsOf(room).values()];
   for (const b of bots) room['grantLevel'](b.player, 5);
-  check('bots pick a talent for every level they reach', bots.every((b) => b.player.state.talents.length === 4 && !b.player.state.pendingTalentChoice), bots.map((b) => b.player.state.talents.join('/')).join('  '));
+  // Every level is a card now (talent, relic or boon): four levels, four picks,
+  // nothing left waiting. Their own branch's talent is the usual pick.
+  const relicFx = room['relics'] as RelicEffects;
+  check('bots take a card for every level they reach', bots.every((b) => relicFx.picksTaken(b.player) === 4 && !b.player.state.pendingTalentChoice && relicFx.activeOffer(b.player) === null), bots.map((b) => `${b.player.state.talents.join('/')} ${b.player.state.relics ?? ''}`).join('  '));
+  check('…mostly talents', bots.every((b) => b.player.state.talents.length >= 3));
   check('…all on one branch', bots.every((b) => b.player.state.talentBranch !== null));
   room['awakenShrine'](roomsOf(room)[0], playersOf(room).get(HUMAN)!);
   const data = room['runData'] as Map<Player, { blessings: BlessingId[]; offer: BlessingId[] | null }>;
@@ -918,10 +922,18 @@ section('Talents, blessings, shop');
 
   for (const b of bots) b.player.state.gold = 200;
   bots[0].player.state.hp = 10;
+  // The rolled stock guarantees a consumable, not a health potion: make sure one
+  // is on the counter so this checks the bot's choice, not the dice.
+  const rollStock = (room['rollStock'] as () => typeof SHOP_ITEMS).bind(room);
+  room['rollStock'] = () => {
+    const stock = rollStock();
+    if (!stock.some((i) => i.id === 'small_health')) stock.unshift(SHOP_ITEMS.find((i) => i.id === 'small_health')!);
+    return stock;
+  };
   room['startShoppingPhase']();
   const spent = bots.map((b) => 200 - b.player.state.gold);
   check('bots buy something useful', spent.every((g) => g > 0), `spent ${spent.join(', ')} gold`);
-  check('a hurt bot buys a potion first', bots[0].player.state.hp > 10);
+  check('a hurt bot buys a potion first', bots[0].player.state.hp > 10, (room['shopStock'] as Array<{ id: string }>).map((i) => i.id).join(','));
   check('bots are done; the shop waits for the human', room.getPhase() === 'shopping');
   room.handleShopDone(HUMAN);
   check('human done → next floor', room.getPhase() === 'playing');

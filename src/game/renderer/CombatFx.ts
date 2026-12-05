@@ -1,0 +1,432 @@
+// ==========================================
+// Dungeon Mates — Vuruş efektleri (combat juice)
+//
+// Sabit havuzlu, kare başına hiç nesne üretmeyen efektler:
+//   - halka: çarpma, büyü, doğuş, seviye atlama dalgaları
+//   - parıltı: kritik vuruşta dört kollu ışık yıldızı
+//   - savurma izi (smear): kılıç yayı, mızrak hamlesi, atış ağzı
+//   - ışık sütunu: dirilme ve seviye atlama
+//   - kırık parçalar: boyama canavar ölünce kendi resminden kesilen
+//     parçalara ayrılır, yere düşüp seker ve söner; ruhlar yukarı dağılır.
+//
+// Hepsi dünya koordinatında tutulur, `render` kamera kaydırmasını uygular.
+// Havuz dolunca en eski yuva yeniden kullanılır.
+// ==========================================
+
+import { glowSprite, softDot, drawSparkle } from './WorldFx';
+import { artBody } from './EntityArt';
+
+const RINGS = 32;
+const GLINTS = 16;
+const SMEARS = 16;
+const PILLARS = 6;
+const SHARDS = 144;
+
+/** Savurma izinin türü. */
+export const SMEAR_ARC = 0;
+export const SMEAR_THRUST = 1;
+
+export class CombatFx {
+  // --- Halkalar ---
+  private readonly rX = new Float32Array(RINGS);
+  private readonly rY = new Float32Array(RINGS);
+  private readonly rR0 = new Float32Array(RINGS);
+  private readonly rR1 = new Float32Array(RINGS);
+  private readonly rLife = new Float32Array(RINGS);
+  private readonly rMax = new Float32Array(RINGS);
+  private readonly rW = new Float32Array(RINGS);
+  /** Yassılık: 1 daire, <1 yerde yatan elips. */
+  private readonly rFlat = new Float32Array(RINGS);
+  private readonly rColor: string[] = new Array<string>(RINGS).fill('#ffffff');
+  private rNext = 0;
+
+  // --- Parıltılar ---
+  private readonly gX = new Float32Array(GLINTS);
+  private readonly gY = new Float32Array(GLINTS);
+  private readonly gSize = new Float32Array(GLINTS);
+  private readonly gLife = new Float32Array(GLINTS);
+  private readonly gMax = new Float32Array(GLINTS);
+  private readonly gRot = new Float32Array(GLINTS);
+  private readonly gColor: string[] = new Array<string>(GLINTS).fill('#ffffff');
+  private gNext = 0;
+
+  // --- Savurma izleri ---
+  private readonly sX = new Float32Array(SMEARS);
+  private readonly sY = new Float32Array(SMEARS);
+  private readonly sAng = new Float32Array(SMEARS);
+  private readonly sSpan = new Float32Array(SMEARS);
+  private readonly sR = new Float32Array(SMEARS);
+  private readonly sThick = new Float32Array(SMEARS);
+  private readonly sLife = new Float32Array(SMEARS);
+  private readonly sMax = new Float32Array(SMEARS);
+  private readonly sKind = new Uint8Array(SMEARS);
+  private readonly sColor: string[] = new Array<string>(SMEARS).fill('#ffffff');
+  private sNext = 0;
+
+  // --- Işık sütunları ---
+  private readonly pX = new Float32Array(PILLARS);
+  private readonly pY = new Float32Array(PILLARS);
+  private readonly pW = new Float32Array(PILLARS);
+  private readonly pH = new Float32Array(PILLARS);
+  private readonly pLife = new Float32Array(PILLARS);
+  private readonly pMax = new Float32Array(PILLARS);
+  private readonly pColor: string[] = new Array<string>(PILLARS).fill('#ffffff');
+  private pNext = 0;
+
+  // --- Kırık parçalar ---
+  private readonly kX = new Float32Array(SHARDS);
+  private readonly kY = new Float32Array(SHARDS);
+  private readonly kVX = new Float32Array(SHARDS);
+  private readonly kVY = new Float32Array(SHARDS);
+  private readonly kRot = new Float32Array(SHARDS);
+  private readonly kVR = new Float32Array(SHARDS);
+  private readonly kLife = new Float32Array(SHARDS);
+  private readonly kMax = new Float32Array(SHARDS);
+  private readonly kGround = new Float32Array(SHARDS);
+  private readonly kGrav = new Float32Array(SHARDS);
+  /** Kaynak dikdörtgen (resmin pikseli) ve hedef boyut (mantıksal px). */
+  private readonly kSX = new Float32Array(SHARDS);
+  private readonly kSY = new Float32Array(SHARDS);
+  private readonly kSW = new Float32Array(SHARDS);
+  private readonly kSH = new Float32Array(SHARDS);
+  private readonly kDW = new Float32Array(SHARDS);
+  private readonly kDH = new Float32Array(SHARDS);
+  private readonly kFlip = new Uint8Array(SHARDS);
+  private readonly kGhost = new Uint8Array(SHARDS);
+  /** 1/2: the cell's upper-left / lower-right triangle — shards, not tiles. */
+  private readonly kTri = new Uint8Array(SHARDS);
+  private readonly kKey: string[] = new Array<string>(SHARDS).fill('');
+  private kNext = 0;
+  private live = 0;
+
+  /** Herhangi bir efekt canlı mı (boşta render'ı atlamak için). */
+  get active(): boolean {
+    return this.live > 0;
+  }
+
+  ring(x: number, y: number, r0: number, r1: number, life: number, color: string, width = 1, flat = 1): void {
+    const i = this.rNext;
+    this.rNext = (i + 1) % RINGS;
+    this.rX[i] = x; this.rY[i] = y; this.rR0[i] = r0; this.rR1[i] = r1;
+    this.rLife[i] = life; this.rMax[i] = life; this.rW[i] = width; this.rFlat[i] = flat;
+    this.rColor[i] = color;
+    this.live = 1;
+  }
+
+  glint(x: number, y: number, size: number, life: number, color: string): void {
+    const i = this.gNext;
+    this.gNext = (i + 1) % GLINTS;
+    this.gX[i] = x; this.gY[i] = y; this.gSize[i] = size; this.gLife[i] = life; this.gMax[i] = life;
+    this.gRot[i] = (Math.random() - 0.5) * 0.5;
+    this.gColor[i] = color;
+    this.live = 1;
+  }
+
+  /**
+   * Silah izi. ARC: (x, y) merkezli, `angle` yönünde `span` radyanlık yay,
+   * yarıçap `r`, kalınlık `thick`. THRUST: (x, y)'den `angle` yönünde `r`
+   * uzunluğunda sivrilen hamle izi.
+   */
+  smear(kind: number, x: number, y: number, angle: number, span: number, r: number, thick: number, life: number, color: string): void {
+    const i = this.sNext;
+    this.sNext = (i + 1) % SMEARS;
+    this.sKind[i] = kind; this.sX[i] = x; this.sY[i] = y; this.sAng[i] = angle; this.sSpan[i] = span;
+    this.sR[i] = r; this.sThick[i] = thick; this.sLife[i] = life; this.sMax[i] = life;
+    this.sColor[i] = color;
+    this.live = 1;
+  }
+
+  pillar(x: number, y: number, w: number, h: number, life: number, color: string): void {
+    const i = this.pNext;
+    this.pNext = (i + 1) % PILLARS;
+    this.pX[i] = x; this.pY[i] = y; this.pW[i] = w; this.pH[i] = h; this.pLife[i] = life; this.pMax[i] = life;
+    this.pColor[i] = color;
+    this.live = 1;
+  }
+
+  /**
+   * Boyama canavarı kendi resminden kesilen parçalara böler. (cx, footY)
+   * ayak noktası, `h` çizim boyu, `aspect` resmin en/boy oranı. (dx, dy)
+   * öldüren vuruşun yönü: parçalar o yöne savrulur. `ghost` ruh türleri için:
+   * düşmez, yukarı dağılıp söner. Resim yoksa false döner.
+   */
+  shatter(
+    key: string, cx: number, footY: number, h: number, aspect: number, faceLeft: boolean,
+    cols: number, rows: number, dx: number, dy: number, power: number, ghost: boolean,
+  ): boolean {
+    const body = artBody(key);
+    if (!body) return false;
+    const w = h * aspect;
+    const cw = body.width / cols;
+    const ch = body.height / rows;
+    const dw = w / cols;
+    const dh = h / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        for (let tri = 1; tri <= 2; tri++) {
+        const i = this.kNext;
+        this.kNext = (i + 1) % SHARDS;
+        // Resim aynalanmışsa sütun da aynalanır, parça bulunduğu yerden kopar.
+        const col = faceLeft ? cols - 1 - c : c;
+        const ox = -w / 2 + (c + 0.5) * dw;
+        const oy = -h + (r + 0.5) * dh;
+        this.kX[i] = cx + ox;
+        this.kY[i] = footY + oy;
+        // Merkezden dışarı + vuruş yönü + biraz yukarı.
+        const len = Math.hypot(ox, oy + h / 2) || 1;
+        const out = 22 + Math.random() * 30;
+        if (ghost) {
+          this.kVX[i] = (ox / len) * 14 + (Math.random() - 0.5) * 10;
+          this.kVY[i] = -18 - Math.random() * 26;
+          this.kGrav[i] = -10;
+          this.kVR[i] = (Math.random() - 0.5) * 2;
+        } else {
+          this.kVX[i] = (ox / len) * out * power + dx * 40 * power + (Math.random() - 0.5) * 18;
+          this.kVY[i] = ((oy + h / 2) / len) * out * 0.6 * power + dy * 30 * power - 50 - Math.random() * 40;
+          this.kGrav[i] = 260;
+          this.kVR[i] = (Math.random() - 0.5) * 14;
+        }
+        this.kRot[i] = 0;
+        this.kGround[i] = footY - 1 + Math.random() * 4;
+        const life = ghost ? 0.6 + Math.random() * 0.3 : 0.5 + Math.random() * 0.35;
+        this.kLife[i] = life; this.kMax[i] = life;
+        this.kSX[i] = col * cw; this.kSY[i] = r * ch; this.kSW[i] = cw; this.kSH[i] = ch;
+        this.kDW[i] = dw; this.kDH[i] = dh;
+        this.kFlip[i] = faceLeft ? 1 : 0;
+        this.kGhost[i] = ghost ? 1 : 0;
+        this.kTri[i] = tri;
+        this.kKey[i] = key;
+        // The two halves of a cell part ways a little.
+        const side = tri === 1 ? -1 : 1;
+        this.kVX[i] += side * 8;
+        this.kVY[i] += side * 6;
+        this.kVR[i] += side * 2;
+        }
+      }
+    }
+    this.live = 1;
+    return true;
+  }
+
+  update(dt: number): void {
+    if (this.live === 0) return;
+    let any = 0;
+    for (let i = 0; i < RINGS; i++) if (this.rLife[i] > 0) { this.rLife[i] -= dt; any = 1; }
+    for (let i = 0; i < GLINTS; i++) if (this.gLife[i] > 0) { this.gLife[i] -= dt; any = 1; }
+    for (let i = 0; i < SMEARS; i++) if (this.sLife[i] > 0) { this.sLife[i] -= dt; any = 1; }
+    for (let i = 0; i < PILLARS; i++) if (this.pLife[i] > 0) { this.pLife[i] -= dt; any = 1; }
+    for (let i = 0; i < SHARDS; i++) {
+      if (this.kLife[i] <= 0) continue;
+      any = 1;
+      this.kLife[i] -= dt;
+      this.kVY[i] += this.kGrav[i] * dt;
+      this.kX[i] += this.kVX[i] * dt;
+      this.kY[i] += this.kVY[i] * dt;
+      this.kRot[i] += this.kVR[i] * dt;
+      if (this.kGhost[i] === 0 && this.kY[i] > this.kGround[i] && this.kVY[i] > 0) {
+        // Yere çarpar, seker, sonra yatar.
+        this.kY[i] = this.kGround[i];
+        this.kVY[i] *= -0.32;
+        this.kVX[i] *= 0.55;
+        this.kVR[i] *= 0.45;
+        if (Math.abs(this.kVY[i]) < 12) { this.kVY[i] = 0; this.kGrav[i] = 0; this.kVX[i] *= 0.6; }
+      }
+      if (this.kGhost[i] === 1) { this.kVX[i] *= 0.97; }
+    }
+    this.live = any;
+  }
+
+  render(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
+    if (this.live === 0) return;
+    const prevAlpha = ctx.globalAlpha;
+
+    // Işık sütunları (en altta)
+    for (let i = 0; i < PILLARS; i++) {
+      const life = this.pLife[i];
+      if (life <= 0) continue;
+      const t = 1 - life / this.pMax[i];
+      const x = this.pX[i] - camX;
+      const y = this.pY[i] - camY;
+      const grow = Math.min(1, t * 5);
+      const fade = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+      const w = this.pW[i] * (1 - t * 0.5);
+      const h = this.pH[i] * grow;
+      // A beam of soft light, not three flat bars: the glow sprite stretched
+      // tall (soft sides, soft top), a brighter body and a white-hot core.
+      const glow = glowSprite(this.pColor[i]);
+      const core = softDot('#ffffff');
+      if (glow && core) {
+        const op = ctx.globalCompositeOperation;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.5 * fade;
+        ctx.drawImage(glow, x - w * 1.6, y - h * 1.15, w * 3.2, h * 1.3);
+        ctx.globalAlpha = 0.55 * fade;
+        ctx.drawImage(glow, x - w * 0.7, y - h * 1.05, w * 1.4, h * 1.15);
+        ctx.globalCompositeOperation = op;
+        ctx.globalAlpha = 0.75 * fade;
+        const cw = Math.max(1, w * 0.36);
+        ctx.drawImage(core, x - cw, y - h, cw * 2, h);
+        // Pool where the beam meets the floor.
+        ctx.globalAlpha = 0.45 * fade;
+        ctx.drawImage(glow, x - w * 2.2, y - w * 0.8, w * 4.4, w * 1.6);
+      }
+    }
+
+    // Savurma izleri
+    for (let i = 0; i < SMEARS; i++) {
+      const life = this.sLife[i];
+      if (life <= 0) continue;
+      const t = 1 - life / this.sMax[i];
+      const x = this.sX[i] - camX;
+      const y = this.sY[i] - camY;
+      const color = this.sColor[i];
+      if (this.sKind[i] === SMEAR_ARC) {
+        // Baş hızla süpürür, kuyruk arkasından yetişir.
+        const span = this.sSpan[i];
+        const a0 = this.sAng[i] - span / 2;
+        const head = a0 + span * Math.min(1, t * 2.6);
+        const tail = a0 + span * Math.max(0, (t - 0.25) / 0.75);
+        if (head - tail < 0.02) continue;
+        const r = this.sR[i];
+        const th = this.sThick[i] * (1 - t * 0.6);
+        // Hot white body, class-coloured rim: reads on light and dark floors.
+        ctx.globalAlpha = 0.9 * (1 - t * t);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, r + 1, tail, head, false);
+        ctx.arc(x, y, Math.max(1, r - th - 1), head, tail, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(x, y, r, tail + (head - tail) * 0.25, head, false);
+        ctx.arc(x, y, Math.max(1, r - th), head, tail + (head - tail) * 0.25, true);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        const a = this.sAng[i];
+        const cos = Math.cos(a);
+        const sin = Math.sin(a);
+        const len = this.sR[i] * (0.55 + 0.45 * Math.min(1, t * 4));
+        const start = this.sR[i] * Math.max(0, (t - 0.3) / 0.7) * 0.8;
+        const th = this.sThick[i] * (1 - t * 0.5);
+        const bx = x + cos * start;
+        const by = y + sin * start;
+        ctx.globalAlpha = 0.85 * (1 - t);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(bx - sin * th, by + cos * th);
+        ctx.lineTo(x + cos * len, y + sin * len);
+        ctx.lineTo(bx + sin * th, by - cos * th);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 0.9 * (1 - t);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(x + cos * len, y + sin * len);
+        ctx.stroke();
+      }
+    }
+
+    // Halkalar
+    ctx.lineWidth = 1;
+    for (let i = 0; i < RINGS; i++) {
+      const life = this.rLife[i];
+      if (life <= 0) continue;
+      const t = 1 - life / this.rMax[i];
+      const e = 1 - (1 - t) * (1 - t) * (1 - t);
+      const r = this.rR0[i] + (this.rR1[i] - this.rR0[i]) * e;
+      ctx.globalAlpha = (1 - t) * 0.9;
+      ctx.strokeStyle = this.rColor[i];
+      ctx.lineWidth = Math.max(0.5, this.rW[i] * (1 - t * 0.7));
+      ctx.beginPath();
+      ctx.ellipse(this.rX[i] - camX, this.rY[i] - camY, r, r * this.rFlat[i], 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+
+    // Parıltılar (en üstte)
+    for (let i = 0; i < GLINTS; i++) {
+      const life = this.gLife[i];
+      if (life <= 0) continue;
+      const t = 1 - life / this.gMax[i];
+      // Bir an büyür, sonra incelerek kaybolur.
+      const s = this.gSize[i] * (t < 0.2 ? t / 0.2 : 1 - (t - 0.2) * 0.9);
+      const x = this.gX[i] - camX;
+      const y = this.gY[i] - camY;
+      const a = 1 - t * t;
+      const glow = glowSprite(this.gColor[i]);
+      if (glow) {
+        const op = ctx.globalCompositeOperation;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.5 * a;
+        ctx.drawImage(glow, x - s * 1.1, y - s * 1.1, s * 2.2, s * 2.2);
+        ctx.globalCompositeOperation = op;
+      }
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(this.gRot[i]);
+      drawSparkle(ctx, 0, 0, s * 1.15, this.gColor[i], a);
+      drawSparkle(ctx, 0, 0, s * 0.75, '#ffffff', a);
+      ctx.restore();
+    }
+    ctx.globalAlpha = prevAlpha;
+  }
+
+  /**
+   * Death shards. Drawn on the ground layer, under the living, so debris
+   * never covers a hero; the white pop of the first frames still reads.
+   */
+  renderShards(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
+    if (this.live === 0) return;
+    const prevAlpha = ctx.globalAlpha;
+    // Kırık parçalar
+    for (let i = 0; i < SHARDS; i++) {
+      const life = this.kLife[i];
+      if (life <= 0) continue;
+      const src = artBody(this.kKey[i], false);
+      if (!src) continue;
+      const t = 1 - life / this.kMax[i];
+      const ghost = this.kGhost[i] === 1;
+      const fade = ghost ? 1 - t : t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
+      const k = ghost ? 1 - t * 0.6 : t < 0.7 ? 1 : 1 - (t - 0.7) * 1.5;
+      ctx.globalAlpha = Math.max(0, fade) * (ghost ? 0.8 : 1);
+      ctx.save();
+      ctx.translate(this.kX[i] - camX, this.kY[i] - camY);
+      ctx.rotate(this.kRot[i]);
+      ctx.scale(this.kFlip[i] === 1 ? -k : k, k);
+      // Triangle clip: glass-like shards instead of a grid of tiles.
+      const hw = this.kDW[i] / 2 + 0.5;
+      const hh = this.kDH[i] / 2 + 0.5;
+      ctx.beginPath();
+      if (this.kTri[i] === 1) {
+        ctx.moveTo(-hw, -hh); ctx.lineTo(hw, -hh); ctx.lineTo(-hw, hh);
+      } else {
+        ctx.moveTo(hw, -hh); ctx.lineTo(hw, hh); ctx.lineTo(-hw, hh);
+      }
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(src, this.kSX[i], this.kSY[i], this.kSW[i], this.kSH[i],
+        -this.kDW[i] / 2, -this.kDH[i] / 2, this.kDW[i] + 0.5, this.kDH[i] + 0.5);
+      // İlk an beyaz: kopuş anı resmin kendisinden daha parlak okunur.
+      if (t < 0.12) {
+        const fl = artBody(this.kKey[i], true);
+        if (fl) {
+          ctx.globalAlpha = 1 - t / 0.12;
+          ctx.drawImage(fl, this.kSX[i], this.kSY[i], this.kSW[i], this.kSH[i],
+            -this.kDW[i] / 2, -this.kDH[i] / 2, this.kDW[i] + 0.5, this.kDH[i] + 0.5);
+        }
+      }
+      ctx.restore();
+    }
+
+    ctx.globalAlpha = prevAlpha;
+  }
+
+  clear(): void {
+    this.rLife.fill(0); this.gLife.fill(0); this.sLife.fill(0); this.pLife.fill(0); this.kLife.fill(0);
+    this.live = 0;
+  }
+}

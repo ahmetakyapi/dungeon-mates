@@ -2,7 +2,7 @@
 
 import { CLASS_ROLES, CLASS_STATS } from '../../../shared/types';
 import type { PlayerState } from '../../../shared/types';
-import { Bar, Panel, PixelIcon } from './ui';
+import { Bar, Panel, Icon } from './ui';
 
 type PlayerHoverCardProps = {
   player: PlayerState;
@@ -38,9 +38,9 @@ export function PlayerHoverCard({ player, isVisible }: PlayerHoverCardProps) {
       </div>
 
       <dl className="mt-2 grid grid-cols-3 gap-2 text-[13px]">
-        <div className="flex items-center gap-1.5"><PixelIcon name="sword" size={12} color="var(--gu-dim)" /><dt className="sr-only">Saldırı</dt><dd className="gu-num font-semibold">{player.attack}</dd></div>
-        <div className="flex items-center gap-1.5"><PixelIcon name="shield" size={12} color="var(--gu-dim)" /><dt className="sr-only">Savunma</dt><dd className="gu-num font-semibold">{player.defense}</dd></div>
-        <div className="flex items-center gap-1.5"><PixelIcon name="skull" size={12} color="var(--gu-dim)" /><dt className="sr-only">Öldürme</dt><dd className="gu-num font-semibold">{player.score}</dd></div>
+        <div className="flex items-center gap-1.5"><Icon name="sword" size={16} color="var(--gu-dim)" /><dt className="sr-only">Saldırı</dt><dd className="gu-num font-semibold">{player.attack}</dd></div>
+        <div className="flex items-center gap-1.5"><Icon name="shield" size={16} color="var(--gu-dim)" /><dt className="sr-only">Savunma</dt><dd className="gu-num font-semibold">{player.defense}</dd></div>
+        <div className="flex items-center gap-1.5"><Icon name="skull" size={16} color="var(--gu-dim)" /><dt className="sr-only">Öldürme</dt><dd className="gu-num font-semibold">{player.score}</dd></div>
       </dl>
 
       {!player.alive && (

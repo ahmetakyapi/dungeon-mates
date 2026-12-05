@@ -1,20 +1,26 @@
-import type { DungeonRoom, GameState, TileType } from '../../../shared/types';
+import type { GameState, TileType } from '../../../shared/types';
 import { CLASS_STATS, ROOM_CATEGORY_INFO, floorTheme } from '../../../shared/types';
 import {
   T_CHEST, T_DOOR, T_DOOR_LOCKED, T_DOOR_SEALED, T_FLOOR, T_LAVA, T_STAIRS, T_VOID, T_WALL, T_WATER,
   VISION_RADIUS, VISION_RADIUS_DARKNESS, revealFrom,
 } from './sight';
-import { drawCount, drawGlyph, type GlyphName } from './glyphs';
+import { drawBadge, iconColor, roomMark } from './icons';
 
 /**
  * The minimap's memory and its painter.
  *
  * MinimapModel remembers what the party has seen on this floor (one byte per
- * tile, revealed with the same shadowcasting the fog of war uses) and notices
- * when anything the map shows has changed. MinimapView paints a model onto one
- * canvas: a static layer (rooms, corridors, walls, glyphs) that is redrawn only
- * when the model's version moves, and a cheap marker pass on top (party dots,
- * the pulsing frontier).
+ * tile, revealed with the same shadowcasting the fog of war uses), what is in
+ * sight right now, which rooms someone has walked into, and notices when
+ * anything the map shows has changed.
+ *
+ * MinimapView paints a model onto one canvas at the screen's own density:
+ *   - a static layer (rooms, corridors, walls, doors, badges) redrawn only when
+ *     the model's version moves,
+ *   - a sight layer (one pixel per tile, scaled up smooth) that lights what the
+ *     party sees now,
+ *   - a cheap marker pass on top: monsters in sight, party, frontier, and, in
+ *     the corner window, pointers to what lies off the edge.
  *
  * Nothing here allocates per tick: buffers are sized once per floor and the
  * view compares integer signatures to decide whether to draw at all.
@@ -29,36 +35,25 @@ const MAX_ROOMS = 64;
 const MAX_FRONTIER = 256;
 const MAX_FEATURES = 48;
 
-const BG = '#06070c';
-const PLATE = 'rgba(6,7,12,0.78)';
+const BG = '#0c0b0f';
 const DANGER = '#e5484d';
 const DANGER_SAFE = '#fb923c';
-const EMBER = '#ff8a3d';
+const EMBER = '#ff9a4a';
+const EMBER_HI = '#ffd9a0';
+const SLATE = '#8a93b3';
 
 const isSolid = (c: number): boolean => c === T_WALL || c === T_VOID;
 
+function hexToRgb(h: string): number {
+  return parseInt(h.slice(1, 7), 16);
+}
 function mix(a: string, b: string, t: number): string {
-  const pa = parseInt(a.slice(1), 16);
-  const pb = parseInt(b.slice(1), 16);
+  const pa = hexToRgb(a);
+  const pb = hexToRgb(b);
   const r = Math.round(((pa >> 16) & 255) * (1 - t) + ((pb >> 16) & 255) * t);
   const g = Math.round(((pa >> 8) & 255) * (1 - t) + ((pb >> 8) & 255) * t);
   const bl = Math.round((pa & 255) * (1 - t) + (pb & 255) * t);
-  return `rgb(${r},${g},${bl})`;
-}
-
-/** Does this room still carry its own mark on the map? */
-function roomGlyph(room: DungeonRoom): GlyphName | null {
-  if (room.isBossRoom) return 'boss';
-  switch (room.category) {
-    case 'rest': return 'rest';
-    case 'shrine': return room.featureUsed ? null : 'shrine';
-    // An arena mid-fight reads as a fight (the count), not as a landmark.
-    case 'arena': return room.featureUsed || (room.arenaWave ?? 0) > 0 ? null : 'arena';
-    case 'treasure': return room.cleared ? null : 'treasure';
-    case 'trap': return room.cleared ? null : 'trap';
-    case 'champion': return room.cleared ? null : 'champion';
-    default: return room.isStartRoom ? 'start' : null;
-  }
+  return `#${((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1)}`;
 }
 
 export class MinimapModel {
@@ -66,15 +61,22 @@ export class MinimapModel {
   dh = 0;
   codes = new Uint8Array(0);
   seen = new Uint8Array(0);
+  /** In sight of a living party member right now. */
+  vis = new Uint8Array(0);
   /** Index into dungeon.rooms for each tile, -1 in corridors. */
   roomAt = new Int8Array(0);
+  /** A room any of whose tiles has been seen. */
   roomSeen = new Uint8Array(MAX_ROOMS);
+  /** A room a living party member has stood in. */
+  roomVisited = new Uint8Array(MAX_ROOMS);
   roomAlive = new Int16Array(MAX_ROOMS);
   /** Room the local player stands in (index), -1 in a corridor. */
   hereRoom = -1;
 
   /** Bounds of everything seen so far, in tiles (inclusive). */
   minX = 0; maxX = 0; minY = 0; maxY = 0;
+  /** Bounds of the whole floor's walkable ground — framing only, never drawn. */
+  fMinX = 0; fMaxX = 0; fMinY = 0; fMaxY = 0;
 
   /** Seen walkable tiles that border an unseen walkable one, outside rooms. */
   frontier = new Int32Array(MAX_FRONTIER);
@@ -82,6 +84,8 @@ export class MinimapModel {
   features = new Int32Array(MAX_FEATURES);
   featureKind = new Uint8Array(MAX_FEATURES);
   featureCount = 0;
+  /** First seen staircase, -1 if none. */
+  stairsAt = -1;
 
   hasStairs = false;
   hasChest = false;
@@ -89,15 +93,19 @@ export class MinimapModel {
   hasLava = false;
   hasWater = false;
   hasUncleared = false;
+  hasUnexplored = false;
 
   /** Bumps whenever the static layer must be repainted. */
   version = 0;
+  /** Bumps whenever the sight layer changed. */
+  visVersion = 0;
 
   private floor = -1;
   private roomCode = '';
   private roomCount = -1;
   private posHash = -1;
   private roomHash = -1;
+  private needBounds = false;
 
   /** Feed the latest state. Cheap when nothing changed. */
   update(state: GameState, localId: string): void {
@@ -127,6 +135,7 @@ export class MinimapModel {
         }
       }
     }
+    if (this.needBounds) { this.needBounds = false; this.floorBounds(); }
 
     // 2 — sight, only when someone stepped onto a new tile
     let radius = VISION_RADIUS;
@@ -140,13 +149,17 @@ export class MinimapModel {
     }
     if (h !== this.posHash) {
       this.posHash = h;
-      let fresh = 0;
+      const vis = this.vis;
+      vis.fill(0);
       for (const id in state.players) {
         const p = state.players[id];
         if (!p.alive) continue;
-        fresh += revealFrom(codes, seen, dw, dh, Math.floor(p.position.x), Math.floor(p.position.y), radius);
+        revealFrom(codes, vis, dw, dh, Math.floor(p.position.x), Math.floor(p.position.y), radius);
       }
+      let fresh = 0;
+      for (let i = 0; i < vis.length; i++) if (vis[i] === 1 && seen[i] === 0) { seen[i] = 1; fresh++; }
       if (fresh > 0) dirty = true;
+      this.visVersion++;
     }
     if (dirty) this.rescan();
 
@@ -160,8 +173,18 @@ export class MinimapModel {
       if (mx >= 0 && my >= 0 && mx < dw && my < dh) here = this.roomAt[my * dw + mx];
     }
     this.hereRoom = here;
+    for (const id in state.players) {
+      const p = state.players[id];
+      if (!p.alive) continue;
+      const px = Math.floor(p.position.x);
+      const py = Math.floor(p.position.y);
+      if (px < 0 || py < 0 || px >= dw || py >= dh) continue;
+      const r = this.roomAt[py * dw + px];
+      if (r >= 0 && this.roomVisited[r] === 0) { this.roomVisited[r] = 1; dirty = true; }
+    }
     let rh = here + 7;
     let uncleared = false;
+    let unexplored = false;
     const n = rooms.length < MAX_ROOMS ? rooms.length : MAX_ROOMS;
     for (let i = 0; i < n; i++) {
       const r = rooms[i];
@@ -173,13 +196,27 @@ export class MinimapModel {
       }
       this.roomAlive[i] = alive;
       if (!r.cleared && !r.isStartRoom && this.roomSeen[i] === 1) uncleared = true;
+      if (this.roomSeen[i] === 1 && this.roomVisited[i] === 0) unexplored = true;
       rh = (rh * 33 + (r.cleared ? 1 : 0) + (r.featureUsed ? 2 : 0) + ((r.arenaWave ?? 0) > 0 ? 4 : 0) + alive * 8) | 0;
     }
+    const props = state.runEvents?.props;
+    if (props) for (let i = 0; i < props.length; i++) rh = (rh * 17 + props[i].status.length + i) | 0;
     this.hasUncleared = uncleared;
+    this.hasUnexplored = unexplored;
     if (rh !== this.roomHash) { this.roomHash = rh; dirty = true; }
 
     if (dirty) this.version++;
   }
+
+  /** Development aid: mark the whole floor seen (window.__dmRevealMap). */
+  revealAll(): void {
+    if (this.seen.length === 0 || this.revealedVersion === this.version) return;
+    this.seen.fill(1);
+    this.rescan();
+    this.version++;
+    this.revealedVersion = this.version;
+  }
+  private revealedVersion = -1;
 
   private reset(state: GameState): void {
     const d = state.dungeon;
@@ -192,13 +229,16 @@ export class MinimapModel {
     if (this.codes.length !== size) {
       this.codes = new Uint8Array(size);
       this.seen = new Uint8Array(size);
+      this.vis = new Uint8Array(size);
       this.roomAt = new Int8Array(size);
     } else {
       this.codes.fill(0);
       this.seen.fill(0);
+      this.vis.fill(0);
     }
     this.roomAt.fill(-1);
     this.roomSeen.fill(0);
+    this.roomVisited.fill(0);
     const n = d.rooms.length < MAX_ROOMS ? d.rooms.length : MAX_ROOMS;
     for (let i = 0; i < n; i++) {
       const r = d.rooms[i];
@@ -212,9 +252,28 @@ export class MinimapModel {
     this.roomHash = -1;
     this.frontierCount = 0;
     this.featureCount = 0;
+    this.stairsAt = -1;
     this.minX = 0; this.maxX = 0; this.minY = 0; this.maxY = 0;
     this.hasStairs = this.hasChest = this.hasSealed = this.hasLava = this.hasWater = false;
+    this.needBounds = true;
     this.version++;
+    this.visVersion++;
+  }
+
+  private floorBounds(): void {
+    const { dw, dh, codes } = this;
+    let minX = dw, maxX = -1, minY = dh, maxY = -1;
+    for (let y = 0; y < dh; y++) {
+      for (let x = 0; x < dw; x++) {
+        if (isSolid(codes[y * dw + x])) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (maxX < 0) { minX = 0; maxX = dw - 1; minY = 0; maxY = dh - 1; }
+    this.fMinX = minX; this.fMaxX = maxX; this.fMinY = minY; this.fMaxY = maxY;
   }
 
   /** One pass over the seen tiles: bounds, discovered rooms, frontier, landmarks. */
@@ -223,6 +282,7 @@ export class MinimapModel {
     let minX = dw, maxX = -1, minY = dh, maxY = -1;
     let fc = 0;
     let feat = 0;
+    let stairsAt = -1;
     let stairs = false, chest = false, sealed = false, lava = false, water = false;
     for (let y = 0; y < dh; y++) {
       for (let x = 0; x < dw; x++) {
@@ -236,8 +296,11 @@ export class MinimapModel {
         if (y > maxY) maxY = y;
         const r = roomAt[i];
         if (r >= 0) this.roomSeen[r] = 1;
-        if (c === T_STAIRS) { stairs = true; if (feat < MAX_FEATURES) { this.features[feat] = i; this.featureKind[feat++] = T_STAIRS; } }
-        else if (c === T_CHEST) { chest = true; if (feat < MAX_FEATURES) { this.features[feat] = i; this.featureKind[feat++] = T_CHEST; } }
+        if (c === T_STAIRS) {
+          stairs = true;
+          if (stairsAt < 0) stairsAt = i;
+          if (feat < MAX_FEATURES) { this.features[feat] = i; this.featureKind[feat++] = T_STAIRS; }
+        } else if (c === T_CHEST) { chest = true; if (feat < MAX_FEATURES) { this.features[feat] = i; this.featureKind[feat++] = T_CHEST; } }
         else if (c === T_DOOR_LOCKED || c === T_DOOR_SEALED) sealed = true;
         else if (c === T_LAVA) lava = true;
         else if (c === T_WATER) water = true;
@@ -256,33 +319,58 @@ export class MinimapModel {
     this.minX = minX; this.maxX = maxX; this.minY = minY; this.maxY = maxY;
     this.frontierCount = fc;
     this.featureCount = feat;
+    this.stairsAt = stairsAt;
     this.hasStairs = stairs; this.hasChest = chest; this.hasSealed = sealed; this.hasLava = lava; this.hasWater = water;
   }
 
-  /** Paint the static layer at `S` pixels per tile. Called only when version moved. */
-  renderLayer(ctx: CanvasRenderingContext2D, S: number, state: GameState, colorSafe: boolean): void {
+  /**
+   * Paint the static layer at `S` device px per tile. Called only when the
+   * version moved. `dpr` scales line widths and badges.
+   */
+  renderLayer(ctx: CanvasRenderingContext2D, S: number, dpr: number, state: GameState, colorSafe: boolean): void {
     const { dw, dh, codes, seen, roomAt } = this;
     const theme = floorTheme(state.dungeon.currentFloor);
     const rooms = state.dungeon.rooms;
     const danger = colorSafe ? DANGER_SAFE : DANGER;
     ctx.clearRect(0, 0, dw * S, dh * S);
 
-    // Floor colour per room: the room you stand in is lit, uncleared rooms
-    // lean red, a room with something left to offer leans to its own colour.
+    // Ground colours: the floor's own stone pulled toward a cool slate so the
+    // map reads the same on every floor. The room you stand in is lit, a room
+    // still holding monsters leans red, a room with something to offer leans
+    // to its own colour.
+    const base = mix(theme.floor[2], SLATE, 0.3);
+    const corridor = mix(theme.floor[1], SLATE, 0.24);
     const n = rooms.length < MAX_ROOMS ? rooms.length : MAX_ROOMS;
-    const fills: string[] = [];
+    const fills = this.fills;
     for (let i = 0; i < n; i++) {
       const r = rooms[i];
-      const glyph = roomGlyph(r);
-      let fill = theme.floor[2];
-      if (i === this.hereRoom) fill = mix(theme.floor[3], '#ffd9a0', 0.3);
-      else if (r.isBossRoom) fill = r.cleared ? theme.floor[2] : mix(theme.floor[2], danger, 0.4);
-      else if (glyph && glyph !== 'start') fill = mix(theme.floor[2], ROOM_CATEGORY_INFO[r.category].color, 0.32);
-      else if (!r.cleared && !r.isStartRoom) fill = mix(theme.floor[2], danger, 0.24);
-      fills.push(fill);
+      const mk = roomMark(r);
+      let fill = base;
+      if (i === this.hereRoom) fill = mix(theme.floor[3], '#ffe2b0', 0.34);
+      else if (r.isBossRoom && !r.cleared) fill = mix(base, danger, 0.42);
+      else if (mk && mk.key !== 'start' && !mk.done) fill = mix(base, iconColor(mk.key), 0.3);
+      else if (!r.cleared && !r.isStartRoom) fill = mix(base, danger, 0.26);
+      else if (this.roomVisited[i] === 0) fill = mix(base, BG, 0.25);
+      fills[i] = fill;
     }
-    const corridor = theme.floor[1];
 
+    // 1 — rooms glimpsed but not walked into: their full outline, dashed.
+    const dash = Math.max(2, Math.round(S * 0.6));
+    ctx.save();
+    ctx.lineWidth = Math.max(1, Math.round(dpr));
+    ctx.setLineDash(this.dashFor(dash));
+    ctx.strokeStyle = 'rgba(214,204,182,0.42)';
+    ctx.fillStyle = 'rgba(214,204,182,0.05)';
+    for (let i = 0; i < n; i++) {
+      if (this.roomSeen[i] === 0 || this.roomVisited[i] === 1) continue;
+      const r = rooms[i];
+      const o = ctx.lineWidth / 2;
+      ctx.fillRect(r.x * S, r.y * S, r.width * S, r.height * S);
+      ctx.strokeRect(r.x * S + o, r.y * S + o, r.width * S - o * 2, r.height * S - o * 2);
+    }
+    ctx.restore();
+
+    // 2 — ground
     let last = '';
     for (let y = 0; y < dh; y++) {
       for (let x = 0; x < dw; x++) {
@@ -292,10 +380,7 @@ export class MinimapModel {
         if (isSolid(c)) continue;
         const r = roomAt[i];
         let color: string;
-        if (c === T_DOOR) color = '#b98a4a';
-        else if (c === T_DOOR_LOCKED) color = '#f2b83c';
-        else if (c === T_DOOR_SEALED) color = danger;
-        else if (c === T_LAVA) color = '#d9541e';
+        if (c === T_LAVA) color = '#c9521f';
         else if (c === T_WATER) color = '#2f6fb5';
         else color = r >= 0 && r < n ? fills[r] : corridor;
         if (color !== last) { ctx.fillStyle = color; last = color; }
@@ -303,8 +388,74 @@ export class MinimapModel {
       }
     }
 
-    // Walls: a one-pixel lighter outline around everything walkable.
-    ctx.fillStyle = theme.wall[3];
+    // 3 — walls: a crisp lighter rim around everything walkable, a dark shadow outside it.
+    const t = Math.max(1, Math.round(S * 0.2));
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    this.rim(ctx, S, t * 2, t);
+    ctx.fillStyle = mix(theme.wall[3], '#e8e0cc', 0.28);
+    this.rim(ctx, S, t, 0);
+
+    // 4 — doors: a bar across the passage, in the door's colour.
+    const bar = Math.max(2, Math.round(S * 0.38));
+    for (let y = 0; y < dh; y++) {
+      for (let x = 0; x < dw; x++) {
+        const i = y * dw + x;
+        const c = codes[i];
+        if (seen[i] === 0 || (c !== T_DOOR && c !== T_DOOR_LOCKED && c !== T_DOOR_SEALED)) continue;
+        ctx.fillStyle = c === T_DOOR ? '#c49a5c' : c === T_DOOR_LOCKED ? '#f2b83c' : danger;
+        const vertical = y > 0 && y < dh - 1 && !isSolid(codes[i - dw]) && !isSolid(codes[i + dw]);
+        const px = x * S;
+        const py = y * S;
+        if (vertical) ctx.fillRect(px, py + ((S - bar) >> 1), S, bar);
+        else ctx.fillRect(px + ((S - bar) >> 1), py, bar, S);
+      }
+    }
+
+    // 5 — badges: landmarks on their tile, room marks at the room centre.
+    const br = Math.max(4, Math.round(S * 0.95), Math.round(4.6 * dpr));
+    for (let f = 0; f < this.featureCount; f++) {
+      const i = this.features[f];
+      const cx = (i % dw) * S + S / 2;
+      const cy = Math.floor(i / dw) * S + S / 2;
+      drawBadge(ctx, this.featureKind[f] === T_STAIRS ? 'stairs' : 'chest', cx, cy, br, false);
+    }
+    const props = state.runEvents?.props;
+    if (props) {
+      for (let k = 0; k < props.length; k++) {
+        const p = props[k];
+        const tx = Math.floor(p.x);
+        const ty = Math.floor(p.y);
+        if (tx < 0 || ty < 0 || tx >= dw || ty >= dh || seen[ty * dw + tx] === 0) continue;
+        drawBadge(ctx, p.kind, tx * S + S / 2, ty * S + S / 2, br, p.status === 'done');
+      }
+    }
+    const badgeR = Math.round(br * 1.12);
+    for (let i = 0; i < n; i++) {
+      if (this.roomSeen[i] === 0) continue;
+      const r = rooms[i];
+      const cx = (r.x + r.width / 2) * S;
+      const cy = (r.y + r.height / 2) * S;
+      const mk = roomMark(r);
+      if (mk && !(mk.key === 'start' && i === this.hereRoom)) {
+        drawBadge(ctx, mk.key, cx, cy, badgeR, mk.done,
+          mk.key === 'boss' && colorSafe && !mk.done ? DANGER_SAFE : undefined);
+      } else if (!r.cleared && this.roomAlive[i] > 0 && i !== this.hereRoom) {
+        this.countPill(ctx, this.roomAlive[i], cx, cy, br, danger);
+      }
+    }
+  }
+
+  private readonly fills: string[] = new Array(MAX_ROOMS).fill('');
+  private readonly dashes = new Map<number, number[]>();
+  private dashFor(len: number): number[] {
+    let d = this.dashes.get(len);
+    if (!d) { d = [len, len]; this.dashes.set(len, d); }
+    return d;
+  }
+
+  /** Outline every walkable seen tile's solid sides, `t` thick, pushed `off` outward. */
+  private rim(ctx: CanvasRenderingContext2D, S: number, t: number, off: number): void {
+    const { dw, dh, codes, seen } = this;
     for (let y = 0; y < dh; y++) {
       for (let x = 0; x < dw; x++) {
         const i = y * dw + x;
@@ -315,74 +466,104 @@ export class MinimapModel {
         const right = x === dw - 1 || isSolid(codes[i + 1]);
         const px = x * S;
         const py = y * S;
-        if (up) ctx.fillRect(px, py - 1, S, 1);
-        if (down) ctx.fillRect(px, py + S, S, 1);
-        if (left) ctx.fillRect(px - 1, py, 1, S);
-        if (right) ctx.fillRect(px + S, py, 1, S);
-        if (y > 0 && x > 0 && isSolid(codes[i - dw - 1])) ctx.fillRect(px - 1, py - 1, 1, 1);
-        if (y > 0 && x < dw - 1 && isSolid(codes[i - dw + 1])) ctx.fillRect(px + S, py - 1, 1, 1);
-        if (y < dh - 1 && x > 0 && isSolid(codes[i + dw - 1])) ctx.fillRect(px - 1, py + S, 1, 1);
-        if (y < dh - 1 && x < dw - 1 && isSolid(codes[i + dw + 1])) ctx.fillRect(px + S, py + S, 1, 1);
-      }
-    }
-
-    // Landmarks: stairs and unopened chests, where the party has seen them.
-    const k = S >= 6 ? 2 : 1;
-    for (let f = 0; f < this.featureCount; f++) {
-      const i = this.features[f];
-      const cx = (i % dw) * S + (S >> 1);
-      const cy = Math.floor(i / dw) * S + (S >> 1);
-      if (this.featureKind[f] === T_STAIRS) drawGlyph(ctx, 'stairs', cx, cy, k, '#9fe0ff', PLATE);
-      else drawGlyph(ctx, 'chest', cx, cy, k, '#f5c04a', PLATE);
-    }
-
-    // Rooms: a glyph for what the room is, or how many are still alive in it.
-    for (let i = 0; i < n; i++) {
-      if (this.roomSeen[i] === 0) continue;
-      const r = rooms[i];
-      const cx = Math.floor((r.x + r.width / 2) * S);
-      const cy = Math.floor((r.y + r.height / 2) * S);
-      const glyph = roomGlyph(r);
-      if (glyph === 'boss') drawGlyph(ctx, 'boss', cx, cy, k, r.cleared ? '#8f8878' : colorSafe ? '#ffb070' : '#ff7b7b', PLATE);
-      else if (glyph === 'start') { if (i !== this.hereRoom) drawGlyph(ctx, 'start', cx, cy, k, '#a9b8cf', PLATE); }
-      else if (glyph) drawGlyph(ctx, glyph, cx, cy, k, ROOM_CATEGORY_INFO[r.category].color, PLATE);
-      else if (!r.cleared && i !== this.hereRoom && this.roomAlive[i] > 0) {
-        // Faint on purpose: a number, never where the monsters stand.
-        drawCount(ctx, this.roomAlive[i], cx, cy, k, 'rgba(241,231,208,0.7)', 'rgba(6,7,12,0.5)');
+        if (up) ctx.fillRect(px - (left ? t : 0), py - t + off, S + (left ? t : 0) + (right ? t : 0), t);
+        if (down) ctx.fillRect(px - (left ? t : 0), py + S - off, S + (left ? t : 0) + (right ? t : 0), t);
+        if (left) ctx.fillRect(px - t + off, py, t, S);
+        if (right) ctx.fillRect(px + S - off, py, t, S);
+        // Outer corners where two walkable tiles meet diagonally around a wall.
+        if (!up && !left && y > 0 && x > 0 && isSolid(codes[i - dw - 1])) ctx.fillRect(px - t + off, py - t + off, t, t);
+        if (!up && !right && y > 0 && x < dw - 1 && isSolid(codes[i - dw + 1])) ctx.fillRect(px + S - off, py - t + off, t, t);
+        if (!down && !left && y < dh - 1 && x > 0 && isSolid(codes[i + dw - 1])) ctx.fillRect(px - t + off, py + S - off, t, t);
+        if (!down && !right && y < dh - 1 && x < dw - 1 && isSolid(codes[i + dw + 1])) ctx.fillRect(px + S - off, py + S - off, t, t);
       }
     }
   }
+
+  /** "3": how many are still alive in a room out of sight. Never where they stand. */
+  private countPill(ctx: CanvasRenderingContext2D, count: number, cx: number, cy: number, r: number, danger: string): void {
+    const label = COUNT_LABELS[count > 9 ? 10 : count];
+    const h = Math.round(r * 2);
+    const w = Math.round(label.length > 1 ? r * 2.9 : r * 2);
+    const x0 = Math.round(cx - w / 2);
+    const y0 = Math.round(cy - h / 2);
+    ctx.fillStyle = 'rgba(5,6,11,0.88)';
+    ctx.beginPath();
+    ctx.arc(x0 + h / 2, y0 + h / 2, h / 2, Math.PI / 2, Math.PI * 1.5);
+    ctx.arc(x0 + w - h / 2, y0 + h / 2, h / 2, -Math.PI / 2, Math.PI / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, r * 0.22);
+    ctx.strokeStyle = danger;
+    ctx.stroke();
+    ctx.fillStyle = '#ffd6d2';
+    ctx.font = `700 ${Math.round(r * 1.3)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, cx, cy + r * 0.06);
+  }
 }
+
+const COUNT_LABELS: readonly string[] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '9+'];
 
 const FACING_DX: Record<string, number> = { left: -1, right: 1, up: 0, down: 0 };
 const FACING_DY: Record<string, number> = { left: 0, right: 0, up: -1, down: 1 };
+
+/** How fast the corner window glides after the player (share of the gap per tick). */
+const FOLLOW = 0.32;
 
 export class MinimapView {
   private readonly ctx: CanvasRenderingContext2D | null;
   private readonly layer: HTMLCanvasElement;
   private readonly lctx: CanvasRenderingContext2D | null;
+  private readonly sight: HTMLCanvasElement;
+  private readonly sctx: CanvasRenderingContext2D | null;
+  private sightImage: ImageData | null = null;
+  private sightVersion = -1;
   private layerVersion = -1;
   private layerScale = 0;
   private layerSafe = false;
   private lastSig = -1;
+  /** CSS px per tile in the corner window. */
   private scale = 3;
+  private size = 0;
   private availW = 0;
   private availH = 0;
+  private dpr = 1;
+  /** Corner window origin (device px), eased toward the player. */
+  private ox = Number.NaN;
+  private oy = Number.NaN;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly mode: 'corner' | 'full') {
     this.ctx = canvas.getContext('2d');
     this.layer = document.createElement('canvas');
     this.lctx = this.layer.getContext('2d');
+    this.sight = document.createElement('canvas');
+    this.sctx = this.sight.getContext('2d');
   }
 
-  /** Corner widget: a fixed window of `size` px at `scale` px per tile. */
+  private readDpr(): void {
+    const d = typeof window === 'undefined' ? 1 : Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    if (d !== this.dpr) { this.dpr = d; this.lastSig = -1; this.size = -1; }
+  }
+
+  /** Corner widget: a fixed window of `size` CSS px at `scale` CSS px per tile. */
   setWindow(size: number, scale: number): void {
-    if (this.canvas.width !== size) { this.canvas.width = size; this.canvas.height = size; this.lastSig = -1; }
+    this.readDpr();
+    if (this.size !== size) {
+      this.size = size;
+      const px = Math.round(size * this.dpr);
+      this.canvas.width = px;
+      this.canvas.height = px;
+      this.canvas.style.width = `${size}px`;
+      this.canvas.style.height = `${size}px`;
+      this.lastSig = -1;
+    }
     if (this.scale !== scale) { this.scale = scale; this.lastSig = -1; }
   }
 
-  /** Full map: the space the canvas may take; the scale follows what is explored. */
+  /** Full map: the CSS space the canvas may take; the scale follows the floor's size. */
   setAvailable(w: number, h: number): void {
+    this.readDpr();
     if (w !== this.availW || h !== this.availH) { this.availW = w; this.availH = h; this.lastSig = -1; }
   }
 
@@ -390,127 +571,347 @@ export class MinimapView {
     const ctx = this.ctx;
     const lctx = this.lctx;
     if (!ctx || !lctx || model.dw === 0) return;
+    const dpr = this.dpr;
 
-    let S = this.scale;
-    let originX = 0;
-    let originY = 0;
+    // Device px per tile.
+    let S = Math.max(2, Math.round(this.scale * dpr));
+    let fx0 = 0;
+    let fy0 = 0;
     if (this.mode === 'full') {
-      // The whole floor, so the picture holds still as it fills in.
-      const bw = model.dw;
-      const bh = model.dh;
-      S = Math.floor(Math.min(this.availW / bw, this.availH / bh));
-      if (S > 14) S = 14;
-      if (S < 3) S = 3;
+      // The floor's whole extent, so the picture holds still as it fills in.
+      fx0 = model.fMinX - 1;
+      fy0 = model.fMinY - 1;
+      const bw = model.fMaxX - model.fMinX + 3;
+      const bh = model.fMaxY - model.fMinY + 3;
+      let css = Math.floor(Math.min(this.availW / bw, this.availH / bh) * 2) / 2;
+      if (css > 18) css = 18;
+      if (css < 3) css = 3;
+      S = Math.max(3, Math.round(css * dpr));
       const w = bw * S;
       const hgt = bh * S;
       if (this.canvas.width !== w || this.canvas.height !== hgt) {
         this.canvas.width = w;
         this.canvas.height = hgt;
+        this.canvas.style.width = `${w / dpr}px`;
+        this.canvas.style.height = `${hgt / dpr}px`;
         this.lastSig = -1;
       }
     }
 
+    const vw = this.canvas.width;
+    const vh = this.canvas.height;
+    const me = state.players[localId];
+    const lw = model.dw * S;
+    const lh = model.dh * S;
+
+    // Where the layer sits on the canvas.
+    let originX: number;
+    let originY: number;
+    if (this.mode === 'corner') {
+      // Follow the player, eased, never showing beyond the floor's edge.
+      const tx = me ? me.position.x * S : lw / 2;
+      const ty = me ? me.position.y * S : lh / 2;
+      const minOX = vw - (model.fMaxX + 2) * S;
+      const maxOX = -(model.fMinX - 1) * S;
+      const minOY = vh - (model.fMaxY + 2) * S;
+      const maxOY = -(model.fMinY - 1) * S;
+      let wantX = vw / 2 - tx;
+      let wantY = vh / 2 - ty;
+      wantX = minOX > maxOX ? (minOX + maxOX) / 2 : Math.max(minOX, Math.min(maxOX, wantX));
+      wantY = minOY > maxOY ? (minOY + maxOY) / 2 : Math.max(minOY, Math.min(maxOY, wantY));
+      if (Number.isNaN(this.ox) || this.layerScale !== S || Math.abs(wantX - this.ox) > vw || Math.abs(wantY - this.oy) > vh) {
+        this.ox = wantX; this.oy = wantY;
+      } else {
+        this.ox += (wantX - this.ox) * FOLLOW;
+        this.oy += (wantY - this.oy) * FOLLOW;
+        if (Math.abs(wantX - this.ox) < 0.5) this.ox = wantX;
+        if (Math.abs(wantY - this.oy) < 0.5) this.oy = wantY;
+      }
+      originX = Math.round(this.ox);
+      originY = Math.round(this.oy);
+    } else {
+      originX = -fx0 * S;
+      originY = -fy0 * S;
+    }
+
     // Signature of everything this pass would draw.
-    let sig = (model.version * 131 + S * 7 + (colorSafe ? 3 : 0)) | 0;
-    const animated = model.frontierCount > 0 || model.hasUncleared;
+    let sig = (model.version * 131 + model.visVersion * 7 + S * 7 + (colorSafe ? 3 : 0) + originX * 3 + originY * 1013) | 0;
+    const animated = model.frontierCount > 0;
     if (animated && pulse) sig = (sig + 977) | 0;
     for (const id in state.players) {
       const p = state.players[id];
       sig = (sig * 31 + Math.floor(p.position.x * S) + Math.floor(p.position.y * S) * 1009
         + (p.alive ? 5 : 0) + FACING_DX[p.facing] * 3 + FACING_DY[p.facing] * 11) | 0;
     }
+    for (const id in state.monsters) {
+      const m = state.monsters[id];
+      if (!m.alive) continue;
+      const tx = Math.floor(m.position.x);
+      const ty = Math.floor(m.position.y);
+      if (tx < 0 || ty < 0 || tx >= model.dw || ty >= model.dh || model.vis[ty * model.dw + tx] === 0) continue;
+      sig = (sig * 29 + Math.floor(m.position.x * 4) + Math.floor(m.position.y * 4) * 517) | 0;
+    }
     if (sig === this.lastSig) return;
     this.lastSig = sig;
 
     if (this.layerVersion !== model.version || this.layerScale !== S || this.layerSafe !== colorSafe) {
-      const lw = model.dw * S;
-      const lh = model.dh * S;
       if (this.layer.width !== lw || this.layer.height !== lh) { this.layer.width = lw; this.layer.height = lh; }
-      model.renderLayer(lctx, S, state, colorSafe);
+      model.renderLayer(lctx, S, dpr, state, colorSafe);
       this.layerVersion = model.version;
       this.layerScale = S;
       this.layerSafe = colorSafe;
     }
+    this.updateSight(model);
 
-    const vw = this.canvas.width;
-    const vh = this.canvas.height;
-    if (this.mode === 'corner') {
-      // Follow the player when the floor is bigger than the window.
-      const me = state.players[localId];
-      const lw = model.dw * S;
-      const lh = model.dh * S;
-      const fx = me ? Math.floor(me.position.x * S) : lw >> 1;
-      const fy = me ? Math.floor(me.position.y * S) : lh >> 1;
-      originX = lw <= vw ? (vw - lw) >> 1 : Math.max(vw - lw, Math.min(0, (vw >> 1) - fx));
-      originY = lh <= vh ? (vh - lh) >> 1 : Math.max(vh - lh, Math.min(0, (vh >> 1) - fy));
-    }
-
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = BG;
     ctx.fillRect(0, 0, vw, vh);
+    // A faint dot on every tile corner: squared paper under the ink.
+    const grid = this.gridPattern(ctx, S, dpr);
+    if (grid) {
+      ctx.save();
+      ctx.translate(originX % S, originY % S);
+      ctx.fillStyle = grid;
+      ctx.fillRect(-S, -S, vw + S * 2, vh + S * 2);
+      ctx.restore();
+    }
     ctx.drawImage(this.layer, originX, originY);
 
-    // Frontier: passages nobody has walked yet.
+    // What the party sees right now: a soft warm light over the layer.
+    if (this.sctx) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = 0.2;
+      ctx.drawImage(this.sight, originX, originY, lw, lh);
+      ctx.restore();
+    }
+
+    const dw = model.dw;
+    // Frontier: passages nobody has walked yet, as pulsing embers.
     if (model.frontierCount > 0) {
-      ctx.fillStyle = pulse ? '#ffd9a0' : EMBER;
-      const dw = model.dw;
+      ctx.fillStyle = pulse ? EMBER_HI : EMBER;
+      const r = Math.max(1.5, S * (pulse ? 0.3 : 0.24));
       for (let f = 0; f < model.frontierCount; f++) {
         const i = model.frontier[f];
-        ctx.fillRect(originX + (i % dw) * S, originY + Math.floor(i / dw) * S, S, S);
-      }
-    }
-    // Uncleared rooms the party knows about: a blinking corner tick.
-    if (model.hasUncleared && pulse) {
-      const rooms = state.dungeon.rooms;
-      ctx.fillStyle = colorSafe ? DANGER_SAFE : '#ff7b7b';
-      const t = S >= 6 ? 2 : 1;
-      for (let i = 0; i < rooms.length && i < MAX_ROOMS; i++) {
-        const r = rooms[i];
-        if (r.cleared || r.isStartRoom || model.roomSeen[i] === 0 || i === model.hereRoom) continue;
-        const x0 = originX + r.x * S;
-        const y0 = originY + r.y * S;
-        const x1 = originX + (r.x + r.width) * S;
-        const y1 = originY + (r.y + r.height) * S;
-        const len = 3 * t;
-        ctx.fillRect(x0, y0, len, t); ctx.fillRect(x0, y0, t, len);
-        ctx.fillRect(x1 - len, y0, len, t); ctx.fillRect(x1 - t, y0, t, len);
-        ctx.fillRect(x0, y1 - t, len, t); ctx.fillRect(x0, y1 - len, t, len);
-        ctx.fillRect(x1 - len, y1 - t, len, t); ctx.fillRect(x1 - t, y1 - len, t, len);
+        const cx = originX + (i % dw) * S + S / 2;
+        const cy = originY + Math.floor(i / dw) * S + S / 2;
+        if (cx < -S || cy < -S || cx > vw + S || cy > vh + S) continue;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
 
-    // Party: class-coloured dots, yours ringed in white with a facing tick.
-    const d = S >= 6 ? 6 : S >= 3 ? 4 : 3;
-    const half = d >> 1;
+    // Monsters, only where the party can see them: small, quiet dots.
+    const mr = Math.max(1.5, 1.7 * dpr * (this.mode === 'full' ? 1.25 : 1));
+    for (const id in state.monsters) {
+      const m = state.monsters[id];
+      if (!m.alive) continue;
+      const tx = Math.floor(m.position.x);
+      const ty = Math.floor(m.position.y);
+      if (tx < 0 || ty < 0 || tx >= dw || ty >= model.dh || model.vis[ty * dw + tx] === 0) continue;
+      const cx = originX + m.position.x * S;
+      const cy = originY + m.position.y * S;
+      const big = m.type.startsWith('boss_') || m.isElite;
+      ctx.beginPath();
+      ctx.arc(cx, cy, (big ? mr * 1.7 : mr) + dpr * 0.8, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(5,6,11,0.85)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, cy, big ? mr * 1.7 : mr, 0, Math.PI * 2);
+      ctx.fillStyle = colorSafe ? '#ffb070' : big ? '#ff5d5d' : '#ff8a80';
+      ctx.fill();
+    }
+
+    // Party: class-coloured discs; downed ones grey with a red cross.
+    const pr = (this.mode === 'full' ? 4 : 3.2) * dpr;
+    const ring = Math.max(1, 1.4 * dpr);
     for (const id in state.players) {
       if (id === localId) continue;
       const p = state.players[id];
-      const x = originX + Math.floor(p.position.x * S) - half;
-      const y = originY + Math.floor(p.position.y * S) - half;
+      const cx = originX + p.position.x * S;
+      const cy = originY + p.position.y * S;
+      if (this.mode === 'corner' && (cx < 0 || cy < 0 || cx > vw || cy > vh)) {
+        this.edgePointer(ctx, cx, cy, vw, vh, p.alive ? (CLASS_STATS[p.class]?.color ?? '#9fe0ff') : '#8f8878', null, dpr);
+        continue;
+      }
+      ctx.beginPath();
+      ctx.arc(cx, cy, pr + ring, 0, Math.PI * 2);
       ctx.fillStyle = '#05060b';
-      ctx.fillRect(x - 1, y - 1, d + 2, d + 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, cy, pr, 0, Math.PI * 2);
       ctx.fillStyle = p.alive ? (CLASS_STATS[p.class]?.color ?? '#9fe0ff') : '#6b6b6b';
-      ctx.fillRect(x, y, d, d);
-      if (!p.alive) { ctx.fillStyle = DANGER; ctx.fillRect(x + half - 1, y, 2, d); ctx.fillRect(x, y + half - 1, d, 2); }
+      ctx.fill();
+      if (!p.alive) {
+        ctx.strokeStyle = DANGER;
+        ctx.lineWidth = Math.max(1.5, dpr * 1.4);
+        const k = pr * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(cx - k, cy - k); ctx.lineTo(cx + k, cy + k);
+        ctx.moveTo(cx + k, cy - k); ctx.lineTo(cx - k, cy + k);
+        ctx.stroke();
+      }
     }
-    const me = state.players[localId];
+
+    // Where to go next, when it is off the corner window: the stairs once seen,
+    // otherwise the boss room once it has been glimpsed.
+    if (this.mode === 'corner') {
+      let gx = -1;
+      let gy = -1;
+      let key: string | null = null;
+      if (model.stairsAt >= 0) {
+        gx = (model.stairsAt % dw) + 0.5; gy = Math.floor(model.stairsAt / dw) + 0.5; key = 'stairs';
+      } else {
+        const rooms = state.dungeon.rooms;
+        for (let i = 0; i < rooms.length && i < MAX_ROOMS; i++) {
+          const r = rooms[i];
+          if (r.isBossRoom && !r.cleared && model.roomSeen[i] === 1) { gx = r.x + r.width / 2; gy = r.y + r.height / 2; key = 'boss'; break; }
+        }
+      }
+      if (key) {
+        const cx = originX + gx * S;
+        const cy = originY + gy * S;
+        if (cx < 0 || cy < 0 || cx > vw || cy > vh) this.edgePointer(ctx, cx, cy, vw, vh, iconColor(key), key, dpr);
+      }
+    }
+
+    // You: a larger disc ringed in white, with a chevron for your facing.
     if (me) {
-      const x = originX + Math.floor(me.position.x * S) - half;
-      const y = originY + Math.floor(me.position.y * S) - half;
-      ctx.fillStyle = '#05060b';
-      ctx.fillRect(x - 2, y - 2, d + 4, d + 4);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x - 1, y - 1, d + 2, d + 2);
-      ctx.fillStyle = me.alive ? (CLASS_STATS[me.class]?.color ?? '#ffb85c') : '#6b6b6b';
-      ctx.fillRect(x, y, d, d);
+      const cx = originX + me.position.x * S;
+      const cy = originY + me.position.y * S;
+      const r = pr * 1.2;
       const fx = FACING_DX[me.facing] ?? 0;
       const fy = FACING_DY[me.facing] ?? 1;
-      const tick = S >= 6 ? 4 : 3;
+      // Facing chevron
+      const tip = r + 5.5 * dpr;
+      const side = r * 0.95;
+      ctx.beginPath();
+      ctx.moveTo(cx + fx * tip, cy + fy * tip);
+      ctx.lineTo(cx + fx * (r * 0.4) - fy * side, cy + fy * (r * 0.4) + fx * side);
+      ctx.lineTo(cx + fx * (r * 0.4) + fy * side, cy + fy * (r * 0.4) - fx * side);
+      ctx.closePath();
       ctx.fillStyle = '#ffffff';
-      if (fx !== 0) ctx.fillRect(fx > 0 ? x + d + 1 : x - 1 - tick, y + half - 1, tick, 2);
-      else ctx.fillRect(x + half - 1, fy > 0 ? y + d + 1 : y - 1 - tick, 2, tick);
+      ctx.strokeStyle = '#05060b';
+      ctx.lineWidth = Math.max(1, dpr * 1.2);
+      ctx.stroke();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + ring * 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#05060b';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + ring * 1.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = me.alive ? (CLASS_STATS[me.class]?.color ?? '#ffb85c') : '#6b6b6b';
+      ctx.fill();
     }
+
+    // Corner window: a soft dark edge so the map sits inside its frame.
+    if (this.mode === 'corner') {
+      const e = Math.round(10 * dpr);
+      const g = this.edgeGradients(ctx, vw, vh, e);
+      ctx.fillStyle = g[0]; ctx.fillRect(0, 0, vw, e);
+      ctx.fillStyle = g[1]; ctx.fillRect(0, vh - e, vw, e);
+      ctx.fillStyle = g[2]; ctx.fillRect(0, 0, e, vh);
+      ctx.fillStyle = g[3]; ctx.fillRect(vw - e, 0, e, vh);
+    }
+  }
+
+  private gridS = 0;
+  private grid: CanvasPattern | null = null;
+  private gridPattern(ctx: CanvasRenderingContext2D, S: number, dpr: number): CanvasPattern | null {
+    if (this.gridS === S) return this.grid;
+    this.gridS = S;
+    // Every second tile on a dense map, so the dots never turn into a haze.
+    const step = S < 6 * dpr ? S * 2 : S;
+    const c = document.createElement('canvas');
+    c.width = step; c.height = step;
+    const g = c.getContext('2d');
+    if (!g) { this.grid = null; return null; }
+    g.fillStyle = 'rgba(160,170,200,0.13)';
+    const d = Math.max(1, Math.round(dpr));
+    g.fillRect(0, 0, d, d);
+    this.grid = ctx.createPattern(c, 'repeat');
+    return this.grid;
+  }
+
+  private gradKey = -1;
+  private grads: CanvasGradient[] = [];
+  private edgeGradients(ctx: CanvasRenderingContext2D, vw: number, vh: number, e: number): CanvasGradient[] {
+    const key = vw * 100000 + vh * 10 + e;
+    if (this.gradKey === key && this.grads.length === 4) return this.grads;
+    const mk = (x0: number, y0: number, x1: number, y1: number) => {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, 'rgba(9,10,17,0.9)');
+      g.addColorStop(1, 'rgba(9,10,17,0)');
+      return g;
+    };
+    this.grads = [mk(0, 0, 0, e), mk(0, vh, 0, vh - e), mk(0, 0, e, 0), mk(vw, 0, vw - e, 0)];
+    this.gradKey = key;
+    return this.grads;
+  }
+
+  /** Light the tiles in sight on a one-pixel-per-tile canvas (scaled up smooth when drawn). */
+  private updateSight(model: MinimapModel): void {
+    const sctx = this.sctx;
+    if (!sctx || this.sightVersion === model.visVersion) return;
+    this.sightVersion = model.visVersion;
+    const { dw, dh, vis } = model;
+    if (this.sight.width !== dw || this.sight.height !== dh || !this.sightImage) {
+      this.sight.width = dw;
+      this.sight.height = dh;
+      this.sightImage = sctx.createImageData(dw, dh);
+    }
+    const data = this.sightImage.data;
+    for (let i = 0; i < vis.length; i++) {
+      const o = i * 4;
+      data[o] = 255; data[o + 1] = 226; data[o + 2] = 176;
+      data[o + 3] = vis[i] === 1 ? 255 : 0;
+    }
+    sctx.putImageData(this.sightImage, 0, 0);
+  }
+
+  /** A small arrow at the window's edge pointing at something outside it. */
+  private edgePointer(
+    ctx: CanvasRenderingContext2D, tx: number, ty: number, vw: number, vh: number, color: string, key: string | null, dpr: number,
+  ): void {
+    const cx = vw / 2;
+    const cy = vh / 2;
+    const dx = tx - cx;
+    const dy = ty - cy;
+    const m = 9 * dpr + (key ? 4 * dpr : 0);
+    const sx = dx === 0 ? Infinity : (vw / 2 - m) / Math.abs(dx);
+    const sy = dy === 0 ? Infinity : (vh / 2 - m) / Math.abs(dy);
+    const s = Math.min(sx, sy);
+    const px = cx + dx * s;
+    const py = cy + dy * s;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const a = 5 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(px + ux * a * 1.3, py + uy * a * 1.3);
+    ctx.lineTo(px - uy * a - ux * a * 0.4, py + ux * a - uy * a * 0.4);
+    ctx.lineTo(px + uy * a - ux * a * 0.4, py - ux * a - uy * a * 0.4);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#05060b';
+    ctx.lineWidth = Math.max(1, dpr * 1.3);
+    ctx.stroke();
+    ctx.fill();
+    if (key) drawBadge(ctx, key, px - ux * a * 1.9, py - uy * a * 1.9, 4.6 * dpr, false);
   }
 
   /** Forget what was drawn — the next draw repaints even if nothing changed. */
   invalidate(): void { this.lastSig = -1; }
 }
+
+/** Legend colours shared with the React side. */
+export const MAP_COLORS = {
+  door: '#c49a5c', lava: '#c9521f', water: '#2f6fb5', frontier: EMBER, danger: DANGER, dangerSafe: DANGER_SAFE,
+  dashed: 'rgba(214,204,182,0.6)', category: (c: string) => (ROOM_CATEGORY_INFO as Record<string, { color: string } | undefined>)[c]?.color,
+} as const;

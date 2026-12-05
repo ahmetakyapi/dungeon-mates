@@ -1,1289 +1,1296 @@
 /**
- * SoundManager - Web Audio API based retro/8-bit sound synthesizer
- * Singleton pattern, lazy AudioContext initialization (requires user gesture)
+ * SoundManager — the game's whole audio: score, sound effects, ambience.
+ *
+ * All synthesis (Web Audio), no samples. Singleton, created lazily; the
+ * AudioContext itself is only created by a user gesture (`unlock`, or the first
+ * sound a click plays) because browsers — iOS above all — refuse to start one
+ * otherwise.
+ *
+ * Pieces:
+ *   engine/mixer.ts       master bus: glue compressor, shelf, limiter, reverb
+ *   engine/MusicEngine.ts themes on decks, look-ahead scheduler, crossfades
+ *   engine/kit.ts         instruments and drums shared by music and jingles
+ *   engine/sfx.ts         transient / body / tail building blocks
+ *   music/director.ts     game state → theme, intensity, boss phase, low health
+ *
+ * SFX discipline: every effect goes through `begin()`, which applies its
+ * cooldown, ducks the score by a per-sound amount, pans and attenuates by world
+ * position, and takes a slot from a fixed voice budget (stealing the oldest
+ * with a 15 ms fade when full). Pitch is varied a few percent and some sounds
+ * round-robin between timbres, so the hundredth hit does not sound like the first.
  */
-
-type NoteFrequency = number;
-
-const NOTES: Record<string, NoteFrequency> = {
-  C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, B3: 246.94,
-  C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, B4: 493.88,
-  C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00, B5: 987.77,
-  C6: 1046.50,
-  // Minor notes
-  Eb3: 155.56, Ab3: 207.65, Bb3: 233.08,
-  Eb4: 311.13, Ab4: 415.30, Bb4: 466.16,
-  Eb5: 622.25,
-} as const;
+import { AudioKit, playInstrument } from './engine/kit';
+import { Mixer } from './engine/mixer';
+import { MusicEngine } from './engine/MusicEngine';
+import { fm, noise, noiseSwell, swell, tone, transient } from './engine/sfx';
+import { directMusic, smoothIntensity, TelegraphWatcher, type MusicDirection } from './music/director';
+import { actThemeFor, bossThemeFor, type StingerId, type ThemeId } from './music/themes';
+import type { GamePhase, GameState } from '../../../shared/types';
+import type { WeaponKind, WeaponRarity } from '../../../shared/weapons';
 
 /**
- * How far each sound pushes the music down, 0..1.
- *
- * Anything not listed gets the default. Ambient and footsteps are deliberately
- * absent — a score that flinches every time you take a step is worse than no
- * ducking at all.
+ * How far each sound pushes the music down, 0..1. Anything not listed gets the
+ * default. Footsteps and UI ticks are 0 — a score that flinches every time you
+ * take a step is worse than no ducking at all.
  */
 const DUCK_DEPTH: Record<string, number> = {
   footstep: 0,
   buttonClick: 0,
+  uiHover: 0,
+  telegraph: 0,
+  heartbeat: 0,
   menuOpen: 0.1,
   menuClose: 0.1,
-  hit: 0.18,
-  monsterHurt: 0.18,
-  playerHurt: 0.3,
-  criticalHit: 0.28,
+  hit: 0.12,
+  monsterHurt: 0.16,
+  playerHurt: 0.32,
+  criticalHit: 0.3,
+  block: 0.22,
   levelUp: 0.4,
-  bossAppear: 0.55,
-  victory: 0.5,
-  defeat: 0.5,
-  roomCleared: 0.3,
+  ultimate: 0.5,
+  bossAppear: 0.6,
+  brewBlast: 0.35,
+  groundSlam: 0.32,
+  lootEpic: 0.35,
+  roomCleared: 0.25,
 };
-const DUCK_DEPTH_DEFAULT = 0.14;
-/** Seconds for the score to come back up. */
+const DUCK_DEPTH_DEFAULT = 0.1;
+/** Seconds for the score to come back up after a duck. */
 const DUCK_RELEASE_S = 0.45;
+
+type SfxOpts = { x?: number; y?: number; vol?: number; variation?: number };
+type Slot = { g: GainNode | null; start: number; end: number };
+type Voice = { t: number; out: GainNode; p: number; rr: number; k: AudioKit; slot: Slot };
+
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
 export class SoundManager {
   private static instance: SoundManager;
+
   private ctx: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
-  private limiter: DynamicsCompressorNode | null = null;
-  private toneShelf: BiquadFilterNode | null = null;
-  /** Sits between the music gain and the bus so SFX can dip the score. */
-  private musicDuck: GainNode | null = null;
-  private sfxGain: GainNode | null = null;
-  private musicGain: GainNode | null = null;
+  private mixer: Mixer | null = null;
+  private kit: AudioKit | null = null;
+  private music: MusicEngine | null = null;
+
   private masterVolume = 0.5;
   private sfxVolume = 0.7;
   private musicVolume = 0.3;
   private muted = false;
-  private musicIntervals: ReturnType<typeof setInterval>[] = [];
-  private ambientIntervals: ReturnType<typeof setInterval>[] = [];
-  private noiseBuffer: AudioBuffer | null = null;
+  private hidden = false;
+
   private lastPlayTime: Map<string, number> = new Map();
+  private slots: Slot[] = [];
+  private rr = 0;
 
-  private canPlay(id: string, cooldownMs: number): boolean {
-    const now = performance.now();
-    // Default must be -Infinity, not 0. performance.now() is milliseconds since
-    // navigation start, so with a 0 default the very first play of every
-    // throttled sound was suppressed for as long as its cooldown — a boss
-    // appearing in the first second of a page made no sound at all.
-    const last = this.lastPlayTime.get(id) ?? -Infinity;
-    if (now - last < cooldownMs) return false;
-    this.lastPlayTime.set(id, now);
-    // Every SFX passes through here, so ducking hangs off it and no individual
-    // sound has to remember to ask for it.
-    this.duckForSfx(id);
-    return true;
-  }
+  // Listener (local player) in tiles.
+  private lx = 0;
+  private ly = 0;
+  private hasListener = false;
 
-  /**
-   * Dip the music under a sound effect, then let it back up.
-   *
-   * Depth is per-sound: a footstep should not move the score at all, a boss
-   * appearing should push it well down. The release is slow enough that a
-   * flurry of hits reads as one sustained dip rather than a stutter.
-   */
-  private duckForSfx(id: string): void {
-    const depth = DUCK_DEPTH[id] ?? DUCK_DEPTH_DEFAULT;
-    if (depth <= 0 || !this.musicDuck) return;
-    const ctx = this.ctx;
-    if (!ctx) return;
+  // Music direction.
+  private dir: MusicDirection | null = null;
+  private appliedTheme: ThemeId | null = null;
+  private appliedVariant = 0;
+  private appliedBossType = '';
+  private smoothed = 0;
+  private appliedIntensity = -1;
+  private appliedLowHealth = -1;
+  private lastSyncMs = 0;
+  private holdUntilMs = 0;
+  private lastPhase: GamePhase | null = null;
+  private manualTheme: { theme: ThemeId | null; variant: number } | null = null;
+  private telegraphs = new TelegraphWatcher();
+  private wasDodging = false;
+  private lastHeartbeatMs = 0;
 
-    const now = ctx.currentTime;
-    const target = 1 - depth;
-    const g = this.musicDuck.gain;
-    // Only deepen an existing duck; never cut one short.
-    if (g.value <= target) return;
-    g.cancelScheduledValues(now);
-    g.setValueAtTime(g.value, now);
-    g.linearRampToValueAtTime(target, now + 0.02);
-    g.linearRampToValueAtTime(1, now + 0.02 + DUCK_RELEASE_S);
-  }
+  // Ambience.
+  private ambTimers: ReturnType<typeof setTimeout>[] = [];
+  private roomTone: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+  private ambFloor = 0;
+
+  private unlockHandler: (() => void) | null = null;
+  private visHandler: (() => void) | null = null;
 
   static getInstance(): SoundManager {
-    if (!SoundManager.instance) {
-      SoundManager.instance = new SoundManager();
-    }
+    if (!SoundManager.instance) SoundManager.instance = new SoundManager();
     return SoundManager.instance;
   }
 
   private constructor() {}
 
+  // ===========================================================================
+  // Context and bus
+  // ===========================================================================
+
+  private isCoarse(): boolean {
+    return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  }
+
   private getContext(): AudioContext | null {
     if (!this.ctx) {
+      // Safari before 14.1 only has the prefixed constructor.
+      const AC: typeof AudioContext | undefined = typeof AudioContext !== 'undefined'
+        ? AudioContext
+        : (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return null;
       try {
-        this.ctx = new AudioContext();
+        this.ctx = new AC({ latencyHint: 'interactive' });
       } catch {
-        return null;
+        try { this.ctx = new AC(); } catch { return null; }
       }
-
-      // --- Master bus ---
-      //
-      // Everything used to run straight into the destination with no limiter.
-      // In a synth game that means overlapping sounds sum past full scale and
-      // clip, and digital clipping is the harsh, gritty edge that makes a
-      // soundtrack tiring within a few minutes. Signal path is now:
-      //
-      //   sources → sfx/music gain → shelf → limiter → master → out
-
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.masterVolume;
-      this.masterGain.connect(this.ctx.destination);
-
-      // Brick-wall-ish limiter. A high ratio with a low knee and a fast attack
-      // catches transients (hits, crits) before they clip, without audibly
-      // pumping the way a slow compressor would.
-      this.limiter = this.ctx.createDynamicsCompressor();
-      this.limiter.threshold.value = -8;
-      this.limiter.knee.value = 4;
-      this.limiter.ratio.value = 12;
-      this.limiter.attack.value = 0.002;
-      this.limiter.release.value = 0.14;
-      this.limiter.connect(this.masterGain);
-
-      // Square and sawtooth waves carry a lot of energy above 5kHz. Left alone
-      // that is the "ice pick" quality of cheap chiptune; shelving it down
-      // keeps the sounds bright without them being sharp.
-      this.toneShelf = this.ctx.createBiquadFilter();
-      this.toneShelf.type = 'highshelf';
-      this.toneShelf.frequency.value = 5200;
-      this.toneShelf.gain.value = -7;
-      this.toneShelf.connect(this.limiter);
-
-      // SFX gain
-      this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = this.sfxVolume;
-      this.sfxGain.connect(this.toneShelf);
-
-      // Music gain, via a duck stage so the score can step aside for combat
-      // instead of competing with it. Raising SFX volume to be heard over the
-      // music is what makes a mix loud and tiring; ducking makes it clear.
-      this.musicDuck = this.ctx.createGain();
-      this.musicDuck.gain.value = 1;
-      this.musicDuck.connect(this.toneShelf);
-
-      this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = this.musicVolume;
-      this.musicGain.connect(this.musicDuck);
-
-      // Pre-generate noise buffer
-      this.noiseBuffer = this.createNoiseBuffer();
+      const ctx = this.ctx;
+      const coarse = this.isCoarse();
+      this.lastPlayTime.clear();
+      // Phones: a shorter reverb tail (convolution is the audio thread's
+      // biggest cost), fewer music voices, and a longer scheduling horizon so
+      // a slow frame does not leave a gap in the music.
+      this.mixer = new Mixer(ctx, ctx.destination, coarse ? 1.4 : 2.6);
+      this.kit = new AudioKit(ctx);
+      this.music = new MusicEngine(this.kit, this.mixer.musicIn, this.mixer.musicVerbIn, { voiceCap: coarse ? 24 : 44, lookahead: coarse ? 0.45 : 0.3 });
+      const cap = coarse ? 16 : 24;
+      for (let i = 0; i < cap; i++) this.slots.push({ g: null, start: 0, end: 0 });
+      this.applyVolumes(true);
+      this.music.start();
+      this.installLifecycle();
+      // Anything decided before the context existed applies now.
+      if (this.dir) this.applyDirection(this.dir, 0);
+      else if (this.manualTheme) this.music.setTheme(this.manualTheme.theme, this.manualTheme.variant, 1.5);
     }
-
-    // Resume if suspended (browser autoplay policy)
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+    if (this.ctx.state === 'suspended' && !this.hidden) {
+      void this.ctx.resume().catch(() => undefined);
     }
-
     return this.ctx;
   }
 
-  private createNoiseBuffer(): AudioBuffer {
-    const ctx = this.ctx!;
-    const bufferSize = ctx.sampleRate * 0.5; // 500ms of noise
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
-    return buffer;
-  }
-
-  private playNoise(duration: number, volume: number, filterFreq?: number, filterType?: BiquadFilterType, startTime?: number): void {
-    const ctx = this.getContext();
-    if (!ctx || !this.noiseBuffer || !this.sfxGain) return;
-
-    const t0 = startTime ?? ctx.currentTime;
-    const source = ctx.createBufferSource();
-    source.buffer = this.noiseBuffer;
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, t0);
-    gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
-
-    if (filterFreq !== undefined) {
-      const filter = ctx.createBiquadFilter();
-      filter.type = filterType ?? 'lowpass';
-      filter.frequency.value = filterFreq;
-      source.connect(filter);
-      filter.connect(gain);
-    } else {
-      source.connect(gain);
-    }
-
-    gain.connect(this.sfxGain);
-    source.start(t0);
-    source.stop(t0 + duration);
-  }
-
-  private playTone(
-    freq: number,
-    duration: number,
-    waveform: OscillatorType = 'square',
-    volume: number = 0.3,
-    freqEnd?: number,
-    startTime?: number,
-    destination?: AudioNode,
-  ): OscillatorNode | null {
-    const ctx = this.getContext();
-    if (!ctx) return null;
-    const dest = destination ?? this.sfxGain!;
-    const start = startTime ?? ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    osc.type = waveform;
-    osc.frequency.setValueAtTime(freq, start);
-    if (freqEnd !== undefined) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(freqEnd, 20), start + duration);
-    }
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, start);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-
-    osc.connect(gain);
-    gain.connect(dest);
-    osc.start(start);
-    osc.stop(start + duration);
-
-    return osc;
-  }
-
-  private playNotes(
-    notes: NoteFrequency[],
-    noteDuration: number,
-    gap: number,
-    waveform: OscillatorType = 'square',
-    volume: number = 0.25,
-  ): void {
+  /**
+   * Create/resume the context inside a user gesture. iOS also wants a buffer
+   * played from inside the gesture before it lets the context make sound.
+   */
+  unlock(): void {
     const ctx = this.getContext();
     if (!ctx) return;
-    notes.forEach((freq, i) => {
-      const startTime = ctx.currentTime + i * gap;
-      this.playTone(freq, noteDuration, waveform, volume, undefined, startTime);
-    });
+    try {
+      const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+      const s = ctx.createBufferSource();
+      s.buffer = b;
+      s.connect(ctx.destination);
+      s.start(0);
+    } catch { /* ignore */ }
   }
 
-  // =====================
-  // SFX - Attack Sounds
-  // =====================
-
-  playSwordSlash(): void {
-    if (!this.canPlay('swordSlash', 150)) return;
-    const variation = 0.9 + Math.random() * 0.2;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Warrior sword: low bass body + metal clank + air whoosh
-    // Bass thump body
-    this.playTone(140 * variation, 0.07, 'sine', 0.22, 70 * variation);
-    // High metal clank (brown noise through highpass)
-    this.playNoise(0.18, 0.15, 3500 * variation, 'highpass');
-    // Swoosh — descending sweep
-    this.playTone(900 * variation, 0.18, 'sawtooth', 0.14, 180 * variation);
-    // Crisp metal click
-    this.playTone(1500 * variation, 0.02, 'square', 0.1);
+  private installLifecycle(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    // Resume on any later gesture too (iOS suspends on interruptions, calls, etc.).
+    const onGesture = () => {
+      if (this.ctx && this.ctx.state !== 'running' && !this.hidden) void this.ctx.resume().catch(() => undefined);
+    };
+    this.unlockHandler = onGesture;
+    window.addEventListener('pointerdown', onGesture, { passive: true });
+    window.addEventListener('touchend', onGesture, { passive: true });
+    window.addEventListener('keydown', onGesture);
+    // A hidden tab goes quiet and suspends the context (saves battery on phones).
+    const onVis = () => {
+      const ctx = this.ctx;
+      if (!ctx || !this.mixer) return;
+      this.hidden = document.visibilityState === 'hidden';
+      const g = this.mixer.master.gain;
+      const now = ctx.currentTime;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      if (this.hidden) {
+        g.linearRampToValueAtTime(0, now + 0.08);
+        setTimeout(() => { if (this.hidden && this.ctx) void this.ctx.suspend().catch(() => undefined); }, 120);
+      } else {
+        void ctx.resume().catch(() => undefined);
+        g.linearRampToValueAtTime(this.muted ? 0 : this.masterVolume, now + 0.25);
+      }
+    };
+    this.visHandler = onVis;
+    document.addEventListener('visibilitychange', onVis);
   }
 
-  playArrowShoot(): void {
-    if (!this.canPlay('arrowShoot', 100)) return;
-    const variation = 0.9 + Math.random() * 0.2;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Archer bow: wood flex + ascending twang + whistle
-    // Wood flex (short low triangle)
-    this.playTone(220 * variation, 0.04, 'triangle', 0.18);
-    // String release ascending
-    this.playTone(420 * variation, 0.08, 'sine', 0.22, 1200 * variation);
-    // Arrow whistle (high sine) — slight delay
-    this.playTone(1800 * variation, 0.12, 'sine', 0.12, 2600 * variation, ctx.currentTime + 0.05);
-    // Feather brush
-    this.playNoise(0.06, 0.08, 5000 * variation, 'highpass', ctx.currentTime + 0.04);
-  }
-
-  playFireball(): void {
-    if (!this.canPlay('fireball', 200)) return;
-    const variation = 0.9 + Math.random() * 0.2;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Mage fireball: sawtooth drone + crackle + rising whine
-    // Low rumble with sawtooth (grittier than sine)
-    this.playTone(85 * variation, 0.3, 'sawtooth', 0.22, 420 * variation);
-    // Crackle noise
-    this.playNoise(0.16, 0.18, 900 * variation, 'lowpass', ctx.currentTime + 0.1);
-    // Rising magical whine
-    this.playTone(220 * variation, 0.35, 'sawtooth', 0.12, 680 * variation, ctx.currentTime + 0.05);
-    // Ember sparks
-    this.playNoise(0.05, 0.1, 6000 * variation, 'highpass', ctx.currentTime + 0.15);
-  }
-
-  /** Healer holy bolt — sine choir pad (C-E-G major triad) */
-  playHolyBolt(): void {
-    if (!this.canPlay('holyBolt', 150)) return;
-    const variation = 0.95 + Math.random() * 0.1;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const base = 440 * variation;
-    // Major triad sine stack with slight detune for chorus effect
-    this.playTone(base, 0.25, 'sine', 0.16);
-    this.playTone(base * 1.26, 0.25, 'sine', 0.14, undefined, ctx.currentTime + 0.005);
-    this.playTone(base * 1.5, 0.28, 'sine', 0.12, undefined, ctx.currentTime + 0.01);
-    // Ascending shimmer
-    this.playTone(base * 3, 0.15, 'sine', 0.1, base * 4, ctx.currentTime + 0.08);
-  }
-
-  // ----- Haydut -----
-
-  /** Twin daggers — two thin, bright cuts a few milliseconds apart. No bass: the rogue's hits are quick, not heavy. */
-  playDaggerSlash(): void {
-    if (!this.canPlay('daggerSlash', 90)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const v = 0.9 + Math.random() * 0.25;
-    this.playNoise(0.05, 0.12, 5200 * v, 'highpass');
-    this.playTone(2100 * v, 0.05, 'triangle', 0.1, 900 * v);
-    this.playNoise(0.05, 0.1, 6200 * v, 'highpass', ctx.currentTime + 0.045);
-    this.playTone(2600 * v, 0.045, 'triangle', 0.08, 1100 * v, ctx.currentTime + 0.045);
-  }
-
-  /** Gölge Adımı — a breath of air sucked in, then a low reversed thump on arrival. */
-  playShadowStep(): void {
-    if (!this.canPlay('shadowStep', 200)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playNoise(0.16, 0.2, 1400, 'bandpass');
-    this.playTone(520, 0.16, 'sine', 0.14, 90);
-    this.playTone(70, 0.14, 'sine', 0.24, 45, ctx.currentTime + 0.1);
-    this.playNoise(0.07, 0.14, 4800, 'highpass', ctx.currentTime + 0.12);
-  }
-
-  /** Bıçak Fırtınası — a rising whirl with a rattle of steel on top. */
-  playBladeStorm(): void {
-    if (!this.canPlay('bladeStorm', 400)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTone(260, 0.4, 'sawtooth', 0.12, 1300);
-    this.playNoise(0.4, 0.16, 3000, 'bandpass');
-    for (let i = 0; i < 6; i++) {
-      const t = ctx.currentTime + 0.03 + i * 0.045;
-      this.playTone(1900 + i * 180, 0.04, 'triangle', 0.09, 1000, t);
-      this.playNoise(0.03, 0.07, 6500, 'highpass', t);
-    }
-  }
-
-  // ----- Simyacı -----
-
-  /** Flask leaving the hand — a soft whoop and a slosh. */
-  playFlaskThrow(): void {
-    if (!this.canPlay('flaskThrow', 150)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const v = 0.92 + Math.random() * 0.16;
-    this.playTone(300 * v, 0.14, 'sine', 0.16, 640 * v);
-    this.playNoise(0.08, 0.07, 1800, 'bandpass', ctx.currentTime + 0.02);
-    this.playTone(900 * v, 0.03, 'sine', 0.06, 1300 * v, ctx.currentTime + 0.07);
-  }
-
-  /** Glass breaking and the contents hissing out. */
-  playFlaskBurst(): void {
-    if (!this.canPlay('flaskBurst', 90)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const v = 0.9 + Math.random() * 0.2;
-    this.playNoise(0.06, 0.22, 5500 * v, 'highpass');
-    this.playTone(2400 * v, 0.04, 'square', 0.07, 1500 * v);
-    this.playTone(3300 * v, 0.03, 'square', 0.05, 2100 * v, ctx.currentTime + 0.02);
-    this.playNoise(0.22, 0.12, 2600, 'bandpass', ctx.currentTime + 0.03);
-    this.playTone(160 * v, 0.1, 'triangle', 0.12, 70 * v);
-  }
-
-  /** Asit Havuzu spreading — a long sizzle with bubbles popping through it. */
-  playAcidPool(): void {
-    if (!this.canPlay('acidPool', 300)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playNoise(0.45, 0.16, 3200, 'bandpass');
-    this.playTone(110, 0.3, 'triangle', 0.16, 60);
-    for (let i = 0; i < 5; i++) {
-      const t = ctx.currentTime + 0.06 + i * 0.07 + Math.random() * 0.03;
-      const f = 380 + Math.random() * 420;
-      this.playTone(f, 0.05, 'sine', 0.09, f * 1.9, t);
-    }
-  }
-
-  /** Büyük Karışım going off — sub thump, glass, and a rising major shimmer for the heal. */
-  playBrewBlast(): void {
-    if (!this.canPlay('brewBlast', 400)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTone(95, 0.4, 'sine', 0.34, 34);
-    this.playNoise(0.35, 0.34, 1100, 'lowpass');
-    this.playNoise(0.1, 0.2, 5000, 'highpass');
-    this.playTone(240, 0.22, 'sawtooth', 0.14, 70);
-    const base = 523;
-    this.playTone(base, 0.3, 'sine', 0.1, undefined, ctx.currentTime + 0.12);
-    this.playTone(base * 1.26, 0.3, 'sine', 0.09, undefined, ctx.currentTime + 0.18);
-    this.playTone(base * 1.5, 0.36, 'sine', 0.09, undefined, ctx.currentTime + 0.24);
-  }
-
-  // ----- İkinci yetenekler (sağ tık / C) -----
-
-  /** Yer Sarsıntısı — a body landing: sub thump, cracking stone, falling grit. */
-  playGroundSlam(): void {
-    if (!this.canPlay('groundSlam', 250)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTone(120, 0.32, 'sine', 0.36, 30);
-    this.playTone(70, 0.22, 'triangle', 0.22, 38);
-    this.playNoise(0.2, 0.3, 700, 'lowpass');
-    this.playNoise(0.07, 0.16, 3200, 'bandpass', ctx.currentTime + 0.03);
-    for (let i = 0; i < 4; i++) {
-      const t = ctx.currentTime + 0.1 + i * 0.05 + Math.random() * 0.02;
-      this.playNoise(0.04, 0.07, 1800 + Math.random() * 1400, 'bandpass', t);
-    }
-  }
-
-  /** Işınlanma — air folding shut, then a bright arrival two octaves up. */
-  playBlink(): void {
-    if (!this.canPlay('blink', 200)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTone(880, 0.12, 'sine', 0.14, 180);
-    this.playNoise(0.1, 0.1, 2600, 'bandpass');
-    this.playTone(330, 0.14, 'triangle', 0.12, 1320, ctx.currentTime + 0.09);
-    this.playTone(1760, 0.1, 'sine', 0.07, 2640, ctx.currentTime + 0.15);
-    this.playNoise(0.2, 0.08, 900, 'lowpass', ctx.currentTime + 0.1);
-  }
-
-  /** Tuzak kuruluyor — a spring pulled back and a latch catching. */
-  playTrapSet(): void {
-    if (!this.canPlay('trapSet', 200)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTone(240, 0.12, 'sawtooth', 0.07, 520);
-    this.playTone(1500, 0.025, 'square', 0.09, 900, ctx.currentTime + 0.13);
-    this.playNoise(0.03, 0.1, 5200, 'highpass', ctx.currentTime + 0.13);
-    this.playTone(900, 0.02, 'square', 0.06, 700, ctx.currentTime + 0.19);
-  }
-
-  /** Tuzak kapanıyor — steel jaws, then the hiss of the poison. */
-  playTrapSnap(): void {
-    if (!this.canPlay('trapSnap', 150)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const v = 0.94 + Math.random() * 0.12;
-    this.playTone(2100 * v, 0.05, 'square', 0.16, 700 * v);
-    this.playNoise(0.05, 0.26, 4800, 'highpass');
-    this.playTone(150, 0.12, 'triangle', 0.2, 60);
-    this.playTone(3100 * v, 0.18, 'sine', 0.05, 2500 * v, ctx.currentTime + 0.03);
-    this.playNoise(0.3, 0.09, 2800, 'bandpass', ctx.currentTime + 0.06);
-  }
-
-  /** Kutsal Kalkan — a bell-like fifth settling over a soft shimmer. */
-  playHolyWard(): void {
-    if (!this.canPlay('holyWard', 250)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const base = 587;
-    this.playTone(base, 0.5, 'sine', 0.13);
-    this.playTone(base * 1.5, 0.5, 'sine', 0.1, undefined, ctx.currentTime + 0.05);
-    this.playTone(base * 2, 0.4, 'triangle', 0.06, undefined, ctx.currentTime + 0.1);
-    this.playNoise(0.3, 0.05, 6000, 'highpass', ctx.currentTime + 0.02);
-  }
-
-  /** Kalkan kırıldı — the same bell, cracked and falling. */
-  playWardBreak(): void {
-    if (!this.canPlay('wardBreak', 200)) return;
-    this.playTone(1174, 0.16, 'triangle', 0.1, 420);
-    this.playNoise(0.08, 0.12, 5200, 'highpass');
-  }
-
-  /** Sis Bombası — a dull pop and a long exhale of smoke. */
-  playSmokeBomb(): void {
-    if (!this.canPlay('smokeBomb', 300)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTone(180, 0.1, 'sine', 0.24, 55);
-    this.playNoise(0.05, 0.2, 1200, 'lowpass');
-    this.playNoise(0.7, 0.14, 1500, 'bandpass', ctx.currentTime + 0.04);
-    this.playNoise(0.5, 0.06, 500, 'lowpass', ctx.currentTime + 0.1);
-  }
-
-  /** Buz Şişesi — glass, then the creak of a floor freezing over. */
-  playFrostFlask(): void {
-    if (!this.canPlay('frostFlask', 250)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const v = 0.92 + Math.random() * 0.16;
-    this.playNoise(0.06, 0.2, 5800 * v, 'highpass');
-    this.playTone(2600 * v, 0.04, 'square', 0.06, 1700 * v);
-    for (let i = 0; i < 5; i++) {
-      const t = ctx.currentTime + 0.04 + i * 0.05;
-      this.playTone(1900 + i * 260, 0.07, 'sine', 0.07, 2600 + i * 300, t);
-    }
-    this.playNoise(0.35, 0.07, 4200, 'bandpass', ctx.currentTime + 0.05);
-    this.playTone(140, 0.2, 'triangle', 0.1, 90, ctx.currentTime + 0.02);
-  }
-
-  /** Damıtma Artığı — a cork and a small rising major third. */
-  playPotionPuff(): void {
-    if (!this.canPlay('potionPuff', 250)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTone(420, 0.05, 'sine', 0.12, 900);
-    this.playNoise(0.2, 0.07, 2200, 'bandpass', ctx.currentTime + 0.03);
-    this.playTone(660, 0.18, 'sine', 0.08, undefined, ctx.currentTime + 0.06);
-    this.playTone(830, 0.22, 'sine', 0.07, undefined, ctx.currentTime + 0.13);
-  }
-
-  // =====================
-  // SFX - Hit/Damage
-  // =====================
-
-  playHit(): void {
-    if (!this.canPlay('hit', 80)) return;
-    // Pitch + filter variation for organic per-hit feel
-    const pitch = 0.8 + Math.random() * 0.35; // 80-115%
-    const filterCut = 1600 + Math.random() * 900;
-    // Short noise burst + square wave
-    this.playNoise(0.08, 0.3, filterCut, 'lowpass');
-    this.playTone(300 * pitch, 0.08, 'square', 0.2, 100 * pitch);
-    // Low thump body
-    this.playTone(90 * pitch, 0.05, 'sine', 0.15);
-  }
-
-  playCriticalHit(): void {
-    if (!this.canPlay('criticalHit', 150)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const pitch = 0.95 + Math.random() * 0.1;
-    // Louder hit + sub-bass thump for crit weight
-    this.playNoise(0.12, 0.5, 2500, 'lowpass');
-    this.playTone(400 * pitch, 0.1, 'square', 0.3, 150 * pitch);
-    this.playTone(60, 0.12, 'sine', 0.28); // sub-bass
-    // Shimmer arpeggio (C-E-G ascending)
-    const base = 880 * pitch;
-    this.playTone(base, 0.1, 'sine', 0.2, 1800, ctx.currentTime + 0.04);
-    this.playTone(base * 1.26, 0.1, 'sine', 0.2, 2200, ctx.currentTime + 0.08);
-    this.playTone(base * 1.5, 0.14, 'sine', 0.22, 2600, ctx.currentTime + 0.12);
-  }
-
-  // ===== Elemental hit SFX — Faz 4 =====
-
-  playFireHit(): void {
-    if (!this.canPlay('fireHit', 100)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const pitch = 0.9 + Math.random() * 0.2;
-    // Low crackle + descending burst
-    this.playNoise(0.12, 0.35, 900, 'bandpass');
-    this.playTone(180 * pitch, 0.15, 'sawtooth', 0.22, 60 * pitch);
-    // Spark snap
-    this.playTone(1200 * pitch, 0.04, 'square', 0.14);
-  }
-
-  playIceHit(): void {
-    if (!this.canPlay('iceHit', 100)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const pitch = 0.92 + Math.random() * 0.18;
-    // High crystalline ping + shimmer
-    this.playTone(1800 * pitch, 0.12, 'sine', 0.2, 2400 * pitch);
-    this.playTone(2600 * pitch, 0.1, 'sine', 0.14, 3200 * pitch, ctx.currentTime + 0.02);
-    this.playNoise(0.08, 0.2, 4500, 'highpass');
-  }
-
-  playPoisonHit(): void {
-    if (!this.canPlay('poisonHit', 100)) return;
-    const pitch = 0.85 + Math.random() * 0.2;
-    // Low throb + bubbling noise
-    this.playTone(140 * pitch, 0.22, 'triangle', 0.2, 80 * pitch);
-    this.playNoise(0.1, 0.25, 700, 'lowpass');
-  }
-
-  playHolyHit(): void {
-    if (!this.canPlay('holyHit', 100)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const pitch = 0.95 + Math.random() * 0.1;
-    // Detuned sine stack — major triad C-E-G for choir feel
-    const base = 520 * pitch;
-    this.playTone(base, 0.3, 'sine', 0.15);
-    this.playTone(base * 1.25, 0.3, 'sine', 0.12, undefined, ctx.currentTime + 0.01);
-    this.playTone(base * 1.5, 0.3, 'sine', 0.1, undefined, ctx.currentTime + 0.02);
-    // Sparkle
-    this.playTone(base * 3, 0.1, 'sine', 0.08, base * 4, ctx.currentTime + 0.05);
-  }
-
-  playComboTier(tier: number): void {
-    if (!this.canPlay(`combo_${tier}`, 200)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Ascending notes per tier for escalating satisfaction
-    const baseFreq = 440 * (1 + tier * 0.25);
-    this.playTone(baseFreq, 0.08, 'sine', 0.18);
-    this.playTone(baseFreq * 1.5, 0.08, 'sine', 0.15, undefined, ctx.currentTime + 0.05);
-    if (tier >= 2) {
-      this.playTone(baseFreq * 2, 0.12, 'sine', 0.13, undefined, ctx.currentTime + 0.1);
-    }
-  }
-
-  playPlayerHurt(): void {
-    if (!this.canPlay('playerHurt', 300)) return;
-    // Descending square wave
-    this.playTone(600, 0.25, 'square', 0.2, 150);
-    this.playNoise(0.08, 0.15, 1000, 'lowpass');
-  }
-
-  playMonsterHurt(): void {
-    if (!this.canPlay('monsterHurt', 100)) return;
-    // Short low noise burst
-    this.playNoise(0.06, 0.25, 600, 'lowpass');
-    this.playTone(200, 0.06, 'square', 0.15, 80);
-  }
-
-  playDeath(): void {
-    if (!this.canPlay('death', 1000)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Long descending sweep
-    this.playTone(800, 0.6, 'square', 0.2, 60);
-    // Noise fade
-    this.playNoise(0.5, 0.2, 1500, 'lowpass');
-    // Secondary descending tone
-    this.playTone(600, 0.8, 'sawtooth', 0.1, 30, ctx.currentTime + 0.15);
-  }
-
-  // =====================
-  // SFX - Loot/Pickup
-  // =====================
-
-  playLootPickup(): void {
-    if (!this.canPlay('lootPickup', 150)) return;
-    // Quick ascending 3-note arpeggio (C-E-G)
-    this.playNotes([NOTES.C5, NOTES.E5, NOTES.G5], 0.08, 0.065, 'square', 0.2);
-  }
-
-  playGoldPickup(): void {
-    if (!this.canPlay('goldPickup', 100)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Coin "ching" - high sine ping
-    this.playTone(1400, 0.08, 'sine', 0.2);
-    this.playTone(2100, 0.1, 'sine', 0.15, undefined, ctx.currentTime + 0.04);
-  }
-
-  playHealthPotion(): void {
-    if (!this.canPlay('healthPotion', 300)) return;
-    // Gentle ascending sweep
-    this.playTone(300, 0.25, 'sine', 0.15, 800);
-    const ctx = this.getContext();
-    if (!ctx) return;
-    this.playTone(500, 0.2, 'triangle', 0.1, 1000, ctx.currentTime + 0.1);
-  }
-
-  // =====================
-  // SFX - UI
-  // =====================
-
-  playButtonClick(): void {
-    if (!this.canPlay('buttonClick', 100)) return;
-    this.playTone(800, 0.03, 'square', 0.15);
-  }
-
-  playMenuOpen(): void {
-    if (!this.canPlay('menuOpen', 300)) return;
-    this.playTone(400, 0.1, 'square', 0.12, 800);
-  }
-
-  playMenuClose(): void {
-    if (!this.canPlay('menuClose', 300)) return;
-    this.playTone(800, 0.1, 'square', 0.12, 400);
-  }
-
-  // =====================
-  // SFX - Game Events
-  // =====================
-
-  playRoomCleared(): void {
-    if (!this.canPlay('roomCleared', 1000)) return;
-    // Victory fanfare: C-E-G-C(high)
-    this.playNotes([NOTES.C4, NOTES.E4, NOTES.G4, NOTES.C5], 0.12, 0.12, 'square', 0.2);
-  }
-
-  playLevelUp(): void {
-    if (!this.canPlay('levelUp', 1000)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Ascending arpeggio with shimmer
-    const notes = [NOTES.C4, NOTES.E4, NOTES.G4, NOTES.C5, NOTES.E5];
-    notes.forEach((freq, i) => {
-      const t = ctx.currentTime + i * 0.1;
-      this.playTone(freq, 0.2, 'square', 0.18, undefined, t);
-      // Shimmer overtone
-      this.playTone(freq * 2, 0.15, 'sine', 0.06, undefined, t);
-    });
-  }
-
-  playBossAppear(): void {
-    if (!this.canPlay('bossAppear', 1000)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Deep rumble
-    this.playTone(50, 0.8, 'sawtooth', 0.25, 30);
-    // Dramatic low note
-    this.playTone(80, 0.6, 'square', 0.15, 40, ctx.currentTime + 0.3);
-    // Noise rumble
-    this.playNoise(0.8, 0.15, 200, 'lowpass');
-    // Ominous high note
-    this.playTone(NOTES.Eb4, 0.4, 'sawtooth', 0.08, undefined, ctx.currentTime + 0.6);
-  }
-
-  playFloorComplete(): void {
-    if (!this.canPlay('floorComplete', 2000)) return;
-    // Full ascending scale: C-D-E-F-G-A-B-C
-    const notes = [NOTES.C4, NOTES.D4, NOTES.E4, NOTES.F4, NOTES.G4, NOTES.A4, NOTES.B4, NOTES.C5];
-    this.playNotes(notes, 0.1, 0.09, 'square', 0.18);
-  }
-
-  playVictory(): void {
-    if (!this.canPlay('victory', 2000)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // First arpeggio: C-E-G
-    const arp1 = [NOTES.C4, NOTES.E4, NOTES.G4];
-    arp1.forEach((freq, i) => {
-      this.playTone(freq, 0.2, 'square', 0.2, undefined, ctx.currentTime + i * 0.12);
-    });
-    // Second arpeggio higher: C-E-G-C
-    const arp2 = [NOTES.C5, NOTES.E5, NOTES.G5, NOTES.C6];
-    arp2.forEach((freq, i) => {
-      const t = ctx.currentTime + 0.5 + i * 0.12;
-      this.playTone(freq, 0.25, 'square', 0.18, undefined, t);
-      this.playTone(freq * 0.5, 0.2, 'triangle', 0.06, undefined, t);
-    });
-    // Final sustain chord
-    const chordTime = ctx.currentTime + 1.1;
-    [NOTES.C5, NOTES.E5, NOTES.G5].forEach((freq) => {
-      this.playTone(freq, 0.5, 'sine', 0.1, undefined, chordTime);
-    });
-  }
-
-  playDefeat(): void {
-    if (!this.canPlay('defeat', 2000)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Sad descending minor notes
-    const notes = [NOTES.Eb4, NOTES.C4, NOTES.Ab3, NOTES.Eb3];
-    notes.forEach((freq, i) => {
-      this.playTone(freq, 0.25, 'square', 0.18, undefined, ctx.currentTime + i * 0.2);
-    });
-    // Low rumble at end
-    this.playTone(60, 0.6, 'sawtooth', 0.08, 30, ctx.currentTime + 0.7);
-  }
-
-  playDoorOpen(): void {
-    if (!this.canPlay('doorOpen', 500)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Creaking: noise with filter sweep
-    if (!this.noiseBuffer || !this.sfxGain) return;
-    const source = ctx.createBufferSource();
-    source.buffer = this.noiseBuffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(200, ctx.currentTime);
-    filter.frequency.exponentialRampToValueAtTime(800, ctx.currentTime + 0.3);
-    filter.Q.value = 5;
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.sfxGain);
-    source.start(ctx.currentTime);
-    source.stop(ctx.currentTime + 0.35);
-  }
-
-  playChestOpen(): void {
-    if (!this.canPlay('chestOpen', 500)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Creak
-    this.playDoorOpen();
-    // Magical shimmer
-    const shimmerNotes = [NOTES.E5, NOTES.G5, NOTES.B5, NOTES.E5];
-    shimmerNotes.forEach((freq, i) => {
-      this.playTone(freq, 0.12, 'sine', 0.1, undefined, ctx.currentTime + 0.15 + i * 0.07);
-    });
-    // Coin sounds
-    this.playTone(2000, 0.06, 'sine', 0.12, undefined, ctx.currentTime + 0.35);
-    this.playTone(2400, 0.06, 'sine', 0.1, undefined, ctx.currentTime + 0.4);
-  }
-
-  playStairsDescend(): void {
-    if (!this.canPlay('stairsDescend', 1000)) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
-    // Echoing descending notes
-    const notes = [NOTES.G4, NOTES.E4, NOTES.C4, NOTES.G3, NOTES.E3, NOTES.C3];
-    notes.forEach((freq, i) => {
-      const t = ctx.currentTime + i * 0.09;
-      this.playTone(freq, 0.2, 'triangle', 0.15 - i * 0.02, undefined, t);
-    });
-  }
-
-  // =====================
-  // SFX - Footsteps
-  // =====================
-
-  playFootstep(floor = 1): void {
-    if (!this.canPlay('footstep', 220)) return;
-    const ctx = this.getContext();
-    if (!ctx || !this.noiseBuffer || !this.sfxGain) return;
-
-    // Floor-themed footstep variation
-    let freq = 400 + Math.random() * 400;
-    let q = 2;
-    let filterType: BiquadFilterType = 'bandpass';
-    let duration = 0.05;
-    let volume = 0.05;
-    let addSizzle = false;
-    let addReverbTail = false;
-
-    if (floor === 5) {
-      // Örümcek dokuyucunun evi: yumuşak crunch — lowpass + kısa silk rustle
-      freq = 700 + Math.random() * 300;
-      filterType = 'lowpass';
-      q = 1.5;
-      volume = 0.04;
-    } else if (floor === 8) {
-      // Lav nehirleri: sizzle katmanı
-      freq = 500 + Math.random() * 300;
-      addSizzle = true;
-    } else if (floor === 9 || floor === 10) {
-      // Ruhlar tapınağı / throne: echo reverb feel
-      addReverbTail = true;
-      duration = 0.08;
-    }
-
-    const source = ctx.createBufferSource();
-    source.buffer = this.noiseBuffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = filterType;
-    filter.frequency.value = freq;
-    filter.Q.value = q;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.sfxGain);
-    source.start();
-    source.stop(ctx.currentTime + duration + 0.02);
-
-    // Lava sizzle overlay
-    if (addSizzle) {
-      this.playNoise(0.03, 0.15, 3000, 'highpass', ctx.currentTime + 0.02);
-    }
-    // Echo tail for temple/throne
-    if (addReverbTail) {
-      this.playNoise(0.02, 0.3, 600, 'lowpass', ctx.currentTime + 0.15);
-    }
-  }
-
-  // =====================
-  // Audio Ducking
-  // =====================
-
-  /** Duck the music/ambience briefly — used on boss dialog, phase changes, crits */
-  duckMusic(durationMs = 400, depth = 0.4): void {
-    const ctx = this.getContext();
-    if (!ctx || !this.musicDuck) return;
+  private applyVolumes(immediate = false): void {
+    const ctx = this.ctx;
+    const m = this.mixer;
+    if (!ctx || !m) return;
     const now = ctx.currentTime;
-    const g = this.musicDuck.gain;
-    const target = 1 - Math.max(0, Math.min(1, depth));
+    const set = (p: AudioParam, v: number) => {
+      if (immediate) { p.value = v; return; }
+      p.cancelScheduledValues(now);
+      p.setValueAtTime(p.value, now);
+      p.setTargetAtTime(v, now, 0.04);
+    };
+    set(m.master.gain, this.muted || this.hidden ? 0 : this.masterVolume);
+    set(m.sfxIn.gain, this.sfxVolume);
+    set(m.ambIn.gain, this.sfxVolume * 0.8);
+    // Music volume curve: the slider is perceptual, gain is not.
+    const mv = this.musicVolume * this.musicVolume * 1.6 + this.musicVolume * 0.4;
+    set(m.musicIn.gain, mv);
+    set(m.musicVerbIn.gain, mv);
+  }
+
+  // ===========================================================================
+  // Voices
+  // ===========================================================================
+
+  /**
+   * Milliseconds on the audio clock once the context exists (sounds are
+   * scheduled on it, so cooldowns should be measured on it too), else wall time.
+   */
+  private clockMs(): number {
+    if (this.ctx) return this.ctx.currentTime * 1000;
+    return typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+
+  private canPlay(id: string, cooldownMs: number): boolean {
+    const now = this.clockMs();
+    // Default must be -Infinity, not 0: the clock counts from its own start, so
+    // a 0 default swallowed the first play of every throttled sound.
+    const last = this.lastPlayTime.get(id) ?? -Infinity;
+    if (now - last < cooldownMs) return false;
+    this.lastPlayTime.set(id, now);
+    return true;
+  }
+
+  /** Dip the score under a sound; only ever deepens an existing duck. */
+  private duckForSfx(id: string): void {
+    const depth = DUCK_DEPTH[id] ?? DUCK_DEPTH_DEFAULT;
+    if (depth <= 0) return;
+    this.duck(depth, DUCK_RELEASE_S, 0.02);
+  }
+
+  private duck(depth: number, release: number, attack: number): void {
+    const ctx = this.ctx;
+    const m = this.mixer;
+    if (!ctx || !m) return;
+    const now = ctx.currentTime;
+    const target = 1 - clamp(depth, 0, 1);
+    const g = m.musicDuck.gain;
+    if (g.value <= target) return;
     g.cancelScheduledValues(now);
     g.setValueAtTime(g.value, now);
-    g.linearRampToValueAtTime(target, now + 0.08);
-    g.linearRampToValueAtTime(1, now + durationMs / 1000);
+    g.linearRampToValueAtTime(target, now + attack);
+    g.linearRampToValueAtTime(1, now + attack + release);
   }
 
-  // =====================
-  // Music Helpers
-  // =====================
+  /** Duck the music/ambience briefly — boss dialogue, phase changes, ultimates. */
+  duckMusic(durationMs = 400, depth = 0.4): void {
+    if (!this.getContext()) return;
+    this.duck(depth, Math.max(0.1, durationMs / 1000), 0.08);
+  }
 
-  private playMusicNote(freq: number, type: OscillatorType, duration: number, volume: number): void {
+  /**
+   * Open a voice for one sound effect. Applies cooldown, ducking, panning and
+   * distance, and the voice budget. Returns null when the sound should not play.
+   */
+  private begin(id: string, cooldownMs: number, opts: SfxOpts = {}): Voice | null {
     const ctx = this.getContext();
-    if (!ctx || !this.musicGain) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(volume, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration / 1000);
-    osc.connect(gain);
-    gain.connect(this.musicGain);
-    osc.start();
-    osc.stop(ctx.currentTime + duration / 1000);
+    if (!ctx || !this.mixer || !this.kit || this.hidden) return null;
+    if (!this.canPlay(id, cooldownMs)) return null;
+    let gain = opts.vol ?? 1;
+    let pan = 0;
+    if (opts.x !== undefined && opts.y !== undefined && this.hasListener) {
+      const dx = opts.x - this.lx;
+      const dy = opts.y - this.ly;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > 26) return null;
+      pan = clamp(dx / 11, -0.75, 0.75);
+      gain *= 1 / (1 + Math.max(0, d - 5) / 9);
+    }
+    this.duckForSfx(id);
+    const t = ctx.currentTime + 0.002;
+    const out = ctx.createGain();
+    out.gain.value = gain;
+    if (pan !== 0 && typeof ctx.createStereoPanner === 'function') {
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      out.connect(p);
+      p.connect(this.mixer.sfxIn);
+    } else {
+      out.connect(this.mixer.sfxIn);
+    }
+    const slot = this.takeSlot(t);
+    slot.g = out;
+    slot.start = t;
+    slot.end = t + 0.5;
+    const variation = opts.variation ?? 0.06;
+    return { t, out, p: 1 + (Math.random() * 2 - 1) * variation, rr: this.rr++ % 3, k: this.kit, slot };
   }
 
-  private playMusicPercussion(duration: number, volume: number): void {
-    const ctx = this.getContext();
-    if (!ctx || !this.noiseBuffer || !this.musicGain) return;
-    const source = ctx.createBufferSource();
-    source.buffer = this.noiseBuffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = 1000;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration / 1000);
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.musicGain);
-    source.start();
-    source.stop(ctx.currentTime + duration / 1000);
+  private takeSlot(t: number): Slot {
+    let oldest = this.slots[0];
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (s.end <= t) return s;
+      if (s.start < oldest.start) oldest = s;
+    }
+    // Budget full: steal the oldest voice with a short fade (no click).
+    const g = oldest.g;
+    if (g) {
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0, t + 0.015);
+    }
+    return oldest;
   }
 
-  // =====================
-  // Music
-  // =====================
+  private done(v: Voice, end: number): void {
+    v.slot.end = end;
+  }
+
+  /** Notes of the current key's major pentatonic, from `base` semitones above the tonic. */
+  private keyNote(step: number, octave = 0): number {
+    const tonic = this.music?.currentKey().tonic ?? 60;
+    const t = 60 + (((tonic % 12) + 12) % 12);
+    const s = PENTA[((step % PENTA.length) + PENTA.length) % PENTA.length] + Math.floor(step / PENTA.length) * 24;
+    return t + s + octave * 12;
+  }
+
+  // ===========================================================================
+  // Music direction
+  // ===========================================================================
+
+  /**
+   * Call on every game state update. Picks the theme, eases intensity, follows
+   * the boss phase and the local player's health, pans to the local player, and
+   * fires the audio cues derived from state (attack telegraphs, dodge, heartbeat).
+   */
+  syncWithState(phase: GamePhase, state: GameState | null, localId: string | null): void {
+    const me = state && localId ? state.players[localId] : undefined;
+    if (me) {
+      this.lx = me.position.x;
+      this.ly = me.position.y;
+      this.hasListener = true;
+    }
+    const dir = directMusic(phase, state, localId);
+    this.lastPhase = phase;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const dt = this.lastSyncMs ? Math.min(1, (nowMs - this.lastSyncMs) / 1000) : 0;
+    this.lastSyncMs = nowMs;
+    this.dir = dir;
+    if (!this.ctx) return; // nothing audible before a gesture
+    this.applyDirection(dir, dt);
+
+    if (!state || !me || (phase !== 'playing' && phase !== 'boss')) return;
+    // Attack telegraphs: an audio cue that lands on the hit.
+    const n = this.telegraphs.update(state, this.lx, this.ly);
+    for (let i = 0; i < n && i < 3; i++) {
+      const c = this.telegraphs.cues[i];
+      this.playTelegraph(c.lead, c.x, c.y, c.boss);
+    }
+    if (me.dodging && !this.wasDodging && me.alive) this.playDodge();
+    this.wasDodging = me.dodging;
+    // Heartbeat under low health, faster as it drops.
+    if (me.alive && dir.lowHealth > 0.3) {
+      const period = 1050 - dir.lowHealth * 450;
+      if (nowMs - this.lastHeartbeatMs > period) {
+        this.lastHeartbeatMs = nowMs;
+        this.playHeartbeat(dir.lowHealth);
+      }
+    }
+  }
+
+  private applyDirection(dir: MusicDirection, dt: number): void {
+    const music = this.music;
+    if (!music) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.smoothed = dt === 0 && this.appliedTheme === null ? dir.intensity : smoothIntensity(this.smoothed, dir.intensity, dt);
+
+    const themeChanged = dir.theme !== this.appliedTheme || dir.variant !== this.appliedVariant;
+    if (themeChanged) {
+      const wasBoss = this.appliedTheme?.startsWith('boss_') ?? false;
+      const isBoss = dir.theme?.startsWith('boss_') ?? false;
+      const ending = this.lastPhase === 'victory' || this.lastPhase === 'defeat' || this.lastPhase === 'game_over';
+      if (wasBoss && !isBoss && !ending && this.appliedBossType !== 'boss_demon') {
+        // A boss just fell: a short brass "it's over", then the act theme returns.
+        this.playStinger('bossDown', true);
+        this.holdUntilMs = nowMs + 2600;
+      }
+      if (nowMs >= this.holdUntilMs) {
+        const fade = isBoss ? 0.9 : wasBoss ? 2.4 : dir.theme === this.appliedTheme ? 3 : 1.8;
+        if (isBoss) this.smoothed = Math.max(this.smoothed, dir.intensity);
+        music.setIntensity(this.smoothed);
+        this.appliedIntensity = this.smoothed;
+        music.setBossPhase(dir.bossPhase);
+        music.setTheme(dir.theme, dir.variant, fade);
+        this.appliedTheme = dir.theme;
+        this.appliedVariant = dir.variant;
+        this.appliedBossType = dir.bossType;
+      }
+    }
+    if (Math.abs(this.smoothed - this.appliedIntensity) > 0.015) {
+      music.setIntensity(this.smoothed);
+      this.appliedIntensity = this.smoothed;
+    }
+    if (this.appliedTheme?.startsWith('boss_')) music.setBossPhase(dir.bossPhase);
+    if (Math.abs(dir.lowHealth - this.appliedLowHealth) > 0.04) {
+      music.setLowHealth(dir.lowHealth);
+      this.appliedLowHealth = dir.lowHealth;
+    }
+  }
+
+  /** Composed one-shot over (or instead of) the score, transposed to the playing key. */
+  private playStinger(id: StingerId, fadeMusic: boolean): void {
+    const music = this.music;
+    if (!music || this.hidden) return;
+    music.playStinger(id, { fadeMusic });
+    if (fadeMusic) {
+      this.appliedTheme = null;
+      this.appliedVariant = 0;
+    }
+  }
+
+  // --- Legacy direct controls (the director normally drives these) ---
 
   playFloorMusic(floor: number): void {
-    this.stopMusic();
-    const ctx = this.getContext();
-    if (!ctx || !this.musicGain) return;
-
-    const tempo = 60 + Math.min(floor - 1, 8) * 3; // 60-84 BPM
-    const stepMs = (60000 / tempo) / 2; // 8th notes
-
-    // Base notes (C minor pentatonic)
-    const baseNotes = [130.81, 155.56, 174.61, 196.00, 233.08]; // C3, Eb3, F3, G3, Bb3
-    // Melody notes (higher octave)
-    const melodyNotes = [261.63, 311.13, 349.23, 392.00, 466.16]; // C4, Eb4, F4, G4, Bb4
-
-    let step = 0;
-    const interval = setInterval(() => {
-      if (this.muted || !this.musicGain) return;
-
-      // Bass layer (all floors)
-      if (step % 4 === 0) {
-        this.playMusicNote(
-          baseNotes[step % baseNotes.length] * (floor >= 5 ? 0.5 : 1),
-          'triangle',
-          stepMs * 3,
-          0.12,
-        );
-      }
-
-      // Melody layer (floor 3+)
-      if (floor >= 3 && step % 2 === 0) {
-        const noteIdx = (step + floor) % melodyNotes.length;
-        this.playMusicNote(melodyNotes[noteIdx], 'sine', stepMs * 1.5, 0.06);
-      }
-
-      // Dissonance layer (floor 5+)
-      if (floor >= 5 && step % 3 === 0) {
-        this.playMusicNote(
-          melodyNotes[step % melodyNotes.length] * 1.03,
-          'sawtooth',
-          stepMs,
-          0.03,
-        );
-      }
-
-      // Percussion (floor 7+)
-      if (floor >= 7 && (step % 4 === 0 || (floor >= 9 && step % 2 === 0))) {
-        this.playMusicPercussion(stepMs * 0.3, 0.08);
-      }
-
-      step++;
-    }, stepMs);
-
-    this.musicIntervals.push(interval);
+    const a = actThemeFor(floor);
+    this.manualTheme = { theme: a.theme, variant: a.variant };
+    if (!this.dir && this.music) this.music.setTheme(a.theme, a.variant, 1.8);
   }
 
-  playBossMusic(): void {
-    this.stopMusic();
-    const ctx = this.getContext();
-    if (!ctx || !this.musicGain) return;
+  playBossMusic(type = 'boss_forge_guardian'): void {
+    const theme = bossThemeFor(type);
+    this.manualTheme = { theme, variant: 0 };
+    if (!this.dir && this.music) this.music.setTheme(theme, 0, 0.9);
+  }
 
-    // Intense, faster pattern
-    const bassPattern = [NOTES.C3, NOTES.C3, NOTES.Eb3, NOTES.C3, NOTES.G3, NOTES.C3, NOTES.Eb3, NOTES.Bb3];
-    const melodyPattern = [NOTES.C4, NOTES.Eb4, NOTES.G4, NOTES.Eb4, NOTES.C4, NOTES.Bb3, NOTES.Ab3, NOTES.G3];
-    let step = 0;
-    const bpm = 140;
-    const stepDuration = 60 / bpm;
-
-    const interval = setInterval(() => {
-      if (this.muted || !this.musicGain) return;
-
-      const bassFreq = bassPattern[step % bassPattern.length];
-      const melFreq = melodyPattern[step % melodyPattern.length];
-
-      // Aggressive bass
-      this.playTone(bassFreq, stepDuration * 0.6, 'sawtooth', 0.07, undefined, undefined, this.musicGain!);
-
-      // Melody
-      this.playTone(melFreq, stepDuration * 0.4, 'square', 0.05, undefined, undefined, this.musicGain!);
-
-      // Kick on even beats
-      if (step % 2 === 0) {
-        this.playTone(60, 0.08, 'sine', 0.06, 30, undefined, this.musicGain!);
-      }
-
-      step++;
-    }, stepDuration * 1000);
-
-    this.musicIntervals.push(interval);
+  playBossPhaseMusic(phase: number): void {
+    // Same numbering as MonsterState.bossPhase (the event only fires for > 0).
+    this.music?.setBossPhase(Math.max(0, phase));
+    this.duck(0.35, 0.6, 0.05);
   }
 
   stopMusic(): void {
-    this.musicIntervals.forEach((id) => clearInterval(id));
-    this.musicIntervals = [];
-    this._bossPhase = 0;
+    this.manualTheme = null;
+    this.music?.setTheme(null, 0, 1.2);
+    this.appliedTheme = null;
   }
 
-  // =====================
-  // Boss Phase Music Layering — Faz 4
-  // Phase 1 (100-66% HP): base bass + drum
-  // Phase 2 (66-33%):     + melody layer
-  // Phase 3 (33-0%):      + dissonant sawtooth enrage layer
-  // =====================
+  // ===========================================================================
+  // SFX — attacks
+  // ===========================================================================
 
-  private _bossPhase = 0;
-
-  /** Set current boss phase (1/2/3 escalating). Adds layers additively. */
-  playBossPhaseMusic(phase: number): void {
-    const ctx = this.getContext();
-    if (!ctx || !this.musicGain) return;
-    if (phase === this._bossPhase) return;
-
-    // Keep phase 1 layer alive; add higher-phase layers incrementally
-    if (phase >= 2 && this._bossPhase < 2) {
-      // Add melody layer
-      const stepMs = 60000 / 140 / 2;
-      const melody = [NOTES.G4, NOTES.Bb4, NOTES.C5, NOTES.Bb4, NOTES.G4, NOTES.F4, NOTES.Eb4, NOTES.G4];
-      let step = 0;
-      const id = setInterval(() => {
-        if (this.muted || !this.musicGain) return;
-        this.playTone(melody[step % melody.length], 0.18, 'triangle', 0.05, undefined, undefined, this.musicGain);
-        step++;
-      }, stepMs);
-      this.musicIntervals.push(id);
-    }
-
-    if (phase >= 3 && this._bossPhase < 3) {
-      // Add enrage dissonant layer — detuned sawtooth + faster percussion
-      const stepMs = 60000 / 140 / 2;
-      const enrage = [NOTES.Db3, NOTES.C3, NOTES.Db3, NOTES.B2];
-      let step = 0;
-      const id = setInterval(() => {
-        if (this.muted || !this.musicGain) return;
-        this.playTone(enrage[step % enrage.length], 0.1, 'sawtooth', 0.055, undefined, undefined, this.musicGain);
-        // Snare-like rasp on offbeat
-        if (step % 2 === 1) {
-          this.playNoise(0.04, 0.06, 3500, 'highpass');
+  /** The local player's basic attack, voiced per weapon. */
+  playWeaponSwing(kind: WeaponKind, x?: number, y?: number): void {
+    const v = this.begin('swing', 70, { x, y, variation: 0.07 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    let end = t;
+    const E = (e: number) => { if (e > end) end = e; };
+    switch (kind) {
+      case 'sword':
+      case 'saber': {
+        const hi = kind === 'saber' ? 1.3 : 1;
+        E(noise(k, out, t, 0.13, 0.26, 'bandpass', 900 * p * hi, 1.1, 3400 * p * hi, 0.02));
+        E(fm(k, out, t + 0.03, 1700 * p * hi, 1.41, 1.2, 0.2, 0.035));
+        E(tone(k, out, t, 'sine', 190 * p, 90 * p, 0.07, 0.14));
+        break;
+      }
+      case 'daggers': {
+        E(noise(k, out, t, 0.06, 0.2, 'bandpass', 2200 * p, 1.4, 5200 * p, 0.01));
+        E(noise(k, out, t + 0.07, 0.06, 0.18, 'bandpass', 2600 * p, 1.4, 5800 * p, 0.01));
+        E(fm(k, out, t + 0.02, 3100 * p, 1.41, 0.8, 0.08, 0.02));
+        break;
+      }
+      case 'axe':
+      case 'mace': {
+        E(noise(k, out, t, 0.24, 0.32, 'lowpass', 260 * p, 1.2, 1300 * p, 0.05));
+        E(tone(k, out, t + 0.05, 'sine', 130 * p, 52 * p, 0.14, 0.22));
+        if (kind === 'mace') E(fm(k, out, t + 0.06, 600 * p, 1.5, 1, 0.12, 0.03));
+        break;
+      }
+      case 'spear': {
+        E(noise(k, out, t, 0.1, 0.26, 'bandpass', 1600 * p, 1.2, 650 * p, 0.005));
+        E(tone(k, out, t, 'triangle', 320 * p, 170 * p, 0.07, 0.12));
+        E(tone(k, out, t + 0.01, 'sine', 2600 * p, 1800 * p, 0.09, 0.03));
+        break;
+      }
+      case 'bow':
+      case 'twin_bow': {
+        const shots = kind === 'twin_bow' ? 2 : 1;
+        for (let s = 0; s < shots; s++) {
+          const ts = t + s * 0.055;
+          const d = s ? 1.06 : 1;
+          E(fm(k, out, ts, 205 * p * d, 2, 2.2, 0.16, 0.09));
+          E(tone(k, out, ts, 'triangle', 410 * p * d, 395 * p * d, 0.1, 0.1));
+          E(tone(k, out, ts + 0.03, 'sine', 2700 * p, 1900 * p, 0.14, 0.03));
+          E(noise(k, out, ts + 0.02, 0.07, 0.06, 'highpass', 5200, 0.7));
         }
-        step++;
-      }, stepMs);
-      this.musicIntervals.push(id);
-      // Flash duck on phase 3 entry
-      this.duckMusic(800, 0.5);
+        break;
+      }
+      case 'crossbow': {
+        E(transient(k, out, t, 0.3, 2400));
+        E(noise(k, out, t, 0.035, 0.24, 'bandpass', 2500 * p, 2));
+        E(tone(k, out, t, 'sine', 170 * p, 80 * p, 0.07, 0.2));
+        E(fm(k, out, t + 0.01, 150 * p, 2, 2.5, 0.14, 0.07));
+        break;
+      }
+      case 'staff_fire': {
+        E(noise(k, out, t, 0.26, 0.26, 'lowpass', 420 * p, 1, 1900 * p, 0.03));
+        E(tone(k, out, t, 'sawtooth', 95 * p, 300 * p, 0.24, 0.045, 0.03));
+        for (let i = 0; i < 3; i++) E(noise(k, out, t + 0.05 + Math.random() * 0.15, 0.015, 0.1, 'highpass', 3200, 0.7));
+        break;
+      }
+      case 'staff_frost': {
+        E(fm(k, out, t, 1600 * p, 3.01, 2, 0.3, 0.05));
+        E(noise(k, out, t, 0.2, 0.08, 'highpass', 6000, 0.7, undefined, 0.04));
+        E(tone(k, out, t, 'sine', 2400 * p, 3300 * p, 0.15, 0.035));
+        break;
+      }
+      case 'tome': {
+        E(transient(k, out, t, 0.18, 3000));
+        E(tone(k, out, t, 'square', 1300 * p, 320 * p, 0.12, 0.035));
+        E(noise(k, out, t, 0.1, 0.16, 'bandpass', 3200 * p, 3));
+        E(noise(k, out, t + 0.05, 0.06, 0.1, 'bandpass', 4200 * p, 3));
+        break;
+      }
+      case 'staff_holy':
+      case 'lantern': {
+        const base = (kind === 'lantern' ? 660 : 520) * p;
+        E(tone(k, out, t, 'sine', base, base, 0.3, 0.05, 0.02));
+        E(tone(k, out, t + 0.01, 'sine', base * 1.26, base * 1.26, 0.3, 0.04, 0.02));
+        E(tone(k, out, t + 0.02, 'sine', base * 1.5, base * 1.5, 0.32, 0.035, 0.02));
+        E(noise(k, out, t, 0.2, 0.04, 'highpass', 7000, 0.7, undefined, 0.03));
+        break;
+      }
+      case 'shuriken': {
+        E(noise(k, out, t, 0.14, 0.24, 'bandpass', 3600 * p, 4, 2800 * p));
+        E(tone(k, out, t, 'square', 900 * p, 1400 * p, 0.12, 0.016));
+        E(transient(k, out, t, 0.1, 4000));
+        break;
+      }
+      case 'flask_acid':
+      case 'flask_fire':
+      case 'bomb': {
+        E(noise(k, out, t, 0.12, 0.28, 'bandpass', 800 * p, 1, 1700 * p, 0.01));
+        E(fm(k, out, t + 0.02, 2800 * p, 1.5, 1, 0.08, 0.06));
+        if (kind === 'bomb') E(noise(k, out, t, 0.25, 0.05, 'highpass', 5000, 0.7, undefined, 0.02));
+        break;
+      }
     }
-
-    this._bossPhase = phase;
+    this.done(v, end);
   }
 
-  // =====================
-  // Ambient Sounds
-  // =====================
+  playSwordSlash(): void { this.playWeaponSwing('sword'); }
+  playArrowShoot(): void { this.playWeaponSwing('bow'); }
+  playFireball(): void { this.playWeaponSwing('staff_fire'); }
+  playHolyBolt(): void { this.playWeaponSwing('staff_holy'); }
+  playDaggerSlash(): void { this.playWeaponSwing('daggers'); }
+  playFlaskThrow(x?: number, y?: number): void { this.playWeaponSwing('flask_acid', x, y); }
 
+  // ===========================================================================
+  // SFX — skills (ClassFx)
+  // ===========================================================================
+
+  playShadowStep(x?: number, y?: number): void {
+    const v = this.begin('shadowStep', 150, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    noise(k, out, t, 0.2, 0.22, 'bandpass', 3200 * p, 1.5, 500 * p, 0.01);
+    this.done(v, tone(k, out, t, 'sine', 420 * p, 110 * p, 0.22, 0.09));
+  }
+
+  playBladeStorm(x?: number, y?: number): void {
+    const v = this.begin('bladeStorm', 400, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    let end = t;
+    for (let i = 0; i < 6; i++) {
+      const ts = t + i * 0.06;
+      end = Math.max(end, noise(k, out, ts, 0.07, 0.17, 'bandpass', (1800 + i * 300) * p, 1.4, (4800 + i * 200) * p, 0.008));
+      if (i % 2 === 0) end = Math.max(end, fm(k, out, ts + 0.01, 2600 * p, 1.41, 0.8, 0.1, 0.025));
+    }
+    this.done(v, end);
+  }
+
+  playFlaskBurst(x?: number, y?: number): void {
+    const v = this.begin('flaskBurst', 90, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    fm(k, out, t, 3000 * p, 3.3, 2, 0.16, 0.05);
+    transient(k, out, t, 0.18, 3500);
+    this.done(v, noise(k, out, t + 0.01, 0.22, 0.2, 'lowpass', 1400 * p, 1, 300));
+  }
+
+  playAcidPool(x?: number, y?: number): void {
+    const v = this.begin('acidPool', 150, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    let end = noise(k, out, t, 0.5, 0.07, 'highpass', 3000, 0.7, undefined, 0.08);
+    for (let i = 0; i < 4; i++) {
+      const ts = t + 0.05 + i * 0.09 + Math.random() * 0.04;
+      end = Math.max(end, tone(k, out, ts, 'sine', 300 * p * (1 + i * 0.15), 900 * p, 0.05, 0.05));
+    }
+    this.done(v, end);
+  }
+
+  playBrewBlast(x?: number, y?: number): void {
+    const v = this.begin('brewBlast', 150, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.35, 1800);
+    tone(k, out, t, 'sine', 95 * p, 34, 0.5, 0.45);
+    noise(k, out, t, 0.6, 0.38, 'lowpass', 1800 * p, 0.8, 200);
+    for (let i = 0; i < 4; i++) noise(k, out, t + 0.08 + Math.random() * 0.3, 0.02, 0.08, 'highpass', 3000, 0.7);
+    this.done(v, t + 0.62);
+  }
+
+  playGroundSlam(x?: number, y?: number): void {
+    const v = this.begin('groundSlam', 150, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.28, 1500);
+    tone(k, out, t, 'sine', 72 * p, 30, 0.42, 0.55);
+    noise(k, out, t, 0.36, 0.34, 'lowpass', 420, 0.8);
+    for (let i = 0; i < 5; i++) noise(k, out, t + 0.1 + Math.random() * 0.25, 0.03, 0.06, 'bandpass', 1500 + Math.random() * 1500, 2);
+    this.done(v, t + 0.45);
+  }
+
+  playBlink(x?: number, y?: number): void {
+    const v = this.begin('blink', 120, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    swell(k, out, t, 'sine', 600 * p, 2400 * p, 0.14, 0.06);
+    noiseSwell(k, out, t, 0.14, 0.08, 'highpass', 2000, 8000);
+    this.done(v, fm(k, out, t + 0.14, 1800 * p, 1.5, 1.2, 0.22, 0.04));
+  }
+
+  playTrapSet(x?: number, y?: number): void {
+    const v = this.begin('trapSet', 120, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.16, 3000);
+    tone(k, out, t, 'square', 620 * p, 600 * p, 0.02, 0.03);
+    this.done(v, transient(k, out, t + 0.07, 0.14, 3500));
+  }
+
+  playTrapSnap(x?: number, y?: number): void {
+    const v = this.begin('trapSnap', 90, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    noise(k, out, t, 0.05, 0.36, 'bandpass', 2100 * p, 1.2);
+    tone(k, out, t, 'sine', 160 * p, 70, 0.08, 0.2);
+    this.done(v, fm(k, out, t, 720 * p, 2.4, 2.2, 0.18, 0.07));
+  }
+
+  playHolyWard(x?: number, y?: number): void {
+    const v = this.begin('holyWard', 200, { x, y });
+    if (!v) return;
+    const { k, out, t } = v;
+    const root = this.keyNote(0, 0);
+    let end = t;
+    for (const iv of [0, 4, 7, 12]) end = Math.max(end, playInstrument(k, 'choir', out, t, root + iv, 0.35, 0.5));
+    end = Math.max(end, playInstrument(k, 'bell', out, t + 0.05, root + 19, 0.2, 0.4));
+    this.done(v, end);
+  }
+
+  playWardBreak(x?: number, y?: number): void {
+    const v = this.begin('wardBreak', 150, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.2, 4000);
+    fm(k, out, t, 2400 * p, 3.1, 3, 0.3, 0.06);
+    this.done(v, noise(k, out, t, 0.22, 0.14, 'highpass', 4500, 0.7, 2500));
+  }
+
+  playSmokeBomb(x?: number, y?: number): void {
+    const v = this.begin('smokeBomb', 150, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    tone(k, out, t, 'sine', 120 * p, 55, 0.12, 0.22);
+    this.done(v, noise(k, out, t, 0.45, 0.26, 'lowpass', 1000 * p, 0.8, 280, 0.02));
+  }
+
+  playFrostFlask(x?: number, y?: number): void {
+    const v = this.begin('frostFlask', 150, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    fm(k, out, t, 2600 * p, 3.7, 2.5, 0.25, 0.05);
+    let end = noise(k, out, t, 0.35, 0.08, 'highpass', 5500, 0.7, undefined, 0.02);
+    for (let i = 0; i < 4; i++) end = Math.max(end, tone(k, out, t + 0.04 + i * 0.05, 'sine', (3000 + Math.random() * 1500) * p, 3600 * p, 0.04, 0.03));
+    this.done(v, end);
+  }
+
+  playPotionPuff(x?: number, y?: number): void {
+    const v = this.begin('potionPuff', 150, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    noise(k, out, t, 0.2, 0.08, 'bandpass', 1200 * p, 1, 600, 0.02);
+    tone(k, out, t + 0.03, 'sine', 380 * p, 820 * p, 0.05, 0.05);
+    this.done(v, tone(k, out, t + 0.1, 'sine', 460 * p, 980 * p, 0.05, 0.04));
+  }
+
+  // ===========================================================================
+  // SFX — impacts
+  // ===========================================================================
+
+  /** Plain physical hit: crack + pitched thump + a little crunch + a low tail. */
+  playHit(x?: number, y?: number): void {
+    const v = this.begin('hit', 55, { x, y, variation: 0.09 });
+    if (!v) return;
+    const { k, out, t, p, rr } = v;
+    const body = [150, 128, 172][rr];
+    transient(k, out, t, 0.32, 2400 + rr * 300);
+    tone(k, out, t, 'sine', body * p, body * 0.42 * p, 0.09, 0.32);
+    noise(k, out, t, 0.06, 0.22, 'bandpass', 1100 * p, 1.2);
+    this.done(v, noise(k, out, t + 0.01, 0.16, 0.07, 'lowpass', 700, 0.7));
+  }
+
+  /** Critical: harder crack, sub thump, a metallic "shing" and a sparkle rising out of it. */
+  playCriticalHit(x?: number, y?: number): void {
+    const v = this.begin('criticalHit', 90, { x, y, variation: 0.04 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.45, 3200);
+    tone(k, out, t, 'sine', 115 * p, 40, 0.15, 0.46);
+    noise(k, out, t, 0.08, 0.3, 'bandpass', 1600 * p, 1.1);
+    fm(k, out, t + 0.005, 2200 * p, 2.76, 2.5, 0.38, 0.07);
+    const end = tone(k, out, t + 0.03, 'sine', 1400 * p, 2900 * p, 0.12, 0.045);
+    this.done(v, Math.max(end, t + 0.4));
+  }
+
+  playFireHit(x?: number, y?: number): void {
+    const v = this.begin('fireHit', 70, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.22, 2000);
+    tone(k, out, t, 'sine', 140 * p, 60, 0.1, 0.24);
+    noise(k, out, t, 0.2, 0.24, 'bandpass', 950 * p, 1, 320);
+    tone(k, out, t, 'sawtooth', 170 * p, 60 * p, 0.14, 0.04);
+    this.done(v, noise(k, out, t + 0.05 + Math.random() * 0.05, 0.02, 0.12, 'highpass', 3200, 0.7));
+  }
+
+  playIceHit(x?: number, y?: number): void {
+    const v = this.begin('iceHit', 70, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.24, 3500);
+    tone(k, out, t, 'sine', 170 * p, 80, 0.07, 0.2);
+    fm(k, out, t, 2600 * p, 3.7, 3, 0.22, 0.06);
+    let end = noise(k, out, t, 0.12, 0.14, 'highpass', 5000, 0.7);
+    for (let i = 0; i < 3; i++) end = Math.max(end, tone(k, out, t + 0.02 + i * 0.03, 'sine', (3000 + i * 600) * p, 3400 * p, 0.04, 0.03));
+    this.done(v, Math.max(end, t + 0.23));
+  }
+
+  playPoisonHit(x?: number, y?: number): void {
+    const v = this.begin('poisonHit', 70, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.18, 1800);
+    noise(k, out, t, 0.14, 0.26, 'lowpass', 650 * p, 1.2, 200);
+    tone(k, out, t, 'triangle', 210 * p, 90 * p, 0.18, 0.13);
+    this.done(v, tone(k, out, t + 0.05, 'sine', 400 * p, 920 * p, 0.05, 0.045));
+  }
+
+  playHolyHit(x?: number, y?: number): void {
+    const v = this.begin('holyHit', 70, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.2, 3000);
+    tone(k, out, t, 'sine', 160 * p, 75, 0.08, 0.2);
+    this.done(v, fm(k, out, t, 1040 * p, 2, 1.5, 0.4, 0.05));
+  }
+
+  /** A blocked hit: a parry clang. */
+  playBlock(x?: number, y?: number): void {
+    const v = this.begin('block', 90, { x, y });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.36, 3000);
+    fm(k, out, t, 900 * p, 2.76, 3, 0.45, 0.085);
+    this.done(v, fm(k, out, t, 1350 * p, 1.41, 2, 0.3, 0.05));
+  }
+
+  /** An attack that whiffed (smoke, dodge). */
+  playMiss(x?: number, y?: number): void {
+    const v = this.begin('miss', 80, { x, y });
+    if (!v) return;
+    this.done(v, noise(v.k, v.out, v.t, 0.16, 0.24, 'bandpass', 700 * v.p, 1.3, 2600 * v.p, 0.03));
+  }
+
+  /** The local player's roll. */
+  playDodge(): void {
+    const v = this.begin('dodge', 150);
+    if (!v) return;
+    const { k, out, t, p } = v;
+    noise(k, out, t, 0.2, 0.24, 'bandpass', 420 * p, 1.2, 1700 * p, 0.04);
+    this.done(v, noise(k, out, t + 0.02, 0.08, 0.05, 'highpass', 3200, 0.7));
+  }
+
+  /** Rising arpeggio in key, one note more per tier. */
+  playComboTier(tier: number): void {
+    const v = this.begin('comboTier', 200);
+    if (!v) return;
+    const { k, out, t } = v;
+    let end = t;
+    const notes = 1 + clamp(tier, 1, 3);
+    for (let i = 0; i < notes; i++) {
+      end = Math.max(end, playInstrument(k, 'pluck', out, t + i * 0.055, this.keyNote(tier * 2 + i, 1), 0.12, 0.7));
+    }
+    end = Math.max(end, playInstrument(k, 'bell', out, t + notes * 0.055, this.keyNote(tier * 2 + notes, 1), 0.2, 0.45));
+    this.done(v, end);
+  }
+
+  playPlayerHurt(): void {
+    const v = this.begin('playerHurt', 160, { variation: 0.05 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.3, 1600);
+    tone(k, out, t, 'sine', 95 * p, 40, 0.16, 0.38);
+    noise(k, out, t, 0.1, 0.2, 'lowpass', 1300, 0.8);
+    // A grunt: a falling saw through a vowel-ish band.
+    const ctx = k.ctx;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 750; bp.Q.value = 3;
+    bp.connect(out);
+    this.done(v, tone(k, bp, t + 0.01, 'sawtooth', 230 * p, 120 * p, 0.13, 0.1));
+  }
+
+  /** A monster died: a wet thud, a creature cry, and a soft in-key chime that says "kill". */
+  playMonsterHurt(x?: number, y?: number): void {
+    const v = this.begin('monsterHurt', 70, { x, y, variation: 0.1 });
+    if (!v) return;
+    const { k, out, t, p, rr } = v;
+    tone(k, out, t, 'sine', 125 * p, 45, 0.2, 0.3);
+    noise(k, out, t, 0.2, 0.2, 'lowpass', 900 * p, 0.9, 200);
+    tone(k, out, t + 0.01, rr === 1 ? 'triangle' : 'square', (480 + rr * 90) * p, 120 * p, 0.15, 0.025);
+    const chime = playInstrument(k, 'marimba', out, t + 0.04, this.keyNote(4 + rr, 1), 0.1, 0.32);
+    this.done(v, Math.max(chime, t + 0.25));
+  }
+
+  playDeath(): void {
+    const v = this.begin('death', 400);
+    if (!v) return;
+    const { k, out, t } = v;
+    const root = this.keyNote(0, 0);
+    tone(k, out, t, 'sine', 90, 30, 0.6, 0.4);
+    let end = t;
+    const minor = [12, 7, 3, 0];
+    for (let i = 0; i < minor.length; i++) end = Math.max(end, playInstrument(k, 'bell', out, t + 0.12 * i, root + minor[i], 0.3, 0.45));
+    this.done(v, end);
+  }
+
+  // ===========================================================================
+  // SFX — loot and progress
+  // ===========================================================================
+
+  /** Rarity jingle in the playing key: common two notes, rare an arpeggio, epic a fanfare. */
+  playLootJingle(rarity: WeaponRarity | 'common' = 'common'): void {
+    const id = rarity === 'epic' ? 'lootEpic' : rarity === 'rare' ? 'lootRare' : 'lootCommon';
+    const v = this.begin(id, 120, { variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    let end = t;
+    if (rarity === 'common') {
+      end = Math.max(end, playInstrument(k, 'marimba', out, t, this.keyNote(3, 1), 0.1, 0.6));
+      end = Math.max(end, playInstrument(k, 'marimba', out, t + 0.07, this.keyNote(5, 1), 0.15, 0.65));
+    } else if (rarity === 'rare') {
+      const steps = [0, 2, 3, 5];
+      for (let i = 0; i < steps.length; i++) end = Math.max(end, playInstrument(k, 'bell', out, t + i * 0.07, this.keyNote(steps[i], 1), 0.2, 0.5));
+      end = Math.max(end, noise(k, out, t + 0.1, 0.4, 0.04, 'highpass', 7000, 0.7, undefined, 0.15));
+    } else {
+      const steps = [0, 2, 3, 5, 7, 8];
+      for (let i = 0; i < steps.length; i++) end = Math.max(end, playInstrument(k, 'bell', out, t + i * 0.06, this.keyNote(steps[i], 1), 0.25, 0.5));
+      for (const s of [0, 2, 3]) end = Math.max(end, playInstrument(k, 'strings', out, t + 0.3, this.keyNote(s, 0), 0.6, 0.6));
+      end = Math.max(end, noiseSwell(k, out, t, 0.36, 0.06, 'highpass', 3000, 9000));
+      end = Math.max(end, tone(k, out, t + 0.36, 'sine', 80, 40, 0.3, 0.2));
+    }
+    this.done(v, end);
+  }
+
+  playLootPickup(): void { this.playLootJingle('common'); }
+
+  playGoldPickup(): void {
+    const v = this.begin('goldPickup', 60, { variation: 0.02 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    tone(k, out, t, 'triangle', 1976 * p, 1976 * p, 0.06, 0.07);
+    fm(k, out, t + 0.05, 2637 * p, 2.0, 0.6, 0.18, 0.04);
+    this.done(v, tone(k, out, t + 0.05, 'triangle', 2637 * p, 2637 * p, 0.16, 0.07));
+  }
+
+  playHealthPotion(): void {
+    const v = this.begin('healthPotion', 150);
+    if (!v) return;
+    const { k, out, t, p } = v;
+    for (let i = 0; i < 3; i++) tone(k, out, t + i * 0.07, 'sine', 300 * p * (1 + i * 0.12), 720 * p, 0.06, 0.07);
+    const root = this.keyNote(0, 1);
+    let end = t;
+    for (const s of [0, 4, 7]) end = Math.max(end, playInstrument(k, 'bell', out, t + 0.22, root + s, 0.3, 0.32));
+    this.done(v, end);
+  }
+
+  playLevelUp(): void {
+    const v = this.begin('levelUp', 300, { variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const root = this.keyNote(0, 0);
+    const arp = [0, 4, 7, 12, 16, 19, 24];
+    let end = t;
+    for (let i = 0; i < arp.length; i++) end = Math.max(end, playInstrument(k, 'pluck', out, t + i * 0.045, root + arp[i], 0.15, 0.7));
+    const tc = t + arp.length * 0.045;
+    for (const s of [12, 16, 19, 24]) end = Math.max(end, playInstrument(k, 'bell', out, tc, root + s, 0.6, 0.4));
+    end = Math.max(end, noiseSwell(k, out, t, 0.3, 0.05, 'highpass', 3000, 9000));
+    end = Math.max(end, tone(k, out, tc, 'sine', 90, 45, 0.4, 0.22));
+    this.done(v, end);
+  }
+
+  /** Ultimate: a boom, a crash and a brass chord in key. */
+  playUltimate(x?: number, y?: number): void {
+    const v = this.begin('ultimate', 300, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const root = this.keyNote(0, -1);
+    transient(k, out, t, 0.4, 1500);
+    tone(k, out, t, 'sine', 80, 30, 0.9, 0.5);
+    noise(k, out, t, 1.4, 0.1, 'highpass', 4200, 0.6, undefined, 0.004);
+    noise(k, out, t, 0.3, 0.24, 'bandpass', 600, 1, 3000, 0.02);
+    let end = t + 1.4;
+    for (const s of [0, 7, 12, 16]) end = Math.max(end, playInstrument(k, 'brass', out, t + 0.02, root + s, 0.5, 0.75));
+    this.done(v, end);
+  }
+
+  playRoomCleared(): void {
+    if (!this.getContext() || this.hidden) return;
+    if (!this.canPlay('roomCleared', 800)) return;
+    this.duckForSfx('roomCleared');
+    this.music?.playStinger('roomCleared', { inKey: true });
+  }
+
+  playFloorComplete(): void {
+    if (!this.getContext() || this.hidden) return;
+    if (!this.canPlay('floorComplete', 1500)) return;
+    this.duck(0.5, 1.6, 0.1);
+    this.music?.playStinger('floorComplete', { inKey: true });
+  }
+
+  /** Boss enters: boom, an accelerating timpani roll and a low brass cluster swelling up. */
+  playBossAppear(): void {
+    const v = this.begin('bossAppear', 1000, { variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    // Clear the floor for the entrance; the boss theme comes in after.
+    this.music?.setTheme(null, 0, 0.5);
+    this.appliedTheme = null;
+    this.holdUntilMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 1400;
+    tone(k, out, t, 'sine', 70, 28, 1.6, 0.6);
+    noise(k, out, t, 0.9, 0.28, 'lowpass', 260, 0.8, undefined, 0.01);
+    const roll = [0, 0.32, 0.56, 0.74, 0.86, 0.95, 1.02];
+    let end = t + 1.6;
+    for (let i = 0; i < roll.length; i++) {
+      end = Math.max(end, tone(k, out, t + roll[i], 'sine', 74, 68, 0.35, 0.18 + i * 0.04));
+    }
+    for (const m of [38, 39, 45]) end = Math.max(end, playInstrument(k, 'brass', out, t + 0.1, m, 1.1, 0.7));
+    end = Math.max(end, noiseSwell(k, out, t + 0.2, 0.9, 0.12, 'highpass', 1500, 7000));
+    this.done(v, end);
+  }
+
+  playVictory(): void {
+    if (!this.getContext()) return;
+    if (!this.canPlay('victory', 3000)) return;
+    this.duck(0.6, 3, 0.05);
+    this.playStinger('victory', true);
+    this.holdUntilMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 5500;
+  }
+
+  playDefeat(): void {
+    if (!this.getContext()) return;
+    if (!this.canPlay('defeat', 3000)) return;
+    this.playStinger('defeat', true);
+    this.holdUntilMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 8500;
+  }
+
+  playDoorOpen(): void {
+    const v = this.begin('doorOpen', 300);
+    if (!v) return;
+    const { k, out, t, p } = v;
+    noise(k, out, t, 0.45, 0.16, 'lowpass', 300 * p, 2, 650 * p, 0.12);
+    this.done(v, tone(k, out, t + 0.45, 'sine', 85 * p, 48, 0.16, 0.24));
+  }
+
+  playChestOpen(): void {
+    const v = this.begin('chestOpen', 300);
+    if (!v) return;
+    const { k, out, t, p } = v;
+    const ctx = k.ctx;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 6;
+    bp.connect(out);
+    tone(k, bp, t, 'sawtooth', 180 * p, 260 * p, 0.26, 0.18, 0.05);
+    tone(k, out, t + 0.26, 'sine', 120 * p, 60, 0.12, 0.22);
+    this.done(v, transient(k, out, t + 0.26, 0.2, 2000));
+    // The jingle is its own voice so it can overlap the lid.
+    setTimeout(() => this.playLootJingle('rare'), 280);
+  }
+
+  playStairsDescend(): void {
+    const v = this.begin('stairsDescend', 1000);
+    if (!v) return;
+    const { k, out, t } = v;
+    let end = t;
+    for (let i = 0; i < 4; i++) {
+      end = Math.max(end, noise(k, out, t + i * 0.16, 0.06, 0.12 - i * 0.02, 'lowpass', 700 - i * 100, 1));
+      end = Math.max(end, tone(k, out, t + i * 0.16, 'sine', 110 - i * 10, 60, 0.06, 0.14 - i * 0.025));
+    }
+    end = Math.max(end, noise(k, out, t, 0.8, 0.08, 'bandpass', 1600, 1, 300, 0.1));
+    this.done(v, end);
+  }
+
+  /** Footsteps by floor material: earth, silk, embers, temple stone. */
+  playFootstep(floor = 1): void {
+    const v = this.begin('footstep', 220, { variation: 0.12 });
+    if (!v) return;
+    const { k, out, t, p, rr } = v;
+    let end: number;
+    if (floor === 5) {
+      end = noise(k, out, t, 0.05, 0.045, 'lowpass', 800 * p, 1.4);
+    } else if (floor >= 8) {
+      end = noise(k, out, t, 0.05, 0.05, 'bandpass', 600 * p, 1.6);
+      if (floor === 8) end = Math.max(end, noise(k, out, t + 0.02, 0.03, 0.06, 'highpass', 3200, 0.7));
+      if (floor >= 9) end = Math.max(end, noise(k, out, t + 0.14, 0.03, 0.025, 'lowpass', 600, 0.8));
+    } else {
+      end = noise(k, out, t, 0.05, 0.055, 'bandpass', (420 + rr * 140) * p, 1.8);
+    }
+    end = Math.max(end, tone(k, out, t, 'sine', 95 * p, 70, 0.03, 0.05));
+    this.done(v, end);
+  }
+
+  // ===========================================================================
+  // SFX — UI
+  // ===========================================================================
+
+  playButtonClick(): void {
+    const v = this.begin('buttonClick', 40, { variation: 0.03 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    noise(k, out, t, 0.012, 0.05, 'highpass', 4000, 0.7);
+    this.done(v, tone(k, out, t, 'sine', 1700 * p, 1150 * p, 0.035, 0.08));
+  }
+
+  playUiHover(): void {
+    // Never the sound that creates the context: hovering is not a gesture.
+    if (!this.ctx) return;
+    const v = this.begin('uiHover', 45, { variation: 0.02 });
+    if (!v) return;
+    this.done(v, tone(v.k, v.out, v.t, 'sine', 2300 * v.p, 2200 * v.p, 0.025, 0.022));
+  }
+
+  playMenuOpen(): void {
+    const v = this.begin('menuOpen', 150);
+    if (!v) return;
+    const { k, out, t } = v;
+    playInstrument(k, 'marimba', out, t, this.keyNote(2, 1), 0.08, 0.4);
+    this.done(v, playInstrument(k, 'marimba', out, t + 0.06, this.keyNote(4, 1), 0.1, 0.42));
+  }
+
+  playMenuClose(): void {
+    const v = this.begin('menuClose', 150);
+    if (!v) return;
+    const { k, out, t } = v;
+    playInstrument(k, 'marimba', out, t, this.keyNote(4, 1), 0.08, 0.4);
+    this.done(v, playInstrument(k, 'marimba', out, t + 0.06, this.keyNote(2, 1), 0.1, 0.38));
+  }
+
+  // ===========================================================================
+  // Cues derived from state
+  // ===========================================================================
+
+  /**
+   * An attack is winding up `lead` seconds before it lands. A rising tone peaks
+   * on the impact with a short tick exactly then — the ear can time a dodge on
+   * it even when the telegraph is off screen. Bosses get a deeper, two-voice cue.
+   */
+  playTelegraph(lead: number, x?: number, y?: number, boss = false): void {
+    const v = this.begin(boss ? 'telegraphBoss' : 'telegraph', boss ? 250 : 120, { x, y, variation: 0.03 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    const L = clamp(lead, 0.15, 2);
+    let end: number;
+    if (boss) {
+      swell(k, out, t, 'sawtooth', 70 * p, 140 * p, L, 0.05);
+      swell(k, out, t, 'triangle', 500 * p, 1500 * p, L, 0.05);
+      end = noiseSwell(k, out, t, L, 0.07, 'bandpass', 600, 3800, 1.4);
+    } else {
+      swell(k, out, t, 'triangle', 700 * p, 1500 * p, L, 0.06);
+      end = noiseSwell(k, out, t, L, 0.07, 'bandpass', 1000, 4200, 1.6);
+    }
+    end = Math.max(end, transient(k, out, t + L - 0.01, boss ? 0.16 : 0.1, 4500));
+    this.done(v, end);
+  }
+
+  private playHeartbeat(severity: number): void {
+    const v = this.begin('heartbeat', 300, { variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const vol = 0.18 + severity * 0.2;
+    tone(k, out, t, 'sine', 62, 42, 0.12, vol);
+    this.done(v, tone(k, out, t + 0.17, 'sine', 56, 40, 0.14, vol * 0.75));
+  }
+
+  // ===========================================================================
+  // Ambience
+  // ===========================================================================
+
+  /**
+   * Room tone (looped noise shaped per act) plus sparse one-shots: drips,
+   * draughts, far whispers, embers. One-shots are panned at random so the room
+   * has width; timers re-arm themselves with fresh jitter, never a fixed beat.
+   */
   startAmbience(floor: number): void {
     this.stopAmbience();
-    if (!this.getContext()) return;
-    if (!this.sfxGain) return;
+    const ctx = this.getContext();
+    if (!ctx || !this.mixer || !this.kit) return;
+    this.ambFloor = floor;
+    const k = this.kit;
+    const src = ctx.createBufferSource();
+    src.buffer = k.noise;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = floor >= 8 ? 700 : floor >= 5 ? 240 : 420;
+    lp.Q.value = 0.5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, ctx.currentTime);
+    g.gain.linearRampToValueAtTime(floor >= 5 ? 0.05 : 0.035, ctx.currentTime + 2.5);
+    src.connect(lp); lp.connect(g); g.connect(this.mixer.ambIn);
+    src.start();
+    this.roomTone = { src, g };
 
-    // Water drip — all floors, more frequent on deeper floors
-    const dripInterval = setInterval(() => {
-      if (this.muted) return;
-      if (Math.random() < 0.3 + floor * 0.05) {
-        this.playDrip();
-      }
-    }, 2000 + Math.random() * 3000);
-    this.ambientIntervals.push(dripInterval);
-
-    // Wind — floors 3+
-    if (floor >= 3) {
-      const windInterval = setInterval(() => {
-        if (this.muted) return;
-        this.playWind();
-      }, 5000 + Math.random() * 5000);
-      this.ambientIntervals.push(windInterval);
-    }
-
-    // Whispers — floors 6+
-    if (floor >= 6) {
-      const whisperInterval = setInterval(() => {
-        if (this.muted) return;
-        this.playWhisper();
-      }, 8000 + Math.random() * 7000);
-      this.ambientIntervals.push(whisperInterval);
-    }
-
-    // Heartbeat — floor 9+
-    if (floor >= 9) {
-      const heartbeatInterval = setInterval(() => {
-        if (this.muted) return;
-        this.playHeartbeat();
-      }, 800);
-      this.ambientIntervals.push(heartbeatInterval);
-    }
+    const arm = (fn: () => void, min: number, max: number) => {
+      const tick = () => {
+        if (!this.muted && !this.hidden) fn();
+        const h = setTimeout(tick, min + Math.random() * (max - min));
+        this.ambTimers.push(h);
+        if (this.ambTimers.length > 32) this.ambTimers.splice(0, 16);
+      };
+      const h = setTimeout(tick, min * 0.5 + Math.random() * min);
+      this.ambTimers.push(h);
+    };
+    arm(() => this.ambDrip(), 2200, 6000);
+    if (floor >= 3) arm(() => this.ambWind(), 7000, 14000);
+    if (floor >= 6) arm(() => this.ambWhisper(), 11000, 22000);
+    if (floor >= 8) arm(() => this.ambEmber(), 1800, 5000);
   }
 
   stopAmbience(): void {
-    this.ambientIntervals.forEach((id) => clearInterval(id));
-    this.ambientIntervals = [];
-  }
-
-  private playDrip(): void {
-    const ctx = this.getContext();
-    if (!ctx || !this.sfxGain) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(1200 + Math.random() * 800, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(400, ctx.currentTime + 0.08);
-    gain.gain.setValueAtTime(0.04, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.12);
-  }
-
-  private playWind(): void {
-    const ctx = this.getContext();
-    if (!ctx || !this.noiseBuffer || !this.sfxGain) return;
-    const source = ctx.createBufferSource();
-    source.buffer = this.noiseBuffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 300 + Math.random() * 200;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(0.03, ctx.currentTime + 0.5);
-    gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 2);
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.sfxGain);
-    source.start();
-    source.stop(ctx.currentTime + 2.1);
-  }
-
-  private playWhisper(): void {
-    const ctx = this.getContext();
-    if (!ctx || !this.sfxGain) return;
-    // Multiple detuned sine waves for eerie whisper
-    for (let i = 0; i < 3; i++) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 200 + Math.random() * 300 + i * 50;
-      gain.gain.setValueAtTime(0, ctx.currentTime);
-      gain.gain.linearRampToValueAtTime(0.015, ctx.currentTime + 0.3);
-      gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.5);
-      osc.connect(gain);
-      gain.connect(this.sfxGain);
-      osc.start();
-      osc.stop(ctx.currentTime + 1.6);
+    for (const h of this.ambTimers) clearTimeout(h);
+    this.ambTimers = [];
+    const rt = this.roomTone;
+    const ctx = this.ctx;
+    if (rt && ctx) {
+      const now = ctx.currentTime;
+      rt.g.gain.cancelScheduledValues(now);
+      rt.g.gain.setValueAtTime(rt.g.gain.value, now);
+      rt.g.gain.linearRampToValueAtTime(0, now + 0.6);
+      try { rt.src.stop(now + 0.7); } catch { /* already stopped */ }
     }
+    this.roomTone = null;
   }
 
-  private playHeartbeat(): void {
-    const ctx = this.getContext();
-    if (!ctx || !this.sfxGain) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = 40;
-    gain.gain.setValueAtTime(0.06, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.2);
+  /** A one-shot into the ambience bus, panned anywhere in the room. */
+  private ambOut(): { out: GainNode; t: number; k: AudioKit } | null {
+    const ctx = this.ctx;
+    if (!ctx || !this.mixer || !this.kit || this.hidden) return null;
+    const out = ctx.createGain();
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = Math.random() * 1.6 - 0.8;
+    out.connect(pan); pan.connect(this.mixer.ambIn);
+    return { out, t: ctx.currentTime + 0.01, k: this.kit };
   }
 
-  // =====================
-  // Volume Control
-  // =====================
+  private ambDrip(): void {
+    const a = this.ambOut();
+    if (!a) return;
+    const f = 1300 + Math.random() * 900;
+    tone(a.k, a.out, a.t, 'sine', f, f * 0.4, 0.08, 0.035);
+    if (Math.random() < 0.4) tone(a.k, a.out, a.t + 0.25 + Math.random() * 0.2, 'sine', f * 1.1, f * 0.45, 0.07, 0.015);
+  }
+
+  private ambWind(): void {
+    const a = this.ambOut();
+    if (!a) return;
+    noiseSwell(a.k, a.out, a.t, 1.4 + Math.random(), 0.03, 'bandpass', 250, 700, 0.8);
+  }
+
+  private ambWhisper(): void {
+    const a = this.ambOut();
+    if (!a) return;
+    // Formant-filtered noise rising and falling: a voice you cannot make out.
+    const f = 600 + Math.random() * 500;
+    noiseSwell(a.k, a.out, a.t, 0.8, 0.025, 'bandpass', f, f * 1.6, 6);
+    noise(a.k, a.out, a.t + 0.8, 0.5, 0.02, 'bandpass', f * 1.6, 6, f, 0.01);
+  }
+
+  private ambEmber(): void {
+    const a = this.ambOut();
+    if (!a) return;
+    const n = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) noise(a.k, a.out, a.t + i * (0.04 + Math.random() * 0.08), 0.012, 0.05, 'highpass', 2500 + Math.random() * 2000, 0.7);
+    if (this.ambFloor >= 9 && Math.random() < 0.25) tone(a.k, a.out, a.t, 'sine', 45, 32, 1.4, 0.06, 0.4);
+  }
+
+  // ===========================================================================
+  // Volume
+  // ===========================================================================
 
   setMasterVolume(vol: number): void {
-    this.masterVolume = Math.max(0, Math.min(1, vol));
-    const ctx = this.getContext();
-    if (this.masterGain && ctx) {
-      this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.masterVolume, ctx.currentTime);
-    }
+    this.masterVolume = clamp(vol, 0, 1);
+    this.applyVolumes();
   }
 
-  getMasterVolume(): number {
-    return this.masterVolume;
-  }
+  getMasterVolume(): number { return this.masterVolume; }
 
   setSfxVolume(vol: number): void {
-    this.sfxVolume = Math.max(0, Math.min(1, vol));
-    const ctx = this.getContext();
-    if (this.sfxGain && ctx) {
-      this.sfxGain.gain.setValueAtTime(this.sfxVolume, ctx.currentTime);
-    }
+    this.sfxVolume = clamp(vol, 0, 1);
+    this.applyVolumes();
   }
 
-  getSfxVolume(): number {
-    return this.sfxVolume;
-  }
+  getSfxVolume(): number { return this.sfxVolume; }
 
   setMusicVolume(vol: number): void {
-    this.musicVolume = Math.max(0, Math.min(1, vol));
-    const ctx = this.getContext();
-    if (this.musicGain && ctx) {
-      this.musicGain.gain.setValueAtTime(this.musicVolume, ctx.currentTime);
-    }
+    this.musicVolume = clamp(vol, 0, 1);
+    this.applyVolumes();
   }
 
-  getMusicVolume(): number {
-    return this.musicVolume;
+  getMusicVolume(): number { return this.musicVolume; }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    this.applyVolumes();
   }
 
   toggleMute(): boolean {
     this.muted = !this.muted;
-    const ctx = this.getContext();
-    if (this.masterGain && ctx) {
-      this.masterGain.gain.setValueAtTime(
-        this.muted ? 0 : this.masterVolume,
-        ctx.currentTime,
-      );
-    }
+    this.applyVolumes();
     return this.muted;
   }
 
-  isMutedState(): boolean {
-    return this.muted;
+  isMutedState(): boolean { return this.muted; }
+
+  /** For debugging / tests: what the engine is doing. */
+  debugState(): { theme: ThemeId | null; intensity: number; musicVoices: number; sfxVoices: number } {
+    const now = this.ctx?.currentTime ?? 0;
+    let sfx = 0;
+    for (const s of this.slots) if (s.end > now) sfx++;
+    return { theme: this.music?.currentTheme() ?? null, intensity: this.smoothed, musicVoices: this.music?.activeVoices() ?? 0, sfxVoices: sfx };
   }
 
   destroy(): void {
-    this.stopMusic();
     this.stopAmbience();
-    if (this.ctx) {
-      this.ctx.close();
-      this.ctx = null;
+    this.music?.dispose();
+    this.kit?.dispose();
+    if (typeof window !== 'undefined' && this.unlockHandler) {
+      window.removeEventListener('pointerdown', this.unlockHandler);
+      window.removeEventListener('touchend', this.unlockHandler);
+      window.removeEventListener('keydown', this.unlockHandler);
     }
-    this.masterGain = null;
-    this.sfxGain = null;
-    this.musicGain = null;
-    this.noiseBuffer = null;
+    if (typeof document !== 'undefined' && this.visHandler) document.removeEventListener('visibilitychange', this.visHandler);
+    if (this.ctx) void this.ctx.close().catch(() => undefined);
+    this.ctx = null;
+    this.mixer = null;
+    this.kit = null;
+    this.music = null;
+    this.slots = [];
   }
 }

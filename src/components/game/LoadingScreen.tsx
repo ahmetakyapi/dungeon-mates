@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import { ACTS, DEFAULT_MODE, floorLabel, floorLore, floorProgress, themeFloorOf } from '../../../shared/types';
 import type { GameModeId } from '../../../shared/types';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
-import { Chip, Panel, PixelIcon } from './ui';
+import { Chip, Panel, Icon } from './ui';
 
 type LoadingScreenProps = {
   message: string;
@@ -111,7 +111,7 @@ export function LoadingScreen({ message, subMessage, floor, mode = DEFAULT_MODE 
   return (
     <motion.div
       className="gu fixed inset-0 z-[90] flex flex-col items-center justify-center overflow-hidden px-5 py-8 text-center"
-      style={{ background: '#07080f' }}
+      style={{ background: 'radial-gradient(ellipse 60% 45% at 50% 45%, rgba(255, 140, 60, 0.07), transparent 70%), #0b0a0c' }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.35 } }}
@@ -135,7 +135,7 @@ export function LoadingScreen({ message, subMessage, floor, mode = DEFAULT_MODE 
             </div>
           </>
         ) : (
-          <PixelIcon name="door" size={48} color="var(--gu-torch)" />
+          <Icon name="door" size={44} color="var(--gu-torch)" />
         )}
 
         <p className="flex items-center gap-3 text-[17px] font-semibold">
@@ -145,7 +145,7 @@ export function LoadingScreen({ message, subMessage, floor, mode = DEFAULT_MODE 
         {subMessage && <p className="gu-text">{subMessage}</p>}
 
         <Panel className="mt-3 w-full px-4 py-3.5 text-left">
-          <Chip color="var(--gu-gold)"><PixelIcon name="book" size={12} />Zephara&apos;dan</Chip>
+          <Chip color="var(--gu-gold)"><Icon name="book" size={16} />Zephara&apos;dan</Chip>
           <p key={tip} className="gu-pop mt-2 min-h-[3em] text-[15.5px] leading-snug text-[color:var(--gu-parch)]">{tip}</p>
         </Panel>
       </div>

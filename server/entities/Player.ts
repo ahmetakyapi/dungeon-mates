@@ -29,6 +29,7 @@ import {
   MELEE_WEAPON_KINDS,
   resolveWeapon,
   type WeaponDef,
+  type BuildStats,
 } from '../../shared/types';
 import { Projectile } from './Projectile';
 import { buildWeaponAttack } from '../WeaponEffects';
@@ -253,6 +254,13 @@ export class Player {
   private postCapBonuses: { maxHp: number; attack: number; defense: number };
   /** Persistent between-run bonuses from the player's meta progression. */
   private metaBonuses: MetaBonuses;
+  /**
+   * Flat stats from the in-run build (relics, set bonuses, boons — shared/relics.ts).
+   * Same keys as a talent's effects; merged into talentBonuses so every reader of
+   * those (crit, regen, mana cost, ability bonus…) sees the build without a second path.
+   * RelicEffects writes it through setBuildFlat; percentage parts go through blessingMods.
+   */
+  private buildFlat: BuildStats = {};
 
   constructor(id: string, name: string, spawnPos: Vec2) {
     this.spawnPosition = { ...spawnPos };
@@ -341,7 +349,9 @@ export class Player {
   /** Apply knockback — external callers push the entity in a direction for N ticks */
   applyKnockback(dirX: number, dirY: number, strength: number, ticks = 4): void {
     const mag = Math.sqrt(dirX * dirX + dirY * dirY);
-    if (mag < 0.0001) return;
+    // A NaN direction (two bodies on the same spot, a bad source) used to
+    // poison the position and crash collision; drop the push instead.
+    if (!(mag >= 0.0001) || !Number.isFinite(mag) || !Number.isFinite(strength)) return;
     this.state.knockbackVx = (dirX / mag) * strength;
     this.state.knockbackVy = (dirY / mag) * strength;
     this.state.knockbackTicks = ticks;
@@ -1212,6 +1222,36 @@ export class Player {
       if (e.auraBoost) this.talentBonuses.auraBoost = Math.max(this.talentBonuses.auraBoost, e.auraBoost);
       if (e.ultimateCdr) this.talentBonuses.ultimateCdr = Math.max(this.talentBonuses.ultimateCdr, e.ultimateCdr);
     }
+    // In-run build on top: everything adds (crit multiplier is a bonus on top of the
+    // talent's override, infusions and caps keep the stronger value).
+    const b = this.buildFlat;
+    const t = this.talentBonuses;
+    t.maxHp += b.maxHp ?? 0; t.maxMana += b.maxMana ?? 0; t.attack += b.attack ?? 0;
+    t.defense += b.defense ?? 0; t.speed += b.speed ?? 0; t.lifesteal += b.lifesteal ?? 0;
+    t.manaCostReduction = Math.min(0.6, t.manaCostReduction + (b.manaCostReduction ?? 0));
+    t.abilityDamageBonus += b.abilityDamageBonus ?? 0; t.thornsDamage += b.thornsDamage ?? 0;
+    t.critChance += b.critChance ?? 0; t.critMultiplier += b.critMultiplier ?? 0;
+    t.dodgeChance = Math.min(0.5, t.dodgeChance + (b.dodgeChance ?? 0));
+    t.manaRegen += b.manaRegen ?? 0; t.hpRegen += b.hpRegen ?? 0;
+    t.fireInfusion = Math.max(t.fireInfusion, b.fireInfusion ?? 0);
+    t.iceInfusion = Math.max(t.iceInfusion, b.iceInfusion ?? 0);
+    t.poisonInfusion = Math.max(t.poisonInfusion, b.poisonInfusion ?? 0);
+    t.killRefund += b.killRefund ?? 0; t.auraBoost += b.auraBoost ?? 0;
+    t.ultimateCdr = Math.min(0.6, t.ultimateCdr + (b.ultimateCdr ?? 0));
+  }
+
+  /** Replace the in-run build's flat stats (RelicEffects) and re-derive everything. */
+  setBuildFlat(stats: BuildStats): void {
+    this.buildFlat = stats;
+    this.recalculateTalentBonuses();
+    this.recalculateStats();
+  }
+
+  /** Total crit chance and crit multiplier right now (power-curve model, bots, UI). */
+  getCritStats(): { chance: number; multiplier: number } {
+    const baseCrit = this.state.class === 'rogue' ? ROGUE_BASE_CRIT : 0;
+    const chance = baseCrit + this.talentBonuses.critChance + this.auraBuffs.critChance + this.blessingMods.critChance + this.metaBonuses.critChance;
+    return { chance: Math.min(1, chance), multiplier: this.talentBonuses.critMultiplier };
   }
 
   /** Roll a talent-based elemental infusion for player's next attack. Returns damage type override if rolled. */

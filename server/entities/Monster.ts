@@ -1243,7 +1243,9 @@ export class Monster implements MonsterContext {
   /** External knockback from a hit */
   applyKnockback(dirX: number, dirY: number, strength: number, ticks = 3): void {
     const mag = Math.sqrt(dirX * dirX + dirY * dirY);
-    if (mag < 0.0001) return;
+    // A NaN direction (two bodies on the same spot, a bad source) used to
+    // poison the position and crash collision; drop the push instead.
+    if (!(mag >= 0.0001) || !Number.isFinite(mag) || !Number.isFinite(strength)) return;
     // Elite and bosses resist knockback
     const resist = this.state.isElite ? 0.5 : this.monsterType.startsWith('boss_') ? 0.15 : 1;
     this.state.knockbackVx = (dirX / mag) * strength * resist;

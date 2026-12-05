@@ -3,21 +3,23 @@
 import { useMemo, useState, useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { PlayerState, GameState, PlayerClass, MonsterType, FloorModifier, DifficultyId, BlessingId } from '../../../shared/types';
-import { CLASS_SKILLS, CLASS_STATS, DEFAULT_DIFFICULTY, DEFAULT_MODE, SECONDARY_MANA_COSTS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, difficultyDef, floorTheme, monsterDisplay } from '../../../shared/types';
+import { CLASS_SKILLS, CLASS_STATS, DEFAULT_DIFFICULTY, DEFAULT_MODE, SECONDARY_MANA_COSTS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, WEAPON_RARITY, difficultyDef, floorTheme, monsterDisplay, resolveWeapon } from '../../../shared/types';
 import { KillFeed, createKillFeedEntry } from './KillFeed';
 import type { KillFeedEntry } from './KillFeed';
 import { ModeTag } from './ModeTag';
 import { RoomStatus } from './hud/RoomStatus';
 import { Minimap } from './hud/Minimap';
-import { WeaponHud, WeaponSlot } from './hud/WeaponHud';
+import { WeaponHud, WeaponIcon } from './hud/WeaponHud';
 import { FloorHeader } from './hud/FloorHeader';
+import { ModeHud } from './hud/ModeHud';
 import { AbilityBar, type AbilitySlot } from './hud/AbilityBar';
-import { BossBar, PartyFrames, PlayerFrame, findBoss } from './hud/Frames';
-import { Button, Panel, PixelIcon, CLASS_ICON, iconForEmoji, type IconName } from './ui';
+import { BossBar, PartyFrames, PlayerFrame, findBoss, findMiniBoss } from './hud/Frames';
+import { Panel, Icon, SkillIcon, type IconName } from './ui';
+import { classSkillIcon } from '@/game/ui/skillIcons';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const TOAST_DURATION = 3000;
-const MAX_TOASTS = 4;
+const TOAST_DURATION = 2400;
+const MAX_TOASTS = 3;
 const COMBO_WINDOW_MS = 3000;
 /** Level at which the ultimate unlocks (server/entities/Player.ts). */
 const ULTIMATE_LEVEL = 5;
@@ -133,13 +135,15 @@ type HUDProps = {
   extraSlots?: AbilitySlot[];
   /** Extra chips for the floor header (the run's mode, …). */
   headerExtra?: ReactNode;
+  /** Receives the right column's slot for the challenge tracker (ChallengeRuntime portals into it). */
+  trackerSlot?: (el: HTMLDivElement | null) => void;
 };
 
 export function HUD({
   player, gameState, fps, showFps = false, attackCooldownPct = 0, dodgeCooldownPct = 0, colorSafe = false,
   abilityCooldownPct = 0, abilityActive = false, playerClass, monsterKillEvents, lootPickupEvents,
   isTouchDevice = false, bossDialogue, floorModifiers = [], difficulty = DEFAULT_DIFFICULTY, blessings,
-  onPause, extraSlots, headerExtra,
+  onPause, extraSlots, headerExtra, trackerSlot,
 }: HUDProps) {
   const { toasts, addToast } = useToasts();
   const layout = useHudLayout();
@@ -183,7 +187,8 @@ export function HUD({
     return n;
   }, [rooms, hereIndex, gameState.monsters]);
 
-  const boss = isBossPhase ? findBoss(gameState) : null;
+  // Kuşatma'nın boss dalgası faz değiştirmez (yükleme ekranı açılmasın); çubuk yine görünür.
+  const boss = isBossPhase || mode === 'horde' ? findBoss(gameState) : findMiniBoss(gameState, player.position);
 
   // Combo counter from kill events
   useEffect(() => {
@@ -275,34 +280,47 @@ export function HUD({
   const skill2Cost = SECONDARY_MANA_COSTS[cls];
   const skill2Starved = skill2Ticks <= 0 && player.mana < skill2Cost;
   const ultimateLocked = player.level < ULTIMATE_LEVEL;
+  const weapon = resolveWeapon(cls, player.weapon);
+  const rarity = WEAPON_RARITY[weapon.rarity];
   const slots = useMemo<AbilitySlot[]>(() => [
     {
-      id: 'attack', keyLabel: 'Boşluk', label: 'Saldırı', icon: CLASS_ICON[cls], color: classColor,
-      cooldown: attackCooldownPct, primary: true, title: skills.attack,
+      // The attack slot is the weapon: its own vector icon, its rarity on hover.
+      id: 'attack', keyLabel: 'Boşluk', label: 'Saldırı', color: classColor, primary: true, wide: true,
+      iconNode: <WeaponIcon id={weapon.id} scale={1.625} />,
+      cooldown: attackCooldownPct, codes: ['Space'], buttons: [0],
+      name: `${weapon.name} · ${rarity.label}`,
+      title: `${weapon.name}: ${skills.attack}${weapon.effect ? ` ${weapon.effect}` : ''}`,
     },
     {
-      id: 'ability', keyLabel: 'E', label: skills.ability.short, icon: iconForEmoji(skills.ability.icon, 'spark'), color: '#6cc47a',
-      cooldown: abilityCooldownPct, seconds: abilitySecs, active: abilityActive,
+      id: 'ability', keyLabel: 'E', label: skills.ability.short, skill: classSkillIcon(cls, 'ability'), color: classColor,
+      cooldown: abilityCooldownPct, seconds: abilitySecs, active: abilityActive, codes: ['KeyE'],
       title: `${skills.ability.name}: ${skills.ability.description}`,
     },
     {
-      id: 'secondary', keyLabel: 'C', label: skills.secondary.short, icon: iconForEmoji(skills.secondary.icon, 'spark'), color: '#7fb4ff',
-      cooldown: skill2Pct, seconds: skill2Secs, starved: skill2Starved ? 'Mana Yok' : undefined,
-      title: `${skills.secondary.name} (C ya da Sağ Tık, ${skill2Cost} mana): ${skills.secondary.description}`,
+      id: 'secondary', keyLabel: 'C', label: skills.secondary.short, skill: classSkillIcon(cls, 'secondary'), color: classColor,
+      cooldown: skill2Pct, seconds: skill2Secs, starved: skill2Starved ? 'Mana Yok' : undefined, codes: ['KeyC'], buttons: [2],
+      name: `${skills.secondary.name} · ${skill2Cost} Mana`,
+      title: `${skills.secondary.name}: ${skills.secondary.description} C ya da sağ tık.`,
     },
     ...(extraSlots ?? []),
     {
-      id: 'ultimate', keyLabel: 'F', label: skills.ultimate.short, icon: iconForEmoji(skills.ultimate.icon, 'star'), color: '#f5c04a',
-      cooldown: ultimateLocked || player.ultimateReady ? 0 : 1, seconds: ultimateSecs,
+      id: 'ultimate', keyLabel: 'F', label: skills.ultimate.short, skill: classSkillIcon(cls, 'ultimate'), color: '#f5c04a',
+      cooldown: ultimateLocked || player.ultimateReady ? 0 : 1, seconds: ultimateSecs, codes: ['KeyF'],
       locked: ultimateLocked ? `Sv ${ULTIMATE_LEVEL}` : undefined,
       title: `${skills.ultimate.name}: ${skills.ultimate.description}`,
     },
+  ], [cls, classColor, skills, weapon, rarity, attackCooldownPct, abilityCooldownPct, abilitySecs, abilityActive, skill2Pct, skill2Secs, skill2Starved, skill2Cost, extraSlots,
+    ultimateLocked, player.ultimateReady, ultimateSecs]);
+  const movement = useMemo<AbilitySlot[]>(() => [
     {
-      id: 'dodge', keyLabel: 'Q', label: 'Takla', icon: 'dash', color: '#7fd1ff',
-      cooldown: dodgeCooldownPct, title: 'Takla: kısa bir an hasar almadan yuvarlanırsın',
+      id: 'dodge', keyLabel: 'Q', label: 'Takla', skill: 'dodge', color: '#67d6f0', small: true,
+      cooldown: dodgeCooldownPct, codes: ['KeyQ'], title: 'Takla: kısa bir an hasar almadan yuvarlanırsın',
     },
-  ], [cls, classColor, skills, attackCooldownPct, abilityCooldownPct, abilitySecs, abilityActive, skill2Pct, skill2Secs, skill2Starved, skill2Cost, extraSlots,
-    ultimateLocked, player.ultimateReady, ultimateSecs, dodgeCooldownPct]);
+    {
+      id: 'run', keyLabel: 'Shift', label: 'Koş', skill: 'run', color: '#ffb85c', small: true, wide: true,
+      cooldown: 0, title: 'Koş: basılı tutunca hızlanırsın, koşarken saldıramazsın',
+    },
+  ], [dodgeCooldownPct]);
 
   // HUD frames take the floor's own stone, the way the landing sections do.
   const theme = floorTheme(floor);
@@ -317,7 +335,7 @@ export function HUD({
   const combo = Math.max(serverCombo, comboCount);
   const comboTier = combo >= 10 ? 3 : combo >= 6 ? 2 : combo >= 4 ? 1 : 0;
   const comboLook = [
-    { color: '#f1e7d0', label: 'Kombo' },
+    { color: '#f3ead6', label: 'Kombo' },
     { color: '#ffd98a', label: 'Kombo' },
     { color: '#ffb85c', label: 'Süper Kombo' },
     { color: '#ff7b6b', label: 'Katliam' },
@@ -335,21 +353,22 @@ export function HUD({
         difficulty={difficulty}
         modifiers={floorModifiers}
         isBoss={isBossPhase}
-        compact={!!boss || layout === 'landscape'}
-        extra={<>{mode !== DEFAULT_MODE && <ModeTag mode={mode} />}{headerExtra}</>}
+        compact={!!boss || layout === 'landscape' || layout === 'portrait' || mode === 'horde'}
+        extra={<>{mode !== DEFAULT_MODE && <ModeTag mode={mode} />}{mode === 'cursed' && <ModeHud gameState={gameState} />}{headerExtra}</>}
       />
+      {(gameState.horde || gameState.rush) && <ModeHud gameState={gameState} />}
       {boss && <BossBar boss={boss} dialogue={bossDialogue?.dialogue} />}
       <RoomStatus gameState={gameState} player={player} blessings={blessings} isTouchDevice={isTouchDevice} />
     </>
   );
 
-  const mapSize = isTouchDevice || layout !== 'wide' ? (layout === 'landscape' ? 88 : 112) : 168;
+  const mapSize = isTouchDevice || layout !== 'wide' ? (layout === 'landscape' ? 96 : 112) : 168;
   const minimap = (
     <Minimap
       gameState={gameState}
       localPlayerId={player.id}
       size={mapSize}
-      scale={mapSize >= 168 ? 5 : mapSize >= 112 ? 4 : 3}
+      scale={mapSize >= 168 ? 6 : mapSize >= 112 ? 5 : 4}
       colorSafe={colorSafe}
       compact={mapSize < 168}
     />
@@ -366,7 +385,6 @@ export function HUD({
       {/* Top-left: you, then (on an upright phone) the floor, then the party */}
       <div className="gu-hud-tl">
         <PlayerFrame player={player} compact={layout !== 'wide'} />
-        {layout !== 'portrait' && <WeaponSlot player={player} compact={layout !== 'wide'} />}
         {layout === 'portrait' && <div className="gu-hud-inline">{header}</div>}
         <PartyFrames mates={mates} compact={isTouchDevice || layout !== 'wide'} />
       </div>
@@ -376,50 +394,35 @@ export function HUD({
 
       {/* Top-right: lives and gold, pause, (map on small screens), toasts */}
       <div className="gu-hud-tr">
-        <div className="flex items-center gap-2.5">
-          <Panel hud className="gu-res hud-score">
-            {gameState.isSolo ? (
-              <span className="gu-res-item" role="img" aria-label={`${gameState.soloDeathsRemaining} can hakkı kaldı`}>
+        <div className="gu-hud-res flex items-center gap-2">
+          <div className="gh-res gh-frame">
+            {gameState.isSolo && (
+              <span className="gh-lives" role="img" aria-label={`${gameState.soloDeathsRemaining} can hakkı kaldı`}>
                 {Array.from({ length: tier.soloLives }).map((_, i) => (
-                  <PixelIcon
-                    key={i}
-                    name={i < gameState.soloDeathsRemaining ? 'heart' : 'heartOff'}
-                    size={layout === 'wide' ? 24 : 12}
-                    color={i < gameState.soloDeathsRemaining ? 'var(--gu-hp)' : '#4a4f63'}
-                  />
+                  <SkillIcon key={i} name={i < gameState.soloDeathsRemaining ? 'heart' : 'heartEmpty'} size={layout === 'wide' ? 18 : 15} />
                 ))}
               </span>
-            ) : (
-              <span className="gu-res-item" title="Öldürdüğün canavar">
-                <PixelIcon name="skull" size={12} color="var(--gu-dim)" />
-                <span className="sr-only">Öldürme </span>{player.score}
-              </span>
             )}
-            <span className="gu-res-item text-[color:var(--gu-gold)]" title="Altın">
-              <PixelIcon name="coin" size={layout === 'wide' ? 24 : 12} />
+            <span className="gh-res-item gh-res-gold" title="Altın">
+              <SkillIcon name="coin" size={layout === 'wide' ? 18 : 15} />
               <span className="sr-only">Altın </span>{player.gold}
             </span>
-          </Panel>
+          </div>
           {onPause && (
-            <Button
-              className="gu-hud-tap"
-              size={layout === 'wide' ? 'md' : 'sm'}
-              iconOnly
-              onClick={onPause}
-              aria-label="Duraklat ve Ayarlar"
-              title="Duraklat (Esc)"
-            >
-              <PixelIcon name="gear" size={24} />
-            </Button>
+            <button type="button" className="gh-round gu-hud-tap" onClick={onPause} aria-label="Duraklat ve Ayarlar" title="Duraklat (Esc)">
+              <SkillIcon name="gear" size={layout === 'wide' ? 20 : 18} />
+            </button>
           )}
         </div>
 
-        {mapOnTop && minimap}
-        {layout === 'portrait' && <WeaponSlot player={player} compact />}
+        {mapOnTop && <div className="gu-hud-map">{minimap}</div>}
 
-        <div className="flex flex-col items-end gap-2" aria-live="polite">
+        {/* Challenge tracker, docked here so it never covers the map or the toasts */}
+        <div ref={trackerSlot} className="gu-hud-tracker gu-hud-tap" />
+
+        <div className="gu-toasts" aria-live="polite">
           <AnimatePresence mode="popLayout">
-            {toasts.map((toast) => (
+            {toasts.slice(isTouchDevice ? -1 : -MAX_TOASTS).map((toast) => (
               <motion.div
                 key={toast.id}
                 layout
@@ -428,10 +431,10 @@ export function HUD({
                 exit={{ x: 40, opacity: 0 }}
                 transition={{ duration: 0.22, ease: EASE }}
               >
-                <Panel hud className="gu-toast" style={{ color: TOAST_COLOR[toast.tone] }}>
-                  <PixelIcon name={toast.icon} size={12} />
-                  <span className="text-[color:var(--gu-parch)]">{toast.text}</span>
-                </Panel>
+                <div className="gh-toast gh-frame" style={{ ['--c' as string]: TOAST_COLOR[toast.tone] } as CSSProperties}>
+                  <i aria-hidden />
+                  <span>{toast.text}</span>
+                </div>
               </motion.div>
             ))}
           </AnimatePresence>
@@ -453,7 +456,7 @@ export function HUD({
       {/* Bottom-centre: action bar (touch draws its own buttons with cooldowns) */}
       {!isTouchDevice && (
         <div className="gu-hud-bc">
-          <AbilityBar slots={slots} />
+          <AbilityBar slots={slots} movement={movement} />
         </div>
       )}
 
@@ -482,10 +485,11 @@ export function HUD({
               initial={{ scale: 1.25 }}
               animate={{ scale: 1 }}
               transition={{ type: 'spring', stiffness: 420, damping: 16 }}
+              className="gh-combo"
               style={{ color: comboLook.color, transformOrigin: 'right center' }}
             >
-              <span className="gu-display block text-[64px] leading-[0.8]" style={{ textShadow: '3px 3px 0 #05060b' }}>{combo}×</span>
-              <span className="gu-display block text-[26px]" style={{ textShadow: '2px 2px 0 #05060b' }}>{comboLook.label}</span>
+              <b>{combo}×</b>
+              <span>{comboLook.label}</span>
             </motion.div>
           </motion.div>
         )}
@@ -502,39 +506,48 @@ export function HUD({
             transition={{ duration: 0.3, ease: EASE }}
             role="status"
           >
-            <Panel tone="gold" className="flex items-center gap-4 px-6 pb-3 pt-2">
-              <PixelIcon name="up" size={36} color="var(--gu-gold)" />
+            <div className="gh-frame gh-orn flex items-center gap-4 px-6 pb-3 pt-2.5" style={{ ['--gh-edge' as string]: 'rgba(240, 192, 90, 0.6)' } as CSSProperties}>
+              <SkillIcon name="h_ultimate" size={40} />
               <div>
-                <p className="gu-title gu-title--md" style={{ color: 'var(--gu-gold)' }}>Seviye {player.level}</p>
-                <p className="gu-text">Güçlerin arttı</p>
+                <p className="gu-display text-[36px] leading-none" style={{ color: 'var(--gh-gold-hi)', textShadow: '0 2px 0 #2a1a06' }}>Seviye {player.level}</p>
+                <p className="gu-text">Güçlerin Arttı</p>
               </div>
-            </Panel>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Downed */}
-      {!player.alive && (
-        <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-[rgba(22,4,6,0.5)] px-4" role="status">
-          <Panel tone="danger" className="gu-pop flex w-full max-w-[380px] flex-col items-center gap-2 px-6 pb-5 pt-4 text-center">
-            <PixelIcon name="skull" size={48} color="var(--gu-danger-hi)" />
-            <p className="gu-title gu-title--md">Yere Düştün</p>
-            {lastKiller && <p className="gu-text">Seni {lastKiller} indirdi.</p>}
-            {respawnCountdown > 0 ? (
-              <p className="gu-text flex items-center gap-2 text-[color:var(--gu-parch)]">
-                Yeniden doğmana
-                <span className="gu-display text-[34px] leading-none text-[color:var(--gu-torch)]">{respawnCountdown}</span>
-                saniye
-              </p>
-            ) : (
-              <p className="gu-text gu-blink text-[color:var(--gu-parch)]">Yeniden doğuyorsun</p>
-            )}
-            {!gameState.isSolo && (
-              <p className="gu-label">Yanına gelen bir arkadaşın R tuşunu basılı tutarak seni daha erken kaldırabilir.</p>
-            )}
-          </Panel>
-        </div>
-      )}
+      {!player.alive && <DownedCard lastKiller={lastKiller} respawnCountdown={respawnCountdown} isSolo={gameState.isSolo} />}
+    </div>
+  );
+}
+
+/** The downed card: who dropped you and when you get back up. */
+export function DownedCard({ lastKiller, respawnCountdown, isSolo }: { lastKiller?: string | null; respawnCountdown: number; isSolo: boolean }) {
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center px-4"
+      style={{ background: 'radial-gradient(ellipse 70% 60% at 50% 50%, rgba(60, 8, 10, 0.35), rgba(10, 2, 4, 0.62))' }}
+      role="status"
+    >
+      <Panel tone="danger" className="gu-pop flex w-full max-w-[400px] flex-col items-center gap-2.5 px-6 pb-5 pt-5 text-center">
+        <Icon name="skull" size={34} color="var(--gu-danger-hi)" />
+        <p className="gu-title gu-title--md">Yere Düştün</p>
+        {lastKiller && <p className="gu-text -mt-1">Seni {lastKiller} indirdi.</p>}
+        {respawnCountdown > 0 ? (
+          <p className="gu-text flex items-baseline gap-2 text-[color:var(--gu-parch)]">
+            Yeniden doğmana
+            <span className="gu-figure text-[30px] leading-none text-[color:var(--gu-torch)]">{respawnCountdown}</span>
+            saniye
+          </p>
+        ) : (
+          <p className="gu-text gu-blink text-[color:var(--gu-parch)]">Yeniden doğuyorsun</p>
+        )}
+        {!isSolo && (
+          <p className="gu-label border-t border-[color:var(--gu-line)] pt-2.5">Yanına gelen bir arkadaşın R tuşunu basılı tutarak seni daha erken kaldırabilir.</p>
+        )}
+      </Panel>
     </div>
   );
 }

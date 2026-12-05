@@ -10,7 +10,6 @@ import type {
   PlayerClass,
   PlayerInput,
   PlayerState,
-  TalentDef,
   ShopItem,
   FloorModifier,
   DamageType,
@@ -18,6 +17,8 @@ import type {
   MetaBonusPayload,
   DifficultyId,
   GameModeId,
+  CurseLoadout,
+  RunEventPayload,
   BlessingId,
   CombatLabel,
   RunSummary,
@@ -25,6 +26,7 @@ import type {
   TitleId,
 } from '../../shared/types';
 import { DEFAULT_DIFFICULTY, DEFAULT_MODE } from '../../shared/types';
+import { applyStateFrame } from '../../shared/state-frame';
 import type { ChatMessage } from '@/components/game/ChatBox';
 
 /**
@@ -53,7 +55,16 @@ type DamageEvent = {
   x?: number;
   y?: number;
   _ts?: number; // timestamp for auto-cleanup
+  /** Hitting player/monster id — lets the renderer tell your hits from others'. */
+  sourceId?: string;
+  /**
+   * Monotonic arrival number. The list is capped and pruned, so its length
+   * cannot say which events are new; consumers remember the last seq seen.
+   */
+  seq: number;
 };
+
+let damageSeq = 0;
 
 type UseGameSocketReturn = {
   connectionState: ConnectionState;
@@ -101,14 +112,15 @@ type UseGameSocketReturn = {
   sendChat: (text: string) => void;
   retryConnection: () => void;
   // Talent & Shop
-  talentChoiceEvent: { playerId: string; talents: TalentDef[] } | null;
   shopOpenEvent: ShopOpenPayload | null;
   levelUpEvent: { playerId: string; level: number } | null;
   floorModifiers: FloorModifier[];
   bossDialogue: { bossType: string; dialogue: string; phase: number } | null;
   bossPhaseEvent: { monsterId: string; phase: number } | null;
   ultimateActivatedEvents: Array<{ playerId: string; playerClass: string; kind: string; _ts: number }>;
-  selectTalent: (talentId: string) => void;
+  /** Take a build card (level-up or relic reward) — the offer lives in GameState.buildOffers. */
+  pickCard: (cardId: string) => void;
+  rerollCards: () => void;
   buyItem: (itemId: string) => void;
   shopDone: () => void;
   rerollShop: () => void;
@@ -121,6 +133,11 @@ type UseGameSocketReturn = {
   /** The room's game mode (shared/modes.ts); host-owned like the difficulty. */
   mode: GameModeId;
   setMode: (mode: GameModeId) => void;
+  /** Lanetli Sefer: the host's curse loadout (shared/curses.ts). */
+  curses: CurseLoadout;
+  setCurses: (curses: CurseLoadout) => void;
+  /** Sefer içi olaylar: afiş ve bildirim için son olaylar (shared/run-events.ts). */
+  runEvents: Array<RunEventPayload & { _id: number }>;
   selectBlessing: (blessingId: BlessingId) => void;
   /** Per-player statistics and awards, sent once when the run ends. */
   runSummary: RunSummary | null;
@@ -160,7 +177,6 @@ export function useGameSocket(): UseGameSocketReturn {
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [ping, setPing] = useState(0);
   // Talent & Shop
-  const [talentChoiceEvent, setTalentChoiceEvent] = useState<{ playerId: string; talents: TalentDef[] } | null>(null);
   const [shopOpenEvent, setShopOpenEvent] = useState<ShopOpenPayload | null>(null);
   const [levelUpEvent, setLevelUpEvent] = useState<{ playerId: string; level: number } | null>(null);
   const [floorModifiers, setFloorModifiers] = useState<FloorModifier[]>([]);
@@ -169,6 +185,9 @@ export function useGameSocket(): UseGameSocketReturn {
   const [difficulty, setDifficultyState] = useState<DifficultyId>(DEFAULT_DIFFICULTY);
   const [hostId, setHostId] = useState('');
   const [mode, setModeState] = useState<GameModeId>(DEFAULT_MODE);
+  const [curses, setCursesState] = useState<CurseLoadout>({});
+  const [runEvents, setRunEvents] = useState<Array<RunEventPayload & { _id: number }>>([]);
+  const runEventSeqRef = useRef(0);
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
   const [runProgress, setRunProgress] = useState<RunProgress | null>(null);
   const [ultimateActivatedEvents, setUltimateActivatedEvents] = useState<Array<{ playerId: string; playerClass: string; kind: string; _ts: number }>>([]);
@@ -377,6 +396,13 @@ export function useGameSocket(): UseGameSocketReturn {
       setDifficultyState(data.difficulty);
       setHostId(data.hostId);
       if (data.mode) setModeState(data.mode);
+      if (data.curses) setCursesState(data.curses);
+    });
+
+    socket.on('game:run_event', (data) => {
+      runEventSeqRef.current += 1;
+      const entry = { ...data, _id: runEventSeqRef.current };
+      setRunEvents((prev) => [...prev.slice(-7), entry]);
     });
 
     socket.on('game:run_summary', (data) => {
@@ -387,7 +413,27 @@ export function useGameSocket(): UseGameSocketReturn {
       setRunProgress(data);
     });
 
-    socket.on('game:state', (data) => {
+    // State stream: a keyframe, then deltas against the previous frame
+    // (shared/state-frame.ts). A delta that does not fit what we hold (fresh
+    // join, reconnect) asks for a keyframe and is dropped until it comes.
+    let frameState: GameState | null = null;
+    let frameSeq = -1;
+    let resyncAskedAt = 0;
+    socket.on('game:frame', (frame) => {
+      const next = applyStateFrame(frameState, frameSeq, frame);
+      if (!next) {
+        const now = performance.now();
+        if (now - resyncAskedAt > 500) {
+          resyncAskedAt = now;
+          socket.emit('state:resync');
+        }
+        return;
+      }
+      frameState = next;
+      frameSeq = frame.s;
+      onState(next);
+    });
+    const onState = (data: GameState) => {
       setGameState(data);
       setPlayers(data.players);
       // Same values every tick — React bails out of the re-render.
@@ -398,7 +444,7 @@ export function useGameSocket(): UseGameSocketReturn {
         setIsSolo(true);
         setSoloDeathsRemaining(data.soloDeathsRemaining ?? 0);
       }
-    });
+    };
 
     // Batched damage events (single emit per server tick instead of individual emits)
     socket.on('game:damage_batch', (batch) => {
@@ -416,7 +462,9 @@ export function useGameSocket(): UseGameSocketReturn {
             ky: d.ky,
             shake: d.shake,
             label: d.label,
+            sourceId: d.sourceId,
             _ts: now,
+            seq: ++damageSeq,
           };
         });
         return [...prev.slice(-(30 - newEvents.length)), ...newEvents];
@@ -431,6 +479,7 @@ export function useGameSocket(): UseGameSocketReturn {
           value: data.loot.value,
           type: 'gold',
           _ts: Date.now(),
+          seq: ++damageSeq,
         },
       ]);
       setLootPickupSeq((n) => n + 1);
@@ -493,16 +542,6 @@ export function useGameSocket(): UseGameSocketReturn {
 
     socket.on('game:defeat', () => {
       setPhase('defeat');
-    });
-
-    // Both events are broadcast to the room. Only our own may touch the picker:
-    // a teammate's offer used to overwrite ours, and their pick used to close it.
-    socket.on('game:talent_choice', (data) => {
-      if (data.playerId === socket.id) setTalentChoiceEvent(data);
-    });
-
-    socket.on('game:talent_selected', (data) => {
-      if (data.playerId === socket.id) setTalentChoiceEvent(null);
     });
 
     socket.on('game:level_up', (data) => {
@@ -700,9 +739,12 @@ export function useGameSocket(): UseGameSocketReturn {
     socket.emit('chat:send', { text });
   }, []);
 
-  const selectTalent = useCallback((talentId: string) => {
-    socketRef.current?.emit('player:select_talent', { talentId });
-    setTalentChoiceEvent(null);
+  const pickCard = useCallback((cardId: string) => {
+    socketRef.current?.emit('player:pick_card', { cardId });
+  }, []);
+
+  const rerollCards = useCallback(() => {
+    socketRef.current?.emit('player:reroll_cards');
   }, []);
 
   const buyItem = useCallback((itemId: string) => {
@@ -732,6 +774,10 @@ export function useGameSocket(): UseGameSocketReturn {
 
   const setMode = useCallback((next: GameModeId) => {
     socketRef.current?.emit('room:set_mode', { mode: next });
+  }, []);
+
+  const setCurses = useCallback((next: CurseLoadout) => {
+    socketRef.current?.emit('room:set_curses', { curses: next });
   }, []);
 
   const setTitle = useCallback((title: TitleId | null) => {
@@ -804,14 +850,14 @@ export function useGameSocket(): UseGameSocketReturn {
     sendInput,
     sendChat,
     retryConnection,
-    talentChoiceEvent,
     shopOpenEvent,
     levelUpEvent,
     floorModifiers,
     bossDialogue,
     bossPhaseEvent,
     ultimateActivatedEvents,
-    selectTalent,
+    pickCard,
+    rerollCards,
     buyItem,
     shopDone,
     rerollShop,
@@ -820,6 +866,9 @@ export function useGameSocket(): UseGameSocketReturn {
     setDifficulty,
     mode,
     setMode,
+    curses,
+    setCurses,
+    runEvents,
     selectBlessing,
     runSummary,
     runProgress,

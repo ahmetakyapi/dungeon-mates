@@ -2,12 +2,13 @@
 // Dungeon Mates — Silah Görselleri (zemin ve mermi)
 //
 // Yerde duran silah: nadirlik renginde nabız atan hale + ikonun kendisi
-// (`HeroWeapons.drawWeaponIcon`, önbellekli tuval). Fırtına Kitabı'nın
+// (`HeroWeapons.drawWeaponIcon`, oyunun yoğunluğunda pişmiş vektör ikon). Fırtına Kitabı'nın
 // yıldırım oku da burada. Kare başına nesne üretilmez; yalnız dikdörtgen çizilir.
 // ==========================================
 
 import { TILE_SIZE, WEAPON_BY_ID, WEAPON_RARITY, type WeaponDef } from '../../../shared/types';
 import { WEAPON_ICON_SIZE, drawWeaponIcon } from './HeroWeapons';
+import { heroDensity } from './HeroSprites';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -58,7 +59,7 @@ export function drawGroundWeapon(ctx: Ctx, x: number, y: number, def: WeaponDef,
   // İkon — hafifçe süzülür
   ctx.globalAlpha = 1;
   const bob = Math.round(Math.sin(frame * 0.1) * 1.5);
-  drawWeaponIcon(ctx, def.id, cx - WEAPON_ICON_SIZE / 2, baseY - WEAPON_ICON_SIZE + 2 + bob);
+  drawWeaponIcon(ctx, def.id, cx - WEAPON_ICON_SIZE / 2, baseY - WEAPON_ICON_SIZE + 2 + bob, 1, heroDensity());
 
   // Dönen iki kıvılcım
   const a = frame * 0.09;

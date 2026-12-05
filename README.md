@@ -152,7 +152,7 @@ Oyun HTML5 Canvas üzerinde pixel-art tarzında render edilir:
 
 ### Görsel Sistem
 
-- **Kahramanlar kodla çizilir** — altı sınıfın chibi figürleri, silahları ve portreleri piksel piksel Canvas API ile (`HeroSprites.ts`, `HeroArt.ts`, `PortraitRenderer.ts`)
+- **Kahramanlar kodla çizilir** — altı sınıfın chibi figürleri, silahları ve portreleri Canvas yollarıyla vektör olarak çizilip ekran yoğunluğunda pişirilir (`ChibiHero.ts`, `HeroSprites.ts`, `PortraitRenderer.ts`)
 - **Canavar ve boss görselleri** — açık lisanslı (CC-BY 4.0) boyama görseller, arka planı kaldırılmış; oyunda zıplama, nefes, saldırı hamlesi ve hasar parlaması koddan verilir (`EntityArt.ts`)
 - **Zemin, duvar ve lav** — perde başına el boyaması CC0 dokular (`PaintedWorld.ts`), arka depo cihaz yoğunluğunda
 - **Uyarlanır çözünürlük** — kalite kademesine göre 1×–3× çizim, kare süresi izlenerek düşürülür

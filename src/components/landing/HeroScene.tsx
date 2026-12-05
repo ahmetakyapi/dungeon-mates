@@ -2,16 +2,16 @@
 
 import { useEffect, useRef } from 'react';
 import { SpriteRenderer } from '@/game/renderer/SpriteRenderer';
-import { HERO_HEAD_ROOM } from '@/game/renderer/HeroSprites';
+import { HERO_HEAD_ROOM, setHeroDensity } from '@/game/renderer/HeroSprites';
 import {
   ATTACK_PROFILES, CLASS_STATS, TILE_SIZE,
   type LootType, type MonsterType,
 } from '../../../shared/types';
 import {
-  ANIM_MS, MS_PER_TICK, blitLayer, buildRoom, clamp01, createLighting, densityFor, drawBanner, drawBrazier,
+  ANIM_MS, MS_PER_TICK, blitLayer, buildRoom, canvasDprCap, clamp01, createLighting, densityFor, drawBanner, drawBrazier,
   drawDeath, drawEmbers, drawLitter, drawMarker, drawRing,
-  drawSlash, drawTorch, easeOut, flicker, lerp, monsterFigure, paintTiles, reducedMotion, setTile, span, sparks,
-  sx, sy, telegraphShape, watchArt,
+  drawSlash, drawTorch, easeOut, flicker, isScrolling, lerp, lowEnd, monsterArtState, monsterFigure, paintTiles, reducedMotion, setTile, span,
+  sparks, sx, sy, telegraphShape, watchArt, watchScreen,
 } from './scene/kit';
 
 /*
@@ -40,6 +40,15 @@ const FLOOR = 1;
 const FOCUS = { x: 20.4, y: 9.4 };
 
 const LOOP = 9600;
+/** Minimum time between repaints: about 30 a second at rest, 20 on small devices, 9 while the page scrolls. */
+const PAINT_MS = 32;
+const PAINT_MS_LOW = 48;
+const PAINT_MS_SCROLL = 110;
+/** Backing-store budget: the room is decoration behind the copy, not a texture to inspect. */
+const BACKING_BUDGET = 3_200_000;
+/** How long a struck monster brightens, and how far (an additive wash of its own colours, not a white cut-out). */
+const HIT_MS = 150;
+const HIT_GLOW = 0.4;
 const HOLD_AT = 2360;
 
 // The heavy attack, at the game's own proportions, slowed so it can be read.
@@ -142,6 +151,8 @@ export function HeroScene({ className = '' }: { className?: string }) {
     let viewH = 0;
     let camX = 0;
     let camY = 0;
+    /** Scroll offset past which the dusk veil has all but covered the room: painting stops there. */
+    let fadeAt = Infinity;
 
     const fit = () => {
       const w = wrap.clientWidth;
@@ -157,7 +168,8 @@ export function HeroScene({ className = '' }: { className?: string }) {
       scale = Math.max(cover, wide ? 3 : w >= 640 && dense ? 2.5 : 2);
       viewW = Math.min(ROOM_W, Math.ceil(w / scale));
       viewH = Math.min(ROOM_H, Math.ceil(h / scale));
-      dens = densityFor(scale, viewW, viewH);
+      dens = densityFor(scale, viewW, viewH, BACKING_BUDGET, canvasDprCap());
+      fadeAt = wrap.clientHeight * 0.72;
       canvas.width = Math.round(viewW * dens);
       canvas.height = Math.round(viewH * dens);
       canvas.style.width = `${viewW * scale}px`;
@@ -177,14 +189,41 @@ export function HeroScene({ className = '' }: { className?: string }) {
     let ptrOn = false;
     let ptrX = 0;
     let ptrY = 0;
+    /** Canvas position, re-read only when the pointer moved or the page scrolled since the last paint. */
+    let rectDirty = true;
+    let rectL = 0;
+    let rectT = 0;
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
-      ptrOn = true; ptrX = e.clientX; ptrY = e.clientY;
+      ptrOn = true; ptrX = e.clientX; ptrY = e.clientY; rectDirty = true;
     };
     const onLeave = () => { ptrOn = false; };
 
+    /**
+     * A monster, and on a hit a short additive wash of its own colours over
+     * it (`hit` 1 → 0 across the hit), so it brightens in its own hue
+     * instead of turning into a white blob.
+     */
+    const monster = (
+      type: MonsterType, x: number, y: number, facing: 'left' | 'right', frame: number,
+      hit: number, attacking = false, moving = true,
+    ) => {
+      sprites.drawMonster(ctx, x, y, type, facing, frame, false, attacking, false, false, false, false, 0, 0, 0, moving);
+      // Only over a painted figure: the procedural fallback's flash is a solid square.
+      if (hit <= 0 || monsterArtState(type) !== 'ready') return;
+      const ga = ctx.globalAlpha;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = ga * HIT_GLOW * hit;
+      sprites.drawMonster(ctx, x, y, type, facing, frame, true, attacking, false, false, false, false, 0, 0, 0, moving);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = ga;
+    };
+    /** 1 → 0 across [at, at + HIT_MS), else 0. */
+    const hitOf = (t: number, at: number) => (t >= at && t < at + HIT_MS ? 1 - (t - at) / HIT_MS : 0);
+
     const paint = (t: number, frame: number, now: number) => {
       ctx.setTransform(dens, 0, 0, dens, 0, 0);
+      setHeroDensity(dens);
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, viewW, viewH);
       ctx.translate(-camX, -camY);
@@ -223,12 +262,13 @@ export function HeroScene({ className = '' }: { className?: string }) {
         const dead = span(local, lastHit, lastHit + LANE_DEATH);
         const fy = LANE_Y + Math.sin(local * 0.004) * 0.08;
         const fxTile = laneX(Math.min(local, lastHit));
-        let flash = false;
+        let flash = 0;
         let knock = 0;
         for (const a of ARROWS) {
           const hit = a + ARROW_FLIGHT;
           if (local >= a - 140 && local < a + 160) archerShooting = true;
-          if (local >= hit && local < hit + 130) { flash = true; knock = 2; }
+          const h = hitOf(local, hit);
+          if (h > 0) { flash = h; knock = 2; }
           const k = span(local, a, hit);
           if (k > 0 && k < 1) {
             const tx = laneX(hit) - 0.6;
@@ -245,11 +285,11 @@ export function HeroScene({ className = '' }: { className?: string }) {
           if (dead < 1) drawDeath(ctx, sprites, px, py, foe.type, 'left', frame, dead);
         } else {
           ctx.globalAlpha = clamp01(local / 260);
-          sprites.drawMonster(ctx, px, py, foe.type, 'left', frame, flash, false, false, false, false, false, 0, 0, 0, local < LANE_WALK);
+          monster(foe.type, px, py, 'left', frame, flash, false, local < LANE_WALK);
           ctx.globalAlpha = 1;
         }
       }
-      sprites.drawPlayer(ctx, sx(POS.archer.x), sy(POS.archer.y), 'archer', 'right', archerShooting, frame, false, false, false, false, false, 0, false);
+      sprites.drawPlayer(ctx, sx(POS.archer.x), sy(POS.archer.y), 'archer', archerShooting ? 'right' : 'down', archerShooting, frame, false, false, false, false, false, 0, false);
 
       drawBrazier(ctx, Math.round(BRAZIERS[1].x * TILE_SIZE), Math.round(BRAZIERS[1].y * TILE_SIZE), frame, 2);
 
@@ -274,11 +314,11 @@ export function HeroScene({ className = '' }: { className?: string }) {
         );
       }
       sparks(ctx, kx - 12, ky - 14, span(t, 5150, 5400), 7, '#fde68a', 11);
-      sprites.drawPlayer(ctx, sx(POS.healer.x), sy(POS.healer.y), 'healer', 'right', healing, frame, false, false, false, false, false, 0, false);
+      sprites.drawPlayer(ctx, sx(POS.healer.x), sy(POS.healer.y), 'healer', 'down', healing, frame, false, false, false, false, false, 0, false);
 
       // ── the duel ──
       const knightHit = phase === 'recovery' && rec > 0.3 && rec < 0.4;
-      const boltHit = t >= 5150 && t < 5270;
+      const knightGlow = Math.max(knightHit ? 1 - (rec - 0.3) / 0.1 : 0, hitOf(t, 5150));
       ctx.save();
       if (phase === 'windup') {
         // Coils through the windup.
@@ -288,10 +328,7 @@ export function HeroScene({ className = '' }: { className?: string }) {
       } else if (knightHit) {
         ctx.translate(2, 0);
       }
-      sprites.drawMonster(
-        ctx, mx('dark_knight', POS.knight.x), my('dark_knight', POS.knight.y), 'dark_knight', 'left', frame,
-        knightHit || boltHit, phase === 'active', false, false, false, false, 0, 0, 0, false,
-      );
+      monster('dark_knight', mx('dark_knight', POS.knight.x), my('dark_knight', POS.knight.y), 'left', frame, knightGlow, phase === 'active', false);
       ctx.restore();
 
       let rollK = 0;
@@ -308,7 +345,7 @@ export function HeroScene({ className = '' }: { className?: string }) {
         sprites.drawPlayer(ctx, sx(lerp(wx, POS.warrior.x, 0.25)), sy(lerp(wy, POS.warrior.y, 0.25)), 'warrior', 'right', false, frame);
         ctx.globalAlpha = 1;
       }
-      sprites.drawPlayer(ctx, sx(wx), sy(wy), 'warrior', 'right', swing > 0.1 && swing < 0.7, frame, false, false, false, false, false, 0, moving);
+      sprites.drawPlayer(ctx, sx(wx), sy(wy), 'warrior', moving || swing > 0 ? 'right' : 'down', swing > 0.1 && swing < 0.7, frame, false, false, false, false, false, 0, moving);
       if (swing > 0) {
         drawSlash(ctx, sx(wx) + 14, sy(wy) - 2, 0, swing);
         sparks(ctx, kx - 14, ky - 8, span(rec, 0.3, 0.5), 8, '#ffb85c', 12);
@@ -323,8 +360,8 @@ export function HeroScene({ className = '' }: { className?: string }) {
       let ballX = 0;
       let ballY = 0;
       let ballOn = false;
-      let flashA = false;
-      let flashB = false;
+      let flashA = 0;
+      let flashB = 0;
       for (const c of CASTS) {
         if (t >= c.at - 160 && t < c.at + 180) casting = true;
         const target = c.b ? POS.slimeB : POS.slimeA;
@@ -335,18 +372,19 @@ export function HeroScene({ className = '' }: { className?: string }) {
           ballY = lerp(POS.mage.y - 0.7, target.y - 0.5, k) * TILE_SIZE - Math.sin(k * Math.PI) * 4;
         }
         const hit = c.at + CAST_FLIGHT;
-        if (t >= hit && t < hit + 140) { if (c.b) flashB = true; else flashA = true; }
+        const h = hitOf(t, hit);
+        if (h > 0) { if (c.b) flashB = h; else flashA = h; }
         sparks(ctx, target.x * TILE_SIZE, (target.y - 0.4) * TILE_SIZE, span(t, hit, hit + 320), 10, '#ff8a3d', 14);
       }
 
       const hopB = Math.abs(Math.sin(t * 0.0065 + 1.3)) * 2;
-      sprites.drawMonster(ctx, mx('slime', POS.slimeB.x) + (flashB ? 2 : 0), my('slime', POS.slimeB.y) - Math.round(hopB), 'slime', 'left', frame, flashB);
-      sprites.drawPlayer(ctx, sx(POS.mage.x), sy(POS.mage.y), 'mage', 'right', casting, frame, false, false, false, false, false, 0, false);
+      monster('slime', mx('slime', POS.slimeB.x) + (flashB ? 2 : 0), my('slime', POS.slimeB.y) - Math.round(hopB), 'left', frame, flashB);
+      sprites.drawPlayer(ctx, sx(POS.mage.x), sy(POS.mage.y), 'mage', casting ? 'right' : 'down', casting, frame, false, false, false, false, false, 0, false);
 
       const dieA = span(t, SLIME_A_DIES, SLIME_A_DIES + 600);
       if (t < SLIME_A_DIES) {
         const hopA = Math.abs(Math.sin(t * 0.0065)) * 2;
-        sprites.drawMonster(ctx, mx('slime', POS.slimeA.x) + (flashA ? 2 : 0), my('slime', POS.slimeA.y) - Math.round(hopA), 'slime', 'left', frame, flashA);
+        monster('slime', mx('slime', POS.slimeA.x) + (flashA ? 2 : 0), my('slime', POS.slimeA.y) - Math.round(hopA), 'left', frame, flashA);
       } else if (dieA < 1) {
         drawDeath(ctx, sprites, mx('slime', POS.slimeA.x), my('slime', POS.slimeA.y), 'slime', 'left', frame, dieA);
       } else if (t >= SLIME_A_BACK) {
@@ -404,9 +442,12 @@ export function HeroScene({ className = '' }: { className?: string }) {
         if (k > 0 && k < 1) light.cut(POS.healer.x * TILE_SIZE - camX, POS.healer.y * TILE_SIZE - camY, 30 + easeOut(k) * 22);
       }
       if (ptrOn && now) {
-        const r = canvas.getBoundingClientRect();
-        const lx = (ptrX - r.left) / scale;
-        const ly = (ptrY - r.top) / scale;
+        if (rectDirty || isScrolling(now)) {
+          const r = canvas.getBoundingClientRect();
+          rectL = r.left; rectT = r.top; rectDirty = false;
+        }
+        const lx = (ptrX - rectL) / scale;
+        const ly = (ptrY - rectT) / scale;
         if (lx > -40 && ly > -40 && lx < viewW + 40 && ly < viewH + 40) {
           const f = flicker(frame, 20);
           light.cut(lx, ly, 46 * f);
@@ -442,9 +483,10 @@ export function HeroScene({ className = '' }: { className?: string }) {
 
     if (reduced) return () => { ro.disconnect(); offArt(); };
 
-    let visible = true;
-    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
-    io.observe(wrap);
+    const screen = watchScreen(wrap, 0);
+    const restMs = lowEnd() ? PAINT_MS_LOW : PAINT_MS;
+    const onScrollDirty = () => { rectDirty = true; };
+    window.addEventListener('scroll', onScrollDirty, { passive: true });
     const fine = window.matchMedia?.('(pointer: fine)').matches ?? false;
     if (fine) {
       window.addEventListener('pointermove', onMove, { passive: true });
@@ -456,14 +498,21 @@ export function HeroScene({ className = '' }: { className?: string }) {
     let prev = 0;
     let acc = 0;
     let frame = 0;
+    let lastPaint = 0;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       if (!start) { start = now; prev = now; }
       const dt = Math.min(64, now - prev);
       prev = now;
-      if (!visible || document.hidden || !viewW) return;
+      if (!viewW || !screen.visible() || window.scrollY > fadeAt) return;
       acc += dt;
       while (acc >= ANIM_MS) { acc -= ANIM_MS; frame++; }
+      // The room is a full-viewport canvas: thirty paints a second at rest
+      // keep the projectiles smooth; while the page scrolls it drops to
+      // about nine (the room is sliding away under the dusk veil anyway), so
+      // the scroll-linked motion gets the frame.
+      if (now - lastPaint < (isScrolling(now) ? PAINT_MS_SCROLL : restMs)) return;
+      lastPaint = now;
       paint((now - start) % LOOP, frame, now);
     };
     raf = requestAnimationFrame(tick);
@@ -471,8 +520,9 @@ export function HeroScene({ className = '' }: { className?: string }) {
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
-      io.disconnect();
+      screen.stop();
       offArt();
+      window.removeEventListener('scroll', onScrollDirty);
       window.removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
     };

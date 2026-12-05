@@ -10,6 +10,7 @@
 // (`shared/dangers.ts` → `dangerContains`).
 // ==========================================
 
+import { softDot } from './WorldFx';
 import type { DangerState, GameState, MonsterState } from '../../../shared/types';
 import { TILE_SIZE, DANGER_LINE, DANGER_COLORS } from '../../../shared/types';
 import { GROUND_OFFSET_X, GROUND_OFFSET_Y } from './SkillFx';
@@ -80,12 +81,12 @@ function drawDanger(
       ctx.lineDashOffset = -frame * 0.6;
     } else {
       ctx.globalAlpha = 0.55;
-      ctx.fillStyle = pal.glow;
+      const bubble = softDot(pal.glow);
       for (let i = 0; i < 6; i++) {
         const u = hash01(seed + i * 7.3);
         const v = hash01(seed + i * 3.1 + 5);
         const bob = (frame * 0.4 + i * 5) % 6;
-        ctx.fillRect(Math.floor(u * len), Math.floor((v * 2 - 1) * r - bob * 0.5), 1, 1);
+        if (bubble) ctx.drawImage(bubble, u * len - 1.1, (v * 2 - 1) * r - bob * 0.5 - 1.1, 2.2, 2.2);
       }
     }
     ctx.globalAlpha = edgeAlpha;
@@ -108,12 +109,12 @@ function drawDanger(
       ctx.lineDashOffset = -frame * 0.6;
     } else {
       ctx.globalAlpha = 0.6;
-      ctx.fillStyle = pal.glow;
+      const bubble = softDot(pal.glow);
       for (let i = 0; i < 7; i++) {
         const a = hash01(seed + i * 2.7) * TAU + frame * 0.01;
         const rr = Math.sqrt(hash01(seed + i * 9.1)) * (r - 1);
         const bob = (frame * 0.4 + i * 4) % 5;
-        ctx.fillRect(Math.floor(sx + Math.cos(a) * rr), Math.floor(sy + Math.sin(a) * rr - bob * 0.6), 1, 1);
+        if (bubble) ctx.drawImage(bubble, sx + Math.cos(a) * rr - 1.1, sy + Math.sin(a) * rr - bob * 0.6 - 1.1, 2.2, 2.2);
       }
     }
     ctx.globalAlpha = edgeAlpha;
@@ -144,6 +145,46 @@ export function renderDangers(
     if (sx + reach < 0 || sy + reach < 0 || sx - reach > viewW || sy - reach > viewH) continue;
     drawDanger(ctx, d, sx, sy, frame, highContrast);
   }
+}
+
+/**
+ * Okunabilirlik geçişi: kurulmakta olan tehlike alanlarının yalnız kenarı,
+ * parçacık ve vuruş efektlerinin ÜSTÜNE yeniden çizilir. Ne kadar efekt
+ * patlarsa patlasın kırmızı alanın sınırı görünür kalır.
+ */
+export function renderDangerEdges(
+  ctx: CanvasRenderingContext2D, state: GameState, camX: number, camY: number,
+  viewW: number, viewH: number, highContrast: boolean,
+): void {
+  const dangers = state.dangers;
+  if (!dangers) return;
+  for (const id in dangers) {
+    const d = dangers[id];
+    if (d.armLeft <= 0) continue;
+    const sx = Math.floor(d.position.x * TILE_SIZE - camX) + GROUND_OFFSET_X;
+    const sy = Math.floor(d.position.y * TILE_SIZE - camY) + GROUND_OFFSET_Y;
+    const r = d.radius * TILE_SIZE;
+    const reach = (d.shape === DANGER_LINE ? d.length + d.radius : d.radius) * TILE_SIZE;
+    if (sx + reach < 0 || sy + reach < 0 || sx - reach > viewW || sy - reach > viewH) continue;
+    const p = d.armTotal > 0 ? 1 - d.armLeft / d.armTotal : 1;
+    const imminent = p > 0.8;
+    const pal = DANGER_COLORS[d.kind];
+    ctx.strokeStyle = highContrast ? (imminent ? HC_NOW : HC_ARM) : (imminent ? pal.glow : pal.arm);
+    ctx.globalAlpha = imminent ? 0.9 : 0.55;
+    ctx.lineWidth = 1;
+    if (d.shape === DANGER_LINE) {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(Math.atan2(d.dirY, d.dirX));
+      ctx.strokeRect(0.5, -r + 0.5, d.length * TILE_SIZE - 1, r * 2 - 1);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, TAU);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 const LINK_COLOR: Readonly<Record<string, string>> = {

@@ -7,7 +7,7 @@ import type { GameModeId } from '../../../shared/types';
 import { floorHeading } from '@/lib/floor-label';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { formatCount, formatDuration } from '@/lib/format';
-import { Button, KeyHint, Panel, PixelIcon } from './ui';
+import { Button, KeyHint, Panel, Icon } from './ui';
 
 const AUTO_CONTINUE_MS = 5000;
 
@@ -52,7 +52,7 @@ export function FloorTransition({ isVisible, completedFloor, nextFloor, mode = D
       {isVisible && (
         <motion.div
           className="gu fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto px-4 py-8"
-          style={{ background: '#07080f' }}
+          style={{ background: 'radial-gradient(ellipse 60% 50% at 60% 50%, rgba(255, 140, 60, 0.07), transparent 70%), #0b0a0c' }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.3 } }}
@@ -74,9 +74,9 @@ export function FloorTransition({ isVisible, completedFloor, nextFloor, mode = D
                   <span
                     className={f === nextFloor ? 'gu-blink' : undefined}
                     style={{
-                      display: 'block', width: f === nextFloor ? 30 : 20, height: 14,
-                      background: f < nextFloor ? 'var(--gu-good)' : f === nextFloor ? 'var(--gu-torch)' : '#2b2f3d',
-                      boxShadow: 'inset 0 -3px 0 rgba(0,0,0,0.35)',
+                      display: 'block', width: f === nextFloor ? 30 : 20, height: 10, borderRadius: 3,
+                      background: f < nextFloor ? 'color-mix(in srgb, var(--gu-good) 70%, #141215)' : f === nextFloor ? 'var(--gu-torch)' : '#241f20',
+                      boxShadow: f === nextFloor ? '0 0 12px rgba(255, 184, 92, 0.5)' : 'inset 0 0 0 1px rgba(239, 230, 214, 0.08)',
                     }}
                   />
                 </li>
@@ -86,12 +86,12 @@ export function FloorTransition({ isVisible, completedFloor, nextFloor, mode = D
             <div className="flex min-w-0 flex-1 flex-col gap-4">
               <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
                 <p className="flex items-center gap-2 text-[16px] font-semibold text-[color:var(--gu-good)]">
-                  <PixelIcon name="check" size={12} />
+                  <Icon name="check" size={16} />
                   {floorHeading(mode, completedFloor)} {mode === 'bossrush' ? 'Yenildi' : 'Temizlendi'} · {done.name}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[15px] text-[color:var(--gu-dim)]">
-                  <span className="flex items-center gap-2"><PixelIcon name="skull" size={12} /><span className="gu-num font-semibold text-[color:var(--gu-parch)]">{formatCount(monstersKilled)}</span> canavar</span>
-                  <span className="flex items-center gap-2"><PixelIcon name="clock" size={12} /><span className="gu-num font-semibold text-[color:var(--gu-parch)]">{formatDuration(timeSpent)}</span></span>
+                  <span className="flex items-center gap-2"><Icon name="skull" size={16} /><span className="gu-num font-semibold text-[color:var(--gu-parch)]">{formatCount(monstersKilled)}</span> canavar</span>
+                  <span className="flex items-center gap-2"><Icon name="clock" size={16} /><span className="gu-num font-semibold text-[color:var(--gu-parch)]">{formatDuration(timeSpent)}</span></span>
                 </div>
                 {done.reveal && <p className="gu-text mt-2 max-w-[60ch] italic">{done.reveal}</p>}
               </motion.div>

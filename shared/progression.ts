@@ -24,6 +24,7 @@ import { BOSS_TYPES } from './monsters';
 import { MONSTER_NAMES } from './monster-names';
 import type { RunSummary } from './run-stats';
 import { dailyKey } from './rng';
+import { curseShards } from './curses';
 import {
   dailyChallenges, weeklyChallenges, isoWeekKey, daysBetween, factsFor, challengeApplies, progressAfter,
   DAILY_CHALLENGE_COUNT, WEEKLY_CHALLENGE_COUNT,
@@ -138,7 +139,7 @@ export function emptyLifetimeStats(): LifetimeStats {
   };
 }
 
-const STORY_LIKE: readonly GameModeId[] = ['story', 'daily', 'weekly'];
+const STORY_LIKE: readonly GameModeId[] = ['story', 'cursed', 'daily', 'weekly'];
 
 /** Bitmiş bir seferi yaşam boyu sayaçlara işle. */
 export function statsAfterRun(stats: LifetimeStats, f: ChallengeFacts): LifetimeStats {
@@ -152,7 +153,7 @@ export function statsAfterRun(stats: LifetimeStats, f: ChallengeFacts): Lifetime
   const storyLike = STORY_LIKE.includes(f.mode);
   if (won && storyLike) next.clears[f.difficulty] += 1;
   for (const b of f.bossKills) next.bossKills[b.type] = (next.bossKills[b.type] ?? 0) + 1;
-  if (f.mode !== 'bossrush' && f.depth >= STORY_FLOORS && !next.classesAtFloor10.includes(f.playerClass)) {
+  if (f.mode !== 'bossrush' && f.mode !== 'horde' && f.mode !== 'timerush' && f.depth >= STORY_FLOORS && !next.classesAtFloor10.includes(f.playerClass)) {
     next.classesAtFloor10.push(f.playerClass);
   }
   if (f.mode === 'endless') next.bestEndless = Math.max(next.bestEndless, f.depth);
@@ -581,6 +582,8 @@ export type ApplyRunResult = {
   shards: number;
   xp: number;
   streakBonus: number;
+  /** Lanetli Sefer'in ısı ödülü (şard; `shards`'ın içinde). */
+  curseBonus: number;
   levelBefore: number;
   levelAfter: number;
   /** Seri bu seferle arttıysa yeni değeri, yoksa null. */
@@ -591,7 +594,7 @@ export type ApplyRunResult = {
 
 function noChange(state: ChallengeState): ApplyRunResult {
   const level = rankLevelForXp(state.xp);
-  return { state, applied: false, lines: [], achievements: [], shards: 0, xp: 0, streakBonus: 0, levelBefore: level, levelAfter: level, streak: null, titles: [] };
+  return { state, applied: false, lines: [], achievements: [], shards: 0, xp: 0, streakBonus: 0, curseBonus: 0, levelBefore: level, levelAfter: level, streak: null, titles: [] };
 }
 
 /**
@@ -675,6 +678,9 @@ export function applyRun(input: ChallengeState, run: RunSummary, playerId: strin
   state.daily = apply(state.daily, active.daily, 'daily');
   state.weekly = apply(state.weekly, active.weekly, 'weekly');
   shards += bonus;
+  // Lanetli Sefer: ısı, biten katlar ve zafer kadar şard.
+  const curseBonus = facts.mode === 'cursed' ? curseShards(facts.heat, facts.floorsCleared, facts.outcome === 'victory') : 0;
+  shards += curseBonus;
 
   if (facts.mode === 'weekly') {
     const key = run.weeklySeed ?? state.weekly.key;
@@ -702,7 +708,7 @@ export function applyRun(input: ChallengeState, run: RunSummary, playerId: strin
   const titles = TITLE_ORDER.filter((id) => !titlesBefore.includes(id) && titleUnlocked(state, id)).map((id) => TITLES[id]);
 
   return {
-    state, applied: true, lines, achievements: settled.unlocked, shards, xp, streakBonus: bonus,
+    state, applied: true, lines, achievements: settled.unlocked, shards, xp, streakBonus: bonus, curseBonus,
     levelBefore, levelAfter, streak: streakNow, titles,
   };
 }

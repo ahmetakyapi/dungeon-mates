@@ -98,20 +98,20 @@ export class ClassFx {
       const barrier = p.barrierHp ?? 0;
       if (barrier > 0 && track.barrier <= 0) {
         if (particlesOn) emitWard(this.particles, p.position.x * TILE_SIZE + TILE_SIZE / 2, p.position.y * TILE_SIZE + TILE_SIZE / 2);
-        this.sound()?.playHolyWard();
+        this.sound()?.playHolyWard(p.position.x, p.position.y);
       } else if (barrier <= 0 && track.barrier > 0 && p.alive) {
         if (particlesOn) emitWardBreak(this.particles, p.position.x * TILE_SIZE + TILE_SIZE / 2, p.position.y * TILE_SIZE + TILE_SIZE / 2);
-        this.sound()?.playWardBreak();
+        this.sound()?.playWardBreak(p.position.x, p.position.y);
       }
       track.barrier = barrier;
       if (p.class === 'rogue' && p.alive) {
         if (p.abilityActive && !track.ability) {
           this.spawnDash(track.x, track.y, p.position.x, p.position.y, p.facing, particlesOn);
-          this.sound()?.playShadowStep();
+          this.sound()?.playShadowStep(p.position.x, p.position.y);
           if (p.id === localPlayerId) this.camera.shake(1.6, 140);
         }
         // Ultimate cooldown jumping up from zero = Bıçak Fırtınası just went off.
-        if (p.ultimateCooldownTicks > track.ult + 100) this.sound()?.playBladeStorm();
+        if (p.ultimateCooldownTicks > track.ult + 100) this.sound()?.playBladeStorm(p.position.x, p.position.y);
       }
       track.x = p.position.x;
       track.y = p.position.y;
@@ -141,7 +141,7 @@ export class ClassFx {
       const wy = track.y * TILE_SIZE;
       if (this.camera.isVisible(wx - 16, wy - 16, 32, 32)) {
         if (particlesOn) this.particles.emitFlaskBurst(wx, wy);
-        this.sound()?.playFlaskBurst();
+        this.sound()?.playFlaskBurst(track.x, track.y);
       }
       this.flasks.delete(id);
     }
@@ -159,9 +159,9 @@ export class ClassFx {
           const wy = z.position.y * TILE_SIZE;
           if (z.kind === 'acid') {
             if (particlesOn) this.particles.emitAcidSplash(wx, wy, z.radius * TILE_SIZE);
-            this.sound()?.playAcidPool();
+            this.sound()?.playAcidPool(z.position.x, z.position.y);
           } else if (z.kind === 'brew') {
-            this.sound()?.playFlaskThrow();
+            this.sound()?.playFlaskThrow(z.position.x, z.position.y);
           } else {
             this.onSkillZoneSpawn(z.kind, z.ownerId === localPlayerId, wx + GROUND_OFFSET_X, wy + GROUND_OFFSET_Y, z.radius * TILE_SIZE, particlesOn);
           }
@@ -174,7 +174,7 @@ export class ClassFx {
           const wy = z.position.y * TILE_SIZE + GROUND_OFFSET_Y;
           if (this.camera.isVisible(wx - 40, wy - 40, 80, 80)) {
             if (particlesOn) emitSnareSnap(this.particles, wx, wy, z.radius * TILE_SIZE);
-            this.sound()?.playTrapSnap();
+            this.sound()?.playTrapSnap(z.position.x, z.position.y);
           }
         }
         if (z.kind === 'ember' && particlesOn && animFrame % 4 === 0) {
@@ -193,7 +193,7 @@ export class ClassFx {
           const wy = track.y * TILE_SIZE;
           const rpx = track.radius * TILE_SIZE;
           if (particlesOn) this.particles.emitBrewBlast(wx, wy, rpx);
-          this.sound()?.playBrewBlast();
+          this.sound()?.playBrewBlast(track.x, track.y);
           this.hooks.onBrewBlast(wx, wy, rpx);
         }
         this.zones.delete(id);
@@ -214,10 +214,13 @@ export class ClassFx {
     // Off-screen casts stay silent, the same rule flask bursts follow.
     if (!this.camera.isVisible(wx - rpx, wy - rpx, rpx * 2, rpx * 2)) return;
     const snd = this.sound();
+    // World position in tiles, for panning.
+    const tx = wx / TILE_SIZE;
+    const ty = wy / TILE_SIZE;
     switch (kind) {
       case 'quake':
         if (particlesOn) emitQuake(this.particles, wx, wy, rpx);
-        snd?.playGroundSlam();
+        snd?.playGroundSlam(tx, ty);
         this.camera.shake(mine ? 3.2 : 1.6, 200);
         break;
       case 'ember':
@@ -225,22 +228,22 @@ export class ClassFx {
         break;
       case 'blink':
         if (particlesOn) emitBlink(this.particles, wx, wy, true);
-        snd?.playBlink();
+        snd?.playBlink(tx, ty);
         break;
       case 'snare':
-        snd?.playTrapSet();
+        snd?.playTrapSet(tx, ty);
         break;
       case 'smoke':
         if (particlesOn) emitSmokeBurst(this.particles, wx, wy, rpx);
-        snd?.playSmokeBomb();
+        snd?.playSmokeBomb(tx, ty);
         break;
       case 'frost':
         if (particlesOn) emitFrostBurst(this.particles, wx, wy, rpx);
-        snd?.playFrostFlask();
+        snd?.playFrostFlask(tx, ty);
         break;
       case 'puff':
         if (particlesOn) emitPuff(this.particles, wx, wy, rpx);
-        snd?.playPotionPuff();
+        snd?.playPotionPuff(tx, ty);
         break;
       default:
         break;

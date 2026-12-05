@@ -7,5 +7,7 @@ export { Chip } from './Chip';
 export { KeyHint } from './KeyHint';
 export { Modal } from './Modal';
 export { Screen } from './Screen';
+export { SkillIcon } from './SkillIcon';
+export { Icon } from './Icon';
 export { PixelIcon, CLASS_ICON, ICON_NAMES, iconForEmoji } from './PixelIcon';
 export type { IconName } from './PixelIcon';

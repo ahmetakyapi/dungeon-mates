@@ -1,0 +1,162 @@
+// ==========================================
+// Dungeon Mates — kalite kademesi: cihaz tahmini + ölçülen kareye uyum
+//
+// Two parts:
+//
+// 1. `estimateTier()` — a starting tier from what the browser tells about the
+//    device (cores, memory where reported, phone or not, screen size, iOS).
+//    It only has to be close: the governor corrects it within seconds.
+//
+// 2. `QualityGovernor` — watches presented frames (the gap between drawn
+//    frames is the ground truth: with a GPU canvas the draw calls return at
+//    once and the real cost shows up as late frames, not script time) and the
+//    renderer's own script time, in one-second windows:
+//      - down: two bad windows in a row (a quarter of frames late, or the
+//        average gap a third over budget); one window if it is far over;
+//      - up: several calm windows in a row with the script time well under the
+//        next tier's budget. A tier that is left again soon after an upgrade
+//        counts as a failed try: the wait before the next try doubles, and
+//        after two failures that tier is not tried again this session;
+//      - after any change the next window and a half are ignored (re-baking
+//        chunks and heroes at the new density is a one-off cost), and so are
+//        single hitches over 250 ms (a tab switch, a GC, a bake).
+//    It never flaps: every change needs a full window of evidence and the
+//    upgrade bar sits far above the downgrade bar.
+// ==========================================
+
+export type QualityTier = 'low' | 'medium' | 'high';
+const ORDER: readonly QualityTier[] = ['low', 'medium', 'high'];
+
+type NavigatorHints = Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } };
+
+/** A starting tier for this device. */
+export function estimateTier(isMobile: boolean): QualityTier {
+  if (typeof navigator === 'undefined') return isMobile ? 'medium' : 'high';
+  const nav = navigator as NavigatorHints;
+  const cores = nav.hardwareConcurrency || 4;
+  const mem = nav.deviceMemory; // Chromium only; undefined on Safari/Firefox
+  const ua = nav.userAgent || '';
+  const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1);
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const scr = typeof screen !== 'undefined' ? screen.width * screen.height * dpr * dpr : 0;
+  if (isMobile) {
+    // Phones: low-memory or few-core Androids start low; iPhones (no memory
+    // hint, fast GPUs) and roomy Androids start medium. High is earned.
+    if (iOS) return 'medium';
+    if ((mem !== undefined && mem <= 3) || cores <= 4) return 'low';
+    return 'medium';
+  }
+  if (cores <= 2 || (mem !== undefined && mem <= 2)) return 'low';
+  if (cores <= 4 || (mem !== undefined && mem <= 4)) return 'medium';
+  // Very large screens fill more pixels per frame at the same tier.
+  if (scr > 3840 * 2160 && cores < 8) return 'medium';
+  return 'high';
+}
+
+const WINDOW_MS = 1000;
+const SETTLE_MS = 1500;
+const HITCH_MS = 250;
+const FAIL_WINDOW_MS = 15000;
+const BASE_UP_WINDOWS = 5;
+
+export class QualityGovernor {
+  tier: QualityTier;
+  private locked = false;
+  private winStart = 0;
+  private frames = 0;
+  private late = 0;
+  private gapSum = 0;
+  private costSum = 0;
+  private expectedSum = 0;
+  private badWindows = 0;
+  private goodWindows = 0;
+  private settleUntil = 0;
+  private upgradedAt = -1e9;
+  private upgradedTo: QualityTier | null = null;
+  private readonly fails: Record<QualityTier, number> = { low: 0, medium: 0, high: 0 };
+  /** Highest tier this device may reach (e.g. high disabled on phones). */
+  private readonly ceiling: number;
+
+  constructor(initial: QualityTier, ceiling: QualityTier = 'high') {
+    this.tier = initial;
+    this.ceiling = ORDER.indexOf(ceiling);
+  }
+
+  lock(tier: QualityTier | null): void {
+    this.locked = tier !== null;
+    if (tier) this.tier = tier;
+  }
+
+  /** The renderer changed tier on its own (manual setting): start fresh. */
+  reset(now: number): void {
+    this.settleUntil = now + SETTLE_MS;
+    this.badWindows = 0;
+    this.goodWindows = 0;
+    this.winStart = 0;
+  }
+
+  /**
+   * One drawn frame: its script cost, the gap since the previous drawn frame
+   * and the gap the tier aims for (the frame cap or the refresh period).
+   * Returns the new tier when it changes.
+   */
+  sample(costMs: number, gapMs: number, expectedMs: number, now: number): QualityTier | null {
+    if (this.locked) return null;
+    if (now < this.settleUntil) { this.winStart = 0; return null; }
+    if (this.winStart === 0) {
+      this.winStart = now;
+      this.frames = 0; this.late = 0; this.gapSum = 0; this.costSum = 0; this.expectedSum = 0;
+      return null;
+    }
+    if (gapMs > HITCH_MS) return null;
+    this.frames++;
+    this.gapSum += gapMs;
+    this.costSum += costMs;
+    this.expectedSum += expectedMs;
+    if (gapMs > expectedMs * 1.6) this.late++;
+    if (now - this.winStart < WINDOW_MS || this.frames < 10) return null;
+
+    const avgGap = this.gapSum / this.frames;
+    const avgCost = this.costSum / this.frames;
+    const expected = this.expectedSum / this.frames;
+    const lateShare = this.late / this.frames;
+    this.winStart = now;
+    this.frames = 0; this.late = 0; this.gapSum = 0; this.costSum = 0; this.expectedSum = 0;
+
+    const idx = ORDER.indexOf(this.tier);
+    const bad = lateShare > 0.25 || avgGap > expected * 1.33;
+    const severe = avgGap > expected * 2.2;
+    if (bad) {
+      this.goodWindows = 0;
+      this.badWindows++;
+      if (idx > 0 && (severe || this.badWindows >= 2)) {
+        if (this.upgradedTo === this.tier && now - this.upgradedAt < FAIL_WINDOW_MS) this.fails[this.tier]++;
+        return this.change(ORDER[idx - 1], now);
+      }
+      return null;
+    }
+    this.badWindows = 0;
+    if (idx >= this.ceiling) return null;
+    const next = ORDER[idx + 1];
+    if (this.fails[next] >= 2) return null;
+    // The next tier fills ~2.25× the pixels (density 2 → 3) or turns effects
+    // on: only climb with plenty of headroom, measured on the late-frame side
+    // as well as on script time.
+    const calm = lateShare < 0.04 && avgGap < expected * 1.12 && avgCost < expected * 0.3;
+    if (!calm) { this.goodWindows = 0; return null; }
+    this.goodWindows++;
+    if (this.goodWindows < BASE_UP_WINDOWS * (1 << this.fails[next])) return null;
+    this.upgradedAt = now;
+    this.upgradedTo = next;
+    return this.change(next, now);
+  }
+
+  private change(tier: QualityTier, now: number): QualityTier {
+    this.tier = tier;
+    this.badWindows = 0;
+    this.goodWindows = 0;
+    this.settleUntil = now + SETTLE_MS;
+    this.winStart = 0;
+    return tier;
+  }
+}

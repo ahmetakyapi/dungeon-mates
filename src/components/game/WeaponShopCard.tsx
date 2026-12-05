@@ -9,7 +9,7 @@ import {
 } from '../../../shared/types';
 import type { CSSProperties } from 'react';
 import { WeaponIcon } from './hud/WeaponHud';
-import { PixelIcon } from './ui';
+import { Icon } from './ui';
 import { formatCount } from '@/lib/format';
 
 type WeaponShopCardProps = {
@@ -37,15 +37,15 @@ export function WeaponShopCard({ item, playerClass, playerWeapon, canAfford, pur
 
   return (
     <section>
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
-        <h3 className="gu-display text-[24px] text-[color:var(--gu-torch)]">Silah</h3>
+      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3">
+        <h3 className="gu-h">Tezgâhtaki Silah</h3>
         <p className="gu-label">Elindekinin yerini alır, yalnız kendi sınıfı kuşanır.</p>
       </div>
       <button
         type="button"
         onClick={onBuy}
         disabled={disabled}
-        className="gu-panel gu-card w-full gap-1.5 p-3"
+        className="gu-panel gu-card w-full gap-1.5 p-3.5"
         data-tone="class"
         data-flat=""
         style={{ ['--c' as string]: owned ? 'var(--gu-good)' : disabled ? 'var(--gu-stone-lo)' : rarity.color } as CSSProperties}
@@ -61,10 +61,10 @@ export function WeaponShopCard({ item, playerClass, playerWeapon, canAfford, pur
                 className="gu-num flex flex-none items-center gap-1 text-[15px] font-semibold"
                 style={{ color: owned ? 'var(--gu-good)' : canAfford && !wrongClass ? 'var(--gu-gold)' : 'var(--gu-danger-hi)' }}
               >
-                {owned ? 'Kuşanıldı' : <><PixelIcon name="coin" size={12} />{formatCount(item.cost)}</>}
+                {owned ? 'Kuşanıldı' : <><Icon name="coin" size={16} />{formatCount(item.cost)}</>}
               </span>
             </span>
-            <span className="mt-0.5 block text-[14px] leading-snug text-[color:var(--gu-parch)]">{def.effect}</span>
+            <span className="mt-0.5 block text-[14px] leading-snug text-[color:var(--gu-dim)]">{def.effect}</span>
             <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium">
               <span style={{ color: rarity.color }}>{rarity.label}</span>
               <span className="text-[color:var(--gu-dim)]">{CLASS_STATS[def.class].label}</span>

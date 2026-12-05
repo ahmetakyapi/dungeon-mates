@@ -25,7 +25,7 @@ export type MetaBonusPayload = {
   reviveHpBonus?: number;
 };
 import type { MonsterType } from './monsters';
-import type { TalentId, TalentDef } from './talents';
+import type { TalentId } from './talents';
 import type { ShopItem } from './shop';
 import type { FloorModifier } from './floor-modifiers';
 import type { PlayerState, LootState, GamePhase, GameState, PlayerInput, DamageType, UltimateKind } from './entities';
@@ -35,6 +35,9 @@ import type { BlessingId } from './blessings';
 import type { CombatLabel } from './status-combos';
 import type { RunSummary, RunProgress } from './run-stats';
 import type { TitleId } from './progression';
+import type { CurseLoadout } from './curses';
+import type { RunEventPayload } from './run-events';
+import type { StateFrame } from './state-frame';
 
 // Rich damage event metadata — broadcast per hit for premium feedback
 export type DamageEventMeta = {
@@ -60,6 +63,8 @@ export type ClientEvents = {
   'room:create': (data: { playerName: string }) => void;
   /** `bots` (1-3): start the private run with that many AI companions (shared/bots.ts). */
   'room:create_solo': (data: { playerName: string; bots?: number }) => void;
+  /** The client cannot apply the state stream (no base): send it a keyframe. */
+  'state:resync': () => void;
   'room:join': (data: { roomCode: string; playerName: string }) => void;
   /** Any player in a multiplayer lobby moves the whole room on to class select. */
   'room:start': () => void;
@@ -67,6 +72,8 @@ export type ClientEvents = {
   'room:set_difficulty': (data: { difficulty: DifficultyId }) => void;
   /** Host (or the solo player) picks the game mode before the run starts. */
   'room:set_mode': (data: { mode: GameModeId }) => void;
+  /** Host picks the curses of a Lanetli Sefer before the run starts (shared/curses.ts). */
+  'room:set_curses': (data: { curses: CurseLoadout }) => void;
   /** Host adds an AI companion before the run starts; without a class the bot fills the missing role. */
   'room:add_bot': (data?: { playerClass?: PlayerClass }) => void;
   /** Host removes an AI companion before the run starts. */
@@ -83,6 +90,10 @@ export type ClientEvents = {
   'player:use_skill2': () => void;
   'player:interact': () => void;
   'player:select_talent': (data: { talentId: TalentId }) => void;
+  /** Take one card of the active build offer (`t:` talent, `r:` relic, `b:` boon). */
+  'player:pick_card': (data: { cardId: string }) => void;
+  /** Spend a reroll on the active build offer. */
+  'player:reroll_cards': () => void;
   'player:buy_item': (data: { itemId: string }) => void;
   'player:shop_reroll': () => void;
   'player:shop_done': () => void;
@@ -99,7 +110,9 @@ export type ServerEvents = {
   'room:player_left': (data: { playerId: string }) => void;
   'room:error': (data: { message: string }) => void;
   /** Room settings: tier, mode and who may change them. */
-  'room:difficulty': (data: { difficulty: DifficultyId; hostId: string; mode: GameModeId }) => void;
+  'room:difficulty': (data: { difficulty: DifficultyId; hostId: string; mode: GameModeId; curses?: CurseLoadout }) => void;
+  /** Sefer içi olay ve mod anı: afiş, bildirim ve ses için (shared/run-events.ts). */
+  'game:run_event': (data: RunEventPayload) => void;
   /** Per-player statistics and awards, sent once when the run ends. */
   'game:run_summary': (data: RunSummary) => void;
   /** Sefer sürerken ara sayaçlar: mücadele izleyicisi için, birkaç saniyede bir. */
@@ -108,7 +121,10 @@ export type ServerEvents = {
   'game:arena_started': (data: { roomId: number }) => void;
   'game:arena_cleared': (data: { roomId: number }) => void;
   'game:phase_change': (data: { phase: GamePhase }) => void;
+  /** Full state; only the in-process checks see it (live rooms send `game:frame`). */
   'game:state': (data: GameState) => void;
+  /** State stream: keyframe or delta (shared/state-frame.ts). */
+  'game:frame': (data: StateFrame) => void;
   'game:damage': (data: DamageEventMeta) => void;
   'game:damage_batch': (data: DamageEventMeta[]) => void;
   'game:loot_pickup': (data: { playerId: string; loot: LootState }) => void;
@@ -123,8 +139,10 @@ export type ServerEvents = {
   'game:stairs_used': () => void;
   'game:victory': () => void;
   'game:defeat': () => void;
-  'game:talent_choice': (data: { playerId: string; talents: TalentDef[] }) => void;
-  'game:talent_selected': (data: { playerId: string; talentId: TalentId }) => void;
+  /** A build card was taken (level-up or relic reward). */
+  'game:build_pick': (data: { playerId: string; cardId: string }) => void;
+  /** A weapon evolved (weapon + relic). */
+  'game:evolution': (data: { playerId: string; evolutionId: string }) => void;
   'game:level_up': (data: { playerId: string; level: number }) => void;
   'game:shop_open': (data: {
     items: ShopItem[];

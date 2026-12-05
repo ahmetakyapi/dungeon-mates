@@ -167,6 +167,7 @@ section('Progress from run summaries');
       floorsCleared: 10, flawlessFloors: 10, chestsOpened: 20, arenasCleared: 3, championKills: 2,
       killsByFamily: { undead: 200, beast: 200, ooze: 200, guardian: 200, ember: 200 },
       bossKills: BOSS_TYPES.concat(BOSS_TYPES).map((type) => ({ type, seconds: 40 })),
+      hordeWaves: 20, eventsCompleted: 12, goblinsCaught: 3, heat: 10,
     },
     ...over,
   });
@@ -546,7 +547,7 @@ function leaveShop(room: GameRoom): void {
 // ---------------------------------------------------------------------------
 section('Haftalık Sefer: the fifth mode');
 {
-  check('five modes, the weekly run among them', MODE_ORDER.length === 5 && MODE_ORDER.includes('weekly') && GAME_MODES.weekly.fixedDifficulty === WEEKLY_DIFFICULTY);
+  check('eight modes, the weekly run among them', MODE_ORDER.length === 8 && MODE_ORDER.includes('weekly') && GAME_MODES.weekly.fixedDifficulty === WEEKLY_DIFFICULTY);
   check('no per-floor modifier roll in the weekly run', [1, 4, 7, 10].every((f) => modifierCount('weekly', f) === 0));
   const week = isoWeekKey();
   const muts = weeklyMutators(week);
@@ -799,6 +800,17 @@ section('Server counters behind the objectives');
   r.revive(); q.revive();
   check('Küllerden raises the health a revive gives', r.state.hp / r.state.maxHp > q.state.hp / q.state.maxHp);
   relic.destroy(); plain.destroy();
+}
+
+// ---------------------------------------------------------------------------
+section('Lanetli Sefer reward');
+{
+  const now = utc('2026-12-05T10:00:00');
+  const base = emptyChallengeState(now);
+  const hot = applyRun(base, summary({ mode: 'cursed', outcome: 'victory', floor: 10, facts: { floorsCleared: 10, heat: 8 } }), 'me', now);
+  const cold = applyRun(base, summary({ mode: 'story', outcome: 'victory', floor: 10, facts: { floorsCleared: 10, heat: 8 } }), 'me', now);
+  check('heat pays extra shards in a cursed run', hot.curseBonus > 0 && hot.shards >= cold.shards + hot.curseBonus, `${hot.curseBonus} / ${hot.shards} vs ${cold.shards}`);
+  check('…and nothing outside it', cold.curseBonus === 0);
 }
 
 console.log(failures === 0 ? '\nAll challenge checks passed.\n' : `\n${failures} challenge check(s) failed.\n`);

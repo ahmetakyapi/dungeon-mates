@@ -26,4 +26,7 @@ Kaynak: opengameart.org
 ## Kahramanlar ve Diğer Her Şey
 
 Altı kahraman, silahlar, efektler, eşyalar ve arayüz bu proje için kodla
-çizildi; dışarıdan görsel kullanılmadı.
+çizildi; dışarıdan görsel kullanılmadı. Zindan süslemeleri (kemik, mum,
+lahit, kristal, mangal, sancak, zincir, zemin lekeleri, boss mühürleri), kapı,
+merdiven ve sandık çizimleri ile ışık efektleri de kodla çizildi
+(`renderer/DecorArt.ts`, `Decor.ts`, `Features.ts`, `Lighting.ts`).

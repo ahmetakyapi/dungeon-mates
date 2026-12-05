@@ -5,43 +5,74 @@
 // Visual effects: vignette, screen flash, ambient particles
 // ==========================================
 
-import { HD, loadPaintedWorld } from './PaintedWorld';
+import { HD, loadPaintedWorld, paintedVersion, paintedAct } from './PaintedWorld';
+import { shadeGround } from './GroundShade'; // [world-visual]
+import { drawTorchFlame, glowSprite, drawSparkle } from './WorldFx'; // [world-visual]
+import { drawProjectileHD } from './ProjectileFx'; // [world-visual]
+import { Decor } from './Decor';
+import { GroundCache, isStaticTile } from './GroundCache';
+import { Features } from './Features';
+import { addDecorLights, renderFlames, renderShafts, renderSigilPulse, gradeLightMap, flicker, softLight } from './Lighting';
 import { initEntityArt } from './EntityArt';
 import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2 } from '../../../shared/types';
 import { TILE_SIZE, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
+import { renderRelicFx } from './RelicFx';
 import { Camera } from './Camera';
+import { QualityGovernor, estimateTier } from './Quality';
+import { installCanvasShims } from '../compat';
 import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y } from './SpriteRenderer';
-import { drawPixelText, drawPixelTextOutlined, measurePixelText, PIXEL_FONT_HEIGHT } from './PixelFont';
+import { WorldText, TextKind } from './WorldText';
 import { drawShrineAltar, drawArenaBrazier } from './ContentSprites';
 import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS } from '../../../shared/types';
 import { ParticleSystem } from './ParticleSystem';
 import { ClassFx } from './ClassFx';
 import { renderDangers, renderMonsterLinks, drawMonsterMarks } from './ContentFx';
-import { bossLore, isMiniBoss } from '../../../shared/types';
-import { HERO_ACTION, HERO_HEAD_ROOM } from './HeroSprites';
+import { renderRunProps, renderGoblinGlow, renderHorde } from './EventFx';
+import { renderPuzzleGround, renderPuzzleObjects } from './PuzzleFx';
+import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, setHeroDensity, beginHeroFrame } from './HeroSprites';
 import { VISION_RADIUS, VISION_RADIUS_DARKNESS } from '../minimap/sight';
 import { DecalSystem, DECAL_BLOOD, DECAL_SCORCH, DECAL_FROST, DECAL_CRATER } from './DecalSystem';
+import { CombatFx, SMEAR_ARC, SMEAR_THRUST } from './CombatFx';
+import { resetArtPose, monsterArtKey, artAspect } from './EntityArt';
+import { WEAPON_FAMILY } from './HeroWeapons';
+import { resolveWeapon } from '../../../shared/types';
+import { renderDangerEdges } from './ContentFx';
 
-// Logical render resolution
+// Logical render resolution. The short side is fixed (it sets how big a hero
+// is on screen); the long side follows the screen's aspect ratio, so the frame
+// is always scaled uniformly, never stretched, on any shape of screen
+// (fitLogicalFrame). 480x270 / 360x240 are the 16:9 and 3:2 cases.
 const LOGICAL_WIDTH_DESKTOP = 480;
 const LOGICAL_HEIGHT_DESKTOP = 270;
 const LOGICAL_WIDTH_MOBILE = 360;
 const LOGICAL_HEIGHT_MOBILE = 240;
+/** Longest logical side; past it (ultra-wide, very tall) the short side shrinks instead. */
+const LOGICAL_LONG_MAX = 640;
 
 // Quality presets — tuned for smooth 60fps / minimal eye strain
+// Quality presets. `low` is for weak phones and old laptops and must still look
+// like the game: the light map stays (one multiply pass, no soft-light lift),
+// so do hit sparks and death bursts (a small pool) and the low-HP / boss
+// vignettes; ambient particles, torch glow, bloom, grading, grain and heat
+// shimmer go, the frame is drawn at 1× and capped at 30 fps. Heroes are drawn
+// at screen resolution on top whenever the frame is coarser than the screen
+// (see `heroOverlay`), so the chibis stay crisp on every tier.
 const QUALITY_PRESETS = {
   low: {
-    particles: false, fogSimple: true, fpsCap: 30, particleMax: 0, effects: false,
-    bloom: 0, colorGrade: false, torchFlicker: false, shadowDynamic: false,
+    particles: true, ambientParticles: false, fogSimple: true, fpsCap: 30, fpsCapDesktop: 30, particleMax: 128,
+    effects: false, lightMap: true, lightSoft: false, ambient: false,
+    bloom: 0, colorGrade: false, torchFlicker: false, shadowDynamic: false, grain: false,
   },
   medium: {
-    particles: true, fogSimple: false, fpsCap: 60, particleMax: 384, effects: true,
-    bloom: 0.22, colorGrade: true, torchFlicker: true, shadowDynamic: false,
+    particles: true, ambientParticles: true, fogSimple: false, fpsCap: 60, fpsCapDesktop: 0, particleMax: 384,
+    effects: true, lightMap: true, lightSoft: true, ambient: true,
+    bloom: 0.22, colorGrade: true, torchFlicker: true, shadowDynamic: false, grain: false,
   },
   high: {
-    particles: true, fogSimple: false, fpsCap: 120, particleMax: 1024, effects: true,
-    bloom: 0.38, colorGrade: true, torchFlicker: true, shadowDynamic: true,
+    particles: true, ambientParticles: true, fogSimple: false, fpsCap: 60, fpsCapDesktop: 0, particleMax: 1024,
+    effects: true, lightMap: true, lightSoft: true, ambient: true,
+    bloom: 0.38, colorGrade: true, torchFlicker: true, shadowDynamic: true, grain: false, // [world-visual] grain off: a full-frame pass for ≤4/255
   },
 } as const;
 
@@ -56,7 +87,14 @@ type DamageNumberKind = 'damage' | 'heal' | 'gold' | 'critical' | 'fire' | 'ice'
 type DamageNumber = {
   x: number;
   y: number;
-  vy: number; // upward velocity
+  vx: number; // sideways drift: numbers arc away from the hit
+  vy: number; // upward velocity (gravity bends it into an arc)
+  /** Entity it belongs to, so rapid hits on one target merge into one number. */
+  targetId: string;
+  /** Hits merged into this number. */
+  hits: number;
+  /** Label group: 1 = multikill word (replaced in place as the count climbs). */
+  group: number;
   text: string;
   rawValue: number;     // accumulated numeric value (for merging)
   color: string;
@@ -69,11 +107,17 @@ type DamageNumber = {
   mergeBumpTimer: number; // brief 0..1 bump when merged
 };
 
-const DAMAGE_NUMBER_DURATION = 0.75;
-const MAX_DAMAGE_NUMBERS = 14;
-// Merge window: if a new damage number is <8px + same entity within 200ms → add to existing
+const DAMAGE_NUMBER_DURATION = 0.8;
+const MAX_DAMAGE_NUMBERS = 16;
+// Merge window: same entity (or <8px when unknown) within 350ms → add to existing
 const DMG_MERGE_RADIUS = 8;
-const DMG_MERGE_WINDOW = 0.20;
+const DMG_MERGE_WINDOW = 0.35;
+/** Arc gravity for floating numbers (logical px/s²). */
+const DMG_GRAVITY = 150;
+/** The first beat after a number appears (or grows) it is one glyph size bigger. */
+const DMG_POP = 0.07;
+/** "x0".."x30": precomputed so the render loop never builds a string. */
+const HIT_TAGS: readonly string[] = Array.from({ length: 31 }, (_, i) => `x${i}`);
 
 // Color palette per damage type — softened for eye comfort (lower saturation, less glow)
 const DMG_COLOR: Record<DamageNumberKind, { color: string; glow: string; prefix: string; suffix: string }> = {
@@ -92,6 +136,20 @@ const DMG_COLOR: Record<DamageNumberKind, { color: string; glow: string; prefix:
 /** Dash patterns as constants — setLineDash in a render loop must not allocate. */
 const FROST_RING_DASH: number[] = [3, 3];
 const NO_DASH: number[] = [];
+const AURA_DASH: number[] = [2, 3];
+const AURA_COLORS: ReadonlyArray<readonly [string, string]> = [
+  ['warrior', '#f87171'], ['mage', '#c4b5fd'], ['archer', '#86efac'],
+  ['healer', '#fde68a'], ['rogue', '#67e8f9'], ['alchemist', '#bef264'],
+];
+/** Class colour for auraFrom[from..to) without slicing the string. */
+function auraColorOf(list: string, from: number, to: number): string | null {
+  const len = to - from;
+  for (let i = 0; i < AURA_COLORS.length; i++) {
+    const name = AURA_COLORS[i][0];
+    if (name.length === len && list.startsWith(name, from)) return AURA_COLORS[i][1];
+  }
+  return null;
+}
 
 /** A combat word ("Kırılma!") hangs a little longer than a number. */
 const COMBAT_LABEL_DURATION = 1.1;
@@ -99,9 +157,6 @@ const COMBAT_LABEL_DURATION = 1.1;
 // Fog of war tile cache
 type FogState = 0 | 1 | 2; // 0 = hidden, 1 = explored, 2 = visible
 
-// Performance monitor
-const PERF_SAMPLE_COUNT = 30;
-const PERF_CHECK_INTERVAL = 2000; // ms
 /**
  * Below this fraction of max HP a hit shakes nothing and only punches.
  * Roughly "a scratch does not move the camera".
@@ -128,23 +183,15 @@ function isEntityMoving(v: Vec2 | undefined): boolean {
 /** Extra light-map border so the boss zoom-out never shows an unlit edge. */
 const LIGHT_MARGIN = 48;
 /** Base light level per act (0 Yüzey, 1 Derinlikler, 2 Ateşin Kalbi): cool, then sickly, then ember. */
-const AMBIENT_BY_ACT: readonly string[] = ['#9a9cc0', '#908cb8', '#b08a84'];
-const AMBIENT_BOSS = '#a08e9e';
+// Pulled down a step (was #9a9cc0 / #908cb8 / #b08a84 / #a08e9e) now that
+// torches, candles, crystals and lava all add real light: the pools read as
+// pools, while every hero still carries a bright radius of their own.
+const AMBIENT_BY_ACT: readonly string[] = ['#8a8db4', '#7f7cae', '#a07e78'];
+const AMBIENT_BOSS = '#958392';
 const AMBIENT_DARKNESS = '#5a5c7c';
 function actOfFloor(floor: number): number {
   return floor >= 8 ? 2 : floor >= 5 ? 1 : 0;
 }
-const BOSS_BAR_COLORS: Readonly<Record<string, string>> = {
-  boss_spider_queen: '#a855f7',
-  boss_demon: '#ef4444',
-  boss_forge_guardian: '#f97316',
-  boss_stone_warden: '#a8a29e',
-  boss_flame_knight: '#ef4444',
-  boss_goblin_king: '#a3e635',
-  boss_hag: '#c084fc',
-  boss_spriggan: '#4ade80',
-  boss_cinder_dragon: '#fb923c',
-};
 const PROJECTILE_LIGHT: Readonly<Record<string, string>> = {
   fireball: '#ff9a4a', holy_bolt: '#ffe9a8', spirit_bolt: '#9fe8ff', sniper_bolt: '#7dd3fc',
 };
@@ -153,8 +200,94 @@ const SIGHT_OCTANTS: ReadonlyArray<readonly [number, number, number, number]> = 
   [-1, 0, 0, -1], [0, -1, -1, 0], [0, 1, -1, 0], [1, 0, 0, -1],
 ];
 
+// ---------- Combat juice ----------
+
+/** Afterimage samples kept per hero during a dodge. */
+const TRAIL_LEN = 5;
+const TRAIL_EVERY_MS = 32;
+
+type HeroAnim = {
+  atkStart: number; castStart: number; wasAttacking: boolean; prevCd: number;
+  /** The strike smear of the current swing has been spawned. */
+  smeared: boolean;
+  deathAt: number; reviveAt: number; popAt: number; level: number; wasAlive: boolean; seen: boolean;
+  prevWalk: number; prevMoving: boolean;
+  /** Dodge start (the roll plays dive → tuck → tuck → land from it). */
+  dodgeAt: number; wasDodging: boolean;
+  /** Dodge afterimages: ring buffer of tile-corner world positions + phase. */
+  trail: Float32Array; trailHead: number; trailN: number; trailAt: number;
+};
+
+/**
+ * Per-entity reaction clock, created once when an entity is first seen and
+ * reused for its lifetime. Everything here is a timestamp or a number, so the
+ * render loop only reads and writes fields.
+ */
+type EntityReact = {
+  hitAt: number;
+  hitDX: number;
+  hitDY: number;
+  /** 0..1 how hard the last hit was, relative to max HP. */
+  hitPow: number;
+  hitCrit: boolean;
+  facing: Direction;
+  flipAt: number;
+  spawnAt: number;
+  strikeAt: number;
+  phase: string;
+  stagger: number;
+  /** When the local player last damaged it — kill credit. */
+  localHitAt: number;
+  dead: boolean;
+};
+
+/** Hit flash and squash length (ms). */
+const HIT_REACT_MS = 170;
+const FLIP_MS = 110;
+const SPAWN_MS = 420;
+const STRIKE_MS = 200;
+/** How long after your last hit a death still counts as your kill. */
+const KILL_CREDIT_MS = 1800;
+/** Kills closer than this chain into a multikill. */
+const MULTIKILL_MS = 650;
+/** A streak breaks after this long without a kill. */
+const STREAK_MS = 3500;
+/** Boss-hit screen flashes: at most one per this many ms, and faint. */
+const BOSS_FLASH_GAP_MS = 320;
+const MULTIKILL_WORDS: readonly string[] = ['', '', 'Çifte!', 'Üçlü!', 'Dörtlü!', 'Katliam!'];
+const MULTIKILL_COLORS: readonly string[] = ['', '', '#fde68a', '#fdba74', '#fb7185', '#f472b6'];
+const STREAK_WORDS: readonly string[] = ['5 Seri!', '10 Seri!', '15 Seri!', '20 Seri!', '25 Seri!', '30 Seri!'];
+
+// Impact colours per damage type (constant arrays: ParticleSystem.burst keeps references).
+const SPARK_PHYS: readonly string[] = ['#ffffff', '#fef3c7', '#fde68a', '#fbbf24'];
+const SPARK_CRIT: readonly string[] = ['#ffffff', '#fde047', '#fb923c', '#fef3c7'];
+const SPARK_FIRE: readonly string[] = ['#fff7ed', '#fdba74', '#fb923c', '#ea580c'];
+const SPARK_ICE: readonly string[] = ['#ffffff', '#e0f2fe', '#7dd3fc', '#38bdf8'];
+const SPARK_POISON: readonly string[] = ['#ecfccb', '#a3e635', '#a78bfa', '#7c3aed'];
+const SPARK_HOLY: readonly string[] = ['#ffffff', '#fef9c3', '#fde68a', '#facc15'];
+const DUST: readonly string[] = ['#a8a29e', '#78716c', '#d6d3d1'];
+const SPAWN_MOTES: readonly string[] = ['#c4b5fd', '#a78bfa', '#e9d5ff', '#ffffff'];
+const LEVEL_MOTES: readonly string[] = ['#fef08a', '#fde047', '#ffffff', '#fbbf24'];
+const REVIVE_MOTES: readonly string[] = ['#bbf7d0', '#86efac', '#ffffff', '#fef9c3'];
+const RING_COLOR: Readonly<Record<string, string>> = {
+  physical: '#fef3c7', fire: '#fb923c', ice: '#7dd3fc', poison: '#a3e635', holy: '#fde68a',
+};
+const CLASS_SPARK: Readonly<Record<string, string>> = {
+  warrior: '#f87171', mage: '#c084fc', archer: '#4ade80', healer: '#facc15', rogue: '#22d3ee', alchemist: '#a3e635',
+};
+/** Incorporeal monsters dissolve upward instead of shattering onto the floor. */
+const GHOST_DEATH = new Set<string>(['wraith', 'phantom', 'frost_spirit', 'void_leech', 'cursed_skull']);
+const DIR_ANGLE: Readonly<Record<Direction, number>> = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+
+function decay01(sinceMs: number, lenMs: number): number {
+  if (sinceMs < 0 || sinceMs >= lenMs) return 0;
+  return 1 - sinceMs / lenMs;
+}
+
 /** Heroes on screen whose name tag is drawn (max party size plus margin). */
 const MAX_NAME_TAGS = 8;
+/** Render sections timed under `?perf=1` (order = index passed to `ps`). */
+const PERF_SECTIONS = ['update', 'tiles', 'light', 'ground-fx', 'monsters', 'players', 'fx', 'fog', 'particles', 'overlay', 'post', 'blit'] as const;
 
 export class GameRenderer {
   private readonly canvas: HTMLCanvasElement;
@@ -173,15 +306,14 @@ export class GameRenderer {
 
   // Mobile detection
   private readonly isMobile: boolean;
-  private readonly logicalWidth: number;
-  private readonly logicalHeight: number;
+  private logicalWidth: number;
+  private logicalHeight: number;
   private renderScale: number;
   private readonly devicePixelRatio: number;
 
   // Quality system
   private quality: QualityLevel = 'high';
-  private readonly frameTimes: number[] = [];
-  private lastPerfCheck = 0;
+  private readonly governor: QualityGovernor;
 
   // Fog cache
   private fogCacheCanvas: HTMLCanvasElement | null = null;
@@ -194,10 +326,12 @@ export class GameRenderer {
   private readonly prevHp: Map<string, number> = new Map();
 
   // Server-provided damage metadata keyed by targetId — consumed once then cleared
-  private readonly pendingDamageMeta: Map<string, { isCrit?: boolean; isHeal?: boolean; damageType?: DamageType; kx?: number; ky?: number; shake?: number; value?: number; _ts: number }> = new Map();
+  private readonly pendingDamageMeta: Map<string, { isCrit?: boolean; isHeal?: boolean; damageType?: DamageType; kx?: number; ky?: number; shake?: number; value?: number; sourceId?: string; _ts: number }> = new Map();
 
   // Frame timing for FPS cap
   private lastFrameTime = 0;
+  /** Display refresh period estimate (ms), see the frame cap in render(). */
+  private vsyncMs = 16.7;
 
   // Screen flash effect
   // Hybrid aim — set each frame by the game loop; null = auto-targeting.
@@ -208,7 +342,22 @@ export class GameRenderer {
   private flashEnabled = true;
   private ambientEnabled = true;
   private highContrastTelegraph = false;
-  private readonly bossBarNames = new Map<string, string>();
+  // ── Crisp text pass (WorldText) ──
+  /** In-world words, drawn after the frame is scaled, at the screen's own density. */
+  private readonly worldText = new WorldText();
+  /** Name tag level suffix per level ("Sv 3"), built once. */
+  private readonly levelTags: string[] = [];
+  /** Device px per CSS px of the visible canvas (WorldText's size clamps). */
+  private canvasDpr = 1;
+  /** Is this tile in sight right now? Text over the fog would give away what it hides. */
+  private isTileLit(x: number, y: number): boolean {
+    return this.fogGrid[Math.floor(y)]?.[Math.floor(x)] === 2;
+  }
+  private levelTag(level: number): string {
+    let t = this.levelTags[level];
+    if (t === undefined) { t = `Sv ${level}`; this.levelTags[level] = t; }
+    return t;
+  }
 
   private screenFlashAlpha = 0;
   private screenFlashColor = '#ffffff';
@@ -227,6 +376,7 @@ export class GameRenderer {
   private grainCanvases: HTMLCanvasElement[] = [];
   private grainCanvas: HTMLCanvasElement | null = null;
   private grainIndex = 0;
+  private readonly grainPatterns: (CanvasPattern | null | undefined)[] = [];
   private grainPhase = 0;
 
   // Low HP vignette pulse timer
@@ -251,12 +401,7 @@ export class GameRenderer {
   private lightCtx: CanvasRenderingContext2D | null = null;
   private readonly lightSprites: Map<string, HTMLCanvasElement> = new Map();
 
-  // Circular buffer write index for perf monitoring
-  private _perfWriteIdx = 0;
   private lastFrameAt = 0;
-  private frameGapEma = 16.7;
-  /** Set once the screen itself proved too slow for 'high'; stops quality flapping. */
-  private highDisabled = false;
 
   // Pre-created radial gradient canvas for fog (avoids creating gradients per-frame)
   private fogGradientCanvas: HTMLCanvasElement | null = null;
@@ -265,6 +410,11 @@ export class GameRenderer {
   private fogBuffer: HTMLCanvasElement | null = null;
   private fogBufferCtx: CanvasRenderingContext2D | null = null;
   private fogBufferImage: ImageData | null = null;
+  /** [world-visual] 4 px per tile: the fog field upsampled, then blurred (renderFogSoft). */
+  private fogMidA: HTMLCanvasElement | null = null;
+  private fogMidACtx: CanvasRenderingContext2D | null = null;
+  private fogMidB: HTMLCanvasElement | null = null;
+  private fogMidBCtx: CanvasRenderingContext2D | null = null;
   private fogBufferW = 0;
   private fogBufferH = 0;
 
@@ -309,6 +459,8 @@ export class GameRenderer {
   private bloomACtx: CanvasRenderingContext2D | null = null;
   private bloomB: HTMLCanvasElement | null = null;
   private bloomBCtx: CanvasRenderingContext2D | null = null;
+  private bloomC: HTMLCanvasElement | null = null;
+  private bloomCCtx: CanvasRenderingContext2D | null = null;
 
   // Torch flicker: deterministic noise lookup (60 frames)
   private readonly torchFlicker: Float32Array = (() => {
@@ -362,7 +514,7 @@ export class GameRenderer {
    * the swing needs to know when it began to play anticipation → strike →
    * follow-through. Records are allocated once per player and reused.
    */
-  private readonly heroAnim: Map<string, { atkStart: number; castStart: number; wasAttacking: boolean; prevCd: number }> = new Map();
+  private readonly heroAnim: Map<string, HeroAnim> = new Map();
   /** Where and when the last ultimate fired, so its caster plays the cast pose. */
   private ultCastX = 0;
   private ultCastY = 0;
@@ -390,7 +542,63 @@ export class GameRenderer {
   /** Haydut / Simyacı skill visuals: ground zones, dash ghosts, flask bursts. */
   private readonly classFx: ClassFx;
 
+  // ---------- Combat juice ----------
+  /** Impact rings, crit glints, weapon smears, light pillars, death shards. */
+  private readonly fx = new CombatFx();
+  private readonly reacts = new Map<string, EntityReact>();
+  /** OS or in-game reduced-motion: no shake/punch/flash, gentler squash, shorter hitstop. */
+  private reducedMotion = false;
+  /** When this floor's first frame was drawn; monsters appearing later spawn in. */
+  private floorShownAt = 0;
+  private floorShownFloor = -1;
+  private lastBossFlashAt = -1e9;
+  private multiKillAt = -1e9;
+  private multiKillCount = 0;
+  private streakCount = 0;
+  private lastKillAt = -1e9;
+  private localIdForFx = '';
+  /** Frame clock in ms, read by every reaction curve this frame. */
+  private nowMs = 0;
+  /** Room dressing (props, ground marks, wall pieces, decor lights) for the floor. */
+  private readonly decor = new Decor();
+  /** Floors, walls and dressing baked into chunks; see GroundCache. */
+  private readonly ground = new GroundCache();
+  /** Doors, stairs and chests — the tiles that change during a floor. */
+  private readonly features = new Features();
+  /** Seconds since start, smooth (flicker and atmosphere run on this, not animFrame). */
+  private worldTime = 0;
+  /** State for the ground fallback below; set right before GroundCache.render. */
+  private groundState: GameState | null = null;
+  private groundCamX = 0;
+  private groundCamY = 0;
+  /** Per-tile drawing for a chunk that could not be baked this frame. */
+  private readonly groundFallback = (tx0: number, ty0: number, tx1: number, ty1: number): void => {
+    const state = this.groundState;
+    if (!state) return;
+    const tiles = state.dungeon.tiles;
+    for (let ty = ty0; ty < ty1; ty++) {
+      const row = tiles[ty];
+      if (!row) continue;
+      for (let tx = tx0; tx < tx1; tx++) {
+        const tile = row[tx];
+        if (tile === undefined || tile === 'void') continue;
+        this.sprites.drawTile(
+          this.offCtx, tx * TILE_SIZE - this.groundCamX, ty * TILE_SIZE - this.groundCamY,
+          tile === 'wall' ? 'wall' : 'floor', false, tx, ty,
+          tiles, state.dungeon.width, state.dungeon.height, this.animFrame,
+        );
+      }
+    }
+    // [world-visual] the same smooth edges a baked chunk gets (GroundShade).
+    const g = this.offCtx;
+    g.save();
+    g.translate(-this.groundCamX, -this.groundCamY);
+    shadeGround(g, tiles, state.dungeon.width, state.dungeon.height, tx0, ty0, tx1, ty1, this.sprites.getTheme(), paintedAct(this.sprites.getThemeFloor()));
+    g.restore();
+  };
+
   constructor(canvas: HTMLCanvasElement) {
+    installCanvasShims();
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Could not get 2D context');
@@ -430,9 +638,12 @@ export class GameRenderer {
       },
     });
 
-    // Auto-detect quality on mobile + set default zoom
+    // Starting tier from what the device reports; the governor adapts it.
+    this.quality = estimateTier(this.isMobile);
+    this.governor = new QualityGovernor(this.quality);
+    this.particles.setMaxParticles(QUALITY_PRESETS[this.quality].particleMax);
+    this.particles.setSoft(this.quality !== 'low'); // [world-visual]
     if (this.isMobile) {
-      this.quality = 'medium';
       this.camera.setZoom(1.15); // Closer zoom for better visibility on small screens
     }
 
@@ -444,64 +655,109 @@ export class GameRenderer {
 
     // Pre-create bloom canvases (1/4 resolution)
     this.createBloomCanvases();
+
+    // Development only: lets the screenshot/perf scripts find the hero.
+    // `?perf=1` also exposes it in a production build, with per-section frame
+    // timings (scripts/perf-bench.mjs reads `__dmPerf`).
+    const perfFlag = typeof window !== 'undefined' && /[?&]perf=1\b/.test(window.location.search);
+    if ((process.env.NODE_ENV !== 'production' || perfFlag) && typeof window !== 'undefined') {
+      Reflect.set(window, '__dmRenderer', this);
+    }
+    if (perfFlag) {
+      this.perf = { sections: new Float64Array(PERF_SECTIONS.length), names: PERF_SECTIONS, frames: 0, renderMs: [] };
+      Reflect.set(window, '__dmPerf', this.perf);
+    }
+  }
+
+  /** `?perf=1` only: accumulated ms per render section, see PERF_SECTIONS. */
+  private perf: { sections: Float64Array; names: readonly string[]; frames: number; renderMs: number[] } | null = null;
+  private perfT = 0;
+  /** Closes the running perf section `i` (no-op unless `?perf=1`). */
+  private ps(i: number): void {
+    const p = this.perf;
+    if (!p) return;
+    const t = performance.now();
+    if (i >= 0) p.sections[i] += t - this.perfT;
+    this.perfT = t;
+  }
+
+  private readonly dbgLocal = { x: 0.5, y: 0.5 };
+  /** Development aid: the local hero's position as a fraction of the canvas. */
+  debugLocalScreen(): { x: number; y: number } {
+    return this.dbgLocal;
+  }
+
+  /** Where the local hero was last drawn, as canvas fractions: the origin of pointer aim. */
+  localScreenPoint(): { x: number; y: number } {
+    return this.dbgLocal;
+  }
+
+  /** Dev aid: pin a quality tier and stop auto-quality from moving it (null: auto again). */
+  lockQuality(level: QualityLevel | null): void {
+    this.governor.lock(level);
+    if (level) this.applyTier(level);
+    else this.governor.reset(performance.now());
   }
 
   private createBloomCanvases(): void {
+    const mk = (w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] | null => {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d', { alpha: true });
+      if (!g) return null;
+      g.imageSmoothingEnabled = true;
+      return [c, g];
+    };
     const bw = Math.max(32, Math.floor(this.logicalWidth * BLOOM_SCALE));
     const bh = Math.max(24, Math.floor(this.logicalHeight * BLOOM_SCALE));
-    this.bloomA = document.createElement('canvas');
-    this.bloomA.width = bw; this.bloomA.height = bh;
-    const a = this.bloomA.getContext('2d', { alpha: true });
-    if (!a) return;
-    this.bloomACtx = a;
-    this.bloomB = document.createElement('canvas');
-    this.bloomB.width = bw; this.bloomB.height = bh;
-    const b = this.bloomB.getContext('2d', { alpha: true });
-    if (!b) return;
-    this.bloomBCtx = b;
+    const a = mk(bw, bh), b = mk(Math.ceil(bw / 2), Math.ceil(bh / 2)), c = mk(Math.ceil(bw / 4), Math.ceil(bh / 4));
+    if (!a || !b || !c) return;
+    [this.bloomA, this.bloomACtx] = a;
+    [this.bloomB, this.bloomBCtx] = b;
+    [this.bloomC, this.bloomCCtx] = c;
   }
 
-  /** Render bloom post-processing: bright-pass extract + 2-pass Gaussian blur + screen composite */
+  /**
+   * Bloom: downsample, dim (a soft bright-pass), blur, screen it back.
+   *
+   * The blur is a mip chain (1/4 → 1/8 → 1/16 of the logical frame and back up
+   * with bilinear filtering) instead of `ctx.filter = 'blur()'`: the filter was
+   * 40% of a desktop frame on a CPU canvas and does not exist on Safari before
+   * 18, where the old bloom was an unblurred blocky copy.
+   */
   private renderBloom(ctx: CanvasRenderingContext2D, sourceCanvas: HTMLCanvasElement, strength: number): void {
-    if (!this.bloomA || !this.bloomACtx || !this.bloomB || !this.bloomBCtx) return;
+    const A = this.bloomA, B = this.bloomB, C = this.bloomC;
+    const a = this.bloomACtx, b = this.bloomBCtx, c = this.bloomCCtx;
+    if (!A || !B || !C || !a || !b || !c) return;
     if (strength <= 0) return;
 
-    const bw = this.bloomA.width;
-    const bh = this.bloomA.height;
-    const a = this.bloomACtx;
-    const b = this.bloomBCtx;
-
-    // 1. Downsample source to bloomA
+    // 1. Downsample + bright-pass: multiplying by a dark grey crushes the mid
+    // tones, so only bright pixels leave anything worth blurring.
     a.globalCompositeOperation = 'source-over';
     a.globalAlpha = 1;
-    a.clearRect(0, 0, bw, bh);
-    a.drawImage(sourceCanvas, 0, 0, bw, bh);
-
-    // 2. Bright-pass: darken non-bright areas. Use 'multiply' with a dark grey to crush mid-tones, keep bright.
+    a.imageSmoothingQuality = 'medium';
+    a.drawImage(sourceCanvas, 0, 0, A.width, A.height);
     a.globalCompositeOperation = 'multiply';
-    a.globalAlpha = 1;
-    a.fillStyle = '#2b2b2b'; // threshold — lower = more bleed, higher = only very bright
-    a.fillRect(0, 0, bw, bh);
+    a.fillStyle = '#2b2b2b';
+    a.fillRect(0, 0, A.width, A.height);
     a.globalCompositeOperation = 'source-over';
 
-    // 3. Horizontal blur (bloomA → bloomB) — use filter blur for performance on Canvas 2D
-    b.clearRect(0, 0, bw, bh);
-    b.filter = 'blur(2px)';
-    b.drawImage(this.bloomA, 0, 0);
-    b.filter = 'none';
+    // 2. Blur: down twice, then fold the widest level back into the middle one.
+    b.globalCompositeOperation = 'copy';
+    b.drawImage(A, 0, 0, B.width, B.height);
+    c.globalCompositeOperation = 'copy';
+    c.drawImage(B, 0, 0, C.width, C.height);
+    b.globalCompositeOperation = 'source-over';
+    b.globalAlpha = 0.6;
+    b.drawImage(C, 0, 0, B.width, B.height);
+    b.globalAlpha = 1;
 
-    // 4. Vertical blur (bloomB → bloomA) — cheap second pass (approx gaussian)
-    a.clearRect(0, 0, bw, bh);
-    a.filter = 'blur(3px)';
-    a.drawImage(this.bloomB, 0, 0);
-    a.filter = 'none';
-
-    // 5. Composite back with additive-like 'screen' for glow
+    // 3. Screen it over the frame; the bilinear upscale is the last blur step.
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = strength;
+    ctx.globalAlpha = strength * 1.15;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.bloomA, 0, 0, this.logicalWidth, this.logicalHeight);
+    ctx.drawImage(B, 0, 0, this.logicalWidth, this.logicalHeight);
     ctx.restore();
   }
 
@@ -547,10 +803,14 @@ export class GameRenderer {
     screenFlash: boolean;
     ambientEffects: boolean;
     highContrastTelegraph?: boolean;
+    reducedMotion?: boolean;
   }): void {
-    this.shakeScale = Math.max(0, Math.min(1, opts.screenShake));
+    this.reducedMotion = opts.reducedMotion ?? false;
+    // Reduced motion silences camera shake and punches outright and takes the
+    // full-screen flashes away; the hit itself still reads on the sprite.
+    this.shakeScale = this.reducedMotion ? 0 : Math.max(0, Math.min(1, opts.screenShake));
     this.camera.setShakeMultiplier(this.shakeScale);
-    this.flashEnabled = opts.screenFlash;
+    this.flashEnabled = opts.screenFlash && !this.reducedMotion;
     this.ambientEnabled = opts.ambientEffects;
     this.highContrastTelegraph = opts.highContrastTelegraph ?? false;
   }
@@ -560,11 +820,17 @@ export class GameRenderer {
     this.aimAngle = angle;
   }
 
+  /** The player's own choice (pause menu): pinned, auto-quality stops. */
   setQuality(level: QualityLevel): void {
+    this.lockQuality(level);
+  }
+
+  private applyTier(level: QualityLevel): void {
     this.quality = level;
     this.applyRenderScale();
     const preset = QUALITY_PRESETS[level];
     this.particles.setMaxParticles(preset.particleMax);
+    this.particles.setSoft(level !== 'low'); // [world-visual]
   }
 
   /**
@@ -574,31 +840,47 @@ export class GameRenderer {
    */
   private applyRenderScale(): void {
     const byQuality = this.quality === 'high' ? HD : this.quality === 'medium' ? 2 : 1;
-    const byScreen = Math.max(1, Math.ceil(this.canvas.width / this.logicalWidth));
+    // Desktop canvases are now backed at device density for the text pass; the
+    // frame's own density still follows CSS px there, as before.
+    const cssW = this.isMobile ? this.canvas.width : this.canvas.width / this.canvasDpr;
+    const byScreen = Math.max(1, Math.ceil(cssW / this.logicalWidth));
     const scale = Math.max(1, Math.min(byQuality, byScreen, this.isMobile ? 2 : HD));
-    if (scale === this.renderScale) return;
+    if (scale === this.renderScale && this.offscreen.width === this.logicalWidth * scale && this.offscreen.height === this.logicalHeight * scale) return;
     this.renderScale = scale;
     this.offscreen.width = this.logicalWidth * scale;
     this.offscreen.height = this.logicalHeight * scale;
   }
 
-  /** Add a floating damage number */
-  addDamageNumber(x: number, y: number, amount: number, isHealing: boolean, kind?: DamageNumberKind): void {
-    if (this.damageNumbers.length >= MAX_DAMAGE_NUMBERS) {
-      // Find oldest (lowest life) and overwrite it — O(n) scan but avoids O(n) shift
-      let oldestIdx = 0;
-      let oldestLife = this.damageNumbers[0].life;
-      for (let i = 1; i < this.damageNumbers.length; i++) {
-        if (this.damageNumbers[i].life < oldestLife) {
-          oldestLife = this.damageNumbers[i].life;
-          oldestIdx = i;
-        }
-      }
-      // Remove oldest by swap-with-last
-      this.damageNumbers[oldestIdx] = this.damageNumbers[this.damageNumbers.length - 1];
-      this.damageNumbers.pop();
-    }
+  /**
+   * Logical frame for a screen of `w` x `h` CSS px: short side fixed (270 desktop,
+   * 240 phone), long side from the aspect ratio, capped at LOGICAL_LONG_MAX.
+   * Before this a 390x844 phone drew a 360x240 frame stretched 3.2x taller
+   * than wide. Rebuilds every buffer sized from the logical frame.
+   */
+  private fitLogicalFrame(w: number, h: number): void {
+    if (w <= 0 || h <= 0) return;
+    let short = this.isMobile ? LOGICAL_HEIGHT_MOBILE : LOGICAL_HEIGHT_DESKTOP;
+    const aspect = Math.max(w, h) / Math.min(w, h);
+    let long = Math.round(short * aspect);
+    if (long > LOGICAL_LONG_MAX) { long = LOGICAL_LONG_MAX; short = Math.round(long / aspect); }
+    const lw = w >= h ? long : short;
+    const lh = w >= h ? short : long;
+    if (lw === this.logicalWidth && lh === this.logicalHeight) return;
+    this.logicalWidth = lw;
+    this.logicalHeight = lh;
+    this.camera.setViewSize(lw, lh);
+    this.createBloomCanvases();
+    this.vignetteCanvas = null;
+    this.redVignetteCanvas = null;
+    this.lightCanvas = null;
+    this.lightCtx = null;
+  }
 
+  /** Add a floating damage number */
+  addDamageNumber(
+    x: number, y: number, amount: number, isHealing: boolean, kind?: DamageNumberKind,
+    targetId = '', dirX = 0,
+  ): void {
     // Always round to integer for clean display
     const rounded = Math.round(amount);
     if (rounded === 0) return;
@@ -606,52 +888,68 @@ export class GameRenderer {
     const resolvedKind: DamageNumberKind = kind ?? (isHealing ? 'heal' : 'damage');
     const palette = DMG_COLOR[resolvedKind];
 
-    // Merge window: if a fresh number of same kind is very close, add to its value
-    // (reduces clutter on rapid hits while keeping visual feedback)
+    // Rapid hits on one target fold into one growing number that re-pops,
+    // instead of a column of small ones. Crits never fold into plain hits.
     const mergeAge = DAMAGE_NUMBER_DURATION - DMG_MERGE_WINDOW;
     for (let i = 0; i < this.damageNumbers.length; i++) {
       const dn = this.damageNumbers[i];
       if (dn.kind !== resolvedKind) continue;
       if (dn.life < mergeAge) continue;
-      const dx = Math.abs(dn.x - x);
-      const dy = Math.abs(dn.y - y);
-      if (dx < DMG_MERGE_RADIUS && dy < DMG_MERGE_RADIUS) {
+      const same = targetId !== ''
+        ? dn.targetId === targetId
+        : Math.abs(dn.x - x) < DMG_MERGE_RADIUS && Math.abs(dn.y - y) < DMG_MERGE_RADIUS;
+      if (same) {
         dn.rawValue += rounded;
+        dn.hits++;
         dn.text = `${palette.prefix}${dn.rawValue}${palette.suffix}`;
         dn.life = DAMAGE_NUMBER_DURATION; // refresh
         dn.mergeBumpTimer = 1;            // trigger bump
+        // Kick it up again so the growing number stays above the target.
+        dn.vy = Math.min(dn.vy, -30);
         return;
       }
     }
 
-    const scale = resolvedKind === 'critical' ? 1.45 : resolvedKind === 'holy' || resolvedKind === 'fire' ? 1.1 : 1;
-    const text = `${palette.prefix}${rounded}${palette.suffix}`;
-
-    // Stack nearby (different kind) numbers: offset Y
-    for (let i = 0; i < this.damageNumbers.length; i++) {
-      const dn = this.damageNumbers[i];
-      const dx = Math.abs(dn.x - x);
-      const dy = Math.abs(dn.y - y);
-      if (dx < 8 && dy < 8 && dn.life > dn.maxLife * 0.7) {
-        y -= 6;
+    if (this.damageNumbers.length >= MAX_DAMAGE_NUMBERS) {
+      let oldestIdx = 0;
+      for (let i = 1; i < this.damageNumbers.length; i++) {
+        if (this.damageNumbers[i].life < this.damageNumbers[oldestIdx].life) oldestIdx = i;
       }
+      this.dnPool.push(this.damageNumbers[oldestIdx]);
+      this.damageNumbers[oldestIdx] = this.damageNumbers[this.damageNumbers.length - 1];
+      this.damageNumbers.pop();
     }
 
-    this.damageNumbers.push({
-      x,
-      y,
-      vy: resolvedKind === 'critical' ? -55 : -42,
-      text,
-      rawValue: rounded,
-      color: palette.color,
-      glow: palette.glow,
-      life: DAMAGE_NUMBER_DURATION,
-      maxLife: DAMAGE_NUMBER_DURATION,
-      kind: resolvedKind,
-      scale,
-      shake: resolvedKind === 'critical' ? 1.2 : 0,
-      mergeBumpTimer: 0,
-    });
+    const isCrit = resolvedKind === 'critical';
+    const dn = this.dnPool.pop() ?? this.makeDamageNumber();
+    dn.x = x + (Math.random() - 0.5) * 4;
+    dn.y = y;
+    // Away from the hit, with a little scatter so a flurry fans out.
+    dn.vx = dirX * 16 + (Math.random() - 0.5) * 18;
+    dn.vy = isCrit ? -78 : resolvedKind === 'heal' || resolvedKind === 'gold' ? -40 : -60;
+    dn.targetId = targetId;
+    dn.hits = 1;
+    dn.group = 0;
+    dn.text = `${palette.prefix}${rounded}${palette.suffix}`;
+    dn.rawValue = rounded;
+    dn.color = palette.color;
+    dn.glow = palette.glow;
+    dn.life = isCrit ? DAMAGE_NUMBER_DURATION * 1.2 : DAMAGE_NUMBER_DURATION;
+    dn.maxLife = dn.life;
+    dn.kind = resolvedKind;
+    dn.scale = isCrit ? 2 : 1;
+    dn.shake = isCrit ? 1.4 : 0;
+    dn.mergeBumpTimer = 0;
+    this.damageNumbers.push(dn);
+  }
+
+  /** Recycled damage-number records: event-time reuse, no garbage per hit. */
+  private readonly dnPool: DamageNumber[] = [];
+  private makeDamageNumber(): DamageNumber {
+    return {
+      x: 0, y: 0, vx: 0, vy: 0, targetId: '', hits: 0, group: 0, text: '', rawValue: 0,
+      color: '#fff', glow: '#fff', life: 0, maxLife: 1, kind: 'damage', scale: 1, shake: 0, mergeBumpTimer: 0,
+    };
   }
 
   /**
@@ -659,16 +957,25 @@ export class GameRenderer {
    * It rides the damage-number list (kind 'label'), so it shares the cap, the
    * fade and the bitmap font, but never merges with a number.
    */
-  addCombatLabel(targetId: string, text: string, color: string): void {
+  addCombatLabel(targetId: string, text: string, color: string, big = false, group = 0): void {
     const pos = this.prevEntityPositions.get(targetId);
     if (!pos) return;
     const x = pos.x * TILE_SIZE + TILE_SIZE / 2;
-    const y = pos.y * TILE_SIZE - 6;
+    const y = pos.y * TILE_SIZE - (big ? HERO_HEAD_ROOM + 4 : 6);
 
     // The same word on the same target within a moment: refresh, do not stack.
+    // A grouped word (multikill) is replaced in place as the count climbs.
     for (let i = 0; i < this.damageNumbers.length; i++) {
       const dn = this.damageNumbers[i];
-      if (dn.kind !== 'label' || dn.text !== text) continue;
+      if (dn.kind !== 'label') continue;
+      if (group !== 0 && dn.group === group && dn.targetId === targetId) {
+        dn.text = text;
+        dn.color = color;
+        dn.life = dn.maxLife;
+        dn.mergeBumpTimer = 1;
+        return;
+      }
+      if (dn.text !== text) continue;
       if (Math.abs(dn.x - x) < 12 && Math.abs(dn.y - y) < 12 && dn.life > dn.maxLife * 0.5) {
         dn.life = dn.maxLife;
         dn.mergeBumpTimer = 1;
@@ -680,28 +987,21 @@ export class GameRenderer {
       for (let i = 1; i < this.damageNumbers.length; i++) {
         if (this.damageNumbers[i].life < this.damageNumbers[oldestIdx].life) oldestIdx = i;
       }
+      this.dnPool.push(this.damageNumbers[oldestIdx]);
       this.damageNumbers[oldestIdx] = this.damageNumbers[this.damageNumbers.length - 1];
       this.damageNumbers.pop();
     }
-    this.damageNumbers.push({
-      x,
-      y,
-      vy: -30,
-      text,
-      rawValue: 0,
-      color,
-      glow: color,
-      life: COMBAT_LABEL_DURATION,
-      maxLife: COMBAT_LABEL_DURATION,
-      kind: 'label',
-      scale: 1.3,
-      shake: 0,
-      mergeBumpTimer: 0,
-    });
+    const dn = this.dnPool.pop() ?? this.makeDamageNumber();
+    dn.x = x; dn.y = y; dn.vx = 0; dn.vy = big ? -36 : -30;
+    dn.targetId = targetId; dn.hits = 1; dn.group = group;
+    dn.text = text; dn.rawValue = 0; dn.color = color; dn.glow = color;
+    dn.life = COMBAT_LABEL_DURATION; dn.maxLife = COMBAT_LABEL_DURATION;
+    dn.kind = 'label'; dn.scale = big ? 2 : 1; dn.shake = 0; dn.mergeBumpTimer = 1;
+    this.damageNumbers.push(dn);
   }
 
   /** Queue server-side damage metadata to be used on next HP change detection */
-  queueDamageMeta(targetId: string, meta: { isCrit?: boolean; isHeal?: boolean; damageType?: DamageType; kx?: number; ky?: number; shake?: number; value?: number }): void {
+  queueDamageMeta(targetId: string, meta: { isCrit?: boolean; isHeal?: boolean; damageType?: DamageType; kx?: number; ky?: number; shake?: number; value?: number; sourceId?: string }): void {
     this.pendingDamageMeta.set(targetId, { ...meta, _ts: performance.now() });
   }
 
@@ -843,8 +1143,12 @@ export class GameRenderer {
   triggerBossPhase(wx: number, wy: number, phase: number): void {
     // Softened from 0.55 → 0.3
     this.triggerScreenFlash('#dc2626', 0.3);
-    this.freezeFrame(130);
+    this.hitstop(150);
     this.camera.shakeBossSlam();
+    // Phase change: a double shockwave rolls out of the boss across the room.
+    this.fx.ring(wx, wy, 6, 90, 0.8, '#ef4444', 3);
+    this.fx.ring(wx, wy + 8, 4, 60, 0.6, '#fca5a5', 2, 0.45);
+    this.fx.glint(wx, wy - 10, 18, 0.4, '#fecaca');
     this.particles.emitBossSlam(wx, wy);
     this.particles.emitBurnFlare(wx, wy);
     if (phase >= 3) {
@@ -863,23 +1167,45 @@ export class GameRenderer {
   render(state: GameState, localPlayerId: string, externalDt?: number): void {
     const now = performance.now();
 
-    // FPS cap based on quality
-    const minFrameTime = 1000 / QUALITY_PRESETS[this.quality].fpsCap;
-    if (now - this.lastFrameTime < minFrameTime) return;
+    // Frame cap (low tier only, to spare weak devices). Vsync timestamps jitter
+    // by a millisecond or two, so a frame counts as due a little early — without
+    // that slack a 30 fps cap on a 60 Hz screen skipped at random (20-30 fps)
+    // and a cap equal to the refresh rate dropped every other frame.
+    // The slack is half a refresh period (estimated from the loop's own rAF
+    // intervals: a decaying minimum), so a cap lands on a whole divisor of the
+    // refresh rate — 60 Hz → 30, 120 Hz → 60, 144 Hz → 72 for the 60 cap.
+    if (externalDt !== undefined && externalDt > 0.002 && externalDt < 0.05) {
+      this.vsyncMs = Math.min(this.vsyncMs * 1.002, externalDt * 1000);
+    }
+    const cap = this.isMobile ? QUALITY_PRESETS[this.quality].fpsCap : QUALITY_PRESETS[this.quality].fpsCapDesktop;
+    if (cap > 0 && now - this.lastFrameTime < 1000 / cap - this.vsyncMs / 2) return;
+    // dt is the time since the last frame this renderer DREW. The loop's own dt
+    // (time since the last rAF) is wrong whenever a frame was skipped: under the
+    // 30 fps cap every animation ran at half speed, and a 144 Hz screen under a
+    // 120 fps cap did the same. Refresh rate no longer changes game speed.
+    void externalDt;
+    const dt = this.lastFrameTime === 0 ? 1 / 60 : Math.min((now - this.lastFrameTime) / 1000, 0.1);
     this.lastFrameTime = now;
-
     const nowSec = now / 1000;
-    const dt = externalDt ?? (this.lastTime === 0 ? 1 / 60 : Math.min(nowSec - this.lastTime, 0.1));
     this.lastTime = nowSec;
+    this.nowMs = now;
+    this.localIdForFx = localPlayerId;
+    if (state.dungeon.currentFloor !== this.floorShownFloor) {
+      // New floor: everything already standing there is "already here", only
+      // monsters that turn up later play the spawn-in.
+      this.floorShownFloor = state.dungeon.currentFloor;
+      this.floorShownAt = now;
+      this.fx.clear();
+    }
 
     // Track frame time for auto-quality
     const frameStart = now;
+    this.ps(-1);
     // Time between presented frames. With a GPU canvas the draw calls return at
     // once and the real cost lands on the compositor, so script time alone can
     // look healthy while the screen crawls.
     const sinceLast = now - this.lastFrameAt;
     this.lastFrameAt = now;
-    if (sinceLast > 0 && sinceLast < 120) this.frameGapEma += (sinceLast - this.frameGapEma) * 0.05;
 
     // Update vision radius based on darkness modifier
     let hasDarkness = false;
@@ -897,18 +1223,16 @@ export class GameRenderer {
     const lootArr = Object.values(state.loot);
     const projectilesArr = Object.values(state.projectiles);
 
-    // Hitstop freeze frame
+    // Hitstop freeze frame. Entities hold their drawn positions and the
+    // particles hold still (they used to be stepped twice per frame here,
+    // so a hitstop made sparks fly at double speed instead of freezing).
     if (this.freezeFrameMs > 0) {
       this.freezeFrameMs -= dt * 1000;
-      if (this.freezeFrameMs > 0) {
-        // Still render particles and effects but skip world update
-        const preset = QUALITY_PRESETS[this.quality];
-        if (preset.particles) {
-          this.particles.update(dt);
-        }
-        // Continue to draw the frozen frame
-      }
     }
+    const frozenFrame = this.freezeFrameMs > 0;
+    // Impact rings, smears and shards keep moving through a hitstop — they
+    // are the impact itself.
+    this.fx.update(dt);
 
     // Update animation frame (8 fps for pixel art)
     this.animTimer += dt;
@@ -955,8 +1279,12 @@ export class GameRenderer {
 
     // Update particles
     if (preset.particles) {
-      this.particles.update(dt);
-
+      if (!frozenFrame) this.particles.update(dt);
+    }
+    // Ambient emitters (dust, drips, floor motes, boss aura, torch sparks,
+    // projectile trails): medium and high. The low tier keeps its small pool
+    // for hits and deaths.
+    if (preset.ambientParticles) {
       // Spawn ambient dust particles (more frequent)
       this.dustSpawnTimer += dt;
       if (this.dustSpawnTimer >= 0.3) {
@@ -1027,14 +1355,19 @@ export class GameRenderer {
 
     // Build environmental decorations (deterministic, only rebuilds on floor change)
     this.buildEnvironmentalDecor(state);
+    this.worldTime += dt;
+    // The palette must be the new floor's before any chunk of it is baked.
+    this.sprites.setFloorTheme(state.dungeon.currentFloor);
+    this.decor.build(state);
+    this.features.begin(state, this.decor.key, dt);
 
     // Check particle system screen flash request
     if (this.particles.screenFlashRequested) {
+      // The spark emitter asks for a full-screen micro-flash on every hit,
+      // including allies' hits. Hits now carry their own feedback (flash on
+      // the struck sprite, impact ring, hitstop), so the request is dropped:
+      // a whole-screen blink per hit was the main source of flash fatigue.
       this.particles.screenFlashRequested = false;
-      // Subtle white micro-flash from hit sparks
-      if (this.screenFlashAlpha < 0.1) {
-        this.triggerScreenFlash('#ffffff', 0.15);
-      }
     }
 
     // Detect HP changes for flash effects + damage numbers
@@ -1047,13 +1380,22 @@ export class GameRenderer {
     // Update damage numbers
     this.updateDamageNumbers(dt);
 
+    this.ps(0);
     // --- Draw to offscreen at logical resolution ---
     const ctx = this.offCtx;
     ctx.setTransform(this.renderScale, 0, 0, this.renderScale, 0, 0);
-    ctx.imageSmoothingEnabled = false;
+    // [world-visual] Smooth on the dense tiers: glow canvases and painted art are
+    // magnified 2-3×, and nearest-neighbour turned their gradients into blocks.
+    ctx.imageSmoothingEnabled = this.renderScale > 1;
 
     // Apply zoom
     const zoom = this.camera.zoom;
+    this.worldText.begin(zoom, this.logicalWidth / 2, this.logicalHeight / 2);
+    // Heroes are baked at the density they land on in the offscreen frame.
+    setHeroDensity(this.renderScale * zoom);
+    // At most ~4 ms of hero bakes per frame; further misses draw a stand-in
+    // frame and bake when idle (HeroSprites.beginHeroFrame).
+    beginHeroFrame(4);
     ctx.save();
     if (zoom !== 1) {
       const cx = this.logicalWidth / 2;
@@ -1081,11 +1423,13 @@ export class GameRenderer {
     const endTileX = Math.min(state.dungeon.width, Math.ceil((camX + effectiveW) / TILE_SIZE) + 1);
     const endTileY = Math.min(state.dungeon.height, Math.ceil((camY + effectiveH) / TILE_SIZE) + 1);
 
-    // 1. Render tiles
-    this.renderTiles(ctx, state, camX, camY, startTileX, startTileY, endTileX, endTileY);
+    // 1. Render tiles: baked ground chunks (floors, walls, room dressing), then
+    // the tiles that change or animate.
+    this.renderTiles(ctx, state, camX, camY, startTileX, startTileY, endTileX, endTileY, zoom, dt);
+    this.ps(1);
 
-    // 2. Render environmental decorations (blood, bones, cobwebs, cracks, water)
-    if (preset.effects) {
+    // 2. Ceiling drips (the old pixel bones / cobwebs / cracks now live in the decor bake)
+    if (preset.ambient) {
       this.renderEnvironmentalDecor(ctx, camX, camY, dt);
     }
 
@@ -1102,10 +1446,26 @@ export class GameRenderer {
     // 2d. Light map — dims the ground to the floor's ambient and lets torches,
     // heroes and spells carve warm pools out of it. Runs before telegraphs and
     // entities so those keep their full colour and stay readable.
-    if (preset.effects) {
+    if (preset.lightMap) {
       this.renderLightMap(ctx, state, playersArr, monstersArr, projectilesArr, lootArr, camX, camY, hasDarkness, isBossPhase);
     }
+    this.renderTorchFlames(ctx, camX, camY); // [world-visual]
 
+    // 2e. Atmosphere over the lit floor, still under telegraphs and entities:
+    // the boss sigil's breath, light shafts with dust (high only), decor flames,
+    // and the open-stairwell / chest / gate glows.
+    {
+      const viewW = this.logicalWidth / zoom;
+      const viewH = this.logicalHeight / zoom;
+      const vx = camX - (viewW - this.logicalWidth) / 2;
+      const vy = camY - (viewH - this.logicalHeight) / 2;
+      if (preset.effects) renderSigilPulse(ctx, this.decor, camX, camY, this.worldTime, isBossPhase);
+      if (preset.shadowDynamic && this.ambientEnabled) renderShafts(ctx, this.decor, camX, camY, viewW + vx - camX, viewH + vy - camY, this.worldTime, actOfFloor(state.dungeon.currentFloor));
+      renderFlames(ctx, this.decor, camX, camY, viewW, viewH, this.worldTime);
+      this.features.renderGlows(ctx, camX, camY, preset.effects ? 1 : 0);
+    }
+
+    this.ps(2);
     // 3. Highlight interactable tiles (chests, stairs) with pulsing glow
     this.renderInteractableHighlights(ctx, state, camX, camY, localPlayerId);
 
@@ -1123,21 +1483,46 @@ export class GameRenderer {
     // 4c. Room props: the Sunak altar and the Meydan brazier, on their room's
     // centre tile, under the entities.
     this.renderRoomProps(ctx, state, camX, camY, localPlayerId);
+    // 4d. Sefer olayları (tüccar, sandık, sınav, totem, cüce) ve Kuşatma işaretleri.
+    renderRunProps(ctx, state, this.camera, camX, camY, this.animFrame);
+    renderGoblinGlow(ctx, state, camX, camY, this.animFrame);
+    renderHorde(ctx, state, this.camera, camX, camY, this.animFrame, this.highContrastTelegraph);
+    // 4d. Puzzle / timing rooms: plates, runes, spikes, lanes, start stone, chest.
+    renderPuzzleGround(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame, localPlayerId);
 
     // 5. Render loot
     this.renderLoot(ctx, lootArr, camX, camY);
 
+    // 5b. Death shards: debris on the ground layer, under the living.
+    this.fx.renderShards(ctx, camX, camY);
+
+    this.ps(3);
     // 6. Render monsters
     this.renderMonsters(ctx, monstersArr, camX, camY, dt);
+    // 6b. Puzzle room objects that stand up: blocks, braziers, mirrors, flame wheel, boulders, turret.
+    renderPuzzleObjects(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
 
     // 7. Render projectiles
     this.renderProjectiles(ctx, projectilesArr, camX, camY);
 
+    this.ps(4);
     // 8. Render players (dash afterimages first, so the rogue stands on top of them)
     this.classFx.renderGhosts(ctx, camX, camY, this.animFrame);
-    this.renderPlayers(ctx, playersArr, state, camX, camY, localPlayerId, dt);
+    // A frame much coarser than the screen (the low tier's 1×) would turn the
+    // chibis into blocks: they are drawn after the upscale instead, at screen
+    // resolution (see the hero overlay pass at the end of render()).
+    const devSX = this.canvas.width / this.logicalWidth;
+    const devSY = this.canvas.height / this.logicalHeight;
+    const heroOverlay = Math.min(devSX, devSY) >= this.renderScale * 1.5;
+    if (!heroOverlay) this.renderPlayers(ctx, playersArr, state, camX, camY, localPlayerId, dt);
+    renderRelicFx(ctx, playersArr, this.prevEntityPositions, camX, camY, this.animFrame); // wisps + evolved weapon (shared/relics.ts)
     // Second-skill marks on top of entities (ward shell, roots, blindness…).
     this.classFx.renderOverlays(ctx, playersArr, monstersArr, projectilesArr, camX, camY, this.animFrame);
+    this.ps(5);
+    // Weapon smears, impact rings, glints, light pillars, death shards. Before
+    // the fog, so nothing glows through walls.
+    this.fx.render(ctx, camX, camY);
+    this.ps(6);
 
     // 8c. Fog of war, now drawn OVER the entities.
     //
@@ -1152,13 +1537,21 @@ export class GameRenderer {
     // player has no way to know whether manual aim or auto-target is in control.
     this.renderAimIndicator(ctx, playersArr, monstersArr, localPlayerId, camX, camY);
 
+    this.ps(7);
     // 9. Render particles
     if (preset.particles) {
       this.particles.render(ctx, camX, camY, this.logicalWidth, this.logicalHeight);
     }
 
+    this.ps(8);
     // 9b. Dying entity squash+spin animations (on top of particles)
     this.updateAndRenderDyingEntities(ctx, camX, camY, dt);
+
+    // 9c. Readability: the edges of every incoming attack and arming danger
+    // zone are drawn again over the effects. However much is exploding, the
+    // red line the player must step out of is never hidden.
+    this.renderTelegraphs(ctx, monstersArr, camX, camY, true);
+    renderDangerEdges(ctx, state, camX, camY, this.logicalWidth / zoom, this.logicalHeight / zoom, this.highContrastTelegraph);
 
     // 10. Render damage numbers
     this.renderDamageNumbers(ctx, camX, camY);
@@ -1167,11 +1560,14 @@ export class GameRenderer {
     // These passes all fillRect(0, 0, logicalW, logicalH); under the boss zoom of
     // 0.85 that covered only ~85% of the screen and left raw, ungraded borders.
     ctx.restore();
+    this.worldText.screenSpace();
 
-    // 10b. Boss health bar at top of screen
-    // Story bosses own the boss phase; a Bekçi (mini-boss) shows its bar as
-    // soon as it has been hurt or has noticed someone.
-    this.drawBossHealthBar(ctx, monstersArr, isBossPhase);
+    this.ps(9);
+    // [world-visual] The full-frame passes below are 1:1 blits (vignettes, grain,
+    // flashes): nearest sampling keeps them on the fast path. Bloom sets its own.
+    ctx.imageSmoothingEnabled = false;
+    // 10b. The boss bar is the HUD's (hud/Frames.tsx → BossBar), story bosses
+    // and Bekçi alike; it used to be drawn here too, in the 3×5 bitmap face.
 
     // 10c. Bloom post-processing — subtle glow for premium feel (before vignette/grain)
     if (preset.bloom > 0) {
@@ -1183,8 +1579,9 @@ export class GameRenderer {
       this.renderColorGrade(ctx, state.dungeon.currentFloor, isBossPhase);
     }
 
-    // 11. Post-processing effects (drawn on top of everything)
-    if (preset.effects) {
+    // 11. Post-processing effects (drawn on top of everything). The low-HP and
+    // boss vignettes are feedback, not decoration: every tier draws them.
+    {
       // Low HP — gentler pulsing red vignette (reduced from 0.4 → 0.25 max)
       if (localPlayer && localPlayer.alive) {
         const hpRatio = localPlayer.hp / localPlayer.maxHp;
@@ -1216,18 +1613,20 @@ export class GameRenderer {
         ctx.globalAlpha = 1;
 
         // Heat distortion effect (subtle wave via shifting scanlines)
-        if (this.ambientEnabled) this.renderHeatDistortion(ctx, nowSec);
+        if (this.ambientEnabled && preset.ambient) this.renderHeatDistortion(ctx, nowSec);
       }
 
       // Vignette effect
       if (isBossPhase) {
         this.renderVignette(ctx, 0.18);
       } else {
-        this.renderVignette(ctx, 0.04);
+        this.renderVignette(ctx, 0.12); // [world-visual] a felt frame, not a dark one
       }
 
-      // Subtle film grain overlay
-      if (this.ambientEnabled) this.renderFilmGrain(ctx, dt);
+      // Subtle film grain overlay (1.5% alpha). High tier only: a 64 px noise
+      // tile stretched over the whole frame is ~5 ms on a CPU canvas, for a
+      // change of at most 4/255 per pixel.
+      if (this.ambientEnabled && preset.grain) this.renderFilmGrain(ctx, dt);
     }
 
     // Screen flash overlay
@@ -1254,10 +1653,46 @@ export class GameRenderer {
       ctx.globalAlpha = 1;
     }
 
+    this.ps(10);
     // --- Scale offscreen to main canvas ---
     // At 1× the frame is pure pixel art again and must stay crisp.
     this.ctx.imageSmoothingEnabled = this.renderScale > 1;
     this.ctx.drawImage(this.offscreen, 0, 0, this.canvas.width, this.canvas.height);
+    // Words last, at the visible canvas's own density (WorldText).
+    this.worldText.flush(
+      this.ctx,
+      this.canvas.width / this.logicalWidth,
+      this.canvas.height / this.logicalHeight,
+      this.canvasDpr,
+    );
+
+    // Hero overlay pass (see heroOverlay above): same transform as the frame,
+    // in screen pixels. Heroes then sit above the frame's late layers
+    // (particles, damage numbers, vignette) — an acceptable trade on the tier
+    // that needs it; allies the local player cannot see are left out, as the
+    // fog would have hidden them.
+    if (heroOverlay) {
+      const g = this.ctx;
+      g.save();
+      g.setTransform(devSX, 0, 0, devSY, 0, 0);
+      if (zoom !== 1) {
+        const cx = this.logicalWidth / 2;
+        const cy = this.logicalHeight / 2;
+        g.translate(cx, cy);
+        g.scale(zoom, zoom);
+        g.translate(-cx, -cy);
+      }
+      setHeroDensity(Math.min(devSX, devSY) * zoom);
+      this.heroOverlayPass = true;
+      this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt);
+      this.heroOverlayPass = false;
+      g.restore();
+    }
+    this.ps(11);
+    if (this.perf) {
+      this.perf.frames++;
+      if (this.perf.renderMs.length < 20000) this.perf.renderMs.push(performance.now() - frameStart);
+    }
 
     // Clean up stale entity positions every ~60 frames (prevent memory leak, skip hot path)
     if (++this.entityCleanupCounter >= 60) {
@@ -1272,18 +1707,30 @@ export class GameRenderer {
           this.prevHp.delete(id);
         }
       }
+      for (const id of this.reacts.keys()) {
+        if (!state.monsters[id] && !state.players[id]) this.reacts.delete(id);
+      }
     }
 
-    // Auto-quality adjustment
+    // Auto-quality (Quality.ts): the drawn-frame gap against the tier's target.
     const frameTime = performance.now() - frameStart;
-    this.monitorPerformance(frameTime);
+    const capNow = this.isMobile ? preset.fpsCap : preset.fpsCapDesktop;
+    const expected = Math.max(this.vsyncMs, capNow > 0 ? 1000 / capNow : 0);
+    const nextTier = this.governor.sample(frameTime, sinceLast, expected, now);
+    if (nextTier) this.applyTier(nextTier);
   }
 
   // ===== VISUAL EFFECTS =====
 
-  /** Render dark vignette (dark corners) — uses cached offscreen canvas */
+  /**
+   * Render dark vignette (dark corners) from a cached canvas. The cache is
+   * built at the frame's backing density, so it lands 1:1 on the offscreen:
+   * a scaled full-frame drawImage cost ~5 ms on a CPU canvas at the high tier,
+   * an unscaled one under 1 ms. Rebuilt when the frame or density changes.
+   */
   private renderVignette(ctx: CanvasRenderingContext2D, intensity: number): void {
-    // Build cache once (intensity is always 0.4 in normal use)
+    const rs = this.renderScale;
+    if (this.vignetteCanvas && this.vignetteCanvas.width !== this.logicalWidth * rs) this.vignetteCanvas = null;
     if (!this.vignetteCanvas) {
       const w = this.logicalWidth;
       const h = this.logicalHeight;
@@ -1291,10 +1738,11 @@ export class GameRenderer {
       const cy = h / 2;
       const radius = Math.max(cx, cy);
       this.vignetteCanvas = document.createElement('canvas');
-      this.vignetteCanvas.width = w;
-      this.vignetteCanvas.height = h;
+      this.vignetteCanvas.width = w * rs;
+      this.vignetteCanvas.height = h * rs;
       const vCtx = this.vignetteCanvas.getContext('2d');
       if (vCtx) {
+        vCtx.scale(rs, rs);
         const gradient = vCtx.createRadialGradient(cx, cy, radius * 0.4, cx, cy, radius * 1.2);
         gradient.addColorStop(0, 'rgba(0,0,0,0)');
         gradient.addColorStop(1, 'rgba(0,0,0,1)');
@@ -1303,13 +1751,16 @@ export class GameRenderer {
       }
     }
     ctx.globalAlpha = intensity;
-    ctx.drawImage(this.vignetteCanvas, 0, 0);
+    ctx.drawImage(this.vignetteCanvas, 0, 0, this.logicalWidth, this.logicalHeight);
     ctx.globalAlpha = 1;
   }
 
   /** Render pulsing red vignette for low HP — cached canvas, intensity via globalAlpha */
   private renderRedVignette(ctx: CanvasRenderingContext2D, intensity: number): void {
-    // Rebuild red vignette cache only when needed (shape is fixed, intensity changes)
+    // Rebuild red vignette cache only when needed (shape is fixed, intensity
+    // changes); backing density as in renderVignette.
+    const rs = this.renderScale;
+    if (this.redVignetteCanvas && this.redVignetteCanvas.width !== this.logicalWidth * rs) this.redVignetteCanvas = null;
     if (!this.redVignetteCanvas) {
       const w = this.logicalWidth;
       const h = this.logicalHeight;
@@ -1317,10 +1768,11 @@ export class GameRenderer {
       const cy = h / 2;
       const radius = Math.max(cx, cy);
       this.redVignetteCanvas = document.createElement('canvas');
-      this.redVignetteCanvas.width = w;
-      this.redVignetteCanvas.height = h;
+      this.redVignetteCanvas.width = w * rs;
+      this.redVignetteCanvas.height = h * rs;
       const rCtx = this.redVignetteCanvas.getContext('2d');
       if (rCtx) {
+        rCtx.scale(rs, rs);
         const gradient = rCtx.createRadialGradient(cx, cy, radius * 0.3, cx, cy, radius * 1.1);
         gradient.addColorStop(0, 'rgba(0,0,0,0)');
         gradient.addColorStop(0.5, 'rgba(127,29,29,0)');
@@ -1330,7 +1782,7 @@ export class GameRenderer {
       }
     }
     ctx.globalAlpha = intensity;
-    ctx.drawImage(this.redVignetteCanvas, 0, 0);
+    ctx.drawImage(this.redVignetteCanvas, 0, 0, this.logicalWidth, this.logicalHeight);
     ctx.globalAlpha = 1;
   }
 
@@ -1343,9 +1795,23 @@ export class GameRenderer {
       this.grainPhase -= 0.1;
       this.createGrainCanvas(); // regenerate noise
     }
-    ctx.globalAlpha = 0.015; // very subtle
-    ctx.drawImage(this.grainCanvas, 0, 0, this.logicalWidth, this.logicalHeight);
-    ctx.globalAlpha = 1;
+    // [world-visual] Tiled one noise texel per backing pixel. Stretching the
+    // 64 px tile over the frame made 7 px blocks that showed as a faint
+    // checkerboard in every dark area (the "blocky fog patches").
+    let pat = this.grainPatterns[this.grainIndex];
+    if (pat === undefined) {
+      pat = ctx.createPattern(this.grainCanvas, 'repeat');
+      this.grainPatterns[this.grainIndex] = pat;
+    }
+    if (!pat) return;
+    ctx.save();
+    const ox = (this.grainIndex * 37) & 63;
+    const oy = (this.grainIndex * 23) & 63;
+    ctx.setTransform(1, 0, 0, 1, -ox, -oy);
+    ctx.globalAlpha = 0.022;
+    ctx.fillStyle = pat;
+    ctx.fillRect(ox, oy, this.offscreen.width, this.offscreen.height);
+    ctx.restore();
   }
 
   /** Create grain noise canvas pool (pre-generate multiple frames to avoid per-frame createImageData) */
@@ -1539,72 +2005,6 @@ export class GameRenderer {
 
   /** Render environmental decorations (blood, bones, cobwebs, cracks, water drips) */
   private renderEnvironmentalDecor(ctx: CanvasRenderingContext2D, camX: number, camY: number, dt: number): void {
-    // Bone fragments (tiny white/gray pixels)
-    for (let i = 0; i < this.boneFragments.length; i++) {
-      const bone = this.boneFragments[i];
-      const sx = Math.floor(bone.x - camX);
-      const sy = Math.floor(bone.y - camY);
-      if (sx < -4 || sx > this.logicalWidth + 4 || sy < -4 || sy > this.logicalHeight + 4) continue;
-
-      ctx.globalAlpha = 0.35;
-      ctx.fillStyle = (bone.seed % 2 === 0) ? '#d6d3d1' : '#a8a29e';
-      ctx.fillRect(sx, sy, 2, 1);
-      ctx.fillRect(sx + 1, sy + 1, 1, 1);
-      ctx.globalAlpha = 1;
-    }
-
-    // Cobwebs in corners
-    for (let i = 0; i < this.cobwebPositions.length; i++) {
-      const cw = this.cobwebPositions[i];
-      const sx = Math.floor(cw.x - camX);
-      const sy = Math.floor(cw.y - camY);
-      if (sx < -8 || sx > this.logicalWidth + 8 || sy < -8 || sy > this.logicalHeight + 8) continue;
-
-      ctx.globalAlpha = 0.2;
-      ctx.fillStyle = '#d1d5db';
-      // Draw small L-shaped web based on corner
-      switch (cw.corner) {
-        case 0: // top-left
-          ctx.fillRect(sx, sy, 4, 1);
-          ctx.fillRect(sx, sy + 1, 1, 3);
-          ctx.fillRect(sx + 1, sy + 1, 1, 1);
-          break;
-        case 1: // top-right
-          ctx.fillRect(sx - 4, sy, 4, 1);
-          ctx.fillRect(sx - 1, sy + 1, 1, 3);
-          ctx.fillRect(sx - 2, sy + 1, 1, 1);
-          break;
-        case 2: // bottom-left
-          ctx.fillRect(sx, sy - 1, 4, 1);
-          ctx.fillRect(sx, sy - 4, 1, 3);
-          ctx.fillRect(sx + 1, sy - 2, 1, 1);
-          break;
-        case 3: // bottom-right
-          ctx.fillRect(sx - 4, sy - 1, 4, 1);
-          ctx.fillRect(sx - 1, sy - 4, 1, 3);
-          ctx.fillRect(sx - 2, sy - 2, 1, 1);
-          break;
-      }
-      ctx.globalAlpha = 1;
-    }
-
-    // Floor cracks near boss room
-    for (let i = 0; i < this.floorCracks.length; i++) {
-      const crack = this.floorCracks[i];
-      const sx = Math.floor(crack.x - camX);
-      const sy = Math.floor(crack.y - camY);
-      if (sx < -16 || sx > this.logicalWidth + 16 || sy < -16 || sy > this.logicalHeight + 16) continue;
-
-      ctx.globalAlpha = 0.25;
-      ctx.fillStyle = '#1c1917';
-      // Crack pattern based on seed
-      const s = crack.seed;
-      ctx.fillRect(sx + (s % 5), sy + ((s >> 3) % 5), 3, 1);
-      ctx.fillRect(sx + (s % 5) + 1, sy + ((s >> 3) % 5) + 1, 1, 2);
-      ctx.fillRect(sx + (s % 5) + 2, sy + ((s >> 3) % 5) + 2, 2, 1);
-      ctx.globalAlpha = 1;
-    }
-
     // Water drips (periodic 1px blue drops from ceiling)
     this.waterDripTimer += dt;
     if (this.waterDripTimer > 0.4) {
@@ -1675,25 +2075,30 @@ export class GameRenderer {
       ctx.drawImage(this._torchLightCanvas, sx - r, sy - r, r * 2, r * 2);
       ctx.globalAlpha = 1;
 
-      // Enhanced flame sprite (5x7px, animated 3 patterns). Sits on the bracket that
-      // drawWallTorch painted — the old -8 offset floated it clear of the tile.
-      this.drawEnhancedFlame(ctx, Math.floor(sx) - 2, Math.floor(sy) - 4, this.torchFlameFrame, i);
-
-      // Heat haze above the flame. Previously mid-grey (#6b7280) at 0.2-0.3 alpha,
-      // which read as solid grey streaks smeared up the wall rather than smoke —
-      // a warm, much fainter tone dissipating with height reads as rising heat.
-      const smokeAlpha = 0.09 + Math.sin(this.animFrame * 0.5 + i * 2) * 0.04;
-      ctx.fillStyle = '#8a7a6a';
-      ctx.globalAlpha = smokeAlpha;
-      ctx.fillRect(Math.floor(sx) + (this.torchFlameFrame % 2), Math.floor(sy) - 7, 1, 1);
-      ctx.globalAlpha = smokeAlpha * 0.6;
-      ctx.fillRect(Math.floor(sx) - 1 + ((this.torchFlameFrame + 1) % 2), Math.floor(sy) - 9, 1, 1);
-      ctx.globalAlpha = 1;
+      // [world-visual] The flame itself is drawn after the light map
+      // (renderTorchFlames), so the ambient multiply cannot dim a light source.
 
       // Occasional torch spark particle during bright flicker peaks
       if (flickerEnabled && preset.particles && flicker > 1.12 && (this.animFrame + i * 11) % 7 === 0 && this.fogGrid[torch.ty]?.[torch.tx] === 2) {
         this.particles.emitTorchSpark(torch.x, torch.y - 8);
       }
+    }
+  }
+
+  /**
+   * [world-visual] Torch flames, after the light map: a vector flame (WorldFx)
+   * on smooth time standing in the bracket's cup, or the pixel flame on the
+   * low tier. Torches in explored-but-unseen ground are left to the fog.
+   */
+  private renderTorchFlames(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
+    for (let i = 0; i < this.torchPositions.length; i++) {
+      const torch = this.torchPositions[i];
+      const sx = torch.x - camX;
+      const sy = torch.y - camY;
+      if (sx < -30 || sx > this.logicalWidth + 30 || sy < -30 || sy > this.logicalHeight + 30) continue;
+      if ((this.fogGrid[torch.ty]?.[torch.tx] ?? 0) === 0) continue;
+      if (this.quality === 'low') this.drawEnhancedFlame(ctx, Math.floor(sx) - 2, Math.floor(sy) - 4, this.torchFlameFrame, i);
+      else drawTorchFlame(ctx, sx + 1, sy + 2.2, this.worldTime, torch.tx * 7 + torch.ty * 13);
     }
   }
 
@@ -1847,14 +2252,15 @@ export class GameRenderer {
   private resizeCanvas(): void {
     const parent = this.canvas.parentElement;
     if (!parent) return;
-    this.applyRenderScale();
     const w = parent.clientWidth;
     const h = parent.clientHeight;
+    this.fitLogicalFrame(w, h);
 
     // Upright phone: player frame, floor header and map cover the top third, so the hero sits lower.
     this.camera.setVerticalBias(this.isMobile && h > w * 1.3 ? 0.15 : 0);
     if (this.isMobile) {
       const dpr = Math.min(this.devicePixelRatio, 2);
+      this.canvasDpr = dpr;
       const newW = Math.floor(w * dpr);
       const newH = Math.floor(h * dpr);
       if (this.canvas.width !== newW || this.canvas.height !== newH) {
@@ -1864,67 +2270,23 @@ export class GameRenderer {
         this.canvas.style.height = `${h}px`;
       }
     } else {
-      const newW = w;
-      const newH = h;
+      // Denser than CSS px on a HiDPI screen, so the text pass (WorldText) is
+      // sharp; the frame itself is still a scaled-up logical image.
+      const dpr = Math.min(this.devicePixelRatio, 2);
+      this.canvasDpr = dpr;
+      const newW = Math.floor(w * dpr);
+      const newH = Math.floor(h * dpr);
       if (this.canvas.width !== newW || this.canvas.height !== newH) {
         this.canvas.width = newW;
         this.canvas.height = newH;
-        this.canvas.style.width = `${newW}px`;
-        this.canvas.style.height = `${newH}px`;
+        this.canvas.style.width = `${w}px`;
+        this.canvas.style.height = `${h}px`;
       }
     }
+    // After the backing store is sized: the render scale reads canvas.width.
+    this.applyRenderScale();
   }
 
-  private monitorPerformance(frameTimeMs: number): void {
-    // Circular buffer for frame times — avoids shift() which is O(n)
-    if (this.frameTimes.length < PERF_SAMPLE_COUNT) {
-      this.frameTimes.push(frameTimeMs);
-    } else {
-      this.frameTimes[this._perfWriteIdx % PERF_SAMPLE_COUNT] = frameTimeMs;
-    }
-    this._perfWriteIdx++;
-
-    const now = performance.now();
-    if (now - this.lastPerfCheck < PERF_CHECK_INTERVAL) return;
-    this.lastPerfCheck = now;
-
-    if (this.frameTimes.length < PERF_SAMPLE_COUNT) return;
-
-    let sum = 0;
-    for (let i = 0; i < this.frameTimes.length; i++) sum += this.frameTimes[i];
-    const avg = sum / this.frameTimes.length;
-
-    // Adaptive quality — quick downgrade on jank, slow upgrade on stable perf
-    // High → Medium: avg > 22ms (~45fps sustained)
-    // Medium → Low: avg > 33ms (~30fps sustained)
-    // Low → Medium: avg < 18ms (~55fps stable)
-    // Medium → High: avg < 11ms (~90fps stable — only on powerful hardware)
-    const gap = this.frameGapEma;
-    if ((avg > 22 || gap > 25) && this.quality === 'high') {
-      if (avg <= 22) this.highDisabled = true;
-      this.setQuality('medium');
-      this.goodSamples = 0;
-    } else if ((avg > 33 || gap > 36) && this.quality === 'medium') {
-      this.setQuality('low');
-      this.goodSamples = 0;
-    } else if (avg < 11 && gap < 19 && !this.highDisabled && this.quality === 'medium') {
-      this.goodSamples++;
-      if (this.goodSamples >= 3) { // require 3 good checks before upgrading
-        this.setQuality('high');
-        this.goodSamples = 0;
-      }
-    } else if (avg < 18 && gap < 19 && this.quality === 'low') {
-      this.goodSamples++;
-      if (this.goodSamples >= 2) {
-        this.setQuality('medium');
-        this.goodSamples = 0;
-      }
-    } else {
-      this.goodSamples = 0;
-    }
-  }
-
-  private goodSamples = 0;
 
   private renderTiles(
     ctx: CanvasRenderingContext2D,
@@ -1935,11 +2297,12 @@ export class GameRenderer {
     startY: number,
     endX: number,
     endY: number,
+    zoom: number,
+    dt: number,
   ): void {
     const tiles = state.dungeon.tiles;
-    // Palette follows the floor. setFloorTheme is a no-op unless the floor actually
-    // changed, and it clears the tile cache so nothing carries over between themes.
-    this.sprites.setFloorTheme(state.dungeon.currentFloor);
+    const dw = state.dungeon.width;
+    const dh = state.dungeon.height;
     // Check if current room is cleared (avoid .find() per frame)
     const rooms = state.dungeon.rooms;
     let roomCleared = false;
@@ -1950,19 +2313,42 @@ export class GameRenderer {
       }
     }
 
-    for (let ty = startY; ty < endY; ty++) {
+    // Under a zoom other than 1 the visible world is wider than the logical
+    // frame and centred on it; cover all of it (and a tile of margin).
+    const viewW = this.logicalWidth / zoom;
+    const viewH = this.logicalHeight / zoom;
+    const vx = camX - (viewW - this.logicalWidth) / 2 - TILE_SIZE;
+    const vy = camY - (viewH - this.logicalHeight) / 2 - TILE_SIZE;
+    const x0 = Math.max(0, Math.min(startX, Math.floor(vx / TILE_SIZE)));
+    const y0 = Math.max(0, Math.min(startY, Math.floor(vy / TILE_SIZE)));
+    const x1 = Math.min(dw, Math.max(endX, Math.ceil((vx + viewW + TILE_SIZE * 2) / TILE_SIZE)));
+    const y1 = Math.min(dh, Math.max(endY, Math.ceil((vy + viewH + TILE_SIZE * 2) / TILE_SIZE)));
+
+    // Static ground: one drawImage per 8×8-tile chunk instead of one per tile.
+    this.groundState = state;
+    this.groundCamX = camX;
+    this.groundCamY = camY;
+    const key = (this.decor.key ^ Math.imul(paintedVersion() + 1, 2654435761)) | 0;
+    this.ground.render(
+      ctx, tiles, dw, dh, this.sprites, this.decor, key, this.renderScale,
+      camX, camY, vx, vy, viewW + TILE_SIZE * 2, viewH + TILE_SIZE * 2,
+      this.groundFallback,
+    );
+
+    // Tiles that change or animate: doors, stairs, chests, lava, water, and any
+    // tile type the bake does not know about.
+    for (let ty = y0; ty < y1; ty++) {
       const row = tiles[ty];
       if (!row) continue;
-      for (let tx = startX; tx < endX; tx++) {
+      for (let tx = x0; tx < x1; tx++) {
         const tile = row[tx];
-        if (tile === undefined || tile === 'void') continue;
-
+        if (tile === undefined || isStaticTile(tile)) continue;
         const sx = tx * TILE_SIZE - camX;
         const sy = ty * TILE_SIZE - camY;
-
+        if (this.features.drawTile(ctx, state, tile as TileType, tx, ty, sx, sy, dt)) continue;
         this.sprites.drawTile(
           ctx, sx, sy, tile as TileType, roomCleared, tx, ty,
-          tiles, state.dungeon.width, state.dungeon.height,
+          tiles, dw, dh,
           this.animFrame,
         );
       }
@@ -2070,6 +2456,7 @@ export class GameRenderer {
     monsters: MonsterState[],
     camX: number,
     camY: number,
+    edgesOnly = false,
   ): void {
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i];
@@ -2082,7 +2469,8 @@ export class GameRenderer {
       const p = Math.max(0, Math.min(1, m.attackProgress));
       // Ramp hard at the end so the last ~20% reads as "now".
       const imminent = p > 0.8;
-      const fillAlpha = 0.10 + p * 0.22;
+      // Edge pass: no fill at all, so drawing it twice never darkens the floor.
+      const fillAlpha = edgesOnly ? 0 : 0.10 + p * 0.22;
       const edgeAlpha = imminent ? 0.95 : 0.45 + p * 0.35;
       // Red on dark stone is the hardest pairing for red-green colour blindness,
       // and this is the one colour in the game the player must read to survive.
@@ -2126,10 +2514,12 @@ export class GameRenderer {
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fill();
         // Inner disc grows to meet the outline at the moment of impact.
-        ctx.globalAlpha = fillAlpha + 0.18;
-        ctx.beginPath();
-        ctx.arc(sx, sy, r * p, 0, Math.PI * 2);
-        ctx.fill();
+        if (!edgesOnly) {
+          ctx.globalAlpha = fillAlpha + 0.18;
+          ctx.beginPath();
+          ctx.arc(sx, sy, r * p, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
         ctx.lineWidth = 1;
@@ -2221,37 +2611,45 @@ export class GameRenderer {
         if (!def) continue;
         drawGroundWeapon(ctx, wx - camX, wy - camY, def, this.animFrame);
         const rarityColor = WEAPON_RARITY[def.rarity].color;
-        drawPixelTextOutlined(
-          ctx,
-          Math.floor(wx - camX + TILE_SIZE / 2) - measurePixelText(def.name) / 2,
-          Math.floor(wy - camY - 14) - PIXEL_FONT_HEIGHT,
-          def.name,
-          rarityColor,
-        );
+        if (this.isTileLit(loot.position.x, loot.position.y)) {
+          this.worldText.push(TextKind.Item, wx - camX + TILE_SIZE / 2, wy - camY - 17, 4, def.name, rarityColor);
+        }
         if (preset.particles && this.animFrame % 6 === i % 6) {
           this.particles.emitLootGlow(wx + TILE_SIZE / 2, wy, rarityColor);
         }
         continue;
       }
+      const lootInfo = LOOT_TABLE[loot.type];
+      // [world-visual] Pickups pop: a breathing soft glow on the floor under
+      // them and a twinkle that wanders round the item (medium/high).
+      if (this.quality !== 'low') {
+        const glow = glowSprite(lootInfo?.color ?? '#fbbf24');
+        const breath = 0.5 + Math.sin(this.worldTime * 3 + i) * 0.5;
+        if (glow) {
+          const op = ctx.globalCompositeOperation;
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.28 + breath * 0.18;
+          ctx.drawImage(glow, wx - camX - 6, wy - camY + 4, TILE_SIZE + 12, 14);
+          ctx.globalCompositeOperation = op;
+          ctx.globalAlpha = 1;
+        }
+      }
       this.sprites.drawLoot(ctx, wx - camX, wy - camY, loot.type, this.animFrame);
+      if (this.quality !== 'low') {
+        const ph = (this.worldTime * 0.9 + i * 0.37) % 1;
+        const a = Math.sin(ph * Math.PI);
+        const ang = i * 2.4 + Math.floor(this.worldTime * 0.9 + i * 0.37) * 1.9;
+        drawSparkle(ctx, wx - camX + 8 + Math.cos(ang) * 5, wy - camY + 4 + Math.sin(ang) * 4, 2.6 * a + 0.6, '#fff7d6', a * 0.95);
+      }
 
       // Floating label above loot for clarity
-      const lootInfo = LOOT_TABLE[loot.type];
       if (lootInfo) {
         const labelX = Math.floor(wx - camX + TILE_SIZE / 2);
         const labelY = Math.floor(wy - camY - 4);
         const bobY = Math.sin(this.animFrame * 0.15 + i * 1.5) * 1.5;
-
-        ctx.save();
-        const lootW = measurePixelText(lootInfo.label);
-        drawPixelTextOutlined(
-          ctx,
-          labelX - lootW / 2,
-          labelY + bobY - PIXEL_FONT_HEIGHT,
-          lootInfo.label,
-          lootInfo.color,
-        );
-        ctx.restore();
+        if (this.isTileLit(loot.position.x, loot.position.y)) {
+          this.worldText.push(TextKind.Item, labelX, labelY + bobY - 3, 4, lootInfo.label, lootInfo.color);
+        }
       }
 
       // Loot glow particle (throttled: 1 per loot every 4 anim frames)
@@ -2309,7 +2707,7 @@ export class GameRenderer {
         ctx.strokeRect(sx - 2.5, sy - 2.5, TILE_SIZE + 5, TILE_SIZE + 5);
         ctx.globalAlpha = 1;
         const bobY = Math.floor(Math.sin(this.animFrame * 0.25) * 1.5);
-        drawPixelTextOutlined(ctx, sx + TILE_SIZE / 2 - measurePixelText('R') / 2, sy - 14 + bobY, 'R', accent, 1);
+        this.worldText.push(TextKind.Key, sx + TILE_SIZE / 2, sy - 11 + bobY, 4, 'R', accent);
       } else if (distSq <= 36) {
         // Further out, a soft beacon so the prop reads as usable.
         ctx.globalAlpha = pulse * 0.5;
@@ -2371,31 +2769,89 @@ export class GameRenderer {
       const sx = Math.floor(wx - camX);
       const sy = Math.floor(wy - camY);
 
-      const prevHp = this.prevHp.get(monster.id);
-      const flashWhite = prevHp !== undefined && prevHp > monster.hp;
+      // Reaction clock: hit flash/squash/recoil, turning, strike, spawn.
+      const nowMs = this.nowMs;
+      let react = this.reacts.get(monster.id);
+      if (!react) {
+        react = this.getReact(monster.id, monster.facing);
+        // Turning up after the floor was already on screen = a spawn.
+        if (nowMs - this.floorShownAt > 1200) {
+          react.spawnAt = nowMs;
+          const fcx = wx + renderSize / 2;
+          const fcy = wy + renderSize;
+          this.fx.ring(fcx, fcy, 2, renderSize * 0.9 + 6, 0.45, '#c4b5fd', 1, 0.45);
+          if (preset.particles) {
+            this.particles.burst(fcx, fcy, 8, SPAWN_MOTES, 10, 35, 1, 2, 0.4, 0.8, -50, 0.95, -Math.PI / 2, 2.2, 'square', 1);
+          }
+        }
+      }
+      if (monster.facing !== react.facing) {
+        if ((monster.facing === 'left' || monster.facing === 'right') && (react.facing === 'left' || react.facing === 'right')) {
+          react.flipAt = nowMs;
+        }
+        react.facing = monster.facing;
+      }
+      if (monster.attackPhase === 'active' && react.phase !== 'active') react.strikeAt = nowMs;
+      react.phase = monster.attackPhase;
+      if (monster.staggerTicks > 0 && react.stagger <= 0) {
+        // Interrupted wind-up: the reward moment. Bosses get a real beat.
+        const isBossM = monster.type.startsWith('boss_');
+        this.fx.ring(wx + renderSize / 2, wy + renderSize * 0.4, 3, renderSize + 10, 0.4, '#ffffff', 2);
+        if (isBossM) {
+          this.hitstop(90);
+          this.fx.glint(wx + renderSize / 2, wy, 14, 0.35, '#ffffff');
+          this.camera.shake(3, 180);
+        }
+      }
+      react.stagger = monster.staggerTicks;
 
-      // Attack pose now comes from authoritative server state instead of the old
-      // "has a target and is barely moving" guess, which fired on any monster that
-      // happened to pause and never fired for one that attacked while closing.
+      const sinceHit = nowMs - react.hitAt;
+      const hitK = decay01(sinceHit, HIT_REACT_MS);
+      // Full white for the first ~45 ms, then gone by 110 ms.
+      const flashK = sinceHit < 45 ? 1 : decay01(sinceHit - 45, 65);
+      const flashWhite = flashK > 0.5;
+
+      // Attack pose comes from authoritative server state.
       const isAttacking = monster.attackPhase === 'active' || monster.attackPhase === 'recovery';
       const isWindingUp = monster.attackPhase === 'windup';
 
-      // Elite glow, tinted by affix so the threat is identifiable before it acts —
-      // a vampiric elite and a volatile one demand very different play.
+      const motion = this.reducedMotion ? 0.5 : 1;
+      const pose = resetArtPose(nowMs / 1000);
+      const rk = hitK * hitK;
+      pose.hit = hitK * (0.5 + 0.5 * react.hitPow) * motion;
+      pose.flash = flashK;
+      pose.offX = react.hitDX * 4 * rk * react.hitPow * motion;
+      pose.offY = react.hitDY * 3 * rk * react.hitPow * motion;
+      pose.rot = react.hitDX * 0.14 * rk * motion;
+      if (isFrozen && hitK > 0.5) {
+        // Struck target shivers through the hitstop.
+        pose.offX += (Math.random() - 0.5) * 1.6 * motion;
+      }
+      if (monster.staggerTicks > 0) pose.rot += Math.sin(nowMs * 0.03) * 0.08 * motion;
+      pose.windup = isWindingUp ? Math.max(0, Math.min(1, monster.attackProgress)) : 0;
+      pose.strike = decay01(nowMs - react.strikeAt, STRIKE_MS) * motion;
+      pose.flip = decay01(nowMs - react.flipAt, FLIP_MS);
+      pose.spawn = Math.min(1, (nowMs - react.spawnAt) / SPAWN_MS);
+      pose.glow = this.highContrastTelegraph ? '#38bdf8' : '#ff5a3c';
+      pose.burn = (monster.burnTicks ?? 0) > 0 ? 1 : 0;
+      pose.freeze = (monster.freezeTicks ?? 0) > 0 ? 1 : 0;
+      pose.poison = (monster.poisonTicks ?? 0) > 0 ? 1 : 0;
+      pose.enrage = monster.enraged ? 1 : 0;
+
+      // Elite aura: the creature's own silhouette in the affix colour, so the
+      // threat is identifiable before it acts. Motes rise off it.
       if (monster.isElite) {
         const affixColor = monster.eliteAffix
           ? (ELITE_AFFIXES[monster.eliteAffix]?.color ?? '#fbbf24')
           : '#fbbf24';
-        const glowAlpha = 0.3 + Math.sin(this.animFrame * 0.15) * 0.15;
-        ctx.save();
-        ctx.globalAlpha = glowAlpha;
-        ctx.shadowColor = affixColor;
-        ctx.shadowBlur = 12;
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.15)';
-        ctx.beginPath();
-        ctx.arc(sx + renderSize / 2, sy + renderSize / 2, renderSize * 0.6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        pose.aura = affixColor;
+        pose.auraAlpha = 0.42 + Math.sin(nowMs * 0.004) * 0.12;
+        if (preset.particles && Math.random() < dt * 5) {
+          this.particles.burst(
+            wx + renderSize * (0.2 + Math.random() * 0.6), wy + renderSize * 0.8, 1, this.moteColors(affixColor),
+            6, 16, 1, 1.6, 0.6, 1.1, -25, 0.98, -Math.PI / 2, 0.6, 'square', 0,
+          );
+        }
       }
 
       // Champion: a second ring in the colour of its second affix.
@@ -2455,37 +2911,9 @@ export class GameRenderer {
         this.sprites.setCurrentLightSource(null);
       }
 
-      // Hit squash: if hitStopTicks > 0 apply temporary scale pulse (compressed vertically)
-      const hitStopT = (monster.hitStopTicks ?? 0) / 4; // 0..1 where 1 = fresh hit
-      // Windup anticipation: the sprite coils — rears back and compresses — so the
-      // incoming attack reads on the monster itself, not only from the ground
-      // telegraph. Classic squash-and-stretch anticipation.
-      const windupT = isWindingUp ? Math.max(0, Math.min(1, monster.attackProgress)) : 0;
-      // Lean into the knockback direction. The state has carried knockbackVx/Vy
-      // since the hit-feel work but nothing ever visualised it, so a hit had no
-      // directional read on the sprite itself.
-      const kbx = monster.knockbackVx ?? 0;
-      const kby = monster.knockbackVy ?? 0;
-      const kbMag = Math.min(1, (Math.abs(kbx) + Math.abs(kby)) / 6);
-      const applyHitSquash = hitStopT > 0 || windupT > 0 || kbMag > 0.01;
-      if (applyHitSquash) {
-        const sq = (1 - hitStopT * 0.15) * (1 - windupT * 0.12);
-        const st = (1 + hitStopT * 0.1) * (1 + windupT * 0.14);
-        const cx = sx + renderSize / 2;
-        const cy = sy + renderSize;
-        ctx.save();
-        ctx.translate(cx, cy);
-        // Lean away from the target during the coil, then the attack snaps forward.
-        if (windupT > 0) {
-          ctx.translate(-monster.telegraphDirX * windupT * 2, -monster.telegraphDirY * windupT * 2);
-        }
-        if (kbMag > 0.01) {
-          ctx.translate(kbx * 0.35, kby * 0.35);
-          ctx.rotate(kbx * 0.02);
-        }
-        ctx.scale(st, sq);
-        ctx.translate(-cx, -cy);
-      }
+      // Painted monsters read the pose; a procedural fallback (art not loaded
+      // yet) still flashes from the same clock.
+      this.sprites.setMonsterPose(pose);
       this.sprites.drawMonster(
         ctx, sx, sy, monster.type, monster.facing, this.animFrame,
         flashWhite, isAttacking, monster.isElite,
@@ -2495,7 +2923,7 @@ export class GameRenderer {
         monster.poisonTicks ?? 0,
         isEntityMoving(monster.velocity),
       );
-      if (applyHitSquash) ctx.restore();
+      this.sprites.setMonsterPose(null);
 
       // Chilled (ice hit it, not frozen yet): rime flecks — the cue that a
       // physical hit will shatter.
@@ -2524,10 +2952,12 @@ export class GameRenderer {
       }
 
       // Monster-specific particle effects (throttled)
+      // World coordinates: these used to be passed screen coordinates, so the
+      // spores and leg-dust appeared far from the monster.
       if (monster.type === 'mushroom' && this.animFrame % 6 === 0) {
-        this.particles.emitPoisonCloud(sx + renderSize / 2, sy + renderSize * 0.3);
+        this.particles.emitPoisonCloud(wx + renderSize / 2, wy + renderSize * 0.3);
       } else if (monster.type === 'spider' && this.animFrame % 4 === 0) {
-        this.particles.emitSpiderLegs(sx + renderSize / 2, sy + renderSize);
+        this.particles.emitSpiderLegs(wx + renderSize / 2, wy + renderSize);
       }
 
       if (monster.hp < monster.maxHp && !monster.type.startsWith('boss_')) {
@@ -2553,6 +2983,13 @@ export class GameRenderer {
 
       const dirX = proj.direction?.x ?? proj.velocity.x;
       const dirY = proj.direction?.y ?? proj.velocity.y;
+
+      // [world-visual] Medium/high: vector projectiles at sub-pixel positions
+      // with element glow (ProjectileFx); low keeps the pixel sprites.
+      if (this.quality !== 'low' && drawProjectileHD(
+        ctx, wx - camX, wy - camY, proj.type, this.worldTime, this.animFrame,
+        proj.velocity.x, proj.velocity.y, dirX, dirY, proj.lifetime,
+      )) continue;
 
       // Trail effect (skip on low quality)
       if (this.quality !== 'low') {
@@ -2583,7 +3020,7 @@ export class GameRenderer {
    * the whole party can read whether the rescue is actually happening.
    */
   private renderDownedMarker(
-    ctx: CanvasRenderingContext2D, player: PlayerState, camX: number, camY: number,
+    ctx: CanvasRenderingContext2D, player: PlayerState, camX: number, camY: number, sinceDeath = 1e9,
   ): void {
     const wx = player.position.x * TILE_SIZE;
     const wy = player.position.y * TILE_SIZE;
@@ -2595,12 +3032,27 @@ export class GameRenderer {
     const pulse = 0.5 + Math.sin(this.animFrame * 0.35) * 0.2;
     const progress = player.reviveProgress ?? 0;
 
-    // Body on the ground: the hero's own downed pose.
+    // Body on the ground: the hero's own downed pose. For the first half
+    // second it is thrown up, flashes, drops and bounces once.
     this.sprites.setCurrentLightSource(null);
+    const DEATH_MS = 560;
+    const dying = sinceDeath < DEATH_MS;
+    if (dying) {
+      const t = sinceDeath / DEATH_MS;
+      const m = this.reducedMotion ? 0.4 : 1;
+      // Up and down in the first 55%, then a small bounce.
+      const hop = t < 0.55 ? Math.sin((t / 0.55) * Math.PI) * 9 : Math.sin(((t - 0.55) / 0.45) * Math.PI) * 2;
+      const land = t >= 0.55 && t < 0.75 ? 1 - (t - 0.55) / 0.2 : 0;
+      ctx.save();
+      ctx.translate(cx, cy + TILE_SIZE / 2 - hop * m);
+      ctx.scale(1 + 0.2 * land * m, 1 - 0.25 * land * m);
+      ctx.translate(-cx, -(cy + TILE_SIZE / 2));
+    }
     this.sprites.drawPlayer(
       ctx, cx - TILE_SIZE / 2, cy - TILE_SIZE / 2, player.class, 'right', false, this.animFrame,
-      false, false, false, false, false, 0, false, player.weapon, HERO_ACTION.downed, 0,
+      dying && sinceDeath < 110, false, false, false, false, 0, false, player.weapon, HERO_ACTION.downed, 0,
     );
+    if (dying) ctx.restore();
 
     ctx.save();
 
@@ -2625,9 +3077,7 @@ export class GameRenderer {
     ctx.globalAlpha = 1;
 
     // Centred by hand — the font helper draws from the left edge.
-    const label = player.name;
-    const w = measurePixelText(label, 1);
-    drawPixelTextOutlined(ctx, Math.round(cx - w / 2), Math.round(cy - 22), label, '#fca5a5', 1);
+    this.worldText.push(TextKind.Item, cx, cy - 20, 4, player.name, '#fca5a5');
   }
 
   private renderPlayers(
@@ -2640,14 +3090,30 @@ export class GameRenderer {
     dt: number,
   ): void {
     const isFrozen = this.freezeFrameMs > 0;
+    const nowMs = this.nowMs;
     this.tagCount = 0;
     for (let i = 0; i < players.length; i++) {
       const player: PlayerState = players[i];
+      // Overlay pass (drawn above the fog): only allies the party can see.
+      if (this.heroOverlayPass && player.id !== localPlayerId
+        && this.fogGrid[Math.floor(player.position.y + 0.5)]?.[Math.floor(player.position.x + 0.5)] !== 2) continue;
+      let anim = this.heroAnim.get(player.id);
+      if (!anim) {
+        if (this.heroAnim.size > 32) this.heroAnim.clear();
+        anim = {
+          atkStart: -1e9, castStart: -1e9, wasAttacking: false, prevCd: player.abilityCooldownTicks,
+          smeared: true, deathAt: -1e9, reviveAt: -1e9, popAt: -1e9, level: player.level,
+          wasAlive: player.alive, seen: false, prevWalk: -1, prevMoving: false, dodgeAt: -1e9, wasDodging: false,
+          trail: new Float32Array(TRAIL_LEN * 3), trailHead: 0, trailN: 0, trailAt: 0,
+        };
+        this.heroAnim.set(player.id, anim);
+      }
+      this.heroTransitions(player, anim, nowMs);
       if (!player.alive) {
         // A downed ally is still worth drawing something for: without a marker
         // there is nothing on screen to walk towards, and no way to tell that
         // holding interact is doing anything.
-        this.renderDownedMarker(ctx, player, camX, camY);
+        this.renderDownedMarker(ctx, player, camX, camY, nowMs - anim.deathAt);
         continue;
       }
 
@@ -2681,14 +3147,7 @@ export class GameRenderer {
       if (!this.camera.isVisible(wx - TILE_SIZE * 1.5, wy - TILE_SIZE * 2.5, TILE_SIZE * 4, TILE_SIZE * 4)) continue;
 
       // Which frame of which animation this player is in.
-      const nowMs = performance.now();
-      let anim = this.heroAnim.get(player.id);
-      if (!anim) {
-        if (this.heroAnim.size > 32) this.heroAnim.clear();
-        anim = { atkStart: -1e9, castStart: -1e9, wasAttacking: false, prevCd: player.abilityCooldownTicks };
-        this.heroAnim.set(player.id, anim);
-      }
-      if (player.attacking && !anim.wasAttacking) anim.atkStart = nowMs;
+      if (player.attacking && !anim.wasAttacking) { anim.atkStart = nowMs; anim.smeared = false; }
       anim.wasAttacking = player.attacking;
       // The cooldown jumping up means the ability fired this snapshot.
       if (player.abilityCooldownTicks > anim.prevCd + 10) anim.castStart = nowMs;
@@ -2703,9 +3162,11 @@ export class GameRenderer {
       const sinceAtk = nowMs - anim.atkStart;
       let heroAction: number;
       let heroPhase: number;
+      if (player.dodging && !anim.wasDodging) anim.dodgeAt = nowMs;
+      anim.wasDodging = player.dodging;
       if (player.dodging) {
         heroAction = HERO_ACTION.dodge;
-        heroPhase = Math.floor(nowMs / 70) & 3;
+        heroPhase = Math.min(3, Math.floor((nowMs - anim.dodgeAt) / 75));
       } else if (sinceCast < 450) {
         heroAction = HERO_ACTION.cast;
         heroPhase = Math.floor(sinceCast / 150) & 1;
@@ -2714,7 +3175,7 @@ export class GameRenderer {
         heroPhase = sinceAtk < 70 ? 0 : sinceAtk < 190 ? 1 : 2;
       } else if (plrMoving) {
         heroAction = HERO_ACTION.walk;
-        heroPhase = this.animFrame & 3;
+        heroPhase = Math.floor(nowMs / HERO_WALK_MS) % HERO_WALK_FRAMES;
       } else {
         heroAction = -1; // idle: SpriteRenderer picks breath and blink
         heroPhase = 0;
@@ -2723,8 +3184,90 @@ export class GameRenderer {
       const sx = Math.floor(wx - camX);
       const sy = Math.floor(wy - camY);
 
-      const prevHp = this.prevHp.get(player.id);
-      const flashWhite = prevHp !== undefined && prevHp > player.hp;
+      // Reaction clock (the old prevHp test never fired: prevHp is updated
+      // before drawing, so heroes never flashed when hit).
+      const react = this.getReact(player.id, player.facing);
+      if (player.facing !== react.facing) { react.flipAt = nowMs; react.facing = player.facing; }
+      const sinceHit = nowMs - react.hitAt;
+      // White hit flash: full for 40 ms, gone by 100 ms (drawn as an overlay).
+      const heroFlash = sinceHit < 40 ? 1 : decay01(sinceHit - 40, 60);
+      const hitK = decay01(sinceHit, HIT_REACT_MS + 40);
+      const motion = this.reducedMotion ? 0.5 : 1;
+      const fdx = player.facing === 'right' ? 1 : player.facing === 'left' ? -1 : 0;
+      const fdy = player.facing === 'down' ? 1 : player.facing === 'up' ? -1 : 0;
+      const weaponFamily = WEAPON_FAMILY[resolveWeapon(player.class, player.weapon).kind];
+      // Squash/stretch and offset around the feet, built from the action.
+      let scX = 1;
+      let scY = 1;
+      let offX = 0;
+      let offY = 0;
+      if (heroAction === HERO_ACTION.attack) {
+        if (heroPhase === 0) {
+          // Anticipation: gather, pull back.
+          scX = 1.06; scY = 0.94; offX = -fdx; offY = -fdy;
+        } else if (heroPhase === 1) {
+          // Strike: stretch along the blow and lunge (a shot kicks back instead).
+          const k = 1 - Math.min(1, Math.max(0, (sinceAtk - 70) / 120));
+          const lunge = weaponFamily === 'shoot' ? -1.5 : 2.5;
+          offX = fdx * lunge * (0.5 + 0.5 * k);
+          offY = fdy * lunge * (0.5 + 0.5 * k);
+          if (fdx !== 0) { scX = 1 + 0.1 * k; scY = 1 - 0.06 * k; } else { scX = 1 - 0.05 * k; scY = 1 + 0.08 * k; }
+        } else {
+          // Follow-through: settle a pixel forward.
+          offX = fdx * 0.8; offY = fdy * 0.8; scX = 1.02; scY = 0.99;
+        }
+        // Strike smear, once per swing, the moment the blow lands.
+        if (heroPhase >= 1 && !anim.smeared) {
+          anim.smeared = true;
+          this.spawnSmear(player, weaponFamily, wx + TILE_SIZE / 2, wy + TILE_SIZE - 12, player.id === localPlayerId, state.monsters);
+        }
+      } else if (heroAction === HERO_ACTION.walk) {
+        // Contact frames squash, passing frames stretch; dust on each footfall.
+        const contact = (heroPhase & 3) === 1;
+        scX = contact ? 1.05 : 0.98;
+        scY = contact ? 0.95 : 1.03;
+        if (contact && heroPhase !== anim.prevWalk && QUALITY_PRESETS[this.quality].particles) {
+          this.particles.burst(wx + TILE_SIZE / 2 - fdx * 3, wy + TILE_SIZE, 2, DUST, 6, 18, 1, 2, 0.25, 0.45, -10, 0.9, -Math.PI / 2 - fdx * 0.9, 1.4, 'square', 0);
+        }
+        if (!anim.prevMoving) {
+          // Push-off puff at the start of a run.
+          if (QUALITY_PRESETS[this.quality].particles) {
+            this.particles.burst(wx + TILE_SIZE / 2 - fdx * 4, wy + TILE_SIZE, 4, DUST, 12, 30, 1, 2, 0.3, 0.5, -10, 0.9, Math.atan2(-fdy, -fdx), 1.6, 'square', 0);
+          }
+        }
+      } else if (heroAction === HERO_ACTION.dodge) {
+        // Stretch along the roll.
+        if (fdx !== 0) { scX = 1.12; scY = 0.9; } else { scX = 0.92; scY = 1.1; }
+      } else if (heroAction === HERO_ACTION.cast) {
+        scY = 1.04; scX = 0.98; offY = -1;
+      }
+      anim.prevWalk = heroAction === HERO_ACTION.walk ? heroPhase : -1;
+      if (anim.prevMoving && !plrMoving && QUALITY_PRESETS[this.quality].particles) {
+        // Skid to a stop.
+        this.particles.burst(wx + TILE_SIZE / 2 + fdx * 3, wy + TILE_SIZE, 3, DUST, 8, 22, 1, 2, 0.25, 0.4, -8, 0.88, Math.atan2(-0.4, fdx || 0.001), 1.2, 'square', 0);
+      }
+      anim.prevMoving = plrMoving;
+      // Hurt flinch: squash and get shoved along the blow.
+      if (hitK > 0) {
+        const hk = hitK * hitK;
+        scX += 0.14 * hitK;
+        scY -= 0.14 * hitK;
+        offX += react.hitDX * 2.5 * hk;
+        offY += react.hitDY * 2 * hk;
+      }
+      // Turning round: a quick horizontal pinch.
+      scX *= 1 - 0.3 * decay01(nowMs - react.flipAt, FLIP_MS);
+      // Level-up / revive pop: a springy bounce.
+      const popK = decay01(nowMs - anim.popAt, 420);
+      if (popK > 0) {
+        const b = Math.sin((1 - popK) * Math.PI * 2.2) * popK;
+        scY *= 1 + 0.16 * b;
+        scX *= 1 - 0.1 * b;
+      }
+      scX = 1 + (scX - 1) * motion;
+      scY = 1 + (scY - 1) * motion;
+      offX *= motion;
+      offY *= motion;
 
       // Local player pulsing ground indicator (bright golden circle)
       if (player.id === localPlayerId) {
@@ -2744,11 +3287,7 @@ export class GameRenderer {
         ctx.globalAlpha = 1;
       }
 
-      // Footstep dust particles when player is moving
-      const isMoving = Math.abs(player.velocity.x) + Math.abs(player.velocity.y) > 0.02;
-      if (isMoving && QUALITY_PRESETS[this.quality].particles && this.animFrame % 3 === 0) {
-        this.particles.emitFootstepDust(wx + TILE_SIZE / 2, wy + TILE_SIZE);
-      }
+      // Footstep dust is emitted on contact frames (see the walk pose above).
 
       // Ice storm ground circle for mage ability
       if (player.abilityActive && player.class === 'mage') {
@@ -2770,7 +3309,22 @@ export class GameRenderer {
         this.particles.emitIceStorm(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2);
       }
 
-      // Dodge roll visual: cyan i-frame glow + double afterimage trail
+      // Sample the dodge trail.
+      if (player.dodging) {
+        if (nowMs - anim.trailAt >= TRAIL_EVERY_MS) {
+          anim.trailAt = nowMs;
+          const o = anim.trailHead * 3;
+          anim.trail[o] = wx;
+          anim.trail[o + 1] = wy;
+          anim.trail[o + 2] = heroPhase;
+          anim.trailHead = (anim.trailHead + 1) % TRAIL_LEN;
+          if (anim.trailN < TRAIL_LEN) anim.trailN++;
+        }
+      } else {
+        anim.trailN = 0;
+      }
+
+      // Dodge roll visual: cyan i-frame glow + afterimage trail
       if (player.dodging) {
         // Cyan glow halo behind player
         const gcx = sx + TILE_SIZE / 2;
@@ -2785,21 +3339,16 @@ export class GameRenderer {
         ctx.fill();
         ctx.restore();
 
-        // Two afterimages with graduated alpha
-        const trailOffX = player.facing === 'left' ? 3 : player.facing === 'right' ? -3 : 0;
-        const trailOffY = player.facing === 'up' ? 3 : player.facing === 'down' ? -3 : 0;
-        ctx.globalAlpha = 0.2;
-        this.sprites.drawPlayer(
-          ctx, sx + trailOffX * 2, sy + trailOffY * 2,
-          player.class, player.facing, false, this.animFrame,
-          false, false, false, false, false, 0, true, player.weapon, heroAction, (heroPhase + 2) & 3,
-        );
-        ctx.globalAlpha = 0.35;
-        this.sprites.drawPlayer(
-          ctx, sx + trailOffX, sy + trailOffY,
-          player.class, player.facing, false, this.animFrame,
-          false, false, false, false, false, 0, true, player.weapon, heroAction, (heroPhase + 3) & 3,
-        );
+        // Afterimages from where the hero actually was, oldest faintest.
+        const tr = anim.trail;
+        for (let k = anim.trailN - 1; k >= 1; k--) {
+          const idx = ((anim.trailHead - 1 - k + TRAIL_LEN * 2) % TRAIL_LEN) * 3;
+          ctx.globalAlpha = 0.5 * (1 - k / TRAIL_LEN);
+          this.sprites.drawHeroTinted(
+            ctx, Math.floor(tr[idx] - camX), Math.floor(tr[idx + 1] - camY),
+            player.class, player.facing, heroAction, tr[idx + 2], this.animFrame, player.weapon, 0,
+          );
+        }
         // Main sprite slightly translucent to match i-frame feel
         ctx.globalAlpha = 0.7;
       }
@@ -2821,20 +3370,17 @@ export class GameRenderer {
         const fcy = sy + TILE_SIZE / 2 + 1;
         // Viewport cull — only draw if within view
         if (fcx >= -20 && fcx <= this.logicalWidth + 20 && fcy >= -20 && fcy <= this.logicalHeight + 20) {
-          const sources = auraFrom.split(',');
-          const auraColors: Record<string, string> = {
-            warrior: '#f87171',
-            mage: '#c4b5fd',
-            archer: '#86efac',
-            healer: '#fde68a',
-            rogue: '#67e8f9',
-            alchemist: '#bef264',
-          };
           const baseR = TILE_SIZE * 0.55;
           ctx.save();
-          for (let ai = 0; ai < sources.length; ai++) {
-            const c = auraColors[sources[ai]];
+          // Walk the comma list in place: split() allocated an array per hero per frame.
+          let ai = -1;
+          for (let from = 0; from <= auraFrom.length;) {
+            let to = auraFrom.indexOf(',', from);
+            if (to < 0) to = auraFrom.length;
+            const c = auraColorOf(auraFrom, from, to);
+            from = to + 1;
             if (!c) continue;
+            ai++;
             const phase = this.animFrame * 0.05 + ai * 1.5; // slower pulse
             const pulse = Math.sin(phase) * 0.08;
             const r = baseR + ai * 1.6 + pulse * 2;
@@ -2842,28 +3388,26 @@ export class GameRenderer {
             ctx.globalAlpha = 0.22 + pulse * 0.08;
             ctx.strokeStyle = c;
             ctx.lineWidth = 1;
-            ctx.setLineDash([2, 3]);
+            ctx.setLineDash(AURA_DASH);
             ctx.lineDashOffset = -this.animFrame * 0.35; // slower
             ctx.beginPath();
             ctx.arc(fcx, fcy, r, 0, Math.PI * 2);
             ctx.stroke();
           }
-          ctx.setLineDash([]);
+          ctx.setLineDash(NO_DASH);
           ctx.restore();
         }
       }
 
-      // Hit squash for player — same pattern
-      const pHitStopT = ((player as PlayerState & { hitStopTicks?: number }).hitStopTicks ?? 0) / 4;
-      const applyPSquash = pHitStopT > 0;
+      // Pose layer around the hero sprite, pivoting at the feet. Works on
+      // whatever frame drawHero returns.
+      const applyPSquash = scX !== 1 || scY !== 1 || offX !== 0 || offY !== 0;
       if (applyPSquash) {
-        const sq = 1 - pHitStopT * 0.18;
-        const st = 1 + pHitStopT * 0.12;
         const pcx = sx + TILE_SIZE / 2;
         const pcy = sy + TILE_SIZE;
         ctx.save();
-        ctx.translate(pcx, pcy);
-        ctx.scale(st, sq);
+        ctx.translate(pcx + offX, pcy + offY);
+        ctx.scale(scX, scY);
         ctx.translate(-pcx, -pcy);
       }
 
@@ -2873,7 +3417,7 @@ export class GameRenderer {
         player.facing,
         player.attacking,
         this.animFrame,
-        flashWhite,
+        false,
         player.abilityActive,
         player.shieldActive,
         player.poisoned,
@@ -2884,6 +3428,12 @@ export class GameRenderer {
         heroAction,
         heroPhase,
       );
+      if (heroFlash > 0.01) {
+        const pa = ctx.globalAlpha;
+        ctx.globalAlpha = pa * heroFlash;
+        this.sprites.drawHeroTinted(ctx, sx, sy, player.class, player.facing, heroAction, heroPhase, this.animFrame, player.weapon, 1);
+        ctx.globalAlpha = pa;
+      }
       if (applyPSquash) ctx.restore();
 
       if (player.dodging) {
@@ -2918,6 +3468,11 @@ export class GameRenderer {
         this.particles.emitSpeedTrail(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2);
       }
 
+      if (player.id === localPlayerId) {
+        const z = this.camera.zoom;
+        this.dbgLocal.x = ((sx + TILE_SIZE / 2 - this.logicalWidth / 2) * z + this.logicalWidth / 2) / this.logicalWidth;
+        this.dbgLocal.y = ((sy + 4 - this.logicalHeight / 2) * z + this.logicalHeight / 2) / this.logicalHeight;
+      }
       if (this.tagCount < MAX_NAME_TAGS) {
         const k = this.tagCount++;
         this.tagX[k] = sx + TILE_SIZE / 2;
@@ -2939,70 +3494,37 @@ export class GameRenderer {
   }
 
   /**
-   * Name tags after every hero, so no sprite covers one. Yours first; another
-   * tag that would overlap one already drawn is left out (a party standing in
-   * a knot would otherwise read as one smudge of letters).
+   * Name tags after every hero, so no sprite covers one. Yours first; the text
+   * pass (WorldText) lifts a tag that would overlap one already placed, so a
+   * party standing in a knot reads as a short stack of names, not a smudge.
    */
-  private drawNameTags(ctx: CanvasRenderingContext2D, localPlayerId: string): void {
-    let drawn = 0;
+  private drawNameTags(_ctx: CanvasRenderingContext2D, localPlayerId: string): void {
     for (let pass = 0; pass < 2; pass++) {
       for (let k = 0; k < this.tagCount; k++) {
         const p = this.tagPlayer[k];
         if (!p || (p.id === localPlayerId) !== (pass === 0)) continue;
-        const text = p.level > 1 ? `${p.name} Lv${p.level}` : p.name;
-        const w = measurePixelText(text) + 4;
-        const x0 = this.tagX[k] - w / 2;
-        const y0 = this.tagY[k] - 5;
-        let clash = false;
-        for (let j = 0; j < drawn; j++) {
-          if (x0 < this.tagBoxX[j] + this.tagBoxW[j] && x0 + w > this.tagBoxX[j] && Math.abs(y0 - this.tagBoxY[j]) < 7) { clash = true; break; }
-        }
-        if (clash) continue;
-        this.tagBoxX[drawn] = x0;
-        this.tagBoxY[drawn] = y0;
-        this.tagBoxW[drawn] = w;
-        drawn++;
-        this.drawNameTag(ctx, this.tagX[k], this.tagY[k], p.name, p.id === localPlayerId, p.level);
+        this.drawNameTag(this.tagX[k], this.tagY[k], p.name, p.id === localPlayerId, p.level);
       }
     }
     for (let k = 0; k < this.tagCount; k++) this.tagPlayer[k] = null;
   }
 
   private tagCount = 0;
+  /** True while renderPlayers draws the screen-resolution hero overlay. */
+  private heroOverlayPass = false;
   private readonly tagX = new Float32Array(MAX_NAME_TAGS);
   private readonly tagY = new Float32Array(MAX_NAME_TAGS);
   private readonly tagPlayer: (PlayerState | null)[] = new Array(MAX_NAME_TAGS).fill(null);
-  private readonly tagBoxX = new Float32Array(MAX_NAME_TAGS);
-  private readonly tagBoxY = new Float32Array(MAX_NAME_TAGS);
-  private readonly tagBoxW = new Float32Array(MAX_NAME_TAGS);
 
-  private drawNameTag(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    name: string,
-    isLocal: boolean,
-    level?: number,
-  ): void {
-    const displayText = level && level > 1 ? `${name} Lv${level}` : name;
-    const textWidth = measurePixelText(displayText);
-    const bgX = Math.floor(x - textWidth / 2 - 2);
-    const bgY = Math.floor(y - 5);
-    const bgW = Math.ceil(textWidth + 4);
-
-    // Background pill with subtle border
-    ctx.fillStyle = isLocal ? 'rgba(251,191,36,0.15)' : 'rgba(0,0,0,0.55)';
-    ctx.fillRect(bgX, bgY, bgW, 6);
-    ctx.fillStyle = isLocal ? 'rgba(251,191,36,0.3)' : 'rgba(148,163,184,0.15)';
-    ctx.fillRect(bgX, bgY, bgW, 1); // top border highlight
-
-    // Name text
-    drawPixelText(
-      ctx,
-      Math.floor(x) - textWidth / 2,
-      bgY + 1,
-      displayText,
-      isLocal ? '#fbbf24' : '#e5e7eb',
+  /** Queue one name pill (WorldText); the level rides along as a dim suffix. */
+  private drawNameTag(x: number, y: number, name: string, isLocal: boolean, level?: number): void {
+    this.worldText.push(
+      TextKind.Tag, x, y, 4.2, name,
+      isLocal ? '#ffd9a0' : '#f1e7d0',
+      'rgba(148,163,184,0.28)',
+      1,
+      level && level > 1 ? this.levelTag(level) : '',
+      isLocal ? 1 : 0,
     );
   }
 
@@ -3067,104 +3589,6 @@ export class GameRenderer {
     }
   }
 
-  /** Draw boss health bar centered at top of screen */
-  private drawBossHealthBar(
-    ctx: CanvasRenderingContext2D,
-    monsters: MonsterState[],
-    bossPhase: boolean,
-  ): void {
-    let boss: MonsterState | null = null;
-    for (let i = 0; i < monsters.length; i++) {
-      const m = monsters[i];
-      if (!m.alive || !m.type.startsWith('boss_')) continue;
-      if (bossPhase) { boss = m; break; }
-      // Exploring: only a Bekçi shows a bar, once it is hurt or on screen.
-      if (!isMiniBoss(m.type)) continue;
-      if (m.hp < m.maxHp || this.camera.isVisible(m.position.x * TILE_SIZE, m.position.y * TILE_SIZE, TILE_SIZE, TILE_SIZE)) { boss = m; break; }
-    }
-    if (!boss) return;
-
-    // Names come from shared/lore.ts (story bosses and Bekçi alike).
-    let bossName = this.bossBarNames.get(boss.type);
-    if (bossName === undefined) {
-      bossName = (bossLore(boss.type)?.name ?? boss.type).toLocaleUpperCase('tr-TR');
-      this.bossBarNames.set(boss.type, bossName);
-    }
-    const bossColor = BOSS_BAR_COLORS[boss.type] ?? MONSTER_STATS[boss.type].color;
-
-    const barWidth = Math.floor(this.logicalWidth * 0.5);
-    const barHeight = 6;
-    const barX = Math.floor((this.logicalWidth - barWidth) / 2);
-    // Outside the boss phase the floor panel sits at the top centre; a Bekçi's
-    // bar goes under it.
-    const barY = bossPhase ? 8 : 52;
-    const ratio = Math.max(0, boss.hp / boss.maxHp);
-
-    // Boss phase indicator (small dots under name)
-    if (boss.bossPhase > 0) {
-      const phaseCount = boss.bossPhase;
-      const dotSpacing = 6;
-      const dotsX = this.logicalWidth / 2 - ((phaseCount - 1) * dotSpacing) / 2;
-      for (let p = 0; p < phaseCount; p++) {
-        ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(dotsX + p * dotSpacing - 1, barY - 5, 2, 2);
-      }
-    }
-
-    // Name label with boss-specific color
-    const bossNameW = measurePixelText(bossName);
-    drawPixelTextOutlined(
-      ctx,
-      this.logicalWidth / 2 - bossNameW / 2,
-      barY - 2 - PIXEL_FONT_HEIGHT,
-      bossName,
-      bossColor,
-    );
-
-    // 1px black outline
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(barX - 1, barY - 1, barWidth + 2, barHeight + 2);
-
-    // Inner background
-    ctx.fillStyle = '#1a1a2e';
-    ctx.fillRect(barX, barY, barWidth, barHeight);
-
-    // Health fill
-    const filledWidth = Math.ceil(barWidth * ratio);
-    if (filledWidth > 0) {
-      if (ratio > 0.6) {
-        ctx.fillStyle = '#ef4444';
-      } else if (ratio > 0.3) {
-        ctx.fillStyle = '#f97316';
-      } else {
-        ctx.fillStyle = '#dc2626';
-      }
-      ctx.fillRect(barX, barY, filledWidth, barHeight);
-
-      // Top highlight
-      ctx.globalAlpha = 0.25;
-      ctx.fillStyle = '#fca5a5';
-      ctx.fillRect(barX, barY, filledWidth, Math.floor(barHeight / 2));
-      ctx.globalAlpha = 1;
-    }
-
-    // 25% segment lines
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    for (let s = 1; s < 4; s++) {
-      const sx = barX + Math.floor(barWidth * s / 4);
-      ctx.fillRect(sx, barY, 1, barHeight);
-    }
-
-    // Pulsing glow when low
-    if (ratio < 0.3 && ratio > 0) {
-      const pulse = 0.08 + Math.sin(Date.now() * 0.005) * 0.05;
-      ctx.globalAlpha = pulse;
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(barX - 2, barY - 2, barWidth + 4, barHeight + 4);
-      ctx.globalAlpha = 1;
-    }
-  }
-
   /** Draw player mana bar (thin blue line below HP bar) */
   private drawManaBar(
     ctx: CanvasRenderingContext2D,
@@ -3198,61 +3622,44 @@ export class GameRenderer {
     camX: number,
     camY: number,
   ): void {
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
+    // The words go to the crisp pass (WorldText); only the heal sparkle is drawn here.
     for (let i = 0; i < this.damageNumbers.length; i++) {
       const dn = this.damageNumbers[i];
-      const progress = 1 - dn.life / dn.maxLife;
+      const age = dn.maxLife - dn.life;
+      const progress = age / dn.maxLife;
 
-      // Non-linear float: fast at start, decelerating (longer travel for crits)
-      const floatY = Math.pow(progress, 0.6) * (dn.kind === 'critical' ? 32 : 22);
-
-      // Scale-up animation: overshoot then settle
-      const scaleProgress = Math.min(1, progress * 5); // first 20% of life
-      const overshoot = scaleProgress < 0.5 ? 1 + scaleProgress * 0.35 : 1;
-      const baseScale = dn.scale + (1 - dn.scale) * scaleProgress * overshoot;
-      // Merge bump: +15% scale pulse when value increases
-      const currentScale = baseScale * (1 + dn.mergeBumpTimer * 0.15);
+      const isCrit = dn.kind === 'critical';
+      const isLabel = dn.kind === 'label';
+      // Pop: a size up for the first beat, and again when hits merge in.
+      const pop = age < DMG_POP || dn.mergeBumpTimer > 0.6 ? 1 : 0;
+      // A long merged chain grows on its own (5+ hits).
+      const chain = !isLabel && dn.hits >= 5 && !isCrit ? 1 : 0;
+      const size = (isCrit ? 9 : isLabel ? (dn.scale > 1 ? 7.5 : 5.6) : 6) + pop * 1.6 + chain * 1.2;
 
       // Alpha: fade out in last 30%
       const alpha = progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3);
-      ctx.globalAlpha = alpha;
 
-      // Font size based on kind
-      const isCrit = dn.kind === 'critical';
-      const isHeal = dn.kind === 'heal';
-      const isElement = dn.kind === 'fire' || dn.kind === 'ice' || dn.kind === 'poison' || dn.kind === 'holy';
-      // Bitmap font scales in whole pixels only — a fractional scale would
-      // resample the glyphs and reintroduce exactly the blur this replaces.
-      const glyphScale = isCrit ? 2 : 1;
-      const textScale = Math.max(1, Math.round(glyphScale * currentScale));
-      const textW = measurePixelText(dn.text, textScale);
+      // Crit trembles for its first moments.
+      const wobble = dn.shake > 0 && progress < 0.35 ? Math.sin(age * 90) * dn.shake : 0;
+      const x = dn.x - camX + wobble;
+      const y = dn.y - camY;
+      // Small hit counter beside a merged chain: "x4".
+      const hitTag = dn.hits >= 3 && !isLabel && progress < 0.8 ? HIT_TAGS[Math.min(HIT_TAGS.length - 1, dn.hits)] : '';
 
-      // Slight x-wobble for crit
-      const wobble = dn.shake > 0 ? Math.sin(progress * 30) * dn.shake : 0;
-      const dx = Math.floor(dn.x - camX + wobble);
-      const dy = Math.floor(dn.y - camY - floatY);
-
-      // Soft outer glow (additive) — only in first 50% of life, reduced intensity
-      if (progress < 0.5) {
-        const glowAlpha = alpha * (1 - progress / 0.5) * (isCrit ? 0.55 : 0.35);
-        ctx.globalAlpha = glowAlpha;
-        ctx.shadowColor = dn.glow;
-        ctx.shadowBlur = isCrit ? 8 : 4;
-        drawPixelText(ctx, dx - textW / 2, dy, dn.text, dn.glow, textScale);
-        ctx.shadowBlur = 0;
-        ctx.globalAlpha = alpha;
+      if (isCrit) {
+        this.worldText.push(TextKind.Crit, x, y, size, dn.text, age < DMG_POP ? '#ffffff' : dn.color, '#7c2d12', alpha, hitTag);
+      } else {
+        this.worldText.push(
+          isLabel ? TextKind.Label : TextKind.Damage, x, y, size, dn.text,
+          pop && !isLabel ? '#ffffff' : dn.color, '#05060b', alpha, hitTag,
+        );
       }
 
-      drawPixelTextOutlined(ctx, dx - textW / 2, dy, dn.text, dn.color, textScale);
-
       // Heal: upward green sparkle
-      if (isHeal && progress < 0.3) {
+      if (dn.kind === 'heal' && progress < 0.3) {
         ctx.globalAlpha = alpha * 0.5;
         ctx.fillStyle = '#86efac';
-        ctx.fillRect(dx - 1, dy - 3 - progress * 8, 2, 1);
-        ctx.globalAlpha = alpha;
+        ctx.fillRect(x - 1, y - 7 - progress * 8, 2, 1);
       }
     }
     ctx.globalAlpha = 1;
@@ -3265,12 +3672,19 @@ export class GameRenderer {
       const dn = this.damageNumbers[i];
       dn.life -= dt;
       if (dn.mergeBumpTimer > 0) {
-        dn.mergeBumpTimer = Math.max(0, dn.mergeBumpTimer - dt * 4);
+        dn.mergeBumpTimer = Math.max(0, dn.mergeBumpTimer - dt * 5);
       }
+      // Arc: thrown up and sideways, gravity bends it over, drag settles it.
+      dn.x += dn.vx * dt;
+      dn.y += dn.vy * dt;
+      dn.vy += (dn.kind === 'label' ? DMG_GRAVITY * 0.4 : DMG_GRAVITY) * dt;
+      if (dn.vy > 14) dn.vy = 14;
+      dn.vx *= Math.max(0, 1 - dt * 3);
       if (dn.life <= 0) {
         // Swap with last element and pop (O(1))
         this.damageNumbers[i] = this.damageNumbers[this.damageNumbers.length - 1];
         this.damageNumbers.pop();
+        this.dnPool.push(dn);
       } else {
         i++;
       }
@@ -3338,21 +3752,44 @@ export class GameRenderer {
     l.globalAlpha = 1;
     l.fillStyle = darkness ? AMBIENT_DARKNESS : bossPhase ? AMBIENT_BOSS : (AMBIENT_BY_ACT[actOfFloor(state.dungeon.currentFloor)] ?? AMBIENT_BY_ACT[0]);
     l.fillRect(0, 0, w, h);
+    // Per-act split tone, screen-anchored (see Lighting.gradeLightMap).
+    if (QUALITY_PRESETS[this.quality].colorGrade) {
+      gradeLightMap(l, actOfFloor(state.dungeon.currentFloor), bossPhase, LIGHT_MARGIN, LIGHT_MARGIN, this.logicalWidth, this.logicalHeight);
+    }
     l.globalCompositeOperation = 'lighter';
 
     const ox = LIGHT_MARGIN - camX;
     const oy = LIGHT_MARGIN - camY;
     const theme = this.sprites.getTheme();
 
-    // Torches
+    // Torches: a warm pool with a hot core, flickering on smooth time (the
+    // old 8 fps animFrame lookup stepped visibly) and wobbling a pixel, the
+    // way a real flame moves its light.
     const torchSprite = this.getLightSprite(theme.light);
+    const coreSprite = softLight('#ffd9a0');
+    const flick = QUALITY_PRESETS[this.quality].torchFlicker;
     for (let i = 0; i < this.torchPositions.length; i++) {
       const tp = this.torchPositions[i];
-      const noise = this.torchFlicker[(this.animFrame + i * 7) % this.torchFlicker.length];
-      const r = 62 * (1 + noise * 0.08);
-      l.globalAlpha = 0.85 + noise * 0.1;
-      l.drawImage(torchSprite, tp.x + ox - r, tp.y + 6 + oy - r, r * 2, r * 2);
+      const seed = tp.tx * 7 + tp.ty * 13;
+      const noise = flick ? flicker(this.worldTime, seed) : 0;
+      const r = 66 * (1 + noise * 0.07);
+      const jx = noise * 0.9;
+      const jy = flick ? flicker(this.worldTime * 0.8, seed + 5) * 0.7 : 0;
+      l.globalAlpha = 0.86 + noise * 0.1;
+      l.drawImage(torchSprite, tp.x + ox + jx - r, tp.y + 8 + oy + jy - r, r * 2, r * 2);
+      if (coreSprite) {
+        const rc = 22 * (1 + noise * 0.1);
+        l.globalAlpha = 0.5 + noise * 0.12;
+        l.drawImage(coreSprite, tp.x + ox + jx - rc, tp.y + 4 + oy - rc, rc * 2, rc * 2);
+      }
     }
+
+    // Candles, crystals, mushrooms, braziers, lava rocks; stairs, chests, seals.
+    addDecorLights(
+      l, this.decor, this.features, ox, oy,
+      camX - LIGHT_MARGIN, camY - LIGHT_MARGIN, camX + w - LIGHT_MARGIN, camY + h - LIGHT_MARGIN,
+      this.worldTime, bossPhase,
+    );
 
     // Heroes carry their own light
     const heroSprite = this.getLightSprite('#ffe9cf');
@@ -3398,34 +3835,40 @@ export class GameRenderer {
     const ty0 = Math.max(0, Math.floor(camY / TILE_SIZE) - 2);
     const tx1 = Math.min(state.dungeon.width, Math.ceil((camX + this.logicalWidth) / TILE_SIZE) + 2);
     const ty1 = Math.min(state.dungeon.height, Math.ceil((camY + this.logicalHeight) / TILE_SIZE) + 2);
-    const lavaSprite = this.getLightSprite('#ff7a3c');
-    const stairSprite = this.getLightSprite('#9fd8ff');
+    // Lava throws a deep orange-red glow that breathes slowly. Stairs and
+    // chests are lit by Features (above).
+    const lavaSprite = this.getLightSprite('#ff6a2c');
+    const lavaBreath = 0.5 + Math.sin(this.worldTime * 1.1) * 0.06;
     for (let ty = ty0; ty < ty1; ty++) {
       const row = tiles[ty];
       if (!row) continue;
       for (let tx = tx0; tx < tx1; tx++) {
-        const tile = row[tx];
-        if (tile === 'lava') {
-          if (((tx + ty) & 1) !== 0) continue; // every other tile is plenty
-          l.globalAlpha = 0.5;
-          l.drawImage(lavaSprite, tx * TILE_SIZE + 8 + ox - 30, ty * TILE_SIZE + 8 + oy - 30, 60, 60);
-        } else if (tile === 'stairs' || tile === 'chest') {
-          l.globalAlpha = 0.55;
-          l.drawImage(tile === 'stairs' ? stairSprite : lootSprite, tx * TILE_SIZE + 8 + ox - 30, ty * TILE_SIZE + 8 + oy - 30, 60, 60);
-        }
+        if (row[tx] !== 'lava') continue;
+        if (((tx + ty) & 1) !== 0) continue; // every other tile is plenty
+        l.globalAlpha = lavaBreath;
+        l.drawImage(lavaSprite, tx * TILE_SIZE + 8 + ox - 34, ty * TILE_SIZE + 8 + oy - 34, 68, 68);
       }
     }
 
     l.globalAlpha = 1;
+    // [world-visual] The map is one cell per logical px; with smoothing off the
+    // backing-density frame showed every cell as a 2-3 px block, so pools and
+    // the fog edge read as staircases. Bilinear makes the falloff continuous.
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
     ctx.globalCompositeOperation = 'multiply';
     ctx.drawImage(this.lightCanvas, -LIGHT_MARGIN, -LIGHT_MARGIN);
     // Multiply can only dim. A soft-light pass of the same map lifts what the
     // lights touch above the tile's own colour and warms it.
-    ctx.globalCompositeOperation = 'soft-light';
-    ctx.globalAlpha = 0.5;
-    ctx.drawImage(this.lightCanvas, -LIGHT_MARGIN, -LIGHT_MARGIN);
-    ctx.globalAlpha = 1;
+    // (Skipped on the low tier: soft-light is the costliest blend mode there is.)
+    if (QUALITY_PRESETS[this.quality].lightSoft) {
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = 0.5;
+      ctx.drawImage(this.lightCanvas, -LIGHT_MARGIN, -LIGHT_MARGIN);
+      ctx.globalAlpha = 1;
+    }
     ctx.globalCompositeOperation = 'source-over';
+    ctx.imageSmoothingEnabled = prevSmooth;
   }
 
   /**
@@ -3546,53 +3989,11 @@ export class GameRenderer {
     // On medium/high, fog is rasterised one pixel per tile and scaled up with
     // interpolation, which feathers the boundary for free. The batched-fillRect
     // path below stays for `low`, where the extra buffer is not worth it.
-    if (!isSimple) {
-      this.renderFogSoft(ctx, camX, camY, startX, startY, endX, endY);
-      this.renderFogGradientEdges(ctx, state, camX, camY, startX, startY, endX, endY, playersArr);
-      return;
-    }
-
-    const exploredStyle = 'rgba(10,12,30,0.15)';
-
-    // Batch consecutive same-state fog tiles per row into single wider fillRect calls
-    for (let ty = startY; ty < endY; ty++) {
-      const fogRow = this.fogGrid[ty];
-      if (!fogRow) continue;
-      const sy = ty * TILE_SIZE - camY;
-
-      let runStart = -1;
-      let runState: 0 | 1 = 0; // 0 = hidden, 1 = explored
-
-      for (let tx = startX; tx <= endX; tx++) {
-        const fog = tx < endX ? fogRow[tx] : 2; // sentinel to flush last run
-        if (fog === 2 || (runStart >= 0 && fog !== runState)) {
-          // Flush current run
-          if (runStart >= 0) {
-            const sx = runStart * TILE_SIZE - camX;
-            const runW = (tx - runStart) * TILE_SIZE;
-            if (runState === 0) {
-              ctx.fillStyle = '#0a0e1a';
-              ctx.fillRect(sx, sy, runW, TILE_SIZE);
-            } else {
-              ctx.fillStyle = exploredStyle;
-              ctx.fillRect(sx, sy, runW, TILE_SIZE);
-              ctx.globalAlpha = 0.04;
-              ctx.fillStyle = '#1e3a5f';
-              ctx.fillRect(sx, sy, runW, TILE_SIZE);
-              ctx.globalAlpha = 1;
-            }
-            runStart = -1;
-          }
-        }
-        if (fog === 0 || fog === 1) {
-          if (runStart < 0) {
-            runStart = tx;
-            runState = fog as 0 | 1;
-          }
-        }
-      }
-    }
-
+    // [world-visual] Every tier takes the soft field now: it is a tiny buffer
+    // and a single stretched blit, and the low tier's hard 16 px fog blocks
+    // were the most visible eyesore there. Only the vision falloff stays off.
+    this.renderFogSoft(ctx, camX, camY, startX, startY, endX, endY);
+    if (!isSimple) this.renderFogGradientEdges(ctx, state, camX, camY, startX, startY, endX, endY, playersArr);
   }
 
   /**
@@ -3652,14 +4053,52 @@ export class GameRenderer {
     }
     bufCtx.putImageData(img, 0, 0);
 
-    // Half-tile offset puts each source pixel's centre on its tile's centre, so
-    // the interpolated ramp straddles the tile boundary instead of lagging it.
-    const dx = x0 * TILE_SIZE - camX + TILE_SIZE / 2;
-    const dy = y0 * TILE_SIZE - camY + TILE_SIZE / 2;
+    // [world-visual] A buffer pixel stretched to w*TILE_SIZE already lands its
+    // centre on its tile's centre; the half-tile offset that used to be added
+    // here pushed the whole fog field half a tile right and down (it crept over
+    // the lit side of a room and leaked on the other).
+    const dx = x0 * TILE_SIZE - camX;
+    const dy = y0 * TILE_SIZE - camY;
 
+    // A single bilinear stretch from one texel per tile is a tent: straight
+    // ramps with creases at every tile, which read as soft-edged blocks. Upsample
+    // to 4 px per tile, box-blur that twice (accumulation by offset copies,
+    // a few hundred pixels each), then stretch: the edge becomes a smooth,
+    // roughly Gaussian falloff over about a tile.
+    const mw = w * 4, mh = h * 4;
+    if (!this.fogMidA || this.fogMidA.width !== mw || this.fogMidA.height !== mh) {
+      this.fogMidA = document.createElement('canvas');
+      this.fogMidA.width = mw; this.fogMidA.height = mh;
+      this.fogMidACtx = this.fogMidA.getContext('2d');
+      this.fogMidB = document.createElement('canvas');
+      this.fogMidB.width = mw; this.fogMidB.height = mh;
+      this.fogMidBCtx = this.fogMidB.getContext('2d');
+    }
+    const ma = this.fogMidACtx, mb = this.fogMidBCtx;
     const prevSmoothing = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.fogBuffer, dx, dy, w * TILE_SIZE, h * TILE_SIZE);
+    if (ma && mb && this.fogMidA && this.fogMidB) {
+      ma.imageSmoothingEnabled = true;
+      mb.imageSmoothingEnabled = true;
+      ma.globalCompositeOperation = 'copy';
+      ma.globalAlpha = 1;
+      ma.drawImage(this.fogBuffer, 0, 0, mw, mh);
+      // Horizontal then vertical 3-tap box (offset ±3 px = ±3/4 tile).
+      mb.globalCompositeOperation = 'copy'; mb.globalAlpha = 1;
+      mb.drawImage(this.fogMidA, -3, 0);
+      mb.globalCompositeOperation = 'source-over';
+      mb.globalAlpha = 1 / 2; mb.drawImage(this.fogMidA, 3, 0);
+      mb.globalAlpha = 1 / 3; mb.drawImage(this.fogMidA, 0, 0);
+      ma.globalCompositeOperation = 'copy'; ma.globalAlpha = 1;
+      ma.drawImage(this.fogMidB, 0, -3);
+      ma.globalCompositeOperation = 'source-over';
+      ma.globalAlpha = 1 / 2; ma.drawImage(this.fogMidB, 0, 3);
+      ma.globalAlpha = 1 / 3; ma.drawImage(this.fogMidB, 0, 0);
+      ma.globalAlpha = 1;
+      ctx.drawImage(this.fogMidA, dx, dy, w * TILE_SIZE, h * TILE_SIZE);
+    } else {
+      ctx.drawImage(this.fogBuffer, dx, dy, w * TILE_SIZE, h * TILE_SIZE);
+    }
     ctx.imageSmoothingEnabled = prevSmoothing;
   }
 
@@ -3722,13 +4161,19 @@ export class GameRenderer {
     const falloffSize = Math.ceil(extendedVision * 2);
 
     // Rebuild vision falloff canvas if radius changed
-    if (!this.visionFalloffCanvas || this.visionFalloffRadius !== falloffSize) {
-      this.visionFalloffRadius = falloffSize;
+    // [world-visual] Baked at the frame's backing density, so each player's
+    // copy is a 1:1 blit. At logical size it was magnified 2-3× per player,
+    // and with the frame's smoothing on that was several near-full-screen
+    // bilinear upscales a frame (the bulk of the post-pass regression).
+    const vrs = this.renderScale;
+    if (!this.visionFalloffCanvas || this.visionFalloffRadius !== falloffSize * vrs) {
+      this.visionFalloffRadius = falloffSize * vrs;
       this.visionFalloffCanvas = document.createElement('canvas');
-      this.visionFalloffCanvas.width = falloffSize;
-      this.visionFalloffCanvas.height = falloffSize;
+      this.visionFalloffCanvas.width = falloffSize * vrs;
+      this.visionFalloffCanvas.height = falloffSize * vrs;
       const vCtx = this.visionFalloffCanvas.getContext('2d');
       if (vCtx) {
+        vCtx.scale(vrs, vrs);
         const cx = falloffSize / 2;
         const cy = falloffSize / 2;
         const grad = vCtx.createRadialGradient(cx, cy, visionPx * 0.6, cx, cy, extendedVision);
@@ -3741,14 +4186,21 @@ export class GameRenderer {
       }
     }
 
+    // Already at backing density: snapped to a backing pixel with nearest
+    // sampling it is a plain copy (bilinear at a sub-pixel offset was not).
+    const vSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
     for (let i = 0; i < playersArr.length; i++) {
       const p = playersArr[i];
       if (!p.alive) continue;
 
       const pcx = p.position.x * TILE_SIZE + TILE_SIZE / 2 - camX;
       const pcy = p.position.y * TILE_SIZE + TILE_SIZE / 2 - camY;
-      ctx.drawImage(this.visionFalloffCanvas, pcx - extendedVision, pcy - extendedVision);
+      const fx = Math.round((pcx - extendedVision) * vrs) / vrs;
+      const fy = Math.round((pcy - extendedVision) * vrs) / vrs;
+      ctx.drawImage(this.visionFalloffCanvas, fx, fy, falloffSize, falloffSize);
     }
+    ctx.imageSmoothingEnabled = vSmooth;
   }
 
   /**
@@ -3842,6 +4294,273 @@ export class GameRenderer {
     }
   }
 
+  // ===== COMBAT JUICE HELPERS =====
+
+  private readonly moteColorCache = new Map<string, readonly string[]>();
+  /** A constant [colour, white] pair per affix colour, for ParticleSystem.burst. */
+  private moteColors(color: string): readonly string[] {
+    let c = this.moteColorCache.get(color);
+    if (!c) { c = [color, color, '#ffffff']; this.moteColorCache.set(color, c); }
+    return c;
+  }
+
+  /** The entity's reaction record, created on first sight. */
+  private getReact(id: string, facing: Direction): EntityReact {
+    let r = this.reacts.get(id);
+    if (!r) {
+      r = {
+        hitAt: -1e9, hitDX: 0, hitDY: 0, hitPow: 0, hitCrit: false,
+        facing, flipAt: -1e9, spawnAt: -1e9, strikeAt: -1e9, phase: 'idle', stagger: 0,
+        localHitAt: -1e9, dead: false,
+      };
+      this.reacts.set(id, r);
+    }
+    return r;
+  }
+
+  /** Hitstop, shortened under reduced motion. */
+  private hitstop(ms: number): void {
+    this.freezeFrame(this.reducedMotion ? ms * 0.4 : ms);
+  }
+
+  /** Camera micro-punch along a direction (no-op under reduced motion / shake off). */
+  private punchToward(dx: number, dy: number, amount: number): void {
+    if (this.reducedMotion || this.shakeScale <= 0) return;
+    this.camera.punchHit(dx, dy, amount);
+  }
+
+  /**
+   * One hit landing: sparks thrown along the blow, an impact ring in the
+   * damage type's colour, and for a crit a light glint. Rings and glints are
+   * cheap and always shown; particles follow the quality preset.
+   */
+  private spawnImpact(
+    x: number, y: number, dx: number, dy: number, dType: DamageType | undefined,
+    crit: boolean, pow: number, particlesOn: boolean,
+  ): void {
+    const ang = Math.atan2(dy, dx);
+    const type = dType ?? 'physical';
+    if (particlesOn) {
+      const sparks = crit ? SPARK_CRIT
+        : type === 'fire' ? SPARK_FIRE
+        : type === 'ice' ? SPARK_ICE
+        : type === 'poison' ? SPARK_POISON
+        : type === 'holy' ? SPARK_HOLY
+        : SPARK_PHYS;
+      // Streaks in a cone along the blow.
+      this.particles.burst(x, y, crit ? 9 : 4 + Math.round(pow * 3), sparks,
+        70, 150 + pow * 70, 1.2, 2.4, 0.08, 0.22, 0, 0.86, ang, crit ? 1.9 : 1.2, 'line');
+      switch (type) {
+        case 'fire':
+          this.particles.burst(x, y, 4, SPARK_FIRE, 15, 45, 1, 2, 0.3, 0.6, -70, 0.95, -Math.PI / 2, 1.6, 'square', 1);
+          break;
+        case 'ice':
+          this.particles.burst(x, y, 5, SPARK_ICE, 40, 90, 1, 2, 0.25, 0.5, 220, 0.93, ang, 2.4, 'square', 1, false);
+          break;
+        case 'poison':
+          this.particles.burst(x, y, 4, SPARK_POISON, 20, 60, 1.5, 2.5, 0.3, 0.55, 180, 0.95, -Math.PI / 2, 2.4, 'circle', 1);
+          break;
+        case 'holy':
+          this.particles.burst(x, y, 4, SPARK_HOLY, 10, 30, 2, 3, 0.35, 0.6, -60, 0.95, -Math.PI / 2, 1.2, 'star', 1);
+          break;
+        default:
+          break;
+      }
+    }
+    this.fx.ring(x, y, 1.5, crit ? 15 : 6 + pow * 6, crit ? 0.3 : 0.18,
+      crit ? '#fde047' : RING_COLOR[type] ?? '#fef3c7', crit ? 2 : 1);
+    if (crit) {
+      this.fx.glint(x, y - 2, 13, 0.3, '#fde047');
+      this.fx.ring(x, y, 4, 22, 0.4, '#ffffff', 1);
+    }
+  }
+
+  /**
+   * A monster died. Runs once per monster whichever way the death arrives
+   * (HP to zero in a snapshot, or the monster dropped from state). Painted
+   * monsters shatter into pieces of their own picture; spirits dissolve
+   * upward; anything without a painting plays the old collapse.
+   */
+  private onMonsterDeath(
+    id: string, tileX: number, tileY: number, type: MonsterType, facing: Direction,
+    isElite: boolean, particlesOn: boolean,
+  ): void {
+    const r = this.reacts.get(id);
+    if (r) {
+      if (r.dead) return;
+      r.dead = true;
+    }
+    const stats = MONSTER_STATS[type];
+    if (!stats) return;
+    const isBoss = type.startsWith('boss_');
+    const size = TILE_SIZE * stats.size;
+    const renderSize = Math.floor(size);
+    const cx = tileX * TILE_SIZE + renderSize / 2;
+    const footY = tileY * TILE_SIZE + renderSize + 1;
+    const midY = footY - renderSize * 0.6;
+    const color = stats.color ?? '#ffffff';
+    const dx = r ? r.hitDX : 0;
+    const dy = r ? r.hitDY : 0;
+    const ghost = GHOST_DEATH.has(type);
+    const artH = (isBoss ? renderSize * 2 : Math.max(26, renderSize * 1.9)) * (isElite ? 1.15 : 1);
+    const cols = isBoss ? 5 : isElite ? 4 : 3;
+    const rows = isBoss ? 6 : isElite ? 5 : 4;
+    const key = monsterArtKey(type);
+    const shattered = this.fx.shatter(
+      key, cx, footY, artH, artAspect(key), facing === 'left', cols, rows, dx, dy,
+      isBoss ? 1.3 : ghost ? 0.6 : 1, ghost,
+    );
+    if (!shattered) {
+      // No painting (yet): the sprite collapse.
+      this.dyingEntities.push({
+        x: tileX * TILE_SIZE + TILE_SIZE / 2, y: tileY * TILE_SIZE + TILE_SIZE / 2, type, color,
+        elapsed: 0, duration: isBoss ? 700 : 380, isBoss, facing, isElite,
+        tipDir: facing === 'left' ? 1 : -1,
+      });
+    }
+
+    if (particlesOn) {
+      this.particles.emitDeathSoul(cx, midY, color);
+      this.particles.burst(cx, footY - 1, isBoss ? 14 : 7, DUST, 20, 55, 1, 2.5, 0.3, 0.6, 30, 0.9, -Math.PI / 2, Math.PI * 1.4, 'square', 1);
+      if (type === 'bomber' || type === 'fire_imp' || type === 'lava_slime') this.particles.emitFireTrail(cx, midY);
+      else if (type === 'frost_spirit') this.particles.emitIceStorm(cx, midY);
+      else if (type === 'bone_mage') this.particles.emitMagicBurst(cx, midY);
+      if (isBoss) this.particles.emitDeathExplosion(cx, midY, color);
+    }
+    this.fx.ring(cx, footY - 1, 3, isBoss ? 40 : 14, isBoss ? 0.6 : 0.32, color, isBoss ? 2 : 1, 0.45);
+    this.fx.ring(cx, midY, 2, isBoss ? 28 : 10, 0.22, '#ffffff', 1);
+    if (type === 'bomber' || type === 'fire_imp') this.addScorch(cx, footY - 3, 0.9);
+    else if (type === 'frost_spirit') this.addFrost(cx, footY - 3, 1);
+    if (!ghost) this.addBloodSplatter(cx, footY - 3, color, isBoss ? 2.2 : isElite ? 1.4 : 1);
+    if (isBoss) this.addCrater(cx, footY - 3, 2.4);
+
+    const localKill = r !== undefined && this.nowMs - r.localHitAt < KILL_CREDIT_MS;
+    if (isBoss) {
+      this.camera.shakeBossSlam();
+      this.triggerScreenFlash('#ffffff', 0.45);
+      this.hitstop(170);
+      this.fx.ring(cx, midY, 6, 70, 0.8, '#fde68a', 2);
+    } else if (localKill) {
+      this.camera.shake(isElite ? 3 : 2, isElite ? 170 : 110);
+      this.hitstop(isElite ? 90 : 50);
+    }
+    if (localKill) this.registerKill(isElite || isBoss);
+  }
+
+  /** Death, revive and level-up edges for a hero, with their flourishes. */
+  private heroTransitions(player: PlayerState, anim: HeroAnim, nowMs: number): void {
+    const cx = player.position.x * TILE_SIZE + TILE_SIZE / 2;
+    const footY = player.position.y * TILE_SIZE + TILE_SIZE;
+    if (!anim.seen) {
+      anim.seen = true;
+      anim.wasAlive = player.alive;
+      anim.level = player.level;
+      return;
+    }
+    if (anim.wasAlive && !player.alive) {
+      anim.deathAt = nowMs;
+      this.fx.ring(cx, footY - 1, 3, 20, 0.5, '#ef4444', 2, 0.45);
+    } else if (!anim.wasAlive && player.alive) {
+      anim.reviveAt = nowMs;
+      anim.popAt = nowMs;
+      this.fx.pillar(cx, footY, 7, 46, 0.8, '#86efac');
+      this.fx.ring(cx, footY - 1, 3, 24, 0.6, '#86efac', 2, 0.45);
+      this.fx.ring(cx, footY - 12, 2, 16, 0.4, '#ffffff', 1);
+      if (QUALITY_PRESETS[this.quality].particles) {
+        this.particles.burst(cx, footY - 4, 14, REVIVE_MOTES, 15, 45, 1, 2.5, 0.5, 1, -60, 0.96, -Math.PI / 2, 1.8, 'star', 2);
+      }
+    }
+    anim.wasAlive = player.alive;
+    if (player.level > anim.level) {
+      anim.popAt = nowMs;
+      this.fx.pillar(cx, footY, 9, 60, 0.9, '#fde047');
+      this.fx.ring(cx, footY - 1, 3, 30, 0.7, '#fde047', 2, 0.45);
+      this.fx.ring(cx, footY - 1, 2, 18, 0.5, '#ffffff', 1, 0.45);
+      this.fx.glint(cx, footY - 34, 12, 0.45, '#fde047');
+      if (QUALITY_PRESETS[this.quality].particles) {
+        this.particles.burst(cx, footY - 6, 18, LEVEL_MOTES, 20, 60, 1, 2.5, 0.6, 1.2, -50, 0.96, -Math.PI / 2, 2.2, 'star', 2);
+      }
+      this.addCombatLabel(player.id, `Seviye ${player.level}!`, '#fde047', true);
+    }
+    anim.level = player.level;
+  }
+
+  /**
+   * The weapon's trace at the moment a blow lands: a crescent for swings, a
+   * tapered streak for thrusts, a muzzle ring for shots, a glyph ring for
+   * casts. Aimed along manual aim for the local hero, else along facing.
+   */
+  private spawnSmear(
+    player: PlayerState, family: string, cx: number, cy: number, isLocal: boolean,
+    monsters?: Record<string, MonsterState>,
+  ): void {
+    // Manual aim, else the enemy the server auto-targets (nearest in reach),
+    // else facing. A smear pointing away from the victim reads as a miss.
+    let angle = isLocal && this.aimAngle !== null ? this.aimAngle : DIR_ANGLE[player.facing];
+    if (!(isLocal && this.aimAngle !== null) && monsters) {
+      let best = 9;
+      for (const id in monsters) {
+        const m = monsters[id];
+        if (!m.alive || m.hidden) continue;
+        const ddx = m.position.x - player.position.x;
+        const ddy = m.position.y - player.position.y;
+        const d2 = ddx * ddx + ddy * ddy;
+        if (d2 < best) { best = d2; angle = Math.atan2(ddy, ddx); }
+      }
+    }
+    const color = CLASS_SPARK[player.class] ?? '#ffffff';
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    switch (family) {
+      case 'swing':
+        this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 2.6, 18, 6, 0.18, color);
+        break;
+      case 'thrust':
+        this.fx.smear(SMEAR_THRUST, cx + cos * 5, cy + sin * 5, angle, 0, 24, 2.5, 0.15, color);
+        break;
+      case 'shoot':
+        this.fx.ring(cx + cos * 11, cy + sin * 11, 1, 6, 0.14, color, 1);
+        this.fx.smear(SMEAR_THRUST, cx + cos * 9, cy + sin * 9, angle, 0, 12, 1.5, 0.1, '#ffffff');
+        break;
+      case 'cast':
+        this.fx.ring(cx + cos * 8, cy + sin * 8 - 3, 1, 8, 0.22, color, 1);
+        this.fx.glint(cx + cos * 8, cy + sin * 8 - 3, 6, 0.18, color);
+        break;
+      default:
+        this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 1.6, 11, 3, 0.14, color);
+        break;
+    }
+  }
+
+  /** Local kill bookkeeping: multikill words and streak milestones. */
+  private registerKill(big: boolean): void {
+    const now = this.nowMs;
+    const id = this.localIdForFx;
+    this.multiKillCount = now - this.multiKillAt < MULTIKILL_MS ? this.multiKillCount + 1 : 1;
+    this.multiKillAt = now;
+    this.streakCount = now - this.lastKillAt < STREAK_MS ? this.streakCount + 1 : 1;
+    this.lastKillAt = now;
+    const pos = this.prevEntityPositions.get(id);
+    const px = pos ? pos.x * TILE_SIZE + TILE_SIZE / 2 : 0;
+    const py = pos ? pos.y * TILE_SIZE + TILE_SIZE : 0;
+    if (this.multiKillCount >= 2) {
+      const n = Math.min(MULTIKILL_WORDS.length - 1, this.multiKillCount);
+      this.addCombatLabel(id, MULTIKILL_WORDS[n], MULTIKILL_COLORS[n], true, 1);
+      if (pos) this.fx.ring(px, py - 2, 4, 16 + n * 5, 0.4, MULTIKILL_COLORS[n], 2, 0.45);
+      this.hitstop(25 + n * 12);
+      if (n >= 4) this.triggerScreenFlash(MULTIKILL_COLORS[n], 0.08);
+    } else if (this.streakCount >= 5 && this.streakCount % 5 === 0) {
+      const k = Math.min(STREAK_WORDS.length - 1, this.streakCount / 5 - 1);
+      this.addCombatLabel(id, STREAK_WORDS[k], '#fbbf24', true, 2);
+      if (pos) {
+        this.fx.ring(px, py - 2, 4, 26, 0.5, '#fbbf24', 2, 0.45);
+        this.fx.glint(px, py - 30, 10, 0.35, '#fde047');
+      }
+    } else if (big && pos) {
+      this.fx.glint(px, py - 30, 8, 0.25, '#fde68a');
+    }
+  }
+
   private detectHpChanges(state: GameState, localPlayerId: string, players: PlayerState[], monsters: MonsterState[]): void {
     const preset = QUALITY_PRESETS[this.quality];
 
@@ -3854,6 +4573,18 @@ export class GameRenderer {
         const wy = p.position.y * TILE_SIZE;
         const serverMeta = this.pendingDamageMeta.get(p.id);
         if (serverMeta) this.pendingDamageMeta.delete(p.id);
+        if (diff > 0) {
+          const r = this.getReact(p.id, p.facing);
+          let hx = serverMeta?.kx ?? 0;
+          let hy = serverMeta?.ky ?? 0;
+          const hm = Math.sqrt(hx * hx + hy * hy);
+          if (hm > 0.001) { hx /= hm; hy /= hm; } else { hx = 0; hy = 0; }
+          r.hitAt = this.nowMs;
+          r.hitDX = hx;
+          r.hitDY = hy;
+          r.hitPow = Math.min(1, 0.45 + (diff / Math.max(1, p.maxHp)) * 3);
+          r.hitCrit = serverMeta?.isCrit ?? false;
+        }
         if (diff > 0 && p.id === localPlayerId) {
           const kx = serverMeta?.kx ?? 0;
           const ky = serverMeta?.ky ?? 0;
@@ -3881,7 +4612,7 @@ export class GameRenderer {
             : dType === 'poison' ? 'poison'
             : dType === 'holy' ? 'holy'
             : 'damage';
-          this.addDamageNumber(wx, wy, diff, false, kind);
+          this.addDamageNumber(wx, wy, diff, false, kind, p.id);
           if (preset.particles) {
             this.particles.emitHit(wx, wy);
             this.particles.emitBloodSplatter(wx, wy + TILE_SIZE / 2);
@@ -3921,7 +4652,7 @@ export class GameRenderer {
             }
           }
         } else {
-          this.addDamageNumber(wx, wy, Math.abs(diff), true, 'heal');
+          this.addDamageNumber(wx, wy, Math.abs(diff), true, 'heal', p.id);
           if (preset.particles) {
             this.particles.emitHealSparkles(wx, wy + TILE_SIZE / 2);
           }
@@ -3939,6 +4670,7 @@ export class GameRenderer {
       this.prevHp.set(p.id, p.hp);
     }
 
+    const localP = state.players[localPlayerId];
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i];
       const prev = this.prevHp.get(m.id);
@@ -3957,102 +4689,85 @@ export class GameRenderer {
             : dType === 'poison' ? 'poison'
             : dType === 'holy' ? 'holy'
             : 'damage';
-          this.addDamageNumber(wx, wy, diff, false, kind);
-          if (preset.particles) {
-            this.particles.emitHit(wx, wy, MONSTER_STATS[m.type].color);
-            if (isCrit) this.particles.emitCriticalHit(wx, wy);
-            if (dType === 'fire') this.particles.emitBurnFlare(wx, wy + TILE_SIZE / 2);
-            else if (dType === 'ice') this.particles.emitFreezeShatter(wx, wy + TILE_SIZE / 2);
-            else if (dType === 'poison') this.particles.emitPoisonCloud(wx, wy + TILE_SIZE / 2);
-            else if (dType === 'holy') this.particles.emitHealEffect(wx, wy + TILE_SIZE / 2);
+          // Direction of the blow: the server's knockback when it sent one,
+          // otherwise away from the local hero.
+          let dx = serverMeta?.kx ?? 0;
+          let dy = serverMeta?.ky ?? 0;
+          let mag = Math.sqrt(dx * dx + dy * dy);
+          if (mag < 0.001 && localP) {
+            dx = m.position.x - localP.position.x;
+            dy = m.position.y - localP.position.y;
+            mag = Math.sqrt(dx * dx + dy * dy);
           }
-          // Screen shake — only for notable events (boss, crit), not every hit
-          // Normal hits on monsters: no shake (sprite squash + particles = enough feedback)
-          if (m.type.startsWith('boss_')) {
-            // Boss damage — small punch
-            this.camera.shake(2, 110);
-            this.freezeFrame(30);
-          } else if (isCrit) {
-            // Crit — subtle, not big
-            this.camera.shake(1.5, 90);
+          if (mag > 0.001) { dx /= mag; dy /= mag; } else { dx = 0; dy = -1; }
+          const isBoss = m.type.startsWith('boss_');
+          const ratio = diff / Math.max(1, m.maxHp);
+          const pow = Math.min(1, (isBoss ? 0.35 + ratio * 8 : 0.4 + ratio * 2.2) + (isCrit ? 0.35 : 0));
+          const local = serverMeta?.sourceId !== undefined && serverMeta.sourceId === localPlayerId;
+
+          const r = this.getReact(m.id, m.facing);
+          r.hitAt = this.nowMs;
+          r.hitDX = dx;
+          r.hitDY = dy;
+          r.hitPow = pow;
+          r.hitCrit = isCrit;
+          if (local) r.localHitAt = this.nowMs;
+
+          this.addDamageNumber(wx, wy, diff, false, kind, m.id, dx);
+          // Impact point: the body's middle, nudged toward the attacker.
+          const size = TILE_SIZE * MONSTER_STATS[m.type].size;
+          this.spawnImpact(
+            m.position.x * TILE_SIZE + size / 2 - dx * 3,
+            m.position.y * TILE_SIZE + size * 0.35 - dy * 2,
+            dx, dy, dType, isCrit, pow, preset.particles,
+          );
+
+          if (local) {
+            // Hitstop and a camera nudge along the blow: the two cheapest,
+            // strongest "this connected" signals. Scaled by how much the hit
+            // took and capped, so a flurry stays fluid.
+            this.hitstop(isCrit ? 70 : Math.min(55, 18 + ratio * 160));
+            this.punchToward(dx, dy, isCrit ? 1.7 : 0.6 + pow * 0.6);
           }
-          // Normal monster hit → NO screen shake (fixes "her vuruşta sallanıyor")
+          if (isCrit) this.camera.shakeCrit();
+          if (isBoss && this.nowMs - this.lastBossFlashAt > BOSS_FLASH_GAP_MS) {
+            // Boss hits used to shake and freeze on every single hit. Now: a
+            // faint flash at most a few times a second, crits a little more.
+            this.lastBossFlashAt = this.nowMs;
+            this.triggerScreenFlash('#ffffff', isCrit ? 0.12 : 0.05);
+            if (local) this.hitstop(isCrit ? 80 : 35);
+          }
         }
       }
       if (prev !== undefined && m.hp <= 0 && (prev > 0)) {
-        const wx = m.position.x * TILE_SIZE + TILE_SIZE / 2;
-        const wy = m.position.y * TILE_SIZE + TILE_SIZE / 2;
-        if (preset.particles) {
-          this.particles.emitDeath(wx, wy, MONSTER_STATS[m.type].color);
-          this.particles.emitDeathSoul(wx, wy, MONSTER_STATS[m.type].color);
-        }
-        // Add blood splatter at death location, in the monster's own colour
-        this.addBloodSplatter(wx, wy, MONSTER_STATS[m.type].color, m.type.startsWith('boss_') ? 2.2 : 1);
-        // Boss death = big shake
-        if (m.type.startsWith('boss_')) {
-          this.camera.shakeBossSlam();
-          this.triggerScreenFlash('#ffffff', 0.7);
-          this.freezeFrame(120);
-        } else {
-          this.camera.shake(3, 150);
-          this.triggerScreenFlash('#ffffff', 0.14);
-          this.freezeFrame(70);
-        }
+        this.onMonsterDeath(m.id, m.position.x, m.position.y, m.type, m.facing, m.isElite, preset.particles);
       }
       this.prevHp.set(m.id, m.hp);
     }
 
     // Update snapshot for next tick + detect disappearing monsters (server drops dead ones)
-    const preset2 = QUALITY_PRESETS[this.quality];
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i];
-      this.prevMonsterSnapshot.set(m.id, {
-        x: m.position.x * TILE_SIZE + TILE_SIZE / 2,
-        y: m.position.y * TILE_SIZE + TILE_SIZE / 2,
-        type: m.type,
-        isBoss: m.type.startsWith('boss_'),
-        facing: m.facing,
-        isElite: m.isElite,
-      });
+      let snap = this.prevMonsterSnapshot.get(m.id);
+      if (!snap) {
+        snap = { x: 0, y: 0, type: m.type, isBoss: false, facing: m.facing, isElite: false };
+        this.prevMonsterSnapshot.set(m.id, snap);
+      }
+      // Tile coordinates of the drawn (interpolated) body when known.
+      const drawn = this.prevEntityPositions.get(m.id);
+      snap.x = drawn ? drawn.x : m.position.x;
+      snap.y = drawn ? drawn.y : m.position.y;
+      snap.type = m.type;
+      snap.isBoss = m.type.startsWith('boss_');
+      snap.facing = m.facing;
+      snap.isElite = m.isElite;
     }
     // Any snapshot id that has prevHp > 0 but is missing from state.monsters = just died
     for (const [id, snap] of this.prevMonsterSnapshot) {
       if (state.monsters[id]) continue;
       const prev = this.prevHp.get(id);
       if (prev !== undefined && prev > 0) {
-        const color = MONSTER_STATS[snap.type as keyof typeof MONSTER_STATS]?.color ?? '#ffffff';
-        if (preset2.particles) {
-          this.particles.emitDeath(snap.x, snap.y, color);
-          this.particles.emitDeathSoul(snap.x, snap.y, color);
-          // Content monsters go out in their own element.
-          if (snap.type === 'bomber' || snap.type === 'fire_imp') this.particles.emitFireTrail(snap.x, snap.y);
-          else if (snap.type === 'frost_spirit') this.particles.emitIceStorm(snap.x, snap.y);
-          else if (snap.type === 'bone_mage') this.particles.emitMagicBurst(snap.x, snap.y);
-        }
-        if (snap.type === 'bomber' || snap.type === 'fire_imp') this.addScorch(snap.x, snap.y, 0.9);
-        else if (snap.type === 'frost_spirit') this.addFrost(snap.x, snap.y, 1);
-        this.addBloodSplatter(snap.x, snap.y, color, snap.isBoss ? 2.2 : 1);
-        if (snap.isBoss) this.addCrater(snap.x, snap.y, 2.4);
-        // Client-side dying entity for squash+spin
-        this.dyingEntities.push({
-          x: snap.x, y: snap.y, type: snap.type, color,
-          elapsed: 0, duration: snap.isBoss ? 700 : 380,
-          isBoss: snap.isBoss,
-          facing: snap.facing,
-          isElite: snap.isElite,
-          // Which way the corpse tips — away from the facing direction reads as
-          // "knocked over" rather than "fell asleep".
-          tipDir: snap.facing === 'left' ? 1 : -1,
-        });
-        if (snap.isBoss) {
-          this.camera.shakeBossSlam();
-          this.triggerScreenFlash('#ffffff', 0.7);
-          this.freezeFrame(120);
-        } else {
-          this.camera.shake(3, 150);
-          this.triggerScreenFlash('#ffffff', 0.12);
-          this.freezeFrame(55);
-        }
+        this.onMonsterDeath(id, snap.x, snap.y, snap.type as MonsterType, snap.facing, snap.isElite, preset.particles);
       }
       this.prevMonsterSnapshot.delete(id);
       this.prevHp.delete(id);
@@ -4200,35 +4915,20 @@ export class GameRenderer {
     const ix = Math.floor(x);
 
     const isChest = tileType === 'chest';
-    const label = isChest ? '[R] Aç' : '[R] İn';
+    const label = isChest ? 'Sandığı Aç' : 'Aşağı İn';
     const accentColor = isChest ? '#fbbf24' : '#38bdf8';
 
-    // Measure text width
-    const textW = measurePixelText(label);
-
-    const pillW = Math.ceil(textW) + 10;
     const pillH = 12;
-    const px = ix - Math.floor(pillW / 2);
-    const py = iy - Math.floor(pillH / 2);
 
-    // Pulsing glow behind
+    // Pulsing glow behind the pill (the pill and its words are WorldText's)
     const pulse = 0.5 + Math.sin(this.animFrame * 0.5) * 0.25;
-    ctx.globalAlpha = pulse;
+    ctx.globalAlpha = pulse * 0.55;
     ctx.fillStyle = accentColor;
-    ctx.fillRect(px - 3, py - 3, pillW + 6, pillH + 6);
+    ctx.beginPath();
+    ctx.ellipse(ix, iy, 22, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.globalAlpha = 1;
-
-    // Background pill
-    ctx.fillStyle = 'rgba(0,0,0,0.85)';
-    ctx.fillRect(px, py, pillW, pillH);
-
-    // Border
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 0.5;
-    ctx.strokeRect(px, py, pillW, pillH);
-
-    // Label text
-    drawPixelText(ctx, ix - textW / 2, iy - PIXEL_FONT_HEIGHT / 2, label, accentColor);
+    this.worldText.push(TextKind.Prompt, ix, iy, 4.2, label, accentColor, '#05060b', 1, 'R');
 
     // Small arrow pointing down
     ctx.fillStyle = accentColor;

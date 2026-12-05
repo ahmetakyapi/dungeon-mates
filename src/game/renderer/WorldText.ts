@@ -1,0 +1,371 @@
+// ==========================================
+// Dungeon Mates — crisp in-world text
+//
+// The frame is laid out at 480×270 (360×240 on phones) and scaled up, so any
+// text drawn into it comes out blocky or blurred next to the vector heroes.
+// GameRenderer queues its words here instead (name tags, damage numbers,
+// combat words, loot names, prompts) in logical screen coordinates, and after
+// the frame has been scaled onto the visible canvas this pass draws them once,
+// at the canvas's own density, with real fonts.
+//
+// Fixed pools, cached font strings and a width cache: a frame of text
+// allocates nothing (measureText runs only for a string it has not seen).
+// ==========================================
+
+const MAX = 96;
+
+/** What a queued string is; decides its face, size clamp and decoration. */
+export const TextKind = {
+  /** Player name pill. */
+  Tag: 0,
+  /** Floating number. */
+  Damage: 1,
+  /** Critical hit number. */
+  Crit: 2,
+  /** Combat word ("Kırılma!"). */
+  Label: 3,
+  /** Small hit counter beside a merged number ("x4"). */
+  Hits: 4,
+  /** Item / weapon name over the ground. */
+  Item: 5,
+  /** Interaction pill: key cap + verb ("R Aç"). */
+  Prompt: 6,
+  /** Bare key cap ("R"). */
+  Key: 7,
+} as const;
+export type TextKind = (typeof TextKind)[keyof typeof TextKind];
+
+/** Logical size → CSS px clamp per kind: [min, max]. */
+const CLAMP: ReadonlyArray<readonly [number, number]> = [
+  [11.5, 15], // Tag
+  [13, 24], // Damage
+  [18, 34], // Crit
+  [13, 24], // Label
+  [10.5, 14], // Hits
+  [11.5, 14.5], // Item
+  [12, 15.5], // Prompt
+  [11, 14], // Key
+];
+
+const FAMILY_BODY = 0;
+const FAMILY_DISPLAY = 1;
+/**
+ * Which face each kind uses. Everything speaks the menus' sans (Space
+ * Grotesk): numbers and combat words in a heavy cut, so a hit reads as the
+ * same product as the HUD and the menus, not as a pixel-font sticker.
+ */
+const KIND_FAMILY = [FAMILY_BODY, FAMILY_BODY, FAMILY_BODY, FAMILY_BODY, FAMILY_BODY, FAMILY_BODY, FAMILY_BODY, FAMILY_BODY];
+const KIND_WEIGHT = ['600', '700', '700', '700', '700', '600', '600', '700'];
+/** Em scale per kind (the body face is wide enough at 1). */
+const KIND_EM = [1, 1, 1.02, 0.94, 1, 1, 1, 1];
+
+/** Plate materials: the HUD's warm near-black and gold hairline. */
+const PLATE = 'rgba(14,12,15,0.8)';
+const PLATE_LOCAL = 'rgba(40,24,12,0.86)';
+const PLATE_EDGE = 'rgba(201,164,104,0.36)';
+const PLATE_EDGE_LOCAL = 'rgba(255,184,92,0.72)';
+const PLATE_SHEEN = 'rgba(255,236,200,0.07)';
+const SUB_TONE = 'rgba(179,171,158,0.92)';
+const SUB_TONE_LOCAL = 'rgba(255,217,160,0.82)';
+const KEY_FACE = '#2a2423';
+const KEY_SHADOW = '#050406';
+const KEY_INK = '#efe8dc';
+const NUMBER_EDGE = '#0b0807';
+const CRIT_SHADOW = 'rgba(28,10,5,0.8)';
+const CHAIN_TONE = '#ffd59a';
+
+export class WorldText {
+  private n = 0;
+  private readonly kind = new Uint8Array(MAX);
+  private readonly x = new Float32Array(MAX);
+  private readonly y = new Float32Array(MAX);
+  private readonly size = new Float32Array(MAX);
+  private readonly alpha = new Float32Array(MAX);
+  private readonly text: string[] = new Array(MAX).fill('');
+  private readonly sub: string[] = new Array(MAX).fill('');
+  private readonly color: string[] = new Array(MAX).fill('#fff');
+  private readonly edge: string[] = new Array(MAX).fill('#000');
+  private readonly flag = new Uint8Array(MAX);
+
+  /** Name pills already placed this frame (device px), for the overlap lift. */
+  private tags = 0;
+  private readonly tagL = new Float32Array(16);
+  private readonly tagR = new Float32Array(16);
+  private readonly tagT = new Float32Array(16);
+  private readonly tagB = new Float32Array(16);
+
+  /** Zoom applied around the screen centre while the world is drawn. */
+  private zoom = 1;
+  private zcx = 0;
+  private zcy = 0;
+
+  private families: [string, string] = ['system-ui, sans-serif', 'system-ui, sans-serif'];
+  private familiesReady = false;
+  /** fonts[family*2+weightIdx] → px → font string, filled on demand. */
+  private readonly fonts = new Map<number, string>();
+  /** Width of a string at 100 px, per kind. */
+  private readonly widths: Map<string, number>[] = [];
+
+  constructor() {
+    for (let k = 0; k < 8; k++) this.widths.push(new Map());
+  }
+
+  /** Called at the start of every frame. */
+  begin(zoom: number, cx: number, cy: number): void {
+    this.n = 0;
+    this.zoom = zoom;
+    this.zcx = cx;
+    this.zcy = cy;
+  }
+
+  /** Coordinates pushed after the zoom transform has been popped. */
+  screenSpace(): void { this.zoom = 1; }
+
+  /**
+   * Queue one string. `x, y` are logical coordinates in the space currently
+   * being drawn (inside the zoom transform until screenSpace()); `y` is the
+   * vertical centre. `size` is in logical px.
+   */
+  push(kind: TextKind, x: number, y: number, size: number, text: string, color: string, edge = '#05060b', alpha = 1, sub = '', flag = 0): void {
+    if (this.n >= MAX || alpha <= 0.01 || text === '') return;
+    const i = this.n++;
+    const z = this.zoom;
+    this.kind[i] = kind;
+    this.x[i] = z === 1 ? x : this.zcx + (x - this.zcx) * z;
+    this.y[i] = z === 1 ? y : this.zcy + (y - this.zcy) * z;
+    this.size[i] = size * (z === 1 ? 1 : Math.sqrt(z));
+    this.text[i] = text;
+    this.sub[i] = sub;
+    this.color[i] = color;
+    this.edge[i] = edge;
+    this.alpha[i] = alpha;
+    this.flag[i] = flag;
+  }
+
+  private readFamilies(): void {
+    if (this.familiesReady || typeof document === 'undefined') return;
+    const cs = getComputedStyle(document.documentElement);
+    const body = cs.getPropertyValue('--font-body').trim();
+    const display = cs.getPropertyValue('--font-display').trim();
+    this.families = [
+      `${body ? `${body}, ` : ''}system-ui, sans-serif`,
+      `${display ? `${display}, ` : ''}${body ? `${body}, ` : ''}system-ui, sans-serif`,
+    ];
+    this.familiesReady = true;
+    this.fonts.clear();
+    for (let k = 0; k < this.widths.length; k++) this.widths[k].clear();
+    // Web fonts arrive after the first frames: measure again once they are in.
+    if (document.fonts && document.fonts.status !== 'loaded') {
+      document.fonts.ready.then(() => {
+        this.fonts.clear();
+        for (let k = 0; k < this.widths.length; k++) this.widths[k].clear();
+      }).catch(() => undefined);
+    }
+  }
+
+  private font(kind: number, px: number): string {
+    const key = kind * 1000 + px;
+    let f = this.fonts.get(key);
+    if (f === undefined) {
+      f = `${KIND_WEIGHT[kind]} ${px}px ${this.families[KIND_FAMILY[kind]]}`;
+      this.fonts.set(key, f);
+    }
+    return f;
+  }
+
+  /** Width of `s` at `px`, measured once per string at 100 px. */
+  private width(ctx: CanvasRenderingContext2D, kind: number, s: string, px: number): number {
+    const cache = this.widths[kind];
+    let w = cache.get(s);
+    if (w === undefined) {
+      if (cache.size > 400) cache.clear();
+      const prev = ctx.font;
+      ctx.font = this.font(kind, 100);
+      w = ctx.measureText(s).width;
+      ctx.font = prev;
+      cache.set(s, w);
+    }
+    return (w * px) / 100;
+  }
+
+  /**
+   * Draw the queue onto the visible canvas. `kx, ky`: device px per logical px
+   * on each axis (they differ when the frame is stretched to the screen);
+   * `dpr`: device px per CSS px, for the size clamps.
+   */
+  flush(ctx: CanvasRenderingContext2D, kx: number, ky: number, dpr: number): void {
+    const n = this.n;
+    if (n === 0) return;
+    this.readFamilies();
+    const kt = Math.sqrt(kx * ky);
+    this.tags = 0;
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    for (let i = 0; i < n; i++) {
+      const kind = this.kind[i];
+      const clamp = CLAMP[kind];
+      let px = this.size[i] * kt * KIND_EM[kind];
+      const lo = clamp[0] * dpr * KIND_EM[kind];
+      const hi = clamp[1] * dpr * KIND_EM[kind];
+      if (px < lo) px = lo; else if (px > hi) px = hi;
+      px = Math.round(px);
+      const cx = this.x[i] * kx;
+      const cy = this.y[i] * ky;
+      const text = this.text[i];
+      ctx.globalAlpha = this.alpha[i];
+      ctx.font = this.font(kind, px);
+
+      switch (kind) {
+        case TextKind.Tag: this.drawTag(ctx, i, cx, cy, px, dpr); break;
+        case TextKind.Prompt: this.drawPrompt(ctx, i, cx, cy, px, dpr); break;
+        case TextKind.Key: this.drawKey(ctx, text, cx, cy, px, dpr, this.color[i]); break;
+        default: {
+          const w = this.width(ctx, kind, text, px);
+          const x0 = Math.round(cx - w / 2);
+          const y0 = Math.round(cy);
+          const heavy = kind === TextKind.Crit || kind === TextKind.Damage || kind === TextKind.Label;
+          if (kind === TextKind.Crit) {
+            // A dropped shadow under the outline: reads as another kind of number.
+            ctx.fillStyle = CRIT_SHADOW;
+            ctx.fillText(text, x0 + px * 0.05, y0 + px * 0.07);
+          }
+          // A thinner outline than the pixel face needed: the sans holds its shape.
+          ctx.lineWidth = Math.max(2, px * (heavy ? 0.17 : 0.2));
+          const edge = this.edge[i];
+          ctx.strokeStyle = edge === '#05060b' ? NUMBER_EDGE : edge;
+          ctx.strokeText(text, x0, y0);
+          ctx.fillStyle = this.color[i];
+          ctx.fillText(text, x0, y0);
+          const sub = this.sub[i];
+          if (sub) {
+            // Chain tag ("x3") beside the number, smaller, in the Hits face.
+            const sp = Math.round(px * 0.55);
+            ctx.font = this.font(TextKind.Hits, sp);
+            const sx = x0 + w + Math.round(px * 0.18);
+            const sy = Math.round(y0 - px * 0.18);
+            ctx.lineWidth = Math.max(2, sp * 0.22);
+            ctx.strokeText(sub, sx, sy);
+            ctx.fillStyle = CHAIN_TONE;
+            ctx.fillText(sub, sx, sy);
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Name pill: dark rounded plate, the name, then the level in a dimmer tone. */
+  private drawTag(ctx: CanvasRenderingContext2D, i: number, cx: number, cy: number, px: number, dpr: number): void {
+    const text = this.text[i];
+    const sub = this.sub[i];
+    const local = this.flag[i] === 1;
+    const w = this.width(ctx, TextKind.Tag, text, px);
+    const gap = sub ? Math.round(px * 0.4) : 0;
+    const sw = sub ? this.width(ctx, TextKind.Tag, sub, px) * 0.86 : 0;
+    const padX = Math.round(px * 0.55);
+    const h = Math.round(px * 1.55);
+    const total = w + gap + sw + padX * 2;
+    const x0 = Math.round(cx - total / 2);
+    let y0 = Math.round(cy - h / 2);
+    // Lift above any pill already placed that this one would overlap.
+    const step = h + Math.round(2 * dpr);
+    for (let tries = 0; tries < 6; tries++) {
+      let hit = false;
+      for (let j = 0; j < this.tags; j++) {
+        if (x0 < this.tagR[j] && x0 + total > this.tagL[j] && y0 < this.tagB[j] && y0 + h > this.tagT[j]) { hit = true; break; }
+      }
+      if (!hit) break;
+      y0 -= step;
+    }
+    if (this.tags < this.tagL.length) {
+      const t = this.tags++;
+      this.tagL[t] = x0; this.tagR[t] = x0 + total; this.tagT[t] = y0; this.tagB[t] = y0 + h;
+    }
+    cy = y0 + h / 2;
+    // A full pill, like the menus' chips: plate, gold hairline, a faint top sheen.
+    const r = Math.round(h / 2);
+    ctx.fillStyle = local ? PLATE_LOCAL : PLATE;
+    roundRect(ctx, x0, y0, total, h, r);
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, Math.round(dpr));
+    ctx.strokeStyle = local ? PLATE_EDGE_LOCAL : PLATE_EDGE;
+    ctx.stroke();
+    ctx.fillStyle = PLATE_SHEEN;
+    roundRect(ctx, x0 + r * 0.5, y0 + Math.max(1, Math.round(dpr)), total - r, Math.max(1, Math.round(dpr)), 0);
+    ctx.fill();
+    ctx.fillStyle = this.color[i];
+    ctx.fillText(text, x0 + padX, Math.round(cy + px * 0.04));
+    if (sub) {
+      const prev = ctx.font;
+      ctx.font = this.font(TextKind.Tag, Math.round(px * 0.86));
+      ctx.fillStyle = local ? SUB_TONE_LOCAL : SUB_TONE;
+      ctx.fillText(sub, x0 + padX + w + gap, Math.round(cy + px * 0.06));
+      ctx.font = prev;
+    }
+  }
+
+  private drawKey(ctx: CanvasRenderingContext2D, key: string, cx: number, cy: number, px: number, dpr: number, accent: string): number {
+    const w = Math.max(px * 1.45, this.width(ctx, TextKind.Key, key, px) + px * 0.8);
+    const h = Math.round(px * 1.5);
+    const x0 = Math.round(cx - w / 2);
+    const y0 = Math.round(cy - h / 2);
+    const r = Math.round(px * 0.28);
+    ctx.fillStyle = KEY_SHADOW;
+    roundRect(ctx, x0, y0 + Math.round(2 * dpr), w, h, r);
+    ctx.fill();
+    ctx.fillStyle = KEY_FACE;
+    roundRect(ctx, x0, y0, w, h, r);
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, Math.round(dpr));
+    ctx.strokeStyle = accent;
+    ctx.stroke();
+    const tw = this.width(ctx, TextKind.Key, key, px);
+    ctx.fillStyle = KEY_INK;
+    ctx.fillText(key, Math.round(cx - tw / 2), Math.round(cy + px * 0.04));
+    return w;
+  }
+
+  /** "R Aç": key cap, verb, on a dark pill edged in the accent colour. */
+  private drawPrompt(ctx: CanvasRenderingContext2D, i: number, cx: number, cy: number, px: number, dpr: number): void {
+    const key = this.sub[i];
+    const verb = this.text[i];
+    const accent = this.color[i];
+    const vw = this.width(ctx, TextKind.Prompt, verb, px);
+    const kw = Math.max(px * 1.45, this.width(ctx, TextKind.Key, key, px) + px * 0.8);
+    const pad = Math.round(px * 0.45);
+    const gap = Math.round(px * 0.5);
+    const h = Math.round(px * 2.1);
+    const total = pad + kw + gap + vw + pad * 1.6;
+    const x0 = Math.round(cx - total / 2);
+    const y0 = Math.round(cy - h / 2);
+    ctx.fillStyle = PLATE;
+    roundRect(ctx, x0, y0, total, h, Math.round(h / 2));
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, Math.round(dpr));
+    ctx.strokeStyle = accent;
+    ctx.stroke();
+    const font = ctx.font;
+    ctx.font = this.font(TextKind.Key, px);
+    this.drawKey(ctx, key, x0 + pad + kw / 2, cy, px, dpr, accent);
+    ctx.font = font;
+    ctx.fillStyle = accent;
+    ctx.fillText(verb, x0 + pad + kw + gap, Math.round(cy + px * 0.04));
+  }
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}

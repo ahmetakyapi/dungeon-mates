@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { cleanPlayerName, loadPlayerName, PLAYER_NAME_MAX } from '@/lib/player-name';
 import { ROOM_CODE_LENGTH } from '../../../shared/types';
-import { Button, Panel, PixelIcon, Screen } from './ui';
+import { Button, Panel, Icon, Screen } from './ui';
 
 type JoinPromptProps = {
   roomCode: string;
@@ -46,7 +46,7 @@ export function JoinPrompt({ roomCode, onJoin, onBack }: JoinPromptProps) {
     <Screen>
       <Panel size="lg" tone={validCode ? 'ember' : 'danger'} className="flex w-full max-w-[520px] flex-col items-center gap-5 p-5 text-center sm:p-8">
         <div className="flex flex-col items-center gap-2.5">
-          {!validCode && <PixelIcon name="door" size={36} color="var(--gu-danger-hi)" />}
+          {!validCode && <Icon name="door" size={36} color="var(--gu-danger-hi)" />}
           <h1 className="gu-title gu-title--lg">{validCode ? 'Odaya Katıl' : 'Davet Geçersiz'}</h1>
           <p className="gu-lede max-w-[38ch]">
             {validCode
@@ -90,7 +90,7 @@ export function JoinPrompt({ roomCode, onJoin, onBack }: JoinPromptProps) {
         )}
 
         <Button variant={validCode ? 'quiet' : 'ember'} size={validCode ? 'sm' : 'lg'} onClick={onBack}>
-          <PixelIcon name="home" size={12} /> Ana Sayfaya Dön
+          <Icon name="home" size={16} /> Ana Sayfaya Dön
         </Button>
       </Panel>
     </Screen>

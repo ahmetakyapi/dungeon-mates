@@ -65,14 +65,118 @@ export function setTile(tiles: TileType[][], x: number, y: number, type: TileTyp
  * device pixels while a pixel-art hero stays on whole ones. `budget` caps the
  * backing store of large canvases on dense screens.
  */
-export function densityFor(cssScale: number, logicalW: number, logicalH: number, budget = 5_500_000): number {
-  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+export function densityFor(
+  cssScale: number, logicalW: number, logicalH: number, budget = 5_500_000, maxDpr = 3,
+): number {
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   const cap = Math.sqrt(budget / Math.max(1, logicalW * logicalH));
   if (cssScale * dpr <= cap) return cssScale * dpr;
   // Over budget: step the device ratio down by halves, so the canvas is still
   // a simple multiple of its CSS size.
   for (let m = Math.floor(dpr * 2) / 2; m >= 1; m -= 0.5) if (cssScale * m <= cap) return cssScale * m;
   return Math.max(1, Math.min(cssScale, Math.floor(cap)));
+}
+
+// ── device budget ─────────────────────────────────────────────────────────
+
+let lowEndCache: boolean | null = null;
+
+/**
+ * Phones, tablets and small machines: touch-first pointer, four cores or
+ * fewer, four gigabytes or less, or Save-Data. Decorative canvases back
+ * themselves at a lower density and repaint less often there.
+ */
+export function lowEnd(): boolean {
+  if (lowEndCache !== null) return lowEndCache;
+  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  lowEndCache = coarse
+    || (nav.hardwareConcurrency ?? 8) <= 4
+    || (nav.deviceMemory ?? 8) <= 4
+    || nav.connection?.saveData === true;
+  return lowEndCache;
+}
+
+/** Highest device ratio a decorative canvas backs itself at. */
+export function canvasDprCap(): number {
+  return lowEnd() ? 1.5 : 2;
+}
+
+// ── on screen, without waiting for the observer ───────────────────────────
+
+/*
+ * Every looping canvas asks "am I on screen?" once per frame. An
+ * IntersectionObserver answers late when the main thread is busy (its
+ * callbacks queue behind rendering, so on a slow phone mid-scroll a canvas
+ * that has left the screen keeps painting, which keeps the thread busy...).
+ * Here the answer is arithmetic on the scroll position against boxes measured
+ * only when the layout changes, so it costs nothing per frame and is never
+ * stale. A canvas inside a pinned scene is measured by its whole track (the
+ * sticky stage is on screen for all of it).
+ */
+
+type Screen = { el: Element; top: number; bottom: number; margin: number };
+const screens = new Set<Screen>();
+let measureRaf = 0;
+let bodyRo: ResizeObserver | null = null;
+let lastScrollAt = -1e9;
+
+function measureScreens(): void {
+  measureRaf = 0;
+  const y = window.scrollY;
+  screens.forEach((s) => {
+    const r = s.el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) { s.top = -1e9; s.bottom = -1e9; return; } // display: none
+    s.top = r.top + y;
+    s.bottom = r.bottom + y;
+  });
+}
+function queueMeasure(): void {
+  if (!measureRaf) measureRaf = requestAnimationFrame(measureScreens);
+}
+function onScroll(): void {
+  lastScrollAt = performance.now();
+}
+
+/** Whether the page has scrolled in the last 160ms. Scenes paint less often while it does. */
+export function isScrolling(now = performance.now()): boolean {
+  return now - lastScrollAt < 160;
+}
+
+/**
+ * Track `el` (or the pinned track / section around it) against the viewport.
+ * `visible()` is cheap enough to call every frame; `stop()` releases it.
+ */
+export function watchScreen(el: Element, margin = 80): { visible: () => boolean; stop: () => void } {
+  const target = el.closest('.lp-pin') ?? el;
+  const s: Screen = { el: target, top: 0, bottom: 0, margin };
+  if (screens.size === 0) {
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', queueMeasure);
+    bodyRo = new ResizeObserver(queueMeasure);
+    bodyRo.observe(document.body);
+  }
+  screens.add(s);
+  const r = target.getBoundingClientRect();
+  s.top = r.top + window.scrollY;
+  s.bottom = r.bottom + window.scrollY;
+  queueMeasure();
+  return {
+    visible: () => {
+      if (document.hidden) return false;
+      const y = window.scrollY;
+      return s.bottom + s.margin > y && s.top - s.margin < y + window.innerHeight;
+    },
+    stop: () => {
+      screens.delete(s);
+      if (screens.size === 0) {
+        window.removeEventListener('scroll', onScroll);
+        window.removeEventListener('resize', queueMeasure);
+        bodyRo?.disconnect();
+        bodyRo = null;
+      }
+    },
+  };
 }
 
 type ArtState = 'pending' | 'ready' | 'missing';

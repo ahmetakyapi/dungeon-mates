@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CLASS_ORDER, CLASS_STATS, MAX_BOTS, MAX_PLAYERS } from '../../../shared/types';
 import type { PlayerClass, PlayerState } from '../../../shared/types';
-import { Button, Chip, Panel, PixelIcon, CLASS_ICON } from './ui';
+import { Button, Chip, Panel, Icon, CLASS_ICON } from './ui';
 
 /** Marks an AI companion wherever a player's name is shown. */
 export function BotChip({ className = '' }: { className?: string }) {
@@ -68,7 +68,7 @@ export function BotControls({ players, canEdit, onAdd, onRemove, variant = 'pane
             const color = CLASS_STATS[bot.class].color;
             return (
               <li key={bot.id} className="gu-well gu-slot-row" style={{ ['--c' as string]: color } as CSSProperties}>
-                <span className="gu-avatar"><PixelIcon name={CLASS_ICON[bot.class]} size={24} /></span>
+                <span className="gu-avatar"><Icon name={CLASS_ICON[bot.class]} size={24} /></span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-[16px] font-semibold">{bot.name}</span>
                   <span className="gu-label" style={{ color }}>{CLASS_STATS[bot.class].label}</span>
@@ -109,7 +109,7 @@ export function BotControls({ players, canEdit, onAdd, onRemove, variant = 'pane
             </div>
           </div>
           <Button variant="stone" block disabled={full} onClick={() => onAdd(choice === 'auto' ? undefined : choice)}>
-            <PixelIcon name="plus" size={12} /> {full ? 'Oda Dolu' : 'Bot Ekle'}
+            <Icon name="plus" size={16} /> {full ? 'Oda Dolu' : 'Bot Ekle'}
           </Button>
           <p className="gu-text">Botlar seni izler, düşen yoldaşı kaldırır, ganimeti sana bırakır. Bir arkadaşın katılırsa bot yerini ona bırakır.</p>
         </>
@@ -130,7 +130,7 @@ export function BotControls({ players, canEdit, onAdd, onRemove, variant = 'pane
       <Button aria-expanded={open} aria-controls="bot-panel" onClick={() => setOpen((v) => !v)}>
         <span className="font-[family-name:var(--font-body)] text-[14px] font-medium text-[color:var(--gu-dim)]">Botlar</span>
         <span className="gu-num">{bots.length}/{MAX_BOTS}</span>
-        <PixelIcon name={open ? 'up' : 'down'} size={12} />
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
       </Button>
       {open && (
         <Panel

@@ -2,9 +2,13 @@
 // server (npm run dev:server) and asserts the combat loop actually works.
 //
 //   npm run dev:server                     # in one shell
-//   node scripts/smoke.mjs                 # in another
-//   DM_SERVER=http://localhost:3010 node scripts/smoke.mjs   # non-default port
+//   npm run check:smoke                    # in another (tsx: state frames are decoded with shared/state-frame.ts)
+//   DM_SERVER=http://localhost:3010 npm run check:smoke   # non-default port
 import { io } from 'socket.io-client';
+// The shared module compiles as CommonJS under tsx (no "type": "module"), so
+// its named exports arrive on the namespace or on `default`.
+const stateFrame = await import('../shared/state-frame.ts');
+const applyStateFrame = stateFrame.applyStateFrame ?? stateFrame.default.applyStateFrame;
 
 // Port follows the server's own default; override with DM_SERVER when 3001 is busy.
 const SERVER = process.env.DM_SERVER ?? 'http://localhost:3001';
@@ -109,7 +113,17 @@ function bfsStep(state, from, to) {
   return { x: dx / mag, y: dy / mag };
 }
 
-socket.on('game:state', (state) => {
+// The live server streams keyframes + deltas (shared/state-frame.ts).
+let frameState = null;
+let frameSeq = -1;
+socket.on('game:frame', (frame) => {
+  const next = applyStateFrame(frameState, frameSeq, frame);
+  if (!next) { socket.emit('state:resync'); return; }
+  frameState = next;
+  frameSeq = frame.s;
+  onState(next);
+});
+function onState(state) {
   seen.ticks += 1;
   seen.maxFloor = Math.max(seen.maxFloor, state.dungeon.currentFloor);
 
@@ -167,7 +181,7 @@ socket.on('game:state', (state) => {
   // Second skill (Yer Sarsıntısı) whenever something is in reach.
   if (bestD < 2.5) socket.emit('player:use_skill2');
   socket.emit('player:interact');
-});
+}
 
 setTimeout(() => {
   const ok = (label, cond) => console.log(`${cond ? 'PASS' : 'FAIL'}  ${label}`);

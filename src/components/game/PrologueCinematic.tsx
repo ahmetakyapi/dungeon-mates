@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PixelButton } from '@/components/ui/PixelButton';
+import { Button } from './ui';
+import { HERO_ACTION, drawHero, heroIdlePhase, setHeroDensity } from '@/game/renderer/HeroSprites';
+import type { PlayerClass } from '../../../shared/types';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -647,11 +649,6 @@ function PresentCanvas() {
 
     drawGate(ctx, 32, 10, frame);
 
-    const heroX = 20 + Math.sin(frame * 0.05) * 0.5;
-    drawHeroWarrior(ctx, heroX, 24, frame);
-    drawHeroMage(ctx, heroX + 14, 24, frame);
-    drawHeroArcher(ctx, heroX + 28, 24, frame);
-
     for (let i = 0; i < 5; i++) {
       const wx = (frame * 0.5 + i * 20) % 100;
       const wy = 20 + Math.sin(frame * 0.2 + i) * 5;
@@ -665,69 +662,99 @@ function PresentCanvas() {
     px(ctx, 38, 15, 24, 25, '#fbbf24');
     ctx.globalAlpha = 1;
   }, []);
-  return <PixelCanvas draw={draw} width={100} height={50} scale={4} className="rounded-lg" />;
+  return (
+    <div className="relative" style={{ width: 400, height: 200 }}>
+      <PixelCanvas draw={draw} width={100} height={50} scale={4} className="rounded-lg" />
+      <PartyOverlay />
+    </div>
+  );
 }
 
-// ── Simplified hero draws ──
-function drawHeroWarrior(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number) {
-  const walkY = [0, -1, 0, 1][frame % 4];
-  px(ctx, x + 4, y + 13, 3, 2, '#6b7280');
-  px(ctx, x + 9, y + 13, 3, 2, '#6b7280');
-  px(ctx, x + 5, y + 11, 2, 3, '#991b1b');
-  px(ctx, x + 9, y + 11, 2, 3, '#991b1b');
-  px(ctx, x + 5, y + 7 + walkY, 6, 5, '#b91c1c');
-  px(ctx, x + 4, y + 6 + walkY, 8, 5, '#9ca3af');
-  px(ctx, x + 6, y + 8 + walkY, 4, 1, '#fbbf24');
-  px(ctx, x + 1, y + 6 + walkY, 3, 5, '#3b82f6');
-  px(ctx, x + 1, y + 6 + walkY, 3, 1, '#6b7280');
-  px(ctx, x + 12, y + 3 + walkY, 1, 8, '#d1d5db');
-  px(ctx, x + 12, y + 10 + walkY, 1, 1, '#78350f');
-  px(ctx, x + 5, y + 2, 6, 4, '#fcd5b4');
-  px(ctx, x + 4, y + 1, 8, 2, '#6b7280');
-  px(ctx, x + 3, y - 1, 2, 3, '#fbbf24');
-  px(ctx, x + 11, y - 1, 2, 3, '#fbbf24');
-  px(ctx, x + 6, y - 2, 4, 1, '#dc2626');
-  px(ctx, x + 7, y - 3, 2, 1, '#ef4444');
-}
+// ── The party before the gate: the game's own chibi heroes ──
 
-function drawHeroMage(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number) {
-  const walkY = [0, -1, 0, 1][frame % 4];
-  const crystalPulse = Math.sin(frame * 0.4) > 0.5;
-  px(ctx, x + 3, y + 7 + walkY, 10, 6, '#7c3aed');
-  px(ctx, x + 4, y + 13, 3, 2, '#5b21b6');
-  px(ctx, x + 9, y + 13, 3, 2, '#5b21b6');
-  px(ctx, x + 4, y + 5 + walkY, 8, 3, '#8b5cf6');
-  px(ctx, x + 13, y + 1, 1, 12, '#78350f');
-  px(ctx, x + 12, y + 0, 3, 2, crystalPulse ? '#ddd6fe' : '#a78bfa');
-  px(ctx, x + 13, y + 0, 1, 1, crystalPulse ? '#ffffff' : '#c4b5fd');
-  px(ctx, x + 6, y + 5, 4, 2, '#e5e7eb');
-  px(ctx, x + 5, y + 2, 6, 4, '#fcd5b4');
-  px(ctx, x + 4, y + 1, 8, 2, '#7c3aed');
-  px(ctx, x + 6, y - 1, 4, 1, '#5b21b6');
-  px(ctx, x + 7, y - 2, 2, 1, '#4c1d95');
-  px(ctx, x + 8, y - 3, 1, 1, '#3b0764');
-  px(ctx, x + 7, y + 0, 2, 1, '#fbbf24');
-}
+/** Scene coordinates (100×50 logical) of each hero's feet; drawn left to right. */
+const PARTY_FEET: readonly { cls: PlayerClass; x: number }[] = [
+  { cls: 'warrior', x: 13 }, { cls: 'healer', x: 26 }, { cls: 'archer', x: 39 },
+  { cls: 'mage', x: 61 }, { cls: 'rogue', x: 74 }, { cls: 'alchemist', x: 87 },
+];
+const PARTY_FEET_Y = 45;
+/** Hero logical px per scene px: the figures stand about as tall as the gate opening. */
+const PARTY_SCALE = 0.6;
+const SCENE_SCALE = 4;
 
-function drawHeroArcher(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number) {
-  const walkY = [0, -1, 0, 1][frame % 4];
-  px(ctx, x + 4, y + 13, 3, 2, '#78350f');
-  px(ctx, x + 9, y + 13, 3, 2, '#78350f');
-  px(ctx, x + 5, y + 11, 2, 3, '#374151');
-  px(ctx, x + 9, y + 11, 2, 3, '#374151');
-  px(ctx, x + 4, y + 6 + walkY, 8, 5, '#854d0e');
-  px(ctx, x + 5, y + 6 + walkY, 6, 1, '#a3650e');
-  px(ctx, x + 11, y + 5 + walkY, 2, 5, '#78350f');
-  px(ctx, x + 11, y + 4 + walkY, 1, 1, '#d1d5db');
-  px(ctx, x + 12, y + 4 + walkY, 1, 1, '#d1d5db');
-  px(ctx, x + 1, y + 4 + walkY, 1, 8, '#78350f');
-  px(ctx, x + 2, y + 4 + walkY, 1, 1, '#fbbf24');
-  px(ctx, x + 2, y + 11 + walkY, 1, 1, '#fbbf24');
-  px(ctx, x + 5, y + 2, 6, 4, '#fcd5b4');
-  px(ctx, x + 4, y + 1, 8, 2, '#15803d');
-  px(ctx, x + 5, y + 0, 6, 1, '#166534');
-  px(ctx, x + 6, y + 2, 1, 1, '#1a1a2e');
-  px(ctx, x + 9, y + 2, 1, 1, '#1a1a2e');
+/**
+ * The six heroes facing the viewer in front of the gate, on a canvas laid
+ * over the pixel scene. The backing store is at device density and the
+ * heroes are baked at it (HeroSprites cache), so they stay crisp while the
+ * scene keeps its chunky pixels. Each greets the viewer in turn when the
+ * scene opens, then breathes and blinks. Eight redraws a second at most;
+ * reduced motion gets one still frame.
+ */
+function PartyOverlay() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(100 * SCENE_SCALE * dpr);
+    canvas.height = Math.round(50 * SCENE_SCALE * dpr);
+    const k = SCENE_SCALE * dpr * PARTY_SCALE;
+
+    const paint = (frame: number) => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      setHeroDensity(k);
+      for (let i = 0; i < PARTY_FEET.length; i++) {
+        const { cls, x } = PARTY_FEET[i];
+        const fx = x * SCENE_SCALE * dpr;
+        const fy = PARTY_FEET_Y * SCENE_SCALE * dpr;
+        // Contact shadow
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, 8 * k, 2.6 * k, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        // Staggered greeting: hero i waves for 12 frames starting at 6 + 5i.
+        const since = frame - (6 + i * 5);
+        const waving = since >= 0 && since < 12;
+        ctx.setTransform(k, 0, 0, k, fx, fy);
+        drawHero(
+          ctx, -8, -16, cls, 'down',
+          waving ? HERO_ACTION.wave : HERO_ACTION.idle,
+          waving ? since & 3 : heroIdlePhase(cls, frame),
+        );
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    };
+
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    if (reduced) { paint(0); return; }
+    let raf = 0;
+    let start = 0;
+    let last = -1;
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      if (document.hidden) return;
+      if (!start) start = now;
+      const f = Math.floor((now - start) / 125);
+      if (f === last) return;
+      last = f;
+      paint(f);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden
+      className="pointer-events-none absolute inset-0"
+      style={{ width: 100 * SCENE_SCALE, height: 50 * SCENE_SCALE }}
+    />
+  );
 }
 
 // ══════════════════════════════════════════════════
@@ -743,15 +770,15 @@ const BG_CLASS: Record<Scene, string> = {
   ritual: 'from-black via-amber-950/20 to-black',
   catastrophe: 'from-black via-red-950/60 to-black',
   corruption: 'from-black via-red-950/40 to-black',
-  present: 'from-[#04070d] via-[#0c1222] to-[#04070d]',
+  present: 'from-[#0b0a0c] via-[#1a1311] to-[#0b0a0c]',
 };
 
 const SCENE_LABELS: Record<Scene, string> = {
   darkness: 'Altı Yüz Yıl Önce',
   king: 'Taht Salonu — Zephara',
   ritual: 'Ateş-i Kadim\'in Çekirdeği',
-  catastrophe: 'Felaket',
-  corruption: 'Sonrası',
+  catastrophe: 'Ritüelin Gecesi',
+  corruption: 'Felaketin Ardından',
   present: '',
 };
 
@@ -873,7 +900,7 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
 
   return (
     <motion.div
-      className="fixed inset-0 z-[96] flex flex-col items-center justify-center overflow-hidden"
+      className="gu fixed inset-0 z-[96] flex flex-col items-center justify-center overflow-hidden"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.8, ease: EASE }}
@@ -962,7 +989,7 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
           {/* Scene label */}
           {SCENE_LABELS[scene] && (
             <motion.p
-              className="dm-label text-dm-gold/90"
+              className="font-[family-name:var(--font-serif)] text-[17px] italic tracking-[0.01em] text-[color:var(--gu-gold)] sm:text-[19px]"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.8, delay: 0.2 }}
@@ -979,7 +1006,7 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
             className="relative"
           >
             <div
-              className="pointer-events-none absolute inset-0 -m-4 rounded-xl blur-xl"
+              className="pointer-events-none absolute inset-0 -m-10 rounded-full"
               style={{
                 background: scene === 'catastrophe' || scene === 'corruption'
                   ? 'radial-gradient(circle, rgba(220,38,38,0.15) 0%, transparent 70%)'
@@ -999,9 +1026,9 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
           {/* Darkness subtitle */}
           {scene === 'darkness' && (
             <motion.p
-              className="mt-1 max-w-sm font-body text-sm leading-relaxed text-zinc-500 lg:text-base"
+              className="mt-1 max-w-[40ch] font-[family-name:var(--font-serif)] text-[17px] leading-relaxed text-[color:var(--gu-dim)] sm:text-[19px]"
               initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 0.7, y: 0 }}
+              animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 2, duration: 1, ease: EASE }}
             >
               Ateş-i Kadim sönüyordu. Zephara&apos;nın güneşi, yavaşça, karanlığa teslim oluyordu.
@@ -1010,22 +1037,22 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
 
           {/* Dialogue lines */}
           {currentDialogue.length > 0 && (
-            <div className="mt-2 flex max-w-md flex-col gap-2 lg:max-w-lg">
+            <div className="mt-2 flex max-w-[34rem] flex-col gap-2.5">
               {currentDialogue.map((line, i) => (
                 <AnimatePresence key={i}>
                   {i < visibleLines && (
                     <motion.p
-                      className={`font-body leading-relaxed ${
+                      className={`font-[family-name:var(--font-serif)] text-[17px] leading-relaxed sm:text-[19px] ${
                         scene === 'catastrophe' && i === currentDialogue.length - 1
-                          ? 'text-base font-bold text-red-400 lg:text-lg'
+                          ? 'font-semibold text-[color:var(--gu-danger-hi)]'
                           : scene === 'catastrophe'
-                          ? 'text-sm text-red-300/90 lg:text-base'
+                          ? 'text-[#f3b4a8]'
                           : isNarration
-                          ? 'text-sm text-zinc-300 lg:text-base'
-                          : 'text-sm text-zinc-200 lg:text-base'
+                          ? 'text-[color:var(--gu-dim)]'
+                          : 'italic text-[color:var(--gu-parch)]'
                       } ${
                         scene === 'present' && i === currentDialogue.length - 1
-                          ? '!text-dm-gold !text-base lg:!text-lg'
+                          ? '!text-[color:var(--gu-torch)] not-italic'
                           : ''
                       }`}
                       style={{
@@ -1056,24 +1083,25 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
                 animate={{ y: 0, opacity: 1 }}
                 transition={{ duration: 0.5, ease: EASE }}
               >
-                <PixelButton
-                  variant="gold"
+                <Button
+                  variant="ember"
+                  size="lg"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleSkip();
                   }}
                 >
                   Zephara&apos;ya İn
-                </PixelButton>
+                </Button>
               </motion.div>
             )}
           </AnimatePresence>
 
           {/* Skip hint */}
           <motion.p
-            className="mt-2 font-pixel text-[7px] text-zinc-600 lg:text-[9px] 2xl:text-[11px]"
+            className="gu-label mt-2"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.4 }}
+            animate={{ opacity: 1 }}
             transition={{ delay: 2, duration: 0.5 }}
           >
             Enter ile geç

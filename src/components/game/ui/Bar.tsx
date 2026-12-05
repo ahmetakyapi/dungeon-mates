@@ -27,16 +27,23 @@ export function Bar({ value, max, color, height = 18, children, label, ghost, ti
   const v = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   const prev = useRef(v);
   const [flash, setFlash] = useState(false);
+  const [heal, setHeal] = useState(false);
 
   useEffect(() => {
     if (!ghost) { prev.current = v; return; }
-    if (v < prev.current - 0.004) {
+    const before = prev.current;
+    prev.current = v;
+    if (v < before - 0.004) {
       setFlash(true);
       const t = setTimeout(() => setFlash(false), 280);
-      prev.current = v;
       return () => clearTimeout(t);
     }
-    prev.current = v;
+    // A real heal (not the slow regen tick) gets its own bright pulse.
+    if (v > before + 0.03) {
+      setHeal(true);
+      const t = setTimeout(() => setHeal(false), 420);
+      return () => clearTimeout(t);
+    }
   }, [v, ghost]);
 
   const style = { ['--h' as string]: `${height}px`, ...(color ? { ['--c' as string]: color } : null) } as CSSProperties;
@@ -46,6 +53,7 @@ export function Bar({ value, max, color, height = 18, children, label, ghost, ti
       style={style}
       data-ticks={ticks ? '' : undefined}
       data-flash={flash ? '' : undefined}
+      data-heal={heal ? '' : undefined}
       data-low={lowAt > 0 && v > 0 && v < lowAt ? '' : undefined}
       role="progressbar"
       aria-label={label}

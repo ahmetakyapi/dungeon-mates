@@ -18,6 +18,7 @@
 import type { GroundZoneState } from '../../../shared/types';
 import { TILE_SIZE } from '../../../shared/types';
 import type { ParticleSystem } from './ParticleSystem';
+import { softDot } from './WorldFx';
 
 /**
  * Bir varlığın mantıksal konumu sprite'ının sol üst köşesidir; ayaklarının
@@ -37,36 +38,58 @@ const hash01 = (n: number): number => {
   return s - Math.floor(s);
 };
 
-/** Piksel halka: `n` noktalı, zeminde hafif basık (izometrik his). */
+/**
+ * Halka: `n` yumuşak nokta (WorldFx.softDot), zeminde hafif basık
+ * (izometrik his). Eskiden kare piksellerdi; yoğun karede gürültü gibi okunuyordu.
+ */
 const ring = (
   ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, n: number,
   size: number, color: string, phase = 0,
 ): void => {
-  ctx.fillStyle = color;
+  const dot = softDot(color);
+  if (!dot) return;
+  const prev = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = true;
+  const d = Math.max(1, size) * 1.1;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + phase;
-    ctx.fillRect(Math.floor(cx + Math.cos(a) * r), Math.floor(cy + Math.sin(a) * r * 0.82), size, size);
+    ctx.drawImage(dot, cx + Math.cos(a) * r - d + size / 2, cy + Math.sin(a) * r * 0.82 - d + size / 2, d * 2, d * 2);
   }
+  ctx.imageSmoothingEnabled = prev;
 };
 
-/** Kenarı dalgalı, tarama çizgileriyle doldurulmuş leke. */
+/**
+ * Kenarı dalgalı leke: tek bir yumuşak yol (eskiden piksel tarama satırları).
+ * Gövde dolu, kenarında iki tonlu ince bir çizgi; dalga aynı tohumdan gelir,
+ * yani alan her karede aynı biçimi korur ve yavaşça kıpırdar.
+ */
+const BLOT_STEPS = 28;
 const blot = (
   ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, seed: number, frame: number,
   body: string, rimA: string, rimB: string, bodyAlpha: number, rimAlpha: number,
 ): void => {
-  const rows = Math.floor(r * 0.82);
-  for (let dy = -rows; dy <= rows; dy++) {
-    const yy = dy / 0.82;
-    const half = Math.sqrt(Math.max(0, r * r - yy * yy));
-    const wob = Math.sin(dy * 0.8 + seed + frame * 0.07) * 1.5 + Math.sin(dy * 0.31 + seed * 2.3) * 1.5;
-    const w = Math.floor(half + wob);
-    if (w <= 0) continue;
-    ctx.globalAlpha = bodyAlpha;
-    px(ctx, cx - w, cy + dy, w * 2, 1, body);
-    ctx.globalAlpha = rimAlpha;
-    px(ctx, cx - w, cy + dy, 1, 1, rimA);
-    px(ctx, cx + w - 1, cy + dy, 1, 1, rimB);
+  if (r <= 0.5) return;
+  ctx.beginPath();
+  for (let i = 0; i <= BLOT_STEPS; i++) {
+    const a = (i / BLOT_STEPS) * Math.PI * 2;
+    const wob = Math.sin(a * 3 + seed + frame * 0.07) * 1.3 + Math.sin(a * 5 + seed * 2.3) * 1.1;
+    const rr = Math.max(0.5, r + wob);
+    const x = cx + Math.cos(a) * rr;
+    const y = cy + Math.sin(a) * rr * 0.82;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   }
+  ctx.closePath();
+  ctx.globalAlpha = bodyAlpha;
+  ctx.fillStyle = body;
+  ctx.fill();
+  ctx.globalAlpha = rimAlpha * 0.8;
+  ctx.strokeStyle = rimA;
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.globalAlpha = rimAlpha * 0.35;
+  ctx.strokeStyle = rimB;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
 };
 
 const FLAME = ['#f97316', '#fb923c', '#fbbf24', '#fef08a'];

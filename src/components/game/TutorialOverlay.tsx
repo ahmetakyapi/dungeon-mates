@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useId, type CSSProperties, type ReactNode } from 'react';
 import { CLASS_ORDER, CLASS_ROLES, CLASS_SKILLS, CLASS_STATS, STORY_BOSS_FLOORS, STORY_FLOORS } from '../../../shared/types';
-import { Button, KeyHint, Modal, Panel, PixelIcon, CLASS_ICON, type IconName } from './ui';
+import { Button, KeyHint, Modal, Panel, Icon, CLASS_ICON, type IconName } from './ui';
 
 const AUTO_SKIP_MS = 30_000;
 /** "3, 5, 7, 8 ve 10" — from shared/modes.ts, not typed here. */
@@ -16,7 +16,7 @@ function Row({ icon, color = 'var(--gu-torch)', title, children }: { icon: IconN
   return (
     <li className="flex gap-3">
       <span className="gu-avatar" style={{ ['--c' as string]: color, width: 40, height: 40 } as CSSProperties}>
-        <PixelIcon name={icon} size={24} />
+        <Icon name={icon} size={24} />
       </span>
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-x-1 text-[15.5px] font-semibold">{title}</p>
@@ -88,9 +88,9 @@ function SlideClasses() {
 }
 
 const SLIDES = [
-  { title: 'Kontroller', lede: 'Dört tuş ve bir fare yeter.' },
+  { title: 'Temel Kontroller', lede: 'Dört tuş ve bir fare yeter.' },
   { title: 'Zindan Nasıl İşler', lede: 'Oda oda temizle, kat kat in.' },
-  { title: 'Sınıflar', lede: 'Takımda herkesin bir işi var.' },
+  { title: 'Altı Sınıf, Altı İş', lede: 'Takımda herkesin bir işi var.' },
 ] as const;
 
 /** First-run tutorial: three short pages, skippable at any point. */
@@ -146,7 +146,7 @@ export function TutorialOverlay({ onComplete }: TutorialOverlayProps) {
           {index === 2 && <SlideClasses />}
         </div>
 
-        <footer className="flex flex-none items-center justify-between gap-3 border-t-2 border-[color:var(--gu-line)] p-4 sm:px-6">
+        <footer className="flex flex-none items-center justify-between gap-3 border-t border-[color:var(--gu-line)] p-4 sm:px-6">
           <Button variant="stone" onClick={goPrev} disabled={index === 0}>Geri</Button>
           <div className="gu-pips" role="img" aria-label={`${SLIDES.length} sayfadan ${index + 1}.`}>
             {SLIDES.map((s, i) => (

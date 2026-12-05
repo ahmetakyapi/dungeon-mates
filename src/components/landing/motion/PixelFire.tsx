@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { isScrolling, watchScreen } from '../scene/kit';
 
 /**
  * Ateş-i Kadim, drawn the way 1993 drew fire.
@@ -126,9 +127,13 @@ export function PixelFire({ className, stoke = false, height = 0.5 }: {
     let raf = 0;
     let lastT = 0;
     let visible = false;
+    // The observer starts and stops the loop; the arithmetic check inside it
+    // covers the frames where the observer has not caught up yet.
+    const screen = watchScreen(canvas, 0);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      if (now - lastT < 40) return; // ~25 fps: the flicker of a real torch, half the cost
+      // ~25 fps: the flicker of a real torch, half the cost; ~12 while the page scrolls.
+      if (now - lastT < (isScrolling(now) ? 80 : 40) || !screen.visible()) return;
       lastT = now;
       step();
       draw();
@@ -145,6 +150,7 @@ export function PixelFire({ className, stoke = false, height = 0.5 }: {
     return () => {
       stop();
       io.disconnect();
+      screen.stop();
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVis);
     };

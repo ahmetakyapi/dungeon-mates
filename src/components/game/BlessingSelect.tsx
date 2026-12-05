@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { BLESSINGS } from '../../../shared/types';
 import type { BlessingId } from '../../../shared/types';
-import { Chip, KeyHint, Modal, PixelIcon, iconForEmoji } from './ui';
+import { Chip, KeyHint, Modal, Icon, iconForEmoji } from './ui';
 
 type BlessingSelectProps = {
   /** The three blessings this shrine offers the player. */
@@ -16,7 +16,7 @@ const PACT = '#ff8f8a';
 
 /**
  * Sunak seçimi: three blessings, pick one, it lasts the whole run. Same modal
- * shape as TalentSelect. There is no countdown — the shrine room is safe and
+ * shape as BuildPick. There is no countdown — the shrine room is safe and
  * the offer stays on the server until the player decides.
  */
 export function BlessingSelect({ offer, onSelect }: BlessingSelectProps) {
@@ -54,9 +54,9 @@ export function BlessingSelect({ offer, onSelect }: BlessingSelectProps) {
     <Modal open labelledBy="blessing-title" width={980}>
       <div className="flex max-h-[calc(100dvh-32px)] flex-col gap-4 overflow-y-auto p-1">
         <header className="flex flex-col items-center gap-2 text-center">
-          <PixelIcon name="flame" size={36} color="var(--gu-gold)" />
+          <Icon name="flame" size={36} color="var(--gu-gold)" />
           <h2 id="blessing-title" className="gu-title gu-title--lg">Sunağın Lütfunu Seç</h2>
-          <p className="gu-lede max-w-[52ch] text-[color:var(--gu-parch)]">
+          <p className="gu-lede max-w-[52ch]">
             Üçünden birini al; seçtiğin kutsama bu inişin sonuna kadar seninle kalır.
           </p>
         </header>
@@ -75,19 +75,17 @@ export function BlessingSelect({ offer, onSelect }: BlessingSelectProps) {
                 disabled={selectedId !== null && !isSelected}
                 className="gu-panel gu-card h-full gap-2 p-4"
                 data-tone="class"
-                style={{
-                  ['--c' as string]: color,
-                  background: isSelected ? `color-mix(in srgb, ${color} 16%, var(--gu-panel))` : undefined,
-                } as CSSProperties}
+                data-chosen={isSelected ? '' : undefined}
+                style={{ ['--c' as string]: color } as CSSProperties}
               >
                 <span className="flex w-full items-center justify-between gap-2">
                   <span className="gu-avatar" style={{ ['--c' as string]: color } as CSSProperties}>
-                    <PixelIcon name={isSelected ? 'check' : iconForEmoji(def.emoji)} size={24} />
+                    <Icon name={isSelected ? 'check' : iconForEmoji(def.emoji)} size={24} />
                   </span>
                   <Chip color={color}>{isPact ? 'Ahit' : 'Lütuf'}</Chip>
                 </span>
-                <span className="gu-display text-[28px] leading-none text-[color:var(--gu-parch)]">{def.name}</span>
-                <span className="text-[15px] leading-snug text-[color:var(--gu-parch)]">{def.description}</span>
+                <span className="gu-name mt-1 text-[23px] sm:text-[25px]" style={{ color }}>{def.name}</span>
+                <span className="text-[15px] leading-snug text-[color:var(--gu-dim)]">{def.description}</span>
                 <span className="gu-label mt-auto flex items-center gap-1 pt-1 max-sm:hidden">Kısayol <KeyHint>{i + 1}</KeyHint></span>
               </button>
             );

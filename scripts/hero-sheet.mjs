@@ -29,6 +29,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.setContent('<!doctype html><body style="margin:0;background:#111"></body>');
 await page.addScriptTag({ content: bundle.outputFiles[0].text });
 const problems = await page.evaluate(() => window.__problems ?? []);
+const stats = await page.evaluate(() => window.__stats ?? '');
 const ids = await page.evaluate(() => [...document.querySelectorAll('canvas')].map((c) => c.id));
 for (const id of ids) {
   if (only && !id.startsWith(only)) continue;
@@ -36,6 +37,7 @@ for (const id of ids) {
   writeFileSync(path.join(outDir, `${id}.png`), Buffer.from(data.split(',')[1], 'base64'));
 }
 await browser.close();
-if (problems.length) console.log('HARİTA SORUNLARI:\n' + problems.join('\n'));
+if (stats) console.log(stats);
+if (problems.length) console.log('ÇİZİM SORUNLARI:\n' + problems.join('\n'));
 if (errors.length) { console.log('HATALAR:\n' + errors.join('\n')); process.exit(1); }
 console.log(`${ids.length} sayfa → ${outDir}`);

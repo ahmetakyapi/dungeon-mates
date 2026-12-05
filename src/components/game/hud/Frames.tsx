@@ -2,104 +2,103 @@
 
 import { memo, useState, type CSSProperties } from 'react';
 import type { GameState, MonsterState, PlayerState } from '../../../../shared/types';
-import { CLASS_STATS, monsterDisplay, totalXpForLevel, xpForLevel } from '../../../../shared/types';
-import { Bar, Chip, Panel, PixelIcon, CLASS_ICON } from '../ui';
+import { CLASS_STATS, isMiniBoss, monsterDisplay, totalXpForLevel, xpForLevel } from '../../../../shared/types';
+import { Icon } from '../ui';
+import { HudBar } from './HudBar';
 import { HudPortrait } from './HudPortrait';
 import { DebuffBar } from './DebuffBar';
 import { PlayerHoverCard } from '../PlayerHoverCard';
 
-/** Your own frame: portrait, name, level, health, mana, experience, effects. */
+/** Your own frame: portrait in a gold ring, level, health, mana, experience, effects. */
 export const PlayerFrame = memo(function PlayerFrame({ player, compact = false }: { player: PlayerState; compact?: boolean }) {
   const cls = CLASS_STATS[player.class];
   const xpNeed = xpForLevel(player.level);
   const xpHave = Math.max(0, player.xp - totalXpForLevel(player.level));
+  const hpPct = player.maxHp > 0 ? player.hp / player.maxHp : 0;
+  const low = player.alive && hpPct > 0 && hpPct < 0.3;
 
   return (
-    <Panel hud className="gu-pf hud-stats" aria-label="Durumun">
-      <div className="gu-pf-head">
-        <div className="gu-pf-portrait" style={{ ['--c' as string]: cls.color } as CSSProperties}>
-          <HudPortrait playerClass={player.class} dimmed={!player.alive} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="gu-pf-name">{player.name}</p>
-          <p className="gu-label flex items-center gap-1.5" style={{ color: cls.color }}>
-            <PixelIcon name={CLASS_ICON[player.class]} size={12} />
-            {cls.label}
-          </p>
-        </div>
-        <span className="gu-pf-level" title={`Seviye ${player.level}`}>
-          <span className="sr-only">Seviye </span>{player.level}
-        </span>
+    <section
+      className="gh-pf"
+      aria-label="Durumun"
+      data-low={low ? '' : undefined}
+      data-guard={player.shieldActive ? '' : undefined}
+      data-down={player.alive ? undefined : ''}
+    >
+      <div className="gh-pf-ring" style={{ ['--c' as string]: cls.color } as CSSProperties}>
+        <div className="gh-pf-face"><HudPortrait playerClass={player.class} dimmed={false} /></div>
+        <span className="gh-pf-lv" title={`Seviye ${player.level}`}><span className="sr-only">Seviye </span>{player.level}</span>
       </div>
-
-      <div className="gu-pf-bars">
-        <Bar value={player.hp} max={player.maxHp} height={compact ? 18 : 20} ghost ticks lowAt={0.25} label="Can">
-          <PixelIcon name="heart" size={12} />
-          {Math.max(0, Math.ceil(player.hp))} / {player.maxHp}
-        </Bar>
-        <Bar value={player.mana} max={player.maxMana} height={16} color="var(--gu-mana)" label="Mana">
-          <PixelIcon name="drop" size={12} />
-          {Math.ceil(player.mana)} / {player.maxMana}
-        </Bar>
-        <div className="flex items-center gap-2">
-          <Bar className="flex-1" value={xpHave} max={xpNeed} height={compact ? 6 : 8} color="var(--gu-xp)" label="Deneyim" />
-          {!compact && (
-            <span className="gu-num w-[92px] flex-none text-right text-[12.5px] font-semibold text-[color:var(--gu-xp)]">
-              {xpHave} / {xpNeed} XP
-            </span>
-          )}
+      <div className="gh-pf-body gh-frame">
+        <div className="gh-pf-name">
+          <b>{player.name}</b>
         </div>
+        <div className="gh-pf-bars">
+          <HudBar value={player.hp} max={player.maxHp} height={compact ? 14 : 16} ghost segment={25} barrier={player.barrierHp ?? 0} label="Can">
+            {Math.max(0, Math.ceil(player.hp))}<small>/{player.maxHp}</small>
+          </HudBar>
+          <HudBar value={player.mana} max={player.maxMana} kind="mana" height={compact ? 5 : 6} label="Mana" />
+        </div>
+        <HudBar className="gh-pf-xp" value={xpHave} max={xpNeed} kind="xp" height={3} label={`Deneyim ${xpHave} / ${xpNeed}`} />
       </div>
-
-      <DebuffBar player={player} />
-    </Panel>
+      <div className="gh-pf-fx"><DebuffBar player={player} /></div>
+    </section>
   );
 });
 
 /**
  * Teammates. A downed player stays on the list — that is exactly when the
- * frame matters — with the revive channel shown as it fills.
+ * frame matters — with the revive channel shown as it fills. On phones the
+ * row folds to the portrait with a health ring.
  */
 export const PartyFrames = memo(function PartyFrames({ mates, compact = false }: { mates: PlayerState[]; compact?: boolean }) {
   const [hovered, setHovered] = useState<string | null>(null);
   if (mates.length === 0) return null;
 
   return (
-    <ul className="flex flex-col gap-2" aria-label="Takım">
+    <ul className="gh-party" aria-label="Takım">
       {mates.map((mate) => {
         const cls = CLASS_STATS[mate.class];
         const reviving = !mate.alive && mate.reviveProgress > 0;
+        const pct = mate.alive ? Math.max(0, Math.min(1, mate.hp / Math.max(1, mate.maxHp))) : mate.reviveProgress;
         return (
           <li
             key={mate.id}
-            className="gu-hud-tap relative"
+            // Not tappable on touch: on a short phone the list reaches the joystick.
+            className={`gh-mate gh-frame ${compact ? '' : 'gu-hud-tap'}`}
+            data-down={mate.alive ? undefined : ''}
             tabIndex={compact ? undefined : 0}
+            title={compact ? `${mate.name} · ${mate.alive ? `${Math.ceil(mate.hp)} / ${mate.maxHp}` : 'Yerde'}` : undefined}
             onMouseEnter={() => setHovered(mate.id)}
             onMouseLeave={() => setHovered(null)}
             onFocus={() => setHovered(mate.id)}
             onBlur={() => setHovered(null)}
           >
-            <Panel hud tone={mate.alive ? 'stone' : 'danger'} className="gu-mate">
-              <span
-                className="grid h-7 w-7 place-items-center"
-                style={{ color: mate.alive ? cls.color : 'var(--gu-mute)', background: '#0a0b12', boxShadow: `0 0 0 2px ${mate.alive ? cls.color : 'var(--gu-danger-lo)'}` }}
-              >
-                <PixelIcon name={mate.alive ? CLASS_ICON[mate.class] : 'skull'} size={12} />
+            <span className="gh-mate-avatar">
+              <span className="gh-mate-face" style={{ ['--c' as string]: cls.color } as CSSProperties}>
+                <HudPortrait playerClass={mate.class} />
+                {!mate.alive && <span className="gh-mate-skull"><Icon name="skull" size={16} /></span>}
               </span>
-              <div className="min-w-0">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="gu-mate-name" style={{ color: mate.alive ? 'var(--gu-parch)' : 'var(--gu-mute)' }}>{mate.name}</span>
-                  <span className="gu-mate-lv gu-num flex-none text-[12.5px] font-semibold text-[color:var(--gu-dim)]" data-alive={mate.alive ? '' : undefined}>
-                    {mate.alive ? `Sv ${mate.level}` : reviving ? 'Kaldırılıyor' : 'Yerde'}
-                  </span>
-                </div>
-                {mate.alive ? (
-                  <Bar value={mate.hp} max={mate.maxHp} height={8} lowAt={0.3} label={`${mate.name} canı`} />
-                ) : (
-                  <Bar value={mate.reviveProgress} max={1} height={8} color="var(--gu-gold)" label={`${mate.name} diriltme`} />
-                )}
+              <svg className="gh-mate-ring" viewBox="0 0 28 28" aria-hidden>
+                <circle cx="14" cy="14" r="13" fill="none" stroke="rgba(0,0,0,0.6)" strokeWidth="2.4" />
+                <circle
+                  cx="14" cy="14" r="13" fill="none" strokeWidth="2.4" strokeLinecap="round"
+                  stroke={mate.alive ? (pct < 0.3 ? '#ff6a5a' : '#7fd88e') : '#f0c05a'}
+                  strokeDasharray={`${(pct * 81.7).toFixed(1)} 82`} transform="rotate(-90 14 14)"
+                />
+              </svg>
+            </span>
+            <div className="gh-mate-info min-w-0">
+              <div className="gh-mate-row">
+                <span className="gh-mate-name">{mate.name}</span>
+                {!mate.alive && <span className="gh-mate-state">{reviving ? 'Kaldırılıyor' : 'Yerde'}</span>}
               </div>
-            </Panel>
+              {mate.alive ? (
+                <HudBar value={mate.hp} max={mate.maxHp} height={6} barrier={mate.barrierHp ?? 0} label={`${mate.name} canı`} />
+              ) : (
+                <HudBar value={mate.reviveProgress} max={1} kind="revive" height={6} label={`${mate.name} diriltme`} />
+              )}
+            </div>
             {!compact && <PlayerHoverCard player={mate} isVisible={hovered === mate.id} />}
           </li>
         );
@@ -108,28 +107,24 @@ export const PartyFrames = memo(function PartyFrames({ mates, compact = false }:
   );
 });
 
-/** Boss bar: the name in the display face, a wide bar, the line it just spoke. */
+/** Boss bar: the name between two rules, a wide trimmed bar, the line it just spoke. */
 export const BossBar = memo(function BossBar({ boss, dialogue }: { boss: MonsterState; dialogue?: string | null }) {
   const info = monsterDisplay(boss.type);
   return (
-    <Panel hud tone="danger" className="w-full px-3 pb-2.5 pt-1.5" role="status" aria-label={`${info.name} canı`}>
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-2">
-          <PixelIcon name="skull" size={12} color="var(--gu-danger-hi)" />
-          <span className="gu-display truncate text-[28px] text-[color:var(--gu-parch)]" style={{ textShadow: '2px 2px 0 #5a1216' }}>{info.name}</span>
-        </span>
-        {boss.bossPhase > 1 && <Chip color="var(--gu-danger-hi)">{boss.bossPhase}. Evre</Chip>}
-        {boss.enraged && <Chip color="var(--gu-ember)"><PixelIcon name="flame" size={12} />Öfkeli</Chip>}
+    <div className="gh-boss" role="status" aria-label={`${info.name} canı`}>
+      <div className="gh-boss-head"><span className="gh-boss-name">{info.name}</span></div>
+      <div className="gh-boss-bar">
+        <HudBar value={boss.hp} max={boss.maxHp} height={12} ghost label={`${info.name} canı`} />
       </div>
-      <Bar value={boss.hp} max={boss.maxHp} height={22} ghost ticks lowAt={0.3} label={`${info.name} canı`}>
-        {Math.max(0, Math.ceil(boss.hp))} / {boss.maxHp}
-      </Bar>
-      {dialogue && (
-        <p key={dialogue} className="gu-pop mt-1.5 text-center text-[14px] italic leading-snug text-[color:var(--gu-danger-hi)]">
-          &ldquo;{dialogue}&rdquo;
-        </p>
-      )}
-    </Panel>
+      <div className="gh-boss-meta">
+        <span className="gh-boss-tag">
+          {boss.bossPhase > 1 ? `${boss.bossPhase}. Evre` : ''}
+          {boss.enraged ? `${boss.bossPhase > 1 ? ' · ' : ''}Öfkeli` : ''}
+        </span>
+        <span className="gh-boss-num">{Math.max(0, Math.ceil(boss.hp)).toLocaleString('tr-TR')} / {boss.maxHp.toLocaleString('tr-TR')}</span>
+      </div>
+      {dialogue && <p key={dialogue} className="gh-boss-line gu-pop">&ldquo;{dialogue}&rdquo;</p>}
+    </div>
   );
 });
 
@@ -138,6 +133,24 @@ export function findBoss(state: GameState): MonsterState | null {
   for (const id in state.monsters) {
     const m = state.monsters[id];
     if (m.alive && m.type.startsWith('boss_')) return m;
+  }
+  return null;
+}
+
+/** How near (tiles) a Bekçi must be before its bar shows while exploring. */
+const MINI_BOSS_BAR_RANGE = 11;
+
+/**
+ * Outside the boss phase only a Bekçi (mini-boss) gets a bar: once it has been
+ * hurt, or once it is close enough to be on screen.
+ */
+export function findMiniBoss(state: GameState, near: { x: number; y: number }): MonsterState | null {
+  for (const id in state.monsters) {
+    const m = state.monsters[id];
+    if (!m.alive || !isMiniBoss(m.type)) continue;
+    const dx = m.position.x - near.x;
+    const dy = m.position.y - near.y;
+    if (m.hp < m.maxHp || dx * dx + dy * dy <= MINI_BOSS_BAR_RANGE * MINI_BOSS_BAR_RANGE) return m;
   }
   return null;
 }

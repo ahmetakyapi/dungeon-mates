@@ -3,7 +3,7 @@
 //
 // Her sınıfın üç silahı var; ilki sınıfın varsayılanı ve çarpanları nötr.
 // Burası yalnız VERİ: çarpanları ve `special` etiketini sunucu okur ve uygular,
-// istemci `kind` üzerinden çizer (`renderer/HeroSprites.ts`). Silah adı ya da
+// istemci `kind` üzerinden çizer (`renderer/ChibiHero.ts`). Silah adı ya da
 // açıklaması bileşene elle yazılmaz, buradan okunur.
 // ==========================================
 

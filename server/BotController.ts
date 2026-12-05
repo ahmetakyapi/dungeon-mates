@@ -25,6 +25,18 @@ import {
   BOT_TUNING,
   BLESSINGS,
   CLASS_STATS,
+  RELICS,
+  RELIC_RARITY,
+  TALENT_TREE,
+  RELIC_MAX_RANK,
+  SET_BONUSES,
+  cardKind,
+  cardPayload,
+  computeBuild,
+  evolutionOfRelic,
+  isRelicId,
+  type RelicStack,
+  type RelicTag,
   PLAYER_SPEED,
   RANGED_MONSTERS,
   SECONDARY_MANA_COSTS,
@@ -35,6 +47,8 @@ import {
   dangerContains,
   type DangerState,
   TICK_RATE,
+  FOOT_DX,
+  FOOT_DY,
   isBossMonster,
   type BlessingId,
   type BotRole,
@@ -80,6 +94,13 @@ export type BotWorld = {
   stairsWaitTicks: number;
   /** Ground dangers (pools, pillars, lanes) — arming or lingering. */
   dangers: () => Iterable<{ state: DangerState }>;
+  /**
+   * By room id: 1 = a puzzle room in progress (server/PuzzleDirector.ts). Bots
+   * keep out of it like an unopened fight, and a bot caught inside walks out.
+   */
+  puzzleBlocked?: Uint8Array;
+  /** Pressure plates: the tile (y * width + x) this bot should hold, -1 = none. */
+  plateFor?: (player: Player, slot: number) => number;
 };
 
 const MAX_THREATS = 48;
@@ -182,7 +203,7 @@ export class BotController {
   /** Telegraphed hits this bot was inside of and got out of / did not. */
   stats = { telegraphsSeen: 0, lavaTicks: 0 };
   /** What the last tick decided to do — for the checks and for debugging. */
-  doing: 'idle' | 'evade' | 'leave-lava' | 'revive' | 'fight' | 'stairs' | 'loot' | 'follow' = 'idle';
+  doing: 'idle' | 'evade' | 'leave-lava' | 'revive' | 'fight' | 'puzzle' | 'stairs' | 'loot' | 'follow' = 'idle';
 
   constructor(player: Player, autoClass: boolean) {
     this.player = player;
@@ -257,6 +278,8 @@ export class BotController {
     } else if (this.threatCount > 0 && !leashed) {
       this.doing = 'fight';
       this.fightMove(w);
+    } else if (this.puzzleDuty(w)) {
+      this.doing = 'puzzle'; // holding a pressure plate, or stepping out of a puzzle room
     } else if (this.goToStairs(w, input)) {
       this.doing = 'stairs'; // humans are waiting at the stairs
     } else if (this.seekLoot(w)) {
@@ -1256,8 +1279,66 @@ export class BotController {
   /** Is (x, y) inside a room bots must stay out of — other than the one they are in? */
   private blockedRoomAt(w: BotWorld, x: number, y: number, fromX: number, fromY: number): boolean {
     const rid = w.roomGrid[Math.floor(y)]?.[Math.floor(x)];
-    if (rid === undefined || rid < 0 || w.roomBlocked[rid] !== 1) return false;
+    if (rid === undefined || rid < 0) return false;
+    if (w.roomBlocked[rid] !== 1 && w.puzzleBlocked?.[rid] !== 1) return false;
     return w.roomGrid[Math.floor(fromY)]?.[Math.floor(fromX)] !== rid;
+  }
+
+  /**
+   * Puzzle rooms (server/PuzzleDirector.ts). A bot never starts or solves one on
+   * its own; it only helps where a body is the whole job — standing on the free
+   * pressure plate while a human holds another — and otherwise gets out of the
+   * way: inside a room whose puzzle is running, it walks back out of the door.
+   */
+  private puzzleDuty(w: BotWorld): boolean {
+    const st = this.player.state;
+    const width = w.tiles[0]?.length ?? 0;
+    if (w.plateFor && width > 0) {
+      const cell = w.plateFor(this.player, this.slot);
+      if (cell >= 0) {
+        const tx = cell % width;
+        const ty = (cell - tx) / width;
+        // Stand so the feet (what the plate reads) are on the plate's centre.
+        const gx = tx + 0.5 - FOOT_DX;
+        const gy = ty + 0.5 - FOOT_DY;
+        if (Math.floor(st.position.x + FOOT_DX) === tx && Math.floor(st.position.y + FOOT_DY) === ty
+          && Math.abs(st.position.x - gx) < 0.25 && Math.abs(st.position.y - gy) < 0.25) return true;
+        this.moveTo(w, gx, gy, 0.08);
+        return true;
+      }
+    }
+    const pb = w.puzzleBlocked;
+    if (!pb) return false;
+    const rid = w.roomGrid[Math.floor(st.position.y)]?.[Math.floor(st.position.x)];
+    if (rid === undefined || rid < 0 || pb[rid] !== 1) return false;
+    const room = w.rooms.find((r) => r.id === rid);
+    if (!room) return false;
+    // Nearest door of the room, then one step beyond it.
+    let best = -1;
+    let bestD = Infinity;
+    let bx = 0;
+    let by = 0;
+    const x0 = room.x;
+    const y0 = room.y;
+    const x1 = room.x + room.width - 1;
+    const y1 = room.y + room.height - 1;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (x !== x0 && x !== x1 && y !== y0 && y !== y1) continue;
+        const t = w.tiles[y]?.[x];
+        if (t !== 'door' && t !== 'door_locked') continue;
+        const d = (x + 0.5 - st.position.x) ** 2 + (y + 0.5 - st.position.y) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = y * width + x;
+          bx = x + (x === x0 ? -1 : x === x1 ? 1 : 0);
+          by = y + (y === y0 ? -1 : y === y1 ? 1 : 0);
+        }
+      }
+    }
+    if (best < 0) return false;
+    this.moveTo(w, bx + 0.5, by + 0.5, 0.3);
+    return true;
   }
 
   /** A straight walk of `dist` tiles in a direction: no wall, no lava, no closed-off room. */
@@ -1391,7 +1472,7 @@ export class BotController {
         if (isSolid(t)) continue;
         if (t === 'lava' && !allowLava) continue;
         const rid = w.roomGrid[ny]?.[nx] ?? -1;
-        if (rid >= 0 && rid !== startRoom && w.roomBlocked[rid] === 1) continue;
+        if (rid >= 0 && rid !== startRoom && (w.roomBlocked[rid] === 1 || w.puzzleBlocked?.[rid] === 1)) continue;
         bfsStamp[idx] = bfsGen;
         bfsPrev[idx] = cur;
         bfsQueue[tail++] = idx;
@@ -1592,4 +1673,71 @@ export function botShoppingList(player: Player, stock: readonly ShopItem[], out:
     out.push(best.id);
     gold -= best.cost;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Build kartları (shared/relics.ts): bot da "üçten birini" seçer.
+// ---------------------------------------------------------------------------
+
+/** Rolün sevdiği etiketler — set bonusuna doğru toplar. */
+const BOT_TAG_TASTE: Record<BotRole, readonly RelicTag[]> = {
+  tank: ['shield', 'coop', 'fire'],
+  flanker: ['crit', 'poison', 'speed'],
+  ranged: ['crit', 'fire', 'mana', 'summon', 'ice'],
+  support: ['coop', 'mana', 'shield', 'summon'],
+};
+
+const RARITY_SCORE: Record<keyof typeof RELIC_RARITY, number> = { common: 5, rare: 7, epic: 9, legendary: 12 };
+
+/**
+ * How much a bot wants one card. A talent of its own branch is the steady
+ * choice; a relic that opens a set or evolves the weapon in hand beats it, and
+ * an upgrade of something already owned is worth a bit more than a fresh common.
+ */
+export function botCardScore(player: Player, cardId: string, owned: readonly RelicStack[]): number {
+  const kind = cardKind(cardId);
+  const id = cardPayload(cardId);
+  const role = BOT_ROLE[player.state.class];
+  if (kind === 'talent') {
+    const branch = player.state.talentBranch ?? BOT_TALENT_BRANCH[player.state.class];
+    const talent = TALENT_TREE[player.state.class].find((t) => t.id === id);
+    // Talents are the spine of a build: only a relic that unlocks an evolution beats one.
+    return talent?.branch === branch ? 13 : 6;
+  }
+  if (kind === 'boon') {
+    if (id === 'guc') return role === 'support' ? 3 : 4.5;
+    if (id === 'dayaniklilik') return role === 'tank' ? 4.5 : 3.5;
+    if (id === 'odak') return role === 'tank' ? 2.5 : 3.5;
+    return 2; // hazine
+  }
+  if (kind !== 'relic' || !isRelicId(id)) return 0;
+  const def = RELICS[id];
+  const have = owned.find((r) => r.id === id);
+  if (have && have.rank >= RELIC_MAX_RANK) return 0;
+  let score = RARITY_SCORE[def.rarity];
+  const taste = BOT_TAG_TASTE[role];
+  for (const tag of def.tags) if (taste.includes(tag)) score += 1.5;
+  if (have) {
+    score += 0.5;
+  } else {
+    const counts = computeBuild(owned).tagCounts;
+    for (const tag of def.tags) {
+      const n = counts[tag] + 1;
+      if (SET_BONUSES[tag].some((b) => b.need === n)) score += 3;
+    }
+    const evo = evolutionOfRelic(id);
+    if (evo && evo.weaponId === player.getWeapon().id) score += 8;
+  }
+  return score;
+}
+
+/** The best card for this bot, or null for an empty hand. */
+export function botPickCard(player: Player, cards: readonly string[], owned: readonly RelicStack[]): string | null {
+  let best: string | null = null;
+  let bestScore = -Infinity;
+  for (const c of cards) {
+    const sc = botCardScore(player, c, owned);
+    if (sc > bestScore) { bestScore = sc; best = c; }
+  }
+  return best;
 }

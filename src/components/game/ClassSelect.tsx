@@ -11,7 +11,8 @@ import {
   type PlayerClass,
   type PlayerState,
 } from '../../../shared/types';
-import { Bar, Button, Chip, KeyHint, Panel, PixelIcon, Screen, CLASS_ICON, iconForEmoji, type IconName } from './ui';
+import { Bar, Button, Chip, KeyHint, Panel, Icon, Screen, SkillIcon, CLASS_ICON, iconForEmoji, type IconName } from './ui';
+import { classSkillIcon, type SkillIconName } from '@/game/ui/skillIcons';
 
 const COUNTDOWN_SECONDS = 15;
 
@@ -51,11 +52,11 @@ function StatRow({ label, value, max, color }: { label: string; value: number; m
   );
 }
 
-function SkillRow({ icon, keyLabel, tag, name, color, children }: { icon: IconName; keyLabel?: string; /** For a skill with no key (the passive). */ tag?: string; name: string; color: string; children: ReactNode }) {
+function SkillRow({ icon, skill, keyLabel, tag, name, color, children }: { icon?: IconName; /** Vector skill icon, as on the ability bar. */ skill?: SkillIconName; keyLabel?: string; /** For a skill with no key (the passive). */ tag?: string; name: string; color: string; children: ReactNode }) {
   return (
     <li className="flex gap-3">
-      <span className="gu-avatar" style={{ ['--c' as string]: color, width: 40, height: 40 } as CSSProperties}>
-        <PixelIcon name={icon} size={24} />
+      <span className="gu-avatar" style={{ ['--c' as string]: color, width: 42, height: 42 } as CSSProperties}>
+        {skill ? <SkillIcon name={skill} size={30} /> : <Icon name={icon ?? 'spark'} size={22} />}
       </span>
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-x-2 text-[15px] font-semibold" style={{ color }}>
@@ -91,8 +92,8 @@ function ClassTile({ cls, isSelected, isShown, locked, takenBy, onSelect, onHove
       data-tone="class"
       data-flat={isSelected ? undefined : ''}
       style={{
-        ['--c' as string]: isSelected ? stats.color : isShown ? `${stats.color}99` : 'var(--gu-stone-lo)',
-        background: isSelected ? `color-mix(in srgb, ${stats.color} 14%, var(--gu-panel))` : undefined,
+        ['--c' as string]: isSelected || isShown ? stats.color : 'rgba(239, 230, 214, 0.14)',
+        background: isSelected ? `linear-gradient(180deg, color-mix(in srgb, ${stats.color} 16%, #1d1819), #110f12 70%)` : undefined,
       } as CSSProperties}
       onClick={() => onSelect(cls)}
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHover(cls); }}
@@ -104,13 +105,13 @@ function ClassTile({ cls, isSelected, isShown, locked, takenBy, onSelect, onHove
     >
       {/* Portrait slot: one replaceable element, nothing layered on top of it. */}
       <span className="gu-cs-portrait">
-        <ClassPortrait cls={cls} height={96} className="dm-cs-portrait" />
+        <ClassPortrait cls={cls} height={96} className="dm-cs-portrait" greet={isSelected || isShown} greetOnMount={false} />
       </span>
-      <span className="gu-display mt-1.5 block text-[26px] leading-none" style={{ color: stats.color }}>{stats.label}</span>
+      <span className="gu-name mt-2 block text-[21px] sm:text-[23px]" style={{ color: isSelected || isShown ? stats.color : undefined }}>{stats.label}</span>
       <span className="gu-label mt-1 block">{CLASS_ROLES[cls]}</span>
       {isSelected && (
-        <span className="gu-chip absolute left-1 top-1" data-solid="" style={{ ['--c' as string]: stats.color } as CSSProperties}>
-          <PixelIcon name="check" size={12} />Seçildi
+        <span className="gu-chip absolute left-1.5 top-1.5" data-solid="" style={{ ['--c' as string]: stats.color } as CSSProperties}>
+          <Icon name="check" size={16} />Seçildi
         </span>
       )}
       {takenBy.length > 0 && (
@@ -257,12 +258,13 @@ export function ClassSelect({
             {!isSolo && !isReady && (
               <Panel
                 tone={urgent ? 'danger' : 'stone'}
-                className="flex items-center gap-2 px-3 py-1.5"
+                size="sm"
+                className="flex min-h-[46px] items-center gap-2 px-3.5"
                 role="timer"
                 aria-label={`Kalan süre ${countdown} saniye`}
               >
-                <PixelIcon name="clock" size={12} color={urgent ? 'var(--gu-danger-hi)' : 'var(--gu-torch)'} />
-                <span className="gu-display w-[2ch] text-center text-[30px] tabular-nums" style={{ color: urgent ? 'var(--gu-danger-hi)' : 'var(--gu-parch)' }}>{countdown}</span>
+                <Icon name="clock" size={16} color={urgent ? 'var(--gu-danger-hi)' : 'var(--gu-torch)'} />
+                <span className="gu-figure w-[2ch] text-center text-[22px]" style={{ color: urgent ? 'var(--gu-danger-hi)' : 'var(--gu-parch)' }}>{countdown}</span>
                 <span className="gu-label">saniye</span>
               </Panel>
             )}
@@ -287,18 +289,17 @@ export function ClassSelect({
           </div>
 
           {/* Detail of the class under the cursor, or the one picked */}
-          <Panel size="lg" tone="class" color={stats.color} className="flex flex-col gap-4 p-4 sm:p-5" aria-live="polite">
+          <Panel size="lg" tone="class" color={stats.color} className="flex flex-col gap-4 p-4 sm:p-6" aria-live="polite">
             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
               <div className="min-w-0">
-                <h2 className="gu-title gu-title--md flex items-center gap-2.5" style={{ color: stats.color, textShadow: '2px 2px 0 #05060b' }}>
-                  <PixelIcon name={CLASS_ICON[shown]} size={24} />
+                <h2 className="gu-title gu-title--md flex items-center gap-2.5" style={{ color: stats.color }}>
                   {stats.label}
                 </h2>
                 <p className="mt-1 text-[15px] font-semibold text-[color:var(--gu-parch)]">{CLASS_ROLES[shown]}</p>
               </div>
-              {shown === BEGINNER_CLASS && <Chip color="var(--gu-gold)"><PixelIcon name="star" size={12} />Yeni Başlayana Uygun</Chip>}
+              {shown === BEGINNER_CLASS && <Chip color="var(--gu-gold)"><Icon name="star" size={16} />Yeni Başlayana Uygun</Chip>}
             </div>
-            <p className="gu-lede text-[15.5px] text-[color:var(--gu-parch)]">{skills.tagline}</p>
+            <p className="gu-lede text-[15.5px]">{skills.tagline}</p>
 
             {/* Stats in two columns, then the skills at full width: with five
                 skills a side-by-side column wrapped every description to four lines. */}
@@ -322,10 +323,10 @@ export function ClassSelect({
                 )}
               </div>
               <ul className="flex flex-col gap-2.5">
-                <SkillRow icon={CLASS_ICON[shown]} name="Temel Saldırı" color="var(--gu-parch)">{skills.attack}</SkillRow>
-                <SkillRow icon={iconForEmoji(skills.ability.icon)} keyLabel="E" name={skills.ability.name} color={stats.color}>{skills.ability.description}</SkillRow>
-                <SkillRow icon={iconForEmoji(skills.secondary.icon)} keyLabel="C / Sağ Tık" name={skills.secondary.name} color="#7fb4ff">{skills.secondary.description}</SkillRow>
-                <SkillRow icon={iconForEmoji(skills.ultimate.icon)} keyLabel="F" name={skills.ultimate.name} color="var(--gu-gold)">
+                <SkillRow skill={classSkillIcon(shown, 'attack')} name="Temel Saldırı" color="var(--gu-parch)">{skills.attack}</SkillRow>
+                <SkillRow skill={classSkillIcon(shown, 'ability')} keyLabel="E" name={skills.ability.name} color={stats.color}>{skills.ability.description}</SkillRow>
+                <SkillRow skill={classSkillIcon(shown, 'secondary')} keyLabel="C / Sağ Tık" name={skills.secondary.name} color="#7fb4ff">{skills.secondary.description}</SkillRow>
+                <SkillRow skill={classSkillIcon(shown, 'ultimate')} keyLabel="F" name={skills.ultimate.name} color="var(--gu-gold)">
                   {skills.ultimate.description} {ULTIMATE_LEVEL}. seviyede açılır.
                 </SkillRow>
                 <SkillRow icon={iconForEmoji(skills.passive.icon, 'shield')} tag="Pasif" name={skills.passive.name} color="var(--gu-dim)">{skills.passive.description}</SkillRow>
@@ -339,13 +340,13 @@ export function ClassSelect({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {otherPlayers.map((p) => (
               <Chip key={p.id} color={p.class ? CLASS_STATS[p.class].color : 'var(--gu-dim)'}>
-                <PixelIcon name={p.class ? CLASS_ICON[p.class] : 'user'} size={12} />
+                <Icon name={p.class ? CLASS_ICON[p.class] : 'user'} size={16} />
                 {p.name}: {p.class ? CLASS_STATS[p.class].label : 'Seçiyor'}
               </Chip>
             ))}
             {teamHint && (
               <span className="flex items-center gap-2 text-[14px] font-medium" style={{ color: teamHint.color }}>
-                <PixelIcon name={teamHint.icon} size={12} />
+                <Icon name={teamHint.icon} size={16} />
                 {teamHint.text}
               </span>
             )}

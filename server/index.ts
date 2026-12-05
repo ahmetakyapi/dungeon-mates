@@ -3,6 +3,7 @@ import { Server } from 'socket.io';
 import type { ClientEvents, ServerEvents } from '../shared/types';
 import { ROOM_CODE_LENGTH, isPlayerClass, isDifficultyId, isBlessingId, isGameModeId, isTitleId, MAX_BOTS, isBotId } from '../shared/types';
 import { GameRoom } from './GameRoom';
+import { StateStream } from './StateStream';
 
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -111,6 +112,7 @@ io.on('connection', (socket) => {
 
     const roomCode = generateRoomCode();
     const room = new GameRoom(io, roomCode, handleRoomCleanup);
+    room.setStateStream(new StateStream(io, roomCode));
     room.isSolo = false;
     rooms.set(roomCode, room);
 
@@ -142,6 +144,7 @@ io.on('connection', (socket) => {
 
     const roomCode = generateRoomCode();
     const room = new GameRoom(io, roomCode, handleRoomCleanup);
+    room.setStateStream(new StateStream(io, roomCode));
     room.isSolo = true;
     rooms.set(roomCode, room);
 
@@ -265,6 +268,15 @@ io.on('connection', (socket) => {
     room.handleSetDifficulty(socket.id, data.difficulty);
   });
 
+  socket.on('room:set_curses', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    // The loadout is sanitised on the way in (shared/curses.ts → sanitizeCurses).
+    room.handleSetCurses(socket.id, data?.curses);
+  });
+
   socket.on('room:set_mode', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
@@ -309,6 +321,11 @@ io.on('connection', (socket) => {
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleReady(socket.id);
+  });
+
+  socket.on('state:resync', () => {
+    if (!currentRoomCode || !checkRateLimit(socket.id)) return;
+    rooms.get(currentRoomCode)?.requestKeyframe(socket.id);
   });
 
   socket.on('player:input', (data) => {
@@ -362,6 +379,24 @@ io.on('connection', (socket) => {
     room.handleSelectTalent(socket.id, talentId);
   });
 
+  socket.on('player:pick_card', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    const cardId = data?.cardId;
+    if (typeof cardId !== 'string' || cardId.length > 32) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handlePickCard(socket.id, cardId);
+  });
+
+  socket.on('player:reroll_cards', () => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handleRerollCards(socket.id);
+  });
+
   socket.on('player:buy_item', ({ itemId }) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
@@ -396,8 +431,8 @@ io.on('connection', (socket) => {
     room.handleChat(socket.id, data.text);
   });
 
-  socket.on('disconnect', () => {
-    console.log(`[Socket] Disconnected: ${socket.id}`);
+  socket.on('disconnect', (reason) => {
+    console.log(`[Socket] Disconnected: ${socket.id} (${reason})`);
 
     if (currentRoomCode) {
       const room = rooms.get(currentRoomCode);

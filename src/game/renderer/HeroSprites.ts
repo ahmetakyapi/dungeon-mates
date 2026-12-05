@@ -1,815 +1,319 @@
 // ==========================================
-// Dungeon Mates — Kahraman sprite'ları (chibi)
+// Dungeon Mates — Kahraman sprite'ları (vektör chibi, pişirilmiş)
 //
-// Altı sınıfın oyun içi figürü: ~36 px boyunda, başı boyunun yarısına yakın
-// chibi figürler. Ayaklar varlığın 16×16 karosunda kalır, gövde ve baş yukarı
-// taşar; vuruş kutusu ve oynanış değişmez.
+// Altı sınıfın figürü `ChibiHero.ts` içinde canvas yollarıyla çizilir; bu
+// dosya o çizimi bitmap'e pişirir, önbellekte tutar ve oyun döngüsüne tek bir
+// `drawImage` olarak verir.
 //
 // Sözleşme:
-//   - Her kare (sınıf × silah × yön × eylem × faz × vuruş parlaması) bir kez
-//     72×72 tuvale pişirilir; kenar ışığı ve seçici kontur orada eklenir ve
-//     sınırlı bir LRU önbellekte durur. Kare başına yalnız `drawImage` çalışır;
-//     anahtar sayıdır, dize üretilmez.
+//   - (x, y) varlığın 16×16 karosunun sol üst köşesidir; ayaklar karonun
+//     altında, figür yukarı taşar. Vuruş kutusu ve oynanış değişmez.
+//   - Her kare (sınıf × silah × yön × eylem × faz × vuruş parlaması ×
+//     yoğunluk) bir kez pişirilir: dış kontur, kenar ışığı ve efektler o anda
+//     eklenir, boş kenarlar kırpılır. Kare başına yalnız `drawImage` çalışır;
+//     anahtar sayıdır, dize üretilmez, döngüde nesne yaratılmaz.
+//   - Pişirme yoğunluğu (`setHeroDensity`) çizilecek tuvalin cihaz pikseli /
+//     mantıksal piksel oranıdır: oyun her karede kendi ölçeğini bildirir,
+//     landing tuvalleri kendininkini. Kare o yoğunlukta pişer, yumuşatma açık
+//     çizilir; 1×'ten 3×'e ve landing'in büyük vitrinine kadar net kalır.
+//   - Önbellek piksel bütçesiyle sınırlı iki LRU'dur (oyun boyları ve büyük
+//     vitrin boyları ayrı); yalnız kullanılan sınıf/kare pişer.
 //   - Sol görünüm sağın aynasıdır ama ışık aynalanmaz: kontur ve kenar ışığı
-//     aynadan sonra hesaplanır. Arka görünüm ayrı çizilir.
-//   - Baş ve gövde haritaları `HeroArt.ts`, silahlar `HeroWeapons.ts`; kollar
-//     ve bacaklar burada parametrik çizilir.
+//     aynadan sonra hesaplanır.
 // ==========================================
 
 import type { Direction, PlayerClass } from '../../../shared/types';
 import { CLASS_ORDER, WEAPONS, resolveWeapon, type WeaponKind } from '../../../shared/types';
-import { HERO_ART, type HeadMap, type HeroView, type Part } from './HeroArt';
 import {
-  DIR_X, DIR_Y, WEAPON_FAMILY, drawWeaponSprite, isHandItem, isPolearm,
-} from './HeroWeapons';
+  ACT_DIVE, ACT_LAND, ACT_WAVE, FACE, TUCK_Y, drawChibi, drawChibiDowned, drawChibiFx, drawChibiRollFx, drawChibiTuck, newPose,
+  type HeroView,
+} from './ChibiHero';
 
 type Ctx = CanvasRenderingContext2D;
 
-/** Pişirilen hücre ve karonun hücre içindeki yeri. */
-export const HERO_CELL = 72;
-export const HERO_OX = 28;
-export const HERO_OY = 40;
-/** Figürün karo üstünden yukarı taşan yüksekliği (isim etiketi, can çubuğu için). */
-export const HERO_HEAD_ROOM = 22;
-/** Ayak tabanından saçın tepesine figür boyu (şapka ve tüy hariç). */
+/** Pişirilen hücre (mantıksal px) ve karonun hücre içindeki yeri. */
+export const HERO_CELL = 84;
+export const HERO_OX = 34;
+export const HERO_OY = 52;
+/** Ayak tabanından saçın tepesine figür boyu (şapka ve tüy hariç), mantıksal px. */
 export const HERO_HEIGHT = 36;
+/** Figürün karo üstünden yukarı taşan yüksekliği (isim etiketi, can çubuğu için). */
+export const HERO_HEAD_ROOM = 24;
 
-const CX = HERO_OX + 8;
-const GY = HERO_OY + 16;
-/** Gövdenin üst satırı yerden bu kadar yukarıda; çene bir satır üstünde. */
-const TORSO_RISE = 19;
+/** Mantıksal px / tasarım birimi. ChibiHero figürü ~100 tb boyundadır. */
+const DU = HERO_HEIGHT / 100;
+/** Ayak ortasının hücre içindeki yeri. */
+const FX = HERO_OX + 8;
+const FY = HERO_OY + 16;
 
 export const HERO_ACTION = {
   idle: 0, walk: 1, attack: 2, cast: 3, dodge: 4, downed: 5,
+  /** Vitrin ve menüler: boştaki el sallanır (faz 0..3). Oyunda kullanılmaz. */
+  wave: 6,
 } as const;
+/** Eylem sayısı (anahtar uzayı). */
+const ACTION_SLOTS = 8;
+/** Yürüyüş döngüsünün kare sayısı. */
+export const HERO_WALK_FRAMES = 8;
+/** Yürüyüş karesi süresi (ms): sekiz kare ≈ 0,58 sn'lik iki adım. */
+export const HERO_WALK_MS = 72;
 export type HeroAction = (typeof HERO_ACTION)[keyof typeof HERO_ACTION];
 
-const px = (ctx: Ctx, x: number, y: number, w: number, h: number, color: string): void => {
-  ctx.fillStyle = color;
-  ctx.fillRect(Math.floor(x), Math.floor(y), w, h);
+/** Pişmiş kare: kırpılmış bitmap ve karonun sol üstüne göre mantıksal yeri/boyu. */
+export type HeroFrame = {
+  canvas: HTMLCanvasElement;
+  x: number; y: number; w: number; h: number;
+  /** Pişirildiği yoğunluk. */
+  k: number;
 };
 
-// ---------- Sınıf kıyafet paletleri (kol, bacak, el) ----------
+// ---------- Yoğunluk ----------
 
-type Kit = {
-  sleeveL: string; sleeveM: string; sleeveD: string; cuff: string;
-  hand: string; handL: string; handD: string;
-  pantL: string; pantM: string; pantD: string;
-  bootL: string; bootM: string; bootD: string; bootCuff: string; sole: string;
-  /** Büyü/yetenek parıltısı. */
-  spark: string;
-  robe: boolean;
-};
+/** Pişirme yoğunlukları; istenen değer bir üstteki basamağa yuvarlanır. */
+const DENSITIES = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 14, 16] as const;
+const MAX_DENSITY = 16;
+let density = 1;
+let densityIdx = 0;
 
-const SKIN = { hand: '#fcd7b2', handL: '#fff0dc', handD: '#eba88a' } as const;
+function bucket(k: number): number {
+  const v = Math.min(MAX_DENSITY, Math.max(1, k));
+  for (let i = 0; i < DENSITIES.length; i++) if (DENSITIES[i] >= v - 0.01) return i;
+  return DENSITIES.length - 1;
+}
 
-const KITS: Readonly<Record<PlayerClass, Kit>> = {
-  warrior: {
-    sleeveL: '#51649a', sleeveM: '#39446e', sleeveD: '#252b4d', cuff: '#cbd6e8',
-    hand: '#9a683c', handL: '#c9925a', handD: '#633f26',
-    pantL: '#4a5680', pantM: '#343d62', pantD: '#232846',
-    bootL: '#f8fbff', bootM: '#919fba', bootD: '#586482', bootCuff: '#cbd6e8', sole: '#343b5c',
-    spark: '#ffb09a', robe: false,
-  },
-  mage: {
-    sleeveL: '#a077f2', sleeveM: '#6d3fc8', sleeveD: '#44248e', cuff: '#ffdd6e',
-    ...SKIN,
-    pantL: '#44248e', pantM: '#44248e', pantD: '#2a1560',
-    bootL: '#6d3fc8', bootM: '#44248e', bootD: '#2a1560', bootCuff: '#f0a92e', sole: '#1c0f3d',
-    spark: '#d9b8ff', robe: true,
-  },
-  archer: {
-    sleeveL: '#63c987', sleeveM: '#3fa868', sleeveD: '#237a55', cuff: '#98693b',
-    hand: '#cfa069', handL: '#ecc892', handD: '#98693b',
-    pantL: '#7d745c', pantM: '#5c5444', pantD: '#3d3731',
-    bootL: '#cfa069', bootM: '#98693b', bootD: '#603e22', bootCuff: '#ece2c6', sole: '#3b2519',
-    spark: '#a8f0c0', robe: false,
-  },
-  healer: {
-    sleeveL: '#ffffff', sleeveM: '#eeecf8', sleeveD: '#c6c1e2', cuff: '#f0a92e',
-    ...SKIN,
-    pantL: '#eeecf8', pantM: '#c6c1e2', pantD: '#9892c0',
-    bootL: '#ffdd6e', bootM: '#f0a92e', bootD: '#a8641a', bootCuff: '#ffdd6e', sole: '#7a4612',
-    spark: '#fff3a8', robe: true,
-  },
-  rogue: {
-    sleeveL: '#3f8ea0', sleeveM: '#27586a', sleeveD: '#183a48', cuff: '#8a5c34',
-    hand: '#2f3b50', handL: '#586d8a', handD: '#171d2c',
-    pantL: '#3c4a61', pantM: '#273144', pantD: '#171d2c',
-    bootL: '#586d8a', bootM: '#2f3b50', bootD: '#171d2c', bootCuff: '#3fb8cb', sole: '#0c0f18',
-    spark: '#9cf3ff', robe: false,
-  },
-  alchemist: {
-    sleeveL: '#ffe394', sleeveM: '#f4bc4e', sleeveD: '#cc882c', cuff: '#51392c',
-    hand: '#9a683c', handL: '#c9925a', handD: '#633f26',
-    pantL: '#7d5c46', pantM: '#5c4233', pantD: '#3d2a22',
-    bootL: '#8f6e50', bootM: '#51392c', bootD: '#35241d', bootCuff: '#f0c058', sole: '#1f1611',
-    spark: '#c9ff7a', robe: false,
-  },
-};
+/**
+ * Sonraki `drawHero` çağrılarının hedef yoğunluğu (cihaz px / mantıksal px).
+ * Oyun her karede, landing tuvalleri çizmeden önce çağırır; değişmezse iş yok.
+ */
+export function setHeroDensity(k: number): void {
+  if (k === density) return;
+  density = k > 0 ? k : 1;
+  densityIdx = bucket(density);
+}
+
+export const heroDensity = (): number => density;
 
 // ---------- Poz ----------
 
-type Pose = {
-  view: HeroView;
-  /** -1 duruyor; 0/2 geçiş, 1 ve 3 temas (karşıt bacaklar). */
-  step: number;
-  /** Üst gövdenin dikey kayması (nefes, adım). */
-  bob: number;
-  /** Saç ve kumaşın geride kalma miktarı, -1..1. */
-  sway: number;
-  blink: boolean;
-  /** 0 yok · 1 hazırlık · 2 vuruş · 3 toparlanma · 4 büyü */
-  act: number;
-  /** Büyü parıltısının iki karesi. */
-  pulse: number;
-  noWeapon: boolean;
-};
+const POSE = newPose();
+const IDLE_BOB = [0, -0.6, -1.1, -0.6] as const;
+const IDLE_BREATH = [1, 1.008, 1.016, 1.008] as const;
+const IDLE_SWAY = [0, 0.35, 0.7, 0.35] as const;
 
-// ---------- Harita çizimi ----------
+type FrameKind = 'figure' | 'tuck' | 'downed';
 
-/** Sallanan bölgedeki satırın kayma çarpanı: uca doğru büyür. */
-const swayAmp = (k: number, zone: number): number => (zone >= 4 && k * 2 >= zone ? 2 : 1);
-
-function drawPart(ctx: Ctx, pal: Readonly<Record<string, string>>, part: Part, cx: number, ty: number, sway: number, maxRows = 99): void {
-  const rows = part.rows;
-  const n = Math.min(rows.length, maxRows);
-  const zone = part.sway ?? 0;
-  const from = rows.length - zone;
-  for (let r = 0; r < n; r++) {
-    const row = rows[r];
-    const off = r >= from ? sway * swayAmp(r - from, zone) : 0;
-    const y = ty + part.y + r;
-    const x0 = cx + part.x + off;
-    for (let c = 0; c < row.length; c++) {
-      const ch = row[c];
-      if (ch !== '.') px(ctx, x0 + c, y, 1, 1, pal[ch]);
-    }
-  }
-}
-
-function drawHead(ctx: Ctx, cls: PlayerClass, map: HeadMap, cx: number, chinY: number, blink: boolean, sway: number): void {
-  const pal = HERO_ART[cls].pal;
-  const rows = map.rows;
-  const n = rows.length;
-  const w = rows[0].length;
-  const left = cx - (w >> 1) + (map.dx ?? 0);
-  const top = chinY + map.drop - (n - 1);
-  const zone = map.sway ?? 0;
-  const from = n - zone;
-  const topZone = map.swayTop ?? 0;
-  const bl = blink ? map.blink : undefined;
-  for (let r = 0; r < n; r++) {
-    let row = rows[r];
-    if (bl && r >= bl.at && r < bl.at + bl.rows.length) row = bl.rows[r - bl.at];
-    let off = 0;
-    if (r >= from) off = sway * swayAmp(r - from, zone);
-    else if (r < topZone) off = -sway * swayAmp(topZone - 1 - r, topZone);
-    for (let c = 0; c < row.length; c++) {
-      const ch = row[c];
-      if (ch !== '.') px(ctx, left + c + off, top + r, 1, 1, pal[ch]);
-    }
-  }
-}
-
-// ---------- Kol ve el ----------
-
-function drawHand(ctx: Ctx, x: number, y: number, kit: Kit): void {
-  px(ctx, x, y, 3, 3, kit.hand);
-  px(ctx, x, y, 2, 1, kit.handL);
-  px(ctx, x + 2, y + 1, 1, 2, kit.handD);
-  px(ctx, x + 1, y + 2, 1, 1, kit.handD);
-}
-
-/** Omuzdan ele üç piksel kalınlığında kol; (sx, sy) ve (hx, hy) 3×3 blokların sol üstü. */
-function drawArm(ctx: Ctx, sx: number, sy: number, hx: number, hy: number, kit: Kit): void {
-  const dx = Math.abs(hx - sx), dy = Math.abs(hy - sy);
-  const stepX = sx < hx ? 1 : -1, stepY = sy < hy ? 1 : -1;
-  const n = Math.max(dx, dy);
-  const steep = dy >= dx;
-  // Önce dolgu, sonra aydınlık ve gölge kenarlar: kol hangi yöne uzanırsa uzansın
-  // ışık üstten/soldan gelir.
-  for (let pass = 0; pass < 2; pass++) {
-    let x = sx, y = sy, err = dx - dy;
-    for (let k = 0; k <= n; k++) {
-      const cuff = k >= n - 2 && k < n;
-      if (pass === 0) {
-        px(ctx, x, y, 3, 3, cuff ? kit.cuff : kit.sleeveM);
-      } else if (!cuff) {
-        if (steep) { px(ctx, x, y, 1, 1, kit.sleeveL); px(ctx, x + 2, y, 1, 2, kit.sleeveD); }
-        else { px(ctx, x, y, 1, 1, kit.sleeveL); px(ctx, x, y + 2, 2, 1, kit.sleeveD); }
-      }
-      if (x === hx && y === hy) break;
-      const e2 = err * 2;
-      if (e2 > -dy) { err -= dy; x += stepX; }
-      if (e2 < dx) { err += dx; y += stepY; }
-    }
-  }
-  drawHand(ctx, hx, hy, kit);
-}
-
-// ---------- Bacaklar ----------
-
-/** Ön/arka görünüm bacağı. `lift`: adımda geride kalan bacak kısalır. */
-function drawLegFB(ctx: Ctx, x: number, lift: number, outer: number, kit: Kit): void {
-  const top = GY - 9;
-  const pantH = 4 - (lift > 0 ? 1 : 0);
-  px(ctx, x, top, 4, pantH, kit.pantM);
-  px(ctx, x, top, 1, pantH, kit.pantL);
-  px(ctx, x + 3, top, 1, pantH, kit.pantD);
-  px(ctx, x + 1, top + pantH - 1, 2, 1, kit.pantD);
-  const by = top + pantH;
-  const bootH = 5 - (lift > 0 ? lift - 1 : 0);
-  px(ctx, x, by, 4, bootH, kit.bootM);
-  px(ctx, x, by, 4, 1, kit.bootCuff);
-  px(ctx, x, by + 1, 1, bootH - 2, kit.bootL);
-  px(ctx, x + 3, by + 1, 1, bootH - 1, kit.bootD);
-  // Burun dışa doğru bir piksel taşar
-  const tx = outer < 0 ? x - 1 : x;
-  px(ctx, tx, by + bootH - 2, 5, 1, kit.bootM);
-  px(ctx, tx, by + bootH - 2, 1, 1, kit.bootL);
-  px(ctx, tx, by + bootH - 1, 5, 1, kit.sole);
-}
-
-/**
- * Yan görünüm bacağı: kalçadan ayağa eğri. `dx` ayağın ileri/geri kayması,
- * `lift` yerden yüksekliği, `knee` dizin öne bükülmesi.
- */
-function drawLegSide(ctx: Ctx, hipX: number, dx: number, lift: number, knee: number, far: boolean, kit: Kit): void {
-  const top = GY - 9;
-  const len = 9 - lift;
-  const pantRows = len - 4;
-  const m = far ? kit.pantD : kit.pantM;
-  for (let r = 0; r < len; r++) {
-    const t = r / (len - 1);
-    const x = hipX + Math.round(dx * t + knee * 4 * t * (1 - t));
-    const y = top + r;
-    if (r < pantRows) {
-      px(ctx, x, y, 4, 1, m);
-      if (!far) { px(ctx, x, y, 1, 1, kit.pantL); px(ctx, x + 3, y, 1, 1, kit.pantD); }
-    } else if (r === pantRows) {
-      px(ctx, x, y, 4, 1, far ? kit.bootD : kit.bootCuff);
-    } else if (r < len - 1) {
-      px(ctx, x, y, r === len - 2 ? 5 : 4, 1, far ? kit.bootD : kit.bootM);
-      if (!far) { px(ctx, x, y, 1, 1, kit.bootL); px(ctx, x + 3, y, 1, 1, kit.bootD); }
+/** Eylem ve fazdan pozu kurar; çizimin türünü döndürür. */
+function poseFor(view: HeroView, action: HeroAction, phase: number, flash: boolean): FrameKind {
+  const p = POSE;
+  p.view = view; p.bob = 0; p.lean = 0; p.sway = 0; p.step = -1; p.face = FACE.normal;
+  p.act = 0; p.pulse = 0; p.noWeapon = false; p.breath = 1;
+  let kind: FrameKind = 'figure';
+  if (action === HERO_ACTION.idle) {
+    const loop = phase & 3;
+    p.bob = IDLE_BOB[loop];
+    p.breath = IDLE_BREATH[loop];
+    p.sway = IDLE_SWAY[loop];
+    if ((phase & 4) !== 0) p.face = FACE.blink;
+  } else if (action === HERO_ACTION.walk) {
+    p.step = phase & 7;
+    // Temas karelerinde (1, 5) gövde alçalır, geçişte (3, 7) yükselir.
+    const t = (p.step - 1) * Math.PI / 4;
+    p.bob = 0.2 + 1.4 * Math.cos(2 * t);
+    p.lean = view === 'side' ? 0.07 : 0;
+    p.sway = view === 'side' ? 0.8 - 0.25 * Math.cos(2 * t) : 0.8 * Math.sin(t);
+    p.breath = 1 - 0.012 * Math.cos(2 * t);
+  } else if (action === HERO_ACTION.wave) {
+    p.act = ACT_WAVE;
+    p.pulse = phase & 3;
+    p.bob = (phase & 1) === 1 ? -0.8 : 0;
+    p.sway = (phase & 1) === 1 ? 0.5 : 0;
+    p.face = FACE.cheer;
+  } else if (action === HERO_ACTION.attack) {
+    const a = Math.min(2, phase & 3);
+    p.act = 1 + a;
+    p.step = a === 1 ? 1 : -1;
+    p.sway = a === 0 ? -0.7 : a === 1 ? 1 : 0.4;
+    p.bob = a === 1 ? 1.4 : a === 0 ? -0.6 : 0.6;
+    p.face = a === 2 ? FACE.normal : FACE.focus;
+  } else if (action === HERO_ACTION.cast) {
+    p.act = 4;
+    p.pulse = phase & 1;
+    p.bob = -1.4 * (phase & 1);
+    p.sway = (phase & 1) === 0 ? 0.8 : -0.6;
+    p.face = FACE.joy;
+  } else if (action === HERO_ACTION.dodge) {
+    // 0 atılış (öne eğik, eller önde) · 1-2 toplanmış takla · 3 iniş (çömelik)
+    const d = phase & 3;
+    if (d === 0) {
+      p.act = ACT_DIVE; p.bob = 6; p.lean = view === 'side' ? 0.55 : 0; p.step = 1; p.sway = 1; p.face = FACE.focus;
+      p.breath = view === 'side' ? 1 : 0.92;
+    } else if (d === 3) {
+      p.act = ACT_LAND; p.bob = 7; p.breath = 0.9; p.sway = -0.6; p.lean = view === 'side' ? 0.2 : 0; p.step = view === 'side' ? 5 : -1;
     } else {
-      px(ctx, x, y, 5, 1, kit.sole);
+      kind = 'tuck';
     }
-  }
-}
-
-function drawLegs(ctx: Ctx, cx: number, kit: Kit, pose: Pose): void {
-  const s = pose.step;
-  if (pose.view === 'side') {
-    const hip = cx - 2;
-    if (s === 1) { drawLegSide(ctx, hip + 1, -3, 1, 0, true, kit); drawLegSide(ctx, hip, 3, 0, 0, false, kit); }
-    else if (s === 3) { drawLegSide(ctx, hip + 1, 3, 0, 0, true, kit); drawLegSide(ctx, hip, -3, 1, 0, false, kit); }
-    else if (s === 0) { drawLegSide(ctx, hip + 1, 1, 2, 1, true, kit); drawLegSide(ctx, hip, 0, 0, 0, false, kit); }
-    else if (s === 2) { drawLegSide(ctx, hip + 1, 0, 0, 0, true, kit); drawLegSide(ctx, hip, 1, 2, 1, false, kit); }
-    else { drawLegSide(ctx, hip + 1, 1, 0, 0, true, kit); drawLegSide(ctx, hip, -1, 0, 0, false, kit); }
-    return;
-  }
-  drawLegFB(ctx, cx - 5, s === 1 ? 2 : 0, -1, kit);
-  drawLegFB(ctx, cx + 1, s === 3 ? 2 : 0, 1, kit);
-}
-
-/** Cübbenin eteğinden görünen ayaklar. */
-function drawRobeFeet(ctx: Ctx, cx: number, kit: Kit, pose: Pose): void {
-  const s = pose.step;
-  const y = GY - 2;
-  if (pose.view === 'side') {
-    const a = s === 1 ? 3 : s === 3 ? -2 : 1;
-    const b = s === 1 ? -2 : s === 3 ? 3 : -1;
-    px(ctx, cx + b, y, 4, 2, kit.bootD);
-    px(ctx, cx + a, y, 4, 1, kit.bootM); px(ctx, cx + a, y, 1, 1, kit.bootCuff); px(ctx, cx + a, y + 1, 4, 1, kit.sole);
-    return;
-  }
-  if (s !== 3) { px(ctx, cx - 4, y, 3, 1, kit.bootM); px(ctx, cx - 4, y, 1, 1, kit.bootCuff); px(ctx, cx - 4, y + 1, 3, 1, kit.sole); }
-  if (s !== 1) { px(ctx, cx + 1, y, 3, 1, kit.bootM); px(ctx, cx + 1, y, 1, 1, kit.bootCuff); px(ctx, cx + 1, y + 1, 3, 1, kit.sole); }
-}
-
-// ---------- El konumları ----------
-
-type Hands = {
-  /** Silah eli (3×3 bloğun sol üstü), gövdeye göreli. */
-  wx: number; wy: number; dir: number;
-  /** Öbür el. */
-  ox: number; oy: number;
-  /** Silah gövdenin arkasında çizilir (arka görünümde ileri uzanan silah). */
-  behind: boolean;
-  item: boolean;
-  drawn: boolean;
-  glow: boolean;
-  /** Figür ölçeğinde uzun silah. */
-  ext: number;
-  /** İkinci hançerin yönü; -1 yok. */
-  offDir: number;
-};
-
-const HANDS: Hands = { wx: 0, wy: 0, dir: 0, ox: 0, oy: 0, behind: false, item: true, drawn: false, glow: false, ext: 1, offDir: -1 };
-
-function solveHands(kind: WeaponKind, pose: Pose): Hands {
-  const h = HANDS;
-  const v = pose.view;
-  const fam = WEAPON_FAMILY[kind];
-  const act = pose.act;
-  const s = pose.step;
-  // Kollar bacakların tersine sallanır.
-  const swing = s === 1 ? -1 : s === 3 ? 1 : 0;
-  h.behind = false; h.item = true; h.drawn = false; h.glow = false; h.offDir = -1;
-
-  // Öbür elin duruşu
-  if (v === 'front') { h.ox = 5; h.oy = 7 - swing; }
-  else if (v === 'back') { h.ox = -8; h.oy = 7 - swing; }
-  else { h.ox = -2 - swing * 2; h.oy = 7 - Math.abs(swing); }
-
-  const pole = isPolearm(kind);
-  const item = isHandItem(kind);
-
-  // Duruş
-  if (v === 'front') {
-    if (pole) { h.wx = -12; h.wy = 5; h.dir = 0; }
-    else if (fam === 'shoot') { h.wx = -13; h.wy = 5; h.dir = 6; }
-    else if (item) { h.wx = -10; h.wy = 5 + swing; h.dir = 0; }
-    else { h.wx = -9; h.wy = 7 + swing; h.dir = 7; }
-  } else if (v === 'back') {
-    if (pole) { h.wx = 9; h.wy = 5; h.dir = 0; }
-    else if (fam === 'shoot') { h.wx = 11; h.wy = 5; h.dir = 2; }
-    else if (item) { h.wx = 7; h.wy = 5 + swing; h.dir = 0; }
-    else { h.wx = 6; h.wy = 7 + swing; h.dir = 1; }
   } else {
-    if (pole) { h.wx = 7; h.wy = 5; h.dir = 0; }
-    else if (fam === 'shoot') { h.wx = 10; h.wy = 4; h.dir = 2; }
-    else if (item) { h.wx = 5 + swing; h.wy = 5; h.dir = 0; }
-    else { h.wx = 3 + swing * 2; h.wy = 6 - Math.abs(swing); h.dir = 1; }
+    kind = 'downed';
   }
-  if (kind === 'daggers') {
-    if (v === 'front') { h.dir = 5; h.offDir = 3; }
-    else if (v === 'back') { h.dir = 1; h.offDir = 7; }
-    else { h.dir = 2; h.offDir = 6; }
-  }
+  if (flash && kind === 'figure') p.face = FACE.hurt;
+  return kind;
+}
 
-  if (act === 4) {
-    // Büyü: silah yukarı, öbür el de havada.
-    h.glow = true;
-    if (v === 'front') { h.wx = -11; h.wy = -3; h.ox = 8; h.oy = -2; }
-    else if (v === 'back') { h.wx = 8; h.wy = -3; h.ox = -11; h.oy = -2; }
-    else { h.wx = 6; h.wy = -3; h.ox = 2; h.oy = -2; }
-    if (!item && fam !== 'shoot') h.dir = 0;
-    return h;
-  }
-  if (act === 0) return h;
+// ---------- Pişirme ----------
 
-  const a = act - 1; // 0 hazırlık, 1 vuruş, 2 toparlanma
-  if (fam === 'swing') {
-    if (v === 'front') {
-      if (a === 0) { h.wx = -11; h.wy = -3; h.dir = 0; h.ox = 3; h.oy = 5; }
-      else if (a === 1) { h.wx = -5; h.wy = 8; h.dir = 4; h.ox = 7; h.oy = 5; }
-      else { h.wx = 1; h.wy = 9; h.dir = 3; h.ox = 7; h.oy = 6; }
-    } else if (v === 'side') {
-      if (a === 0) { h.wx = -4; h.wy = -3; h.dir = 7; h.ox = 3; h.oy = 4; }
-      else if (a === 1) { h.wx = 8; h.wy = 2; h.dir = 2; h.ox = -4; h.oy = 5; }
-      else { h.wx = 6; h.wy = 8; h.dir = 3; h.ox = -3; h.oy = 6; }
-    } else {
-      if (a === 0) { h.wx = 9; h.wy = 4; h.dir = 2; }
-      else if (a === 1) { h.wx = 10; h.wy = -2; h.dir = 0; h.behind = true; }
-      else { h.wx = -3; h.wy = 0; h.dir = 7; h.behind = true; }
-    }
-    if (kind === 'daggers') {
-      // İki hançer: biri keser, öbürü ardından gelir.
-      if (v === 'side') h.offDir = a === 0 ? 0 : a === 1 ? 2 : 3;
-      else if (v === 'front') h.offDir = a === 0 ? 3 : 4;
-      else h.offDir = a === 0 ? 7 : 0;
-    }
-  } else if (fam === 'thrust') {
-    if (v === 'front') {
-      h.dir = 4; h.wx = -9; h.wy = a === 0 ? -2 : a === 1 ? 7 : 4;
-    } else if (v === 'side') {
-      h.dir = 2; h.wy = 4; h.wx = a === 0 ? -5 : a === 1 ? 8 : 3;
-      h.ox = a === 0 ? 2 : a === 1 ? 3 : 0; h.oy = 5;
-    } else {
-      h.dir = 0; h.behind = true; h.wx = 10; h.wy = a === 0 ? 9 : a === 1 ? 0 : 4;
-    }
-  } else if (fam === 'cast') {
-    h.glow = a >= 1;
-    if (v === 'front') {
-      h.wx = -10; h.wy = a === 0 ? 3 : a === 1 ? -2 : 3;
-      if (a === 1) { h.ox = 8; h.oy = 1; }
-    } else if (v === 'side') {
-      if (a === 1) { h.wx = 9; h.wy = 1; if (pole) h.dir = 1; h.ox = 4; h.oy = 3; }
-      else { h.wx = a === 0 ? 3 : 6; h.wy = a === 0 ? 3 : 4; }
-    } else {
-      h.wx = 8; h.wy = a === 0 ? 3 : a === 1 ? -2 : 3;
-      if (a === 1) { h.ox = -11; h.oy = 1; }
-    }
-  } else if (fam === 'shoot') {
-    h.drawn = a === 0;
-    if (v === 'front') { h.wx = -2; h.wy = 9; h.dir = 4; h.ox = a === 0 ? -2 : 0; h.oy = a === 0 ? 3 : 6; }
-    else if (v === 'side') { h.wx = 11; h.wy = 3; h.dir = 2; h.ox = a === 0 ? 1 : 6; h.oy = 3; }
-    else { h.wx = 11; h.wy = 0; h.dir = 0; h.behind = false; h.ox = 11; h.oy = a === 0 ? 8 : 5; }
+/** Pişirmede yeniden kullanılan geçici tuvaller (oyun döngüsünde dokunulmaz). */
+let scrFig: HTMLCanvasElement | null = null;
+let scrOut: HTMLCanvasElement | null = null;
+let scrTmp: HTMLCanvasElement | null = null;
+
+function scratch(c: HTMLCanvasElement | null, size: number, readBack = false): HTMLCanvasElement {
+  const cv = c ?? document.createElement('canvas');
+  if (cv.width !== size || cv.height !== size) { cv.width = size; cv.height = size; }
+  // The bake scratches are CPU-backed: the result is read back (trim →
+  // getImageData) on every bake, and mixing GPU and CPU canvases in one bake
+  // would stall on a GPU→CPU copy per drawImage.
+  const ctx = cv.getContext('2d', readBack ? { willReadFrequently: true } : undefined);
+  if (ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, size, size); }
+  return cv;
+}
+
+const OUTLINE = '#1e1428';
+const RIM_COOL = '#a8d4ff';
+const RIM_WARM = '#fff4dc';
+const ANGLES = 12;
+
+/** Figür tuvaline kenar ışığı: sağ kenarda serin hilal, sol üstte ılık parıltı. */
+function rimLight(fig: HTMLCanvasElement, size: number, r: number): void {
+  const fctx = fig.getContext('2d');
+  if (!fctx) return;
+  scrTmp = scratch(scrTmp, size, true);
+  const t = scrTmp.getContext('2d');
+  if (!t) return;
+  const pass = (dx: number, dy: number, color: string, alpha: number): void => {
+    t.globalCompositeOperation = 'source-over';
+    t.clearRect(0, 0, size, size);
+    t.drawImage(fig, 0, 0);
+    t.globalCompositeOperation = 'destination-out';
+    t.drawImage(fig, dx, dy);
+    t.globalCompositeOperation = 'source-in';
+    t.fillStyle = color;
+    t.fillRect(0, 0, size, size);
+    fctx.globalCompositeOperation = 'source-atop';
+    fctx.globalAlpha = alpha;
+    fctx.drawImage(scrTmp as HTMLCanvasElement, 0, 0);
+    fctx.globalAlpha = 1;
+  };
+  pass(-r, r * 0.35, RIM_COOL, 0.42);
+  pass(r * 0.8, r * 0.9, RIM_WARM, 0.32);
+  // Ayaklara doğru hafif koyulaşma: figür yere otursun.
+  const g = fctx.createLinearGradient(0, FY * (size / HERO_CELL) - 50 * DU * (size / HERO_CELL), 0, FY * (size / HERO_CELL));
+  g.addColorStop(0, 'rgba(30, 16, 50, 0)');
+  g.addColorStop(1, 'rgba(30, 16, 50, 0.22)');
+  fctx.globalCompositeOperation = 'source-atop';
+  fctx.fillStyle = g;
+  fctx.fillRect(0, 0, size, size);
+  fctx.globalCompositeOperation = 'source-over';
+}
+
+/** Dış kontur: figürün maskesi her yöne r kadar genişletilip koyu boyanır. */
+function outline(fig: HTMLCanvasElement, out: HTMLCanvasElement, size: number, r: number): void {
+  const o = out.getContext('2d');
+  if (!o) return;
+  for (let i = 0; i < ANGLES; i++) {
+    const a = (i / ANGLES) * Math.PI * 2;
+    o.drawImage(fig, Math.cos(a) * r, Math.sin(a) * r);
+  }
+  o.globalCompositeOperation = 'source-in';
+  o.fillStyle = OUTLINE;
+  o.fillRect(0, 0, size, size);
+  o.globalCompositeOperation = 'source-over';
+  o.drawImage(fig, 0, 0);
+}
+
+function designTransform(ctx: Ctx, k: number, flip: boolean): void {
+  const s = k * DU;
+  ctx.setTransform(flip ? -s : s, 0, 0, s, FX * k, FY * k);
+}
+
+function bake(cls: PlayerClass, kind: WeaponKind, facing: Direction, action: HeroAction, phase: number, flash: boolean, k: number): HeroFrame {
+  const size = Math.ceil(HERO_CELL * k);
+  const view: HeroView = facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side';
+  const flip = facing === 'left';
+  scrFig = scratch(scrFig, size, true);
+  scrOut = scratch(scrOut, size, true);
+  const fig = scrFig.getContext('2d');
+  const out = scrOut.getContext('2d');
+  if (!fig || !out) return { canvas: document.createElement('canvas'), x: 0, y: 0, w: 0, h: 0, k };
+
+  const fk = poseFor(view, action, phase, flash);
+  designTransform(fig, k, flip);
+  if (fk === 'figure') {
+    drawChibi(fig, cls, kind, POSE);
+  } else if (fk === 'tuck') {
+    // Toplanmış beden öne yuvarlanır: 1. karede çeyrek turu geçmiş, 2.'de baş aşağı.
+    const q = ((phase & 3) === 1 ? 0.55 : 1.3) * (view === 'back' ? -1 : 1);
+    fig.translate(0, -TUCK_Y);
+    fig.rotate(q * Math.PI);
+    fig.translate(0, TUCK_Y);
+    drawChibiTuck(fig, cls, view);
   } else {
-    // Fırlatma: hazırlıkta nesne havada, vuruşta el boş.
-    h.item = a === 0;
-    if (v === 'front') {
-      if (a === 0) { h.wx = -11; h.wy = -5; } else if (a === 1) { h.wx = -5; h.wy = 9; } else { h.wx = -9; h.wy = 7; }
-    } else if (v === 'side') {
-      if (a === 0) { h.wx = -5; h.wy = -5; } else if (a === 1) { h.wx = 10; h.wy = 1; } else { h.wx = 7; h.wy = 6; }
-    } else {
-      if (a === 0) { h.wx = 9; h.wy = 6; } else if (a === 1) { h.wx = 10; h.wy = -5; } else { h.wx = 8; h.wy = 3; }
-    }
+    drawChibiDowned(fig, cls, kind);
   }
-  return h;
+  fig.setTransform(1, 0, 0, 1, 0, 0);
+
+  const lineR = Math.max(1, 1.75 * DU * k);
+  rimLight(scrFig, size, Math.max(0.75, 1.5 * DU * k));
+  outline(scrFig, scrOut, size, lineR);
+
+  if (fk === 'figure' && (POSE.act === 2 || POSE.act === 4)) {
+    designTransform(out, k, flip);
+    drawChibiFx(out, cls, kind, POSE);
+    out.setTransform(1, 0, 0, 1, 0, 0);
+  } else if (fk === 'tuck') {
+    designTransform(out, k, flip);
+    drawChibiRollFx(out, cls, view === 'side' ? 0 : view === 'front' ? 1 : -1, phase & 3);
+    out.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  if (flash) {
+    out.globalCompositeOperation = 'source-atop';
+    out.fillStyle = 'rgba(255, 186, 186, 0.62)';
+    out.fillRect(0, 0, size, size);
+    out.globalCompositeOperation = 'source-over';
+  }
+  return trim(scrOut, size, k);
 }
 
-// ---------- Figür ----------
-
-/** Son çizilen figürün gövde konumu ve elleri; efekt katmanı buradan okur. */
-const LAST = { cx: 0, ty: 0 };
-
-function drawFigure(ctx: Ctx, cls: PlayerClass, kind: WeaponKind, pose: Pose): void {
-  const kit = KITS[cls];
-  const art = HERO_ART[cls];
-  const pal = art.pal;
-  const v = pose.view;
-  const act = pose.act;
-  // Vuruşta gövde hamleye eğilir: hazırlıkta geri, vuruşta ileri.
-  const lean = act === 1 ? -1 : act === 2 ? 2 : act === 3 ? 1 : 0;
-  const cx = CX + (v === 'side' ? lean : 0);
-  const dip = act === 2 ? 1 : 0;
-  const ty = GY - TORSO_RISE + pose.bob + dip + (v === 'front' ? (lean > 0 ? 1 : lean) : v === 'back' ? (lean > 0 ? -1 : -lean) : 0);
-  LAST.cx = cx; LAST.ty = ty;
-  const body = art.body[v];
-  const head = art.head[v];
-  const hands = solveHands(kind, pose);
-  const showWeapon = !pose.noWeapon;
-  // Yan görünümde kumaş arkada (solda) kalır.
-  const sway = v === 'side' ? -pose.sway : pose.sway;
-  // Baş hamlede gövdenin önüne geçer.
-  const headX = cx + (v === 'side' ? (act === 2 ? 1 : act === 1 ? -1 : 0) : 0);
-  const chinY = ty - 1;
-
-  const weapon = (): void => {
-    if (!showWeapon) return;
-    const gx = cx + hands.wx + 1, gy = ty + hands.wy + 1;
-    if (isHandItem(kind)) {
-      if (hands.item) drawWeaponSprite(ctx, kind, gx, gy + (kind === 'lantern' ? 1 : kind === 'tome' ? 0 : -1), 0, hands);
-    } else {
-      drawWeaponSprite(ctx, kind, gx, gy, hands.dir, hands);
-    }
+/** Boş kenarları atar; kare yalnız figürün kapladığı kutu kadar bellek tutar. */
+function trim(src: HTMLCanvasElement, size: number, k: number): HeroFrame {
+  const sctx = src.getContext('2d');
+  const empty = (): HeroFrame => {
+    const c = document.createElement('canvas');
+    c.width = 1; c.height = 1;
+    return { canvas: c, x: 0, y: 0, w: 1 / k, h: 1 / k, k };
   };
-  const offWeapon = (): void => {
-    if (!showWeapon || hands.offDir < 0) return;
-    drawWeaponSprite(ctx, kind, cx + hands.ox + 1, ty + hands.oy + 1, hands.offDir, hands);
-  };
-  const shoulderW = v === 'front' ? -8 : v === 'back' ? 5 : -1;
-  const shoulderO = v === 'front' ? 5 : v === 'back' ? -8 : -1;
-  const weaponArm = (): void => drawArm(ctx, cx + shoulderW, ty + 1, cx + hands.wx, ty + hands.wy, kit);
-  const offArm = (): void => drawArm(ctx, cx + shoulderO, ty + 1, cx + hands.ox, ty + hands.oy, kit);
-  const parts = (list: readonly Part[] | undefined): void => {
-    if (!list) return;
-    for (let i = 0; i < list.length; i++) drawPart(ctx, pal, list[i], cx, ty, sway);
-  };
-  const shield = cls === 'warrior' && kind === 'sword' && showWeapon && body.shield !== undefined;
-  const drawShield = (): void => { if (shield && body.shield) drawPart(ctx, pal, body.shield, cx, ty, 0); };
-
-  // 1) Gövdenin arkasında kalanlar
-  if (v === 'back' && hands.behind) weapon();
-  if (v === 'back') offWeapon();
-  parts(body.behind);
-  if (!head.over) drawHead(ctx, cls, head, headX, chinY, pose.blink, sway);
-  if (v === 'side') {
-    offWeapon();
-    offArm();
-    drawShield();
-  }
-
-  // 2) Bacaklar ve gövde
-  if (kit.robe) drawRobeFeet(ctx, cx, kit, pose);
-  else drawLegs(ctx, cx, kit, pose);
-  drawPart(ctx, pal, body.torso, cx, ty, sway);
-
-  // 3) Kollar, sırt eşyası, baş
-  if (v === 'back') { offArm(); weaponArm(); }
-  if (v === 'front') offArm();
-  if (v !== 'back') weaponArm();
-  parts(body.over);
-  if (v === 'back') drawShield();
-  if (v === 'front') { drawShield(); offWeapon(); if (hands.offDir >= 0) drawHand(ctx, cx + hands.ox, ty + hands.oy, kit); }
-  if (head.over) drawHead(ctx, cls, head, headX, chinY, pose.blink, sway);
-
-  // 4) Silah ve silah eli en üstte
-  if (v !== 'back' || !hands.behind) {
-    weapon();
-    drawHand(ctx, cx + hands.wx, ty + hands.wy, kit);
-  }
-  // Havaya kalkan öbür el başın önünde kalır.
-  if (act === 4 && v !== 'back') drawHand(ctx, cx + hands.ox, ty + hands.oy, kit);
-}
-
-// ---------- Efektler (konturdan sonra, üstüne) ----------
-
-function drawArc(ctx: Ctx, ox: number, oy: number, r: number, a0: number, a1: number, color: string): void {
-  const steps = Math.ceil(Math.abs(a1 - a0) * r);
-  for (let k = 0; k <= steps; k++) {
-    const t = k / steps;
-    const a = a0 + (a1 - a0) * t;
-    ctx.globalAlpha = 0.15 + t * 0.75;
-    px(ctx, ox + Math.round(Math.cos(a) * r), oy + Math.round(Math.sin(a) * r), 1, 1, color);
-    if (t > 0.3) px(ctx, ox + Math.round(Math.cos(a) * (r - 1)), oy + Math.round(Math.sin(a) * (r - 1)), 1, 1, '#ffffff');
-    if (t > 0.6) px(ctx, ox + Math.round(Math.cos(a) * (r - 2)), oy + Math.round(Math.sin(a) * (r - 2)), 1, 1, color);
-  }
-  ctx.globalAlpha = 1;
-}
-
-const SPARK_X = [-13, 12, -8, 14, -15, 8, 0, -4] as const;
-const SPARK_Y = [-8, -13, -21, -1, 3, -24, -29, 8] as const;
-
-function drawFx(ctx: Ctx, cls: PlayerClass, kind: WeaponKind, pose: Pose): void {
-  const act = pose.act;
-  const v = pose.view;
-  const cx = LAST.cx, ty = LAST.ty;
-  const tint = KITS[cls].spark;
-  if (act === 2 && !pose.noWeapon) {
-    const fam = WEAPON_FAMILY[kind];
-    if (fam === 'swing') {
-      if (v === 'side') drawArc(ctx, cx + 3, ty + 3, 18, -1.9, 0.75, tint);
-      else if (v === 'front') drawArc(ctx, cx - 4, ty + 5, 17, Math.PI * 1.05, Math.PI * 0.2, tint);
-      else drawArc(ctx, cx + 4, ty + 1, 18, Math.PI * 0.1, -Math.PI * 0.95, tint);
-    } else if (fam === 'thrust') {
-      const d = HANDS.dir;
-      const hx = cx + HANDS.wx + 1, hy = ty + HANDS.wy + 1;
-      for (let i = 8; i <= 20; i += 2) {
-        ctx.globalAlpha = 0.25 + (i - 8) * 0.05;
-        px(ctx, hx + DIR_X[d] * i - DIR_Y[d] * 3, hy + DIR_Y[d] * i + DIR_X[d] * 3, 1 + Math.abs(DIR_X[d]), 1 + Math.abs(DIR_Y[d]), '#ffffff');
-        px(ctx, hx + DIR_X[d] * (i + 1) + DIR_Y[d] * 3, hy + DIR_Y[d] * (i + 1) - DIR_X[d] * 3, 1 + Math.abs(DIR_X[d]), 1 + Math.abs(DIR_Y[d]), tint);
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
-  if (act === 4) {
-    for (let k = 0; k < SPARK_X.length; k++) {
-      if (((k + pose.pulse) & 1) === 0) continue;
-      const sx = cx + SPARK_X[k], sy = ty + SPARK_Y[k] + (pose.pulse ? -1 : 0);
-      ctx.globalAlpha = 0.8;
-      px(ctx, sx - 1, sy, 3, 1, tint); px(ctx, sx, sy - 1, 1, 3, tint);
-      ctx.globalAlpha = 1;
-      px(ctx, sx, sy, 1, 1, '#ffffff');
-    }
-  }
-}
-
-// ---------- Takla ve yere serilme ----------
-
-/**
- * Toplanmış takla pozu (döndürülmeden): baş göğse gömülü, dizler karna
- * çekili, kol dizleri sarmış. Top (CX, GY − 11) çevresinde ~22 px.
- */
-function drawTuck(ctx: Ctx, cls: PlayerClass, view: HeroView): void {
-  const kit = KITS[cls];
-  const art = HERO_ART[cls];
-  const cx = CX, ty = GY - 16;
-  const dir = view === 'back' ? -1 : 1;
-  // Sırt ve göğüs: gövdenin üst yarısı
-  drawPart(ctx, art.pal, art.body[view].torso, cx - (view === 'side' ? 2 : 0), ty, 0, 7);
-  if (view === 'side') {
-    // Karna çekili bacak: uyluk yatay, baldır aşağı, çizme topuğa yakın
-    px(ctx, cx - 2, ty + 6, 8, 4, kit.pantM); px(ctx, cx - 2, ty + 6, 8, 1, kit.pantL); px(ctx, cx - 2, ty + 9, 8, 1, kit.pantD);
-    px(ctx, cx + 3, ty + 9, 4, 3, kit.pantM); px(ctx, cx + 6, ty + 9, 1, 3, kit.pantD);
-    px(ctx, cx + 1, ty + 11, 6, 3, kit.bootM); px(ctx, cx + 1, ty + 11, 6, 1, kit.bootCuff);
-    px(ctx, cx + 1, ty + 12, 1, 1, kit.bootL); px(ctx, cx, ty + 13, 7, 1, kit.sole);
-    drawHead(ctx, cls, art.head.side, cx + 2, ty + 3, true, 0);
-    drawArm(ctx, cx - 3, ty + 4, cx + 4, ty + 6, kit);
-    return;
-  }
-  // Ön/arka: iki diz yan yana, çizmeler altta
-  px(ctx, cx - 6, ty + 6, 5, 5, kit.pantM); px(ctx, cx + 1, ty + 6, 5, 5, kit.pantM);
-  px(ctx, cx - 6, ty + 6, 5, 1, kit.pantL); px(ctx, cx + 1, ty + 6, 5, 1, kit.pantL);
-  px(ctx, cx - 2, ty + 7, 1, 4, kit.pantD); px(ctx, cx + 5, ty + 7, 1, 4, kit.pantD);
-  px(ctx, cx - 6, ty + 11, 5, 3, kit.bootM); px(ctx, cx + 1, ty + 11, 5, 3, kit.bootM);
-  px(ctx, cx - 6, ty + 11, 5, 1, kit.bootCuff); px(ctx, cx + 1, ty + 11, 5, 1, kit.bootCuff);
-  px(ctx, cx - 6, ty + 13, 5, 1, kit.sole); px(ctx, cx + 1, ty + 13, 5, 1, kit.sole);
-  drawHead(ctx, cls, art.head[view], cx, ty + 3, true, 0);
-  drawArm(ctx, cx - 9 * dir - (dir > 0 ? 0 : 3), ty + 3, cx - 6, ty + 7, kit);
-  drawArm(ctx, cx + 6 * dir + (dir > 0 ? 0 : -3), ty + 3, cx + 3, ty + 7, kit);
-}
-
-// ---------- Kontur ve kenar ışığı ----------
-
-const NX = [0, 1, 0, -1] as const;
-const NY = [-1, 0, 1, 0] as const;
-
-/**
- * Pişirmenin son adımı. Işık sol üstten gelir:
- *   - figürün sol/üst kenarındaki pikseller sıcak beyaza açılır,
- *   - sağ kenardakiler soğuk maviyle parlar (kenar ışığı), alt kenar koyulaşır,
- *   - kontur komşu rengin koyusudur; aydınlık tarafta daha açık ve sıcak,
- *     gölge tarafında daha koyu ve soğuk — hiçbir yerde saf siyah değil.
- */
-function finishFigure(canvas: HTMLCanvasElement): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const w = canvas.width, h = canvas.height;
-  const img = ctx.getImageData(0, 0, w, h);
-  const src = img.data;
-  const out = new Uint8ClampedArray(src);
-  const solid = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && src[(y * w + x) * 4 + 3] > 200;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const o = (y * w + x) * 4;
-      if (src[o + 3] > 200) {
-        const openL = !solid(x - 1, y), openT = !solid(x, y - 1);
-        const openR = !solid(x + 1, y), openB = !solid(x, y + 1);
-        if (openL || openT) {
-          const k = openL && openT ? 0.34 : 0.2;
-          out[o] = src[o] + (255 - src[o]) * k;
-          out[o + 1] = src[o + 1] + (246 - src[o + 1]) * k;
-          out[o + 2] = src[o + 2] + (220 - src[o + 2]) * k;
-        } else if (openR) {
-          const k = 0.26;
-          out[o] = src[o] + (150 - src[o]) * k;
-          out[o + 1] = src[o + 1] + (196 - src[o + 1]) * k;
-          out[o + 2] = src[o + 2] + (255 - src[o + 2]) * k;
-        } else if (openB) {
-          out[o] = src[o] * 0.8; out[o + 1] = src[o + 1] * 0.8; out[o + 2] = src[o + 2] * 0.9;
-        }
-        continue;
-      }
-      if (src[o + 3] > 120) continue;
-      let r = 0, g = 0, b = 0, n = 0, lit = 0;
-      for (let k = 0; k < 4; k++) {
-        const xx = x + NX[k], yy = y + NY[k];
-        if (!solid(xx, yy)) continue;
-        const p = (yy * w + xx) * 4;
-        r += src[p]; g += src[p + 1]; b += src[p + 2]; n++;
-        // Opak komşu sağda ya da alttaysa bu piksel figürün aydınlık kenarındadır.
-        if (k === 1 || k === 2) lit++;
-      }
-      if (n === 0) continue;
-      const f = lit > 0 ? 0.36 : 0.2;
-      out[o] = (r / n) * f + (lit > 0 ? 18 : 6);
-      out[o + 1] = (g / n) * f * 0.9 + (lit > 0 ? 8 : 4);
-      out[o + 2] = (b / n) * (f + 0.06) + (lit > 0 ? 20 : 18);
-      out[o + 3] = 255;
-    }
-  }
-  img.data.set(out);
-  ctx.putImageData(img, 0, 0);
-}
-
-// ---------- Pişirme ve önbellek ----------
-
-const POSE: Pose = { view: 'front', step: -1, bob: 0, sway: 0, blink: false, act: 0, pulse: 0, noWeapon: false };
-
-function makeCanvas(): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = HERO_CELL;
-  c.height = HERO_CELL;
-  return c;
-}
-
-/** Pişirme sırasında kullanılan iki geçici tuval; her kare için yeniden yaratılmaz. */
-let scratchA: HTMLCanvasElement | null = null;
-let scratchB: HTMLCanvasElement | null = null;
-
-function scratch(which: 0 | 1): Ctx | null {
-  let c = which === 0 ? scratchA : scratchB;
-  if (!c) {
-    c = makeCanvas();
-    if (which === 0) scratchA = c; else scratchB = c;
-  }
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 1;
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, HERO_CELL, HERO_CELL);
-  return ctx;
-}
-
-/**
- * `src` tuvalindeki figürü çeyrek turlarla (saat yönünde) döndürüp `dst`e
- * koyar: sınır kutusunun ortası karo merkezine, altı `bottom` satırına oturur.
- * Böylece takla hangi fazda olursa olsun yere değer ve hücreden taşmaz.
- */
-function placeTurned(srcCtx: Ctx, src: HTMLCanvasElement, dst: Ctx, quarter: number, bottom: number): void {
-  const data = srcCtx.getImageData(0, 0, HERO_CELL, HERO_CELL).data;
-  let x0 = HERO_CELL, y0 = HERO_CELL, x1 = -1, y1 = -1;
-  for (let y = 0; y < HERO_CELL; y++) {
-    for (let x = 0; x < HERO_CELL; x++) {
-      if (data[(y * HERO_CELL + x) * 4 + 3] < 128) continue;
+  if (!sctx) return empty();
+  const data = sctx.getImageData(0, 0, size, size).data;
+  let x0 = size, y0 = size, x1 = -1, y1 = -1;
+  for (let y = 0; y < size; y++) {
+    const row = y * size * 4;
+    for (let x = 0; x < size; x++) {
+      if (data[row + x * 4 + 3] === 0) continue;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
       if (y > y1) y1 = y;
     }
   }
-  if (x1 < 0) return;
+  if (x1 < 0) return empty();
   const w = x1 - x0 + 1, h = y1 - y0 + 1;
-  const odd = (quarter & 1) === 1;
-  const rw = odd ? h : w, rh = odd ? w : h;
-  dst.translate(CX + ((rw & 1) === 1 ? 0.5 : 0), bottom - rh / 2);
-  dst.rotate(quarter * Math.PI / 2);
-  dst.drawImage(src, -(x0 + w / 2), -(y0 + h / 2));
-  dst.setTransform(1, 0, 0, 1, 0, 0);
-}
-
-const IDLE_BOB = [0, 0, 1, 1] as const;
-const IDLE_SWAY = [0, 1, 1, 0] as const;
-
-/**
- * Bir kareyi pişirir. Figür sağa bakar (ya da ön/arka) çizilir; `flip` ile
- * aynalanır, kontur ve kenar ışığı aynadan SONRA hesaplanır ki ışık hep sol
- * üstten gelsin.
- */
-function bakeFrame(cls: PlayerClass, kind: WeaponKind, view: HeroView, action: HeroAction, phase: number, flip: boolean): HTMLCanvasElement {
-  const c = makeCanvas();
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
   const ctx = c.getContext('2d');
-  const fig = scratch(0);
-  if (!ctx || !fig || !scratchA) return c;
-  ctx.imageSmoothingEnabled = false;
-  const p = POSE;
-  p.view = view; p.step = -1; p.bob = 0; p.sway = 0; p.blink = false; p.act = 0; p.pulse = 0; p.noWeapon = false;
-  let fx = false;
-
-  if (action === HERO_ACTION.idle) {
-    // bit0-1 nefes döngüsü (saç ve kumaş çeyrek faz geriden gelir), bit2 göz kırpma
-    const loop = phase & 3;
-    p.bob = IDLE_BOB[loop];
-    p.sway = IDLE_SWAY[loop];
-    p.blink = (phase & 4) !== 0;
-    drawFigure(fig, cls, kind, p);
-  } else if (action === HERO_ACTION.walk) {
-    p.step = phase & 3;
-    // Temas karelerinde gövde alçalır, geçişte yükselir.
-    p.bob = (p.step & 1) === 1 ? 1 : 0;
-    p.sway = view === 'side' ? ((p.step & 1) === 1 ? 1 : 0) : p.step === 1 ? 1 : p.step === 3 ? -1 : 0;
-    drawFigure(fig, cls, kind, p);
-  } else if (action === HERO_ACTION.attack) {
-    const a = Math.min(2, phase & 3);
-    p.act = 1 + a;
-    p.step = a === 1 ? 1 : -1;
-    p.sway = a === 0 ? -1 : a === 1 ? 1 : 0;
-    drawFigure(fig, cls, kind, p);
-    fx = true;
-  } else if (action === HERO_ACTION.cast) {
-    p.act = 4;
-    p.pulse = phase & 1;
-    p.bob = -(phase & 1);
-    p.sway = (phase & 1) === 0 ? 1 : -1;
-    drawFigure(fig, cls, kind, p);
-    fx = true;
-  } else if (action === HERO_ACTION.dodge) {
-    // Toplanmış figür dört karede bir tur döner.
-    const tmp = scratch(1);
-    if (tmp && scratchB) {
-      drawTuck(tmp, cls, view);
-      placeTurned(tmp, scratchB, fig, ((phase & 3) * (view === 'back' ? 3 : 1)) & 3, GY);
-    }
-  } else {
-    // Yere serilmiş: yan görünüm sırtüstü yatar, gözler kapalı, silah yanında.
-    const tmp = scratch(1);
-    if (tmp && scratchB) {
-      p.view = 'side'; p.blink = true; p.noWeapon = true;
-      drawFigure(tmp, cls, kind, p);
-      placeTurned(tmp, scratchB, fig, 3, GY + 1);
-      if (!isHandItem(kind)) {
-        drawWeaponSprite(fig, kind, CX - 6, GY + 4, WEAPON_FAMILY[kind] === 'shoot' ? 4 : 2, HANDS_REST);
-      } else {
-        drawWeaponSprite(fig, kind, CX + 16, GY + (kind === 'lantern' ? -9 : 3), 0, HANDS_REST);
-      }
-    }
-  }
-
-  if (flip) {
-    // Karo merkezi (CX) çevresinde ayna: sütun x → 2·CX − 1 − x
-    ctx.translate(CX * 2, 0);
-    ctx.scale(-1, 1);
-  }
-  ctx.drawImage(scratchA, 0, 0);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  finishFigure(c);
-  if (fx) {
-    if (flip) { ctx.translate(CX * 2, 0); ctx.scale(-1, 1); }
-    drawFx(ctx, cls, kind, p);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-  }
-  return c;
+  if (ctx) ctx.drawImage(src, x0, y0, w, h, 0, 0, w, h);
+  return { canvas: c, x: x0 / k - HERO_OX, y: y0 / k - HERO_OY, w: w / k, h: h / k, k };
 }
 
-const HANDS_REST = { drawn: false, glow: false, ext: 1 } as const;
-
-function tintFlash(src: HTMLCanvasElement): HTMLCanvasElement {
-  const c = makeCanvas();
-  const ctx = c.getContext('2d');
-  if (!ctx) return c;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(src, 0, 0);
-  ctx.globalCompositeOperation = 'source-atop';
-  ctx.fillStyle = 'rgba(255, 176, 176, 0.9)';
-  ctx.fillRect(0, 0, HERO_CELL, HERO_CELL);
-  ctx.globalCompositeOperation = 'source-over';
-  return c;
-}
+// ---------- Önbellek ----------
 
 /** Silah kimliği → sıra. Anahtar üretirken dize birleştirmemek için. */
 const WEAPON_INDEX = new Map<string, number>();
@@ -818,61 +322,206 @@ for (let i = 0; i < WEAPONS.length; i++) WEAPON_INDEX.set(WEAPONS[i].id, i);
 const FACING_INDEX: Readonly<Record<Direction, number>> = { down: 0, up: 1, right: 2, left: 3 };
 
 /**
- * 18 silah × 4 yön × 6 eylem × 8 faz × 2 olası kare var; aynı anda gereken
- * birkaç yüz. 72×72 kare ~21 KB tutar: 420 kare ≈ 9 MB üst sınır, telefonda
- * dört oyunculu bir odada fiilen bunun çok altında kalır.
+ * İki LRU, piksel bütçeli. Oyun boyları (≤4×): 3× yoğunlukta kırpılmış bir
+ * kare ~12-20 bin piksel; 9 M piksel (~36 MB) dört oyunculu odanın bütün
+ * karelerine yeter. Büyük vitrin boyları (landing): kare başına ~0,5 M piksel;
+ * 8 M piksel tek kahramanın yürüme + saldırı döngüsünü tutar.
  */
-const HERO_CACHE_MAX = 420;
-const cache = new Map<number, HTMLCanvasElement>();
+type Lru = { map: Map<number, HeroFrame>; px: number; budget: number };
+const SMALL: Lru = { map: new Map(), px: 0, budget: 9_000_000 };
+const LARGE: Lru = { map: new Map(), px: 0, budget: 8_000_000 };
 
-const keyOf = (weaponIdx: number, facingIdx: number, action: number, phase: number, flash: number): number =>
-  ((((weaponIdx * 4 + facingIdx) * 6 + action) * 8 + phase) << 1) | flash;
+const framePx = (f: HeroFrame): number => f.canvas.width * f.canvas.height;
 
-function store(key: number, c: HTMLCanvasElement): void {
-  if (cache.size >= HERO_CACHE_MAX) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
+function store(lru: Lru, key: number, f: HeroFrame): void {
+  lru.map.set(key, f);
+  lru.px += framePx(f);
+  while (lru.px > lru.budget && lru.map.size > 1) {
+    const oldest = lru.map.keys().next().value;
+    if (oldest === undefined) break;
+    const of = lru.map.get(oldest);
+    lru.map.delete(oldest);
+    if (of) lru.px -= framePx(of);
   }
-  cache.set(key, c);
 }
+
+const keyOf = (wi: number, fi: number, action: number, phase: number, flash: number, di: number): number =>
+  (((((wi * 4 + fi) * ACTION_SLOTS + action) * 8 + phase) << 1) | flash) * 16 + di;
 
 /**
  * Önbellekteki kareyi döndürür, yoksa pişirir. `phase` 0..7:
- *   idle — bit0-1 nefes döngüsü, bit2 göz kırpma · walk — adım (0..3) ·
- *   attack — 0 hazırlık, 1 vuruş, 2 toparlanma · cast — parıltı (0..1) ·
- *   dodge — takla (0..3) · downed — 0
+ *   idle — bit0-1 nefes döngüsü, bit2 göz kırpma · walk — adım (0..7; 1 ve
+ *   5 temas) · attack — 0 hazırlık, 1 vuruş, 2 toparlanma · cast — parıltı
+ *   (0..1) · dodge — 0 atılış, 1-2 takla, 3 iniş · downed — 0 · wave — 0..3
+ * `k` verilmezse son `setHeroDensity` değeri kullanılır.
  */
-export function getHeroSprite(
-  cls: PlayerClass, facing: Direction, action: HeroAction, phase: number, weaponId?: string, flash = false,
-): HTMLCanvasElement {
+export function getHeroFrame(
+  cls: PlayerClass, facing: Direction, action: HeroAction, phase: number, weaponId?: string, flash = false, k?: number,
+): HeroFrame {
   const def = resolveWeapon(cls, weaponId);
   const wi = WEAPON_INDEX.get(def.id) ?? 0;
   const fi = FACING_INDEX[facing];
-  const ph = action === HERO_ACTION.idle ? phase & 7 : phase & 3;
-  const key = keyOf(wi, fi, action, ph, flash ? 1 : 0);
-  let c = cache.get(key);
-  if (c) {
+  const ph = action === HERO_ACTION.idle || action === HERO_ACTION.walk ? phase & 7 : phase & 3;
+  const di = k === undefined ? densityIdx : bucket(k);
+  const key = keyOf(wi, fi, action, ph, flash ? 1 : 0, di);
+  const dens = DENSITIES[di];
+  const lru = dens > 4 ? LARGE : SMALL;
+  let f = lru.map.get(key);
+  if (f) {
     // LRU: en son kullanılan sona
-    cache.delete(key);
-    cache.set(key, c);
-    return c;
+    lru.map.delete(key);
+    lru.map.set(key, f);
+    return f;
   }
-  if (flash) {
-    c = tintFlash(getHeroSprite(cls, facing, action, ph, weaponId, false));
-  } else {
-    const view: HeroView = facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side';
-    c = bakeFrame(cls, def.kind, view, action, ph, facing === 'left');
+  // Over this frame's bake budget: draw the nearest frame already baked and
+  // bake the real one when the main thread is free (no multi-bake hitches when
+  // a fight starts, the density changes or four heroes appear at once).
+  if (bakeDeadline > 0) {
+    const now = performance.now();
+    if (now > bakeDeadline && now - bakeDeadline < 250) {
+      const stand = fallbackFrame(lru, wi, fi, action, ph, flash, di);
+      if (stand) {
+        if (!pendingBakes.has(key)) {
+          pendingBakes.add(key);
+          warmQueue.unshift({ cls, weapon: def.id, facing, action, phase: ph, k: dens, flash });
+          scheduleWarm();
+        }
+        return stand;
+      }
+    }
   }
-  store(key, c);
+  f = bake(cls, def.kind, facing, action, ph, flash, dens);
+  pendingBakes.delete(key);
+  store(lru, key, f);
+  // Oyun boylarında: bu kahramanın sık kullanılan karelerini boşta pişir,
+  // yürüyüşe ya da saldırıya ilk geçişte kare takılmasın.
+  if (dens <= 4) warmUp(cls, def.id, wi * 16 + di, dens);
+  return f;
+}
+
+// ---------- Kare başına pişirme bütçesi ----------
+
+let bakeDeadline = 0;
+const pendingBakes = new Set<number>();
+
+/**
+ * The game calls this once per frame before drawing heroes: synchronous bakes
+ * stop after `budgetMs`, later misses draw a stand-in frame (see getHeroFrame).
+ * Callers that never call it (landing, portraits) bake without a budget.
+ */
+export function beginHeroFrame(budgetMs: number): void {
+  bakeDeadline = performance.now() + budgetMs;
+}
+
+/** A baked frame close to the wanted one: same hero and facing, nearest match. */
+function fallbackFrame(lru: Lru, wi: number, fi: number, action: number, ph: number, flash: boolean, di: number): HeroFrame | null {
+  const f = flash ? 1 : 0;
+  const tries = [
+    keyOf(wi, fi, action, ph, 0, di),
+    keyOf(wi, fi, action, 0, f, di),
+    keyOf(wi, fi, action, 0, 0, di),
+    keyOf(wi, fi, HERO_ACTION.idle, 0, 0, di),
+  ];
+  for (const k of tries) { const hit = lru.map.get(k); if (hit) return hit; }
+  // The same frame at another density (a tier change) scales well enough for a moment.
+  for (let d = 0; d < DENSITIES.length; d++) {
+    if (d === di) continue;
+    const hit = SMALL.map.get(keyOf(wi, fi, action, ph, f, d)) ?? SMALL.map.get(keyOf(wi, fi, HERO_ACTION.idle, 0, 0, d));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+// ---------- Boşta ön pişirme ----------
+
+type WarmTask = { cls: PlayerClass; weapon: string; facing: Direction; action: HeroAction; phase: number; k: number; flash?: boolean };
+const WARM_FACINGS: readonly Direction[] = ['down', 'right', 'left', 'up'];
+const warmed = new Set<number>();
+const warmQueue: WarmTask[] = [];
+let warmScheduled = false;
+
+type IdleWindow = Window & { requestIdleCallback?: (cb: (d: { timeRemaining(): number; didTimeout: boolean }) => void, o?: { timeout: number }) => number };
+
+function warmStep(deadline?: { timeRemaining(): number; didTimeout?: boolean }): void {
+  warmScheduled = false;
+  // Kare başı ~5-8 ms: boş zaman yettikçe birer birer. A busy device never has
+  // 9 ms idle; when the idle callback times out, bake one anyway so a stand-in
+  // frame never stays forever.
+  let forced = deadline?.didTimeout === true;
+  while (warmQueue.length > 0 && (!deadline || forced || deadline.timeRemaining() > 9)) {
+    forced = false;
+    const t = warmQueue.shift() as WarmTask;
+    // Outside the game's frame: the budget does not apply here.
+    const saved = bakeDeadline;
+    bakeDeadline = 0;
+    getHeroFrame(t.cls, t.facing, t.action, t.phase, t.weapon, t.flash ?? false, t.k);
+    bakeDeadline = saved;
+    if (!deadline) break;
+  }
+  if (warmQueue.length > 0) scheduleWarm();
+}
+
+function scheduleWarm(): void {
+  if (warmScheduled || typeof window === 'undefined') return;
+  warmScheduled = true;
+  const w = window as IdleWindow;
+  if (w.requestIdleCallback) w.requestIdleCallback(warmStep, { timeout: pendingBakes.size > 0 ? 200 : 1500 });
+  else window.setTimeout(() => warmStep(), 50);
+}
+
+/** Kahraman + silah + yoğunluk ilk görüldüğünde bir kez: dört yönün durma, yürüme ve saldırı kareleri. */
+function warmUp(cls: PlayerClass, weapon: string, groupKey: number, k: number): void {
+  if (warmed.has(groupKey) || typeof window === 'undefined') return;
+  warmed.add(groupKey);
+  for (const facing of WARM_FACINGS) {
+    for (let ph = 0; ph < 5; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.idle, phase: ph, k });
+    for (let ph = 0; ph < HERO_WALK_FRAMES; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.walk, phase: ph, k });
+    for (let ph = 0; ph < 3; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.attack, phase: ph, k });
+  }
+  scheduleWarm();
+}
+
+/**
+ * Kareyi HERO_CELL × HERO_CELL (× k) hücrenin tam yerine koyar: hücre
+ * (x − HERO_OX, y − HERO_OY) noktasına HERO_CELL boyunda çizilince `drawHero`
+ * ile aynı yere oturur. Kopya kaynak kare başına bir kez yaratılır (WeakMap);
+ * sık çizimde `getHeroFrame` + (x + f.x, y + f.y, f.w, f.h) daha hafiftir.
+ */
+export function getHeroSprite(
+  cls: PlayerClass, facing: Direction, action: HeroAction, phase: number, weaponId?: string, flash = false, k = 1,
+): HTMLCanvasElement {
+  const f = getHeroFrame(cls, facing, action, phase, weaponId, flash, k);
+  const hit = cellCopies.get(f.canvas);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(HERO_CELL * f.k);
+  c.height = c.width;
+  const ctx = c.getContext('2d');
+  if (ctx) ctx.drawImage(f.canvas, (f.x + HERO_OX) * f.k, (f.y + HERO_OY) * f.k);
+  cellCopies.set(f.canvas, c);
   return c;
 }
 
-/** (x, y) varlığın 16×16 karosunun sol üst köşesi. */
+/** Tam hücre kopyaları, kaynak kare önbellekten düşünce kendiliğinden gider. */
+const cellCopies = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+
+/**
+ * (x, y) varlığın 16×16 karosunun sol üst köşesi. Kare, son bildirilen
+ * yoğunlukta pişmiş bitmap'tir; cihaz pikseline hizalanıp yumuşatmayla çizilir.
+ * Etraftaki dönüşümler (ölçek, kayma, saydamlık) olduğu gibi uygulanır.
+ */
 export function drawHero(
   ctx: Ctx, x: number, y: number,
   cls: PlayerClass, facing: Direction, action: HeroAction, phase: number, weaponId?: string, flash = false,
 ): void {
-  ctx.drawImage(getHeroSprite(cls, facing, action, phase, weaponId, flash), Math.floor(x) - HERO_OX, Math.floor(y) - HERO_OY);
+  const f = getHeroFrame(cls, facing, action, phase, weaponId, flash);
+  const d = density;
+  const dx = Math.round((x + f.x) * d) / d;
+  const dy = Math.round((y + f.y) * d) / d;
+  const prev = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(f.canvas, dx, dy, f.w, f.h);
+  ctx.imageSmoothingEnabled = prev;
 }
 
 /**
@@ -886,7 +535,15 @@ export function heroIdlePhase(cls: PlayerClass, frame: number): number {
   return loop | blink;
 }
 
+/** Önbellek istatistiği (geliştirme aracı ve testler için). */
+export function heroCacheStats(): { frames: number; pixels: number; largeFrames: number; largePixels: number } {
+  return { frames: SMALL.map.size, pixels: SMALL.px, largeFrames: LARGE.map.size, largePixels: LARGE.px };
+}
+
 /** Testler ve HMR için. */
 export function clearHeroCache(): void {
-  cache.clear();
+  SMALL.map.clear(); SMALL.px = 0;
+  LARGE.map.clear(); LARGE.px = 0;
+  warmed.clear();
+  warmQueue.length = 0;
 }

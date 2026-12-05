@@ -5,7 +5,7 @@ export type PanelTone = 'stone' | 'ember' | 'gold' | 'danger' | 'good' | 'class'
 type PanelProps = HTMLAttributes<HTMLElement> & {
   as?: 'div' | 'section' | 'aside' | 'li' | 'article' | 'form';
   tone?: PanelTone;
-  /** Frame step: sm 2px, md 3px, lg 4px. */
+  /** Frame weight; lg adds gold corner brackets. */
   size?: 'sm' | 'md' | 'lg';
   /** HUD frame: nearly opaque so the game stays readable behind it. */
   hud?: boolean;
@@ -16,7 +16,7 @@ type PanelProps = HTMLAttributes<HTMLElement> & {
   children?: ReactNode;
 };
 
-/** Stone panel with stepped pixel corners and a hard offset shadow. */
+/** HUD-material frame: warm near-black, gold hairline, bevel, soft deep shadow. */
 export function Panel({ as = 'div', tone = 'stone', size = 'md', hud, flat, color, className = '', style, children, ...rest }: PanelProps) {
   const Tag = as as 'div';
   const merged: CSSProperties | undefined = color ? { ...style, ['--c' as string]: color } : style;

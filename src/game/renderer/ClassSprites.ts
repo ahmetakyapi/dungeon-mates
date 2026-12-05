@@ -107,6 +107,20 @@ export function drawFlaskProjectile(
 
 // ---------- Zemin alanları ----------
 
+/** Wobbling outline of an acid pool, as the current path. */
+function acidOutline(ctx: CanvasRenderingContext2D, sx: number, sy: number, rad: number, seed: number, frame: number, phase: number): void {
+  ctx.beginPath();
+  for (let k = 0; k <= 30; k++) {
+    const a = (k / 30) * Math.PI * 2;
+    const wob = Math.sin(a * 3 + seed + frame * 0.12 + phase) * 1.4 + Math.sin(a * 5 + seed * 2) * 1.2;
+    const rad2 = Math.max(0.5, rad + wob);
+    const x = sx + Math.cos(a) * rad2;
+    const y = sy + Math.sin(a) * rad2 * 0.9;
+    if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
 /** Position hash → 0..1, stable per zone so pools do not shimmer between frames. */
 const hash01 = (n: number): number => {
   const s = Math.sin(n * 127.1) * 43758.5453;
@@ -131,25 +145,26 @@ export function drawGroundZone(
     const grow = Math.min(1, age / 4);
     const fade = Math.min(1, zone.ticksLeft / 20);
     const rr = r * (0.55 + 0.45 * grow);
-    const rows = Math.floor(rr);
-
-    // Pool body, one scanline at a time, with a wobbling edge
-    for (let dy = -rows; dy <= rows; dy++) {
-      const half = Math.sqrt(rr * rr - dy * dy);
-      const wob = Math.sin(dy * 0.9 + seed + frame * 0.12) * 1.5 + Math.sin(dy * 0.37 + seed * 2) * 1.5;
-      const w = Math.floor(half + wob);
-      if (w <= 0) continue;
-      ctx.globalAlpha = 0.34 * fade;
-      px(ctx, sx - w, sy + dy, w * 2, 1, '#3f6212');
-      const inner = w - 3;
-      if (inner > 0) {
-        ctx.globalAlpha = 0.3 * fade;
-        px(ctx, sx - inner, sy + dy, inner * 2, 1, '#65a30d');
-      }
-      // Bright rim pixels: what makes the edge readable on any floor theme
-      ctx.globalAlpha = 0.75 * fade;
-      px(ctx, sx - w, sy + dy, 1, 1, '#bef264');
-      px(ctx, sx + w - 1, sy + dy, 1, 1, '#a3e635');
+    // Pool body: one smooth, wobbling outline (it used to be built from 1 px
+    // scanlines, which read as a pixel blob at the frame's backing density).
+    acidOutline(ctx, sx, sy, rr, seed, frame, 0);
+    ctx.globalAlpha = 0.36 * fade;
+    ctx.fillStyle = '#3f6212';
+    ctx.fill();
+    // Bright rim: what makes the edge readable on any floor theme.
+    ctx.globalAlpha = 0.3 * fade;
+    ctx.strokeStyle = '#a3e635';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.globalAlpha = 0.8 * fade;
+    ctx.strokeStyle = '#bef264';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    if (rr > 4) {
+      acidOutline(ctx, sx, sy, rr - 3, seed, frame, 1.7);
+      ctx.globalAlpha = 0.3 * fade;
+      ctx.fillStyle = '#65a30d';
+      ctx.fill();
     }
     // Light streaks on the surface
     ctx.globalAlpha = 0.45 * fade;

@@ -12,6 +12,7 @@ import type { GameModeId } from './modes';
 import type { BlessingId } from './blessings';
 import type { MonsterFamily, MonsterType } from './monsters';
 import type { FloorModifierId } from './floor-modifiers';
+import type { ModeResult } from './run-events';
 
 export type PlayerRunStats = {
   playerId: string;
@@ -63,6 +64,14 @@ export type RunPartyFacts = {
   downs: number;
   /** Haftalık Sefer'in sabit mutatörleri (diğer modlarda boş). */
   mutators: FloorModifierId[];
+  /** Kuşatma: temizlenen dalga sayısı. */
+  hordeWaves?: number;
+  /** Tamamlanan sefer içi olaylar (Lanetli Sandık, Sınav Taşı, yakalanan cüce). */
+  eventsCompleted?: number;
+  /** Yakalanan Hazine Cücesi. */
+  goblinsCaught?: number;
+  /** Lanetli Sefer'in ısısı (diğer modlarda 0). */
+  heat?: number;
 };
 
 export function emptyFamilyKills(): Record<MonsterFamily, number> {
@@ -96,6 +105,8 @@ export type RunSummary = {
   /** Sunucunun bu sefere verdiği kimlik: aynı özet iki kez işlenmesin diye. */
   runId: string;
   party: RunPartyFacts;
+  /** Moda özel sonuç: Kuşatma dalgaları, Hız Koşusu süresi ve ara zamanları, lanetler. */
+  modeResult?: ModeResult;
 };
 
 /**

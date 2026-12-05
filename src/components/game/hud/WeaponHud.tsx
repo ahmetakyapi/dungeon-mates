@@ -23,15 +23,23 @@ import { useSound } from '@/hooks/useSound';
 
 const TOAST_MS = 2600;
 
-/** 24×24 silah ikonu, tam sayı büyütmeyle. Kimlik değişince bir kez çizilir. */
+/**
+ * 24×24 silah ikonu, `scale` büyütmeyle. Vektör ikon cihaz yoğunluğunda
+ * pişer (önbellekli); kimlik ya da boy değişince bir kez çizilir.
+ */
 export function WeaponIcon({ id, scale = 2 }: { id: string; scale?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const size = WEAPON_ICON_SIZE * scale;
   useEffect(() => {
-    const ctx = ref.current?.getContext('2d');
-    if (!ctx) return;
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
-    drawWeaponIcon(ctx, id, 0, 0, scale);
+    drawWeaponIcon(ctx, id, 0, 0, scale, dpr);
   }, [id, scale, size]);
   return (
     <canvas
@@ -40,7 +48,7 @@ export function WeaponIcon({ id, scale = 2 }: { id: string; scale?: number }) {
       height={size}
       aria-hidden
       className="block shrink-0"
-      style={{ width: size, height: size, imageRendering: 'pixelated' }}
+      style={{ width: size, height: size }}
     />
   );
 }
@@ -110,7 +118,8 @@ export function WeaponHud({ player, loot, isTouchDevice = false }: WeaponHudProp
     prevRef.current = { cls: player.class, id: current.id };
     if (prev.cls !== player.class || prev.id === current.id) return;
     setToast(current);
-    sound.playLootPickup();
+    // The jingle says how good the find was: two notes, an arpeggio, a fanfare.
+    sound.playLootJingle(current.rarity);
     const timer = setTimeout(() => setToast(null), TOAST_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

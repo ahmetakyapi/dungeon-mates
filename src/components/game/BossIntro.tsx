@@ -6,7 +6,7 @@ import { BOSS_LORE, bossLore, MONSTER_STATS, type MonsterType } from '../../../s
 import type { GameModeId } from '../../../shared/types';
 import { floorHeading } from '@/lib/floor-label';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
-import { Button, KeyHint, PixelIcon, type IconName } from './ui';
+import { Button, KeyHint, Icon, type IconName } from './ui';
 
 const AUTO_COMPLETE_MS = 7000;
 const DIALOGUE_INTERVAL_MS = 1400;
@@ -68,7 +68,7 @@ export function BossIntro({ onComplete, floor, bossType, mode }: BossIntroProps)
   return (
     <motion.div
       className="gu fixed inset-0 z-[70] flex flex-col items-center justify-center overflow-hidden px-5 py-8 text-center"
-      style={{ background: '#0c0506' }}
+      style={{ background: `radial-gradient(ellipse 60% 50% at 50% 42%, color-mix(in srgb, ${style.color} 14%, transparent), transparent 70%), #0b0a0c` }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.3 } }}
@@ -82,8 +82,8 @@ export function BossIntro({ onComplete, floor, bossType, mode }: BossIntroProps)
         <ScreenAtmosphere tone="ash" torches={false} density={0.6} />
       </div>
       {/* Two bars close in from top and bottom, like a letterbox. */}
-      <motion.div aria-hidden className="absolute inset-x-0 top-0 h-[12vh] origin-top" style={{ background: '#05060b', boxShadow: `0 4px 0 0 ${style.color}` }} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.35, ease: 'easeOut' }} />
-      <motion.div aria-hidden className="absolute inset-x-0 bottom-0 h-[12vh] origin-bottom" style={{ background: '#05060b', boxShadow: `0 -4px 0 0 ${style.color}` }} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.35, ease: 'easeOut' }} />
+      <motion.div aria-hidden className="absolute inset-x-0 top-0 h-[11vh] origin-top" style={{ background: '#050406', boxShadow: `0 1px 0 0 color-mix(in srgb, ${style.color} 55%, transparent), 0 8px 30px rgba(0, 0, 0, 0.6)` }} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.35, ease: 'easeOut' }} />
+      <motion.div aria-hidden className="absolute inset-x-0 bottom-0 h-[11vh] origin-bottom" style={{ background: '#050406', boxShadow: `0 -1px 0 0 color-mix(in srgb, ${style.color} 55%, transparent), 0 -8px 30px rgba(0, 0, 0, 0.6)` }} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.35, ease: 'easeOut' }} />
 
       <motion.div
         className="relative flex max-w-[760px] flex-col items-center gap-4"
@@ -91,15 +91,25 @@ export function BossIntro({ onComplete, floor, bossType, mode }: BossIntroProps)
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.25, duration: 0.45 }}
       >
-        <PixelIcon name={style.icon} size={48} color={style.color} />
-        <p className="text-[16px] font-semibold text-[color:var(--gu-dim)]">{floorHeading(mode, floor ?? 10)} · {lore.title}</p>
-        <h2 className="gu-title gu-title--xl" style={{ color: style.color, textShadow: '4px 4px 0 #05060b' }}>{lore.name}</h2>
+        {/* The boss's own painted token, lit in its colour. */}
+        <span className="relative grid place-items-center" aria-hidden>
+          <span className="absolute inset-[-18%] rounded-full" style={{ background: `radial-gradient(circle, color-mix(in srgb, ${style.color} 30%, transparent), transparent 68%)` }} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`/art/tokens/mon_${style.monsterId}.webp`}
+            alt=""
+            className="relative h-[clamp(96px,20vh,200px)] w-auto object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.7)]"
+            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+          />
+        </span>
+        <p className="flex items-center gap-2 text-[15px] font-semibold text-[color:var(--gu-dim)]"><Icon name={style.icon} size={18} color={style.color} />{floorHeading(mode, floor ?? 10)} · {lore.title}</p>
+        <h2 className="gu-title gu-title--xl -mt-1" style={{ color: style.color, textShadow: `0 0 40px color-mix(in srgb, ${style.color} 35%, transparent)` }}>{lore.name}</h2>
         <div className="flex min-h-[5.5em] flex-col items-center gap-1.5">
           {lore.intro.slice(0, lines).map((line) => (
-            <p key={line} className="gu-pop max-w-[52ch] text-[17px] leading-snug text-[color:var(--gu-parch)] sm:text-[19px]">{line}</p>
+            <p key={line} className="gu-pop max-w-[52ch] font-[family-name:var(--font-serif)] text-[18px] italic leading-snug text-[color:var(--gu-parch)] sm:text-[20px]">{line}</p>
           ))}
         </div>
-        <Button variant="danger" size="lg" onClick={(e) => { e.stopPropagation(); onComplete(); }}>
+        <Button variant="ember" size="lg" onClick={(e) => { e.stopPropagation(); onComplete(); }}>
           Savaşa Gir <span className="max-sm:hidden"><KeyHint>Enter</KeyHint></span>
         </Button>
       </motion.div>

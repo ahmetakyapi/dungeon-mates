@@ -367,6 +367,8 @@ body {
   -webkit-user-select: none;
   user-select: none;
 }
+/* Game over: the controls canvas stays mounted but neither draws nor catches taps. */
+[data-dm-gameover] .touch-overlay { display: none; }
 
 /* Prevent text selection on game elements */
 .game-no-select {

@@ -30,18 +30,13 @@ export class GameErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       if (this.props.fallback) return this.props.fallback;
       return (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/90">
-          <div className="max-w-md rounded-xl border border-red-500/30 bg-dm-dark p-8 text-center">
-            <h2 className="mb-4 text-xl font-bold text-red-400">
-              Bir hata oluştu
-            </h2>
-            <p className="mb-4 text-sm text-gray-400">
+        <div className="gu gu-scrim" data-tone="danger" style={{ zIndex: 9999 }}>
+          <div className="gu-panel flex w-full max-w-md flex-col items-center gap-4 p-7 text-center" data-tone="danger" data-size="lg" role="alert">
+            <h2 className="gu-title gu-title--md">Bir Hata Oluştu</h2>
+            <p className="gu-text">
               {this.state.error?.message ?? 'Bilinmeyen bir hata'}
             </p>
-            <button
-              onClick={() => window.location.reload()}
-              className="rounded-lg bg-red-600 px-6 py-2 text-sm font-bold text-white transition hover:bg-red-500"
-            >
+            <button type="button" onClick={() => window.location.reload()} className="gu-btn" data-variant="ember">
               Sayfayı Yenile
             </button>
           </div>

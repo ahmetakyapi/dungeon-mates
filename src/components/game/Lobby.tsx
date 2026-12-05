@@ -5,7 +5,7 @@ import type { DifficultyId, PlayerState } from '../../../shared/types';
 import { MAX_PLAYERS } from '../../../shared/types';
 import { ChatBox, type ChatMessage } from './ChatBox';
 import { DifficultyPicker } from './DifficultyPicker';
-import { Button, Chip, Panel, PixelIcon, Screen } from './ui';
+import { Button, Chip, Panel, Icon, Screen } from './ui';
 import { PlayerTitle } from './challenges/PlayerTitle';
 import { BotChip } from './BotControls';
 
@@ -68,7 +68,7 @@ export function Lobby({
     return (
       <Screen tone="ember">
         <Panel size="lg" tone="danger" className="flex w-full max-w-[520px] flex-col items-center gap-4 p-6 text-center sm:p-8">
-          <PixelIcon name="door" size={36} color="var(--gu-danger-hi)" />
+          <Icon name="door" size={36} color="var(--gu-danger-hi)" />
           <h1 className="gu-title gu-title--lg">Odaya Girilemedi</h1>
           {error && <p role="alert" className="text-[16px] font-semibold text-[color:var(--gu-danger-hi)]">{error}</p>}
           <p className="gu-lede">{errorHint ?? 'Ana menüden yeniden dene ya da kendi odanı kur.'}</p>
@@ -96,7 +96,7 @@ export function Lobby({
           <div className="flex flex-wrap items-center gap-2">
             {headerExtra}
             <Button variant="quiet" size="sm" onClick={onMainMenu}>
-              <PixelIcon name="home" size={12} /> Ana Sayfa
+              <Icon name="home" size={16} /> Ana Sayfa
             </Button>
           </div>
         </header>
@@ -129,11 +129,11 @@ export function Lobby({
                 </p>
                 <div className="flex flex-wrap justify-center gap-3">
                   <Button variant="stone" onClick={onCopyCode}>
-                    <PixelIcon name={copied ? 'check' : 'copy'} size={12} />
+                    <Icon name={copied ? 'check' : 'copy'} size={16} />
                     {copied ? 'Kopyalandı' : 'Kodu Kopyala'}
                   </Button>
                   <Button variant="stone" onClick={onShareLink}>
-                    <PixelIcon name={linkShared ? 'check' : 'link'} size={12} />
+                    <Icon name={linkShared ? 'check' : 'link'} size={16} />
                     <span aria-live="polite">
                       {linkShared === 'copied' ? 'Bağlantı Kopyalandı' : linkShared === 'shared' ? 'Bağlantı Gönderildi' : 'Davet Bağlantısı'}
                     </span>
@@ -155,7 +155,7 @@ export function Lobby({
           <div className="flex min-w-0 flex-col gap-5">
             <Panel className="p-4 sm:p-5">
               <div className="mb-3 flex items-baseline justify-between gap-3">
-                <h2 className="gu-title gu-title--sm">Oyuncular</h2>
+                <h2 className="gu-title gu-title--sm">Odadaki Oyuncular</h2>
                 <span className="gu-num text-[15px] font-semibold text-[color:var(--gu-torch)]">{players.length} / {MAX_PLAYERS}</span>
               </div>
               <ul className="flex flex-col gap-2.5">
@@ -164,20 +164,20 @@ export function Lobby({
                   const color = SEAT_COLORS[i % SEAT_COLORS.length];
                   return (
                     <li key={p.id} className="gu-well gu-slot-row gu-pop" style={{ ['--c' as string]: color } as CSSProperties}>
-                      <span className="gu-avatar"><PixelIcon name="user" size={24} /></span>
+                      <span className="gu-avatar"><Icon name="user" size={24} /></span>
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-[17px] font-semibold">{p.name}</span>
                         <PlayerTitle id={p.title} />
                       </span>
                       {p.isBot && <BotChip />}
                       {me && <Chip color="var(--gu-torch)">Sen</Chip>}
-                      {p.id === hostId && <Chip color="var(--gu-gold)"><PixelIcon name="crown" size={12} />Oda Sahibi</Chip>}
+                      {p.id === hostId && <Chip color="var(--gu-gold)"><Icon name="crown" size={16} />Oda Sahibi</Chip>}
                     </li>
                   );
                 })}
                 {Array.from({ length: emptySeats }, (_, i) => (
                   <li key={`empty-${i}`} className="gu-slot-row" data-empty="">
-                    <span className="gu-avatar" style={{ boxShadow: 'none', background: 'transparent' }}><PixelIcon name="plus" size={12} /></span>
+                    <span className="gu-avatar" style={{ boxShadow: 'none', background: 'transparent' }}><Icon name="plus" size={16} /></span>
                     <span className="text-[15px]">Boş yer</span>
                   </li>
                 ))}

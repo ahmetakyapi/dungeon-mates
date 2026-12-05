@@ -3,9 +3,9 @@
 import { useState, useEffect, useCallback, type CSSProperties } from 'react';
 import type { PlayerClass, ShopItem } from '../../../shared/types';
 import { WeaponShopCard } from './WeaponShopCard';
-import { shopRarity, RARITY_STYLE, merchantLine } from '../../../shared/types';
+import { shopRarity, RARITY_STYLE, merchantLine, RELICS, RELIC_RARITY, RELIC_TAG_INFO, isRelicId } from '../../../shared/types';
 import { formatCount } from '@/lib/format';
-import { Bar, Button, Chip, Modal, Panel, PixelIcon, iconForEmoji } from './ui';
+import { Bar, Button, Chip, Modal, Panel, Icon, iconForEmoji, type IconName } from './ui';
 
 type ShopScreenProps = {
   items: ShopItem[];
@@ -49,7 +49,7 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
 
   const handleBuy = useCallback((item: ShopItem) => {
     if (gold < item.cost) return;
-    if (item.type === 'upgrade' && purchasedIds.has(item.id)) return;
+    if ((item.type === 'upgrade' || item.type === 'relic') && purchasedIds.has(item.id)) return;
     if (item.levelRequirement && playerLevel < item.levelRequirement) return;
     onBuy(item.id);
     setGold((prev) => prev - item.cost);
@@ -61,12 +61,13 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
   const consumables = items.filter((i) => i.type === 'consumable');
   const upgrades = items.filter((i) => i.type === 'upgrade');
   const weapons = items.filter((i) => i.type === 'weapon');
+  const relicItems = items.filter((i) => i.type === 'relic');
   const urgent = timer <= 10;
 
   const renderGroup = (title: string, note: string, group: ShopItem[]) => group.length > 0 && (
     <section>
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
-        <h3 className="gu-display text-[24px] text-[color:var(--gu-torch)]">{title}</h3>
+      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3">
+        <h3 className="gu-h">{title}</h3>
         <p className="gu-label">{note}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -87,26 +88,28 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
   return (
     <Modal open labelledBy="shop-title" tone="gold" width={860}>
       <Panel size="lg" tone="gold" className="flex max-h-[calc(100dvh-32px)] flex-col">
-        <header className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 p-4 pb-3 sm:p-5 sm:pb-3">
+        <header className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 p-4 pb-4 sm:p-6 sm:pb-5">
           <span className="gu-avatar" style={{ ['--c' as string]: 'var(--gu-gold)', width: 56, height: 56 } as CSSProperties}>
-            <PixelIcon name="ghost" size={36} />
+            <Icon name="scale" size={32} />
           </span>
           <div className="min-w-0 flex-1 basis-[240px]">
             <h2 id="shop-title" className="gu-title gu-title--md">Vezneci Arin</h2>
-            <p className="gu-text mt-1 italic text-[color:var(--gu-parch)]">&ldquo;{merchantLine(floor)}&rdquo;</p>
+            <p className="gu-text mt-1.5 italic">&ldquo;{merchantLine(floor)}&rdquo;</p>
           </div>
           <div className="flex items-center gap-2">
             <Chip color="var(--gu-gold)" className="!min-h-[36px] !text-[16px]" aria-label={`${gold} altın`}>
-              <PixelIcon name="coin" size={12} />
+              <Icon name="coin" size={16} />
               <span className="gu-num">{formatCount(gold)}</span> altın
             </Chip>
             <Chip color="var(--gu-dim)" className="!min-h-[36px]">Seviye {playerLevel}</Chip>
           </div>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-2 sm:px-5">
-          {renderGroup('Tüketimlik', 'Hemen kullanılır, tekrar alınabilir.', consumables)}
+        <hr className="gu-orn-rule mx-4 flex-none sm:mx-6" />
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-5 sm:px-6">
+          {renderGroup('Hemen Kullanılanlar', 'Hemen kullanılır, tekrar alınabilir.', consumables)}
           {renderGroup('Kalıcı Yükseltme', 'Seferin sonuna kadar kalır, bir kez alınır.', upgrades)}
+          {renderGroup('Sefer Tılsımları', 'Seferin sonuna kadar kalır; elindekini almak derecesini büyütür.', relicItems)}
           {weapons.map((item) => (
             <WeaponShopCard
               key={item.id}
@@ -121,9 +124,9 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
           {items.length === 0 && <p className="gu-text py-6 text-center">Tezgâh boş. Yenilemeyi dene ya da yola devam et.</p>}
         </div>
 
-        <footer className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 border-t-2 border-[color:var(--gu-line)] p-4 sm:px-5">
+        <footer className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 border-t border-[color:var(--gu-line)] p-4 sm:px-6">
           <div className="flex min-w-[180px] flex-1 items-center gap-3 max-sm:basis-full" role="timer" aria-label={`Dükkân ${timer} saniye sonra kapanır`}>
-            <PixelIcon name="clock" size={12} color={urgent ? 'var(--gu-danger-hi)' : 'var(--gu-dim)'} />
+            <Icon name="clock" size={16} color={urgent ? 'var(--gu-danger-hi)' : 'var(--gu-dim)'} />
             <Bar className="flex-1" value={timer} max={SHOP_SECONDS} height={10} color={urgent ? 'var(--gu-danger)' : 'var(--gu-torch)'} label="Kalan süre" />
             <span className="gu-num w-[44px] flex-none text-right text-[14px] font-semibold" style={{ color: urgent ? 'var(--gu-danger-hi)' : 'var(--gu-dim)' }}>{timer} sn</span>
           </div>
@@ -134,7 +137,7 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
             title="Tezgâhı yeniler; bedeli her seferinde artar"
           >
             Tezgâhı Yenile
-            <span className="gu-num flex items-center gap-1 text-[15px]"><PixelIcon name="coin" size={12} />{formatCount(rerollCost)}</span>
+            <span className="gu-num flex items-center gap-1 text-[15px]"><Icon name="coin" size={16} />{formatCount(rerollCost)}</span>
           </Button>
           <Button variant="ember" className="max-sm:flex-1" onClick={onContinue}>Yola Devam</Button>
         </footer>
@@ -152,24 +155,25 @@ function ShopItemCard({
   levelLocked: boolean;
   onBuy: () => void;
 }) {
-  const owned = purchased && item.type === 'upgrade';
+  const owned = purchased && (item.type === 'upgrade' || item.type === 'relic');
   const disabled = !canAfford || owned || levelLocked;
-  // Rarity comes from shared/shop.ts so the label and colour never drift.
-  const tier = RARITY_STYLE[shopRarity(item)];
+  // Rarity comes from shared/shop.ts (relics: shared/relics.ts) so the label and colour never drift.
+  const relic = item.relicId && isRelicId(item.relicId) ? RELICS[item.relicId] : null;
+  const tier = relic ? RELIC_RARITY[relic.rarity] : RARITY_STYLE[shopRarity(item)];
 
   return (
     <button
       type="button"
       onClick={onBuy}
       disabled={disabled}
-      className="gu-panel gu-card gap-1.5 p-3"
+      className="gu-panel gu-card gap-1.5 p-3.5"
       data-tone="class"
       data-flat=""
       style={{ ['--c' as string]: owned ? 'var(--gu-good)' : disabled ? 'var(--gu-stone-lo)' : tier.color } as CSSProperties}
     >
       <span className="flex w-full items-start gap-3">
         <span className="gu-avatar" style={{ ['--c' as string]: tier.color } as CSSProperties}>
-          <PixelIcon name={iconForEmoji(item.emoji)} size={24} />
+          <Icon name={relic ? relic.icon as IconName : iconForEmoji(item.emoji)} size={24} />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
@@ -178,14 +182,15 @@ function ShopItemCard({
               className="gu-num flex flex-none items-center gap-1 text-[15px] font-semibold"
               style={{ color: owned ? 'var(--gu-good)' : canAfford ? 'var(--gu-gold)' : 'var(--gu-danger-hi)' }}
             >
-              {owned ? 'Alındı' : <><PixelIcon name="coin" size={12} />{formatCount(item.cost)}</>}
+              {owned ? 'Alındı' : <><Icon name="coin" size={16} />{formatCount(item.cost)}</>}
             </span>
           </span>
           <span className="mt-0.5 block text-[14px] leading-snug text-[color:var(--gu-dim)]">{item.description}</span>
           <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium">
-            {item.levelRequirement ? <span style={{ color: tier.color }}>{tier.label}</span> : null}
+            {item.levelRequirement || relic ? <span style={{ color: tier.color }}>{tier.label}{relic ? ' Tılsım' : ''}</span> : null}
+            {relic?.tags.map((t) => <span key={t} style={{ color: RELIC_TAG_INFO[t].color }}>{RELIC_TAG_INFO[t].name}</span>)}
             {levelLocked && item.levelRequirement && (
-              <span className="flex items-center gap-1 text-[color:var(--gu-danger-hi)]"><PixelIcon name="lock" size={12} />{item.levelRequirement}. seviyede açılır</span>
+              <span className="flex items-center gap-1 text-[color:var(--gu-danger-hi)]"><Icon name="lock" size={16} />{item.levelRequirement}. seviyede açılır</span>
             )}
             {!levelLocked && !owned && !canAfford && <span className="text-[color:var(--gu-danger-hi)]">Altının yetmiyor</span>}
           </span>

@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { CLASS_STATS } from '../../../shared/types';
 import type { PlayerClass } from '../../../shared/types';
-import { Button, KeyHint, Panel, PixelIcon, type IconName } from './ui';
+import { Button, KeyHint, Panel, Icon, type IconName } from './ui';
 
 const MAX_MESSAGES = 50;
 
@@ -135,7 +135,7 @@ export function ChatBox({ messages, onSend, compact = false }: ChatBoxProps) {
             className="gu-chip"
             onClick={() => send(preset.text)}
           >
-            <PixelIcon name={preset.icon} size={12} />
+            <Icon name={preset.icon} size={16} />
             {preset.text}
           </button>
         ))}
@@ -175,7 +175,7 @@ export function ChatBox({ messages, onSend, compact = false }: ChatBoxProps) {
           onClick={toggle}
           aria-expanded={isOpen}
         >
-          <PixelIcon name="chat" size={12} />
+          <Icon name="chat" size={16} />
           {isOpen ? 'Sohbeti Gizle' : unread > 0 ? `Sohbet (${unread} yeni)` : 'Sohbet'}
           {!isOpen && <KeyHint>Enter</KeyHint>}
         </Button>
@@ -193,11 +193,11 @@ export function ChatBox({ messages, onSend, compact = false }: ChatBoxProps) {
         className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#ffd98a]"
       >
         <span className="flex items-center gap-2 text-[15px] font-semibold text-[color:var(--gu-parch)]">
-          <PixelIcon name="chat" size={12} color="var(--gu-torch)" />
+          <Icon name="chat" size={16} color="var(--gu-torch)" />
           Sohbet
           {unread > 0 && !isOpen && <span className="gu-num text-[13px] text-[color:var(--gu-torch)]">{unread} yeni</span>}
         </span>
-        <PixelIcon name={isOpen ? 'up' : 'down'} size={12} color="var(--gu-dim)" />
+        <Icon name={isOpen ? 'up' : 'down'} size={16} color="var(--gu-dim)" />
       </button>
       {isOpen && <div className="gu-rule" />}
       {isOpen && body}

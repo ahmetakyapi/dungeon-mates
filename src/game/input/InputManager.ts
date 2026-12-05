@@ -49,6 +49,9 @@ export class InputManager {
   private pointerY = 0;
   private pointerActive = false;
   private lastPointerMove = 0;
+  /** The hero's spot on the canvas (0-1 fractions); the camera can hold it off centre. */
+  private aimOriginX = 0.5;
+  private aimOriginY = 0.5;
   private readonly handlePointerMove: (e: PointerEvent) => void;
   private readonly handlePointerDown: (e: PointerEvent) => void;
   private readonly handleContextMenu: (e: Event) => void;
@@ -280,9 +283,16 @@ export class InputManager {
     return { dx, dy, attack, ability, skill2, interact, interactHeld, dodge, ultimate, sprint, toggleMap, aimAngle: this.getAimAngle() };
   }
 
+  /** Where the local hero is drawn, as fractions of the canvas (see GameRenderer.localScreenPoint). */
+  setAimOrigin(fx: number, fy: number): void {
+    if (fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) { this.aimOriginX = fx; this.aimOriginY = fy; }
+  }
+
   /**
-   * Angle from the player (screen centre — the camera keeps them there) to the
-   * pointer, or undefined to fall back to server-side auto-targeting.
+   * Angle from the player (where the renderer last drew them; the camera keeps
+   * them near the centre, lower on an upright phone) to the pointer, or
+   * undefined to fall back to server-side auto-targeting. The frame is scaled
+   * uniformly, so a screen angle is a world angle.
    */
   private getAimAngle(): number | undefined {
     if (!this.pointerActive || !this.canvas) return undefined;
@@ -292,8 +302,8 @@ export class InputManager {
     }
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return undefined;
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
+    const cx = rect.left + rect.width * this.aimOriginX;
+    const cy = rect.top + rect.height * this.aimOriginY;
     const dx = this.pointerX - cx;
     const dy = this.pointerY - cy;
     if (Math.abs(dx) + Math.abs(dy) < 1) return undefined;

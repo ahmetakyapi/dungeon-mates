@@ -5,7 +5,7 @@
 // --- Dükkan Sistemi ---
 import { WEAPON_RARITY, weaponShopCost, type WeaponDef } from './weapons';
 
-export type ShopItemType = 'consumable' | 'upgrade' | 'weapon';
+export type ShopItemType = 'consumable' | 'upgrade' | 'weapon' | 'relic';
 export type ShopItem = {
   id: string;
   name: string;
@@ -17,6 +17,8 @@ export type ShopItem = {
   levelRequirement?: number;
   /** Yalnız `type: 'weapon'` — satın alınca kuşanılan silah (yalnız kendi sınıfı alabilir). */
   weaponId?: string;
+  /** Yalnız `type: 'relic'` — satın alana eklenen sefer kalıntısı (`shared/relics.ts`). */
+  relicId?: string;
   effect: {
     hp?: number;
     mana?: number;

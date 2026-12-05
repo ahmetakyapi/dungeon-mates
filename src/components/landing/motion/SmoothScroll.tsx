@@ -10,8 +10,9 @@ import { prefersReducedMotion } from '@/lib/motion';
  * The page is built as a descent, and most of its set pieces are scroll-linked
  * (the hero frame opening, the pinned floor gallery, words lighting up). With
  * raw wheel steps those jump in 100px notches; Lenis turns the wheel into a
- * continuous position so they glide. Touch keeps native scrolling — phones
- * already have momentum and fighting it feels wrong.
+ * continuous position so they glide. Touch devices do not load it at all —
+ * phones already have momentum, and an idle Lenis still costs a script per
+ * frame there.
  *
  * Mounted only on the landing page, never under /game.
  */
@@ -22,6 +23,12 @@ let locked = false;
 export function SmoothScroll() {
   useEffect(() => {
     if (prefersReducedMotion()) return;
+    // Touch-first devices keep native scrolling entirely: their momentum is
+    // already smooth, and Lenis would only add a script on every frame of it
+    // (it does not take over touch anyway). Only a wheel or trackpad gets it.
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    const hover = window.matchMedia?.('(hover: hover)').matches ?? true;
+    if (coarse || !hover) return;
     const lenis = new Lenis({
       duration: 1.15,
       easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
@@ -52,6 +59,12 @@ export function scrollToTarget(target: string | 0) {
   }
   if (target === 0) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   document.getElementById(target)?.scrollIntoView({ behavior: 'smooth' });
+}
+
+/** Glide to a page offset (pinned scenes settle onto a readable step with it). */
+export function scrollToY(y: number, duration = 0.45) {
+  if (instance) { instance.scrollTo(y, { duration }); return; }
+  window.scrollTo({ top: y, behavior: 'smooth' });
 }
 
 /** Pause/resume scrolling — used while the preloader or a modal is up. */

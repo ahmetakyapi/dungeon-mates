@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useId, type CSSProperties, type ReactNode } from 'react';
 import { useSound } from '@/hooks/useSound';
 import type { GameSettings } from '@/lib/settings';
-import { Button, KeyHint, Modal, Panel, PixelIcon, type IconName } from './ui';
+import { Button, KeyHint, Modal, Panel, Icon, type IconName } from './ui';
 
 type QualityLevel = 'low' | 'medium' | 'high';
 
@@ -117,10 +117,10 @@ function SoundTab() {
   );
 }
 
+/** The tab already names the panel, so the section carries no heading of its own. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-4">
-      <h3 className="gu-display text-[26px] text-[color:var(--gu-torch)]">{title}</h3>
+    <section className="flex flex-col gap-4" aria-label={title}>
       {children}
     </section>
   );
@@ -149,9 +149,9 @@ export function PauseMenu({
     <Modal open={isOpen} onClose={onResume} labelledBy={titleId} width={860} z={80}>
       <Panel size="lg" className="flex max-h-[calc(100dvh-32px)] flex-col md:flex-row">
         {/* Actions */}
-        <div className="flex flex-none flex-col gap-3 p-4 sm:p-5 md:w-[270px]">
+        <div className="flex flex-none flex-col gap-3 p-4 sm:p-6 md:w-[280px]">
           <h2 id={titleId} className="gu-title gu-title--md">Oyun Durdu</h2>
-          <p className="gu-label -mt-1">
+          <p className="gu-label -mt-1 mb-1">
             {isSolo ? 'Zindan seni bekliyor.' : 'Dikkat: çok oyunculu seferde zindan durmaz.'}
           </p>
           <Button variant="ember" size="lg" block onClick={onResume}>Devam Et</Button>
@@ -178,7 +178,7 @@ export function PauseMenu({
                 </Button>
               )}
               <Button variant="danger" block onClick={() => setConfirm('leave')}>
-                <PixelIcon name="door" size={12} /> Seferden Çık
+                <Icon name="door" size={18} /> Seferden Çık
               </Button>
             </>
           )}
@@ -186,8 +186,9 @@ export function PauseMenu({
         </div>
 
         {/* Settings */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col border-t-2 border-[color:var(--gu-line)] md:border-l-2 md:border-t-0">
-          <div role="tablist" aria-label="Ayarlar" className="gu-seg flex-none p-3 max-sm:!grid-flow-row max-sm:!grid-cols-2 sm:px-5 sm:pt-5">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-[color:var(--gu-line)] md:border-l md:border-t-0">
+          <div className="flex-none px-4 pt-4 sm:px-6 sm:pt-6">
+          <div role="tablist" aria-label="Ayarlar" className="gu-seg max-sm:!grid-flow-row max-sm:!grid-cols-2">
             {TABS.map((t) => (
               <button
                 key={t.id}
@@ -199,20 +200,21 @@ export function PauseMenu({
                 style={{ ['--c' as string]: 'var(--gu-torch)' } as CSSProperties}
                 onClick={() => setTab(t.id)}
               >
-                <PixelIcon name={t.icon} size={12} className="max-sm:!hidden" />
+                <Icon name={t.icon} size={16} className="max-sm:!hidden opacity-80" />
                 {t.label}
               </button>
             ))}
           </div>
+          </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-4 pt-2 sm:p-5 sm:pt-2 md:min-h-[390px]" role="tabpanel">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 pt-3 sm:p-6 sm:pt-4 md:min-h-[420px]" role="tabpanel">
             {tab === 'controls' && (
               <Section title="Kontroller">
                 {touch ? (
                   <ul className="flex flex-col">
                     {TOUCH_CONTROLS.map(([icon, name, how]) => (
-                      <li key={name} className="flex items-center gap-3 border-b-2 border-[color:var(--gu-line)] py-2.5 last:border-b-0">
-                        <PixelIcon name={icon} size={24} color="var(--gu-torch)" />
+                      <li key={name} className="flex items-center gap-3 border-b border-[color:var(--gu-line)] py-2.5 last:border-b-0">
+                        <Icon name={icon} size={22} color="var(--gu-torch)" />
                         <span className="w-[84px] flex-none text-[15px] font-semibold">{name}</span>
                         <span className="gu-text min-w-0 flex-1">{how}</span>
                       </li>

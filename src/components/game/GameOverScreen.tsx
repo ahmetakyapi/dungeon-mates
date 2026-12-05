@@ -7,10 +7,11 @@ import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { RunSummaryPanel } from '@/components/game/RunSummaryPanel';
 import { formatCount, formatDuration } from '@/lib/format';
 import type { GameModeId, RunSummary } from '../../../shared/types';
-import { DEFAULT_MODE, DIFFICULTIES, floorLore, floorProgress } from '../../../shared/types';
+import { DEFAULT_MODE, DIFFICULTIES, HORDE_WAVES, floorLore, floorProgress } from '../../../shared/types';
 import { floorHeading } from '@/lib/floor-label';
 import { ModeTag } from './ModeTag';
-import { Bar, Button, Chip, Panel, PixelIcon, type IconName } from './ui';
+import { ModeResultPanel } from './ModeResultPanel';
+import { Bar, Button, Chip, Panel, Icon, type IconName } from './ui';
 
 type PartyMemberStat = {
   name: string;
@@ -58,12 +59,12 @@ type GameOverScreenProps = {
 
 function Tile({ icon, label, value, note, color = 'var(--gu-parch)', className = '' }: { icon: IconName; label: string; value: ReactNode; note?: string; color?: string; className?: string }) {
   return (
-    <Panel flat className={`flex min-w-0 flex-col gap-1 px-3 py-3 sm:px-4 ${className}`}>
+    <Panel flat className={`flex min-w-0 flex-col gap-1.5 px-3.5 py-3.5 sm:px-4 ${className}`}>
       <span className="flex items-center gap-2 text-[14px] font-medium text-[color:var(--gu-dim)]">
-        <PixelIcon name={icon} size={12} color={color} />
+        <Icon name={icon} size={16} color={color} />
         {label}
       </span>
-      <span className="gu-display truncate text-[34px] sm:text-[40px]" style={{ color }}>{value}</span>
+      <span className="gu-figure pt-1 text-[clamp(20px,6vw,28px)] leading-tight sm:text-[32px]" style={{ color }}>{value}</span>
       {note && <span className="gu-label">{note}</span>}
     </Panel>
   );
@@ -109,6 +110,7 @@ export function GameOverScreen({
   const floorName = floorLore(floor).name;
   // Ten floors, five bosses, or no end at all (Sonsuz Derinlik shows the depth alone).
   const progress = floorProgress(mode, floor);
+  const hordeResult = runSummary?.modeResult?.kind === 'horde' ? runSummary.modeResult : null;
   const story = mode === 'story' || mode === 'daily';
   const deepest = Math.max(bestFloor, stats.floorsCleared);
   // bestFloor is the story record; the other modes keep their own (shown in the mode picker).
@@ -120,7 +122,7 @@ export function GameOverScreen({
   return (
     <motion.div
       className="gu absolute inset-0 z-50 overflow-y-auto overflow-x-hidden"
-      style={{ background: isVictory ? '#0b0903' : '#0c0506' }}
+      style={{ background: isVictory ? 'radial-gradient(ellipse 70% 50% at 50% 0%, rgba(240, 192, 90, 0.1), transparent 70%), #0b0a0c' : 'radial-gradient(ellipse 70% 50% at 50% 0%, rgba(229, 72, 77, 0.09), transparent 70%), #0b0a0c' }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.3 } }}
@@ -133,21 +135,21 @@ export function GameOverScreen({
         <ScreenAtmosphere tone={isVictory ? 'gold' : 'ash'} torches={false} density={isVictory ? 0.7 : 0.2} />
       </div>
 
-      <div className="relative mx-auto flex min-h-full w-full max-w-[1040px] flex-col justify-center gap-5 px-4 py-8 sm:px-6 sm:py-10">
+      <div className="relative mx-auto flex min-h-full w-full max-w-[1040px] flex-col justify-center gap-6 px-4 py-8 sm:px-6 sm:py-12">
         {/* Outcome */}
         <header className="flex flex-col items-center gap-3 text-center">
-          <PixelIcon name={isVictory ? 'trophy' : 'skull'} size={48} color={accent} />
-          <h1 id="gameover-title" className="gu-title gu-title--xl" style={{ color: accent, textShadow: isVictory ? '4px 4px 0 #5a3a08' : '4px 4px 0 #4a0f12' }}>
-            {isVictory ? 'Zafer!' : 'Yenildin'}
+          <Icon name={isVictory ? 'trophy' : 'skull'} size={44} color={accent} />
+          <h1 id="gameover-title" className="gu-title gu-title--xl" style={{ color: accent, textShadow: isVictory ? '0 0 48px rgba(240, 192, 90, 0.35)' : '0 0 48px rgba(229, 72, 77, 0.3)' }}>
+            {isVictory ? 'Zafer Kazanıldı' : 'Bu Sefer Yenildin'}
           </h1>
           {isVictory && (
             <div className="flex gap-2" role="img" aria-label={`Üç yıldızdan ${starCount}`}>
               {[0, 1, 2].map((i) => (
-                <PixelIcon key={i} name="star" size={24} color={i < starCount ? 'var(--gu-gold)' : 'var(--gu-stone-lo)'} />
+                <Icon key={i} name="star" size={26} color={i < starCount ? 'var(--gu-gold)' : '#3a3230'} />
               ))}
             </div>
           )}
-          <p className="gu-lede max-w-[60ch] text-[color:var(--gu-parch)]">
+          <p className="gu-lede max-w-[60ch]">
             {isVictory
               ? 'Karanmir’in laneti kırıldı. Altı yüz yıl sonra Ateş-i Kadim yeniden ılık yanıyor; Zephara artık bir mezar değil.'
               : 'Zephara bu sefer seni yuttu. Karanmir hâlâ aşağıda bekliyor; kapıyı bir kez açan yine açar.'}
@@ -156,25 +158,34 @@ export function GameOverScreen({
             {tier && <Chip color={tier.color}>Zorluk: {tier.name}</Chip>}
             <ModeTag mode={mode} dailySeed={runSummary?.dailySeed} />
             {headerExtra}
-            <Chip color="var(--gu-dim)"><PixelIcon name="user" size={12} />{isSolo ? 'Tek Kişilik' : `${runSummary?.players.length ?? stats.partyStats?.length ?? 2} Oyuncu`}</Chip>
-            {stats.isMVP && !isSolo && <Chip color="var(--gu-gold)" solid><PixelIcon name="crown" size={12} />Takımın Yıldızı</Chip>}
+            <Chip color="var(--gu-dim)"><Icon name="user" size={16} />{isSolo ? 'Tek Kişilik' : `${runSummary?.players.length ?? stats.partyStats?.length ?? 2} Oyuncu`}</Chip>
+            {stats.isMVP && !isSolo && <Chip color="var(--gu-gold)" solid><Icon name="crown" size={16} />Takımın Yıldızı</Chip>}
           </div>
           {!isVictory && stats.defeatCause && (
-            <Panel tone="danger" flat className="px-4 py-2 text-[15px] font-semibold text-[color:var(--gu-danger-hi)]">
-              {stats.defeatCause}
-            </Panel>
+            <p className="flex items-center gap-2 text-[15px] font-semibold text-[color:var(--gu-danger-hi)]">
+              <Icon name="skull" size={18} />{stats.defeatCause}
+            </p>
           )}
         </header>
 
         {/* The run in five numbers */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <Tile
-            icon="stairs"
-            label={mode === 'bossrush' ? 'Ulaşılan Boss' : mode === 'endless' ? 'Ulaşılan Derinlik' : 'Ulaşılan Kat'}
-            value={mode === 'endless' ? floor : <>{progress.step}<span className="text-[0.6em] text-[color:var(--gu-mute)]"> / {progress.total}</span></>}
-            note={newRecord ? 'Yeni rekorun' : floorName}
-            color={newRecord ? 'var(--gu-gold)' : undefined}
-          />
+          {hordeResult ? (
+            <Tile
+              icon="swords"
+              label="Dayanılan Dalga"
+              value={<>{hordeResult.wavesCleared}<span className="text-[0.6em] text-[color:var(--gu-mute)]"> / {HORDE_WAVES}</span></>}
+              note={hordeResult.won ? 'Kuşatma kırıldı' : `${hordeResult.wavesCleared + 1}. dalgada düştün`}
+            />
+          ) : (
+            <Tile
+              icon="stairs"
+              label={mode === 'bossrush' ? 'Ulaşılan Boss' : mode === 'endless' ? 'Ulaşılan Derinlik' : 'Ulaşılan Kat'}
+              value={mode === 'endless' ? floor : <>{progress.step}<span className="text-[0.6em] text-[color:var(--gu-mute)]"> / {progress.total}</span></>}
+              note={newRecord ? 'Yeni rekorun' : floorName}
+              color={newRecord ? 'var(--gu-gold)' : undefined}
+            />
+          )}
           <Tile icon="clock" label="Süre" value={formatDuration(stats.timePlayed)} note={stats.bestTime ? `En iyin ${formatDuration(stats.bestTime)}` : undefined} />
           <Tile icon="skull" label="Öldürülen Canavar" value={formatCount(stats.monstersKilled)} />
           <Tile icon="up" label="Seviye" value={stats.level} note={stats.deaths > 0 ? `${stats.deaths} kez yere düştün` : 'Hiç yere düşmedin'} />
@@ -188,12 +199,14 @@ export function GameOverScreen({
           />
         </div>
 
+        <ModeResultPanel summary={runSummary} />
+
         {hasSummary && runSummary ? (
           <RunSummaryPanel summary={runSummary} localPlayerId={localPlayerId} />
         ) : (
           // No summary from the server (a dropped connection): the client's own totals.
           <Panel className="p-4 sm:p-5">
-            <h3 className="gu-display mb-2 text-[26px] text-[color:var(--gu-torch)]">Senin Seferin</h3>
+            <h3 className="gu-h mb-2">Senin Seferin</h3>
             <dl className="grid gap-x-8 sm:grid-cols-2">
               <div className="gu-stat"><dt>Verilen hasar</dt><dd>{formatCount(stats.damageDealt)}</dd></div>
               <div className="gu-stat"><dt>Toplanan altın</dt><dd>{formatCount(stats.goldCollected)}</dd></div>
@@ -206,7 +219,7 @@ export function GameOverScreen({
               the floor that cost the run is obvious at a glance. */}
           {history.length > 0 ? (
             <Panel className="p-4 sm:p-5">
-              <h3 className="gu-display mb-2 text-[26px] text-[color:var(--gu-torch)]">Kat Kat</h3>
+              <h3 className="gu-h mb-3">Katlara Göre Süre</h3>
               <ul className="flex flex-col gap-2">
                 {history.map((f) => (
                   <li key={f.floor} className="grid grid-cols-[minmax(0,190px)_minmax(0,1fr)_auto] items-center gap-3 max-sm:grid-cols-[auto_minmax(0,1fr)_auto]">
@@ -244,7 +257,7 @@ export function GameOverScreen({
         {/* The way forward */}
         <div className="flex flex-col-reverse items-stretch justify-center gap-3 pb-[env(safe-area-inset-bottom)] sm:flex-row sm:items-center">
           <Button variant="stone" size="lg" onClick={onMainMenu}>
-            <PixelIcon name="home" size={12} /> Ana Sayfa
+            <Icon name="home" size={18} /> Ana Sayfa
           </Button>
           <Button ref={primaryRef} variant="ember" size="lg" onClick={onPlayAgain} style={{ minWidth: 'min(100%, 280px)' } as CSSProperties}>
             Tekrar Oyna

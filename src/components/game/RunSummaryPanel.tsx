@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 import { CLASS_STATS } from '../../../shared/types';
 import type { RunSummary, PlayerRunStats } from '../../../shared/types';
 import { formatCount } from '@/lib/format';
-import { Panel, PixelIcon, CLASS_ICON, iconForEmoji } from './ui';
+import { Panel, Icon, CLASS_ICON, iconForEmoji } from './ui';
 
 type RunSummaryPanelProps = {
   summary: RunSummary;
@@ -38,12 +38,12 @@ export function RunSummaryPanel({ summary, localPlayerId }: RunSummaryPanelProps
     <section className="flex w-full flex-col gap-4" aria-label="Sefer istatistikleri">
       {awards.length > 0 && (
         <div>
-          <h3 className="gu-display mb-2 text-[26px] text-[color:var(--gu-gold)]">Ödüller</h3>
+          <h3 className="gu-h mb-3">Seferin Ödülleri</h3>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {awards.map((award) => (
               <Panel as="li" key={award.id} tone="gold" flat className="flex items-center gap-3 px-3 py-2.5">
                 <span className="gu-avatar" style={{ ['--c' as string]: 'var(--gu-gold)' } as CSSProperties}>
-                  <PixelIcon name={iconForEmoji(award.emoji)} size={24} />
+                  <Icon name={iconForEmoji(award.emoji)} size={24} />
                 </span>
                 <span className="min-w-0">
                   <span className="block text-[15.5px] font-semibold text-[color:var(--gu-gold)]">{award.title}</span>
@@ -59,7 +59,7 @@ export function RunSummaryPanel({ summary, localPlayerId }: RunSummaryPanelProps
       )}
 
       <Panel className="p-4 sm:p-5">
-        <h3 className="gu-display mb-2 text-[26px] text-[color:var(--gu-torch)]">
+        <h3 className="gu-h mb-3">
           {isParty ? 'Takım İstatistikleri' : 'Senin Seferin'}
         </h3>
 
@@ -94,7 +94,7 @@ export function RunSummaryPanel({ summary, localPlayerId }: RunSummaryPanelProps
                       <tr key={p.playerId} data-me={isLocal ? '' : undefined}>
                         <td style={{ fontFamily: 'inherit' }}>
                           <span className="flex items-center gap-2 font-semibold" style={{ color: cls?.color }}>
-                            {cls && <PixelIcon name={CLASS_ICON[p.playerClass]} size={12} />}
+                            {cls && <Icon name={CLASS_ICON[p.playerClass]} size={16} />}
                             <span className="max-w-[130px] truncate text-[color:var(--gu-parch)]">{p.name}</span>
                             <span className="gu-num text-[13px] font-medium text-[color:var(--gu-mute)]">Sv {p.level}</span>
                             {isLocal && <span className="text-[13px] font-medium text-[color:var(--gu-torch)]">Sen</span>}

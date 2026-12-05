@@ -1,9 +1,11 @@
 // Geliştirme aracı: kahraman sprite sayfalarını tarayıcıda çizer.
 // `node scripts/hero-sheet.mjs` bunu paketleyip Playwright ile PNG'ye döker.
 import { CLASS_ORDER, CLASS_WEAPONS, WEAPONS, type PlayerClass, type Direction } from '../shared/types';
-import { HERO_ACTION, HERO_CELL, HERO_OX, HERO_OY, getHeroSprite, type HeroAction } from '../src/game/renderer/HeroSprites';
-import { validateHeroArt } from '../src/game/renderer/HeroArt';
-import { WEAPON_ICON_SIZE, getWeaponIcon } from '../src/game/renderer/HeroWeapons';
+import {
+  HERO_ACTION, HERO_CELL, HERO_OX, HERO_OY, clearHeroCache, getHeroFrame, getHeroSprite, heroCacheStats, type HeroAction,
+} from '../src/game/renderer/HeroSprites';
+import { validateChibi } from '../src/game/renderer/ChibiHero';
+import { WEAPON_ICON_SIZE, drawWeaponIcon, getWeaponIcon } from '../src/game/renderer/HeroWeapons';
 import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from '../src/game/renderer/PortraitRenderer';
 
 type Cell = { cls: PlayerClass; facing: Direction; action: HeroAction; phase: number; weapon?: string; flash?: boolean };
@@ -18,7 +20,6 @@ function sheet(id: string, rows: Cell[][], scale: number, bg = '#3b3648', crop: 
   c.width = cols * crop.w * scale;
   c.height = rows.length * crop.h * scale;
   const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, c.width, c.height);
   rows.forEach((row, r) => row.forEach((cell, i) => {
@@ -27,14 +28,15 @@ function sheet(id: string, rows: Cell[][], scale: number, bg = '#3b3648', crop: 
     ctx.fillRect(x, y, crop.w * scale, crop.h * scale);
     ctx.strokeStyle = 'rgba(255,255,255,0.18)';
     ctx.strokeRect(x + (HERO_OX - crop.x) * scale + 0.5, y + (HERO_OY - crop.y) * scale + 0.5, 16 * scale, 16 * scale);
-    const s = getHeroSprite(cell.cls, cell.facing, cell.action, cell.phase, cell.weapon, cell.flash);
-    ctx.drawImage(s, crop.x, crop.y, crop.w, crop.h, x, y, crop.w * scale, crop.h * scale);
+    // Pişirme yoğunluğu = sayfa ölçeği: kare 1:1 cihaz pikseliyle çizilir.
+    const s = getHeroSprite(cell.cls, cell.facing, cell.action, cell.phase, cell.weapon, cell.flash, scale);
+    ctx.drawImage(s, crop.x * scale, crop.y * scale, crop.w * scale, crop.h * scale, x, y, crop.w * scale, crop.h * scale);
   }));
   document.body.appendChild(c);
 }
 
 const A = HERO_ACTION;
-const problems = validateHeroArt();
+const problems = validateChibi();
 (window as Window & { __problems?: string[] }).__problems = problems;
 
 for (const cls of CLASS_ORDER) {
@@ -45,10 +47,12 @@ for (const cls of CLASS_ORDER) {
       { cls, facing: 'up', action: A.idle, phase: 0 }, { cls, facing: 'left', action: A.idle, phase: 1 },
       { cls, facing: 'down', action: A.idle, phase: 4 }, { cls, facing: 'down', action: A.cast, phase: 0 },
     ],
+    [0, 1, 2, 3, 4, 5, 6, 7].map((phase) => ({ cls, facing: 'right' as Direction, action: A.walk, phase })),
     [
-      { cls, facing: 'right', action: A.walk, phase: 0 }, { cls, facing: 'right', action: A.walk, phase: 1 },
-      { cls, facing: 'right', action: A.walk, phase: 2 }, { cls, facing: 'right', action: A.walk, phase: 3 },
-      { cls, facing: 'down', action: A.walk, phase: 1 }, { cls, facing: 'up', action: A.walk, phase: 3 },
+      { cls, facing: 'down', action: A.walk, phase: 1 }, { cls, facing: 'down', action: A.walk, phase: 3 },
+      { cls, facing: 'down', action: A.walk, phase: 5 }, { cls, facing: 'up', action: A.walk, phase: 1 },
+      { cls, facing: 'down', action: A.wave, phase: 0 }, { cls, facing: 'down', action: A.wave, phase: 1 },
+      { cls, facing: 'down', action: A.wave, phase: 3 }, { cls, facing: 'right', action: A.wave, phase: 1 },
     ],
     [
       { cls, facing: 'right', action: A.attack, phase: 0 }, { cls, facing: 'right', action: A.attack, phase: 1 },
@@ -78,7 +82,7 @@ for (const [id, bg] of [['lineup_dark', '#2a2633'], ['lineup_light', '#8a8172']]
 }
 
 // Yakın plan: üç görünüm, göz kırpma, büyü, takla — yüzleri ve ayrıntıyı denetlemek için.
-const CLOSE: Crop = { x: 13, y: 8, w: 46, h: 52 };
+const CLOSE: Crop = { x: 14, y: 4, w: 56, h: 72 };
 for (const [tag, list] of [['a', CLASS_ORDER.slice(0, 3)], ['b', CLASS_ORDER.slice(3)]] as const) sheet(`faces_${tag}`, list.map((cls) => [
   { cls, facing: 'down' as Direction, action: A.idle, phase: 0 },
   { cls, facing: 'right' as Direction, action: A.idle, phase: 0 },
@@ -86,7 +90,7 @@ for (const [tag, list] of [['a', CLASS_ORDER.slice(0, 3)], ['b', CLASS_ORDER.sli
   { cls, facing: 'down' as Direction, action: A.idle, phase: 4 },
   { cls, facing: 'left' as Direction, action: A.idle, phase: 6 },
   { cls, facing: 'right' as Direction, action: A.cast, phase: 1 },
-]), 7, '#3b3648', CLOSE);
+]), 6, '#3b3648', CLOSE);
 
 // Takla (dört faz × üç yön) ve yere serilme.
 sheet('roll', CLASS_ORDER.map((cls) => [
@@ -126,9 +130,24 @@ sheet('weapons', WEAPONS.map((w) => {
   ctx.fillRect(0, 0, c.width, c.height);
   WEAPONS.forEach((w, i) => {
     const col = Math.floor(i / 3), row = i % 3;
-    ctx.drawImage(getWeaponIcon(w.id), col * WEAPON_ICON_SIZE * scale, row * WEAPON_ICON_SIZE * scale, WEAPON_ICON_SIZE * scale, WEAPON_ICON_SIZE * scale);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(getWeaponIcon(w.id, scale), col * WEAPON_ICON_SIZE * scale, row * WEAPON_ICON_SIZE * scale, WEAPON_ICON_SIZE * scale, WEAPON_ICON_SIZE * scale);
   });
   document.body.appendChild(c);
+  // HUD ve zemin boyu: 24 ve 48 CSS px, 2× cihaz yoğunluğunda
+  const s = document.createElement('canvas');
+  s.id = 'icons_small';
+  s.width = 18 * 48 * 2;
+  s.height = (48 + 24) * 2 + 8;
+  const sctx = s.getContext('2d')!;
+  sctx.fillStyle = '#2a2633';
+  sctx.fillRect(0, 0, s.width, s.height);
+  sctx.scale(2, 2);
+  WEAPONS.forEach((w, i) => {
+    drawWeaponIcon(sctx, w.id, i * 48, 0, 2, 2);
+    drawWeaponIcon(sctx, w.id, i * 48 + 12, 52, 1, 2);
+  });
+  document.body.appendChild(s);
 }
 
 // Portreler
@@ -144,7 +163,7 @@ sheet('weapons', WEAPONS.map((w) => {
     ctx.fillStyle = '#15121c';
     ctx.fillRect(0, 0, c.width, c.height);
     const tmp = document.createElement('canvas');
-    tmp.width = PORTRAIT_W; tmp.height = PORTRAIT_H;
+    tmp.width = PORTRAIT_W * scale; tmp.height = PORTRAIT_H * scale;
     const tctx = tmp.getContext('2d')!;
     CLASS_ORDER.forEach((cls, i) => {
       drawPortrait(tctx, cls, t);
@@ -152,4 +171,29 @@ sheet('weapons', WEAPONS.map((w) => {
     });
     document.body.appendChild(c);
   }
+}
+
+// Pişirme süresi ve önbellek boyu: oyun yoğunluğunda (3×) bir sınıfın bütün kareleri.
+{
+  clearHeroCache();
+  const t0 = performance.now();
+  let n = 0;
+  for (const facing of ['down', 'up', 'right', 'left'] as Direction[]) {
+    for (let ph = 0; ph < 8; ph++) { getHeroFrame('warrior', facing, A.idle, ph, undefined, false, 3); n++; }
+    for (let ph = 0; ph < 8; ph++) { getHeroFrame('warrior', facing, A.walk, ph, undefined, false, 3); n++; }
+    for (let ph = 0; ph < 3; ph++) { getHeroFrame('warrior', facing, A.attack, ph, undefined, false, 3); n++; }
+    for (let ph = 0; ph < 2; ph++) { getHeroFrame('warrior', facing, A.cast, ph, undefined, false, 3); n++; }
+  }
+  const t1 = performance.now();
+  const s = heroCacheStats();
+  const t2 = performance.now();
+  for (let i = 0; i < 10000; i++) getHeroFrame('warrior', 'right', A.walk, i & 3, undefined, false, 3);
+  const t3 = performance.now();
+  getHeroFrame('mage', 'right', A.walk, 1, undefined, false, 16);
+  const t4 = performance.now();
+  const b = heroCacheStats();
+  (window as Window & { __stats?: string }).__stats =
+    `3×: ${n} kare ${(t1 - t0).toFixed(0)} ms (kare başı ${((t1 - t0) / n).toFixed(1)} ms), ` +
+    `${s.pixels} px (${(s.pixels / n).toFixed(0)} px/kare, ~${((s.pixels * 4) / 1048576).toFixed(1)} MB) · ` +
+    `önbellekten 10k bakış ${(t3 - t2).toFixed(1)} ms · 16× tek kare ${(t4 - t3).toFixed(0)} ms, ${b.largePixels} px`;
 }

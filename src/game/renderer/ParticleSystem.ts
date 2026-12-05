@@ -3,6 +3,8 @@
 // Pool-based particles for visual effects
 // ==========================================
 
+import { softDot } from './WorldFx';
+
 const MAX_PARTICLES = 768;
 
 type ParticlePriority = 0 | 1 | 2; // 0 = ambient (low), 1 = normal, 2 = high (combat)
@@ -182,6 +184,43 @@ export class ParticleSystem {
       p.shape = shape;
       p.rotation = rotate ? Math.random() * Math.PI * 2 : 0;
       p.rotVel = rotate ? (Math.random() - 0.5) * 8 : 0;
+    }
+  }
+
+  /**
+   * Positional, allocation-free emit for hot combat paths: no config object,
+   * no colour array wrapping. Angles are a centre and a full spread (radians).
+   * `colors` must be a long-lived constant array.
+   */
+  burst(
+    x: number, y: number, count: number, colors: readonly string[],
+    speedMin: number, speedMax: number, sizeMin: number, sizeMax: number,
+    lifeMin: number, lifeMax: number, gravity: number, friction: number,
+    angle: number, spread: number, shape: ParticleShape = 'square',
+    priority: ParticlePriority = 2, shrink = true,
+  ): void {
+    const half = spread / 2;
+    for (let i = 0; i < count; i++) {
+      const p = this.acquire(priority);
+      if (!p) return;
+      const a = angle - half + Math.random() * spread;
+      const s = speedMin + Math.random() * (speedMax - speedMin);
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(a) * s;
+      p.vy = Math.sin(a) * s;
+      p.life = lifeMin + Math.random() * (lifeMax - lifeMin);
+      p.maxLife = p.life;
+      p.color = colors[(Math.random() * colors.length) | 0];
+      p.size = sizeMin + Math.random() * (sizeMax - sizeMin);
+      p.gravity = gravity;
+      p.friction = friction;
+      p.fadeOut = true;
+      p.shrink = shrink;
+      p.priority = priority;
+      p.shape = shape;
+      p.rotation = 0;
+      p.rotVel = 0;
     }
   }
 
@@ -1266,11 +1305,42 @@ export class ParticleSystem {
     return false;
   }
 
+  /**
+   * Soft bodies: on the medium/high tiers the frame is 2-3 backing px per
+   * logical px, where a 1-2 px square particle reads as pixel noise next to
+   * the vector heroes. Square and circle particles are then drawn as round
+   * soft dots (WorldFx.softDot) at sub-pixel positions. The low tier keeps
+   * the squares, which match its 1× pixel frame.
+   */
+  private soft = false;
+  setSoft(on: boolean): void {
+    this.soft = on;
+  }
+
   /** Render all active particles */
   render(ctx: CanvasRenderingContext2D, cameraX: number, cameraY: number, viewW = 480, viewH = 270): void {
+    const soft = this.soft;
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    if (soft) ctx.imageSmoothingEnabled = true;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const p = this.pool[i];
       if (!p.active) continue;
+      if (soft && (p.shape === 'square' || p.shape === 'circle')) {
+        const fx = p.x - cameraX;
+        const fy = p.y - cameraY;
+        if (fx < -10 || fx > viewW + 10 || fy < -10 || fy > viewH + 10) continue;
+        const prog = 1 - p.life / p.maxLife;
+        ctx.globalAlpha = p.fadeOut ? Math.max(0, 1 - prog) : 1;
+        const sz = p.shrink ? Math.max(0.5, p.size * (1 - prog)) : p.size;
+        const dot = softDot(p.color);
+        if (dot) {
+          // The sprite's solid disc is ~half its width: 2× the size keeps the
+          // visible body the size of the old square, plus a faint halo.
+          const r = Math.max(0.9, sz) * 1.05;
+          ctx.drawImage(dot, fx + sz * 0.5 - r, fy + sz * 0.5 - r, r * 2, r * 2);
+        }
+        continue;
+      }
 
       const sx = Math.floor(p.x - cameraX);
       const sy = Math.floor(p.y - cameraY);
@@ -1352,6 +1422,7 @@ export class ParticleSystem {
     }
 
     ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = prevSmooth;
   }
 
   /** Clear all particles */

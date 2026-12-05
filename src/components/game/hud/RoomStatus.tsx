@@ -3,10 +3,11 @@
 import { useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ARENA_WAVES, BLESSINGS, ELITE_AFFIXES, TICK_RATE, monsterDisplay,
+  ARENA_WAVES, BLESSINGS, ELITE_AFFIXES, FOOT_DX, FOOT_DY, TICK_RATE, monsterDisplay,
 } from '../../../../shared/types';
-import { Bar, KeyHint, Panel, PixelIcon, iconForEmoji, type IconName } from '../ui';
+import { Bar, KeyHint, Panel, Icon, iconForEmoji, type IconName } from '../ui';
 import { TipChip } from './FloorHeader';
+import { PuzzleStatus } from './PuzzleStatus';
 import type { BlessingId, DungeonRoom, GameState, MonsterState, PlayerState } from '../../../../shared/types';
 
 type RoomStatusProps = {
@@ -50,12 +51,21 @@ export function RoomStatus({ gameState, player, blessings, isTouchDevice = false
       : { icon: 'swords', text: isTouchDevice ? `Mangalı etkileşim tuşuyla yak, ${ARENA_WAVES} dalgaya dayan` : `Mangalı yak, ${ARENA_WAVES} dalgaya dayan` }
     : null;
 
+  // Bulmaca odası: oyuncunun ayağı odanın içindeyken (shared/puzzles.ts → FOOT_DX/DY).
+  const footRoom = roomOf(gameState.dungeon.rooms, player.position.x + FOOT_DX, player.position.y + FOOT_DY);
+  const puzzleRoom = footRoom && footRoom.category === 'puzzle' && footRoom.puzzle ? footRoom : null;
+  const puzzleState = puzzleRoom ? gameState.puzzles?.[puzzleRoom.id] : undefined;
+
   const hasBlessings = !!blessings && blessings.length > 0;
-  if (!championRoom && !arena && !prompt && !hasBlessings) return null;
+  if (!championRoom && !arena && !prompt && !hasBlessings && !puzzleState) return null;
 
   return (
     <div className="flex max-w-full flex-col items-center gap-2">
       <AnimatePresence>
+        {puzzleRoom && puzzleState && (
+          <PuzzleStatus key={`puzzle-${puzzleRoom.id}`} room={puzzleRoom} state={puzzleState} tick={gameState.tick} />
+        )}
+
         {championRoom && (
           <motion.div
             key="champion"
@@ -68,7 +78,7 @@ export function RoomStatus({ gameState, player, blessings, isTouchDevice = false
             <Panel hud tone="gold" className="w-[min(340px,calc(100vw-32px))] px-3 pb-2.5 pt-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2">
-                  <PixelIcon name="crown" size={12} color="var(--gu-gold)" />
+                  <Icon name="crown" size={16} color="var(--gu-gold)" />
                   <span className="gu-display truncate text-[24px] text-[color:var(--gu-gold)]">{championRoom.championName}</span>
                 </span>
                 <span className="gu-label shrink-0">{monsterDisplay(championRoom.type).name}</span>
@@ -96,7 +106,7 @@ export function RoomStatus({ gameState, player, blessings, isTouchDevice = false
             role="status"
           >
             <Panel hud tone="danger" className="flex items-center gap-3 px-3 pb-1.5 pt-1">
-              <PixelIcon name="swords" size={12} color="var(--gu-danger-hi)" />
+              <Icon name="swords" size={16} color="var(--gu-danger-hi)" />
               <span className="gu-display text-[24px] text-[color:var(--gu-parch)]">
                 Dalga {arena.arenaWave}/{ARENA_WAVES}
               </span>
@@ -117,7 +127,7 @@ export function RoomStatus({ gameState, player, blessings, isTouchDevice = false
             exit={{ opacity: 0 }}
           >
             <Panel hud tone="ember" className="flex items-center gap-2 px-3 py-1.5 text-[14px] font-medium">
-              <PixelIcon name={prompt.icon} size={12} color="var(--gu-torch)" />
+              <Icon name={prompt.icon} size={16} color="var(--gu-torch)" />
               {!isTouchDevice && <KeyHint>R</KeyHint>}
               <span>{prompt.text}</span>
             </Panel>

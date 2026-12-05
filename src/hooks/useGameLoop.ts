@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { RefObject } from 'react';
-import type { GameState, PlayerInput } from '../../shared/types';
+import type { GameState, PlayerClass, PlayerInput } from '../../shared/types';
+
+/** What the touch buttons need to draw the class's own icons and the seconds left. */
+export type TouchSkillMeta = { cls: PlayerClass; skillSecs: number; skill2Secs: number };
 
 type TouchControlsAPI = {
   attach: () => void;
@@ -18,6 +21,7 @@ type TouchControlsAPI = {
   ultimateReady: boolean;
   interactVisible: boolean;
   setPlayerHp?: (hp: number, maxHp: number) => void;
+  setSkillMeta?: (meta: TouchSkillMeta) => void;
 };
 
 type UseGameLoopOptions = {
@@ -32,7 +36,7 @@ type UseGameLoopOptions = {
 type UseGameLoopReturn = {
   fps: number;
   isTouchDevice: boolean;
-  setTouchCooldowns: (attack: number, skill: number, skill2?: number) => void;
+  setTouchCooldowns: (attack: number, skill: number, skill2?: number, meta?: TouchSkillMeta) => void;
   setTouchInteractVisible: (visible: boolean) => void;
   setTouchDodgeState: (dodgeCooldown: number, ultimateReady: boolean) => void;
   setTouchPlayerHp: (hp: number, maxHp: number) => void;
@@ -68,12 +72,13 @@ export function useGameLoop({
   }, [gameState]);
 
   // Callbacks to set touch control state from game page
-  const setTouchCooldowns = useCallback((attack: number, skill: number, skill2 = 0) => {
+  const setTouchCooldowns = useCallback((attack: number, skill: number, skill2 = 0, meta?: TouchSkillMeta) => {
     const tc = touchControlsRef.current;
     if (!tc) return;
     tc.attackCooldown = attack;
     tc.skillCooldown = skill;
     tc.skill2Cooldown = skill2;
+    if (meta) tc.setSkillMeta?.(meta);
   }, []);
 
   const setTouchDodgeState = useCallback((dodgeCooldown: number, ultimateReady: boolean) => {
@@ -115,11 +120,13 @@ export function useGameLoop({
       resize: (w: number, h: number) => void;
       destroy: () => void;
       setAimAngle: (angle: number | null) => void;
+      localScreenPoint: () => { x: number; y: number };
       cameraInstance?: { setZoom: (z: number) => void };
     } | null = null;
 
     let inputManager: {
       getInput: () => PlayerInput;
+      setAimOrigin: (fx: number, fy: number) => void;
       destroy: () => void;
     } | null = null;
 
@@ -256,6 +263,7 @@ export function useGameLoop({
       // Get input from keyboard/gamepad
       let input: PlayerInput | null = null;
       if (inputManager) {
+        if (renderer) { const o = renderer.localScreenPoint(); inputManager.setAimOrigin(o.x, o.y); }
         input = inputManager.getInput();
       }
 

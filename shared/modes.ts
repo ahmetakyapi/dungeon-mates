@@ -16,11 +16,20 @@
 //   weekly   Haftalık Sefer   : ISO haftasından tohumlanan sefer; o haftanın üç
 //                               mutatörü her katta geçerli (shared/challenges.ts).
 //                               Zorluk sabit: Zor. En iyi sonuç yerelde tutulur.
+//   horde    Kuşatma          : tek büyük meydanda dalga dalga canavar (shared/horde.ts).
+//                               Skor: dayanılan dalga ve süre; son dalga zafer.
+//   timerush Hız Koşusu       : beş kısa kat, geri sayan saat; hızlı ve hasarsız
+//                               temizlik süre kazandırır (shared/time-rush.ts).
+//   cursed   Lanetli Sefer    : on kat, seferden önce lanet seçilir; ısı ödülü
+//                               büyütür (shared/curses.ts).
 // ==========================================
 
 import type { DifficultyId } from './difficulty';
+import { HORDE_WAVES, HORDE_ELITE_EVERY, HORDE_BOSS_EVERY } from './horde';
+import { TIMERUSH_FLOORS, TIMERUSH_START_SEC } from './time-rush';
+import { CURSE_REWARD_PER_HEAT } from './curses';
 
-export type GameModeId = 'story' | 'endless' | 'bossrush' | 'daily' | 'weekly';
+export type GameModeId = 'story' | 'endless' | 'bossrush' | 'horde' | 'timerush' | 'cursed' | 'daily' | 'weekly';
 
 export type GameModeDef = {
   id: GameModeId;
@@ -82,6 +91,21 @@ export const GAME_MODES: Record<GameModeId, GameModeDef> = {
     description: 'Beş boss art arda. Aralarında yalnızca dükkân ve bir sunak.',
     rules: `${BOSS_RUSH_FLOORS.length} boss · seviye ${BOSS_RUSH_LEVEL_BY_FLOOR[BOSS_RUSH_FLOORS[0]]} ile başla · yetenekler baştan seçilir`,
   },
+  horde: {
+    id: 'horde', name: 'Kuşatma', color: '#fb923c',
+    description: 'Tek meydan, bitmeyen dalgalar. Taşları topla, çabuk güçlen, dayan.',
+    rules: `${HORDE_WAVES} dalga · her ${HORDE_ELITE_EVERY} dalgada elit, her ${HORDE_BOSS_EVERY} dalgada boss · skor: dalga ve süre`,
+  },
+  timerush: {
+    id: 'timerush', name: 'Hız Koşusu', color: '#22d3ee',
+    description: 'Beş kısa kat, tek saat. Hızlı temizle, süre kazan, rekorunu kır.',
+    rules: `${TIMERUSH_FLOORS} kat · ${TIMERUSH_START_SEC} sn ile başla · hızlı ve hasarsız oda süre kazandırır`,
+  },
+  cursed: {
+    id: 'cursed', name: 'Lanetli Sefer', color: '#e879f9',
+    description: 'Lanetleri sen seç. Ne kadar ısı, o kadar ödül.',
+    rules: `${STORY_FLOORS} kat · lanetler zorluğun üstüne biner · ısı başına +%${Math.round(CURSE_REWARD_PER_HEAT * 100)} ödül`,
+  },
   daily: {
     id: 'daily', name: 'Günlük Sefer', color: '#38bdf8',
     description: 'Bugünün zindanı herkes için aynı. Bir gün, bir harita.',
@@ -96,7 +120,7 @@ export const GAME_MODES: Record<GameModeId, GameModeDef> = {
   },
 } as const;
 
-export const MODE_ORDER: readonly GameModeId[] = ['story', 'endless', 'bossrush', 'daily', 'weekly'];
+export const MODE_ORDER: readonly GameModeId[] = ['story', 'endless', 'bossrush', 'horde', 'timerush', 'cursed', 'daily', 'weekly'];
 export const DEFAULT_MODE: GameModeId = 'story';
 
 export function isGameModeId(value: unknown): value is GameModeId {
@@ -130,6 +154,9 @@ export function firstFloor(mode: GameModeId): number {
 /** Bu kattan sonra gelen kat; sefer burada bitiyorsa null. */
 export function nextFloor(mode: GameModeId, floor: number): number | null {
   if (mode === 'endless') return floor + 1;
+  // Kuşatma tek meydandır: kat ilerlemesi yok, sefer dalgalarla biter.
+  if (mode === 'horde') return null;
+  if (mode === 'timerush') return floor < TIMERUSH_FLOORS ? floor + 1 : null;
   if (mode === 'bossrush') {
     const i = BOSS_RUSH_FLOORS.indexOf(floor);
     return i >= 0 && i < BOSS_RUSH_FLOORS.length - 1 ? BOSS_RUSH_FLOORS[i + 1] : null;
@@ -144,6 +171,8 @@ export function isFinalFloor(mode: GameModeId, floor: number): boolean {
 
 export function isBossFloor(mode: GameModeId, floor: number): boolean {
   if (mode === 'bossrush') return true;
+  if (mode === 'horde') return false;
+  if (mode === 'timerush') return floor === TIMERUSH_FLOORS;
   if (floor <= STORY_FLOORS) return STORY_BOSS_FLOORS.includes(floor);
   return mode === 'endless' && floor % ENDLESS_BOSS_EVERY === 0;
 }
@@ -158,7 +187,7 @@ export function endlessAttackMult(floor: number): number {
 
 /** Bu katta kaç modifiye edici çekilir. */
 export function modifierCount(mode: GameModeId, floor: number): number {
-  if (mode === 'bossrush') return 0;
+  if (mode === 'bossrush' || mode === 'horde' || mode === 'timerush') return 0;
   // Haftalık Sefer: kat başına çekiliş yok, haftanın sabit üçlüsü geçerli.
   if (mode === 'weekly') return 0;
   if (floor > STORY_FLOORS) {
@@ -178,6 +207,8 @@ export function bossRushStage(floor: number): number {
 /** HUD ve oyun sonu için ilerleme etiketi: "Kat 3/10", "Derinlik 14", "Boss 2/5". */
 export function floorLabel(mode: GameModeId, floor: number): string {
   if (mode === 'endless') return `Derinlik ${floor}`;
+  if (mode === 'horde') return 'Kuşatma';
+  if (mode === 'timerush') return `Kat ${floor}/${TIMERUSH_FLOORS}`;
   if (mode === 'bossrush') return `Boss ${Math.max(1, bossRushStage(floor))}/${BOSS_RUSH_FLOORS.length}`;
   return `Kat ${floor}/${STORY_FLOORS}`;
 }
@@ -185,10 +216,17 @@ export function floorLabel(mode: GameModeId, floor: number): string {
 /** İlerleme noktaları: kaç adım var, kaçıncısındayız (sonsuzda turun içindeki kat). */
 export function floorProgress(mode: GameModeId, floor: number): { step: number; total: number } {
   if (mode === 'bossrush') return { step: Math.max(1, bossRushStage(floor)), total: BOSS_RUSH_FLOORS.length };
+  if (mode === 'horde') return { step: 1, total: 1 };
+  if (mode === 'timerush') return { step: Math.min(TIMERUSH_FLOORS, floor), total: TIMERUSH_FLOORS };
   return { step: themeFloorOf(floor), total: STORY_FLOORS };
 }
 
 /** Skor olarak kaydedilen derinlik: Boss Koşusu'nda yenilen boss sayısı değil, aşama. */
 export function runDepth(mode: GameModeId, floor: number): number {
   return mode === 'bossrush' ? Math.max(1, bossRushStage(floor)) : floor;
+}
+
+/** Kat ilerlemesi olan (kat kat inilen) modlar; Kuşatma tek meydandır. */
+export function hasFloors(mode: GameModeId): boolean {
+  return mode !== 'horde';
 }

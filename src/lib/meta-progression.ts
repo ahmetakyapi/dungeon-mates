@@ -76,7 +76,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   vitality: {
     id: 'vitality',
     name: 'Dayanıklılık',
-    description: 'Her rank +8 başlangıç max HP',
+    description: 'Her derece +8 başlangıç canı',
     emoji: '❤️',
     maxRank: 5,
     costPerRank: 3,
@@ -84,7 +84,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   might: {
     id: 'might',
     name: 'Kudret',
-    description: 'Her rank +2 başlangıç saldırı',
+    description: 'Her derece +2 başlangıç saldırısı',
     emoji: '⚔️',
     maxRank: 5,
     costPerRank: 4,
@@ -92,7 +92,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   fortune: {
     id: 'fortune',
     name: 'Talih',
-    description: 'Her rank +%10 altın kazancı',
+    description: 'Her derece +%10 altın kazancı',
     emoji: '💰',
     maxRank: 3,
     costPerRank: 5,
@@ -100,7 +100,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   swiftness: {
     id: 'swiftness',
     name: 'Çeviklik',
-    description: 'Her rank -%8 takla bekleme süresi',
+    description: 'Her derece -%8 takla bekleme süresi',
     emoji: '💨',
     maxRank: 3,
     costPerRank: 5,
@@ -108,7 +108,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   insight: {
     id: 'insight',
     name: 'Sezgi',
-    description: 'Her rank +%8 XP kazancı',
+    description: 'Her derece +%8 XP kazancı',
     emoji: '✨',
     maxRank: 4,
     costPerRank: 4,
@@ -116,7 +116,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   reserve: {
     id: 'reserve', tier: 2,
     name: 'Mana Kaynağı',
-    description: 'Her rank +6 başlangıç max mana',
+    description: 'Her derece +6 başlangıç manası',
     emoji: '🔷',
     maxRank: 5,
     costPerRank: 6,
@@ -124,7 +124,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   bulwark: {
     id: 'bulwark', tier: 2,
     name: 'Zırh Ustalığı',
-    description: 'Her rank +1 başlangıç savunma',
+    description: 'Her derece +1 başlangıç savunması',
     emoji: '🛡️',
     maxRank: 4,
     costPerRank: 10,
@@ -132,7 +132,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   provisions: {
     id: 'provisions', tier: 2,
     name: 'Erzak',
-    description: 'Her rank sefere +20 altınla başlatır',
+    description: 'Her derece sefere +20 altınla başlatır',
     emoji: '🎒',
     maxRank: 4,
     costPerRank: 7,
@@ -140,7 +140,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   mender: {
     id: 'mender', tier: 2,
     name: 'Şifa Bilgisi',
-    description: 'Her rank yerden alınan iksirleri %10 güçlendirir',
+    description: 'Her derece yerden alınan iksirleri %10 güçlendirir',
     emoji: '🧪',
     maxRank: 3,
     costPerRank: 10,
@@ -148,7 +148,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   keen: {
     id: 'keen', tier: 2,
     name: 'Keskin Göz',
-    description: 'Her rank +%2 kritik şansı',
+    description: 'Her derece +%2 kritik şansı',
     emoji: '🎯',
     maxRank: 4,
     costPerRank: 9,
@@ -156,7 +156,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   resolve: {
     id: 'resolve', tier: 2,
     name: 'Küllerden',
-    description: 'Her rank canlandırıldığında +%5 can',
+    description: 'Her derece canlandırıldığında +%5 can',
     emoji: '🔥',
     maxRank: 3,
     costPerRank: 12,

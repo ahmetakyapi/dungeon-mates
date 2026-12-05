@@ -1,7 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import {
   META_UPGRADES,
   loadMeta,
@@ -13,9 +12,10 @@ import {
   type MetaState,
   type MetaUpgradeId,
 } from '@/lib/meta-progression';
-import { BOSS_RUSH_FLOORS, dailyKey } from '../../../shared/types';
+import { BOSS_RUSH_FLOORS, STORY_FLOORS, dailyKey } from '../../../shared/types';
+import { Button, Icon, Modal, Panel, iconForEmoji } from './ui';
 
-const EASE = [0.22, 1, 0.36, 1] as const;
+const SHARD = '#8fc6ff';
 
 /** Today's daily result, or how many days have been played. */
 function dailyLabel(meta: MetaState): string {
@@ -48,130 +48,122 @@ export function MetaProgression({ open, onClose }: { open: boolean; onClose: () 
   }, []);
 
   const upgradeIds = Object.keys(META_UPGRADES) as MetaUpgradeId[];
+  const firstTier = upgradeIds.filter((id) => META_UPGRADES[id].tier !== 2);
+  const secondTier = upgradeIds.filter((id) => META_UPGRADES[id].tier === 2);
 
   return (
-    <AnimatePresence>
-      {open && meta && (
-        <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25, ease: EASE }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Kalıcı yükseltmeler"
-          onClick={onClose}
-        >
-          <motion.div
-            className="glass-strong relative max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-xl border border-white/10 p-6"
-            initial={{ opacity: 0, y: 24, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 16, scale: 0.98 }}
-            transition={{ duration: 0.35, ease: EASE }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="mb-5 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="font-pixel text-sm text-dm-accent sm:text-base">Kadim Kalıntılar</h2>
-                <p className="mt-1.5 font-body text-xs text-zinc-400">
-                  Her run kalıcı güç bırakır. Şardları harca, bir sonraki inişe daha hazır başla.
-                </p>
-              </div>
-              <button
-                onClick={onClose}
-                className="shrink-0 rounded border border-white/10 px-2.5 py-1 font-pixel text-[9px] text-zinc-400 transition-colors hover:border-white/25 hover:text-white"
-                aria-label="Kapat"
-              >
-                ESC
-              </button>
+    <Modal open={open && meta !== null} onClose={onClose} labelledBy="meta-title" width={720} z={60}>
+      {meta && (
+        <Panel size="lg" className="flex max-h-[calc(100dvh-32px)] flex-col">
+          <header className="flex items-start justify-between gap-4 border-b border-[color:var(--gu-line)] px-5 pb-4 pt-5 sm:px-6">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <h2 id="meta-title" className="gu-title gu-title--md">Kadim Kalıntılar</h2>
+              <p className="gu-lede text-[15px]">
+                Her sefer kalıcı güç bırakır. Şardları harca, bir sonraki inişe daha hazır başla.
+              </p>
             </div>
+            <Button variant="quiet" size="sm" iconOnly onClick={onClose} aria-label="Kapat">
+              <Icon name="x" size={18} />
+            </Button>
+          </header>
 
+          <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-5 py-5 sm:px-6">
             {/* Currency + lifetime stats */}
-            <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <StatChip label="Şard" value={meta.shards} accent />
-              <StatChip label="En İyi Kat" value={`${meta.bestFloor}/10`} />
-              <StatChip label="Run" value={meta.totalRuns} />
-              <StatChip label="Zafer" value={meta.victories} />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <StatTile label="Şard" value={meta.shards} color={SHARD} icon="gem" />
+              <StatTile label="En İyi Kat" value={`${meta.bestFloor}/${STORY_FLOORS}`} />
+              <StatTile label="Sefer" value={meta.totalRuns} />
+              <StatTile label="Zafer" value={meta.victories} />
             </div>
 
             {/* Mode records — only once there is something to show */}
             {(meta.bestEndless > 0 || meta.bestBossRush > 0 || Object.keys(meta.daily).length > 0) && (
-              <div className="mb-5 grid grid-cols-3 gap-2">
-                <StatChip label="Sonsuz Derinlik" value={meta.bestEndless > 0 ? `Derinlik ${meta.bestEndless}` : '—'} />
-                <StatChip label="Boss Koşusu" value={meta.bestBossRush > 0 ? `${meta.bestBossRush}/${BOSS_RUSH_FLOORS.length} Boss` : '—'} />
-                <StatChip label="Günlük Sefer" value={dailyLabel(meta)} />
+              <div className="grid gap-2 sm:grid-cols-3">
+                <StatTile small label="Sonsuz Derinlik" value={meta.bestEndless > 0 ? `Derinlik ${meta.bestEndless}` : '—'} />
+                <StatTile small label="Boss Koşusu" value={meta.bestBossRush > 0 ? `${meta.bestBossRush}/${BOSS_RUSH_FLOORS.length} Boss` : '—'} />
+                <StatTile small label="Günlük Sefer" value={dailyLabel(meta)} />
               </div>
             )}
 
-            {/* Upgrades */}
-            <div className="flex flex-col gap-2">
-              {upgradeIds.map((id) => {
-                const def = META_UPGRADES[id];
-                const rank = rankOf(meta, id);
-                const maxed = rank >= def.maxRank;
-                const cost = upgradeCost(meta, id);
-                const affordable = canAfford(meta, id);
-
-                return (
-                  <div
-                    key={id}
-                    className="flex items-center gap-3 rounded-lg border border-white/[0.07] bg-white/[0.02] p-3"
-                  >
-                    <span className="text-lg" aria-hidden>{def.emoji}</span>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-pixel text-[10px] text-zinc-100">{def.name}</span>
-                        {/* Rank pips read faster than "3/5" at a glance */}
-                        <span className="flex gap-0.5" aria-label={`${rank}/${def.maxRank} rank`}>
-                          {Array.from({ length: def.maxRank }).map((_, i) => (
-                            <span
-                              key={i}
-                              className={`h-1.5 w-1.5 rounded-full ${i < rank ? 'bg-dm-accent' : 'bg-white/15'}`}
-                            />
-                          ))}
-                        </span>
-                      </div>
-                      <p className="mt-1 truncate font-body text-xs text-zinc-400">{def.description}</p>
-                    </div>
-
-                    <button
-                      onClick={() => handleBuy(id)}
-                      disabled={maxed || !affordable}
-                      className={`shrink-0 rounded px-3 py-1.5 font-pixel text-[9px] transition-all ${
-                        maxed
-                          ? 'cursor-default border border-emerald-500/25 text-emerald-400/70'
-                          : affordable
-                            ? 'border border-dm-accent/50 bg-dm-accent/15 text-dm-accent hover:bg-dm-accent/25'
-                            : 'cursor-not-allowed border border-white/[0.07] text-zinc-600'
-                      }`}
-                    >
-                      {maxed ? 'TAM' : `${cost} 🔷`}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+            <UpgradeGroup title="Birinci Kademe" ids={firstTier} meta={meta} onBuy={handleBuy} />
+            {secondTier.length > 0 && (
+              <UpgradeGroup title="İkinci Kademe" ids={secondTier} meta={meta} onBuy={handleBuy} />
+            )}
 
             {meta.totalRuns === 0 && (
-              <p className="mt-4 text-center font-body text-xs text-zinc-400">
-                Henüz run tamamlamadın. İlk inişini yap, şardlar burada birikmeye başlasın.
+              <p className="gu-label text-center">
+                Henüz bir sefer tamamlamadın. İlk inişini yap, şardlar burada birikmeye başlasın.
               </p>
             )}
-          </motion.div>
-        </motion.div>
+          </div>
+        </Panel>
       )}
-    </AnimatePresence>
+    </Modal>
   );
 }
 
-function StatChip({ label, value, accent = false }: { label: string; value: string | number; accent?: boolean }) {
+function UpgradeGroup({ title, ids, meta, onBuy }: { title: string; ids: MetaUpgradeId[]; meta: MetaState; onBuy: (id: MetaUpgradeId) => void }) {
   return (
-    <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2">
-      <div className="dm-label text-zinc-400">{label}</div>
-      <div className={`mt-1 font-pixel text-xs ${accent ? 'text-dm-accent' : 'text-zinc-200'}`}>{value}</div>
+    <section className="flex flex-col gap-2" aria-label={title}>
+      <h3 className="gu-h">{title}</h3>
+      <ul className="flex flex-col gap-2">
+        {ids.map((id) => {
+          const def = META_UPGRADES[id];
+          const rank = rankOf(meta, id);
+          const maxed = rank >= def.maxRank;
+          const cost = upgradeCost(meta, id);
+          const affordable = canAfford(meta, id);
+          const color = maxed ? 'var(--gu-good)' : 'var(--gu-gold)';
+          return (
+            <li key={id} className="gu-well flex items-center gap-3 p-3">
+              <span className="gu-avatar shrink-0" style={{ ['--c' as string]: color, width: 40, height: 40 } as CSSProperties}>
+                <Icon name={iconForEmoji(def.emoji)} size={22} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="text-[15.5px] font-semibold text-[color:var(--gu-parch)]">{def.name}</span>
+                  {/* Rank pips read faster than "3/5" at a glance */}
+                  <span className="gu-rank" style={{ ['--c' as string]: color } as CSSProperties} aria-label={`Derece ${rank}/${def.maxRank}`}>
+                    {Array.from({ length: def.maxRank }).map((_, i) => (
+                      <i key={i} data-on={i < rank ? '' : undefined} />
+                    ))}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[14px] leading-snug text-[color:var(--gu-dim)]">{def.description}</p>
+              </div>
+              {maxed ? (
+                <span className="flex shrink-0 items-center gap-1.5 px-2 text-[14px] font-semibold text-[color:var(--gu-good)]">
+                  <Icon name="check" size={16} /> Tam
+                </span>
+              ) : (
+                <Button
+                  variant={affordable ? 'ember' : 'stone'}
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => onBuy(id)}
+                  disabled={!affordable}
+                  aria-label={`${def.name}: ${cost} şard`}
+                >
+                  <span className="gu-figure">{cost}</span>
+                  <Icon name="gem" size={15} color={affordable ? undefined : SHARD} />
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function StatTile({ label, value, color, icon, small = false }: { label: string; value: string | number; color?: string; icon?: 'gem'; small?: boolean }) {
+  return (
+    <div className="gu-well flex flex-col gap-1 px-3 py-2.5">
+      <span className="gu-label">{label}</span>
+      <span className={`gu-figure flex items-center gap-1.5 ${small ? 'text-[15px]' : 'text-[20px]'}`} style={{ color: color ?? 'var(--gu-parch)' }}>
+        {icon && <Icon name={icon} size={16} />}
+        {value}
+      </span>
     </div>
   );
 }

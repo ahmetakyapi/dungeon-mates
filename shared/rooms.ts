@@ -36,6 +36,8 @@ export const ROOM_CATEGORY_INFO: Record<RoomCategory, RoomCategoryInfo> = {
   shrine: { name: 'Sunak', glyph: '✦', color: '#c084fc', legend: true },
   arena: { name: 'Meydan', glyph: '⚔', color: '#f43f5e', legend: true },
   champion: { name: 'Şampiyon', glyph: '♛', color: '#fb7185', legend: true },
+  // Bulmaca ve zamanlama odaları (shared/puzzles.ts): canavarsız, baştan temiz.
+  puzzle: { name: 'Bulmaca', glyph: '❖', color: '#5ec8f0', legend: true },
 };
 
 /** Oda merkezinde etkileşilen bir özelliği olan kategoriler. */

@@ -6,7 +6,7 @@ import {
   ATTACK_PROFILES, TELEGRAPH_CONE, TILE_SIZE, type MonsterType,
 } from '../../../shared/types';
 import {
-  ANIM_MS, MS_PER_TICK, blitLayer, buildRoom, createLighting, densityFor, drawSlash, drawTorch, easeOut, flicker,
+  ANIM_MS, MS_PER_TICK, blitLayer, buildRoom, canvasDprCap, createLighting, densityFor, isScrolling, watchScreen, drawSlash, drawTorch, easeOut, flicker,
   monsterFigure, paintTiles, reducedMotion, span, sparks, sx, sy, telegraphShape, watchArt,
 } from './scene/kit';
 
@@ -162,7 +162,7 @@ export function TelegraphScene({
       const k = Math.max(1, Math.min(MAX_SCALE, Math.floor((parent?.clientWidth ?? W) / W)));
       canvas.style.width = `${W * k}px`;
       canvas.style.height = `${H * k}px`;
-      const next = densityFor(k, W, H);
+      const next = densityFor(k, W, H, 3_200_000, canvasDprCap());
       if (next !== dens) {
         dens = next;
         canvas.width = Math.round(W * dens);
@@ -180,27 +180,30 @@ export function TelegraphScene({
 
     if (reduced) return () => { ro.disconnect(); offArt(); };
 
-    let visible = true;
-    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { rootMargin: '80px' });
-    io.observe(canvas);
+    const screen = watchScreen(canvas, 80);
 
     let raf = 0;
     let start = 0;
     let prev = 0;
     let acc = 0;
     let frame = 0;
+    let lastPaint = 0;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
-      if (!visible || document.hidden) { start = 0; return; }
+      if (!screen.visible()) { start = 0; return; }
       // Restart from the top when it scrolls back in: the cycle reads best from the windup.
       if (!start) { start = now; prev = now; }
       acc += Math.min(64, now - prev);
       prev = now;
       while (acc >= ANIM_MS) { acc -= ANIM_MS; frame++; }
+      // The attack is slowed several times over: thirty paints a second are
+      // plenty, and eight (the sprite clock) while the page scrolls past it.
+      if (now - lastPaint < (isScrolling(now) ? ANIM_MS : 32)) return;
+      lastPaint = now;
       paint((now - start) % duration, frame);
     };
     raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); offArt(); };
+    return () => { cancelAnimationFrame(raf); screen.stop(); ro.disconnect(); offArt(); };
   }, [monster, floor, timeScale]);
 
   return (

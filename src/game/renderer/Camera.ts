@@ -78,6 +78,16 @@ export class Camera {
     this.viewHeight = viewHeight;
   }
 
+  /** The logical frame changed shape (screen resize / rotation); keep the view centred. */
+  setViewSize(viewWidth: number, viewHeight: number): void {
+    const ox = (this.viewWidth - viewWidth) / (2 * this._zoom);
+    const oy = (this.viewHeight - viewHeight) / (2 * this._zoom);
+    this.x += ox; this.targetX += ox;
+    this.y += oy; this.targetY += oy;
+    this.viewWidth = viewWidth;
+    this.viewHeight = viewHeight;
+  }
+
 
   /** Update dungeon bounds for edge clamping */
   setBounds(width: number, height: number): void {

@@ -29,7 +29,8 @@ export type ChallengeScope = 'daily' | 'weekly';
 export type ChallengeMetric =
   | 'kills' | 'familyKills' | 'eliteKills' | 'championKills' | 'bossKills' | 'fastBossKills'
   | 'floorsCleared' | 'flawlessFloors' | 'chests' | 'arenas' | 'revives' | 'combos' | 'gold'
-  | 'damage' | 'healing' | 'secondaryUses' | 'wins' | 'depth';
+  | 'damage' | 'healing' | 'secondaryUses' | 'wins' | 'depth'
+  | 'hordeWaves' | 'events' | 'goblins';
 
 export type ChallengeReward = { shards: number; xp: number };
 
@@ -40,6 +41,8 @@ export type ChallengeCondition = {
   minParty?: number;
   /** `fastBossKills`: boss bu saniyenin altında yenilmeli. */
   bossUnderSec?: number;
+  /** Lanetli Sefer: en az bu ısı. */
+  minHeat?: number;
 };
 
 export type ChallengeDef = {
@@ -77,7 +80,7 @@ export const DAILY_CHALLENGE_COUNT = 3;
 export const WEEKLY_CHALLENGE_COUNT = 3;
 
 /** Hikâye biçimli modlar: on kat, sonunda Karanmir. */
-const STORY_LIKE: readonly GameModeId[] = ['story', 'daily', 'weekly'];
+const STORY_LIKE: readonly GameModeId[] = ['story', 'cursed', 'daily', 'weekly'];
 
 const D = (shards: number, xp: number): ChallengeReward => ({ shards, xp });
 
@@ -121,6 +124,19 @@ export const DAILY_POOL: readonly ChallengeDef[] = [
   { id: 'd_daily_run', scope: 'daily', group: 'mode', metric: 'floorsCleared', agg: 'sum', target: 3,
     when: { modes: ['daily'] },
     title: 'Günün Zindanı', description: `${GAME_MODES.daily.name} modunda 3 kat tamamla`, reward: D(7, 55) },
+  { id: 'd_horde', scope: 'daily', group: 'mode', metric: 'hordeWaves', agg: 'best', target: 8,
+    when: { modes: ['horde'] },
+    title: 'Surları Tut', description: `${GAME_MODES.horde.name} modunda 8 dalga temizle`, reward: D(7, 55) },
+  { id: 'd_rush', scope: 'daily', group: 'mode', metric: 'floorsCleared', agg: 'sum', target: 3,
+    when: { modes: ['timerush'] },
+    title: 'Saate Karşı', description: `${GAME_MODES.timerush.name} modunda 3 kat bitir`, reward: D(7, 55) },
+  { id: 'd_cursed', scope: 'daily', group: 'mode', metric: 'floorsCleared', agg: 'sum', target: 3,
+    when: { modes: ['cursed'], minHeat: 3 },
+    title: 'Lanet Tadımı', description: `${GAME_MODES.cursed.name} modunda en az 3 ısıyla 3 kat tamamla`, reward: D(7, 55) },
+  { id: 'd_goblin', scope: 'daily', group: 'event', metric: 'goblins', agg: 'sum', target: 1,
+    title: 'Cüce Avı', description: 'Bir Hazine Cücesi yakala', reward: D(6, 50) },
+  { id: 'd_events', scope: 'daily', group: 'event', metric: 'events', agg: 'sum', target: 2,
+    title: 'Macera Peşinde', description: 'İki sefer olayını tamamla (sandık, sınav, cüce)', reward: D(6, 50) },
   { id: 'd_arena', scope: 'daily', group: 'room', metric: 'arenas', agg: 'sum', target: 1,
     title: 'Meydan Okuma', description: 'Bir Meydan odasının üç dalgasını da bitir', reward: D(6, 45) },
 ];
@@ -132,6 +148,17 @@ export const WEEKLY_POOL: readonly ChallengeDef[] = [
   { id: 'w_party_win', scope: 'weekly', group: 'win', metric: 'wins', agg: 'sum', target: 1,
     when: { minParty: 3 },
     title: 'Tam Kadro', description: 'En az üç kişilik takımla bir sefer kazan', reward: D(35, 240) },
+  { id: 'w_rush', scope: 'weekly', group: 'win', metric: 'wins', agg: 'sum', target: 1,
+    when: { modes: ['timerush'] },
+    title: 'Saati Yen', description: `${GAME_MODES.timerush.name} modunu süre bitmeden tamamla`, reward: D(35, 240) },
+  { id: 'w_heat', scope: 'weekly', group: 'win', metric: 'wins', agg: 'sum', target: 1,
+    when: { modes: ['cursed'], minHeat: 6 },
+    title: 'Ateşten Geçen', description: `${GAME_MODES.cursed.name} modunu en az 6 ısıyla kazan`, reward: D(40, 280) },
+  { id: 'w_horde', scope: 'weekly', group: 'depth', metric: 'hordeWaves', agg: 'best', target: 15,
+    when: { modes: ['horde'] },
+    title: 'Yıkılmaz Sur', description: `${GAME_MODES.horde.name} modunda 15 dalga temizle`, reward: D(35, 240) },
+  { id: 'w_events', scope: 'weekly', group: 'event', metric: 'events', agg: 'sum', target: 8,
+    title: 'Olay Avcısı', description: 'Sekiz sefer olayını tamamla', reward: D(25, 180) },
   { id: 'w_kills', scope: 'weekly', group: 'kills', metric: 'kills', agg: 'sum', target: 400,
     title: 'Büyük Temizlik', description: 'Takımca 400 canavar öldür', reward: D(25, 180) },
   { id: 'w_family', scope: 'weekly', group: 'kills', metric: 'familyKills', agg: 'sum', param: 'family', target: 150,
@@ -342,6 +369,11 @@ export type ChallengeFacts = {
   damage: number;
   healing: number;
   secondaryUses: number;
+  // Mod ve olay sayaçları (takım).
+  hordeWaves: number;
+  events: number;
+  goblins: number;
+  heat: number;
 };
 
 /** Özetten bu oyuncunun sayaçları; oyuncu özetin içinde yoksa null. */
@@ -372,6 +404,10 @@ export function factsFor(run: RunFactsSource, playerId: string): ChallengeFacts 
     damage: me.damageDealt,
     healing: me.healingDone,
     secondaryUses: me.secondaryUses ?? 0,
+    hordeWaves: run.party.hordeWaves ?? 0,
+    events: run.party.eventsCompleted ?? 0,
+    goblins: run.party.goblinsCaught ?? 0,
+    heat: run.party.heat ?? 0,
   };
 }
 
@@ -399,6 +435,9 @@ const METRICS: Record<ChallengeMetric, (f: ChallengeFacts, c: ChallengeInstance)
   secondaryUses: (f) => f.secondaryUses,
   wins: (f) => (f.outcome === 'victory' ? 1 : 0),
   depth: (f) => f.depth,
+  hordeWaves: (f) => f.hordeWaves,
+  events: (f) => f.events,
+  goblins: (f) => f.goblins,
 };
 
 /** Bu sefer bu hedefe sayılabilir mi (mod, zorluk, takım, sınıf)? */
@@ -407,6 +446,7 @@ export function challengeApplies(c: ChallengeInstance, f: ChallengeFacts): boole
   if (w?.modes && !w.modes.includes(f.mode)) return false;
   if (w?.minDifficulty && DIFFICULTY_ORDER.indexOf(f.difficulty) < DIFFICULTY_ORDER.indexOf(w.minDifficulty)) return false;
   if (w?.minParty && f.partySize < w.minParty) return false;
+  if (w?.minHeat && f.heat < w.minHeat) return false;
   if (c.playerClass && f.playerClass !== c.playerClass) return false;
   return true;
 }

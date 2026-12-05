@@ -11,6 +11,9 @@ export const GLYPHS = {
   shrine: ['...X...', '...X...', '..XXX..', 'XXXXXXX', '..XXX..', '...X...', '...X...'],
   arena: ['X.....X', 'XX...XX', '.XX.XX.', '..XXX..', '.XX.XX.', 'XX...XX', 'X.....X'],
   champion: ['.......', 'X..X..X', 'X.XXX.X', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', '.......'],
+  // Bulmaca: dört parçalı rün taşı · zamanlama: kum saati.
+  puzzle: ['XXX.XXX', 'X.X.X.X', 'XXX.XXX', '.......', 'XXX.XXX', 'X.X.X.X', 'XXX.XXX'],
+  timing: ['XXXXXXX', '.X...X.', '..XXX..', '...X...', '..X.X..', '.XXXXX.', 'XXXXXXX'],
   stairs: ['XX.....', 'XX.....', 'XXXX...', 'XXXX...', 'XXXXXX.', 'XXXXXX.', 'XXXXXXX'],
   chest: ['.......', '.XXXXX.', 'XXXXXXX', 'XXX.XXX', 'XXXXXXX', 'XXXXXXX', '.......'],
   lock: ['..XXX..', '.X...X.', '.X...X.', 'XXXXXXX', 'XXX.XXX', 'XXXXXXX', 'XXXXXXX'],

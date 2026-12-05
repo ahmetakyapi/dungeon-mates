@@ -97,7 +97,7 @@ export function PlayPanel({ state, idPrefix, onStoke }: {
   const errId = `${idPrefix}-error`;
 
   return (
-    <form className="lp-play lp-px" onSubmit={onSubmit} noValidate>
+    <form className="lp-play" onSubmit={onSubmit} noValidate>
       <div className="lp-field">
         <label htmlFor={nameId}>İsmin</label>
         <input
@@ -111,7 +111,7 @@ export function PlayPanel({ state, idPrefix, onStoke }: {
 
       <div className="lp-play-actions">
         <button type="submit" className="lp-btn lp-btn--ember" {...stoke}>Oda Kur</button>
-        <button type="button" className="lp-btn lp-btn--stone" onClick={playSolo} {...stoke}>Tek Oyna</button>
+        <button type="button" className="lp-btn lp-btn--ghost" onClick={playSolo} {...stoke}>Tek Oyna</button>
       </div>
 
       <div className="lp-field lp-play-join">
@@ -127,11 +127,11 @@ export function PlayPanel({ state, idPrefix, onStoke }: {
             onChange={(e) => { setCode(e.target.value.toUpperCase().slice(0, ROOM_CODE_LENGTH)); if (problem?.field === 'code') setProblem(null); }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); joinRoom(); } }}
           />
-          <button type="button" className="lp-btn lp-btn--stone" onClick={joinRoom}>Katıl</button>
+          <button type="button" className="lp-btn lp-btn--ghost" onClick={joinRoom}>Katıl</button>
         </div>
       </div>
 
-      <ChallengesButton wide />
+      <ChallengesButton className="lp-btn lp-btn--quiet lp-btn--block lp-ch-btn" />
 
       <p id={errId} role="alert" className="lp-play-error" data-on={problem ? 'true' : undefined}>
         {problem?.text}

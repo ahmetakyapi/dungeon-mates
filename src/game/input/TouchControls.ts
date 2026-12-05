@@ -5,10 +5,14 @@
 // pulse-ready indicators, safe area support
 // ==========================================
 
-import type { PlayerInput } from '../../../shared/types';
+import type { PlayerClass, PlayerInput } from '../../../shared/types';
+import { CLASS_STATS } from '../../../shared/types';
+import { classSkillIcon, drawSkillIcon, type SkillIconName } from '../ui/skillIcons';
 
 // --- Constants ---
-import { drawTouchGlyph } from './touchGlyphs';
+import { installCanvasShims } from '../compat';
+
+installCanvasShims();
 
 const JOYSTICK_OUTER_RADIUS = 66;
 const JOYSTICK_INNER_RADIUS = 30;
@@ -33,8 +37,8 @@ const AUTO_ATTACK_INTERVAL_MS = 280;
 const AUTO_ATTACK_INITIAL_DELAY_MS = 350;
 
 // --- Colors (premium glass theme) ---
-const COLOR_BG_DARK = 'rgba(4,7,13,0.45)';
-const COLOR_BORDER_SUBTLE = 'rgba(148,163,184,0.12)';
+const COLOR_BG_DARK = 'rgba(12,10,13,0.42)';
+const COLOR_BORDER_SUBTLE = 'rgba(212,173,104,0.28)';
 const COLOR_WHITE_5 = 'rgba(255,255,255,0.05)';
 const COLOR_WHITE_8 = 'rgba(255,255,255,0.08)';
 const COLOR_WHITE_12 = 'rgba(255,255,255,0.12)';
@@ -44,11 +48,6 @@ const COLOR_WHITE_50 = 'rgba(255,255,255,0.5)';
 const COLOR_WHITE_70 = 'rgba(255,255,255,0.7)';
 const COLOR_ACCENT = 'rgba(255,138,61,';  // ember base (append alpha)
 const LABEL_FONT = '600 12.5px "Space Grotesk", system-ui, sans-serif';
-const COLOR_RED = 'rgba(239,68,68,';
-const COLOR_BLUE = 'rgba(59,130,246,';
-const COLOR_GREEN = 'rgba(16,185,129,';
-const COLOR_GOLD = 'rgba(245,158,11,';
-const COLOR_CYAN = 'rgba(34,211,238,';
 
 // HP bar colors
 const HP_GREEN = '#4ade80';
@@ -134,6 +133,16 @@ export class TouchControls {
   // Cooldown display (0-1, 0 = ready)
   private _attackCooldown = 0;
   private _skillCooldown = 0;
+
+  // The class's own icons (src/game/ui/skillIcons.ts) and colour, set by setSkillMeta.
+  private iconAttack: SkillIconName = 'w_attack';
+  private iconSkill: SkillIconName = 'w_ability';
+  private iconSkill2: SkillIconName = 'w_secondary';
+  private iconUltimate: SkillIconName = 'w_ultimate';
+  private classColor = '#e8b04a';
+  private classGlow = 'rgba(232,176,74,0.28)';
+  private _skillSecs = 0;
+  private _skill2Secs = 0;
 
   // Player HP display
   private _playerHp = 100;
@@ -243,6 +252,20 @@ export class TouchControls {
   set skillCooldown(val: number) { this._skillCooldown = Math.max(0, Math.min(1, val)); }
   set skill2Cooldown(val: number) { this._skill2Cooldown = Math.max(0, Math.min(1, val)); }
   get zoom(): number { return this._zoom; }
+
+  /** Class icons and the whole seconds left on the two skills. */
+  setSkillMeta(meta: { cls: PlayerClass; skillSecs: number; skill2Secs: number }): void {
+    this._skillSecs = meta.skillSecs;
+    this._skill2Secs = meta.skill2Secs;
+    const icon = classSkillIcon(meta.cls, 'attack');
+    if (icon === this.iconAttack) return;
+    this.iconAttack = icon;
+    this.iconSkill = classSkillIcon(meta.cls, 'ability');
+    this.iconSkill2 = classSkillIcon(meta.cls, 'secondary');
+    this.iconUltimate = classSkillIcon(meta.cls, 'ultimate');
+    this.classColor = CLASS_STATS[meta.cls].color;
+    this.classGlow = withAlpha(this.classColor, 0.28);
+  }
 
   /** Set player HP for the mini HP bar near joystick */
   setPlayerHp(hp: number, maxHp: number): void {
@@ -669,36 +692,23 @@ export class TouchControls {
     const x = this.attackBtnX;
     const y = this.attackBtnY;
     const r = ATTACK_BTN_RADIUS;
-    const isReady = this._attackCooldown === 0;
-    const readyPulse = isReady ? Math.sin(this.readyPulseTimer) * 0.15 + 0.85 : 1;
+    const ready = this._attackCooldown === 0;
+    this.drawHudButton(ctx, x, y, r, this.attackPressAnim, this.classColor, this.classGlow, ready);
+    drawSkillIcon(ctx, this.iconAttack, x, y, r * 1.12, ready ? 1 : 0.5);
+    if (!ready) this.drawCooldownArc(ctx, x, y, r, this._attackCooldown, 0);
 
-    this.drawGlassButton(ctx, x, y, r, this.attackPressAnim, COLOR_RED, readyPulse);
-
-    // Cooldown arc
-    if (this._attackCooldown > 0) {
-      this.drawCooldownArc(ctx, x, y, r, this._attackCooldown);
+    // The aim hint only while the thumb is down, so the gesture is discoverable.
+    if (this.aimHeld) {
+      ctx.font = LABEL_FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = 'rgba(243,234,214,0.85)';
+      ctx.fillText('Sürükle: nişan al', x, y + r + 8);
     }
-
-    // Icon — large and clear
-    drawTouchGlyph(ctx, 'sword', x, y, 3, '#ffe1dc');
-    ctx.textAlign = 'center';
-
-    // Label — swaps to the aim hint while the thumb is down, so the gesture is
-    // discoverable without a tutorial step.
-    ctx.font = LABEL_FONT;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = 'rgba(255,255,255,0.72)';
-    ctx.fillText(this.aimHeld ? 'Sürükle: nişan al' : 'Saldır', x, y + r + 6);
 
     this.drawAimIndicator(ctx, x, y, r);
   }
 
-  /**
-   * The direction an aimed shot will take, drawn out of the attack button.
-   *
-   * A drag gesture with no feedback is a gesture nobody finds; this is the only
-   * thing that tells a touch player their aim is under manual control.
-   */
   private drawAimIndicator(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
     if (this.aimAngle === null) return;
     const a = this.aimAngle;
@@ -738,25 +748,9 @@ export class TouchControls {
     const y = this.dodgeBtnY;
     const r = DODGE_BTN_RADIUS;
     const ready = this._dodgeCooldown === 0;
-    this.drawGlassButton(ctx, x, y, r, this.dodgePressAnim, COLOR_CYAN, ready ? 1 : 0.55);
-
-    if (!ready) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(x, y, r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - this._dodgeCooldown));
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    ctx.save();
-    ctx.fillStyle = ready ? '#ecfeff' : 'rgba(236, 254, 255, 0.5)';
-    ctx.font = LABEL_FONT;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Takla', x, y);
-    ctx.restore();
+    this.drawHudButton(ctx, x, y, r, this.dodgePressAnim, '#67d6f0', 'rgba(103,214,240,0.28)', ready);
+    drawSkillIcon(ctx, 'dodge', x, y, r * 1.1, ready ? 1 : 0.5);
+    if (!ready) this.drawCooldownArc(ctx, x, y, r, this._dodgeCooldown, 0);
   }
 
   private drawSkill2Button(ctx: CanvasRenderingContext2D): void {
@@ -764,165 +758,137 @@ export class TouchControls {
     const y = this.skill2BtnY;
     const r = SKILL2_BTN_RADIUS;
     const ready = this._skill2Cooldown === 0;
-    this.drawGlassButton(ctx, x, y, r, this.skill2PressAnim, COLOR_BLUE, ready ? 1 : 0.55);
-    if (!ready) this.drawCooldownArc(ctx, x, y, r, this._skill2Cooldown);
-
-    // Same pixel spark as the E skill, one step smaller and in this button's blue.
-    if (ready) drawTouchGlyph(ctx, 'spark', x, y, 2, '#cfe4ff');
-    ctx.save();
-    ctx.font = LABEL_FONT;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = ready ? 'rgba(207,228,255,0.95)' : 'rgba(255,255,255,0.72)';
-    ctx.fillText('2. Yetenek', x - r - 8, y);
-    ctx.restore();
+    this.drawHudButton(ctx, x, y, r, this.skill2PressAnim, this.classColor, this.classGlow, ready);
+    drawSkillIcon(ctx, this.iconSkill2, x, y, r * 1.15, ready ? 1 : 0.5);
+    if (!ready) this.drawCooldownArc(ctx, x, y, r, this._skill2Cooldown, this._skill2Secs);
   }
 
   private drawUltimateButton(ctx: CanvasRenderingContext2D): void {
     const x = this.ultimateBtnX;
     const y = this.ultimateBtnY;
     const r = ULTIMATE_BTN_RADIUS;
-    const pulse = Math.sin(this.readyPulseTimer * 1.4) * 0.25 + 0.85;
-    this.drawGlassButton(ctx, x, y, r, this.ultimatePressAnim, COLOR_GOLD, pulse);
-
+    this.drawHudButton(ctx, x, y, r, this.ultimatePressAnim, '#f5c04a', 'rgba(245,192,74,0.3)', true);
+    // A slow halo: the one button that is not always there.
+    const pulse = Math.sin(this.readyPulseTimer * 1.4) * 0.5 + 0.5;
     ctx.save();
-    drawTouchGlyph(ctx, 'star', x, y, 2, '#fffbeb');
+    ctx.globalAlpha = 0.25 + pulse * 0.35;
+    ctx.strokeStyle = '#f5c04a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 6 + pulse * 2, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
+    drawSkillIcon(ctx, this.iconUltimate, x, y, r * 1.15, 1);
   }
 
   private drawSkillButton(ctx: CanvasRenderingContext2D): void {
     const x = this.skillBtnX;
     const y = this.skillBtnY;
     const r = SKILL_BTN_RADIUS;
-    const isReady = this._skillCooldown === 0;
-    const readyPulse = isReady ? Math.sin(this.readyPulseTimer) * 0.2 + 0.8 : 1;
-
-    this.drawGlassButton(ctx, x, y, r, this.skillPressAnim, COLOR_ACCENT, readyPulse);
-
-    // Cooldown arc
-    if (this._skillCooldown > 0) {
-      this.drawCooldownArc(ctx, x, y, r, this._skillCooldown);
-    }
-
-    // Ready glow ring
-    if (isReady) {
-      const glowAlpha = Math.sin(this.readyPulseTimer) * 0.3 + 0.3;
-      ctx.beginPath();
-      ctx.arc(x, y, r + 5, 0, Math.PI * 2);
-      ctx.strokeStyle = `${COLOR_GREEN}${glowAlpha})`;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-
-    // Icon — large and clear
-    if (isReady) drawTouchGlyph(ctx, 'spark', x, y, 3, '#fff1c9');
-    ctx.textAlign = 'center';
-
-    // Label
-    ctx.font = LABEL_FONT;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = isReady ? `${COLOR_GREEN}0.95)` : 'rgba(255,255,255,0.72)';
-    ctx.fillText('Yetenek', x, y + r + 6);
+    const ready = this._skillCooldown === 0;
+    this.drawHudButton(ctx, x, y, r, this.skillPressAnim, this.classColor, this.classGlow, ready);
+    drawSkillIcon(ctx, this.iconSkill, x, y, r * 1.15, ready ? 1 : 0.5);
+    if (!ready) this.drawCooldownArc(ctx, x, y, r, this._skillCooldown, this._skillSecs);
   }
 
   private drawInteractButton(ctx: CanvasRenderingContext2D): void {
     const x = this.interactBtnX;
     const y = this.interactBtnY;
     const r = INTERACT_BTN_RADIUS;
-
-    // Pulsing appear animation
-    const pulse = Math.sin(this.readyPulseTimer * 2) * 0.1 + 0.9;
-    this.drawGlassButton(ctx, x, y, r, this.interactPressAnim, COLOR_BLUE, pulse);
-
-    // Beacon ring
-    const beaconAlpha = Math.sin(this.readyPulseTimer * 2) * 0.3 + 0.4;
+    this.drawHudButton(ctx, x, y, r, this.interactPressAnim, '#9fc8ff', 'rgba(159,200,255,0.3)', true);
+    const beacon = Math.sin(this.readyPulseTimer * 2) * 0.5 + 0.5;
+    ctx.save();
+    ctx.globalAlpha = 0.2 + beacon * 0.4;
+    ctx.strokeStyle = '#9fc8ff';
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(x, y, r + 6, 0, Math.PI * 2);
-    ctx.strokeStyle = `${COLOR_BLUE}${beaconAlpha})`;
-    ctx.lineWidth = 2;
     ctx.stroke();
-
-    // Icon — larger for visibility
-    drawTouchGlyph(ctx, 'hand', x, y, 2, '#dbeafe');
-    ctx.textAlign = 'center';
-
-    // Label
-    ctx.font = LABEL_FONT;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = 'rgba(219,234,254,0.9)';
-    ctx.fillText('Etkileşim', x, y + r + 6);
+    ctx.restore();
+    drawSkillIcon(ctx, 'interact', x, y, r * 1.1, 1);
   }
 
-  /** Draw a glass-morphism button */
-  private drawGlassButton(
+  /**
+   * The HUD's button: a dark disc in a warm metal ring, lit in the action's
+   * colour when it is ready. Flat fills and strokes only: no gradients, so a
+   * frame allocates nothing.
+   */
+  private drawHudButton(
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
     radius: number,
     pressAnim: number,
-    colorBase: string,
-    readyPulse: number,
+    color: string,
+    glow: string,
+    ready: boolean,
   ): void {
-    const scale = (1 - pressAnim * 0.12) * readyPulse;
-    const r = radius * scale;
-
+    const r = radius * (1 - pressAnim * 0.08);
     ctx.save();
-
-    // Outer glow when pressed
-    if (pressAnim > 0.2) {
+    if (ready) {
       ctx.beginPath();
-      ctx.arc(x, y, r + 8, 0, Math.PI * 2);
-      ctx.fillStyle = `${colorBase}${pressAnim * 0.2})`;
-      ctx.fill();
+      ctx.arc(x, y, r + 4, 0, Math.PI * 2);
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = 5;
+      ctx.stroke();
     }
-
-    // Flat dark disc with a hard coloured ring: no gradients, no gloss.
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = pressAnim > 0.3 ? `${colorBase}0.38)` : 'rgba(12,13,20,0.62)';
+    ctx.fillStyle = pressAnim > 0.3 ? 'rgba(40,32,28,0.86)' : 'rgba(14,12,15,0.72)';
     ctx.fill();
-    ctx.strokeStyle = `${colorBase}${pressAnim > 0.3 ? 1 : 0.8})`;
+    // Metal ring, dark rim outside it, the action's colour inside.
     ctx.lineWidth = 3;
+    ctx.strokeStyle = '#0b0a0d';
+    ctx.beginPath();
+    ctx.arc(x, y, r + 1.5, 0, Math.PI * 2);
     ctx.stroke();
-
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = ready ? color : '#6b5536';
+    ctx.beginPath();
+    ctx.arc(x, y, r - 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,236,200,0.18)';
+    ctx.beginPath();
+    ctx.arc(x, y, r - 3, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
     ctx.restore();
   }
 
-  /** Draw cooldown arc overlay */
+  /** Cooldown: a dark clockwise sweep over the icon, the seconds left on top. */
   private drawCooldownArc(
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
     radius: number,
     cooldown: number,
+    seconds: number,
   ): void {
     ctx.save();
-
-    // Dark overlay
+    const startAngle = -Math.PI / 2;
+    const endAngle = startAngle + Math.PI * 2 * cooldown;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    const startAngle = -Math.PI / 2;
-    const endAngle = startAngle + (Math.PI * 2 * cooldown);
-    ctx.arc(x, y, radius, startAngle, endAngle);
+    ctx.arc(x, y, radius - 2, startAngle, endAngle);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillStyle = 'rgba(4,3,6,0.58)';
     ctx.fill();
-
-    // Progress arc border
+    // The sweep's edge catches the light.
     ctx.beginPath();
-    ctx.arc(x, y, radius - 1, startAngle, endAngle);
-    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.arc(x, y, radius - 0.5, endAngle - 0.18, endAngle);
+    ctx.strokeStyle = 'rgba(255,236,200,0.75)';
     ctx.lineWidth = 2;
     ctx.stroke();
-
-    // Cooldown percentage text — large for visibility
-    const pct = Math.ceil(cooldown * 100);
-    ctx.font = 'bold 13px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.fillText(`${pct}%`, x, y + radius * 0.2);
-
+    if (seconds > 0) {
+      ctx.font = `700 ${Math.round(radius * 0.52)}px "IBM Plex Mono", ui-monospace, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.strokeText(String(seconds), x, y + 1);
+      ctx.fillStyle = '#fff4dc';
+      ctx.fillText(String(seconds), x, y + 1);
+    }
     ctx.restore();
   }
 
@@ -1017,6 +983,16 @@ export class TouchControls {
     this.ultimateBtnX = this.skillBtnX;
     this.ultimateBtnY = this.skillBtnY - SKILL_BTN_RADIUS - ULTIMATE_BTN_RADIUS - btnGap + 4;
 
+    // Phone landscape is too short for two stacked columns: the top buttons ran
+    // into the minimap and the challenge chip. Spread the rarer actions
+    // sideways instead, so nothing sits in the top third of the screen.
+    if (this.isLandscape) {
+      this.ultimateBtnX = this.skillBtnX - SKILL_BTN_RADIUS - ULTIMATE_BTN_RADIUS - 18;
+      this.ultimateBtnY = this.skillBtnY - 28;
+      this.skill2BtnX = this.interactBtnX - INTERACT_BTN_RADIUS - SKILL2_BTN_RADIUS - 18;
+      this.skill2BtnY = this.attackBtnY - 6;
+    }
+
     // Joystick base: bottom-left — centered in left thumb zone
     this.joystickBaseX = safeLeft + JOYSTICK_OUTER_RADIUS + 22;
     this.joystickBaseY = this.canvasHeight - bottomPad - JOYSTICK_OUTER_RADIUS - 6;
@@ -1039,4 +1015,10 @@ export class TouchControls {
     this.pinchTouchIds = [];
     this.pinchStartDist = 0;
   }
+}
+
+/** "#rrggbb" → "rgba(r,g,b,a)" — only when the class changes, never per frame. */
+function withAlpha(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }

@@ -16,8 +16,15 @@ import {
   minPlainCombatRooms,
   themeFloorOf,
   pickLayout,
+  PUZZLE_CHANCE_BY_FLOOR,
+  PUZZLE_MODE_MULT,
+  PUZZLE_SECOND_MIN_FLOOR,
+  PUZZLE_SECOND_CHANCE,
+  puzzleFits,
+  createRng,
 } from '../../shared/types';
-import type { Rng, LayoutId } from '../../shared/types';
+import type { Rng, LayoutId, GameModeId, PuzzleKind } from '../../shared/types';
+import { buildPuzzleLayout, findPlayArea, pickPuzzleKind } from '../PuzzleLayouts';
 
 // ==========================================================================
 // Dungeon generator
@@ -80,6 +87,10 @@ export type GenerateOptions = {
   hasBoss?: boolean;
   /** 1-10 theme floor used for room counts, hazards and layout; defaults to themeFloorOf(floor). */
   themeFloor?: number;
+  /** Run mode — scales how often puzzle rooms appear (shared/puzzles.ts → PUZZLE_MODE_MULT). */
+  mode?: GameModeId;
+  /** DM_ROOM: put this puzzle room as close to the start as it fits. */
+  forcePuzzle?: PuzzleKind;
 };
 
 type Plan = {
@@ -154,12 +165,24 @@ export class DungeonGenerator {
   private rng: Rng = Math.random;
   /** Labyrinth dead ends that may hold a chest. */
   private nooks: Array<{ x: number; y: number }> = [];
+  private mode: GameModeId = 'story';
+  private forcePuzzle: PuzzleKind | undefined;
+  private playerCount = 1;
+  /**
+   * Puzzle decisions draw from their own stream, seeded from the finished map
+   * (room rectangles), so the main stream — and every map, chest and hazard
+   * on a floor without a puzzle — stays exactly what it was before puzzles.
+   */
+  private puzzleRng: Rng = Math.random;
 
   generate(floor: number = 1, playerCount: number = 1, opts: GenerateOptions = {}): DungeonResult {
     this.rng = opts.rng ?? Math.random;
+    this.mode = opts.mode ?? 'story';
+    this.forcePuzzle = opts.forcePuzzle;
 
     // Scale dungeon dimensions by player count
     const clampedPlayers = Math.max(1, Math.min(4, playerCount));
+    this.playerCount = clampedPlayers;
     const sizeConfig = DUNGEON_SIZE_BY_PLAYERS[clampedPlayers] ?? DUNGEON_SIZE_BY_PLAYERS[1];
     this.roomMinSize = sizeConfig.roomMin;
     this.roomMaxSize = sizeConfig.roomMax;
@@ -1469,6 +1492,9 @@ export class DungeonGenerator {
   }
 
   private designateSpecialRooms(hasBoss: boolean, floor: number, bossRoom: DungeonRoom | null): void {
+    let seed = floor * 2654435761 + this.playerCount * 40503;
+    for (const r of this.rooms) seed = Math.imul(seed ^ (r.x * 73 + r.y * 151 + r.width * 37 + r.height * 11), 2246822519) >>> 0;
+    this.puzzleRng = createRng(seed >>> 0);
     if (this.rooms.length === 0) return;
 
     // Assign special room categories to some normal rooms (not start, not boss).
@@ -1532,7 +1558,37 @@ export class DungeonGenerator {
     };
     const shrineLeads = floor % 2 === 0;
 
+    // Puzzle / timing room (shared/puzzles.ts): optional, starts cleared, never
+    // gates the stairs. It needs a clear rectangle big enough for its kind, so it
+    // takes the first room that fits rather than the next one in line.
+    const placePuzzle = (chance: number): void => {
+      if (budget <= 0 || this.puzzleRng() >= chance) return;
+      for (let i = 0; i < normalRooms.length; i++) {
+        const room = normalRooms[i];
+        if (this.assignPuzzle(room, floor, null)) {
+          normalRooms.splice(i, 1);
+          budget--;
+          return;
+        }
+      }
+    };
+    // DM_ROOM: the forced room goes first, as near the start as it fits.
+    if (this.forcePuzzle) {
+      const start = this.rooms[0];
+      const byDistance = normalRooms.slice().sort((a, b) =>
+        Math.hypot(a.centerX - start.centerX, a.centerY - start.centerY) - Math.hypot(b.centerX - start.centerX, b.centerY - start.centerY));
+      for (const room of byDistance) {
+        if (this.assignPuzzle(room, floor, this.forcePuzzle)) {
+          normalRooms.splice(normalRooms.indexOf(room), 1);
+          budget = Math.max(0, budget - 1);
+          break;
+        }
+      }
+    }
+    const puzzleChance = (PUZZLE_CHANCE_BY_FLOOR[floor] ?? 0.5) * (PUZZLE_MODE_MULT[this.mode] ?? 1);
+
     if (shrineLeads) placeShrine(); else placeArena();
+    placePuzzle(puzzleChance);
     // Treasure room: extra loot behind an elite guard.
     if (total >= 3) {
       const room = take('small');
@@ -1557,6 +1613,38 @@ export class DungeonGenerator {
       const room = take(null);
       if (room) room.category = 'trap';
     }
+    // A second puzzle on the deep, crowded floors.
+    if (floor >= PUZZLE_SECOND_MIN_FLOOR && this.playerCount >= 3) placePuzzle(PUZZLE_SECOND_CHANCE * (PUZZLE_MODE_MULT[this.mode] ?? 1));
+  }
+
+  /**
+   * Turn `room` into a puzzle room if a clear play area of the right size fits
+   * in it. The room's rectangle must keep a one-tile gap to every other room,
+   * so its cross-section (spike rows, boulder lanes) never reaches a neighbour.
+   */
+  private assignPuzzle(room: DungeonRoom, floor: number, kind: PuzzleKind | null): boolean {
+    for (const other of this.rooms) {
+      if (other === room) continue;
+      if (other.x <= room.x + room.width && other.x + other.width >= room.x
+        && other.y <= room.y + room.height && other.y + other.height >= room.y) return false;
+    }
+    const area = findPlayArea(this.tiles, room);
+    const chosen = kind ?? pickPuzzleKind(floor, area, this.puzzleRng);
+    if (!chosen || !puzzleFits(chosen, area.w, area.h)) return false;
+    const doors: number[] = [];
+    for (let y = room.y; y < room.y + room.height; y++) {
+      for (let x = room.x; x < room.x + room.width; x++) {
+        const t = this.tiles[y]?.[x];
+        if (t === 'door' || t === 'door_locked') doors.push(x, y);
+      }
+    }
+    const layout = buildPuzzleLayout(chosen, area, room, this.puzzleRng, floor, doors);
+    if (!layout) return false;
+    room.category = 'puzzle';
+    room.cleared = true;
+    room.featureUsed = false;
+    room.puzzle = layout;
+    return true;
   }
 
   // ------------------------------------------------------------------------
@@ -1593,6 +1681,8 @@ export class DungeonGenerator {
       // The start room is where the party lands; a boss arena needs clean
       // footing for its telegraphs to be fair.
       if (room.isStartRoom || room.isBossRoom) continue;
+      // A puzzle room's play area was measured before decoration and must stay clear.
+      if (room.category === 'puzzle') continue;
       const { x, y, width: w, height: h, centerX: cx, centerY: cy } = room;
       const large = w >= 13 || h >= 13;
 
@@ -1708,6 +1798,8 @@ export class DungeonGenerator {
       if (room.category === 'rest') continue;
       // Shrine and arena carry their own reward; a stray chest muddies the read.
       if (roomHasCenterProp(room.category)) continue;
+      // So does a puzzle room (its reward chest is part of the puzzle state).
+      if (room.category === 'puzzle') continue;
 
       // Chests are a treasure-room feature with an occasional find elsewhere —
       // one or two in every room flattened the whole economy.
@@ -1764,6 +1856,8 @@ export class DungeonGenerator {
       if (room.isBossRoom) continue;
       // The altar / brazier stands on the centre tile and must stay reachable.
       if (roomHasCenterProp(room.category)) continue;
+      // Puzzle pieces sit on plain floor; a pool would hide or swallow them.
+      if (room.category === 'puzzle') continue;
       if (this.rng() > spec.roomChance) continue;
 
       const pools = 1 + Math.floor(this.rng() * spec.maxPools);

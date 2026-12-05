@@ -34,6 +34,7 @@ import { Player, ROGUE_OPPORTUNITY_MULT } from '../server/entities/Player';
 import { Monster } from '../server/entities/Monster';
 import { Projectile } from '../server/entities/Projectile';
 import { SkillEffects, type SkillHost } from '../server/SkillEffects';
+import { validateChibi } from '../src/game/renderer/ChibiHero';
 
 let failures = 0;
 const ok = (cond: boolean, label: string): void => {
@@ -653,6 +654,11 @@ ok(byCls.rogue.ehp < byCls.warrior.ehp * 0.7, 'rogue is clearly more fragile tha
 ok(byCls.alchemist.dps < byCls.archer.dps, 'alchemist single-target DPS stays under the archer');
 ok(byCls.alchemist.range < byCls.mage.range && byCls.alchemist.range > byCls.rogue.range, 'alchemist sits at mid range');
 ok(Math.max(...ehpValues) / Math.min(...ehpValues) < 2.2, 'EHP spread stays within 2.2×');
+
+// Hero art: every class in CLASS_ORDER has a chibi figure (palette, parts) and
+// every weapon kind a drawing. Pure data check; the drawing itself is looked at
+// with `node scripts/hero-sheet.mjs`.
+for (const problem of validateChibi(CLASS_ORDER)) ok(false, `hero art: ${problem}`);
 
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`);

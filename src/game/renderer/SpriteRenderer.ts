@@ -7,13 +7,16 @@ import type { Direction, PlayerClass, MonsterType, TileType, LootType, Projectil
 import { CLASS_STATS, MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
 import type { FloorTheme } from '../../../shared/types';
 import { drawSparkBolt } from './WeaponFx';
-import { drawEntityArt, monsterArtKey } from './EntityArt';
+import { drawEntityArt, drawEntityArtPosed, monsterArtKey, type ArtPose } from './EntityArt';
 import { drawFallbackMonster, drawSniperBolt } from './ContentFx';
 import { HD, drawPainted, loadPaintedWorld, paintedAct, paintedVersion } from './PaintedWorld';
-import { HERO_ACTION, HERO_HEAD_ROOM, drawHero, heroIdlePhase, type HeroAction } from './HeroSprites';
+import { HERO_ACTION, HERO_HEAD_ROOM, drawHero, getHeroFrame, heroDensity, heroIdlePhase, type HeroAction } from './HeroSprites';
 import {
   drawDaggerSlashProjectile, drawThrowingKnifeProjectile, drawFlaskProjectile,
 } from './ClassSprites';
+
+const GHOST_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+const WHITE_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 
 // --- Color utilities ---
 const hexToRgb = (hex: string): [number, number, number] => {
@@ -50,6 +53,26 @@ const px = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 };
 
 // Simple position-based hash for tile variation
+let contactShadow: HTMLCanvasElement | null = null;
+/** Soft round shadow, opaque-ish centre to nothing at the rim; drawn squashed. */
+function contactShadowSprite(): HTMLCanvasElement | null {
+  if (contactShadow) return contactShadow;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(3,3,8,0.85)');
+  grad.addColorStop(0.45, 'rgba(3,3,8,0.55)');
+  grad.addColorStop(0.75, 'rgba(3,3,8,0.18)');
+  grad.addColorStop(1, 'rgba(3,3,8,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  contactShadow = c;
+  return c;
+}
+
 export const tileHash = (tx: number, ty: number): number => {
   let h = tx * 374761393 + ty * 668265263;
   h = (h ^ (h >> 13)) * 1274126177;
@@ -261,6 +284,11 @@ export class SpriteRenderer {
   private wallFace = darken(floorTheme(1).wall[1], 0.06);
   /** Grid position of the tile being rasterised, for the painted texture cell. */
   private paintTileX = 0;
+  /**
+   * Edges, lips and wall shadows are drawn by GroundShade as vector shapes at
+   * the target's density; the tile raster then leaves its 1 px versions out.
+   */
+  smoothEdges = true;
   private paintTileY = 0;
 
   /**
@@ -307,6 +335,11 @@ export class SpriteRenderer {
   /** Current floor palette — GameRenderer uses it for decor and lighting tints. */
   getTheme(): FloorTheme {
     return this.theme;
+  }
+
+  /** Floor number the palette belongs to. */
+  getThemeFloor(): number {
+    return this.themeFloor;
   }
 
   setCurrentLightSource(src: { dx: number; dy: number; strength: number } | null): void {
@@ -372,21 +405,27 @@ export class SpriteRenderer {
       }
     }
 
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    ctx.ellipse(
-      cx + offsetX,
-      cy + offsetY,
-      Math.floor(shadowW / 2),
-      shadowH,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fillStyle = '#000000';
-    ctx.fill();
-    ctx.restore();
+    // Contact shadow: a soft penumbra (cached radial sprite) with a tighter,
+    // darker core right under the feet, instead of one flat ellipse.
+    const spr = contactShadowSprite();
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    const sx = cx + offsetX, sy = cy + offsetY;
+    if (spr) {
+      const rw = shadowW * 0.72, rh = shadowH * 1.9;
+      ctx.globalAlpha = Math.min(1, alpha * 2.6);
+      ctx.drawImage(spr, sx - rw, sy - rh, rw * 2, rh * 2);
+      ctx.globalAlpha = Math.min(1, alpha * 1.6);
+      ctx.drawImage(spr, sx - rw * 0.55, sy - rh * 0.5, rw * 1.1, rh);
+    } else {
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, shadowW / 2, shadowH, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#000000';
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = prevSmooth;
   }
 
   // ===== PLAYER SPRITES =====
@@ -425,14 +464,14 @@ export class SpriteRenderer {
 
     let act: HeroAction;
     let ph = phase;
-    if (action >= 0 && action <= HERO_ACTION.downed) {
+    if (action >= 0 && action <= HERO_ACTION.wave) {
       act = action as HeroAction;
     } else if (attacking) {
       act = HERO_ACTION.attack;
       ph = ((frame % 3) + 3) % 3;
     } else if (moving) {
       act = HERO_ACTION.walk;
-      ph = frame & 3;
+      ph = frame & 7;
     } else {
       act = HERO_ACTION.idle;
       ph = heroIdlePhase(playerClass, frame);
@@ -498,7 +537,53 @@ export class SpriteRenderer {
     }
   }
 
+  /**
+   * Hero frame washed in one colour: 0 = dodge afterimage (cool cyan),
+   * 1 = hit flash (white). Built around the public sprite API, so it keeps
+   * working whatever draws the hero frames; the tinted copy is cached per
+   * frame canvas (WeakMap) and dies with it. `action` -1 resolves to the
+   * idle breath exactly as drawPlayer does, so an overlay lines up.
+   */
+  drawHeroTinted(
+    ctx: CanvasRenderingContext2D, x: number, y: number, cls: PlayerClass, facing: Direction,
+    action: number, phase: number, frame: number, weapon: string | undefined, tint: 0 | 1,
+  ): void {
+    let act: HeroAction;
+    let ph = phase;
+    if (action >= 0 && action <= HERO_ACTION.wave) act = action as HeroAction;
+    else { act = HERO_ACTION.idle; ph = heroIdlePhase(cls, frame); }
+    const f = getHeroFrame(cls, facing, act, ph, weapon, false);
+    const src = f.canvas;
+    const cache = tint === 0 ? GHOST_CACHE : WHITE_CACHE;
+    let out = cache.get(src);
+    if (!out) {
+      out = document.createElement('canvas');
+      out.width = src.width;
+      out.height = src.height;
+      const g = out.getContext('2d');
+      if (g) {
+        g.drawImage(src, 0, 0);
+        g.globalCompositeOperation = 'source-atop';
+        g.fillStyle = tint === 0 ? 'rgba(103, 232, 249, 0.82)' : '#fffaf2';
+        g.fillRect(0, 0, out.width, out.height);
+      }
+      cache.set(src, out);
+    }
+    // Same anchoring and density snap as drawHero, so the overlay lines up.
+    const d = heroDensity();
+    const prev = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(out, Math.round((x + f.x) * d) / d, Math.round((y + f.y) * d) / d, f.w, f.h);
+    ctx.imageSmoothingEnabled = prev;
+  }
+
   // ===== MONSTER SPRITES =====
+
+  /** Pose for the next painted-monster draws (game screen); null = stop-motion default. */
+  private monsterPose: ArtPose | null = null;
+  setMonsterPose(pose: ArtPose | null): void {
+    this.monsterPose = pose;
+  }
 
   /** Draw a monster sprite */
   drawMonster(
@@ -542,11 +627,18 @@ export class SpriteRenderer {
     }
 
     const isBossArt = type.startsWith('boss_');
-    if (drawEntityArt(
-      ctx, monsterArtKey(type), x + renderSize / 2, y + renderSize + 1,
-      isBossArt ? renderSize * 2 : Math.max(26, renderSize * 1.9), frame, moving, attacking, flashWhite,
-      facing === 'left', type.length * 3,
-    )) {
+    const artH = isBossArt ? renderSize * 2 : Math.max(26, renderSize * 1.9);
+    const pose = this.monsterPose;
+    if (pose
+      ? drawEntityArtPosed(
+        ctx, monsterArtKey(type), x + renderSize / 2, y + renderSize + 1,
+        artH, moving, attacking, facing === 'left', type.length * 3, pose,
+      )
+      : drawEntityArt(
+        ctx, monsterArtKey(type), x + renderSize / 2, y + renderSize + 1,
+        artH, frame, moving, attacking, flashWhite,
+        facing === 'left', type.length * 3,
+      )) {
       ctx.globalAlpha = 1;
       if (isElite && !flashWhite) ctx.restore();
       return;
@@ -2423,7 +2515,7 @@ export class SpriteRenderer {
     const phase = isLiquid ? Math.floor((_animFrame ?? 0) / 2) % LIQUID_PHASES : 0;
     // Painted surfaces are continuous across tiles, so the texture cell a tile
     // shows is part of what makes it unique.
-    const painted = type === 'floor' || type === 'wall' || type === 'lava';
+    const painted = type === 'floor' || type === 'wall' || type === 'lava' || type === 'water';
     const cell = painted ? (tileX & 7) | ((tileY & 7) << 3) : 0;
     this.paintTileX = tileX;
     this.paintTileY = tileY;
@@ -2523,27 +2615,63 @@ export class SpriteRenderer {
   private drawWaterTile(
     ctx: CanvasRenderingContext2D, x: number, y: number, hash: number, mask: number, phase: number,
   ): void {
-    px(ctx, x, y, TILE_SIZE, TILE_SIZE, '#0f2e42');
-    px(ctx, x, y + 2, TILE_SIZE, TILE_SIZE - 4, '#155e75');
-
-    // Ripples: two bands sliding at different speeds so the surface never
-    // resolves into an obvious loop.
-    for (let i = 0; i < 3; i++) {
-      const n = (hash >> (i * 3)) & 7;
-      const row = (n + phase + i * 4) % TILE_SIZE;
-      px(ctx, x + ((n * 2 + phase) % TILE_SIZE), y + row, 4 + (n & 3), 1, '#22d3ee');
+    // Smooth water: a deep body, caustic ripples laid out in WORLD space (so
+    // they run on across tiles instead of restarting in every cell), and a
+    // soft foam line on the shore. The old version was 1 px dashes, which at
+    // the frame's density read as a field of blocky streaks.
+    const T = TILE_SIZE;
+    // The tile cache keys liquids by their cell in an 8×8-tile block, so every
+    // world-space term below repeats every 128 px (K = 2π / 128).
+    const wx0 = (this.paintTileX & 7) * T, wy0 = (this.paintTileY & 7) * T;
+    const K = (Math.PI * 2) / (T * 8);
+    const ph = (phase / LIQUID_PHASES) * Math.PI * 2;
+    ctx.fillStyle = '#0c2f42';
+    ctx.fillRect(x, y, T, T);
+    // Depth: slow world-space tone swell.
+    ctx.globalAlpha = 0.35 + 0.15 * Math.sin((wx0 + T / 2) * K + (wy0 + T / 2) * K);
+    ctx.fillStyle = '#13506a';
+    ctx.fillRect(x, y, T, T);
+    // Caustic ripples: three wavy bands per tile row at world-continuous phase.
+    ctx.lineCap = 'round';
+    for (let band = 0; band < 3; band++) {
+      const by = band * 5.3 + 1.5 + (this.paintTileY & 1) * 1.7;
+      ctx.beginPath();
+      for (let k = 0; k <= 8; k++) {
+        const lx = (k / 8) * T;
+        const wxx = wx0 + lx;
+        const yy = by + Math.sin(wxx * K * 6 + ph + band * 2.1 + wy0 * K * 3) * 1.3 + Math.sin(wxx * K * 2 - ph) * 0.8;
+        if (k === 0) ctx.moveTo(x + lx, y + yy); else ctx.lineTo(x + lx, y + yy);
+      }
+      ctx.globalAlpha = 0.22;
+      ctx.strokeStyle = '#4cc3e6';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.globalAlpha = 0.28;
+      ctx.strokeStyle = '#b8f1ff';
+      ctx.lineWidth = 0.35;
+      ctx.stroke();
     }
-    for (let i = 0; i < 2; i++) {
-      const n = (hash >> (i * 5 + 3)) & 15;
-      const row = (n + LIQUID_PHASES - phase) % TILE_SIZE;
-      px(ctx, x + ((n + phase * 2) % TILE_SIZE), y + row, 2, 1, '#a5f3fc');
+    // Glints.
+    const g = (hash >> 3) & 15;
+    if (g < 5) {
+      const gx = x + 2 + ((hash >> 7) % 12) + Math.sin(ph + g) * 0.8;
+      const gy = y + 2 + ((hash >> 11) % 12);
+      ctx.globalAlpha = 0.35 + 0.35 * Math.max(0, Math.sin(ph + g * 1.7));
+      ctx.fillStyle = '#e6fbff';
+      ctx.beginPath(); ctx.ellipse(gx, gy, 1.1, 0.45, 0, 0, Math.PI * 2); ctx.fill();
     }
-    // Shoreline.
-    const shore = '#0c4a6e';
-    if (!(mask & 1)) px(ctx, x, y, TILE_SIZE, 1, shore);
-    if (!(mask & 2)) px(ctx, x + TILE_SIZE - 1, y, 1, TILE_SIZE, shore);
-    if (!(mask & 4)) px(ctx, x, y + TILE_SIZE - 1, TILE_SIZE, 1, shore);
-    if (!(mask & 8)) px(ctx, x, y, 1, TILE_SIZE, shore);
+    // Shore: darker lip under the bank, foam just inside it.
+    const shoreDark = '#06202e';
+    const edge = (open: boolean, ex: number, ey: number, ew: number, eh: number, fx: number, fy: number, fw: number, fh: number): void => {
+      if (!open) return;
+      ctx.globalAlpha = 0.55; ctx.fillStyle = shoreDark; ctx.fillRect(ex, ey, ew, eh);
+      ctx.globalAlpha = 0.45 + 0.15 * Math.sin(ph); ctx.fillStyle = '#9be7f7'; ctx.fillRect(fx, fy, fw, fh);
+    };
+    edge(!(mask & 1), x, y, T, 1.2, x, y + 1.2, T, 0.55);
+    edge(!(mask & 2), x + T - 1.2, y, 1.2, T, x + T - 1.75, y, 0.55, T);
+    edge(!(mask & 4), x, y + T - 1.2, T, 1.2, x, y + T - 1.75, T, 0.55);
+    edge(!(mask & 8), x, y, 1.2, T, x + 1.2, y, 0.55, T);
+    ctx.globalAlpha = 1;
   }
 
   /**
@@ -2709,6 +2837,9 @@ export class SpriteRenderer {
     // Walls stand over the floor: a long soft shadow under the face to the
     // north, a shorter one beside walls. This is where the sense of height
     // comes from.
+    // With smooth edges on, GroundShade draws these as gradients at the bake's
+    // own density instead of 1 px bands.
+    if (this.smoothEdges) { ctx.globalAlpha = 1; return; }
     if (solid & N) {
       for (let i = 0; i < FLOOR_SHADOW_N.length; i++) {
         ctx.globalAlpha = FLOOR_SHADOW_N[i];
@@ -2768,7 +2899,8 @@ export class SpriteRenderer {
       }
       if (!paintedTop && (hash >> 3) % 3 === 0) px(ctx, x + 4 + ((hash >> 5) % 7), y + 5 + ((hash >> 6) % 6), 2, 1, light);
       if (!paintedTop && (hash >> 5) % 4 === 0) px(ctx, x + 3 + ((hash >> 9) % 9), y + 9 + ((hash >> 2) % 4), 1, 1, dark);
-      if ((hash >> 7) % 6 === 0) px(ctx, x + 5 + ((hash >> 4) % 6), y + 6, 2, 2, t.growth);
+      if (!paintedTop && (hash >> 7) % 6 === 0) px(ctx, x + 5 + ((hash >> 4) % 6), y + 6, 2, 2, t.growth);
+      if (this.smoothEdges) return; // rims and seams: GroundShade
       // Edges: a bright lip where the top drops into a room, a dark seam where
       // it meets buried rock
       if (openN) { px(ctx, x, y, T, 1, t.mortar); px(ctx, x, y + 1, T, 1, hi); }
@@ -2812,6 +2944,7 @@ export class SpriteRenderer {
       ctx.globalAlpha = 1;
     }
 
+    if (!this.smoothEdges) {
     // Cap lip: the edge of the wall's top, catching the light
     px(ctx, x, y, T, 2, hi);
     px(ctx, x, y + 2, T, 1, light);
@@ -2831,6 +2964,7 @@ export class SpriteRenderer {
     // Side seams where the face ends
     if (openW) { px(ctx, x, y, 1, T, t.mortar); px(ctx, x + 1, y + 3, 1, T - 4, light); }
     if (openE) { px(ctx, x + T - 1, y, 1, T, t.mortar); px(ctx, x + T - 2, y + 3, 1, T - 4, dark); }
+    }
 
     if (hasTorch) {
       this.drawWallTorch(ctx, x + 6, y + 3);
@@ -2904,9 +3038,24 @@ export class SpriteRenderer {
    * tile cache froze the flicker at whatever phase was current on first bake.
    */
   drawWallTorch(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    px(ctx, x + 1, y + 2, 2, 4, '#78350f');
-    px(ctx, x, y + 5, 4, 1, '#92400e');
-    px(ctx, x + 1, y + 2, 1, 1, '#a16207'); // lit edge facing the flame
+    // Iron wall plate, a tapered wooden haft and a cup for the flame; drawn
+    // with fractional shapes so it stays crisp at the tile cache's density.
+    ctx.fillStyle = 'rgba(4,5,10,0.35)';
+    ctx.beginPath(); ctx.ellipse(x + 2.4, y + 7.6, 2.4, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2b2630';
+    ctx.fillRect(x + 0.6, y + 5.4, 2.8, 2.2);
+    ctx.fillStyle = '#4a4350';
+    ctx.fillRect(x + 0.6, y + 5.4, 2.8, 0.6);
+    ctx.fillStyle = '#6b3a17';
+    ctx.beginPath();
+    ctx.moveTo(x + 1.1, y + 2.2); ctx.lineTo(x + 2.9, y + 2.2); ctx.lineTo(x + 2.4, y + 6.4); ctx.lineTo(x + 1.6, y + 6.4);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#a5672e';
+    ctx.fillRect(x + 1.15, y + 2.2, 0.55, 3.6); // lit edge facing the flame
+    ctx.fillStyle = '#3a3440';
+    ctx.fillRect(x + 0.4, y + 1.6, 3.2, 1.0);
+    ctx.fillStyle = '#8a7f8c';
+    ctx.fillRect(x + 0.4, y + 1.6, 3.2, 0.35);
   }
 
   /**
@@ -3424,7 +3573,8 @@ export class SpriteRenderer {
 
     // Glow underneath
     ctx.globalAlpha = 0.2 + Math.sin(frame * 0.1) * 0.1;
-    px(ctx, x + 3, y + 12, 10, 2, color);
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.ellipse(x + 8, y + 13, 5.5, 1.6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
 
     switch (type) {

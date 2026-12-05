@@ -12,9 +12,13 @@ import type { LootType } from './loot';
 import type { FloorModifier } from './floor-modifiers';
 import type { EliteAffix } from './elites';
 import type { DifficultyId } from './difficulty';
+import type { RunEventsState, HordeState, TimeRushState } from './run-events';
+import type { CurseLoadout } from './curses';
 import type { BlessingId } from './blessings';
 import type { TitleId } from './progression';
 import type { DangerState } from './dangers';
+import type { BuildOfferState } from './relics';
+import type { PuzzleLayout, PuzzleState } from './puzzles';
 
 // --- Enum'lar ---
 export type GamePhase = 'lobby' | 'class_select' | 'playing' | 'boss' | 'victory' | 'defeat' | 'game_over' | 'shopping';
@@ -107,6 +111,15 @@ export type PlayerState = {
   ambushReady?: boolean;
   /** Büyücü pasifi — sıradaki ateş topu güçlü. */
   empoweredNext?: boolean;
+  // --- Sefer içi build (shared/relics.ts) — boşken gönderilmez ---
+  /** Kalıntılar, `encodeRelics` biçiminde ("kor_tasi:2,ejder_yuregi:1"). */
+  relics?: string;
+  /** Lütuflar, `encodeBoons` biçiminde. */
+  boons?: string;
+  /** Evrilmiş silahın kimliği (`EVOLUTIONS`) — görünüm kancası. */
+  evolved?: string;
+  /** Şu an uçan ruh sayısı (kalıcı + geçici). */
+  wisps?: number;
 };
 
 export type MonsterState = {
@@ -206,7 +219,7 @@ export type LootState = {
 };
 
 /** Display names, minimap glyphs and tunables per category: shared/rooms.ts. */
-export type RoomCategory = 'normal' | 'boss' | 'start' | 'treasure' | 'rest' | 'trap' | 'shrine' | 'arena' | 'champion';
+export type RoomCategory = 'normal' | 'boss' | 'start' | 'treasure' | 'rest' | 'trap' | 'shrine' | 'arena' | 'champion' | 'puzzle';
 
 export type DungeonRoom = {
   id: number;
@@ -231,6 +244,8 @@ export type DungeonRoom = {
   arenaWave?: number;
   /** Arena: server tick at which the next wave arrives regardless. */
   arenaDeadlineTick?: number;
+  /** Bulmaca / zamanlama odası: değişmeyen yerleşim (shared/puzzles.ts). */
+  puzzle?: PuzzleLayout;
 };
 
 // --- Zemin Alanları ---
@@ -274,6 +289,8 @@ export type GameState = {
   zones?: Record<string, GroundZoneState>;
   /** Canavarların tehlike alanları (shared/dangers.ts). Boşken hiç gönderilmez. */
   dangers?: Record<string, DangerState>;
+  /** Bulmaca odalarının canlı durumu, oda id'sine göre (shared/puzzles.ts). Katta yoksa gönderilmez. */
+  puzzles?: Record<number, PuzzleState>;
   dungeon: {
     tiles: TileType[][];
     rooms: DungeonRoom[];
@@ -297,6 +314,16 @@ export type GameState = {
   blessings: Record<string, BlessingId[]>;
   /** Shrine offers still waiting for a pick, by player id. */
   blessingOffers: Record<string, BlessingId[]>;
+  /** Active level-up / relic card offer, by player id (shared/relics.ts). Empty when none. */
+  buildOffers?: Record<string, BuildOfferState>;
+  /** Sefer içi olaylar (shared/run-events.ts). Olay yoksa gönderilmez. */
+  runEvents?: RunEventsState;
+  /** Kuşatma modunun durumu (yalnız o modda). */
+  horde?: HordeState;
+  /** Hız Koşusu saati (yalnız o modda). */
+  rush?: TimeRushState;
+  /** Lanetli Sefer: seçili lanetler (yalnız o modda). */
+  curses?: CurseLoadout;
 };
 
 // Player Input (her tick gönderilir)

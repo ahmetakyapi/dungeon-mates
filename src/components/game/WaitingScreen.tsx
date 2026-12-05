@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
-import { Bar, Button, Chip, Panel, PixelIcon } from './ui';
+import { Bar, Button, Chip, Panel, Icon } from './ui';
 
 type WaitingScreenProps = {
   connectionState: 'connecting' | 'disconnected';
@@ -71,7 +71,7 @@ export function WaitingScreen({ connectionState, reconnectAttempt, error, onRetr
       <ScreenAtmosphere tone="ember" density={0.35} />
       <div className="gu-screen-body">
         <div className="flex w-full max-w-[560px] flex-col items-center gap-5 text-center">
-          <PixelIcon name={isDisconnected ? 'plug' : 'door'} size={48} color={tone} className={isDisconnected ? '' : 'gu-blink'} />
+          <Icon name={isDisconnected ? 'plug' : 'door'} size={44} color={tone} className={isDisconnected ? '' : 'gu-blink'} />
           <h1 className="gu-title gu-title--lg">{title}</h1>
           <p className="gu-lede max-w-[44ch]">{body}</p>
 
@@ -94,14 +94,14 @@ export function WaitingScreen({ connectionState, reconnectAttempt, error, onRetr
               {showActions && onRetry && <Button variant="ember" onClick={onRetry}>Yeniden Dene</Button>}
               {onBack && (
                 <Button variant={showActions ? 'stone' : 'quiet'} size={showActions ? 'md' : 'sm'} onClick={onBack}>
-                  <PixelIcon name="home" size={12} /> Ana Sayfa
+                  <Icon name="home" size={16} /> Ana Sayfa
                 </Button>
               )}
             </div>
           )}
 
           <Panel className="mt-2 w-full px-4 py-3.5 text-left">
-            <Chip color="var(--gu-gold)"><PixelIcon name="help" size={12} />İpucu</Chip>
+            <Chip color="var(--gu-gold)"><Icon name="help" size={16} />İpucu</Chip>
             <p key={tipIndex} className="gu-pop mt-2 min-h-[3em] text-[15.5px] leading-snug text-[color:var(--gu-parch)]">
               {GAME_TIPS[tipIndex]}
             </p>

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DIFFICULTIES } from '../../../shared/types';
 import type { DifficultyId } from '../../../shared/types';
 import { DifficultyPicker } from './DifficultyPicker';
-import { Button, Panel, PixelIcon } from './ui';
+import { Button, Panel, Icon } from './ui';
 
 type DifficultyBadgeProps = {
   value: DifficultyId;
@@ -45,7 +45,7 @@ export function DifficultyBadge({ value, canEdit, onChange }: DifficultyBadgePro
       >
         <span className="font-[family-name:var(--font-body)] text-[14px] font-medium text-[color:var(--gu-dim)]">Zorluk</span>
         <span style={{ color: def.color }}>{def.name}</span>
-        <PixelIcon name={open ? 'up' : 'down'} size={12} />
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
       </Button>
       {open && (
         <Panel

@@ -1,52 +1,78 @@
 'use client';
 
-import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { GameState, RoomCategory } from '../../../../shared/types';
-import { CLASS_STATS, ROOM_CATEGORY_INFO, floorLore } from '../../../../shared/types';
+import { memo, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { GameState } from '../../../../shared/types';
+import { CLASS_STATS, floorLore } from '../../../../shared/types';
 import { floorHeading } from '@/lib/floor-label';
-import { MinimapModel, MinimapView } from '@/game/minimap/MinimapModel';
-import { GLYPHS, type GlyphName } from '@/game/minimap/glyphs';
-import { Button, KeyHint, Modal, Panel, PixelIcon } from '../ui';
+import { MinimapModel, MinimapView, MAP_COLORS } from '@/game/minimap/MinimapModel';
+import { GLYPHS } from '@/game/minimap/glyphs';
+import { MAP_ICONS, glyphFor, iconColor, iconLabel, roomMark } from '@/game/minimap/icons';
+import { Button, KeyHint, Modal, Panel, Icon, SkillIcon } from '../ui';
 
-/** Redraw check rate. The map only repaints when something on it changed. */
-const TICK_MS = 125;
+/**
+ * Redraw check rate. 20 per second matches the server tick, so the window can
+ * glide after the player; a pass that finds nothing changed returns before it
+ * touches the canvas.
+ */
+const TICK_MS = 50;
 
-const CATEGORY_ORDER: RoomCategory[] = ['treasure', 'rest', 'trap', 'shrine', 'arena', 'champion'];
-
-function MapGlyph({ name, color, size = 14 }: { name: GlyphName; color: string; size?: number }) {
-  const rows = GLYPHS[name];
+/** The same badge the canvas draws, as SVG, for the legend. */
+function MapBadge({ icon, done = false, size = 20 }: { icon: string; done?: boolean; size?: number }) {
+  const def = MAP_ICONS[icon];
+  const glyph = glyphFor(icon);
+  const color = done ? '#5b5f6e' : iconColor(icon);
   return (
-    <svg width={size} height={size} viewBox="0 0 7 7" shapeRendering="crispEdges" aria-hidden className="gu-icon">
-      {rows.map((row, y) => Array.from(row).map((ch, x) => (ch === 'X' ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={color} /> : null)))}
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="gu-icon">
+      <circle cx="12" cy="12" r="11.5" fill="#05060b" />
+      <circle cx="12" cy="12" r="9.6" fill={color} />
+      {glyph ? (
+        <g transform="translate(5.9 5.9) scale(1.74)" fill="#11131c">
+          {GLYPHS[glyph].map((row, y) => Array.from(row).map((ch, x) => (ch === 'X' ? <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} /> : null)))}
+        </g>
+      ) : (
+        <path
+          d={(def ?? MAP_ICONS.generic).d}
+          fill="#11131c"
+          fillRule={def?.evenOdd ? 'evenodd' : 'nonzero'}
+          transform="translate(3.6 3.6) scale(0.7)"
+        />
+      )}
     </svg>
   );
 }
 
-function LegendRow({ swatch, children }: { swatch: React.ReactNode; children: React.ReactNode }) {
+function LegendRow({ swatch, children }: { swatch: ReactNode; children: ReactNode }) {
   return (
-    <li className="flex items-center gap-2.5">
-      <span className="grid h-5 w-5 flex-none place-items-center">{swatch}</span>
-      <span className="gu-text text-[14px] leading-tight text-[color:var(--gu-parch)]">{children}</span>
+    <li className="gu-legend-row">
+      <span className="gu-legend-swatch">{swatch}</span>
+      <span className="gu-legend-text">{children}</span>
     </li>
   );
 }
 
-const Swatch = ({ color, ring }: { color: string; ring?: string }) => (
-  <span className="block h-2.5 w-2.5" style={{ background: color, boxShadow: ring ? `0 0 0 2px ${ring}, 0 0 0 3px #05060b` : '0 0 0 1px #05060b' }} />
+const Disc = ({ color, ring }: { color: string; ring?: boolean }) => (
+  <span className="block rounded-full" style={{ width: ring ? 12 : 10, height: ring ? 12 : 10, background: color, boxShadow: ring ? '0 0 0 2px #fff, 0 0 0 4px #05060b' : '0 0 0 2px #05060b' }} />
+);
+const Tile = ({ color, dashed }: { color: string; dashed?: boolean }) => (
+  <span className="block h-3.5 w-4" style={dashed ? { border: `1.5px dashed ${color}` } : { background: color, boxShadow: '0 0 0 1.5px #c9c0a8' }} />
 );
 
 type Legend = {
   version: number;
-  stairs: boolean; chest: boolean; sealed: boolean; lava: boolean; water: boolean; frontier: boolean; uncleared: boolean;
+  stairs: boolean; chest: boolean; sealed: boolean; lava: boolean; water: boolean;
+  frontier: boolean; uncleared: boolean; unexplored: boolean;
+  /** Room marks and event props the party has seen, in drawing order. */
+  marks: string[];
   seenRooms: number;
+  visitedRooms: number;
 };
 
 type MinimapProps = {
   gameState: GameState;
   localPlayerId: string;
-  /** Edge of the corner window in px. */
+  /** Edge of the corner window in CSS px. */
   size?: number;
-  /** Pixels per tile in the corner window. */
+  /** CSS px per tile in the corner window. */
   scale?: number;
   /** Swap red for amber on danger marks. */
   colorSafe?: boolean;
@@ -63,6 +89,7 @@ type MinimapProps = {
 export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 168, scale = 3, colorSafe = false, compact = false, className = '' }: MinimapProps) {
   const [open, setOpen] = useState(false);
   const [legend, setLegend] = useState<Legend | null>(null);
+  const [visited, setVisited] = useState(0);
   const titleId = useId();
 
   const stateRef = useRef(gameState);
@@ -74,46 +101,69 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
 
   const cornerRef = useRef<HTMLCanvasElement>(null);
   const fullRef = useRef<HTMLCanvasElement>(null);
+  const fullBoxRef = useRef<HTMLDivElement>(null);
   const modelRef = useRef<MinimapModel | null>(null);
   const cornerViewRef = useRef<MinimapView | null>(null);
   const fullViewRef = useRef<MinimapView | null>(null);
 
-  // One slow timer drives both canvases; it is not a render loop — a pass that
+  // One timer drives both canvases; it is not a render loop — a pass that
   // finds nothing changed returns before touching the canvas.
   useEffect(() => {
     const model = modelRef.current ?? new MinimapModel();
     modelRef.current = model;
     let n = 0;
+    let lastVersion = -1;
     const tick = () => {
       if (document.hidden) return;
       n++;
       const state = stateRef.current;
       model.update(state, localPlayerId);
-      const pulse = ((n >> 2) & 1) === 1;
+      if (process.env.NODE_ENV !== 'production' && (window as Window & { __dmRevealMap?: boolean }).__dmRevealMap) model.revealAll();
+      const pulse = ((n >> 3) & 1) === 1;
       const corner = cornerRef.current;
-      if (corner) {
+      if (corner && !openRef.current) {
         if (!cornerViewRef.current) cornerViewRef.current = new MinimapView(corner, 'corner');
         cornerViewRef.current.setWindow(size, scale);
         cornerViewRef.current.draw(model, state, localPlayerId, pulse, safeRef.current);
       }
+      if (model.version !== lastVersion) {
+        lastVersion = model.version;
+        let v = 0;
+        for (let i = 0; i < state.dungeon.rooms.length; i++) if (model.roomVisited[i] === 1) v++;
+        setVisited((prev) => (prev === v ? prev : v));
+      }
       if (openRef.current) {
         const full = fullRef.current;
-        if (full) {
+        const box = fullBoxRef.current;
+        if (full && box) {
           if (!fullViewRef.current) fullViewRef.current = new MinimapView(full, 'full');
-          const side = window.innerWidth >= 900;
-          const availW = Math.min(window.innerWidth - 48 - (side ? 268 : 0), 920);
-          const availH = side ? window.innerHeight - 190 : Math.max(200, window.innerHeight * 0.46);
-          fullViewRef.current.setAvailable(Math.max(160, Math.floor(availW)), Math.max(160, Math.floor(availH)));
+          fullViewRef.current.setAvailable(Math.max(160, box.clientWidth - 16), Math.max(160, box.clientHeight - 16));
           fullViewRef.current.draw(model, state, localPlayerId, pulse, safeRef.current);
         }
         setLegend((prev) => {
           if (prev && prev.version === model.version) return prev;
+          const rooms = state.dungeon.rooms;
           let seenRooms = 0;
-          for (let i = 0; i < state.dungeon.rooms.length; i++) if (model.roomSeen[i] === 1) seenRooms++;
+          let visitedRooms = 0;
+          const marks: string[] = [];
+          for (let i = 0; i < rooms.length; i++) {
+            if (model.roomSeen[i] === 1) seenRooms++;
+            if (model.roomVisited[i] === 1) visitedRooms++;
+            if (model.roomSeen[i] !== 1) continue;
+            const mk = roomMark(rooms[i]);
+            if (mk && !marks.includes(mk.key)) marks.push(mk.key);
+          }
+          const props = state.runEvents?.props ?? [];
+          for (const p of props) {
+            const tx = Math.floor(p.x);
+            const ty = Math.floor(p.y);
+            if (model.seen[ty * model.dw + tx] === 1 && !marks.includes(p.kind)) marks.push(p.kind);
+          }
           return {
             version: model.version,
             stairs: model.hasStairs, chest: model.hasChest, sealed: model.hasSealed, lava: model.hasLava, water: model.hasWater,
-            frontier: model.frontierCount > 0, uncleared: model.hasUncleared, seenRooms,
+            frontier: model.frontierCount > 0, uncleared: model.hasUncleared, unexplored: model.hasUnexplored,
+            marks, seenRooms, visitedRooms,
           };
         });
       }
@@ -123,9 +173,10 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
     return () => window.clearInterval(timer);
   }, [localPlayerId, size, scale]);
 
-  // The full-map canvas is created when the overlay opens.
+  // The full-map canvas is created when the overlay opens; the corner one is
+  // repainted when it closes.
   useEffect(() => {
-    if (!open) { fullViewRef.current = null; setLegend(null); }
+    if (!open) { fullViewRef.current = null; setLegend(null); cornerViewRef.current?.invalidate(); }
   }, [open]);
 
   useEffect(() => {
@@ -149,74 +200,90 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
   // floorLore also names the generated floors past 10 (Sonsuz Derinlik).
   const floorName = floorLore(floor).name;
   const players = gameState.players;
-  const danger = colorSafe ? '#fb923c' : '#ff7b7b';
+  const cleared = rooms.filter((r) => r.cleared).length;
+  const danger = colorSafe ? MAP_COLORS.dangerSafe : MAP_COLORS.danger;
 
   return (
     <>
-      <Panel
-        hud
-        as="div"
-        className={`gu-minimap gu-hud-tap hud-minimap ${className}`}
+      <div
+        className={`gu-minimap gh-map gu-hud-tap ${className}`}
+        data-compact={compact ? '' : undefined}
         role="button"
         tabIndex={0}
-        aria-label="Haritayı Aç"
+        aria-label={`Haritayı Aç, girilen oda ${visited} / ${rooms.length}`}
+        title="Harita (M)"
         onClick={() => setOpen(true)}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setOpen(true); } }}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(true); } }}
       >
-        <canvas ref={cornerRef} width={size} height={size} style={{ width: size, height: size }} />
-        {!compact && (
-          <span className="gu-minimap-cap">
-            <span className="gu-label text-[color:var(--gu-dim)]">Harita</span>
-            <KeyHint>M</KeyHint>
-          </span>
-        )}
-      </Panel>
+        <div className="gh-map-inner">
+          <canvas ref={cornerRef} style={{ width: size, height: size }} />
+        </div>
+        <span className="gh-map-cap" aria-hidden>
+          <span className="gh-map-count">{visited}/{rooms.length}</span>
+          {compact ? <span className="gh-map-key"><SkillIcon name="map" size={13} /></span> : <span className="gh-map-key">M</span>}
+        </span>
+      </div>
 
-      <Modal open={open} onClose={close} labelledBy={titleId} width={1220}>
-        <Panel size="lg" className="p-4 sm:p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <Modal open={open} onClose={close} labelledBy={titleId} width={1240}>
+        <Panel size="lg" hud className="gu-mapdlg gh-orn">
+          <header className="gu-mapdlg-head">
             <div className="min-w-0">
-              <h2 id={titleId} className="gu-title gu-title--md">{`${floorHeading(gameState.mode, floor)} · ${floorName}`}</h2>
-              <p className="gu-label mt-1">
-                Keşfedilen oda <span className="gu-num text-[color:var(--gu-parch)]">{legend?.seenRooms ?? 0}/{rooms.length}</span>
-                {' · '}Temizlenen <span className="gu-num text-[color:var(--gu-parch)]">{rooms.filter((r) => r.cleared).length}/{rooms.length}</span>
+              <h2 id={titleId} className="gu-title gu-title--md truncate">{`${floorHeading(gameState.mode, floor)} · ${floorName}`}</h2>
+              <p className="gu-mapdlg-stats">
+                <span>Girilen Oda <b className="gu-num">{legend?.visitedRooms ?? visited}/{rooms.length}</b></span>
+                <span>Temizlenen <b className="gu-num">{cleared}/{rooms.length}</b></span>
               </p>
             </div>
             <Button size="sm" variant="stone" onClick={close} aria-label="Haritayı Kapat">
-              <PixelIcon name="x" size={12} /> Kapat
+              <Icon name="x" size={16} /> Kapat
             </Button>
-          </div>
+          </header>
 
-          <div className="flex flex-col gap-4 min-[900px]:flex-row">
-            <div className="gu-well m-[2px] flex min-h-[200px] flex-1 items-center justify-center overflow-auto p-2">
-              <canvas ref={fullRef} style={{ imageRendering: 'pixelated', display: 'block', maxWidth: 'none' }} />
+          <div className="gu-mapdlg-body">
+            <div ref={fullBoxRef} className="gu-mapdlg-canvas gu-well">
+              <canvas ref={fullRef} style={{ display: 'block', maxWidth: 'none' }} />
             </div>
 
-            <aside className="min-[900px]:w-[244px] min-[900px]:flex-none" aria-label="Harita işaretleri">
-              <h3 className="gu-display mb-2 text-[24px] text-[color:var(--gu-torch)]">İşaretler</h3>
-              <ul className="grid grid-cols-2 gap-x-4 gap-y-2 min-[900px]:grid-cols-1">
+            <aside className="gu-mapdlg-legend" aria-label="Harita işaretleri">
+              <h3 className="gu-mapdlg-legend-title">Takım</h3>
+              <ul className="gu-legend">
                 {Object.values(players).map((p) => (
-                  <LegendRow key={p.id} swatch={<Swatch color={p.alive ? CLASS_STATS[p.class].color : '#6b6b6b'} ring={p.id === localPlayerId ? '#ffffff' : undefined} />}>
+                  <LegendRow key={p.id} swatch={<Disc color={p.alive ? CLASS_STATS[p.class].color : '#6b6b6b'} ring={p.id === localPlayerId} />}>
                     {p.id === localPlayerId ? `${p.name} (Sen)` : p.name}
+                    {!p.alive && <span className="text-[color:var(--gu-danger-hi)]"> · Yerde</span>}
                   </LegendRow>
                 ))}
-                {rooms.some((r) => r.isStartRoom) && <LegendRow swatch={<MapGlyph name="start" color="#a9b8cf" />}>Başlangıç</LegendRow>}
-                {rooms.some((r) => r.isBossRoom) && <LegendRow swatch={<MapGlyph name="boss" color={danger} />}>Boss Odası</LegendRow>}
-                {/* Only the special rooms this floor actually has */}
-                {CATEGORY_ORDER.filter((c) => rooms.some((r) => r.category === c)).map((c) => (
-                  <LegendRow key={c} swatch={<MapGlyph name={c as GlyphName} color={ROOM_CATEGORY_INFO[c].color} />}>{ROOM_CATEGORY_INFO[c].name}</LegendRow>
-                ))}
-                {legend?.stairs && <LegendRow swatch={<MapGlyph name="stairs" color="#9fe0ff" />}>Merdiven</LegendRow>}
-                {legend?.chest && <LegendRow swatch={<MapGlyph name="chest" color="#f5c04a" />}>Açılmamış Sandık</LegendRow>}
-                {legend?.sealed && <LegendRow swatch={<MapGlyph name="lock" color={danger} />}>Mühürlü Kapı</LegendRow>}
-                {legend?.uncleared && <LegendRow swatch={<span className="block h-3 w-3" style={{ boxShadow: `inset 2px 2px 0 ${danger}` }} />}>Temizlenmemiş Oda</LegendRow>}
-                {legend?.uncleared && <LegendRow swatch={<span className="gu-num text-[13px] font-semibold text-[color:var(--gu-dim)]">3</span>}>Odadaki Canavar Sayısı</LegendRow>}
-                {legend?.frontier && <LegendRow swatch={<span className="gu-blink block h-2.5 w-2.5" style={{ background: '#ff8a3d' }} />}>Gidilmemiş Geçit</LegendRow>}
-                {legend?.lava && <LegendRow swatch={<Swatch color="#d9541e" />}>Lav</LegendRow>}
-                {legend?.water && <LegendRow swatch={<Swatch color="#2f6fb5" />}>Su</LegendRow>}
               </ul>
-              <p className="gu-label mt-3 hidden min-[900px]:block">
-                Harita, takımın gördüğü yerleri gösterir. Kapatmak için <KeyHint>M</KeyHint> ya da <KeyHint>Esc</KeyHint>.
+
+              {legend && (legend.marks.length > 0 || legend.stairs || legend.chest || legend.sealed) && (
+                <>
+                  <h3 className="gu-mapdlg-legend-title">Yerler</h3>
+                  <ul className="gu-legend">
+                    {legend.marks.map((k) => <LegendRow key={k} swatch={<MapBadge icon={k} />}>{iconLabel(k)}</LegendRow>)}
+                    {legend.stairs && <LegendRow swatch={<MapBadge icon="stairs" />}>{iconLabel('stairs')}</LegendRow>}
+                    {legend.chest && <LegendRow swatch={<MapBadge icon="chest" />}>{iconLabel('chest')}</LegendRow>}
+                    {legend.sealed && <LegendRow swatch={<MapBadge icon="sealed" />}>{iconLabel('sealed')}</LegendRow>}
+                  </ul>
+                </>
+              )}
+
+              <h3 className="gu-mapdlg-legend-title">Durum</h3>
+              <ul className="gu-legend">
+                <LegendRow swatch={<Tile color="#a39e93" />}>Bulunduğun Oda</LegendRow>
+                {legend?.uncleared && <LegendRow swatch={<Tile color="#6b3a42" />}>Temizlenmemiş Oda</LegendRow>}
+                {legend?.unexplored && <LegendRow swatch={<Tile color={MAP_COLORS.dashed} dashed />}>Görülen Ama Girilmeyen Oda</LegendRow>}
+                {legend?.frontier && <LegendRow swatch={<span className="gu-blink block h-2 w-2 rounded-full" style={{ background: MAP_COLORS.frontier }} />}>Gidilmemiş Geçit</LegendRow>}
+                <LegendRow swatch={<span className="block h-2 w-2 rounded-full" style={{ background: colorSafe ? '#ffb070' : '#ff8a80', boxShadow: '0 0 0 1.5px #05060b' }} />}>Görünen Canavar</LegendRow>
+                {legend?.uncleared && (
+                  <LegendRow swatch={<span className="gu-num grid h-4 min-w-[18px] place-items-center rounded-full px-1 text-[11px] font-bold text-[#ffd6d2]" style={{ boxShadow: `inset 0 0 0 1.5px ${danger}`, background: '#05060b' }}>3</span>}>
+                    Gözden Uzak Odadaki Canavar
+                  </LegendRow>
+                )}
+                {legend?.lava && <LegendRow swatch={<Tile color={MAP_COLORS.lava} />}>Lav</LegendRow>}
+                {legend?.water && <LegendRow swatch={<Tile color={MAP_COLORS.water} />}>Su</LegendRow>}
+              </ul>
+              <p className="gu-mapdlg-note">
+                Harita yalnız takımın gördüğü yerleri gösterir. Kapatmak için <KeyHint>M</KeyHint> ya da <KeyHint>Esc</KeyHint>.
               </p>
             </aside>
           </div>
