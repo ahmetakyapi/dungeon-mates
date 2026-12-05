@@ -22,6 +22,13 @@ const PROJECTILE_CONFIG = {
   // dodgeable threats rather than hitscan.
   stone_shard: { speed: 4.5, lifetime: 2.0, radius: 0.28, aoe: false },
   spirit_bolt: { speed: 5.5, lifetime: 1.8, radius: 0.26, aoe: false },
+  // Haydut — a shorter, quicker cut than the warrior's slash.
+  dagger_slash: { speed: 0, lifetime: 0.1, radius: 0.95, aoe: false },
+  // Bıçak Fırtınası — fast, short-lived; ~3.8 tiles of reach.
+  throwing_knife: { speed: 9, lifetime: 0.42, radius: 0.22, aoe: false },
+  // Simyacı — a lobbed flask. Lifetime IS its range (~4.2 tiles): it bursts where
+  // it lands even when it hits nothing, see SkillEffects.onProjectileExpired.
+  flask: { speed: 6.5, lifetime: 0.65, radius: 0.28, aoe: true, aoeRadius: 1.25 },
 } as const;
 
 export class Projectile {

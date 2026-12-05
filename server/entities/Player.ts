@@ -11,6 +11,7 @@ import {
   TalentDef,
   TalentBranch,
   CLASS_STATS,
+  ABILITY_MAX_COOLDOWNS,
   PLAYER_SPEED,
   TICK_RATE,
   DEF_K,
@@ -25,13 +26,17 @@ export type ServerAbilityResult =
   | { type: 'shield_wall' }
   | { type: 'ice_storm'; position: Vec2; damage: number; radius: number }
   | { type: 'arrow_rain'; projectiles: Projectile[] }
-  | { type: 'healing_wave'; position: Vec2; healAmount: number; radius: number };
+  | { type: 'healing_wave'; position: Vec2; healAmount: number; radius: number }
+  | { type: 'shadow_step'; from: Vec2; to: Vec2; damage: number; width: number }
+  | { type: 'acid_flask'; position: Vec2; radius: number; splashDamage: number; tickDamage: number; durationTicks: number };
 
 export type ServerUltimateResult =
   | { type: 'berserker_rush'; slashes: Projectile[] }
   | { type: 'arcane_nova'; position: Vec2; damage: number; radius: number }
   | { type: 'piercing_volley'; projectiles: Projectile[] }
-  | { type: 'divine_intervention'; healAmount: number; immunityTicks: number };
+  | { type: 'divine_intervention'; healAmount: number; immunityTicks: number }
+  | { type: 'blade_storm'; projectiles: Projectile[] }
+  | { type: 'grand_mixture'; position: Vec2; radius: number; damage: number; healAmount: number; fuseTicks: number };
 
 const ULTIMATE_UNLOCK_LEVEL = 5;
 // Ultimate cost is a fraction of the class's own mana pool. A flat 60 made the
@@ -56,6 +61,38 @@ const AIM_SNAP_TOLERANCE = 0.61;
 
 /** Extra monsters each Piercing Volley arrow passes through. */
 const PIERCING_VOLLEY_PIERCE = 2;
+
+// --- Haydut ---
+/** Crit chance the rogue has before any talent. */
+const ROGUE_BASE_CRIT = 0.15;
+/** Fırsat Vuruşu: damage multiplier against a monster that is winding up, recovering or staggered. */
+export const ROGUE_OPPORTUNITY_MULT = 1.4;
+const SHADOW_STEP_DISTANCE = 3.6;   // tiles
+const SHADOW_STEP_STEP = 0.2;       // wall-march resolution
+const SHADOW_STEP_WIDTH = 0.85;     // half-width of the cut along the path
+const SHADOW_STEP_IFRAME_TICKS = 8; // 0.4s
+const SHADOW_STEP_MANA = 12;
+const BLADE_STORM_KNIVES = 12;
+const BLADE_STORM_PIERCE = 2;
+
+// --- Simyacı ---
+const FLASK_MANA = 3;
+const ACID_MANA = 22;
+const ACID_RADIUS = 1.8;
+const ACID_DURATION_TICKS = 5 * TICK_RATE;
+const ACID_THROW_RANGE = 5;
+const ACID_DEFAULT_THROW = 3;
+const BREW_RADIUS = 2.6;
+const BREW_FUSE_TICKS = Math.round(1.2 * TICK_RATE);
+
+/**
+ * Input buffer: an attack pressed this many ticks before the cooldown ends still
+ * fires the moment it does. Without it a press that lands 50ms early is simply
+ * dropped, and every class feels like it "eats" inputs at high attack speed.
+ */
+const ATTACK_BUFFER_TICKS = 4;
+/** Forward nudge on a melee swing, in tiles. Sells the weight of the hit. */
+const MELEE_LUNGE = 0.12;
 
 // Per-level gains once the talent tree (which ends at level 7) is exhausted.
 const POST_CAP_HP_PER_LEVEL = 12;
@@ -100,6 +137,10 @@ export type AuraBuffs = {
   critChance: number; // + crit chance (flat)
   hpRegenPerTick: number;
   eleDmgMult: number; // +% elemental damage multiplier
+  /** Haydut aura — movement speed bonus (0.08 = +8%). Optional so older callers stay valid. */
+  speedMult?: number;
+  /** Simyacı aura — extra mana per tick. */
+  manaRegenPerTick?: number;
 };
 
 export class Player {
@@ -135,6 +176,9 @@ export class Player {
   private reviveTicks = 0;
   private poisonTicks: number;
   private attackAnimTicks: number;
+  /** Ticks left on a buffered attack press (see ATTACK_BUFFER_TICKS). */
+  private attackBufferTicks = 0;
+  private attackBufferAim: number | undefined = undefined;
   // Dodge/roll state
   private dodging: boolean;
   private dodgeTicks: number;
@@ -452,7 +496,8 @@ export class Player {
     // mode, and it costs something: you cannot attack while sprinting, so it
     // buys repositioning rather than being a free permanent speed bonus.
     const sprintMult = this.sprinting ? SPRINT_SPEED_MULT : 1;
-    const speed = totalSpeed * PLAYER_SPEED * this.speedBoostMultiplier * this.slowMultiplier * dodgeMult * sprintMult / TICK_RATE;
+    const auraSpeed = 1 + (this.auraBuffs.speedMult ?? 0);
+    const speed = totalSpeed * PLAYER_SPEED * this.speedBoostMultiplier * this.slowMultiplier * dodgeMult * sprintMult * auraSpeed / TICK_RATE;
 
     // During dodge, use dodge direction; otherwise use input
     const moveX = this.dodging ? this.dodgeDir.x : dx;
@@ -481,13 +526,24 @@ export class Player {
       this.state.attacking = false;
     }
 
-    if (input.attack && !this.sprinting) {
+    // A press that arrives just before the cooldown ends is remembered for a few
+    // ticks instead of being dropped.
+    if (input.attack) {
+      this.attackBufferTicks = ATTACK_BUFFER_TICKS;
+      this.attackBufferAim = input.aimAngle;
+    } else if (this.attackBufferTicks > 0) {
+      this.attackBufferTicks--;
+    }
+
+    if ((input.attack || this.attackBufferTicks > 0) && !this.sprinting) {
       const cooldown = classStats.attackCooldown;
       const tickCooldown = Math.ceil(cooldown / (1000 / TICK_RATE));
 
       if (currentTick - this.state.lastAttackTime >= tickCooldown) {
-        const aimDir = this.resolveAimDirection(monsters, input.aimAngle);
+        const aimAngle = input.attack ? input.aimAngle : this.attackBufferAim;
+        const aimDir = this.resolveAimDirection(monsters, aimAngle);
         projectile = this.createAttack(aimDir ?? undefined);
+        this.attackBufferTicks = 0;
         // Only commit the cooldown and swing animation if the attack actually
         // happened. createAttack returns null when mage/healer lack mana, and
         // committing first burned the cooldown on a swing that never fired.
@@ -495,13 +551,23 @@ export class Player {
           this.attackAnimTicks = 4;
           this.state.attacking = true;
           this.state.lastAttackTime = currentTick;
+          // Melee swings step into the hit. Only when a target was actually
+          // found, so swinging at air never drags the player around.
+          if (aimDir && (this.state.class === 'warrior' || this.state.class === 'rogue')) {
+            const lx = this.state.position.x + aimDir.x * MELEE_LUNGE;
+            const ly = this.state.position.y + aimDir.y * MELEE_LUNGE;
+            if (!this.collidesWithWall(lx, this.state.position.y, tiles)) this.state.position.x = lx;
+            if (!this.collidesWithWall(this.state.position.x, ly, tiles)) this.state.position.y = ly;
+          }
         }
       }
+    } else if (this.sprinting) {
+      this.attackBufferTicks = 0;
     }
 
     // Mana regen (faster in solo) + talent bonus — drought halves it
     const baseManaRegen = this.isSolo ? SOLO_MANA_REGEN : 0.03;
-    const manaRegenRate = (baseManaRegen + this.talentBonuses.manaRegen) * (droughtActive ? 0.5 : 1);
+    const manaRegenRate = (baseManaRegen + this.talentBonuses.manaRegen + (this.auraBuffs.manaRegenPerTick ?? 0)) * (droughtActive ? 0.5 : 1);
     if (this.state.mana < this.state.maxMana) {
       this.state.mana = Math.min(this.state.maxMana, this.state.mana + manaRegenRate);
     }
@@ -576,7 +642,85 @@ export class Player {
           'holy_bolt',
         );
       }
+      case 'rogue': {
+        return new Projectile(
+          this.state.id,
+          spawnPos,
+          dir,
+          this.state.attack,
+          'dagger_slash',
+        );
+      }
+      case 'alchemist': {
+        if (this.state.mana < FLASK_MANA) return null;
+        this.state.mana -= FLASK_MANA;
+        return new Projectile(
+          this.state.id,
+          spawnPos,
+          dir,
+          this.state.attack,
+          'flask',
+        );
+      }
     }
+  }
+
+  /**
+   * Where a thrown ground effect lands: on the nearest enemy roughly along the
+   * aim, or `fallback` tiles ahead when nothing is there. Marches from the
+   * player so the point never ends up inside or behind a wall.
+   */
+  private resolveThrowPoint(
+    monsters: MonsterTarget[], aimAngle: number | undefined, tiles: TileType[][] | undefined,
+    maxRange: number, fallback: number,
+  ): Vec2 {
+    const dir = this.resolveAimDirection(monsters, aimAngle) ?? this.getFacingVector();
+    this.applyAimFacing(dir);
+    let dist = fallback;
+    let best = Infinity;
+    for (const m of monsters) {
+      if (!m.alive) continue;
+      const dx = m.position.x - this.state.position.x;
+      const dy = m.position.y - this.state.position.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > maxRange || d < 0.01) continue;
+      if ((dx / d) * dir.x + (dy / d) * dir.y < 0.92) continue;
+      if (d < best) best = d;
+    }
+    if (best !== Infinity) dist = best;
+
+    let x = this.state.position.x;
+    let y = this.state.position.y;
+    if (!tiles) return { x: x + dir.x * dist, y: y + dir.y * dist };
+    for (let travelled = 0; travelled < dist; travelled += 0.25) {
+      const nx = x + dir.x * 0.25;
+      const ny = y + dir.y * 0.25;
+      const t = tiles[Math.floor(ny)]?.[Math.floor(nx)];
+      if (t === undefined || t === 'wall' || t === 'void' || t === 'door_sealed') break;
+      x = nx;
+      y = ny;
+    }
+    return { x, y };
+  }
+
+  /** Temporary movement-speed buff (Büyük Karışım). Never shortens a stronger one. */
+  applyHaste(multiplier: number, ticks: number): void {
+    if (multiplier < this.speedBoostMultiplier && this.speedBoostTicks > 0) return;
+    this.speedBoostMultiplier = multiplier;
+    this.speedBoostTicks = Math.max(this.speedBoostTicks, ticks);
+  }
+
+  /**
+   * Fırsat Vuruşu — the rogue's passive. Hitting a monster that has committed to
+   * an attack (windup), is recovering from one, or is staggered deals more. It
+   * rewards exactly the play the attack anatomy asks for: read the telegraph,
+   * step in on the opening.
+   */
+  getOpportunityMult(attackPhase: string, staggerTicks: number): number {
+    if (this.state.class !== 'rogue') return 1;
+    return attackPhase === 'windup' || attackPhase === 'recovery' || staggerTicks > 0
+      ? ROGUE_OPPORTUNITY_MULT
+      : 1;
   }
 
   /**
@@ -1060,7 +1204,7 @@ export class Player {
     return this.shopBonuses.speed + this.talentBonuses.speed;
   }
 
-  useAbility(monsters: MonsterTarget[] = [], aimAngle?: number): ServerAbilityResult | null {
+  useAbility(monsters: MonsterTarget[] = [], aimAngle?: number, tiles?: TileType[][]): ServerAbilityResult | null {
     if (this.abilityCooldownTicks > 0) return null;
     const costReduction = 1 - this.talentBonuses.manaCostReduction;
     const abilityDmgMult = 1 + this.talentBonuses.abilityDamageBonus;
@@ -1130,11 +1274,70 @@ export class Player {
           radius: 4,
         };
       }
+      case 'rogue': {
+        // Gölge Adımı — dash along the aim, cutting everything on the way.
+        const cost = Math.floor(SHADOW_STEP_MANA * costReduction);
+        if (this.state.mana < cost) return null;
+        this.state.mana -= cost;
+        const dir = this.resolveAimDirection(monsters, aimAngle) ?? this.getFacingVector();
+        this.applyAimFacing(dir);
+        const from: Vec2 = { x: this.state.position.x, y: this.state.position.y };
+        let x = from.x;
+        let y = from.y;
+        if (tiles) {
+          for (let d = 0; d < SHADOW_STEP_DISTANCE; d += SHADOW_STEP_STEP) {
+            const nx = x + dir.x * SHADOW_STEP_STEP;
+            const ny = y + dir.y * SHADOW_STEP_STEP;
+            if (this.collidesWithWall(nx, ny, tiles)) break;
+            x = nx;
+            y = ny;
+          }
+        } else {
+          x += dir.x * SHADOW_STEP_DISTANCE;
+          y += dir.y * SHADOW_STEP_DISTANCE;
+        }
+        this.state.position.x = x;
+        this.state.position.y = y;
+        this.immunityTicks = Math.max(this.immunityTicks, SHADOW_STEP_IFRAME_TICKS);
+        this.abilityActiveTicks = SHADOW_STEP_IFRAME_TICKS;
+        this.abilityCooldownTicks = ABILITY_MAX_COOLDOWNS.rogue;
+        // Arrive ready to strike: the dash is an opener, not a pause.
+        this.state.lastAttackTime = 0;
+        // A dash cancels whatever was shoving the player around.
+        this.state.knockbackTicks = 0;
+        this.state.knockbackVx = 0;
+        this.state.knockbackVy = 0;
+        return {
+          type: 'shadow_step',
+          from,
+          to: { x, y },
+          damage: Math.floor(this.state.attack * 2.0 * abilityDmgMult),
+          width: SHADOW_STEP_WIDTH,
+        };
+      }
+      case 'alchemist': {
+        // Asit Havuzu — a lingering pool at the thrown point.
+        const cost = Math.floor(ACID_MANA * costReduction);
+        if (this.state.mana < cost) return null;
+        this.state.mana -= cost;
+        this.abilityActiveTicks = 6;
+        this.attackAnimTicks = 4;
+        this.abilityCooldownTicks = ABILITY_MAX_COOLDOWNS.alchemist;
+        const position = this.resolveThrowPoint(monsters, aimAngle, tiles, ACID_THROW_RANGE, ACID_DEFAULT_THROW);
+        return {
+          type: 'acid_flask',
+          position,
+          radius: ACID_RADIUS,
+          splashDamage: Math.floor(this.state.attack * 0.8 * abilityDmgMult),
+          tickDamage: Math.max(1, Math.floor(this.state.attack * 0.4 * abilityDmgMult)),
+          durationTicks: ACID_DURATION_TICKS,
+        };
+      }
     }
   }
 
   /** Per-class ultimate ability — level 5+ required, 45s cooldown, 60 mana */
-  useUltimate(monsters: MonsterTarget[] = [], aimAngle?: number): ServerUltimateResult | null {
+  useUltimate(monsters: MonsterTarget[] = [], aimAngle?: number, tiles?: TileType[][]): ServerUltimateResult | null {
     if (this.state.level < ULTIMATE_UNLOCK_LEVEL) return null;
     if (this.ultimateCooldownTicks > 0) return null;
     const costReduction = 1 - this.talentBonuses.manaCostReduction;
@@ -1202,6 +1405,40 @@ export class Player {
         this.immunityTicks = IMMUNITY_TICKS_DEFAULT;
         return { type: 'divine_intervention', healAmount, immunityTicks: IMMUNITY_TICKS_DEFAULT };
       }
+      case 'rogue': {
+        // Bıçak Fırtınası — a full ring of piercing knives. Strongest when the
+        // rogue is standing in the middle of the pack, which is where it lives.
+        const projs: Projectile[] = [];
+        const base = Math.atan2(this.getFacingVector().y, this.getFacingVector().x);
+        const dmg = Math.floor(this.state.attack * 1.5 * abilityDmgMult);
+        for (let i = 0; i < BLADE_STORM_KNIVES; i++) {
+          const angle = base + (i / BLADE_STORM_KNIVES) * Math.PI * 2;
+          const dir: Vec2 = { x: Math.cos(angle), y: Math.sin(angle) };
+          const spawnPos: Vec2 = {
+            x: this.state.position.x + dir.x * 0.4,
+            y: this.state.position.y + dir.y * 0.4,
+          };
+          const knife = new Projectile(this.state.id, spawnPos, dir, dmg, 'throwing_knife');
+          knife.pierceRemaining = BLADE_STORM_PIERCE;
+          projs.push(knife);
+        }
+        this.immunityTicks = Math.max(this.immunityTicks, 10);
+        this.attackAnimTicks = 10;
+        return { type: 'blade_storm', projectiles: projs };
+      }
+      case 'alchemist': {
+        // Büyük Karışım — thrown, burns down a fuse, then goes off.
+        const position = this.resolveThrowPoint(monsters, aimAngle, tiles, ACID_THROW_RANGE, ACID_DEFAULT_THROW);
+        this.attackAnimTicks = 6;
+        return {
+          type: 'grand_mixture',
+          position,
+          radius: BREW_RADIUS,
+          damage: Math.floor(this.state.attack * 3.2 * abilityDmgMult),
+          healAmount: Math.floor((25 + this.state.attack * 0.8) * abilityDmgMult),
+          fuseTicks: BREW_FUSE_TICKS,
+        };
+      }
     }
   }
 
@@ -1222,7 +1459,8 @@ export class Player {
 
   /** Kritik vuruş kontrolü */
   rollCrit(): { isCrit: boolean; multiplier: number } {
-    const totalCrit = this.talentBonuses.critChance + this.auraBuffs.critChance;
+    const baseCrit = this.state.class === 'rogue' ? ROGUE_BASE_CRIT : 0;
+    const totalCrit = baseCrit + this.talentBonuses.critChance + this.auraBuffs.critChance;
     if (totalCrit > 0 && Math.random() < totalCrit) {
       return { isCrit: true, multiplier: this.talentBonuses.critMultiplier };
     }
@@ -1241,6 +1479,8 @@ export class Player {
     if (this.auraBuffs.eleDmgMult > 0) auraParts.push('mage');
     if (this.auraBuffs.critChance > 0) auraParts.push('archer');
     if (this.auraBuffs.hpRegenPerTick > 0) auraParts.push('healer');
+    if ((this.auraBuffs.speedMult ?? 0) > 0) auraParts.push('rogue');
+    if ((this.auraBuffs.manaRegenPerTick ?? 0) > 0) auraParts.push('alchemist');
 
     return {
       ...this.state,

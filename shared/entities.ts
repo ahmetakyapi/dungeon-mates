@@ -146,7 +146,8 @@ export type ProjectileState = {
   direction: Vec2;
   damage: number;
   lifetime: number;
-  type: 'arrow' | 'fireball' | 'sword_slash' | 'holy_bolt' | 'stone_shard' | 'spirit_bolt';
+  type: 'arrow' | 'fireball' | 'sword_slash' | 'holy_bolt' | 'stone_shard' | 'spirit_bolt'
+    | 'dagger_slash' | 'throwing_knife' | 'flask';
 };
 
 export type LootState = {
@@ -177,6 +178,25 @@ export type DungeonRoom = {
   monsterIds: string[];
 };
 
+// --- Zemin Alanları ---
+// Bir oyuncunun yere bıraktığı, birkaç saniye yaşayan alan. Simyacı için eklendi
+// ama sınıfa bağlı değil: tür ne yaptığını, sunucu ne zaman biteceğini söyler.
+//   acid — içindeki canavarlara aralıklı hasar verir ve yavaşlatır
+//   brew — fitili yanan Büyük Karışım; süre bitince patlar (düşmana hasar, dosta şifa)
+export type GroundZoneKind = 'acid' | 'brew';
+
+export type GroundZoneState = {
+  id: string;
+  ownerId: string;
+  kind: GroundZoneKind;
+  position: Vec2;
+  /** Yarıçap (tile). */
+  radius: number;
+  ticksLeft: number;
+  /** Başlangıç ömrü — istemci dolum/sönüm oranını bundan çıkarır. */
+  totalTicks: number;
+};
+
 // --- Oyun Durumu ---
 export type GameState = {
   roomCode: string;
@@ -186,6 +206,8 @@ export type GameState = {
   monsters: Record<string, MonsterState>;
   projectiles: Record<string, ProjectileState>;
   loot: Record<string, LootState>;
+  /** Oyuncuların bıraktığı zemin alanları. Boşken hiç gönderilmez. */
+  zones?: Record<string, GroundZoneState>;
   dungeon: {
     tiles: TileType[][];
     rooms: DungeonRoom[];
@@ -240,4 +262,6 @@ export type UltimateKind =
   | 'berserker_rush'       // warrior: 5x rapid sword slashes
   | 'arcane_nova'          // mage: large AoE, triggers fire+ice reactions
   | 'piercing_volley'      // archer: 8 arrows wide fan, 2x pierce
-  | 'divine_intervention'; // healer: full team heal + 3s immunity
+  | 'divine_intervention'  // healer: full team heal + 3s immunity
+  | 'blade_storm'          // rogue: 12 piercing knives in a ring
+  | 'grand_mixture';       // alchemist: delayed bomb — damages foes, heals allies

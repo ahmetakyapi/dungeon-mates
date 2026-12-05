@@ -19,7 +19,8 @@
     "check:modifiers": "tsx scripts/modifier-check.ts",
     "check:audio": "tsx scripts/audio-check.ts",
     "check:boss": "tsx scripts/boss-check.ts",
-    "check:lobby": "tsx scripts/lobby-check.ts"
+    "check:lobby": "tsx scripts/lobby-check.ts",
+    "check:classes": "tsx scripts/class-check.ts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

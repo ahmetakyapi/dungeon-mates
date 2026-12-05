@@ -331,6 +331,100 @@ export class SoundManager {
     this.playTone(base * 3, 0.15, 'sine', 0.1, base * 4, ctx.currentTime + 0.08);
   }
 
+  // ----- Haydut -----
+
+  /** Twin daggers — two thin, bright cuts a few milliseconds apart. No bass: the rogue's hits are quick, not heavy. */
+  playDaggerSlash(): void {
+    if (!this.canPlay('daggerSlash', 90)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const v = 0.9 + Math.random() * 0.25;
+    this.playNoise(0.05, 0.12, 5200 * v, 'highpass');
+    this.playTone(2100 * v, 0.05, 'triangle', 0.1, 900 * v);
+    this.playNoise(0.05, 0.1, 6200 * v, 'highpass', ctx.currentTime + 0.045);
+    this.playTone(2600 * v, 0.045, 'triangle', 0.08, 1100 * v, ctx.currentTime + 0.045);
+  }
+
+  /** Gölge Adımı — a breath of air sucked in, then a low reversed thump on arrival. */
+  playShadowStep(): void {
+    if (!this.canPlay('shadowStep', 200)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playNoise(0.16, 0.2, 1400, 'bandpass');
+    this.playTone(520, 0.16, 'sine', 0.14, 90);
+    this.playTone(70, 0.14, 'sine', 0.24, 45, ctx.currentTime + 0.1);
+    this.playNoise(0.07, 0.14, 4800, 'highpass', ctx.currentTime + 0.12);
+  }
+
+  /** Bıçak Fırtınası — a rising whirl with a rattle of steel on top. */
+  playBladeStorm(): void {
+    if (!this.canPlay('bladeStorm', 400)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(260, 0.4, 'sawtooth', 0.12, 1300);
+    this.playNoise(0.4, 0.16, 3000, 'bandpass');
+    for (let i = 0; i < 6; i++) {
+      const t = ctx.currentTime + 0.03 + i * 0.045;
+      this.playTone(1900 + i * 180, 0.04, 'triangle', 0.09, 1000, t);
+      this.playNoise(0.03, 0.07, 6500, 'highpass', t);
+    }
+  }
+
+  // ----- Simyacı -----
+
+  /** Flask leaving the hand — a soft whoop and a slosh. */
+  playFlaskThrow(): void {
+    if (!this.canPlay('flaskThrow', 150)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const v = 0.92 + Math.random() * 0.16;
+    this.playTone(300 * v, 0.14, 'sine', 0.16, 640 * v);
+    this.playNoise(0.08, 0.07, 1800, 'bandpass', ctx.currentTime + 0.02);
+    this.playTone(900 * v, 0.03, 'sine', 0.06, 1300 * v, ctx.currentTime + 0.07);
+  }
+
+  /** Glass breaking and the contents hissing out. */
+  playFlaskBurst(): void {
+    if (!this.canPlay('flaskBurst', 90)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const v = 0.9 + Math.random() * 0.2;
+    this.playNoise(0.06, 0.22, 5500 * v, 'highpass');
+    this.playTone(2400 * v, 0.04, 'square', 0.07, 1500 * v);
+    this.playTone(3300 * v, 0.03, 'square', 0.05, 2100 * v, ctx.currentTime + 0.02);
+    this.playNoise(0.22, 0.12, 2600, 'bandpass', ctx.currentTime + 0.03);
+    this.playTone(160 * v, 0.1, 'triangle', 0.12, 70 * v);
+  }
+
+  /** Asit Havuzu spreading — a long sizzle with bubbles popping through it. */
+  playAcidPool(): void {
+    if (!this.canPlay('acidPool', 300)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playNoise(0.45, 0.16, 3200, 'bandpass');
+    this.playTone(110, 0.3, 'triangle', 0.16, 60);
+    for (let i = 0; i < 5; i++) {
+      const t = ctx.currentTime + 0.06 + i * 0.07 + Math.random() * 0.03;
+      const f = 380 + Math.random() * 420;
+      this.playTone(f, 0.05, 'sine', 0.09, f * 1.9, t);
+    }
+  }
+
+  /** Büyük Karışım going off — sub thump, glass, and a rising major shimmer for the heal. */
+  playBrewBlast(): void {
+    if (!this.canPlay('brewBlast', 400)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(95, 0.4, 'sine', 0.34, 34);
+    this.playNoise(0.35, 0.34, 1100, 'lowpass');
+    this.playNoise(0.1, 0.2, 5000, 'highpass');
+    this.playTone(240, 0.22, 'sawtooth', 0.14, 70);
+    const base = 523;
+    this.playTone(base, 0.3, 'sine', 0.1, undefined, ctx.currentTime + 0.12);
+    this.playTone(base * 1.26, 0.3, 'sine', 0.09, undefined, ctx.currentTime + 0.18);
+    this.playTone(base * 1.5, 0.36, 'sine', 0.09, undefined, ctx.currentTime + 0.24);
+  }
+
   // =====================
   // SFX - Hit/Damage
   // =====================

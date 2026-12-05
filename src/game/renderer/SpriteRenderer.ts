@@ -6,6 +6,10 @@
 import type { Direction, PlayerClass, MonsterType, TileType, LootType, ProjectileState } from '../../../shared/types';
 import { CLASS_STATS, MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
 import type { FloorTheme } from '../../../shared/types';
+import {
+  drawRogue, drawAlchemist,
+  drawDaggerSlashProjectile, drawThrowingKnifeProjectile, drawFlaskProjectile,
+} from './ClassSprites';
 
 // --- Color utilities ---
 const hexToRgb = (hex: string): [number, number, number] => {
@@ -139,6 +143,15 @@ const DIRECTIONAL_MONSTERS: ReadonlySet<string> = new Set([
   'rat', 'dark_knight', 'boss_flame_knight',
 ]);
 const spriteCache = new Map<CacheKey, HTMLCanvasElement>();
+
+/**
+ * Margin baked around a player sprite. Player sprites are authored against a
+ * 16×16 cell but routinely draw outside it — helmet plumes, hat tips, a sword
+ * at full extension — and a cell-sized cache canvas silently cropped all of
+ * that. The cell is unchanged; the canvas is simply larger than it.
+ */
+const PLAYER_SPRITE_PAD = 8;
+const PLAYER_SPRITE_SIZE = 16 + PLAYER_SPRITE_PAD * 2;
 
 // Tile cache moved to SpriteRenderer instance to avoid HMR stale cache issues
 
@@ -375,23 +388,30 @@ export class SpriteRenderer {
       ? ((frame % ANIM_PERIOD) + ANIM_PERIOD) % ANIM_PERIOD
       : IDLE_ANIM_IDX;
     const cacheKey = `player_${playerClass}_${facing}_${atkFrame}_${animIdx}`;
-    const cached = getCachedSprite(cacheKey, 16, 16, (sprCtx) => {
+    const cached = getCachedSprite(cacheKey, PLAYER_SPRITE_SIZE, PLAYER_SPRITE_SIZE, (sprCtx) => {
+      const o = PLAYER_SPRITE_PAD;
       switch (playerClass) {
         case 'warrior':
-          this.drawWarrior(sprCtx, 0, 0, facing, attacking, animIdx);
+          this.drawWarrior(sprCtx, o, o, facing, attacking, animIdx);
           break;
         case 'mage':
-          this.drawMage(sprCtx, 0, 0, facing, attacking, animIdx);
+          this.drawMage(sprCtx, o, o, facing, attacking, animIdx);
           break;
         case 'archer':
-          this.drawArcher(sprCtx, 0, 0, facing, attacking, animIdx);
+          this.drawArcher(sprCtx, o, o, facing, attacking, animIdx);
           break;
         case 'healer':
-          this.drawHealer(sprCtx, 0, 0, facing, attacking, animIdx);
+          this.drawHealer(sprCtx, o, o, facing, attacking, animIdx);
+          break;
+        case 'rogue':
+          drawRogue(sprCtx, o, o, facing, attacking, animIdx);
+          break;
+        case 'alchemist':
+          drawAlchemist(sprCtx, o, o, facing, attacking, animIdx);
           break;
       }
     }, true);
-    ctx.drawImage(cached, Math.floor(x), Math.floor(y + breatheY));
+    ctx.drawImage(cached, Math.floor(x) - PLAYER_SPRITE_PAD, Math.floor(y + breatheY) - PLAYER_SPRITE_PAD);
 
     // Shield glow overlay for warrior ability
     if (abilityActive && playerClass === 'warrior') {
@@ -3937,8 +3957,12 @@ export class SpriteRenderer {
     vy = 0,
     dirX = 0,
     dirY = 0,
+    life = 0,
   ): void {
     switch (type) {
+      case 'dagger_slash': drawDaggerSlashProjectile(ctx, x, y, frame, dirX, dirY); break;
+      case 'throwing_knife': drawThrowingKnifeProjectile(ctx, x, y, vx, vy); break;
+      case 'flask': drawFlaskProjectile(ctx, x, y, frame, life); break;
       case 'arrow': this.drawArrowProjectile(ctx, x, y, vx, vy); break;
       case 'fireball': this.drawFireballProjectile(ctx, x, y, frame); break;
       case 'sword_slash': this.drawSwordSlashProjectile(ctx, x, y, frame, dirX, dirY); break;

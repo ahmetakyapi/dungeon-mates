@@ -459,6 +459,8 @@ function GamePage() {
         case 'archer': sound.playArrowShoot(); break;
         case 'mage': sound.playFireball(); break;
         case 'healer': sound.playHolyBolt(); break;
+        case 'rogue': sound.playDaggerSlash(); break;
+        case 'alchemist': sound.playFlaskThrow(); break;
       }
     }
   }, [localPlayer?.attacking, localPlayer?.class, sound]);

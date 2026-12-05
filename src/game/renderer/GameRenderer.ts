@@ -11,6 +11,7 @@ import { Camera } from './Camera';
 import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y } from './SpriteRenderer';
 import { drawPixelText, drawPixelTextOutlined, measurePixelText, PIXEL_FONT_HEIGHT } from './PixelFont';
 import { ParticleSystem } from './ParticleSystem';
+import { ClassFx } from './ClassFx';
 import { DecalSystem, DECAL_BLOOD, DECAL_SCORCH, DECAL_FROST, DECAL_CRATER } from './DecalSystem';
 
 // Logical render resolution
@@ -340,6 +341,9 @@ export class GameRenderer {
     facing: Direction; isElite: boolean; tipDir: number;
   }> = [];
 
+  /** Haydut / Simyacı skill visuals: ground zones, dash ghosts, flask bursts. */
+  private readonly classFx: ClassFx;
+
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
@@ -367,6 +371,13 @@ export class GameRenderer {
     this.camera = new Camera(this.logicalWidth, this.logicalHeight);
     this.sprites = new SpriteRenderer();
     this.particles = new ParticleSystem();
+    this.classFx = new ClassFx(this.particles, this.sprites, this.camera, {
+      onBrewBlast: (wx, wy, radiusPx) => {
+        this.triggerScreenFlash('#d9f99d', 0.2);
+        this.camera.shake(3.5, 260);
+        this.addScorch(wx, wy, radiusPx / 22);
+      },
+    });
 
     // Auto-detect quality on mobile + set default zoom
     if (this.isMobile) {
@@ -674,6 +685,8 @@ export class GameRenderer {
       mage: '#a78bfa',
       archer: '#22c55e',
       healer: '#fde68a',
+      rogue: '#67e8f9',
+      alchemist: '#bef264',
     };
     const color = classColor[playerClass] ?? '#ffffff';
 
@@ -699,6 +712,13 @@ export class GameRenderer {
         break;
       case 'divine_intervention':
         this.particles.emitHealSparkles(wx, wy);
+        break;
+      case 'blade_storm':
+        this.particles.emitBladeStorm(wx, wy);
+        break;
+      case 'grand_mixture':
+        // The blast itself comes later, at the brew — this is just the throw.
+        this.particles.emitPoisonCloud(wx, wy);
         break;
     }
   }
@@ -970,6 +990,11 @@ export class GameRenderer {
     // incoming attack is readable even in a crowded room.
     this.renderTelegraphs(ctx, monstersArr, camX, camY);
 
+    // 4c. Player-made ground zones (acid pools, fused brews) and their one-shot
+    // effects. Same layer as telegraphs: on the floor, under everything.
+    this.classFx.update(state, playersArr, projectilesArr, localPlayerId, this.animFrame, dt, preset.particles);
+    this.classFx.renderGround(ctx, state, camX, camY, this.animFrame);
+
     // 5. Render loot
     this.renderLoot(ctx, lootArr, camX, camY);
 
@@ -979,7 +1004,8 @@ export class GameRenderer {
     // 7. Render projectiles
     this.renderProjectiles(ctx, projectilesArr, camX, camY);
 
-    // 8. Render players
+    // 8. Render players (dash afterimages first, so the rogue stands on top of them)
+    this.classFx.renderGhosts(ctx, camX, camY, this.animFrame);
     this.renderPlayers(ctx, playersArr, state, camX, camY, localPlayerId, dt);
 
     // 8c. Fog of war, now drawn OVER the entities.
@@ -1594,7 +1620,7 @@ export class GameRenderer {
       const wx = proj.position.x * TILE_SIZE;
       const wy = proj.position.y * TILE_SIZE;
 
-      if (proj.type === 'arrow') {
+      if (proj.type === 'arrow' || proj.type === 'throwing_knife') {
         this.particles.emitArrowTrail(wx, wy);
       } else if (proj.type === 'fireball') {
         this.particles.emitFireTrail(wx, wy);
@@ -2259,11 +2285,12 @@ export class GameRenderer {
           proj.velocity.y,
           dirX,
           dirY,
+          proj.lifetime + 1,
         );
         ctx.globalAlpha = 1;
       }
 
-      this.sprites.drawProjectile(ctx, sx, sy, proj.type, this.animFrame, proj.velocity.x, proj.velocity.y, dirX, dirY);
+      this.sprites.drawProjectile(ctx, sx, sy, proj.type, this.animFrame, proj.velocity.x, proj.velocity.y, dirX, dirY, proj.lifetime);
     }
   }
 
@@ -2473,6 +2500,8 @@ export class GameRenderer {
             mage: '#c4b5fd',
             archer: '#86efac',
             healer: '#fde68a',
+            rogue: '#67e8f9',
+            alchemist: '#bef264',
           };
           const baseR = TILE_SIZE * 0.55;
           ctx.save();

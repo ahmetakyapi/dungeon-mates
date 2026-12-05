@@ -66,6 +66,16 @@ export const TALENT_BRANCH_NAMES: Record<PlayerClass, Record<TalentBranch, { nam
     branch_b: { name: 'Koruyucu', emoji: '🛡️', description: 'Savunma ve dayanıklılık' },
     branch_c: { name: 'Ruh Bağı', emoji: '💫', description: 'Mana verimliliği ve destek' },
   },
+  rogue: {
+    branch_a: { name: 'Suikastçı', emoji: '🗡️', description: 'Kritik vuruş ve ham hasar' },
+    branch_b: { name: 'Gölge', emoji: '🌑', description: 'Hız, kaçınma ve Gölge Adımı' },
+    branch_c: { name: 'Zehirci', emoji: '☠️', description: 'Zehir ve can çalma' },
+  },
+  alchemist: {
+    branch_a: { name: 'Yıkıcı', emoji: '💥', description: 'Patlama ve asit hasarı' },
+    branch_b: { name: 'Otacı', emoji: '🌿', description: 'Dayanıklılık ve takım desteği' },
+    branch_c: { name: 'Damıtıcı', emoji: '⚗️', description: 'Mana verimliliği ve bekleme süresi' },
+  },
 } as const;
 
 // Her sınıf, her dal, her level için talent tanımları
@@ -161,5 +171,51 @@ export const TALENT_TREE: Record<PlayerClass, TalentDef[]> = {
     { id: 'h_c5', name: 'Manevi Güç', description: '%25 mana azalma, +8 saldırı', branch: 'branch_c', level: 5, effects: { manaCostReduction: 0.25, attack: 8 } },
     { id: 'h_c6', name: 'Ruh Ustası', description: '+40 max mana, %30 mana azalma, regen', branch: 'branch_c', level: 6, effects: { maxMana: 40, manaCostReduction: 0.3, manaRegen: 0.08 } },
     { id: 'h_c7', name: 'Ruh Efendisi', description: '+50 max mana, %40 mana azalma, %10 öldürme refund, %40 aura', branch: 'branch_c', level: 7, effects: { maxMana: 50, manaCostReduction: 0.4, killRefund: 0.1, auraBoost: 0.4, manaRegen: 0.1 } },
+  ],
+  rogue: [
+    // Suikastçı (branch_a) — kritik ve ham hasar. Haydut %15 kritik şansıyla başlar.
+    { id: 'r_a2', name: 'Keskin Uç', description: '+%8 kritik şansı, +3 saldırı', branch: 'branch_a', level: 2, effects: { critChance: 0.08, attack: 3 } },
+    { id: 'r_a3', name: 'Şah Damarı', description: '+5 saldırı, kritik 2x hasar', branch: 'branch_a', level: 3, effects: { attack: 5, critMultiplier: 2.0 } },
+    { id: 'r_a4', name: 'Pusu', description: '+%10 kritik şansı, +4 saldırı', branch: 'branch_a', level: 4, effects: { critChance: 0.1, attack: 4 } },
+    { id: 'r_a5', name: 'Soğukkanlı', description: '+8 saldırı, kritik 2.4x hasar', branch: 'branch_a', level: 5, effects: { attack: 8, critMultiplier: 2.4 } },
+    { id: 'r_a6', name: 'İnfaz', description: '+%12 kritik şansı, +10 saldırı', branch: 'branch_a', level: 6, effects: { critChance: 0.12, attack: 10 } },
+    { id: 'r_a7', name: 'Gece Yarısı Hükmü', description: '+12 saldırı, kritik 2.8x hasar, öldürünce bekleme süresi kısalır', branch: 'branch_a', level: 7, effects: { attack: 12, critMultiplier: 2.8, killRefund: 0.25 } },
+    // Gölge (branch_b) — hız, kaçınma, Gölge Adımı ve Bıçak Fırtınası hasarı
+    { id: 'r_b2', name: 'Hafif Ayak', description: '+0.2 hız, %8 kaçınma', branch: 'branch_b', level: 2, effects: { speed: 0.2, dodgeChance: 0.08 } },
+    { id: 'r_b3', name: 'Karanlık Geçit', description: 'Yetenek hasarı %25 artar, +10 max mana', branch: 'branch_b', level: 3, effects: { abilityDamageBonus: 0.25, maxMana: 10 } },
+    { id: 'r_b4', name: 'Sis Perdesi', description: '%10 kaçınma, +15 max HP', branch: 'branch_b', level: 4, effects: { dodgeChance: 0.1, maxHp: 15 } },
+    { id: 'r_b5', name: 'Gölge Dansı', description: 'Yetenek hasarı %35 artar, +5 saldırı', branch: 'branch_b', level: 5, effects: { abilityDamageBonus: 0.35, attack: 5 } },
+    { id: 'r_b6', name: 'İz Bırakmaz', description: '+0.3 hız, %12 kaçınma, +8 saldırı', branch: 'branch_b', level: 6, effects: { speed: 0.3, dodgeChance: 0.12, attack: 8 } },
+    { id: 'r_b7', name: 'Gölgelerin Efendisi', description: 'Yetenek hasarı %50 artar, +10 saldırı, ultimate %30 daha sık', branch: 'branch_b', level: 7, effects: { abilityDamageBonus: 0.5, attack: 10, ultimateCdr: 0.3 } },
+    // Zehirci (branch_c) — zehir ve can çalma
+    { id: 'r_c2', name: 'Zehirli Ağız', description: 'Vuruşlar %25 ihtimalle zehirler, +2 saldırı', branch: 'branch_c', level: 2, effects: { poisonInfusion: 0.25, attack: 2 } },
+    { id: 'r_c3', name: 'Kan Tadı', description: '%8 can çalma, +10 max HP', branch: 'branch_c', level: 3, effects: { lifesteal: 0.08, maxHp: 10 } },
+    { id: 'r_c4', name: 'Engerek Dişi', description: 'Vuruşlar %45 ihtimalle zehirler, +4 saldırı', branch: 'branch_c', level: 4, effects: { poisonInfusion: 0.45, attack: 4 } },
+    { id: 'r_c5', name: 'Yara Kapatan', description: '%8 can çalma, +20 max HP, +4 savunma', branch: 'branch_c', level: 5, effects: { lifesteal: 0.08, maxHp: 20, defense: 4 } },
+    { id: 'r_c6', name: 'Baldıran', description: 'Vuruşlar %65 ihtimalle zehirler, +8 saldırı', branch: 'branch_c', level: 6, effects: { poisonInfusion: 0.65, attack: 8 } },
+    { id: 'r_c7', name: 'Kara Dul', description: 'Vuruşlar %85 ihtimalle zehirler, %10 can çalma, +10 saldırı, +25 max HP', branch: 'branch_c', level: 7, effects: { poisonInfusion: 0.85, lifesteal: 0.1, attack: 10, maxHp: 25 } },
+  ],
+  alchemist: [
+    // Yıkıcı (branch_a) — şişe, Asit Havuzu ve Büyük Karışım hasarı
+    { id: 's_a2', name: 'Sert Karışım', description: '+6 saldırı', branch: 'branch_a', level: 2, effects: { attack: 6 } },
+    { id: 's_a3', name: 'Kezzap', description: '+5 saldırı, yetenek hasarı %20 artar', branch: 'branch_a', level: 3, effects: { attack: 5, abilityDamageBonus: 0.2 } },
+    { id: 's_a4', name: 'Uçucu Öz', description: '+8 saldırı, %10 kritik şansı', branch: 'branch_a', level: 4, effects: { attack: 8, critChance: 0.1 } },
+    { id: 's_a5', name: 'Kaynar Kazan', description: '+6 saldırı, yetenek hasarı %30 artar', branch: 'branch_a', level: 5, effects: { attack: 6, abilityDamageBonus: 0.3 } },
+    { id: 's_a6', name: 'Barut Tozu', description: '+14 saldırı, %10 kritik şansı', branch: 'branch_a', level: 6, effects: { attack: 14, critChance: 0.1 } },
+    { id: 's_a7', name: 'Felsefe Taşı', description: '+16 saldırı, yetenek hasarı %45 artar, öldürünce bekleme süresi kısalır', branch: 'branch_a', level: 7, effects: { attack: 16, abilityDamageBonus: 0.45, killRefund: 0.2 } },
+    // Otacı (branch_b) — dayanıklılık; Büyük Karışım'ın şifası yetenek bonusuyla büyür
+    { id: 's_b2', name: 'Şifalı Çay', description: '+15 max HP, can yenilenmesi', branch: 'branch_b', level: 2, effects: { maxHp: 15, hpRegen: 0.03 } },
+    { id: 's_b3', name: 'Kalın Önlük', description: '+8 savunma, +10 max HP', branch: 'branch_b', level: 3, effects: { defense: 8, maxHp: 10 } },
+    { id: 's_b4', name: 'Kuvvet Şurubu', description: 'Yetenek gücü %20 artar, +4 saldırı', branch: 'branch_b', level: 4, effects: { abilityDamageBonus: 0.2, attack: 4 } },
+    { id: 's_b5', name: 'Panzehir', description: '+25 max HP, +8 savunma, can yenilenmesi', branch: 'branch_b', level: 5, effects: { maxHp: 25, defense: 8, hpRegen: 0.04 } },
+    { id: 's_b6', name: 'Hayat İksiri', description: 'Yetenek gücü %30 artar, +30 max HP', branch: 'branch_b', level: 6, effects: { abilityDamageBonus: 0.3, maxHp: 30 } },
+    { id: 's_b7', name: 'Ab-ı Hayat', description: '+40 max HP, +12 savunma, aura menzili %40 artar, ultimate %25 daha sık', branch: 'branch_b', level: 7, effects: { maxHp: 40, defense: 12, auraBoost: 0.4, ultimateCdr: 0.25 } },
+    // Damıtıcı (branch_c) — mana ve bekleme süresi
+    { id: 's_c2', name: 'İnce Süzgeç', description: '+20 max mana, mana yenilenmesi', branch: 'branch_c', level: 2, effects: { maxMana: 20, manaRegen: 0.03 } },
+    { id: 's_c3', name: 'Tasarruflu Ölçü', description: 'Mana maliyeti %15 azalır, +4 saldırı', branch: 'branch_c', level: 3, effects: { manaCostReduction: 0.15, attack: 4 } },
+    { id: 's_c4', name: 'Çift Damıtma', description: '+25 max mana, mana yenilenmesi', branch: 'branch_c', level: 4, effects: { maxMana: 25, manaRegen: 0.04 } },
+    { id: 's_c5', name: 'Saf Öz', description: 'Mana maliyeti %15 azalır, +6 saldırı', branch: 'branch_c', level: 5, effects: { manaCostReduction: 0.15, attack: 6 } },
+    { id: 's_c6', name: 'Usta İşi', description: '+30 max mana, +8 saldırı, öldürünce bekleme süresi kısalır', branch: 'branch_c', level: 6, effects: { maxMana: 30, attack: 8, killRefund: 0.15 } },
+    { id: 's_c7', name: 'Büyük Eser', description: 'Mana maliyeti %10 azalır, +10 saldırı, ultimate %35 daha sık, öldürünce bekleme süresi kısalır', branch: 'branch_c', level: 7, effects: { manaCostReduction: 0.1, attack: 10, ultimateCdr: 0.35, killRefund: 0.15 } },
   ],
 } as const;

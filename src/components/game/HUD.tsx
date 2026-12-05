@@ -3,7 +3,7 @@
 import { useMemo, useState, useCallback, useEffect, useRef, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { PlayerState, GameState, DungeonRoom, PlayerClass, MonsterState, MonsterType, TileType, FloorModifier } from '../../../shared/types';
-import { CLASS_STATS, DIFFICULTY_INFO, xpForLevel, totalXpForLevel, monsterDisplay } from '../../../shared/types';
+import { CLASS_SKILLS, CLASS_STATS, DIFFICULTY_INFO, xpForLevel, totalXpForLevel, monsterDisplay } from '../../../shared/types';
 import { KillFeed, createKillFeedEntry } from './KillFeed';
 import type { KillFeedEntry } from './KillFeed';
 import { PlayerHoverCard } from './PlayerHoverCard';
@@ -984,6 +984,8 @@ const ACTION_ICONS: Record<PlayerClass, string> = {
   mage: '🔮',
   archer: '🏹',
   healer: '✨',
+  rogue: '🗡',
+  alchemist: '⚗',
 } as const;
 
 function ActionInfo({
@@ -1071,12 +1073,11 @@ function DodgeInfo({ dodgeCooldownPct }: { dodgeCooldownPct: number }) {
 
 // --- Ability Info ---
 
-const ABILITY_META: Record<PlayerClass, { icon: string; label: string }> = {
-  warrior: { icon: '🛡', label: 'Kalkan' },
-  mage: { icon: '❄', label: 'Buz' },
-  archer: { icon: '🏹', label: 'Oklar' },
-  healer: { icon: '💚', label: 'Şifa' },
-} as const;
+// Icon and short label come from shared/classes.ts, same source as class select.
+const abilityMeta = (cls: PlayerClass): { icon: string; label: string } => {
+  const ability = CLASS_SKILLS[cls].ability;
+  return { icon: ability.icon, label: ability.short };
+};
 
 function AbilityInfo({
   abilityCooldownPct,
@@ -1090,7 +1091,7 @@ function AbilityInfo({
   const radius = 16;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - abilityCooldownPct);
-  const meta = ABILITY_META[playerClass];
+  const meta = abilityMeta(playerClass);
   const isReady = abilityCooldownPct === 0 && !abilityActive;
 
   return (
@@ -1391,7 +1392,7 @@ export function HUD({ player, gameState, fps, showFps = false, attackCooldownPct
     (playerName: string, playerClass: string, monsterName: string, xp: number) => {
       const entry = createKillFeedEntry(
         playerName,
-        playerClass as 'warrior' | 'mage' | 'archer',
+        playerClass as PlayerClass,
         monsterName,
         xp,
       );
@@ -1575,7 +1576,7 @@ export function HUD({ player, gameState, fps, showFps = false, attackCooldownPct
                       />
                     )}
                     <span className="font-bold">[F]</span>
-                    <span>{ready ? 'Ultimate Hazır' : `Ultimate ${cdSecs} sn`}</span>
+                    <span>{ready ? `${CLASS_SKILLS[player.class].ultimate.name} Hazır` : `${CLASS_SKILLS[player.class].ultimate.name} ${cdSecs} sn`}</span>
                   </div>
                 </motion.div>
               );

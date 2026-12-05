@@ -19,6 +19,8 @@
  * and the palettes come from the same class colours the HUD uses.
  */
 
+import type { PlayerClass } from '../../../shared/types';
+
 export const PORTRAIT_W = 48;
 export const PORTRAIT_H = 64;
 
@@ -44,7 +46,7 @@ type PortraitPalette = {
 
 const SKIN: Ramp = { shadow: '#a3654a', base: '#d99b74', light: '#f0bd94', hi: '#ffe0c2' };
 
-const PALETTES: Record<string, PortraitPalette> = {
+const PALETTES: Record<PortraitClass, PortraitPalette> = {
   warrior: {
     cloth: { shadow: '#5c0f14', base: '#c81e2a', light: '#f0454f', hi: '#ff8d92' },
     metal: { shadow: '#333b4a', base: '#6f7c92', light: '#b3c0d4', hi: '#f2f7ff' },
@@ -85,6 +87,29 @@ const PALETTES: Record<string, PortraitPalette> = {
     eye: '#fef3c7',
     rim: '#fef08a',
   },
+  // Haydut — petrol cloak, dark leather, and one loud note: the red scarf.
+  // `metal` carries both the leather and the dagger steel (hi is the blade).
+  rogue: {
+    cloth: { shadow: '#0b232d', base: '#17424f', light: '#2a7483', hi: '#6fc3d0' },
+    metal: { shadow: '#141a22', base: '#2c3743', light: '#6b7c8c', hi: '#e8eef5' },
+    accent: '#e0383e',
+    accentGlow: 'rgba(103,232,249,0.5)',
+    skin: SKIN,
+    hair: { shadow: '#0e1117', base: '#1c222c', light: '#343f4d', hi: '#56657a' },
+    eye: '#67e8f9',
+    rim: '#67e8f9',
+  },
+  // Simyacı — olive coat, brown leather and brass, lit from below by the flask.
+  alchemist: {
+    cloth: { shadow: '#35300f', base: '#6a6120', light: '#9a8f34', hi: '#d4c860' },
+    metal: { shadow: '#3b2412', base: '#7a5228', light: '#c98a1e', hi: '#f6d27a' },
+    accent: '#a3e635',
+    accentGlow: 'rgba(163,230,53,0.55)',
+    skin: SKIN,
+    hair: { shadow: '#8a8472', base: '#bdb6a2', light: '#e2dcc9', hi: '#faf6ea' },
+    eye: '#bef264',
+    rim: '#bef264',
+  },
 };
 
 /** Integer-aligned rect. Every mark in a portrait goes through this. */
@@ -101,17 +126,17 @@ function pxPair(
   px(ctx, cx + offset, y, w, h, color);
 }
 
-export type PortraitClass = 'warrior' | 'mage' | 'archer' | 'healer';
+export type PortraitClass = PlayerClass;
 
 /**
- * Warrior and archer read male, mage and healer female.
+ * Warrior, archer and alchemist read male; mage, healer and rogue female.
  *
  * At 48px this is carried by three things and nothing else: hair that falls
  * past the shoulders, a narrower jaw, and a slimmer shoulder line. Faces this
  * small have no room for anything subtler, and piling on more cues would just
  * make them read as caricature.
  */
-const FEMININE: ReadonlySet<PortraitClass> = new Set<PortraitClass>(['mage', 'healer']);
+const FEMININE: ReadonlySet<PortraitClass> = new Set<PortraitClass>(['mage', 'healer', 'rogue']);
 
 /**
  * Draw one portrait into a 48×64 context.
@@ -237,6 +262,65 @@ function drawCape(
     return;
   }
 
+  if (cls === 'rogue') {
+    // A short cloak, torn at the hem, and the scarf: two long tails streaming
+    // off the left shoulder. The scarf is the only saturated shape on the card.
+    for (let i = 0; i < 20; i++) {
+      const y = 24 + i;
+      const spread = 7 + i * 0.36;
+      const shift = Math.round((i / 20) * drift);
+      // Ragged hem: the last rows are broken into teeth.
+      if (i > 16 && (i + Math.round(spread)) % 2 === 0) {
+        px(ctx, cx - spread + shift, y, spread * 0.6, 1, p.cloth.shadow);
+        px(ctx, cx + spread * 0.3 + shift, y, spread * 0.7, 1, p.cloth.shadow);
+      } else {
+        px(ctx, cx - spread + shift, y, spread * 2, 1, i > 12 ? p.cloth.shadow : p.cloth.base);
+      }
+    }
+    for (let tail = 0; tail < 2; tail++) {
+      for (let i = 0; i < 15 - tail * 4; i++) {
+        const x = cx - 7 - i;
+        const y = 25 + tail * 4 + Math.round(Math.sin(t * 2.4 + i * 0.45 + tail * 1.3) * 2) + Math.round(i * 0.3);
+        px(ctx, x, y, 1, 3, i > 9 ? '#8f1d22' : p.accent);
+        if (i % 4 === 1) px(ctx, x, y, 1, 1, '#ff7a7f');
+      }
+    }
+    return;
+  }
+
+  if (cls === 'alchemist') {
+    // Long coat skirts, open at the front, and the alembic on his back: a glass
+    // bulb over the left shoulder with the liquid rocking inside it.
+    for (let i = 0; i < 22; i++) {
+      const y = 34 + i;
+      if (y > 54) break;
+      const k = i / 22;
+      const spread = 8 + k * 6;
+      const shift = Math.round(k * drift);
+      px(ctx, cx - spread + shift, y, spread * 2, 1, p.cloth.base);
+      px(ctx, cx - spread + shift, y, 3, 1, p.cloth.shadow);
+      px(ctx, cx + spread + shift - 2, y, 2, 1, p.cloth.light);
+      // The front split shows the legs.
+      px(ctx, cx - 2 - Math.round(k * 2), y, 4 + Math.round(k * 4), 1, p.metal.shadow);
+    }
+    const bx = cx - 16;
+    const slosh = Math.round(Math.sin(t * 1.8) * 1);
+    px(ctx, bx + 2, 20, 5, 16, p.metal.shadow);          // frame
+    px(ctx, bx + 2, 20, 1, 16, p.metal.light);
+    px(ctx, bx, 10, 9, 11, '#d9f99d');                   // glass
+    px(ctx, bx + 1, 9, 7, 1, '#d9f99d');
+    px(ctx, bx + 1, 21, 7, 1, '#3f6212');
+    px(ctx, bx + 1, 14 + slosh, 7, 7 - slosh, '#84cc16'); // liquid
+    px(ctx, bx + 1, 18, 7, 3, '#4d7c0f');
+    px(ctx, bx + 1, 14 + slosh, 7, 1, '#bef264');        // surface
+    px(ctx, bx + 1, 11, 2, 5, '#f7fee7');                // glass highlight
+    px(ctx, bx + 3, 6, 3, 3, p.metal.light);             // neck + cork
+    px(ctx, bx + 3, 5, 3, 1, p.metal.hi);
+    // Coiled tube running to the shoulder
+    for (let i = 0; i < 6; i++) px(ctx, bx + 9 + i, 13 + (i % 2), 1, 1, p.metal.light);
+    return;
+  }
+
   // Archer: a short travelling cloak and a scarf that actually moves.
   for (let i = 0; i < 16; i++) {
     const y = 24 + i;
@@ -261,7 +345,7 @@ function drawLegs(ctx: CanvasRenderingContext2D, cls: PortraitClass, cx: number,
     pxPair(ctx, cx, 1, 57, 4, 3, p.metal.shadow);
     return;
   }
-  const trouser = cls === 'warrior' ? p.metal : p.cloth;
+  const trouser = cls === 'archer' ? p.cloth : p.metal;
   // Thighs
   pxPair(ctx, cx, 1, 42, 5, 9, trouser.base);
   pxPair(ctx, cx, 1, 42, 2, 9, trouser.shadow);
@@ -313,6 +397,63 @@ function drawTorso(
       px(ctx, cx + 7 + i, top - 9 + i, 1, 2, p.accent);
     }
     px(ctx, cx - 7, top + 16, 14, 3, p.metal.shadow);
+    return;
+  }
+
+  if (cls === 'rogue') {
+    // Fitted dark leather — the narrowest torso of the six.
+    px(ctx, cx - 6, top, 12, 18, p.metal.base);
+    px(ctx, cx - 6, top, 3, 18, p.metal.shadow);
+    px(ctx, cx + 4, top, 2, 18, p.metal.light);
+    // Crossed bandoliers with knife hilts tucked in.
+    for (let i = 0; i < 12; i++) {
+      px(ctx, cx - 6 + i, top + 3 + i, 2, 1, '#6b4423');
+      px(ctx, cx + 4 - i, top + 3 + i, 2, 1, '#523219');
+    }
+    px(ctx, cx - 4, top + 6, 1, 4, p.metal.hi);
+    px(ctx, cx + 3, top + 6, 1, 4, p.metal.hi);
+    px(ctx, cx - 4, top + 5, 1, 1, p.accent);
+    px(ctx, cx + 3, top + 5, 1, 1, p.accent);
+    // Belt and buckle
+    px(ctx, cx - 6, top + 16, 12, 3, '#3d2814');
+    px(ctx, cx - 1, top + 16, 3, 3, '#fbbf24');
+    // Hip wrap in the cloak colour
+    px(ctx, cx - 7, top + 19, 14, 3, p.cloth.base);
+    px(ctx, cx - 7, top + 19, 4, 3, p.cloth.shadow);
+    // The scarf heaped on the shoulders
+    px(ctx, cx - 8, top - 2, 16, 5, p.accent);
+    px(ctx, cx - 8, top - 2, 16, 1, '#ff7a7f');
+    px(ctx, cx - 8, top + 2, 16, 1, '#8f1d22');
+    px(ctx, cx + 3, top - 1, 5, 4, '#8f1d22');
+    return;
+  }
+
+  if (cls === 'alchemist') {
+    // Coat body with wide lapels
+    px(ctx, cx - 8, top, 16, 19, p.cloth.base);
+    px(ctx, cx - 8, top, 3, 19, p.cloth.shadow);
+    px(ctx, cx + 5, top, 3, 19, p.cloth.light);
+    px(ctx, cx - 7, top - 1, 14, 3, p.cloth.light);     // collar
+    px(ctx, cx - 7, top - 1, 14, 1, p.cloth.hi);
+    // Leather apron down the front
+    px(ctx, cx - 5, top + 3, 10, 18, p.metal.base);
+    px(ctx, cx - 5, top + 3, 2, 18, p.metal.shadow);
+    px(ctx, cx - 5, top + 3, 10, 1, p.metal.light);
+    px(ctx, cx - 3, top + 12, 6, 5, p.metal.shadow);    // pocket
+    px(ctx, cx - 3, top + 12, 6, 1, p.metal.light);
+    // Bandolier of vials — the class in four pixels of colour
+    for (let i = 0; i < 14; i++) px(ctx, cx - 7 + i, top + 2 + Math.round(i * 0.5), 2, 1, p.metal.shadow);
+    const vials = ['#84cc16', '#fb923c', '#84cc16', '#38bdf8'];
+    for (let i = 0; i < 4; i++) {
+      const vx = cx - 5 + i * 3;
+      const vy = top + 4 + Math.round(i * 1.5);
+      px(ctx, vx, vy, 2, 4, vials[i]);
+      px(ctx, vx, vy, 1, 1, '#ffffff');
+      px(ctx, vx, vy - 1, 2, 1, p.metal.light);
+    }
+    // Belt
+    px(ctx, cx - 8, top + 17, 16, 2, p.metal.shadow);
+    px(ctx, cx - 1, top + 17, 3, 2, p.metal.hi);
     return;
   }
 
@@ -401,6 +542,72 @@ function drawArmsAndWeapon(
     return;
   }
 
+  if (cls === 'rogue') {
+    // Left arm low, right arm raised across the body: one dagger held point
+    // down at the hip, the other reversed at the shoulder, ready.
+    px(ctx, cx - 10, top + 4, 4, 11, p.cloth.base);
+    px(ctx, cx - 10, top + 4, 1, 11, p.cloth.shadow);
+    px(ctx, cx - 10, top + 13, 4, 3, p.metal.shadow);   // glove
+    px(ctx, cx + 6, top + 3, 4, 8, p.cloth.base);
+    px(ctx, cx + 8, top + 3, 2, 8, p.cloth.light);
+    px(ctx, cx + 7, top + 9, 4, 3, p.metal.shadow);     // glove
+    // Low dagger
+    const lx = cx - 10;
+    px(ctx, lx - 1, top + 16, 5, 1, '#fbbf24');         // guard
+    px(ctx, lx + 1, top + 17, 2, 12, p.metal.hi);
+    px(ctx, lx + 2, top + 17, 1, 12, p.metal.light);
+    px(ctx, lx + 1, top + 29, 1, 2, p.metal.hi);        // point
+    // Raised dagger, angled out over the shoulder
+    const rx = cx + 9;
+    px(ctx, rx - 2, top + 8, 5, 1, '#fbbf24');
+    for (let i = 0; i < 14; i++) {
+      px(ctx, rx + Math.round(i * 0.35), top + 7 - i, 2, 1, p.metal.hi);
+      px(ctx, rx + 1 + Math.round(i * 0.35), top + 7 - i, 1, 1, p.metal.light);
+    }
+    // A glint travelling up the raised blade
+    const glint = (t * 16) % 40;
+    if (glint < 14) px(ctx, rx + Math.round(glint * 0.35), top + 7 - glint, 2, 2, '#ffffff');
+    return;
+  }
+
+  if (cls === 'alchemist') {
+    // Left arm at his side in a heavy glove; right arm lifting a round flask.
+    px(ctx, cx - 12, top + 4, 4, 12, p.cloth.base);
+    px(ctx, cx - 12, top + 4, 1, 12, p.cloth.shadow);
+    px(ctx, cx - 13, top + 14, 6, 5, p.metal.base);
+    px(ctx, cx - 13, top + 14, 6, 1, p.metal.light);
+    px(ctx, cx + 8, top + 2, 4, 9, p.cloth.base);
+    px(ctx, cx + 10, top + 2, 2, 9, p.cloth.light);
+    px(ctx, cx + 8, top - 1, 5, 4, p.metal.base);       // glove
+    px(ctx, cx + 8, top - 1, 5, 1, p.metal.light);
+
+    // The flask: a glowing bulb, the brightest thing on the card.
+    const fx = cx + 11;
+    const fy = top - 9;
+    const pulse = 1 + Math.sin(t * 3) * 0.2;
+    ctx.save();
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = p.accentGlow;
+    ctx.beginPath();
+    ctx.arc(fx + 1, fy + 1, 8 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    px(ctx, fx - 3, fy - 2, 8, 7, '#84cc16');
+    px(ctx, fx - 2, fy - 3, 6, 9, '#84cc16');
+    px(ctx, fx - 2, fy + 3, 6, 3, '#4d7c0f');
+    px(ctx, fx - 2, fy - 3, 6, 2, '#d9f99d');           // empty glass above the liquid
+    px(ctx, fx - 2, fy - 1, 6, 1, '#f7fee7');           // surface line
+    px(ctx, fx - 3, fy - 1, 1, 4, '#f7fee7');           // glass highlight
+    px(ctx, fx, fy - 6, 2, 3, '#d9f99d');               // neck
+    px(ctx, fx, fy - 7, 2, 1, p.metal.light);           // cork
+    // Bubbles
+    for (let i = 0; i < 3; i++) {
+      const phase = (t * 0.9 + i * 0.33) % 1;
+      px(ctx, fx - 1 + i * 2, fy + 4 - phase * 5, 1, 1, '#f7fee7');
+    }
+    return;
+  }
+
   // Mage / healer: one arm across the body, the other holding a staff.
   px(ctx, cx - 11, top + 5, 4, 12, p.cloth.light);
   px(ctx, cx + 7, top + 5, 4, 12, p.cloth.light);
@@ -475,6 +682,37 @@ function drawHead(
     px(ctx, cx - 2, top - 4, 4, 4, p.cloth.base);
     // The hood casts a band of shade across the brow.
     px(ctx, cx - 7, top + 5, 14, 2, p.skin.shadow);
+  } else if (cls === 'rogue') {
+    // Deep hood with a peak pulled forward; more of the face is in shade than
+    // on any other card.
+    px(ctx, cx - 9, top - 2, 18, 8, p.cloth.base);
+    px(ctx, cx - 9, top - 2, 18, 2, p.cloth.light);
+    px(ctx, cx - 7, top - 4, 12, 2, p.cloth.base);
+    px(ctx, cx - 4, top - 5, 6, 1, p.cloth.light);
+    px(ctx, cx - 9, top + 5, 3, 13, p.cloth.shadow);
+    px(ctx, cx + 6, top + 5, 3, 13, p.cloth.shadow);
+    px(ctx, cx - 9, top - 2, 2, 20, p.cloth.light);
+    px(ctx, cx - 7, top + 5, 14, 3, p.skin.shadow);
+  } else if (cls === 'alchemist') {
+    // Leather cap with brass goggles pushed up onto it.
+    px(ctx, cx - 8, top - 1, 16, 6, p.metal.base);
+    px(ctx, cx - 8, top - 1, 16, 2, p.metal.light);
+    px(ctx, cx - 8, top + 4, 16, 1, p.metal.shadow);
+    px(ctx, cx - 6, top - 3, 12, 2, p.metal.base);
+    // Goggles: two lenses and a bridge
+    pxPair(ctx, cx, 1, top, 6, 5, p.metal.light);
+    pxPair(ctx, cx, 1, top, 6, 1, p.metal.hi);
+    pxPair(ctx, cx, 2, top + 1, 4, 3, '#4d7c0f');
+    pxPair(ctx, cx, 2, top + 1, 4, 2, p.accent);
+    px(ctx, cx - 6, top + 1, 2, 1, '#f7fee7');
+    px(ctx, cx + 2, top + 1, 2, 1, '#f7fee7');
+    px(ctx, cx - 1, top + 2, 2, 1, p.metal.shadow);
+    // Wild hair escaping at both sides
+    px(ctx, cx - 10, top + 3, 3, 7, p.hair.light);
+    px(ctx, cx - 11, top + 5, 1, 3, p.hair.base);
+    px(ctx, cx - 9, top + 2, 1, 1, p.hair.hi);
+    px(ctx, cx + 7, top + 3, 3, 7, p.hair.base);
+    px(ctx, cx + 10, top + 4, 1, 3, p.hair.shadow);
   } else if (cls === 'mage') {
     // Wide-brimmed pointed hat. The brim shadow across the eyes is the whole look.
     const tip = Math.round(Math.sin(t * 1.3) * 2);
@@ -536,6 +774,22 @@ function drawHead(
   pxPair(ctx, cx, 1, eyeY - 3, 4, 1, p.hair.base);
   px(ctx, cx - 1, eyeY + 4, 1, 1, p.skin.shadow);
   px(ctx, cx - 2, eyeY + 7, 4, 1, p.skin.shadow);
+
+  if (cls === 'rogue') {
+    // The scarf pulled up over nose and mouth. Eyes are all that is left.
+    px(ctx, cx - 7, eyeY + 5, 14, 5, p.accent);
+    px(ctx, cx - 5, eyeY + 10, 10, 1, p.accent);
+    px(ctx, cx - 7, eyeY + 5, 14, 1, '#ff7a7f');
+    px(ctx, cx + 3, eyeY + 6, 4, 4, '#8f1d22');
+    px(ctx, cx - 2, eyeY + 7, 1, 2, '#8f1d22'); // fold over the nose
+  }
+  if (cls === 'alchemist') {
+    // A pale moustache, and soot on one cheek.
+    px(ctx, cx - 3, eyeY + 6, 6, 1, p.hair.light);
+    px(ctx, cx - 4, eyeY + 7, 2, 1, p.hair.base);
+    px(ctx, cx + 2, eyeY + 7, 2, 1, p.hair.base);
+    px(ctx, cx + 4, eyeY + 4, 2, 1, p.skin.shadow);
+  }
 }
 
 // ── rim light ────────────────────────────────────────────────────────────
@@ -559,6 +813,14 @@ function drawRimLight(
   px(ctx, cx + 7, top + 1, 1, 18, p.rim);            // torso
   if (cls === 'warrior') px(ctx, cx + 14, top - 2, 1, 8, p.rim);
   if (cls === 'archer') px(ctx, cx + 10, top - 3, 1, 12, p.rim);
+  if (cls === 'rogue') {
+    px(ctx, cx + 8, headTop - 1, 1, 18, p.rim);   // hood edge
+    px(ctx, cx + 5, top + 19, 1, 3, p.rim);
+  }
+  if (cls === 'alchemist') {
+    px(ctx, cx + 9, headTop + 3, 1, 6, p.rim);
+    for (let i = 0; i < 18; i++) px(ctx, cx + 8 + Math.round(i * 0.28), 36 + i, 1, 1, p.rim);
+  }
   if (cls === 'mage' || cls === 'healer') {
     for (let i = 0; i < 26; i++) {
       const y = 32 + i;
@@ -584,6 +846,20 @@ function drawFx(
       const y = 46 - phase * 34;
       ctx.globalAlpha = (1 - phase) * 0.75;
       px(ctx, x, y, 1, 1, p.accent);
+    }
+  } else if (cls === 'rogue') {
+    // Shadow curling up off the cloak.
+    for (let i = 0; i < 6; i++) {
+      const phase = (t * 0.4 + i * 0.41) % 1;
+      ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.5;
+      px(ctx, cx - 14 + i * 5 + Math.sin(t * 1.2 + i) * 3, 56 - phase * 22, 2, 2, i % 2 === 0 ? p.cloth.light : '#0b232d');
+    }
+  } else if (cls === 'alchemist') {
+    // Fumes off the flask, and stray motes of whatever is in it.
+    for (let i = 0; i < 6; i++) {
+      const phase = (t * 0.45 + i * 0.31) % 1;
+      ctx.globalAlpha = (1 - phase) * 0.7;
+      px(ctx, cx + 11 + Math.sin(t * 1.6 + i * 1.9) * 4, 8 - phase * 12, i % 3 === 0 ? 2 : 1, 1, i % 2 === 0 ? p.accent : '#f7fee7');
     }
   } else if (cls === 'warrior') {
     // Sparks off the blade, only while the glint is passing.

@@ -39,6 +39,7 @@ import {
 import { Player } from './entities/Player';
 import { Monster } from './entities/Monster';
 import { Projectile } from './entities/Projectile';
+import { SkillEffects, type SkillHitOptions } from './SkillEffects';
 import { DungeonGenerator, MONSTER_MULTIPLIER_BY_PLAYERS } from './dungeon/DungeonGenerator';
 
 type ReadyState = {
@@ -248,6 +249,8 @@ export class GameRoom {
   private tileRoomGrid: Int16Array[] = [];
 
   private onEmpty: (code: string) => void;
+  /** Ground zones and other non-projectile class skills (Haydut, Simyacı). */
+  private readonly skills: SkillEffects;
 
   constructor(io: Server, roomCode: string, onEmpty: (code: string) => void) {
     this.io = io;
@@ -278,6 +281,63 @@ export class GameRoom {
     this.floorAttackMultiplier = 1.0;
     this.playerCount = 1;
     this.onEmpty = onEmpty;
+    this.skills = new SkillEffects({
+      monsters: this.monsters,
+      players: this.players,
+      findPlayer: (playerId) => this.findPlayerById(playerId),
+      hitMonster: (monsterId, monster, rawDamage, owner, ownerId, opts) =>
+        this.skillHitMonster(monsterId, monster, rawDamage, owner, ownerId, opts),
+      healPlayer: (target, amount, sourceId) => {
+        const prevHp = target.state.hp;
+        target.state.hp = Math.min(target.state.maxHp, target.state.hp + amount);
+        const healed = target.state.hp - prevHp;
+        if (healed > 0) this.queueDamage(target.state.id, healed, sourceId, { isHeal: true, damageType: 'holy' });
+      },
+    });
+  }
+
+  private findPlayerById(playerId: string): Player | undefined {
+    for (const p of this.players.values()) {
+      if (p.state.id === playerId) return p;
+    }
+    return undefined;
+  }
+
+  /**
+   * One monster hit from a non-projectile class skill. Mirrors what the
+   * projectile path does — outgoing multiplier, threat, lifesteal, damage
+   * number, kill — so a dash or an acid pool is a first-class damage source.
+   */
+  private skillHitMonster(
+    monsterId: string, monster: Monster, rawDamage: number,
+    owner: Player | undefined, ownerId: string, opts: SkillHitOptions,
+  ): void {
+    let dmg = rawDamage;
+    let isCrit = false;
+    if (owner && opts.canCrit) {
+      dmg = Math.floor(dmg * owner.getOpportunityMult(monster.state.attackPhase, monster.state.staggerTicks));
+      const crit = owner.rollCrit();
+      if (crit.isCrit) {
+        isCrit = true;
+        dmg = Math.floor(dmg * crit.multiplier);
+      }
+    }
+    if (owner && opts.damageType !== 'physical') {
+      dmg = Math.floor(dmg * owner.getElementalDamageMult());
+    }
+    const actual = monster.takeDamage(
+      Math.floor(dmg * this.outgoingDamageMult()), isCrit ? 'crit' : opts.severity, opts.damageType, ownerId,
+    );
+    monster.addThreat(ownerId, actual);
+    if (owner) {
+      owner.state.totalDamageDealt += actual;
+      owner.applyLifesteal(actual);
+    }
+    if (opts.knockback > 0) monster.applyKnockback(opts.kx, opts.ky, opts.knockback);
+    this.queueDamage(monsterId, actual, ownerId, {
+      isCrit, damageType: opts.damageType, kx: opts.kx, ky: opts.ky, shake: opts.shake,
+    });
+    if (!monster.state.alive) this.handleMonsterKilled(monster, ownerId);
   }
 
   /**
@@ -615,6 +675,11 @@ export class GameRoom {
       existing.dy = input.dy;
       existing.sprint = input.sprint;
       existing.toggleMap = input.toggleMap;
+      // Manual aim was sent by the client and dropped here, so every attack and
+      // ability silently fell back to auto-target.
+      existing.aimAngle = typeof input.aimAngle === 'number' && Number.isFinite(input.aimAngle)
+        ? input.aimAngle
+        : undefined;
       // Preserve one-shot flags that haven't been processed yet
       existing.interact = input.interact || existing.interact;
       existing.dodge = input.dodge || existing.dodge;
@@ -792,6 +857,7 @@ export class GameRoom {
     // Clear existing monsters, projectiles, loot, opened chests
     this.monsters.clear();
     this.projectiles.clear();
+    this.skills.clear();
     this.loot.clear();
     this.openedChests.clear();
 
@@ -1123,7 +1189,7 @@ export class GameRoom {
 
       // Process ability
       if (input.ability) {
-        const abilityResult = player.useAbility(monsterTargets, input.aimAngle);
+        const abilityResult = player.useAbility(monsterTargets, input.aimAngle, this.tiles);
         if (abilityResult) {
           switch (abilityResult.type) {
             case 'shield_wall': {
@@ -1190,13 +1256,18 @@ export class GameRoom {
               }
               break;
             }
+            case 'shadow_step':
+            case 'acid_flask': {
+              this.skills.resolveAbility(player, abilityResult);
+              break;
+            }
           }
         }
       }
 
       // Ultimate handling — per-class powerful ability (F key, level 5+, 45s CD)
       if (input.ultimate) {
-        const ultResult = player.useUltimate(monsterTargets, input.aimAngle);
+        const ultResult = player.useUltimate(monsterTargets, input.aimAngle, this.tiles);
         if (ultResult) {
           this.io.to(this.roomCode).emit('game:ultimate_activated', {
             playerId: player.state.id,
@@ -1252,6 +1323,16 @@ export class GameRoom {
                 }
                 ally.grantImmunity(ultResult.immunityTicks);
               }
+              break;
+            }
+            case 'blade_storm': {
+              for (const p of ultResult.projectiles) {
+                this.projectiles.set(p.state.id, p);
+              }
+              break;
+            }
+            case 'grand_mixture': {
+              this.skills.resolveUltimate(player, ultResult);
               break;
             }
           }
@@ -1546,6 +1627,9 @@ export class GameRoom {
       }
     }
 
+    // Ground zones (acid pools, fused brews)
+    this.skills.update();
+
     // Update projectiles
     const projectilesToRemove = this._projRemoveBuf;
     projectilesToRemove.length = 0;
@@ -1553,6 +1637,7 @@ export class GameRoom {
     for (const [projId, projectile] of this.projectiles) {
       const alive = projectile.update(this.tiles);
       if (!alive) {
+        this.skills.onProjectileExpired(projectile);
         projectilesToRemove.push(projId);
         continue;
       }
@@ -1568,6 +1653,7 @@ export class GameRoom {
         const projType = projectile.state.type;
         let dmgType: DamageType = projType === 'fireball' ? 'fire'
           : projType === 'holy_bolt' ? 'holy'
+          : projType === 'flask' ? 'poison'
           : 'physical';
         // Talent-based elemental infusion (warrior/archer attacks can roll fire/ice/poison)
         if (owner && dmgType === 'physical') {
@@ -1588,6 +1674,8 @@ export class GameRoom {
             let projDmg = projectile.state.damage;
             let isCrit = false;
             if (owner) {
+              // Haydut — Fırsat Vuruşu (1 for every other class).
+              projDmg = Math.floor(projDmg * owner.getOpportunityMult(monster.state.attackPhase, monster.state.staggerTicks));
               const comboCrit = owner.registerComboHit(this.tick);
               const crit = owner.rollCrit();
               isCrit = crit.isCrit || comboCrit;
@@ -2220,6 +2308,8 @@ export class GameRoom {
         p.auraBuffs.critChance = 0;
         p.auraBuffs.hpRegenPerTick = 0;
         p.auraBuffs.eleDmgMult = 0;
+        p.auraBuffs.speedMult = 0;
+        p.auraBuffs.manaRegenPerTick = 0;
       }
       return;
     }
@@ -2230,6 +2320,8 @@ export class GameRoom {
       p.auraBuffs.critChance = 0;
       p.auraBuffs.hpRegenPerTick = 0;
       p.auraBuffs.eleDmgMult = 0;
+      p.auraBuffs.speedMult = 0;
+      p.auraBuffs.manaRegenPerTick = 0;
       if (p.state.alive) alive.push(p);
     }
     // O(n²) — tiny n, fine
@@ -2255,6 +2347,14 @@ export class GameRoom {
           case 'healer':
             // 5 HP/s → 0.25 per tick at 20 TPS
             target.auraBuffs.hpRegenPerTick = Math.max(target.auraBuffs.hpRegenPerTick, 0.25);
+            break;
+          case 'rogue':
+            // Gölge temposu — +8% hareket hızı
+            target.auraBuffs.speedMult = Math.max(target.auraBuffs.speedMult ?? 0, 0.08);
+            break;
+          case 'alchemist':
+            // İksir buharı — +0.6 mana/sn
+            target.auraBuffs.manaRegenPerTick = Math.max(target.auraBuffs.manaRegenPerTick ?? 0, 0.03);
             break;
         }
       }
@@ -2336,6 +2436,7 @@ export class GameRoom {
       monsters: this.getMonstersRecord(),
       projectiles: this.getProjectilesRecord(),
       loot: this.getLootRecord(),
+      zones: this.skills.getZonesRecord(),
       dungeon: this._cachedDungeon,
       currentRoomId: this.currentRoomId,
       isSolo: this.isSolo,

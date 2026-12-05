@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CLASS_STATS } from '../../../shared/types';
+import { CLASS_ORDER, CLASS_ROLES, CLASS_SKILLS, CLASS_STATS } from '../../../shared/types';
 import { PixelButton } from '../ui/PixelButton';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -152,42 +152,35 @@ function SlideControls() {
 
 // --- Slide 2: Sınıflar ---
 
-const CLASS_ENTRIES = [
-  {
-    key: 'warrior' as const,
-    title: 'Savaşçı',
-    desc: 'Yakın dövüş, yüksek can, takımın kalkanı. Kalkan Duvarı (E) — Hasarı %70 azaltır',
-  },
-  {
-    key: 'mage' as const,
-    title: 'Büyücü',
-    desc: 'Alan hasarı, ateş topu, düşük can. Buz Fırtınası (E) — Çevreye hasar + yavaşlatma',
-  },
-  {
-    key: 'archer' as const,
-    title: 'Okçu',
-    desc: 'Hızlı saldırı, uzak menzil, çevik. Ok Yağmuru (E) — 5 ok yelpaze',
-  },
-] as const;
+// Every class, straight from shared/classes.ts. This list used to be written
+// by hand and had quietly fallen a class behind the game.
+const CLASS_ENTRIES = CLASS_ORDER.map((key) => ({
+  key,
+  title: CLASS_STATS[key].label,
+  role: CLASS_ROLES[key],
+  desc: CLASS_SKILLS[key].tagline,
+  ability: `${CLASS_SKILLS[key].ability.name} (E): ${CLASS_SKILLS[key].ability.description}`,
+}));
 
 function SlideClasses() {
   return (
     <div className="flex flex-col gap-5">
       <h2 className="font-pixel text-sm text-dm-gold sm:text-base lg:text-lg xl:text-xl 2xl:text-2xl">Sınıflar</h2>
-      <div className="flex flex-col gap-4">
+      <div className="grid gap-3 sm:grid-cols-2">
         {CLASS_ENTRIES.map((entry) => {
           const stats = CLASS_STATS[entry.key];
           return (
             <div
               key={entry.key}
-              className="pixel-border flex items-start gap-3 rounded bg-dm-surface/80 px-4 py-3"
+              className="pixel-border flex items-start gap-3 rounded bg-dm-surface/80 px-3 py-2.5"
             >
               <span className="text-xl">{stats.emoji}</span>
               <div className="flex flex-col gap-1">
                 <span className="font-pixel text-[10px] sm:text-xs lg:text-sm xl:text-sm 2xl:text-base" style={{ color: stats.color }}>
-                  {entry.title}
+                  {entry.title} <span className="dm-label text-zinc-400">· {entry.role}</span>
                 </span>
-                <span className="font-body text-[11px] text-zinc-400 lg:text-sm xl:text-base 2xl:text-base">{entry.desc}</span>
+                <span className="font-body text-[11px] text-zinc-400 lg:text-xs 2xl:text-sm">{entry.desc}</span>
+                <span className="font-body text-[11px] text-zinc-300 lg:text-xs 2xl:text-sm">{entry.ability}</span>
                 <div className="mt-1 flex gap-3 font-body text-[10px] text-zinc-500 lg:text-sm xl:text-sm 2xl:text-base">
                   <span>❤️ {stats.maxHp}</span>
                   <span>⚔ {stats.attack}</span>

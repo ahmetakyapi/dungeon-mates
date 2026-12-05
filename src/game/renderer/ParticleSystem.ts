@@ -1372,7 +1372,234 @@ export class ParticleSystem {
   get count(): number {
     return this.activeCount;
   }
+
+  // ===== HAYDUT / SİMYACI =====
+
+  /** Gölge Adımı: smoke left along the dash line and a cold flash on arrival. */
+  emitShadowStep(fromX: number, fromY: number, toX: number, toY: number): void {
+    const steps = 7;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      this.emit({
+        x: fromX + (toX - fromX) * t,
+        y: fromY + (toY - fromY) * t,
+        count: 3,
+        color: SHADOW_SMOKE,
+        speedMin: 3, speedMax: 14,
+        sizeMin: 2, sizeMax: 4,
+        lifeMin: 0.25 + t * 0.2, lifeMax: 0.5 + t * 0.25,
+        gravity: -10,
+        friction: 0.92,
+        fadeOut: true,
+        shrink: true,
+        priority: 1,
+      });
+    }
+    this.emit({
+      x: toX, y: toY,
+      count: 12,
+      color: SHADOW_FLASH,
+      speedMin: 30, speedMax: 80,
+      sizeMin: 1, sizeMax: 2,
+      lifeMin: 0.12, lifeMax: 0.3,
+      gravity: 0,
+      friction: 0.86,
+      fadeOut: true,
+      priority: 2,
+    });
+  }
+
+  /** Bıçak Fırtınası: a ring of steel sparks thrown outward. */
+  emitBladeStorm(x: number, y: number): void {
+    this.emit({
+      x, y,
+      count: 26,
+      color: BLADE_SPARKS,
+      speedMin: 70, speedMax: 150,
+      sizeMin: 1, sizeMax: 2,
+      lifeMin: 0.18, lifeMax: 0.4,
+      gravity: 0,
+      friction: 0.9,
+      fadeOut: true,
+      priority: 2,
+    });
+    this.emit({
+      x, y,
+      count: 8,
+      color: SHADOW_SMOKE,
+      speedMin: 10, speedMax: 30,
+      sizeMin: 2, sizeMax: 4,
+      lifeMin: 0.3, lifeMax: 0.6,
+      gravity: -8,
+      friction: 0.9,
+      fadeOut: true,
+      shrink: true,
+      priority: 1,
+    });
+  }
+
+  /** A drop falling off a flask in flight. */
+  emitFlaskTrail(x: number, y: number): void {
+    this.emit({
+      x, y,
+      count: 1,
+      color: ACID_GREENS,
+      speedMin: 0, speedMax: 6,
+      sizeMin: 1, sizeMax: 1,
+      lifeMin: 0.15, lifeMax: 0.3,
+      gravity: 40,
+      fadeOut: true,
+      priority: 0,
+    });
+  }
+
+  /** Flask landing: glass outward, liquid up, a puff of fume. */
+  emitFlaskBurst(x: number, y: number): void {
+    this.emit({
+      x, y,
+      count: 8,
+      color: GLASS_SHARDS,
+      speedMin: 40, speedMax: 95,
+      sizeMin: 1, sizeMax: 1,
+      lifeMin: 0.15, lifeMax: 0.35,
+      gravity: 160,
+      fadeOut: true,
+      priority: 1,
+    });
+    this.emit({
+      x, y,
+      count: 14,
+      color: ACID_GREENS,
+      speedMin: 20, speedMax: 70,
+      sizeMin: 1, sizeMax: 3,
+      lifeMin: 0.2, lifeMax: 0.5,
+      gravity: 90,
+      friction: 0.93,
+      fadeOut: true,
+      shrink: true,
+      priority: 1,
+    });
+    this.emit({
+      x, y: y - 2,
+      count: 5,
+      color: ACID_FUME,
+      speedMin: 4, speedMax: 14,
+      sizeMin: 2, sizeMax: 4,
+      lifeMin: 0.4, lifeMax: 0.8,
+      gravity: -14,
+      friction: 0.95,
+      fadeOut: true,
+      angleMin: -Math.PI * 0.8,
+      angleMax: -Math.PI * 0.2,
+      priority: 0,
+    });
+  }
+
+  /** Asit Havuzu spreading: a ring of droplets thrown to the pool's edge. */
+  emitAcidSplash(x: number, y: number, radius: number): void {
+    const n = 16;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      this.emit({
+        x: x + Math.cos(a) * radius * 0.35,
+        y: y + Math.sin(a) * radius * 0.35,
+        count: 1,
+        color: ACID_GREENS,
+        speedMin: radius * 1.6, speedMax: radius * 2.4,
+        sizeMin: 1, sizeMax: 3,
+        lifeMin: 0.2, lifeMax: 0.35,
+        gravity: 0,
+        friction: 0.86,
+        fadeOut: true,
+        shrink: true,
+        angleMin: a - 0.15,
+        angleMax: a + 0.15,
+        priority: 1,
+      });
+    }
+    this.emitFlaskBurst(x, y);
+  }
+
+  /** A fume wisp rising off a live acid pool. Called sparsely, per pool. */
+  emitAcidFume(x: number, y: number, radius: number): void {
+    const a = Math.random() * Math.PI * 2;
+    const d = Math.random() * radius * 0.8;
+    this.emit({
+      x: x + Math.cos(a) * d,
+      y: y + Math.sin(a) * d,
+      count: 1,
+      color: ACID_FUME,
+      speedMin: 4, speedMax: 10,
+      sizeMin: 1, sizeMax: 3,
+      lifeMin: 0.5, lifeMax: 1.0,
+      gravity: -12,
+      friction: 0.97,
+      fadeOut: true,
+      angleMin: -Math.PI * 0.7,
+      angleMax: -Math.PI * 0.3,
+      priority: 0,
+    });
+  }
+
+  /** Büyük Karışım: a shockwave ring, a fireball core, and green-gold motes for the heal. */
+  emitBrewBlast(x: number, y: number, radius: number): void {
+    const n = 28;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      this.emit({
+        x, y,
+        count: 1,
+        color: BREW_RING,
+        speedMin: radius * 3.2, speedMax: radius * 3.8,
+        sizeMin: 2, sizeMax: 3,
+        lifeMin: 0.26, lifeMax: 0.32,
+        gravity: 0,
+        friction: 0.9,
+        fadeOut: true,
+        angleMin: a,
+        angleMax: a,
+        priority: 2,
+      });
+    }
+    this.emit({
+      x, y,
+      count: 22,
+      color: BREW_CORE,
+      speedMin: 15, speedMax: 90,
+      sizeMin: 2, sizeMax: 4,
+      lifeMin: 0.25, lifeMax: 0.6,
+      gravity: -30,
+      friction: 0.9,
+      fadeOut: true,
+      shrink: true,
+      priority: 2,
+    });
+    this.emit({
+      x, y,
+      count: 16,
+      color: BREW_HEAL,
+      speedMin: 8, speedMax: radius * 1.2,
+      sizeMin: 1, sizeMax: 2,
+      lifeMin: 0.7, lifeMax: 1.3,
+      gravity: -26,
+      friction: 0.95,
+      fadeOut: true,
+      priority: 1,
+    });
+  }
 }
+
+// Palettes for the emitters above. Module-level so the trail/fume emitters,
+// which run while a flask or pool is alive, do not build an array per call.
+const SHADOW_SMOKE = ['#0f2a36', '#17424f', '#22606e', '#111827'];
+const SHADOW_FLASH = ['#a5f3fc', '#ecfeff', '#67e8f9', '#f05252'];
+const BLADE_SPARKS = ['#f8fafc', '#cbd5e1', '#a5f3fc', '#f05252'];
+const ACID_GREENS = ['#84cc16', '#a3e635', '#bef264', '#65a30d', '#d9f99d'];
+const ACID_FUME = ['#bef264', '#d9f99d', '#a3e635'];
+const GLASS_SHARDS = ['#ecfccb', '#ffffff', '#d9f99d'];
+const BREW_RING = ['#fef08a', '#d9f99d', '#ffffff'];
+const BREW_CORE = ['#fb923c', '#fbbf24', '#fef08a', '#a3e635', '#ffffff'];
+const BREW_HEAL = ['#bef264', '#fde68a', '#ecfccb'];
 
 // Utility: darken hex color
 function darkenHex(hex: string, amount: number): string {

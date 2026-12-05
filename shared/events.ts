@@ -21,7 +21,7 @@ import type { MonsterType } from './monsters';
 import type { TalentId, TalentDef } from './talents';
 import type { ShopItem } from './shop';
 import type { FloorModifier } from './floor-modifiers';
-import type { PlayerState, LootState, GamePhase, GameState, PlayerInput, DamageType } from './entities';
+import type { PlayerState, LootState, GamePhase, GameState, PlayerInput, DamageType, UltimateKind } from './entities';
 
 // Rich damage event metadata — broadcast per hit for premium feedback
 export type DamageEventMeta = {
@@ -96,7 +96,7 @@ export type ServerEvents = {
   }) => void;
   'game:item_purchased': (data: { playerId: string; itemId: string; remainingGold: number }) => void;
   'game:boss_phase': (data: { monsterId: string; phase: number }) => void;
-  'game:ultimate_activated': (data: { playerId: string; playerClass: string; kind: 'berserker_rush' | 'arcane_nova' | 'piercing_volley' | 'divine_intervention' }) => void;
+  'game:ultimate_activated': (data: { playerId: string; playerClass: string; kind: UltimateKind }) => void;
   'game:boss_dialogue': (data: { monsterId: string; bossType: string; dialogue: string; phase: number }) => void;
   'game:floor_modifier': (data: { modifiers: FloorModifier[] }) => void;
   'chat:message': (data: { playerId: string; name: string; text: string }) => void;

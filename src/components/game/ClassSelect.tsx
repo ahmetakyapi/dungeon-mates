@@ -18,7 +18,9 @@ import { EASE_OUT_EXPO } from '@/lib/motion';
 import { ClassPortrait } from '@/components/landing/ClassPortrait';
 import { formatStat } from '@/lib/format';
 import {
+  CLASS_ORDER,
   CLASS_ROLES,
+  CLASS_SKILLS,
   CLASS_STATS,
   type PlayerClass,
   type PlayerState,
@@ -27,21 +29,12 @@ import {
 const EASE = [0.22, 1, 0.36, 1] as const;
 const COUNTDOWN_SECONDS = 15;
 
-const CLASSES: PlayerClass[] = ['warrior', 'mage', 'archer', 'healer'] as const;
+// The roster, its order and every skill text come from shared/classes.ts — a
+// new class shows up here by being added there, not by editing this file.
+const CLASSES = CLASS_ORDER;
 
-const CLASS_GRADIENTS: Record<PlayerClass, string> = {
-  warrior: 'from-red-900/30 via-transparent to-red-800/10',
-  mage: 'from-purple-900/30 via-transparent to-purple-800/10',
-  archer: 'from-emerald-900/30 via-transparent to-emerald-800/10',
-  healer: 'from-amber-900/30 via-transparent to-amber-800/10',
-} as const;
-
-const CLASS_ABILITIES: Record<PlayerClass, string> = {
-  warrior: 'Kalkan Duvarı: 4 saniye boyunca hasarı %70 azaltır (E tuşu)',
-  mage: 'Buz Fırtınası: Çevredeki düşmanlara hasar verir ve yavaşlatır (E tuşu)',
-  archer: 'Ok Yağmuru: Yelpaze şeklinde 5 ok fırlatır (E tuşu)',
-  healer: 'Şifa Dalgası: Yakındaki tüm takım arkadaşlarını iyileştirir (E tuşu)',
-} as const;
+/** Level at which the ultimate unlocks (server: ULTIMATE_UNLOCK_LEVEL). */
+const ULTIMATE_LEVEL = 5;
 
 /**
  * The most forgiving class for a first run (highest health and defence). This
@@ -70,15 +63,15 @@ type StatBarProps = {
 
 function StatBar({ label, value, max, color }: StatBarProps) {
   const percentage = Math.min((value / max) * 100, 100);
-  // One row on phones, where the card is full width; from sm up the cards sit
-  // four abreast at ~130px inside, so the bar moves under its label or it
-  // would shrink to a few pixels.
+  // Label and value share a line, the bar sits under them. With six classes the
+  // cards are narrow at every width (two abreast on phones, six on desktop), so
+  // the old single-row phone layout no longer has room for a bar.
   return (
-    <div className="grid grid-cols-[4.25rem_minmax(0,1fr)_2rem] items-center gap-x-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-y-1">
-      <span className="dm-label text-zinc-400 sm:col-start-1 sm:row-start-1">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+      <span className="dm-label col-start-1 row-start-1 text-zinc-400">
         {label}
       </span>
-      <div className="relative h-2 overflow-hidden rounded-sm bg-zinc-800 sm:col-span-2 sm:row-start-2 sm:h-1.5">
+      <div className="relative col-span-2 row-start-2 h-1.5 overflow-hidden rounded-sm bg-zinc-800">
         {/* Fills with scaleX — it animated `width`, a layout property. */}
         <motion.div
           className="h-full origin-left rounded-sm"
@@ -101,7 +94,7 @@ function StatBar({ label, value, max, color }: StatBarProps) {
           transition={{ type: 'spring', stiffness: 60, damping: 20, delay: 0.15 }}
         />
       </div>
-      <span className="text-right font-pixel text-[9px] text-zinc-200 sm:col-start-2 sm:row-start-1 lg:text-[10px] 2xl:text-[12px]">
+      <span className="col-start-2 row-start-1 text-right font-pixel text-[9px] text-zinc-200 lg:text-[10px] 2xl:text-[12px]">
         {formatStat(value)}
       </span>
     </div>
@@ -142,6 +135,7 @@ function ClassCard({
   onToggleTooltip,
 }: ClassCardProps) {
   const stats = CLASS_STATS[cls];
+  const skills = CLASS_SKILLS[cls];
   const isBeginner = cls === BEGINNER_CLASS;
   const reduce = useReducedMotion();
 
@@ -168,7 +162,7 @@ function ClassCard({
 
   return (
     <motion.button
-      className={`pixel-border group relative w-full flex-1 shrink-0 cursor-pointer rounded-lg p-4 text-left transition-[background-color,opacity] duration-300 sm:min-w-0 sm:snap-center sm:p-6 lg:p-8 2xl:p-10 ${
+      className={`pixel-border group relative w-full min-w-0 cursor-pointer rounded-lg p-3 text-left transition-[background-color,opacity] duration-300 sm:p-5 lg:p-6 xl:p-4 2xl:p-6 ${
         isSelected ? 'bg-dm-accent/10' : 'bg-dm-surface hover:bg-dm-surface/80'
       } ${isReady && !isSelected ? 'opacity-40 grayscale' : ''}`}
       style={{ rotateX, rotateY, transformPerspective: 900 }}
@@ -200,7 +194,8 @@ function ClassCard({
         {isSelected && (
           <motion.div
             aria-hidden
-            className={`pointer-events-none absolute inset-0 rounded-lg bg-gradient-to-b ${CLASS_GRADIENTS[cls]}`}
+            className="pointer-events-none absolute inset-0 rounded-lg"
+            style={{ background: `linear-gradient(to bottom, ${stats.color}26, transparent 55%, ${stats.color}12)` }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -263,7 +258,7 @@ function ClassCard({
             className="pointer-events-none absolute inset-x-2 bottom-0 h-6 rounded-full blur-xl transition-opacity duration-300"
             style={{ background: stats.color, opacity: isSelected ? 0.45 : 0.12 }}
           />
-          <ClassPortrait cls={cls} height={124} className="dm-cs-portrait" />
+          <ClassPortrait cls={cls} height={112} className="dm-cs-portrait" />
         </motion.div>
         {isSelected && !reduce && (
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2">
@@ -283,13 +278,16 @@ function ClassCard({
 
       {/* Name */}
       <h2
-        className="relative mb-1 font-pixel text-sm sm:text-base lg:text-lg xl:text-xl 2xl:text-2xl"
+        className="relative mb-1 font-pixel text-xs sm:text-base lg:text-lg 2xl:text-xl"
         style={{ color: stats.color, textShadow: isSelected ? `0 0 14px ${stats.color}88` : 'none' }}
       >
         {stats.label}
       </h2>
-      <p className="dm-label relative mb-2 text-zinc-400">
+      <p className="dm-label relative mb-1 text-zinc-400">
         {CLASS_ROLES[cls]}
+      </p>
+      <p className="relative mb-2 hidden text-[11px] leading-snug text-zinc-400 [text-wrap:pretty] sm:block xl:min-h-[4.2em] 2xl:text-xs">
+        {skills.tagline}
       </p>
 
       {/* Ability tooltip trigger */}
@@ -328,12 +326,23 @@ function ClassCard({
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
           >
-            <div
-              className="mb-2 border-l-2 bg-dm-bg/80 px-3 py-2 text-[10px] leading-relaxed text-zinc-300 lg:text-sm xl:text-sm 2xl:text-base"
+            <dl
+              className="mb-2 flex flex-col gap-1.5 border-l-2 bg-dm-bg/80 px-2.5 py-2 text-[11px] leading-snug text-zinc-300 lg:text-xs 2xl:text-sm"
               style={{ borderColor: stats.color }}
             >
-              {CLASS_ABILITIES[cls]}
-            </div>
+              <div>
+                <dt className="dm-label text-zinc-400">Saldırı</dt>
+                <dd>{skills.attack}</dd>
+              </div>
+              <div>
+                <dt className="dm-label" style={{ color: stats.color }}>E · {skills.ability.name}</dt>
+                <dd>{skills.ability.description}</dd>
+              </div>
+              <div>
+                <dt className="dm-label text-dm-gold">F · {skills.ultimate.name} ({ULTIMATE_LEVEL}. seviye)</dt>
+                <dd>{skills.ultimate.description}</dd>
+              </div>
+            </dl>
           </motion.div>
         )}
       </AnimatePresence>
@@ -565,11 +574,12 @@ export function ClassSelect({
         </p>
       )}
 
-      {/* Class cards — stack vertically on small screens, horizontal on larger */}
+      {/* Class cards — a grid that always divides six evenly: 2×3 on phones,
+          3×2 on tablets and small laptops, one row of six from xl up. */}
       <LayoutGroup>
         <div
           ref={scrollContainerRef}
-          className="z-10 flex w-full max-w-4xl flex-col gap-3 px-2 pb-2 pt-2 sm:flex-row sm:snap-x sm:snap-mandatory sm:gap-6 sm:overflow-x-auto lg:max-w-5xl lg:gap-8 xl:max-w-6xl 2xl:max-w-7xl 2xl:gap-10"
+          className="z-10 grid w-full max-w-md grid-cols-2 items-start gap-3 px-1 pb-2 pt-2 sm:max-w-3xl sm:grid-cols-3 sm:gap-4 sm:px-2 lg:max-w-4xl lg:gap-5 xl:max-w-[1360px] xl:grid-cols-6 xl:gap-4 2xl:max-w-[1640px] 2xl:gap-5"
         >
           {CLASSES.map((cls, i) => (
             <ClassCard

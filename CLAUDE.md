@@ -32,7 +32,7 @@ npm run build          # Next production build
 npm run build:server   # tsc -p tsconfig.server.json → dist/server
 npm run start:server   # node dist/server/index.js
 npx tsc --noEmit       # tip kontrolü — her değişiklikten sonra
-npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby
+npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes
 ```
 
 `check:*` betikleri `scripts/` altında, sunucusuz çalışır; `check:smoke` ayrıca
@@ -59,7 +59,13 @@ Canvas mantıksal çözünürlüğü masaüstünde 480×270, mobilde 360×240 (`
 
 ## Oyun ve Hikâye
 
-- **Sınıflar (4)**: Savaşçı, Büyücü, Okçu, Şifacı — `shared/classes.ts`.
+- **Sınıflar (6)**: Savaşçı, Büyücü, Okçu, Şifacı, Haydut, Simyacı — `shared/classes.ts`.
+  Sıra `CLASS_ORDER`, yetenek adı/ikonu/metni `CLASS_SKILLS`; sınıf seçimi, HUD ve eğitim
+  oradan okur. Yeni sınıf: `classes.ts` + `talents.ts` + `Player.ts` + `ClassSprites.ts` +
+  `PortraitRenderer.ts`, sonra `npm run check:classes`.
+- **Yer alanları**: `GameState.zones` (asit havuzu, fitilli karışım) — sunucuda
+  `server/SkillEffects.ts`, istemcide `renderer/ClassFx.ts`. Bu yetenekler için ayrı socket
+  olayı yok; görsel ve ses durum farkından türetilir.
 - **Canavarlar**: 12 normal + 5 boss — `shared/monsters.ts` (`MonsterType`).
 - **Bosslar**: kat 3 Demirci Koruyucu, 5 Selvira (Örümcek Kraliçe), 7 Taş Muhafız,
   8 Alev Şövalyesi, 10 Karanmir (final). Eşleme `GameRoom.ts` → `bossTypeMap`.

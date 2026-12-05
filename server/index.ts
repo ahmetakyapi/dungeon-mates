@@ -1,7 +1,7 @@
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import type { ClientEvents, ServerEvents } from '../shared/types';
-import { ROOM_CODE_LENGTH } from '../shared/types';
+import { ROOM_CODE_LENGTH, isPlayerClass } from '../shared/types';
 import { GameRoom } from './GameRoom';
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -226,8 +226,7 @@ io.on('connection', (socket) => {
   socket.on('player:class_select', ({ playerClass, meta }) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
-    const validClasses = ['warrior', 'mage', 'archer', 'healer'];
-    if (!validClasses.includes(playerClass)) return;
+    if (!isPlayerClass(playerClass)) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleClassSelect(socket.id, playerClass, meta);

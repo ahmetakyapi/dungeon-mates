@@ -59,6 +59,12 @@ Değerlerin tek kaynağı `shared/classes.ts`.
 | **Büyücü** | Alan Hasarı | 70 | 20 | 3 | 2,0 | Buz Fırtınası — çevreye hasar ve yavaşlatma |
 | **Okçu** | Menzil | 90 | 12 | 5 | 2,8 | Ok Yağmuru — yelpaze şeklinde 5 ok |
 | **Şifacı** | Destek | 85 | 10 | 6 | 2,2 | Şifa Dalgası — yakındaki takımı iyileştirir |
+| **Haydut** | Suikast | 80 | 11 | 4 | 3,0 | Gölge Adımı — nişan yönünde atılır, içinden geçtiği düşmanı biçer, atılırken hasar almaz |
+| **Simyacı** | Alan Kontrolü | 85 | 15 | 5 | 2,3 | Asit Havuzu — yerde 5 sn kalan, yakan ve yavaşlatan alan |
+
+Haydut, saldırıya hazırlanan ya da toparlanan düşmana %40 fazla vurur (Fırsat Vuruşu).
+Simyacı'nın şişeleri düştüğü yerde patlar. 5. seviyede açılan ultimate'ler (F), rol
+etiketleri ve yetenek metinleri de `shared/classes.ts` → `CLASS_SKILLS` içindedir.
 
 ---
 
@@ -235,6 +241,7 @@ Sunucu otomatik olarak `localhost:3001` üzerinde çalışır.
 ```bash
 npx tsc --noEmit        # tip kontrolü
 npm run check:lobby     # çok oyunculu lobi: başlatma, geç katılım, hazır olma
+npm run check:classes   # altı sınıf: değerler, yetenek ağacı, yetenek ve ultimate, denge tablosu
 npm run check:combat    # ayrıca: decals, hazards, revive, shop, modifiers, audio, boss
 npm run check:smoke     # çalışan sunucuya karşı gerçek bir solo oyun (DM_SERVER ile port)
 ```
@@ -294,7 +301,7 @@ Environment variable olarak `ALLOWED_ORIGINS` değerini frontend domain'ine ayar
 - **Solo Mod** — Tek başına 3 canla oyna
 - **Prosedürel Zindanlar** — Her oyun benzersiz harita
 - **12 Canavar + 5 Boss** — Farklı AI, sprite ve zorluk
-- **4 Kahraman Sınıfı** — Benzersiz yetenekler ve oyun tarzları
+- **6 Kahraman Sınıfı** — Benzersiz yetenekler ve oyun tarzları
 - **Dinamik Zorluk** — Oyuncu sayısına göre otomatik ölçekleme
 - **Pixel Art Görseller** — 2.500+ satır prosedürel sprite kodu
 - **Dinamik Aydınlatma** — Entity bazlı ışık ve gölge sistemi

@@ -1,8 +1,10 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { useEffect, useRef } from 'react';
 import type { PlayerClass } from '../../../shared/types';
-import { CLASS_STATS } from '../../../shared/types';
+import { CLASS_ORDER, CLASS_STATS } from '../../../shared/types';
+import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from '@/game/renderer/PortraitRenderer';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -954,6 +956,32 @@ function HealerSprite({ scale }: { scale: number }) {
   );
 }
 
+/**
+ * Haydut and Simyacı have no hand-placed div sprite. They borrow the canvas
+ * portrait instead, drawn once (the wrapper already floats it) and fitted to the
+ * same box the div sprites occupy.
+ */
+function PortraitSprite({ playerClass, width, height }: { playerClass: PlayerClass; width: number; height: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    canvas.width = PORTRAIT_W;
+    canvas.height = PORTRAIT_H;
+    ctx.imageSmoothingEnabled = false;
+    drawPortrait(ctx, playerClass, 0.6);
+  }, [playerClass]);
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden
+      className="absolute left-1/2 top-0 -translate-x-1/2"
+      style={{ height, width: (height * PORTRAIT_W) / PORTRAIT_H, maxWidth: width * 1.2, imageRendering: 'pixelated' }}
+    />
+  );
+}
+
 export function PixelHero({ playerClass, size = 'md', animate = true, glow = true }: PixelHeroProps) {
   const scale = SIZES[size];
   const stats = CLASS_STATS[playerClass];
@@ -966,6 +994,9 @@ export function PixelHero({ playerClass, size = 'md', animate = true, glow = tru
       {playerClass === 'mage' && <MageSprite scale={scale} />}
       {playerClass === 'archer' && <ArcherSprite scale={scale} />}
       {playerClass === 'healer' && <HealerSprite scale={scale} />}
+      {(playerClass === 'rogue' || playerClass === 'alchemist') && (
+        <PortraitSprite playerClass={playerClass} width={totalW} height={totalH} />
+      )}
     </div>
   );
 
@@ -1025,7 +1056,7 @@ export function PixelHero({ playerClass, size = 'md', animate = true, glow = tru
 }
 
 export function HeroParade({ size = 'lg' }: { size?: 'sm' | 'md' | 'lg' | 'xl' }) {
-  const classes: PlayerClass[] = ['warrior', 'mage', 'archer', 'healer'];
+  const classes = CLASS_ORDER;
 
   return (
     <div className="flex items-end justify-center gap-8 sm:gap-14">
