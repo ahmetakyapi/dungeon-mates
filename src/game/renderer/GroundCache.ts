@@ -15,7 +15,7 @@ import { TILE_SIZE } from '../../../shared/types';
 import type { SpriteRenderer } from './SpriteRenderer';
 import type { Decor } from './Decor';
 import { shadeGround } from './GroundShade';
-import { paintedAct } from './PaintedWorld';
+import { paintedAct, blendWear } from './PaintedWorld';
 
 export const CHUNK_TILES = 8;
 const CHUNK_PX = CHUNK_TILES * TILE_SIZE;
@@ -192,6 +192,11 @@ export class GroundCache {
       }
     }
     g.imageSmoothingEnabled = true;
+    // [camera-guide] Second material through a soft mask: breaks the repeat.
+    const act = paintedAct(sprites.getThemeFloor());
+    const cx0 = cx * CHUNK_TILES, cy0 = cy * CHUNK_TILES;
+    blendWear(g, act, s, cx0, cy0, tx1, ty1, (x, y) => tiles[y]?.[x] === 'floor');
+    g.setTransform(s, 0, 0, s, -wx0 * s, -wy0 * s);
     shadeGround(g, tiles, width, height, cx * CHUNK_TILES, cy * CHUNK_TILES, tx1, ty1, sprites.getTheme(), paintedAct(sprites.getThemeFloor()));
     decor.bake(g, wx0, wy0, wx0 + CHUNK_PX, wy0 + CHUNK_PX, tiles);
     g.imageSmoothingEnabled = false;

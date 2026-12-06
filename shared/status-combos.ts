@@ -17,7 +17,9 @@
 export type StatusCombo = 'shatter' | 'detonate' | 'freeze';
 
 /** Hasar olayının yanında giden kısa etiket. `block` kalkan engellemesi içindir. */
-export type CombatLabel = StatusCombo | 'block' | 'barrier' | 'miss';
+export type CombatLabel = StatusCombo | 'block' | 'barrier' | 'miss'
+  /** Hamleler (shared/moves.ts): Kusursuz Kaçış, Savuşturma, Gölge İşareti infazı, Işık Patlaması. */
+  | 'perfect' | 'parry' | 'execute' | 'ward_burst' | 'catalyst';
 
 export const STATUS_COMBOS: Record<StatusCombo, { name: string; description: string; color: string }> = {
   shatter: { name: 'Kırılma!', description: 'Üşümüş ya da donmuş hedefe fiziksel vuruş', color: '#bae6fd' },
@@ -32,6 +34,11 @@ export const COMBAT_LABELS: Record<CombatLabel, { text: string; color: string }>
   block: { text: 'Blok', color: '#cbd5e1' },
   barrier: { text: 'Kalkan', color: '#e2e8f0' },
   miss: { text: 'Iska', color: '#94a3b8' },
+  perfect: { text: 'Kusursuz!', color: '#a5f3fc' },
+  parry: { text: 'Savuşturma!', color: '#fde68a' },
+  execute: { text: 'İnfaz!', color: '#67e8f9' },
+  ward_burst: { text: 'Işık Patlaması!', color: '#fef3c7' },
+  catalyst: { text: 'Kaynatma!', color: '#bef264' },
 };
 
 /** Donmuş hedefte Kırılma'nın hasar çarpanı. */

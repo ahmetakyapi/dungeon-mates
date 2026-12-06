@@ -15,10 +15,11 @@ import { Features } from './Features';
 import { addDecorLights, renderFlames, renderShafts, renderSigilPulse, gradeLightMap, flicker, softLight } from './Lighting';
 import { initEntityArt } from './EntityArt';
 import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2 } from '../../../shared/types';
-import { TILE_SIZE, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE } from '../../../shared/types';
+import { TILE_SIZE, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
-import { Camera } from './Camera';
+import { Camera, type CameraBeat } from './Camera';
+import { GameGuide } from './GameGuide'; // [camera-guide]
 import { QualityGovernor, estimateTier } from './Quality';
 import { installCanvasShims } from '../compat';
 import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y } from './SpriteRenderer';
@@ -30,7 +31,10 @@ import { ClassFx } from './ClassFx';
 import { renderDangers, renderMonsterLinks, drawMonsterMarks } from './ContentFx';
 import { renderRunProps, renderGoblinGlow, renderHorde } from './EventFx';
 import { renderPuzzleGround, renderPuzzleObjects } from './PuzzleFx';
-import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, setHeroDensity, beginHeroFrame } from './HeroSprites';
+import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST } from './HeroSprites';
+import { cosmeticIndex } from '../../../shared/cosmetics';
+import { CoopFx } from './CoopFx';
+import { renderFloorGround, renderFloorObjects } from './FloorFx';
 import { VISION_RADIUS, VISION_RADIUS_DARKNESS } from '../minimap/sight';
 import { DecalSystem, DECAL_BLOOD, DECAL_SCORCH, DECAL_FROST, DECAL_CRATER } from './DecalSystem';
 import { CombatFx, SMEAR_ARC, SMEAR_THRUST } from './CombatFx';
@@ -202,6 +206,18 @@ const SIGHT_OCTANTS: ReadonlyArray<readonly [number, number, number, number]> = 
 
 // ---------- Combat juice ----------
 
+/** Hero reaction poses (HeroSprites: hurt, revive, levelup, settle), ms. */
+const HURT_POSE_MS = 220;
+const REVIVE_POSE_MS = 640;
+const LEVEL_POSE_MS = 720;
+const SETTLE_POSE_MS = 340;
+/** Start of a run: body thrown forward, cape and hair lag (walk trail bucket). */
+const BURST_MS = 200;
+/** Hit tint: white for the first moment, then a red that fades. */
+const HIT_RED_MS = 300;
+/** Soft halo behind the hero after a level up / revive (cached glow sprite). */
+const LEVEL_HALO_MS = 1100;
+
 /** Afterimage samples kept per hero during a dodge. */
 const TRAIL_LEN = 5;
 const TRAIL_EVERY_MS = 32;
@@ -211,6 +227,10 @@ type HeroAnim = {
   /** The strike smear of the current swing has been spawned. */
   smeared: boolean;
   deathAt: number; reviveAt: number; popAt: number; level: number; wasAlive: boolean; seen: boolean;
+  /** Level-up edge (cheer pose) and the moment the hero stopped walking (cape settle). */
+  levelAt: number; stopAt: number;
+  /** The moment the hero started walking (start-burst trail bucket). */
+  moveAt: number;
   prevWalk: number; prevMoving: boolean;
   /** Dodge start (the roll plays dive → tuck → tuck → land from it). */
   dodgeAt: number; wasDodging: boolean;
@@ -303,6 +323,11 @@ export class GameRenderer {
   private animTimer = 0;
   private lastTime = 0;
   private firstRender = true;
+  // [camera-guide] in-world guidance (objective chevron, door glints, aggro pops, teammate arrows)
+  private readonly guide = new GameGuide();
+  /** Awake monsters near the local hero this frame (camera framing + guidance). */
+  private threatNear = 0;
+  private cameraFloor = -1;
 
   // Mobile detection
   private readonly isMobile: boolean;
@@ -345,6 +370,8 @@ export class GameRenderer {
   // ── Crisp text pass (WorldText) ──
   /** In-world words, drawn after the frame is scaled, at the screen's own density. */
   private readonly worldText = new WorldText();
+  /** Takım işaretleri, uyumlar, takım odaları (renderer/CoopFx.ts). */
+  private readonly coopFx = new CoopFx();
   /** Name tag level suffix per level ("Sv 3"), built once. */
   private readonly levelTags: string[] = [];
   /** Device px per CSS px of the visible canvas (WorldText's size clamps). */
@@ -636,6 +663,16 @@ export class GameRenderer {
         this.camera.shake(3.5, 260);
         this.addScorch(wx, wy, radiusPx / 22);
       },
+      // Hamleler: a perfect dodge freezes a breath of time; a parry rings off the shield.
+      onMove: (kind, wx, wy, mine) => {
+        const color = kind === 'perfect' ? '#a5f3fc' : '#fde68a';
+        this.fx.ring(wx, wy + 4, 4, kind === 'perfect' ? 30 : 24, 0.4, color, 2, 0.55);
+        this.fx.glint(wx, wy - 14, 10, 0.3, '#ffffff');
+        if (mine) {
+          this.hitstop(kind === 'perfect' ? 70 : 90);
+          if (kind === 'parry') this.camera.shake(2.4 * this.shakeScale, 140);
+        }
+      },
     });
 
     // Starting tier from what the device reports; the governor adapts it.
@@ -643,9 +680,9 @@ export class GameRenderer {
     this.governor = new QualityGovernor(this.quality);
     this.particles.setMaxParticles(QUALITY_PRESETS[this.quality].particleMax);
     this.particles.setSoft(this.quality !== 'low'); // [world-visual]
-    if (this.isMobile) {
-      this.camera.setZoom(1.15); // Closer zoom for better visibility on small screens
-    }
+    // [camera-guide] Base zoom per device / orientation is set in resizeCanvas().
+    // Keyboard hints only where there is a keyboard.
+    this.guide.hintsEnabled = !this.isMobile;
 
     // Pre-create fog gradient canvas
     this.createFogGradientCanvas();
@@ -685,6 +722,21 @@ export class GameRenderer {
   /** Development aid: the local hero's position as a fraction of the canvas. */
   debugLocalScreen(): { x: number; y: number } {
     return this.dbgLocal;
+  }
+
+  /**
+   * Ekrandaki bir nokta (client px) → dünya (karo). Takım işaretleri için; son
+   * çizilen karenin kamerası ve yakınlaştırmasıyla. Tuval görünmüyorsa null.
+   */
+  screenToWorld(clientX: number, clientY: number): { x: number; y: number } | null {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const lx = ((clientX - rect.left) / rect.width) * this.logicalWidth;
+    const ly = ((clientY - rect.top) / rect.height) * this.logicalHeight;
+    const z = this.camera.zoom || 1;
+    const wx = (lx - this.logicalWidth / 2) / z + this.logicalWidth / 2 + this.camera.scrollX;
+    const wy = (ly - this.logicalHeight / 2) / z + this.logicalHeight / 2 + this.camera.scrollY;
+    return { x: wx / TILE_SIZE, y: wy / TILE_SIZE };
   }
 
   /** Where the local hero was last drawn, as canvas fractions: the origin of pointer aim. */
@@ -782,6 +834,15 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  /**
+   * [camera-guide] Framing moment for other systems: 'phase' (boss phase),
+   * 'slam' (heavy hit near the party), 'reveal' (something big appears),
+   * 'victory', 'wide' (a wave starts). No-op under reduced motion.
+   */
+  cameraBeat(kind: CameraBeat): void {
+    this.camera.beat(kind);
+  }
+
   /** Get the camera instance (for external zoom control, etc.) */
   get cameraInstance(): Camera {
     return this.camera;
@@ -810,6 +871,7 @@ export class GameRenderer {
     // full-screen flashes away; the hit itself still reads on the sprite.
     this.shakeScale = this.reducedMotion ? 0 : Math.max(0, Math.min(1, opts.screenShake));
     this.camera.setShakeMultiplier(this.shakeScale);
+    this.camera.setReducedMotion(this.reducedMotion); // [camera-guide]
     this.flashEnabled = opts.screenFlash && !this.reducedMotion;
     this.ambientEnabled = opts.ambientEffects;
     this.highContrastTelegraph = opts.highContrastTelegraph ?? false;
@@ -1144,7 +1206,7 @@ export class GameRenderer {
     // Softened from 0.55 → 0.3
     this.triggerScreenFlash('#dc2626', 0.3);
     this.hitstop(150);
-    this.camera.shakeBossSlam();
+    this.camera.beat('phase'); // [camera-guide] push-in + thump (was shakeBossSlam)
     // Phase change: a double shockwave rolls out of the boss across the room.
     this.fx.ring(wx, wy, 6, 90, 0.8, '#ef4444', 3);
     this.fx.ring(wx, wy + 8, 4, 60, 0.6, '#fca5a5', 2, 0.45);
@@ -1247,12 +1309,53 @@ export class GameRenderer {
     const preset = QUALITY_PRESETS[this.quality];
     const localPlayer = state.players[localPlayerId];
 
-    // Update camera to follow local player
+    // [camera-guide] Camera framing: the hero, living teammates close enough to
+    // keep in shot, the boss and its arena, the room underfoot, and how busy
+    // the fight is. Camera.ts decides zoom and centre from these.
+    if (state.dungeon.currentFloor !== this.cameraFloor) {
+      this.cameraFloor = state.dungeon.currentFloor;
+      this.camera.requestSnap();
+    }
+    this.camera.clearFrame();
+    this.threatNear = 0;
+    let bossM: MonsterState | null = null;
     if (localPlayer) {
-      this.camera.follow(localPlayer.position, localPlayer.facing);
-      this.camera.setFacing(localPlayer.facing);
+      // The hero as drawn last frame (interpolated), not the 20 Hz server step:
+      // a stepped target made the lookahead velocity jitter.
+      this.camera.follow(this.prevEntityPositions.get(localPlayerId) ?? localPlayer.position, localPlayer.facing);
+      this.camera.setAim(this.aimAngle);
+      const lpx = localPlayer.position.x, lpy = localPlayer.position.y;
+      for (let i = 0; i < playersArr.length; i++) {
+        const p = playersArr[i];
+        if (p.id === localPlayerId || !p.alive) continue;
+        this.camera.addFramePoint(p.position.x, p.position.y);
+      }
+      for (let i = 0; i < monstersArr.length; i++) {
+        const m = monstersArr[i];
+        if (!m.alive || m.hidden) continue;
+        // A boss or champion that is awake (or the boss phase) is framed with the party.
+        if (!bossM && (m.type.startsWith('boss_') || m.championName !== '') && (m.targetPlayerId !== null || state.phase === 'boss')) bossM = m;
+        if (m.targetPlayerId === null) continue;
+        const dx = m.position.x - lpx, dy = m.position.y - lpy;
+        if (dx * dx + dy * dy < 100) this.threatNear++;
+      }
+      const rooms = state.dungeon.rooms;
+      let roomSet = false;
+      for (let i = 0; i < rooms.length; i++) {
+        const r = rooms[i];
+        if (lpx >= r.x && lpx < r.x + r.width && lpy >= r.y && lpy < r.y + r.height) {
+          this.camera.setRoom(r.id, r.x, r.y, r.width, r.height);
+          if (state.phase === 'boss' && r.isBossRoom) this.camera.setArena(r.x, r.y, r.width, r.height);
+          else this.camera.setArena(0, 0, 0, 0);
+          roomSet = true;
+          break;
+        }
+      }
+      if (!roomSet) { this.camera.setRoom(-2, 0, 0, 0, 0); this.camera.setArena(0, 0, 0, 0); }
+      if (bossM) this.camera.setBossPoint(bossM.position.x + 0.5, bossM.position.y + 0.5);
+      this.camera.setThreat(this.threatNear);
       if (this.firstRender) {
-        this.camera.snapToTarget();
+        this.camera.requestSnap();
         this.firstRender = false;
       }
     }
@@ -1261,21 +1364,24 @@ export class GameRenderer {
     const isBossPhase = state.phase === 'boss';
     if (isBossPhase && !this.wasBossPhase) {
       this.camera.enterBossRoom();
-      // Boss entrance: red flash + screen shake
+      // Boss entrance: red flash + a slow push-in on the arena
       this.bossEntranceFlash = 0.5;
       this.bossEntranceShake = true;
-      this.camera.shake(6, 400);
+      this.camera.beat('reveal');
+      this.camera.shake(4, 360);
       if (QUALITY_PRESETS[this.quality].particles) {
         this.particles.emitBossEntrance(this.logicalWidth, this.logicalHeight);
       }
     } else if (!isBossPhase && this.wasBossPhase) {
       this.camera.leaveBossRoom();
+      if (state.phase === 'playing' || state.phase === 'victory') this.camera.beat('victory');
     }
     this.wasBossPhase = isBossPhase;
 
     // Update dungeon bounds
     this.camera.setBounds(state.dungeon.width, state.dungeon.height);
     this.camera.update(dt);
+    this.guide.update(state, localPlayerId, dt, this.threatNear); // [camera-guide]
 
     // Update particles
     if (preset.particles) {
@@ -1392,7 +1498,9 @@ export class GameRenderer {
     const zoom = this.camera.zoom;
     this.worldText.begin(zoom, this.logicalWidth / 2, this.logicalHeight / 2);
     // Heroes are baked at the density they land on in the offscreen frame.
-    setHeroDensity(this.renderScale * zoom);
+    // [camera-guide] For the highest zoom the camera can reach here, so dynamic
+    // zoom never re-bakes them (the density buckets are coarse).
+    setHeroDensity(this.renderScale * this.camera.densityZoom);
     // At most ~4 ms of hero bakes per frame; further misses draw a stand-in
     // frame and bake when idle (HeroSprites.beginHeroFrame).
     beginHeroFrame(4);
@@ -1468,6 +1576,8 @@ export class GameRenderer {
     this.ps(2);
     // 3. Highlight interactable tiles (chests, stairs) with pulsing glow
     this.renderInteractableHighlights(ctx, state, camX, camY, localPlayerId);
+    // [camera-guide] Objective chevron, target beacon, unexplored doorways.
+    this.guide.renderGround(ctx, state, localPlayer, camX, camY, this.camera, this.fogGrid);
 
     // 4b. Attack telegraphs — drawn on the ground, under every entity, so an
     // incoming attack is readable even in a crowded room.
@@ -1489,6 +1599,10 @@ export class GameRenderer {
     renderHorde(ctx, state, this.camera, camX, camY, this.animFrame, this.highContrastTelegraph);
     // 4d. Puzzle / timing rooms: plates, runes, spikes, lanes, start stone, chest.
     renderPuzzleGround(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame, localPlayerId);
+    // 4e. Takım odaları, işaret halkaları, uyum halkaları (shared/coop.ts).
+    this.coopFx.renderGround(ctx, state, camX, camY, this.animFrame, now);
+    // 4e. Kat keşfi: çatlaklar, kor bacaları, kayıp sayfalar, sarkıt / püskürme telegrafları.
+    renderFloorGround(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame, this.highContrastTelegraph);
 
     // 5. Render loot
     this.renderLoot(ctx, lootArr, camX, camY);
@@ -1501,6 +1615,8 @@ export class GameRenderer {
     this.renderMonsters(ctx, monstersArr, camX, camY, dt);
     // 6b. Puzzle room objects that stand up: blocks, braziers, mirrors, flame wheel, boulders, turret.
     renderPuzzleObjects(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
+    // 6c. Kat keşfi: lahitler, kristaller, Gezgin Ruh.
+    renderFloorObjects(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
 
     // 7. Render projectiles
     this.renderProjectiles(ctx, projectilesArr, camX, camY);
@@ -1532,10 +1648,24 @@ export class GameRenderer {
     // is both the correct read and a real gameplay change: scouting now requires
     // actually going there. Particles, damage numbers and UI still draw on top.
     this.renderFog(ctx, state, camX, camY, startTileX, startTileY, endTileX, endTileY, localPlayerId, playersArr);
+    // [camera-guide] The camera may look past the map's edge; that ground is
+    // "unexplored", in the fog's own colour, not a hard black band.
+    {
+      const vw = this.logicalWidth / zoom, vh = this.logicalHeight / zoom;
+      const vx = camX - (vw - this.logicalWidth) / 2, vy = camY - (vh - this.logicalHeight) / 2;
+      const mw = state.dungeon.width * TILE_SIZE, mh = state.dungeon.height * TILE_SIZE;
+      ctx.fillStyle = '#0a0c1a';
+      if (vx < 0) ctx.fillRect(vx - camX - 2, vy - camY - 2, -vx + 2, vh + 4);
+      if (vx + vw > mw) ctx.fillRect(mw - camX, vy - camY - 2, vx + vw - mw + 2, vh + 4);
+      if (vy < 0) ctx.fillRect(vx - camX - 2, vy - camY - 2, vw + 4, -vy + 2);
+      if (vy + vh > mh) ctx.fillRect(vx - camX - 2, mh - camY, vw + 4, vy + vh - mh + 2);
+    }
 
     // 8b. Aim reticle + the enemy the shot will actually snap to. Without this the
     // player has no way to know whether manual aim or auto-target is in control.
     this.renderAimIndicator(ctx, playersArr, monstersArr, localPlayerId, camX, camY);
+    // 8d. Takım işaretleri, sözler, uyum bağları — sisin üstünde: arkadaşın işareti duvar ardından da görünür.
+    this.coopFx.renderOverlay(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame, now, this.worldText, localPlayerId);
 
     this.ps(7);
     // 9. Render particles
@@ -1555,6 +1685,12 @@ export class GameRenderer {
 
     // 10. Render damage numbers
     this.renderDamageNumbers(ctx, camX, camY);
+    this.guide.renderOver(ctx, state, camX, camY, this.camera, this.reducedMotion); // [camera-guide] aggro "!"
+    if (localPlayer) { // [camera-guide] objective chevron, at the hero as drawn (interpolated)
+      const lp = this.prevEntityPositions.get(localPlayerId);
+      this.guide.renderChevron(ctx, localPlayer, lp ? lp.x : localPlayer.position.x, lp ? lp.y : localPlayer.position.y, camX, camY);
+      this.guide.renderHint(this.worldText, lp ? lp.x : localPlayer.position.x, lp ? lp.y : localPlayer.position.y, camX, camY);
+    }
 
     // Pop the zoom transform here — everything past this point is screen-space.
     // These passes all fillRect(0, 0, logicalW, logicalH); under the boss zoom of
@@ -1653,6 +1789,14 @@ export class GameRenderer {
       ctx.globalAlpha = 1;
     }
 
+    // [camera-guide] Teammates off screen: class-coloured discs at the edge,
+    // kept clear of the HUD's top and bottom bands.
+    if (localPlayer && playersArr.length > 1) {
+      const portrait = this.logicalHeight > this.logicalWidth;
+      this.guide.renderEdges(ctx, state, localPlayerId, this.camera, this.logicalWidth, this.logicalHeight,
+        this.logicalHeight * (portrait ? 0.26 : 0.17), this.logicalHeight * (portrait ? 0.3 : 0.2), 12);
+    }
+
     this.ps(10);
     // --- Scale offscreen to main canvas ---
     // At 1× the frame is pure pixel art again and must stay crisp.
@@ -1682,7 +1826,7 @@ export class GameRenderer {
         g.scale(zoom, zoom);
         g.translate(-cx, -cy);
       }
-      setHeroDensity(Math.min(devSX, devSY) * zoom);
+      setHeroDensity(Math.min(devSX, devSY) * this.camera.densityZoom); // [camera-guide]
       this.heroOverlayPass = true;
       this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt);
       this.heroOverlayPass = false;
@@ -2257,7 +2401,11 @@ export class GameRenderer {
     this.fitLogicalFrame(w, h);
 
     // Upright phone: player frame, floor header and map cover the top third, so the hero sits lower.
-    this.camera.setVerticalBias(this.isMobile && h > w * 1.3 ? 0.15 : 0);
+    this.camera.setVerticalBias(this.isMobile && h > w * 1.3 ? 0.04 : 0);
+    // [camera-guide] Resting (exploration) zoom per device. The camera pulls
+    // back from it in fights (×0.93 / ×0.88), boss arenas (×0.86) and to keep
+    // teammates in shot; see Camera.ts and CLAUDE.md for the numbers.
+    this.camera.setBaseZoom(!this.isMobile ? 1.12 : h > w * 1.3 ? 1.1 : 1.16);
     if (this.isMobile) {
       const dpr = Math.min(this.devicePixelRatio, 2);
       this.canvasDpr = dpr;
@@ -2577,16 +2725,20 @@ export class GameRenderer {
         const isChest = tile === 'chest';
         const glowColor = isChest ? '#fbbf24' : '#38bdf8';
 
-        // Outer glow
-        ctx.globalAlpha = alpha * 0.6;
-        ctx.fillStyle = glowColor;
-        ctx.fillRect(sx - 4, sy - 4, TILE_SIZE + 8, TILE_SIZE + 8);
-
-        // Inner glow border
-        ctx.globalAlpha = alpha * 0.9;
+        // [camera-guide] Soft ground glow + a thin rounded outline (was a filled
+        // square that read as a selection box), stronger once in reach.
+        const inReach = distSq <= 1.44;
+        const glow = glowSprite(glowColor);
+        if (glow) {
+          ctx.globalAlpha = alpha * (inReach ? 1.3 : 0.9);
+          ctx.drawImage(glow, sx - 10, sy - 6, TILE_SIZE + 20, TILE_SIZE + 14);
+        }
+        ctx.globalAlpha = Math.min(1, alpha * (inReach ? 2.4 : 1.3));
         ctx.strokeStyle = glowColor;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(sx - 0.5, sy - 0.5, TILE_SIZE + 1, TILE_SIZE + 1);
+        ctx.lineWidth = inReach ? 1.1 : 0.8;
+        ctx.beginPath();
+        ctx.roundRect(sx - 1.5, sy - 1.5, TILE_SIZE + 3, TILE_SIZE + 3, 3);
+        ctx.stroke();
 
         ctx.globalAlpha = 1;
       }
@@ -3094,6 +3246,8 @@ export class GameRenderer {
     this.tagCount = 0;
     for (let i = 0; i < players.length; i++) {
       const player: PlayerState = players[i];
+      // Every hero frame drawn for this player (body, flash, afterimages) uses its look.
+      setHeroSkin(cosmeticIndex(player.class, player.cosmetic));
       // Overlay pass (drawn above the fog): only allies the party can see.
       if (this.heroOverlayPass && player.id !== localPlayerId
         && this.fogGrid[Math.floor(player.position.y + 0.5)]?.[Math.floor(player.position.x + 0.5)] !== 2) continue;
@@ -3102,7 +3256,7 @@ export class GameRenderer {
         if (this.heroAnim.size > 32) this.heroAnim.clear();
         anim = {
           atkStart: -1e9, castStart: -1e9, wasAttacking: false, prevCd: player.abilityCooldownTicks,
-          smeared: true, deathAt: -1e9, reviveAt: -1e9, popAt: -1e9, level: player.level,
+          smeared: true, deathAt: -1e9, reviveAt: -1e9, popAt: -1e9, level: player.level, levelAt: -1e9, stopAt: -1e9, moveAt: -1e9,
           wasAlive: player.alive, seen: false, prevWalk: -1, prevMoving: false, dodgeAt: -1e9, wasDodging: false,
           trail: new Float32Array(TRAIL_LEN * 3), trailHead: 0, trailN: 0, trailAt: 0,
         };
@@ -3160,6 +3314,16 @@ export class GameRenderer {
       const plrMoving = isEntityMoving(player.velocity);
       const sinceCast = nowMs - anim.castStart;
       const sinceAtk = nowMs - anim.atkStart;
+      // Reaction clock (the old prevHp test never fired: prevHp is updated
+      // before drawing, so heroes never flashed when hit).
+      const react = this.getReact(player.id, player.facing);
+      if (player.facing !== react.facing) { react.flipAt = nowMs; react.facing = player.facing; }
+      const sinceHit = nowMs - react.hitAt;
+      if (anim.prevMoving && !plrMoving) anim.stopAt = nowMs;
+      if (!anim.prevMoving && plrMoving) anim.moveAt = nowMs;
+      const sinceRevive = nowMs - anim.reviveAt;
+      const sinceLevel = nowMs - anim.levelAt;
+      const sinceStop = nowMs - anim.stopAt;
       let heroAction: number;
       let heroPhase: number;
       if (player.dodging && !anim.wasDodging) anim.dodgeAt = nowMs;
@@ -3173,9 +3337,29 @@ export class GameRenderer {
       } else if (sinceAtk < 300 || player.attacking) {
         heroAction = HERO_ACTION.attack;
         heroPhase = sinceAtk < 70 ? 0 : sinceAtk < 190 ? 1 : 2;
+      } else if (sinceHit < HURT_POSE_MS) {
+        // Flinch: head thrown back, guard up, then recover.
+        heroAction = HERO_ACTION.hurt;
+        heroPhase = sinceHit < HURT_POSE_MS * 0.5 ? 0 : 1;
+      } else if (sinceRevive < REVIVE_POSE_MS) {
+        // Back on their feet: kneel, rise, stand, fist up.
+        heroAction = HERO_ACTION.revive;
+        heroPhase = Math.min(3, Math.floor((sinceRevive / REVIVE_POSE_MS) * 4));
+      } else if (sinceLevel < LEVEL_POSE_MS && !plrMoving) {
+        // Level up: crouch, then spring up with the weapon high (gold sparkles baked in).
+        heroAction = HERO_ACTION.levelup;
+        heroPhase = sinceLevel < 110 ? 0 : 1 + (Math.floor((sinceLevel - 110) / 120) % 3);
+      } else if (state.phase === 'victory' && !plrMoving) {
+        // The run is won: everyone still standing cheers, off-beat per hero.
+        heroAction = HERO_ACTION.cheer;
+        heroPhase = (Math.floor(nowMs / 150) + i) & 3;
       } else if (plrMoving) {
         heroAction = HERO_ACTION.walk;
         heroPhase = Math.floor(nowMs / HERO_WALK_MS) % HERO_WALK_FRAMES;
+      } else if (sinceStop < SETTLE_POSE_MS) {
+        // Stopped: cape, hair and hat tip swing past and settle.
+        heroAction = HERO_ACTION.settle;
+        heroPhase = Math.min(3, Math.floor((sinceStop / SETTLE_POSE_MS) * 4));
       } else {
         heroAction = -1; // idle: SpriteRenderer picks breath and blink
         heroPhase = 0;
@@ -3184,13 +3368,10 @@ export class GameRenderer {
       const sx = Math.floor(wx - camX);
       const sy = Math.floor(wy - camY);
 
-      // Reaction clock (the old prevHp test never fired: prevHp is updated
-      // before drawing, so heroes never flashed when hit).
-      const react = this.getReact(player.id, player.facing);
-      if (player.facing !== react.facing) { react.flipAt = nowMs; react.facing = player.facing; }
-      const sinceHit = nowMs - react.hitAt;
-      // White hit flash: full for 40 ms, gone by 100 ms (drawn as an overlay).
+      // White hit flash: full for 40 ms, gone by 100 ms, then a red tint that
+      // fades out by 300 ms (both drawn as overlays of the same frame).
       const heroFlash = sinceHit < 40 ? 1 : decay01(sinceHit - 40, 60);
+      const heroRed = sinceHit < 60 ? 0 : 0.5 * decay01(sinceHit - 60, HIT_RED_MS - 60);
       const hitK = decay01(sinceHit, HIT_REACT_MS + 40);
       const motion = this.reducedMotion ? 0.5 : 1;
       const fdx = player.facing === 'right' ? 1 : player.facing === 'left' ? -1 : 0;
@@ -3247,13 +3428,15 @@ export class GameRenderer {
         this.particles.burst(wx + TILE_SIZE / 2 + fdx * 3, wy + TILE_SIZE, 3, DUST, 8, 22, 1, 2, 0.25, 0.4, -8, 0.88, Math.atan2(-0.4, fdx || 0.001), 1.2, 'square', 0);
       }
       anim.prevMoving = plrMoving;
-      // Hurt flinch: squash and get shoved along the blow.
+      // Hurt flinch: squash, get shoved along the blow and lean with it.
+      let rot = 0;
       if (hitK > 0) {
         const hk = hitK * hitK;
         scX += 0.14 * hitK;
         scY -= 0.14 * hitK;
         offX += react.hitDX * 2.5 * hk;
         offY += react.hitDY * 2 * hk;
+        rot = react.hitDX * 0.16 * hk * motion;
       }
       // Turning round: a quick horizontal pinch.
       scX *= 1 - 0.3 * decay01(nowMs - react.flipAt, FLIP_MS);
@@ -3401,12 +3584,35 @@ export class GameRenderer {
 
       // Pose layer around the hero sprite, pivoting at the feet. Works on
       // whatever frame drawHero returns.
-      const applyPSquash = scX !== 1 || scY !== 1 || offX !== 0 || offY !== 0;
+      // Level-up / revive halo behind the hero: one cached glow sprite, breathing.
+      const haloK = heroAction === HERO_ACTION.revive ? decay01(sinceRevive, REVIVE_POSE_MS + 300)
+        : decay01(sinceLevel, LEVEL_HALO_MS);
+      if (haloK > 0) {
+        const halo = glowSprite(sinceRevive < sinceLevel ? '#86efac' : '#fde047');
+        if (halo) {
+          const hr = TILE_SIZE * (1.1 + 0.25 * Math.sin(nowMs * 0.012) * motion);
+          const op = ctx.globalCompositeOperation;
+          const pa = ctx.globalAlpha;
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = pa * 0.55 * Math.min(1, haloK * 2.5);
+          ctx.drawImage(halo, sx + TILE_SIZE / 2 - hr, sy + TILE_SIZE * 0.2 - hr * 1.2, hr * 2, hr * 2.2);
+          ctx.globalCompositeOperation = op;
+          ctx.globalAlpha = pa;
+        }
+      }
+      // Walk trail bucket: cape, hair and hat tip trail further at speed and
+      // lag behind for a moment when a run starts (baked frames, see HeroSprites).
+      setHeroTrail(heroAction !== HERO_ACTION.walk ? TRAIL_WALK
+        : nowMs - anim.moveAt < BURST_MS && !this.reducedMotion ? TRAIL_BURST
+          : player.sprinting || player.speedBoosted ? TRAIL_FAST : TRAIL_WALK);
+
+      const applyPSquash = scX !== 1 || scY !== 1 || offX !== 0 || offY !== 0 || rot !== 0;
       if (applyPSquash) {
         const pcx = sx + TILE_SIZE / 2;
         const pcy = sy + TILE_SIZE;
         ctx.save();
         ctx.translate(pcx + offX, pcy + offY);
+        if (rot !== 0) ctx.rotate(rot);
         ctx.scale(scX, scY);
         ctx.translate(-pcx, -pcy);
       }
@@ -3432,6 +3638,11 @@ export class GameRenderer {
         const pa = ctx.globalAlpha;
         ctx.globalAlpha = pa * heroFlash;
         this.sprites.drawHeroTinted(ctx, sx, sy, player.class, player.facing, heroAction, heroPhase, this.animFrame, player.weapon, 1);
+        ctx.globalAlpha = pa;
+      } else if (heroRed > 0.01) {
+        const pa = ctx.globalAlpha;
+        ctx.globalAlpha = pa * heroRed;
+        this.sprites.drawHeroTinted(ctx, sx, sy, player.class, player.facing, heroAction, heroPhase, this.animFrame, player.weapon, 2);
         ctx.globalAlpha = pa;
       }
       if (applyPSquash) ctx.restore();
@@ -3490,6 +3701,8 @@ export class GameRenderer {
         }
       }
     }
+    setHeroSkin(0);
+    setHeroTrail(TRAIL_WALK);
     this.drawNameTags(ctx, localPlayerId);
   }
 
@@ -4238,8 +4451,8 @@ export class GameRenderer {
           this.particles.emitAbilityReady(wx, wy, color);
         }
         if (p.stunTicks > 0 && prev.stun <= 0) this.particles.emitStunStars(wx, wy - 10 - HERO_HEAD_ROOM);
-        // Combo tier crossings: 4 / 6 / 10, same thresholds the HUD uses.
-        const tier = p.comboCount >= 10 ? 3 : p.comboCount >= 6 ? 2 : p.comboCount >= 4 ? 1 : 0;
+        // Ritim tier crossings (shared/moves.ts → COMBO_TIERS), same thresholds the HUD uses.
+        const tier = comboTierOf(p.comboCount);
         if (tier > prev.comboTier) this.particles.emitComboRing(wx, wy, tier);
         // Casters get an arcane burst on activation.
         if (p.abilityActive && !prev.abilityActive && (p.class === 'mage' || p.class === 'healer')) {
@@ -4253,7 +4466,7 @@ export class GameRenderer {
         abilityCd: p.abilityCooldownTicks,
         stun: p.stunTicks,
         abilityActive: p.abilityActive,
-        comboTier: p.comboCount >= 10 ? 3 : p.comboCount >= 6 ? 2 : p.comboCount >= 4 ? 1 : 0,
+        comboTier: comboTierOf(p.comboCount),
       });
     }
 
@@ -4473,6 +4686,7 @@ export class GameRenderer {
     anim.wasAlive = player.alive;
     if (player.level > anim.level) {
       anim.popAt = nowMs;
+      anim.levelAt = nowMs;
       this.fx.pillar(cx, footY, 9, 60, 0.9, '#fde047');
       this.fx.ring(cx, footY - 1, 3, 30, 0.7, '#fde047', 2, 0.45);
       this.fx.ring(cx, footY - 1, 2, 18, 0.5, '#ffffff', 1, 0.45);
@@ -4480,7 +4694,9 @@ export class GameRenderer {
       if (QUALITY_PRESETS[this.quality].particles) {
         this.particles.burst(cx, footY - 6, 18, LEVEL_MOTES, 20, 60, 1, 2.5, 0.6, 1.2, -50, 0.96, -Math.PI / 2, 2.2, 'star', 2);
       }
-      this.addCombatLabel(player.id, `Seviye ${player.level}!`, '#fde047', true);
+      // Level number pop: a gold medal over the head (pooled, bitmap per level).
+      this.fx.badge(cx, footY - TILE_SIZE - HERO_HEAD_ROOM - 16, player.level, 1.6, this.reducedMotion);
+      this.fx.ring(cx, footY - 20, 2, 22, 0.55, '#fff4c2', 1.5);
     }
     anim.level = player.level;
   }
@@ -4511,9 +4727,17 @@ export class GameRenderer {
     const color = CLASS_SPARK[player.class] ?? '#ffffff';
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
+    // Hamleler: the chain reads in the trace — the second blow sweeps back the
+    // other way, the finisher is wider, heavier and leaves a ring and a glint.
+    const step = player.chain ?? 1;
+    if (step >= CHAIN_LENGTH) {
+      this.spawnFinisherTrace(family, cx, cy, angle, cos, sin, color);
+      return;
+    }
+    const mirror = step === 2 ? -1 : 1;
     switch (family) {
       case 'swing':
-        this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 2.6, 18, 6, 0.18, color);
+        this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 2.6 * mirror, 18, 6, 0.18, color);
         break;
       case 'thrust':
         this.fx.smear(SMEAR_THRUST, cx + cos * 5, cy + sin * 5, angle, 0, 24, 2.5, 0.15, color);
@@ -4527,9 +4751,37 @@ export class GameRenderer {
         this.fx.glint(cx + cos * 8, cy + sin * 8 - 3, 6, 0.18, color);
         break;
       default:
-        this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 1.6, 11, 3, 0.14, color);
+        this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 1.6 * mirror, 11, 3, 0.14, color);
         break;
     }
+  }
+
+  /** Bitiriş: the third blow of the chain, unmistakably bigger than the first two. */
+  private spawnFinisherTrace(
+    family: string, cx: number, cy: number, angle: number, cos: number, sin: number, color: string,
+  ): void {
+    switch (family) {
+      case 'swing':
+        this.fx.smear(SMEAR_ARC, cx + cos * 3, cy + sin * 3, angle, 3.6, 24, 8, 0.26, color);
+        this.fx.ring(cx + cos * 14, cy + sin * 14, 2, 16, 0.3, color, 2, 0.55);
+        break;
+      case 'thrust':
+        this.fx.smear(SMEAR_THRUST, cx + cos * 5, cy + sin * 5, angle, 0, 38, 4, 0.22, color);
+        this.fx.ring(cx + cos * 30, cy + sin * 30, 1, 10, 0.25, color, 2);
+        break;
+      case 'shoot':
+        this.fx.ring(cx + cos * 11, cy + sin * 11, 2, 12, 0.22, color, 2);
+        this.fx.smear(SMEAR_THRUST, cx + cos * 9, cy + sin * 9, angle, 0, 22, 2.5, 0.16, '#ffffff');
+        break;
+      case 'cast':
+        this.fx.ring(cx + cos * 8, cy + sin * 8 - 3, 2, 14, 0.3, color, 2);
+        this.fx.ring(cx + cos * 8, cy + sin * 8 - 3, 1, 7, 0.2, '#ffffff', 1);
+        break;
+      default:
+        this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 3, 16, 5, 0.22, color);
+        break;
+    }
+    this.fx.glint(cx + cos * 10, cy + sin * 10 - 4, 9, 0.24, '#ffffff');
   }
 
   /** Local kill bookkeeping: multikill words and streak milestones. */

@@ -3,13 +3,24 @@
 import { useState, useCallback, useRef, useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { ClassPortrait } from '@/components/landing/ClassPortrait';
 import { formatStat } from '@/lib/format';
+import { loadCosmetic, saveCosmetic } from '@/lib/cosmetic-store';
+import { useChallenges } from '@/lib/challenge-store';
 import {
+  CLASS_LINKS,
   CLASS_ORDER,
   CLASS_ROLES,
   CLASS_SKILLS,
   CLASS_STATS,
+  finisherFor,
   type PlayerClass,
   type PlayerState,
+  CLASS_COSMETICS,
+  COSMETICS,
+  cosmeticIndex,
+  cosmeticRequirement,
+  cosmeticUnlocked,
+  type ChallengeState,
+  type CosmeticId,
 } from '../../../shared/types';
 import { Bar, Button, Chip, KeyHint, Panel, Icon, Screen, SkillIcon, CLASS_ICON, iconForEmoji, type IconName } from './ui';
 import { classSkillIcon, type SkillIconName } from '@/game/ui/skillIcons';
@@ -70,6 +81,72 @@ function SkillRow({ icon, skill, keyLabel, tag, name, color, children }: { icon?
   );
 }
 
+// ─── LOOK PICKER ──────────────────────────────────────────
+
+/**
+ * The class's looks (`shared/cosmetics.ts`): a small portrait of each, the
+ * name, and for a locked one the condition that opens it. Unlocks are local
+ * (rank and achievements in the challenge store). Hovering or focusing a look
+ * (locked ones too) previews it on the class's big tile.
+ */
+function LookPicker({ cls, value, preview, progress, disabled, onPick, onPreview }: {
+  cls: PlayerClass; value: CosmeticId; preview: CosmeticId | null; progress: ChallengeState | null; disabled: boolean;
+  onPick: (id: CosmeticId) => void; onPreview: (id: CosmeticId | null) => void;
+}) {
+  const color = CLASS_STATS[cls].color;
+  const current = COSMETICS[preview ?? value];
+  const previewLocked = preview !== null && !cosmeticUnlocked(progress, preview);
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] font-semibold text-[color:var(--gu-parch)]">
+        Görünüm
+        <span className="text-[14px] font-medium" style={{ color }}>{current.name}</span>
+        {previewLocked && <span className="text-[13px] font-medium text-[color:var(--gu-dim)]">Önizleme, kilitli</span>}
+      </p>
+      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={`${CLASS_STATS[cls].label} görünümü`}>
+        {CLASS_COSMETICS[cls].map((id, i) => {
+          const def = COSMETICS[id];
+          const open = cosmeticUnlocked(progress, id);
+          const on = id === value;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={open ? def.name : `${def.name}, kilitli: ${cosmeticRequirement(id)}`}
+              title={open ? def.name : cosmeticRequirement(id)}
+              // Locked looks stay focusable (aria-disabled) so they can be previewed.
+              disabled={disabled}
+              aria-disabled={!open || undefined}
+              onClick={() => { if (open) onPick(id); }}
+              onMouseEnter={() => onPreview(id)}
+              onMouseLeave={() => onPreview(null)}
+              onFocus={() => onPreview(id)}
+              onBlur={() => onPreview(null)}
+              className="gu-panel gu-cs-look flex flex-col items-center gap-1 px-1.5 pb-2 pt-1.5 text-center"
+              data-tone="class"
+              data-flat={on ? undefined : ''}
+              data-locked={open ? undefined : ''}
+              style={{ ['--c' as string]: on ? color : 'rgba(239, 230, 214, 0.14)' } as CSSProperties}
+            >
+              <span className="gu-cs-look-portrait">
+                <ClassPortrait cls={cls} height={64} skin={i} still greetOnMount={false} />
+                {!open && <span className="gu-cs-look-lock"><Icon name="lock" size={16} /></span>}
+              </span>
+              <span className="flex items-center gap-1.5 text-[13px] font-semibold leading-tight" style={{ color: on ? color : 'var(--gu-parch)' }}>
+                <span aria-hidden className="inline-block h-2.5 w-2.5 flex-none rounded-full" style={{ background: def.swatch, boxShadow: '0 0 0 1px rgba(0,0,0,0.6)' }} />
+                {def.name}
+              </span>
+              {!open && <span className="text-[12.5px] leading-tight text-[color:var(--gu-dim)]">{cosmeticRequirement(id)}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ─── CLASS TILE ───────────────────────────────────────────
 type ClassTileProps = {
   cls: PlayerClass;
@@ -78,12 +155,14 @@ type ClassTileProps = {
   locked: boolean;
   /** Teammates who picked this class. */
   takenBy: string[];
+  /** Look index in the class (portrait). */
+  skin: number;
   onSelect: (cls: PlayerClass) => void;
   onHover: (cls: PlayerClass | null) => void;
 };
 
 /** One class in the roster: portrait, name, role. The detail lives beside it. */
-function ClassTile({ cls, isSelected, isShown, locked, takenBy, onSelect, onHover }: ClassTileProps) {
+function ClassTile({ cls, isSelected, isShown, locked, takenBy, skin, onSelect, onHover }: ClassTileProps) {
   const stats = CLASS_STATS[cls];
   return (
     <button
@@ -105,7 +184,7 @@ function ClassTile({ cls, isSelected, isShown, locked, takenBy, onSelect, onHove
     >
       {/* Portrait slot: one replaceable element, nothing layered on top of it. */}
       <span className="gu-cs-portrait">
-        <ClassPortrait cls={cls} height={96} className="dm-cs-portrait" greet={isSelected || isShown} greetOnMount={false} />
+        <ClassPortrait cls={cls} height={96} className="dm-cs-portrait" greet={isSelected || isShown} greetOnMount={false} skin={skin} />
       </span>
       <span className="gu-name mt-2 block text-[21px] sm:text-[23px]" style={{ color: isSelected || isShown ? stats.color : undefined }}>{stats.label}</span>
       <span className="gu-label mt-1 block">{CLASS_ROLES[cls]}</span>
@@ -124,7 +203,8 @@ function ClassTile({ cls, isSelected, isShown, locked, takenBy, onSelect, onHove
 type ClassSelectProps = {
   players: Record<string, PlayerState>;
   localPlayerId: string;
-  onSelectClass: (playerClass: PlayerClass) => void;
+  /** `cosmetic`: the look chosen for that class (validated by the server). */
+  onSelectClass: (playerClass: PlayerClass, cosmetic?: CosmeticId) => void;
   onReady: () => void;
   isSolo?: boolean;
   /** Run settings shown beside the title (difficulty, mode). */
@@ -152,6 +232,17 @@ export function ClassSelect({
   // band whenever the page fitted the screen.
   const readyEndRef = useRef<HTMLDivElement>(null);
   const [readyStuck, setReadyStuck] = useState(false);
+  // Chosen look per class, remembered locally; locked ones fall back to the default.
+  const progress = useChallenges();
+  const [looks, setLooks] = useState<Partial<Record<PlayerClass, CosmeticId>>>({});
+  useEffect(() => {
+    const next: Partial<Record<PlayerClass, CosmeticId>> = {};
+    for (const c of CLASS_ORDER) next[c] = loadCosmetic(c, progress);
+    setLooks(next);
+  }, [progress]);
+  const lookOf = useCallback((c: PlayerClass): CosmeticId => looks[c] ?? CLASS_COSMETICS[c][0], [looks]);
+  /** Look under the cursor / focus in the picker: shown on that class's tile, never sent. */
+  const [previewLook, setPreviewLook] = useState<CosmeticId | null>(null);
   useEffect(() => {
     const end = readyEndRef.current;
     if (!end || typeof IntersectionObserver === 'undefined') return;
@@ -185,19 +276,31 @@ export function ClassSelect({
     if (isSolo) return;
     if (countdown === 0 && !isReady) {
       if (!selected) {
-        onSelectClass('warrior');
+        onSelectClass('warrior', lookOf('warrior'));
         setSelected('warrior');
       }
       setIsReady(true);
       onReady();
     }
-  }, [isSolo, countdown, isReady, selected, onSelectClass, onReady]);
+  }, [isSolo, countdown, isReady, selected, onSelectClass, onReady, lookOf]);
 
   const handleSelect = useCallback(
     (cls: PlayerClass) => {
       if (isReady) return;
       setSelected(cls);
-      onSelectClass(cls);
+      onSelectClass(cls, lookOf(cls));
+    },
+    [isReady, onSelectClass, lookOf],
+  );
+
+  const handlePickLook = useCallback(
+    (cls: PlayerClass, id: CosmeticId) => {
+      if (isReady) return;
+      saveCosmetic(cls, id);
+      setLooks((prev) => ({ ...prev, [cls]: id }));
+      // Picking a look also picks the class, so the choice is never lost.
+      setSelected(cls);
+      onSelectClass(cls, id);
     },
     [isReady, onSelectClass],
   );
@@ -282,6 +385,7 @@ export function ClassSelect({
                 isShown={shown === cls}
                 locked={isReady}
                 takenBy={takenBy[cls] ?? EMPTY}
+                skin={cosmeticIndex(cls, previewLook !== null && cls === shown && COSMETICS[previewLook].cls === cls ? previewLook : lookOf(cls))}
                 onSelect={handleSelect}
                 onHover={setHoveredClass}
               />
@@ -300,6 +404,16 @@ export function ClassSelect({
               {shown === BEGINNER_CLASS && <Chip color="var(--gu-gold)"><Icon name="star" size={16} />Yeni Başlayana Uygun</Chip>}
             </div>
             <p className="gu-lede text-[15.5px]">{skills.tagline}</p>
+
+            <LookPicker
+              cls={shown}
+              value={lookOf(shown)}
+              preview={previewLook !== null && COSMETICS[previewLook].cls === shown ? previewLook : null}
+              progress={progress}
+              disabled={isReady}
+              onPick={(id) => handlePickLook(shown, id)}
+              onPreview={setPreviewLook}
+            />
 
             {/* Stats in two columns, then the skills at full width: with five
                 skills a side-by-side column wrapped every description to four lines. */}
@@ -323,13 +437,16 @@ export function ClassSelect({
                 )}
               </div>
               <ul className="flex flex-col gap-2.5">
-                <SkillRow skill={classSkillIcon(shown, 'attack')} name="Temel Saldırı" color="var(--gu-parch)">{skills.attack}</SkillRow>
+                <SkillRow skill={classSkillIcon(shown, 'attack')} name="Temel Saldırı" tag="Üç Vuruşluk Zincir" color="var(--gu-parch)">
+                  {skills.attack}. <strong className="text-[color:var(--gu-parch)]">{finisherFor(shown).name}</strong>: {finisherFor(shown).text}
+                </SkillRow>
                 <SkillRow skill={classSkillIcon(shown, 'ability')} keyLabel="E" name={skills.ability.name} color={stats.color}>{skills.ability.description}</SkillRow>
                 <SkillRow skill={classSkillIcon(shown, 'secondary')} keyLabel="C / Sağ Tık" name={skills.secondary.name} color="#7fb4ff">{skills.secondary.description}</SkillRow>
                 <SkillRow skill={classSkillIcon(shown, 'ultimate')} keyLabel="F" name={skills.ultimate.name} color="var(--gu-gold)">
                   {skills.ultimate.description} {ULTIMATE_LEVEL}. seviyede açılır.
                 </SkillRow>
                 <SkillRow icon={iconForEmoji(skills.passive.icon, 'shield')} tag="Pasif" name={skills.passive.name} color="var(--gu-dim)">{skills.passive.description}</SkillRow>
+                <SkillRow icon="spark" tag="Bağ" name={CLASS_LINKS[shown].name} color="var(--gu-torch)">{CLASS_LINKS[shown].text}</SkillRow>
               </ul>
             </div>
           </Panel>

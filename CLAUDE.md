@@ -34,7 +34,7 @@ npm run build          # Next production build
 npm run build:server   # tsc -p tsconfig.server.json → dist/server
 npm run start:server   # node dist/server/index.js
 npx tsc --noEmit       # tip kontrolü — her değişiklikten sonra
-npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes · content · maps · modes · weapons · challenges · bots · power · events · puzzles
+npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes · content · maps · modes · weapons · challenges · bots · power · events · puzzles · coopsys · floors · combo
 ```
 
 `check:*` betikleri `scripts/` altında, sunucusuz çalışır; `check:smoke` ayrıca
@@ -58,7 +58,24 @@ src/game/      renderer/ (GameRenderer, SpriteRenderer, ParticleSystem, Camera, 
                audio/ (SoundManager, engine/, music/), input/ (InputManager, TouchControls)
 ```
 
-Canvas mantıksal çözünürlüğü masaüstünde 480×270, mobilde 360×240 (`GameRenderer.ts`).
+Canvas mantıksal çözünürlüğü kısa kenarda masaüstü 270, telefon 240, uzun kenar en çok 640
+(`fitLogicalFrame`, `GameRenderer.ts`); taban yakınlık masaüstü 1.12, telefon dikey 1.1, yatay 1.16.
+
+**Kamera** (`renderer/Camera.ts`, merkez tabanlı: `cx/cy` ekran ortasındaki dünya noktası, yakınlık
+merkez etrafında): hız öngörüsü + nişan eğilimi, 6×5 px ölü bölge, takım çerçevesi (`addFramePoint`,
+15 karo), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.86), oda girişinde yumuşak geçiş
+(`setRoom`), arena/boss çerçevesi (`setArena`, `setBossPoint`), harita kenarında sınırlı taşma,
+sarsıntı bütçesi (`SHAKE_BUDGET`; azaltılmış harekette sarsıntı/itme/vuruş yok). Sahne vuruşu:
+`renderer.cameraBeat(kind)` → `camera.beat('phase'|'slam'|'reveal'|'victory'|'wide')` (kısa yakınlaşma
+zarfı; boss girişi `reveal`, faz `phase`, zafer `victory`). Kahraman pişirme yoğunluğu
+`camera.densityZoom` ile sabit (dinamik yakınlık yeniden pişirmez). GameRenderer'daki kancalar
+`[camera-guide]` etiketli.
+**Rehber** (`renderer/GameGuide.ts`): hedef seçimi (merdiven → boss odası → en yakın temizlenmemiş oda),
+BFS mesafe alanıyla ayak altında ok (yalnız sakinken), keşfedilmemiş kapı parıltısı, hedef işareti,
+"!" saldırgan uyarısı, ekran dışı takım arkadaşı okları (yerdeki kırmızı "+"), ilk katta klavye
+ipuçları (WASD / Boşluk / Q; `dm-guide-hints-v1`, bir kez). Etkileşim vurgusu zemin parıltısı + ince çerçeve.
+**Dokular**: zemin parçaları (`GroundCache`) pişirmede perde başına ikinci malzemeyle (`wear_*`)
+dünyaya bağlı yumuşak maskeyle karıştırılır (`PaintedWorld.blendWear`, yalnız pişirmede).
 
 **Vuruş hissi** (istemci, durum farkından türetilir): varlık başına tepki saati
 (`EntityReact`: vuruş anı/yönü, dönüş, saldırı, doğuş, son yerel vuruş) →
@@ -73,15 +90,54 @@ vuruşunda (`sourceId`); boss vuruş flaşı seyrek ve soluk; azaltılmış hare
 kurulan tehlike kenarları efektlerin üstüne yeniden çizilir. Hasar olayları
 `seq` ile işlenir (dizi kırpıldığı için indeks kullanılmaz).
 
+**Kahraman pozları ve görünümleri**: `HERO_ACTION` idle · walk · attack (faz 0-2 aşağı inen
+yay, 4-6 ters yay) · cast · dodge · downed · wave · hurt · cheer · levelup · revive · settle
+(durunca pelerin/saç salınımı). Adla seçim `heroPose(kind, t)` (`windup/strike/follow`,
+`…2`, `attack(2)`, `hurt`, `cheer`, `levelup`, `revive`…; paylaşılan nesne döner, bellek
+ayırmaz) — saldırı zinciri adımları buna eşlenir. `renderPlayers` sırası: takla > büyü >
+saldırı > irkilme > diriliş > seviye > zafer (`victory`) > yürüme > settle > idle.
+Görünümler (`shared/cosmetics.ts`, sınıf başına 3, ilki varsayılan; açılma
+`progression.ts` → `cosmeticUnlocked`, yerel/onura dayalı): çizimi `ChibiHero.ts` → `SKINS`
+(palet üstüne yazım + küçük aksesuar, pişirmede `applyChibiSkin`), önbellek anahtarına
+girer; oyun oyuncu başına `setHeroSkin(cosmeticIndex(...))`, portreler `skin` alır. Seçim
+`ClassSelect` → `LookPicker`, kayıt `src/lib/cosmetic-store.ts`, `player:class_select`
+`cosmetic` alanı → sunucu `isCosmeticFor` → `PlayerState.cosmetic`; botlar rastgele giyer.
+Kilitli görünüm üstüne gelince / odaklanınca büyük kartta önizlenir (seçilmez).
+**İkincil hareket**: yürüyüşte hız kovası `setHeroTrail` (0 yürüme, 1 koşu — sprint/hız
+takviyesi, 2 kalkış ~200 ms, 4 faz) yalnız `walk` anahtarına girer; pelerin/saç/şapka ucu
+`p.sway` ile geride kalır. Nadir pozlar ve kovalar boşta, önbellek %70 dolmadıysa pişer.
+**Vuruş/seviye**: beyaz parlama → kırmızı ton (`drawHeroTinted` tint 2) + ezilme + darbe
+yönüne eğilme; seviyede ışık sütunu, halkalar, yıldızlar, `cheer` pozu, altın rozet
+(`CombatFx.badge`, seviye başına bir bitmap) ve HUD tostu (`.gh-lvl`, Jersey değil);
+seviye/dirilişte önbellekli `glowSprite` halesi. Haydut atılma hayaletleri oyuncunun
+görünümü ve silahıyla çizilir. Sayfa: `node scripts/hero-sheet.mjs <dizin>` (`poses_*`,
+`skins_*`, `game_1x/2x` oyun boyu, `expr` yüzler, `trail` kovalar).
+
+**Hamleler** (`shared/moves.ts`, sayıların hepsi orada): temel saldırı üç adımlı zincir
+(`CHAIN_LENGTH`, pencere `CHAIN_TUNING`), üçüncüsü sınıfın Bitiriş'i (`CHAIN_FINISHERS`; silah
+değiştirir: `WEAPON_FINISHERS`, `finisherFor`). Kaçış İptali (takla bitince saldırı beklemesi
+atlanır, zincir sürer), Kusursuz Kaçış (taklanın ilk tick'lerinde gelen darbe: çevre yavaşlar,
+Odak → sıradaki saldırı kesin kritik Bitiriş), Savaşçı Savuşturma (taze Kalkan Duvarı'nın ilk
+tick'leri, `PARRY`), Ritim (`COMBO_TUNING` / `COMBO_TIERS`: her 4. isabet kesin kritik, eşik başına
+hasar, en üstte ulti beklemesi kısalır), sınıf bağları (`SKILL_LINKS` / `CLASS_LINKS`: Gölge
+İşareti → İnfaz, Işık Patlaması, Kaynatma, Arkan Sıçrayışı, Çakılı Hedef). Sunucu: `Player`
+(zincir, odak, `moveEvents`), `WeaponEffects` (Bitiriş şekli ve isabeti, `weaponPreHitMult`),
+`server/CombatMoves.ts` (olayları uygular; GameRoom'da yalnız kanca). `takeDamage(..., 'dot')`:
+süreğen hasar (lav, yanan zemin, zehir, tuzak zemini) kusursuz kaçılamaz/savuşturulamaz — yeni
+DoT çağrısı bu bayrağı verir. İstemci durum farkından türetir (`chain`, `focus`, `guard`,
+`markTicks`, mermide `chain`): iz `GameRenderer.spawnSmear` (2. adım ters, Bitiriş büyük),
+işaretler `ClassFx` + `SkillFx`, ses `SoundManager.syncWithState`, HUD `hud/MoveHud.tsx`.
+Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:power`.
+
 ## Oyun ve Hikâye
 
-- **Sınıflar (6)**: Savaşçı, Büyücü, Okçu, Şifacı, Haydut, Simyacı — `shared/classes.ts`.
+- **Sınıflar (6)**: Savaşçı, Haydut, Okçu, Büyücü, Simyacı, Şifacı — `shared/classes.ts`.
   Sıra `CLASS_ORDER`, yetenek adı/ikonu/metni `CLASS_SKILLS`; sınıf seçimi, HUD ve eğitim
   oradan okur. Her sınıfın dört aktifi var: saldırı, yetenek (E), **ikinci yetenek** (C / sağ
   tık; `secondary`, `SECONDARY_MAX_COOLDOWNS` / `SECONDARY_MANA_COSTS` / `SECONDARY_TUNING`,
   sunucuda `Player.useSecondary` → `SkillEffects.resolveSecondary`), ultimate (F); bir de
   **pasifi** (`passive`, `PASSIVE_TUNING`). Yeni sınıf: `classes.ts` + `talents.ts` + `weapons.ts` + `Player.ts` +
-  `ChibiHero.ts` (palet `LOOKS`, çizim `ART`; portre aynı figürden gelir) +
+  `ChibiHero.ts` (palet `LOOKS`, çizim `ART`, görünümler `SKINS`; portre aynı figürden gelir) + `shared/cosmetics.ts` +
   `HeroWeapons.ts` (ikon), sonra `npm run check:classes`.
 - **Silahlar** (`shared/weapons.ts`): sınıf başına üç silah, ilki varsayılan. Sayıların hepsi
   orada — çarpanlar (`WEAPONS`), özel etkiler (`WEAPON_TUNING`), düşme/dükkân olasılıkları
@@ -174,6 +230,22 @@ kurulan tehlike kenarları efektlerin üstüne yeniden çizilir. Hasar olayları
   `GameState.runEvents`, duyuru `game:run_event` (ses kancası buradan); zarlar kendi tohumlu üreteciyle
   (`Math.random` değil). İstemci `hud/EventBanner.tsx`, `renderer/EventFx.ts`. Değişiklikten sonra
   `npm run check:events` ve `check:modes`.
+- **Kat keşfi** (`shared/floors.ts`, `server/FloorDirector.ts`, GameRoom'da yalnız kancalar): gizli kasalar
+  (`server/dungeon/SecretRooms.ts`, saf: oda duvarının ardına oyulur, çatlak karo `wall` kalır; vuruşla ya da R ile
+  açılır, içinde altın + Kayıp Sayfa), Kayıp Sayfalar (`lore.ts` → `LORE_PAGES`, perde başına 5), perde odası
+  (Lahitler / Kristal Mağara / Körük Salonu), kat hedefi, Gezgin Ruh, temiz alanda yol rüzgârı (hız). Kat arası
+  dükkânda **yol seçimi** (Kervan Yolu, Kanlı Geçit, Fısıltı Patikası; `player:pick_path`, oy, eşitlikte oda sahibi).
+  Botsuz solo **Yalnız Kurt** (`LONE_WOLF`), rütbe ödülü **Başlangıç Lütfu** (`MetaBonusPayload.startBoon`).
+  Durum `GameState.floor`, duyuru `game:floor_note`, teklif `game:path_offer`; sayaçlar `RunPartyFacts.floors`.
+  Seeded modlarda yerleşim tohumdan. İstemci `renderer/FloorFx.ts`, `hud/FloorNotes.tsx` (çip, sayfa kartı,
+  bağlam ipucu `lib/hints.ts`, bir kez), `floors/PathChoice.tsx`, minimap ikonları; stiller `styles/floor-ui.css`.
+  Değişiklikten sonra `npm run check:floors` ve `check:maps`.
+- **Kodeks** (`shared/codex.ts` saf, kayıt `src/lib/codex-store.ts`, anahtar `dungeon-mates-codex-v1`): görülen /
+  öldürülen canavarlar (boss anlatısı ilk zaferde açılır), tılsımlar, silahlar, Kayıp Sayfalar. Yalnız sunucu
+  sayaçlarından (`run_progress` kümeleri birleştirir, `run_summary` bir kez işlenir, `runId`). Panel
+  `game/codex/CodexButton` (landing oyna paneli, lobi, oyun sonu). Oyun sonu "Bir Sefer Daha"
+  (`floors/RunHooks.tsx`): Kodeks'e yeni girenler, kıl payı, sıradaki rütbe ödülü. Nişanlar (kozmetik kancası):
+  kimlikler `shared/marks.ts`, koşullar `progression.ts` → `MARK_UNLOCKS` / `unlockedMarks`.
 - **Mutatörler**: `FloorModifierKind` `'mutator'` (Cam Top, Kıtlık, Kısa Fitil, Bereket, Seçkin
   Akını) kat başına çekilmez (`ROLLABLE_MODIFIER_IDS` dışı); yalnız Haftalık Sefer'de, seferin
   tamamında geçerlidir. Haftanın üçlüsü `shared/challenges.ts` → `weeklyMutators` (havuzda dört
@@ -215,7 +287,7 @@ kurulan tehlike kenarları efektlerin üstüne yeniden çizilir. Hasar olayları
   `DM_SPAWN=minotaur,boss_hag@0.4` (başlangıç odasına bu türler; `@` can oranı), `DM_GOD=1`
   (takım her tick tam can), `DM_RELICS=kor_tasi:3,ruh_feneri` (başta bu tılsımlar),
   `DM_BUILD_OFFER=treasure` (başta bir tılsım teklifi) `DM_ROOM=<bulmaca türü>` (her katta başlangıca en yakın sığan
-  odaya o bulmaca) sunucu ortam değişkenleri.
+  odaya o bulmaca), `DM_PATH=whisper|blood|steady` (oylama yoksa her katın yolu) sunucu ortam değişkenleri.
 - **Anlatının tek kaynağı `shared/lore.ts`**: perdeler (Yüzey 1-4, Derinlikler 5-7,
   Ateşin Kalbi 8-10), kat adları, boss replikleri, prolog/epilog, tüccar. Kat adı,
   boss adı ya da hikâye metni bileşene elle yazılmaz, oradan okunur. Kralın adı
@@ -232,6 +304,20 @@ kurulan tehlike kenarları efektlerin üstüne yeniden çizilir. Hasar olayları
   başına kullanmaz, insan kalmayınca oda kapanır. Sayılar `BOT_TUNING`'de. İstemci:
   `game/BotControls.tsx` (+ `BotChip`). Değişiklikten sonra `npm run check:bots`
   (`BOT_RUNS=n` denge koşusu sayısı, `BOT_DEBUG=1` takılan koşunun dökümü).
+- **Takım sistemleri** (2+ oyuncu, botlar sayılır; tek kişide `GameState.coop` hiç gönderilmez): veri ve sayılar
+  `shared/coop.ts`, kurallar `server/CoopDirector.ts` (GameRoom'da yalnız `[coop]` etiketli kancalar). **Uyumlar**:
+  zemin alanından geçen mermi (Kor/Buz/Zehir Mermi, Sisli Nişan), Şifa Dalgası arındırır (Arınma), iki yönden
+  isabet (Çapraz Ateş), iki oyuncunun yeteneği yakın anda (Ortak Hamle — sınıf çiftinin adı `JOINT_MOVES`),
+  ikili canlandırma (Omuz Omuza); duyuru `coop.fx` (`seq`). **İşaret ve söz**: tek istemci olayı `coop:action`
+  (`ping` · `emote` · `roll` · `vote` · `give`), sunucuda jeton kovası; G'ye dokun / orta tık bağlamsal işaret, G'yi
+  tut çark (`coop/PingWheel.tsx`), dokunmatikte üst sağ düğme, haritaya tık "Buraya". **Son nefes**: yerdeki
+  sürünür ve işaret koyar; iki kişi daha hızlı kaldırır (`REVIVE_TUNING`, eski canlandırma bloğu
+  `CoopDirector.updateRevives`). **Takım Hedefi** kat başına; tamamlanınca ödül oylanır (`TEAM_REWARD_INFO`).
+  **Ganimet**: altın paylaşılır, iki kişinin kullanabildiği silah İhtiyaç/Pas zarına girer, tek sahipliyse ona
+  ayrılır; "Altın Ver". **Takım odaları** (İkiz Mühür, Eş Kollar) temizlenen sıradan odanın üstüne kurulur, merdiveni
+  kilitlemez; botlar diğer taşa/kola geçer (`CoopDirector.botDuty`). Sefer sonu ödülleri `RunSummary.coop`
+  (`computeTeamAwards`, sunucu sayaçları). İstemci `renderer/CoopFx.ts`, `components/game/coop/` (şerit, çark,
+  özet), ses `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:coopsys`.
 - **Davet bağlantısı** `/game?room=KOD` (isim yok) → `JoinPrompt` isim sorar. Oyuncu adı
   `src/lib/player-name.ts`'te saklanır; solo, "Tekrar Oyna" ve landing formu oradan okur.
 

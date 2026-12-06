@@ -38,6 +38,7 @@ import {
   evolutionFor, isBossMonster, levelFromXp, rollLevelCards, rollRelicCards, createRng,
   type BuildOfferSource, type ComputedBuild, type DifficultyId, type PlayerClass, type RelicId, type RelicTag,
   type TalentBranch,
+  COMBO_TIERS, COMBO_TUNING, CLASS_WEAPONS, chainDamageFactor,
 } from '../shared/types';
 
 let failures = 0;
@@ -298,6 +299,8 @@ const MODEL = {
   shopPerFloor: { attack: 1.6, defense: 1.6, maxHp: 6 },
   /** XP actually shared (not everyone is near every kill). */
   xpShare: 0.85,
+  /** Share of a fight spent with a live Ritim streak (shared/moves.ts → COMBO_TUNING). */
+  streakUptime: 0.3,
   /** Neighbours caught by an on-kill explosion. */
   blastNeighbours: 1.2,
   movingUptime: 0.5,
@@ -385,6 +388,9 @@ function measureFloors(party: number, seeds: number): FloorStats[] {
   }
   return out;
 }
+
+/** Hamleler (zincir + Ritim) modelde açık mı — sınıf dengesi bölümü kapatıp karşılaştırır. */
+let movesOn = true;
 
 type BuildKind = 'bare' | 'typical' | 'focused';
 const XP_SCALE: Record<number, number> = { 1: 1, 2: 0.75, 3: 0.6, 4: 0.5 };
@@ -489,7 +495,12 @@ function snapshot(p: Player, fx: RelicEffects, cls: PlayerClass, party: number, 
   const crit = p.getCritStats();
   const t = p.getTalentBonuses();
   const hitsPerSec = TICK_RATE / Math.max(1, p.getAttackCooldownTicks());
-  const avgHit = p.state.attack * weapon.damageMult * (1 + crit.chance * (crit.multiplier - 1));
+  // Hamleler (shared/moves.ts): the three-step chain with its finisher, and the
+  // Ritim streak's every-Nth sure crit plus its first tier, for the share of a
+  // fight a streak is alive.
+  const chain = !movesOn ? 1 : chainDamageFactor(cls, weapon.id);
+  const ritim = !movesOn ? 1 : 1 + MODEL.streakUptime * ((COMBO_TUNING.critMult * COMBO_TUNING.critBonus - 1) / COMBO_TUNING.critEvery + COMBO_TIERS[0].damagePct);
+  const avgHit = p.state.attack * weapon.damageMult * chain * ritim * (1 + crit.chance * (crit.multiplier - 1));
   const basic = avgHit * hitsPerSec * MODEL.hitRate;
   const element = weapon.kind === 'staff_fire' || weapon.kind === 'flask_fire' ? 'fire' : weapon.kind === 'flask_acid' ? 'poison' : 'physical';
   const evo = evolutionFor(weapon.id, fx.relicsOf(p));
@@ -647,6 +658,62 @@ if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map(
   const party4 = curves['4:normal'][9].bossSec / curves['1:normal'][9].bossSec;
   check('4 kişide boss süresi tek kişiye yakın (0.6-1.6×)', party4 >= 0.6 && party4 <= 1.6, `${party4.toFixed(2)}×`);
   check('10. kata kadar ortalama 6+ kalıntı', n1[9].relics >= 6, `${n1[9].relics.toFixed(1)}`);
+}
+
+// ===========================================================================
+section('Sınıf dengesi (hamleler dahil: zincir, Bitiriş, Ritim)');
+{
+  // Power = √(DPS × survivability) on floor 10 with the typical build. This
+  // model counts neither the healer's healing nor how many targets an area
+  // attack catches, so the absolute band is only a guard against a runaway
+  // class. The real question for the moves is relative: with them on, does any
+  // class gain markedly more than the others (1-4 players × 4 difficulties)?
+  const powerTable = (): number[][] => {
+    const out: number[][] = [];
+    for (const party of [1, 2, 3, 4]) {
+      for (const diff of DIFFICULTY_ORDER) {
+        out.push(CLASS_ORDER.map((cls) => {
+          const s = walkClass(cls, party, diff, floorsByParty[party], 'typical', 700 + CLASS_ORDER.indexOf(cls))[9];
+          return Math.sqrt(s.dps * (s.ehp + s.sustain * 10));
+        }));
+      }
+    }
+    return out;
+  };
+  movesOn = false;
+  const before = powerTable();
+  movesOn = true;
+  const after = powerTable();
+  let worstHigh = 0;
+  let worstLow = 9;
+  let baseHigh = 0;
+  let baseLow = 9;
+  let shiftSpread = 0;
+  let row = '';
+  for (let k = 0; k < after.length; k++) {
+    const mean = after[k].reduce((a, b) => a + b, 0) / after[k].length;
+    const baseMean = before[k].reduce((a, b) => a + b, 0) / before[k].length;
+    worstHigh = Math.max(worstHigh, Math.max(...after[k]) / mean);
+    worstLow = Math.min(worstLow, Math.min(...after[k]) / mean);
+    baseHigh = Math.max(baseHigh, Math.max(...before[k]) / baseMean);
+    baseLow = Math.min(baseLow, Math.min(...before[k]) / baseMean);
+    const gain = after[k].map((v, i) => v / before[k][i]);
+    shiftSpread = Math.max(shiftSpread, Math.max(...gain) / Math.min(...gain));
+    if (k === DIFFICULTY_ORDER.length + DIFFICULTY_ORDER.indexOf('normal')) {
+      row = CLASS_ORDER.map((c, i) => `${c} ${(after[k][i] / mean).toFixed(2)} (+${((gain[i] - 1) * 100).toFixed(0)}%)`).join(' · ');
+    }
+  }
+  console.log('  2 oyuncu · Normal, 10. kat güç / ortalama (hamlelerin kattığı): ' + row);
+  check('hamleler hiçbir sınıfı kayırmaz (kazanç en çok / en az ≤ 1.12, 1-4 oyuncu × 4 zorluk)', shiftSpread <= 1.12, `${shiftSpread.toFixed(3)}`);
+  check('hamleler sınıf farkını açmaz (en güçlü / en zayıf oranı hamlesiz hâlin ±0.05 içinde)',
+    worstHigh <= baseHigh + 0.05 && worstLow >= baseLow - 0.05,
+    `en güçlü ${baseHigh.toFixed(2)}→${worstHigh.toFixed(2)}×, en zayıf ${baseLow.toFixed(2)}→${worstLow.toFixed(2)}×`);
+  for (const cls of CLASS_ORDER) {
+    for (const w of CLASS_WEAPONS[cls]) {
+      const f = chainDamageFactor(cls, w.id);
+      check(`zincir çarpanı makul: ${w.name} ${f.toFixed(2)}`, f >= 1.04 && f <= 1.3, f.toFixed(2));
+    }
+  }
 }
 
 // ===========================================================================

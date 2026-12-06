@@ -144,12 +144,17 @@ import {
   TIMERUSH_FLOORS,
   TIMERUSH_FINAL_BOSS,
   type CurseLoadout,
+  type CoopAction,
   type RunEventPayload,
 } from '../shared/types';
 import { Player } from './entities/Player';
 import { Monster } from './entities/Monster';
 import { Projectile } from './entities/Projectile';
 import { SkillEffects, type SkillHitOptions, type SkillHost } from './SkillEffects';
+// --- Hamleler (shared/moves.ts) ---
+import { CombatMoves } from './CombatMoves';
+import { COMBO_TUNING } from '../shared/moves';
+// --- /Hamleler ---
 import { applyWeaponOnHit, weaponPreHitMult, weaponSplashBurnTicks } from './WeaponEffects';
 import { ContentDirector } from './ContentDirector';
 import { RelicEffects } from './RelicEffects';
@@ -159,7 +164,10 @@ import { EventDirector } from './EventDirector';
 import { BotController, botPickBlessing, botShoppingList, type BotWorld } from './BotController';
 import { DungeonGenerator, MONSTER_MULTIPLIER_BY_PLAYERS, FLOOR_CONFIG } from './dungeon/DungeonGenerator';
 import { PuzzleDirector } from './PuzzleDirector';
+import { CoopDirector } from './CoopDirector';
+import { FloorDirector } from './FloorDirector';
 import { isPuzzleKind, type PuzzleKind } from '../shared/puzzles';
+import { CLASS_COSMETICS, isCosmeticFor } from '../shared/cosmetics';
 
 type ReadyState = {
   classSelected: boolean;
@@ -376,6 +384,8 @@ export class GameRoom {
   private onEmpty: (code: string) => void;
   /** Ground zones and other non-projectile class skills (Haydut, Simyacı). */
   private readonly skills: SkillEffects;
+  /** Hamleler: Kusursuz Kaçış, Savuşturma, Işık Patlaması, Gölge İşareti (server/CombatMoves.ts). */
+  private readonly combatMoves: CombatMoves;
   /** The narrow surface skills and weapon effects act through. */
   private readonly skillHost: SkillHost;
   /** Content pack 2: ground dangers, summons, support links (ContentDirector.ts). */
@@ -390,6 +400,10 @@ export class GameRoom {
   private readonly puzzles: PuzzleDirector;
   /** DM_ROOM=<tür>: her katta başlangıca en yakın sığan odaya bu bulmaca. */
   private readonly devRoom: PuzzleKind | undefined;
+  /** [coop] Takım sistemleri (server/CoopDirector.ts). */
+  private readonly coop: CoopDirector;
+  /** Kat keşfi ve tempo: kasalar, sayfalar, perde odası, yol (server/FloorDirector.ts). */
+  private readonly floors: FloorDirector;
 
   constructor(io: Server, roomCode: string, onEmpty: (code: string) => void) {
     this.io = io;
@@ -452,6 +466,9 @@ export class GameRoom {
       dangers: () => this.content.dangerStates(),
       puzzleBlocked: new Uint8Array(256),
       plateFor: (player, slot) => this.puzzles.plateFor(player, slot),
+      // [coop] takım odası görevi ve "saldır" işareti
+      coopDuty: (player) => this.coop.botDuty(player),
+      pingFocus: () => this.coop.attackPingTarget(),
     };
     this.skillHost = {
       monsters: this.monsters,
@@ -465,8 +482,17 @@ export class GameRoom {
         const healed = target.state.hp - prevHp;
         if (healed > 0) this.queueDamage(target.state.id, healed, sourceId, { isHeal: true, damageType: 'holy' });
       },
+      // Hamleler: Simyacı'nın Kaynatma'sı (shared/moves.ts).
+      catalyze: (pos, ownerId) => this.skills.catalyze(pos, ownerId),
     };
     this.skills = new SkillEffects(this.skillHost);
+    // --- Hamleler (server/CombatMoves.ts) ---
+    this.combatMoves = new CombatMoves({
+      ...this.skillHost,
+      label: (targetId, label, sourceId) => this.queueDamage(targetId, 0, sourceId, { label }),
+      marker: (kind, ownerId, position, radius) => this.skills.addMarker(kind, ownerId, position, radius),
+    });
+    // --- /Hamleler ---
     // --- Kalıntı yükü (server/RelicEffects.ts) ---
     this.relics = new RelicEffects({
       ...this.skillHost,
@@ -596,13 +622,100 @@ export class GameRoom {
       chestOpened: (x, y) => this.io.to(this.roomCode).emit('game:chest_opened', { x, y }),
     });
     // --- /Bulmaca odaları ---
+    // --- [coop] Takım sistemleri (server/CoopDirector.ts) ---
+    this.coop = new CoopDirector({
+      players: this.players,
+      monsters: this.monsters,
+      loot: this.loot,
+      projectiles: this.projectiles,
+      skills: this.skillHost,
+      getTick: () => this.tick,
+      getFloor: () => this.currentFloor,
+      getMode: () => this.mode,
+      getTiles: () => this.tiles,
+      getRooms: () => this.rooms,
+      isSolo: () => this.isSolo,
+      getInput: (key) => this.playerInputs.get(key),
+      zones: () => this.skills.getZonesRecord(),
+      roomAt: (pos) => {
+        const id = this.getRoomAtPosition(pos);
+        return id === null ? undefined : this.rooms.find((r) => r.id === id);
+      },
+      spawnTiles: (roomId) => this.roomSpawnTiles.get(roomId),
+      safePoint: (room, pos) => this.safePoint(room, pos),
+      spawnLoot: (type, pos, value) => this.spawnLoot(type, pos, value),
+      dropWeapon: (pos) => {
+        const def = rollWeaponDrop(this.partyClasses(), this.weaponsInPlay());
+        if (def) this.spawnWeaponLoot(def.id, pos);
+      },
+      goldValue: () => Math.max(1, Math.round(goldValueForFloor(this.currentFloor) * this.diff.gold * this.runMult('gold'))),
+      giveXp: (player, amount) => this.giveXp(player, amount),
+      creditRevive: (player) => { this.getRunData(player).revives += 1; },
+      announce: (text) => {
+        this.io.to(this.roomCode).emit('chat:message', { playerId: 'system', name: 'Sistem', text });
+      },
+    });
+    // --- /[coop] ---
+    // --- Kat keşfi (server/FloorDirector.ts) ---
+    this.floors = new FloorDirector({
+      monsters: this.monsters,
+      players: this.players,
+      projectiles: this.projectiles,
+      getMode: () => this.mode,
+      getTick: () => this.tick,
+      getFloor: () => this.currentFloor,
+      isSolo: () => this.isSolo,
+      hostId: () => this.hostId,
+      getRooms: () => this.rooms,
+      getTiles: () => this.tiles,
+      seedKey: () => (this.dailySeed ? `daily:${this.dailySeed}` : this.weeklyKey ? `weekly:${this.weeklyKey}` : ''),
+      roomKey: () => this.roomCode,
+      roomAt: (pos) => {
+        const id = this.getRoomAtPosition(pos);
+        return id === null ? undefined : this.rooms.find((r) => r.id === id);
+      },
+      safePoint: (room, pos) => this.safePoint(room, pos),
+      spawnMonster: (type, pos, room) => this.createScaledMonster(type, pos, room),
+      spawnLoot: (type, pos, value) => this.spawnLoot(type, pos, value),
+      dropTreasure: (pos, goldMult, withBoost) => this.dropTreasure(pos, goldMult, withBoost),
+      dropWeapon: (pos) => {
+        const def = rollWeaponDrop(this.partyClasses(), this.weaponsInPlay());
+        if (!def) return false;
+        this.spawnWeaponLoot(def.id, pos);
+        return true;
+      },
+      goldValue: () => Math.max(1, Math.round(goldValueForFloor(this.currentFloor) * this.diff.gold * this.runMult('gold'))),
+      giveXp: (player, amount) => this.giveXp(player, amount),
+      hurtPlayer: (player, rawDamage, sourceId, opts) => {
+        const scaled = Math.floor(rawDamage * this.incomingDamageMult() * this.diff.monsterDamage);
+        const result = player.takeDamage(scaled);
+        const landed = !result.dodged && result.effectiveDamage > 0;
+        if (landed) {
+          this.queueDamage(player.state.id, result.effectiveDamage, sourceId, {
+            kx: player.state.position.x - opts.fromX, ky: player.state.position.y - opts.fromY, shake: 0.4, damageType: opts.damageType,
+          });
+        }
+        if (!player.state.alive) this.handlePlayerDeath(player);
+        return landed;
+      },
+      offerRelics: (player, source) => this.relics.offerRelics(player, source),
+      emit: (note) => this.io.to(this.roomCode).emit('game:floor_note', note),
+      emitPathOffer: (offer) => this.io.to(this.roomCode).emit('game:path_offer', offer),
+    });
+    // --- /Kat keşfi ---
+  }
+
+  /** [coop] İstemcinin takım olayı (işaret, söz, zar, oy, bağış). */
+  handleCoopAction(socketId: string, action: CoopAction): boolean {
+    if (this.phase !== 'playing' && this.phase !== 'boss') return false;
+    return this.coop.handleAction(socketId, action);
   }
 
   // --- Mod / olay yardımcıları (ModeDirector, EventDirector) ---
 
   /** Lanet ve kat olayı çarpanları birlikte. */
   private runMult(kind: RunMultKind): number {
-    return this.modes.mult(kind) * this.events.mult(kind);
+    return this.modes.mult(kind) * this.events.mult(kind) * this.floors.mult(kind);
   }
 
   /** XP ver; seviye atladıysa duyur ve yetenek seçimini sun. */
@@ -719,7 +832,7 @@ export class GameRoom {
         // Hazard floor: constant chip damage until the room is cleared, so the
         // extra loot it holds costs something to collect.
         const trapDamage = 3 + Math.floor(this.currentFloor * 0.7);
-        const res = player.takeDamage(trapDamage);
+        const res = player.takeDamage(trapDamage, 'normal', 'dot');
         if (!res.dodged && res.effectiveDamage > 0) {
           this.queueDamage(player.state.id, res.effectiveDamage, 'trap', { shake: 0.25, damageType: 'fire' });
         }
@@ -1122,6 +1235,7 @@ export class GameRoom {
     for (const [lootId, item] of this.loot) {
       if (item.type !== 'weapon' || !item.weaponId) continue;
       if (WEAPON_BY_ID[item.weaponId]?.class !== player.state.class) continue;
+      if (!this.coop.mayTakeLoot(player, lootId)) continue; // [coop] zar sürüyor / başkasına ayrılmış
       const dx = item.position.x - player.state.position.x;
       const dy = item.position.y - player.state.position.y;
       const dSq = dx * dx + dy * dy;
@@ -1309,6 +1423,9 @@ export class GameRoom {
       taken.push(cls);
       if (bot.player.state.class === cls) continue;
       bot.player.selectClass(cls);
+      // A bot wears any of its class's looks: teammates show the variety on offer.
+      const looks = CLASS_COSMETICS[cls];
+      bot.player.state.cosmetic = looks[Math.floor(Math.random() * looks.length)];
       // Before the run the lobby shows what each bot will play; the same event
       // that announced the bot carries the change (clients upsert by id).
       if (announce) this.io.to(this.roomCode).emit('room:player_joined', { player: bot.player.getState() });
@@ -1515,7 +1632,7 @@ export class GameRoom {
     }
   }
 
-  handleClassSelect(socketId: string, playerClass: PlayerClass, meta?: MetaBonusPayload): void {
+  handleClassSelect(socketId: string, playerClass: PlayerClass, meta?: MetaBonusPayload, cosmetic?: unknown): void {
     const player = this.players.get(socketId);
     const readyState = this.readyStates.get(socketId);
     if (!player || !readyState) return;
@@ -1527,6 +1644,9 @@ export class GameRoom {
     if (this.phase !== 'class_select') return;
 
     player.selectClass(playerClass);
+    // Look only: any id of this class is accepted (unlocks are local for now);
+    // anything else falls back to the class default.
+    player.state.cosmetic = isCosmeticFor(cosmetic, playerClass) ? cosmetic : undefined;
     // Apply persistent between-run bonuses. Values are clamped because they arrive
     // from client storage, which the player can edit.
     if (meta) {
@@ -1545,6 +1665,8 @@ export class GameRoom {
         reviveHpBonus: clampMeta(meta.reviveHpBonus ?? 0, 0, 0.15),
       });
     }
+    // Başlangıç Lütfu (rütbe ödülü): sefer başında bir tılsım seçimi (FloorDirector).
+    this.floors.setStartBoon(player.state.id, meta?.startBoon === true);
     readyState.classSelected = true;
     this.assignBotClasses(true);
 
@@ -1739,6 +1861,12 @@ export class GameRoom {
     }
   }
 
+  /** Kat arası dükkânda sonraki katın yoluna oy (shared/floors.ts). */
+  handlePickPath(socketId: string, path: unknown): boolean {
+    if (this.phase !== 'shopping') return false;
+    return this.floors.pickPath(socketId, path);
+  }
+
   private startShoppingPhase(): void {
     this.phase = 'shopping';
     this.shopReadyPlayers.clear();
@@ -1748,6 +1876,7 @@ export class GameRoom {
     this.shopStock = this.rollStock();
     this.io.to(this.roomCode).emit('game:phase_change', { phase: 'shopping' });
     this.emitShopState();
+    this.floors.onShopOpen(); // Sonraki katın yol oylaması
     // 30 saniye timeout
     this.shopTimeout = setTimeout(() => {
       this.endShoppingPhase();
@@ -1852,10 +1981,13 @@ export class GameRoom {
     }
     this.modes.reset();
     this.events.reset();
+    this.coop.reset(); // [coop]
+    this.floors.reset(); // Kat keşfi
     this.rollFloorModifiers();
     this.prepareBossRushStage(true);
 
     this.generateFloor(this.currentFloor);
+    this.floors.onRunStart(); // Kat keşfi: Başlangıç Lütfu, Yalnız Kurt
 
     this.setPhase('playing');
     this.startGameLoop();
@@ -2110,6 +2242,8 @@ export class GameRoom {
 
     this.modes.onFloorGenerated();
     this.events.onFloorGenerated(floor);
+    this.coop.onFloorGenerated(); // [coop] takım odaları ve Takım Hedefi
+    this.floors.onFloorGenerated(floor); // Kat keşfi: kasa, perde odası, sayfa, hedef
   }
 
   private spawnMonstersInRooms(): void {
@@ -2519,6 +2653,7 @@ export class GameRoom {
       if (input.ability) {
         const abilityResult = player.useAbility(monsterTargets, input.aimAngle, this.tiles);
         if (abilityResult) {
+          this.coop.onSkillUsed(player); // [coop] Ortak Hamle penceresi
           switch (abilityResult.type) {
             case 'shield_wall': {
               // Shield Wall doubles as the warrior's taunt. Raising the shield
@@ -2583,6 +2718,7 @@ export class GameRoom {
                   }
                 }
               }
+              this.coop.onHealWave(player, abilityResult.position, abilityResult.radius); // [coop] Arınma
               break;
             }
             case 'shadow_step':
@@ -2601,6 +2737,7 @@ export class GameRoom {
         if (secondary) {
           this.getRunData(player).secondaryUses += 1;
           this.skills.resolveSecondary(player, secondary);
+          this.coop.onSkillUsed(player); // [coop]
         }
       }
 
@@ -2688,6 +2825,8 @@ export class GameRoom {
 
     // Puzzle rooms read where everyone just moved (and push them off blocks).
     this.puzzles.update(this.tick);
+    // [coop] işaret/söz ömrü, sürünme, takım odaları, zar ve oylama.
+    this.coop.update();
 
     // Burning ground: random fire damage to players every 40 ticks
     if (this.hasModifier('burning_ground') && this.tick % 40 === 0) {
@@ -2696,7 +2835,7 @@ export class GameRoom {
         // 25% chance per player per tick interval
         if (Math.random() < 0.25) {
           const burnDmg = 3 + this.currentFloor;
-          const burnResult = player.takeDamage(burnDmg);
+          const burnResult = player.takeDamage(burnDmg, 'normal', 'dot');
           if (!burnResult.dodged && burnResult.effectiveDamage > 0) {
             this.queueDamage(player.state.id, burnResult.effectiveDamage, 'burning_ground', {
               damageType: 'fire', shake: 0.1,
@@ -2867,7 +3006,7 @@ export class GameRoom {
         const poisonPlayer = this.players.get(poisonTarget.playerId);
         if (poisonPlayer && poisonPlayer.state.alive) {
           poisonPlayer.applyPoison(POISON_STATUS_TICKS);
-          const poisonResult = poisonPlayer.takeDamage(poisonTarget.damage);
+          const poisonResult = poisonPlayer.takeDamage(poisonTarget.damage, 'normal', 'dot');
           if (!poisonResult.dodged && poisonResult.effectiveDamage > 0) {
             this.queueDamage(poisonTarget.playerId, poisonResult.effectiveDamage, monsterId, {
               damageType: 'poison', shake: 0.1,
@@ -3010,11 +3149,14 @@ export class GameRoom {
 
     // Ground zones (acid pools, fused brews)
     this.skills.update();
+    // Hamleler: perfect dodge / parry / ward burst / mark timers (server/CombatMoves.ts).
+    this.combatMoves.update();
     // Monster-side ground dangers: arm, hit, linger.
     this.content.update();
     // Mod kuralları (dalgalar, saat, lanetler) ve sefer olayları.
     this.modes.update();
     this.events.update();
+    this.floors.update(); // Kat keşfi
     if (this.phase !== 'playing' && this.phase !== 'boss') {
       this.flushDamageBatch();
       this.broadcastState();
@@ -3037,6 +3179,7 @@ export class GameRoom {
       const isPlayerProjectile = owner !== undefined;
 
       if (isPlayerProjectile) {
+        this.coop.onProjectileTick(projectile, owner); // [coop] dostun alanından geçen mermi
         // Check collision with monsters
         let hitSomething = false;
 
@@ -3073,14 +3216,15 @@ export class GameRoom {
               const rdy = monster.state.position.y - owner.state.position.y;
               projDmg = Math.floor(projDmg * owner.getRangeBonusMult(Math.sqrt(rdx * rdx + rdy * rdy)));
               // Weapon — Güneş Topuzu hits a staggered target harder (1 otherwise).
-              projDmg = Math.floor(projDmg * weaponPreHitMult(projectile.weapon, monster));
+              // + Hamleler: finisher bonus, Ritim tier, Çakılı Hedef, Gölge İşareti (shared/moves.ts).
+              projDmg = Math.floor(projDmg * weaponPreHitMult(projectile, monster, owner));
               const comboCrit = owner.registerComboHit(this.tick);
               const crit = owner.rollCrit();
               isCrit = crit.isCrit || comboCrit;
-              const mult = isCrit ? Math.max(crit.multiplier, comboCrit ? 1.6 : 1) : 1;
+              const mult = isCrit ? Math.max(crit.multiplier, comboCrit ? COMBO_TUNING.critMult : 1) : 1;
               if (isCrit) {
                 projDmg = Math.floor(projDmg * mult);
-                if (comboCrit) projDmg = Math.floor(projDmg * 1.2); // +20% combo bonus
+                if (comboCrit) projDmg = Math.floor(projDmg * COMBO_TUNING.critBonus); // Ritim kritiği
               }
             }
             // Mage co-op aura (+15% elemental damage). getElementalDamageMult()
@@ -3126,6 +3270,7 @@ export class GameRoom {
             // Weapon special: slow, chain, stun, bleed, burn, heal on hit.
             applyWeaponOnHit(this.skillHost, projectile, owner, monsterId, monster, actualDamage);
             this.relics.onHit(owner, monsterId, monster, actualDamage, dmgType, isCrit, projectile.weapon !== undefined);
+            this.coop.onProjectileHit(owner, monsterId, monster, actualDamage, projectile); // [coop] Çapraz Ateş
 
             if (!monster.state.alive) {
               this.handleMonsterKilled(monster, projectile.state.ownerId);
@@ -3231,7 +3376,9 @@ export class GameRoom {
           const bot = this.bots.get(player.state.id);
           if (bot && !bot.wantsLoot(lootItem, this.botWorld)) continue;
         }
+        const goldBefore = player.state.gold;
         if (player.tryPickupLoot(lootItem)) {
+          this.coop.onLootPicked(player, lootItem, goldBefore); // [coop] altın takıma bölünür
           lootToRemove.push(lootId);
           this.io.to(this.roomCode).emit('game:loot_pickup', {
             playerId: player.state.id,
@@ -3245,54 +3392,10 @@ export class GameRoom {
       this.loot.delete(lootId);
     }
 
-    // Co-op revive.
-    //
-    // This used to fire on a single interact press, which made saving a
-    // teammate free: tap R in passing and carry on. It is now a channel — you
-    // have to stand over them and keep holding, which means committing to a
-    // fixed spot while the fight is still happening. Interact is deliberately
-    // NOT consumed here, so the key can be held down.
-    if (!this.isSolo) {
-      const REVIVE_RADIUS = 1.8;
-      const beingRevived = this._reviveTargets;
-      beingRevived.clear();
-
-      for (const [socketId, player] of this.players) {
-        if (!player.state.alive) continue;
-        const input = this.playerInputs.get(socketId);
-        // Held, not pressed — the channel only advances while the key is down.
-        if (!(input?.interactHeld ?? input?.interact)) continue;
-
-        for (const [deadId, deadPlayer] of this.players) {
-          if (deadId === socketId || deadPlayer.state.alive) continue;
-          if (!deadPlayer.canBeRevived()) continue;
-
-          const rdx = player.state.position.x - deadPlayer.state.position.x;
-          const rdy = player.state.position.y - deadPlayer.state.position.y;
-          if (rdx * rdx + rdy * rdy > REVIVE_RADIUS * REVIVE_RADIUS) continue;
-
-          // One reviver per casualty; a second helper does not speed it up.
-          if (beingRevived.has(deadId)) continue;
-          beingRevived.add(deadId);
-
-          if (deadPlayer.tickReviveChannel()) {
-            deadPlayer.revive();
-            this.getRunData(player).revives += 1;
-            this.io.to(this.roomCode).emit('chat:message', {
-              playerId: socketId,
-              name: 'Sistem',
-              text: `${player.state.name}, ${deadPlayer.state.name} oyuncusunu canlandırdı!`,
-            });
-          }
-          break;
-        }
-      }
-
-      // Anyone nobody is standing over loses progress gradually.
-      for (const [deadId, deadPlayer] of this.players) {
-        if (!beingRevived.has(deadId)) deadPlayer.decayReviveChannel();
-      }
-    }
+    // Co-op revive — a held channel over the downed player (Interact is not
+    // consumed, so the key can be held). Two revivers at once go faster; the
+    // rules live in server/CoopDirector.ts → updateRevives. [coop]
+    this.coop.updateRevives();
 
     // Sandık ve merdiven etkileşimi (R tuşu ile, 1.5 tile yarıçapında)
     const INTERACT_RADIUS = 1.5;
@@ -3306,8 +3409,12 @@ export class GameRoom {
       if (this.tryPickupWeapon(player)) continue;
       // Puzzle pieces (start stone, braziers, mirrors, lever) take the press next.
       if (this.puzzles.interact(player)) continue;
+      // [coop] Eş Kollar'ın kolları.
+      if (this.coop.interact(player)) continue;
       // Tüccar, lanetli sandık, sınav taşı, totem.
       if (this.events.tryInteract(player)) continue;
+      // Çatlak duvar, lahit, kristal, kor bacası (FloorDirector).
+      if (this.floors.tryInteract(player)) continue;
 
       const px = player.state.position.x;
       const py = player.state.position.y;
@@ -3402,6 +3509,7 @@ export class GameRoom {
     });
     this.partyFacts.downs += 1;
     this.floorDowns += 1;
+    this.coop.onPlayerDown(); // [coop] "Kimse Düşmesin" bozulur
     // Co-op ölüm cezası: %20 altın kaybı
     if (!this.isSolo && player.state.gold > 0) {
       const goldLoss = Math.max(5, Math.floor(player.state.gold * 0.2));
@@ -3429,6 +3537,7 @@ export class GameRoom {
     this.skills.onMonsterKilled(monster);
     // Plague cloud, chaos split, mimic hoard.
     this.content.onMonsterKilled(monster);
+    this.coop.onMonsterKilled(monster); // [coop] Seçkin Avı
     // Relics: kill explosions, poison spread, temporary wisps, ally heals.
     this.relics.onKill(monster, killerId);
     // Bosses and Bekçiler pay out a relic pick for everyone; a boss also a reroll.
@@ -3440,6 +3549,7 @@ export class GameRoom {
     // Kuşatma XP taşı, Hazine Cücesi'nin hazinesi.
     this.modes.onMonsterKilled(monster);
     this.events.onMonsterKilled(monster);
+    this.floors.onMonsterKilled(monster); // Kodeks sayacı
     if (isMiniBoss(monster.state.type) && !this.rooms.find((r) => r.id === monster.roomId)?.isBossRoom) {
       const lore = bossLore(monster.state.type);
       this.io.to(this.roomCode).emit('chat:message', {
@@ -3661,6 +3771,7 @@ export class GameRoom {
         room.cleared = true;
         this.unlockRoom(room);
         this.grantRoomClearReward(room);
+        this.coop.onRoomCleared(room); // [coop] Omuz Omuza, takım odası uyanır
         this.modes.onRoomCleared(room);
         this.io.to(this.roomCode).emit('game:room_cleared', { roomId: room.id });
 
@@ -3725,6 +3836,8 @@ export class GameRoom {
   /** A floor is behind the party: count it, and count it flawless if nobody went down. */
   private countFloorCleared(floor: number = this.currentFloor): void {
     this.modes.onFloorComplete(floor);
+    this.coop.onFloorComplete(); // [coop] Takım Hedefi sonuçlanır
+    this.floors.onFloorComplete(); // Kat hedefi, Kanlı Geçit ödülü
     this.partyFacts.floorsCleared += 1;
     if (this.floorDowns === 0) this.partyFacts.flawlessFloors += 1;
     this.floorDowns = 0;
@@ -3850,7 +3963,7 @@ export class GameRoom {
     if (this.tick < next) return;
     this.lavaTickAt.set(id, this.tick + LAVA_DAMAGE_INTERVAL);
 
-    const result = player.takeDamage(LAVA_DAMAGE + Math.floor(this.currentFloor * 0.6));
+    const result = player.takeDamage(LAVA_DAMAGE + Math.floor(this.currentFloor * 0.6), 'normal', 'dot');
     if (!result.dodged && result.effectiveDamage > 0) {
       this.queueDamage(id, result.effectiveDamage, 'lava', { shake: 0.3, damageType: 'fire' });
     }
@@ -4025,6 +4138,7 @@ export class GameRoom {
       ...this.buildRunProgress(players),
       outcome,
       awards: computeRunAwards(players),
+      coop: this.coop.summary(players), // [coop] takım ödülleri
     };
     this.io.to(this.roomCode).emit('game:run_summary', summary);
   }
@@ -4041,7 +4155,7 @@ export class GameRoom {
       players,
       party: {
         ...this.partyFacts, bossKills: this.partyFacts.bossKills.slice(),
-        ...this.modes.partyFacts(), ...this.events.partyFacts(),
+        ...this.modes.partyFacts(), ...this.events.partyFacts(), ...this.floors.partyFacts(),
       },
       modeResult: this.modes.result(),
     };
@@ -4241,6 +4355,8 @@ export class GameRoom {
       horde: this.modes.hordeState(),
       rush: this.modes.rushState(),
       curses: this.modes.cursesForState(),
+      coop: this.coop.getState(), // [coop]
+      floor: this.floors.state(),
     };
 
     // Live server: through the room's delta stream (server/StateStream.ts).

@@ -16,9 +16,12 @@ import type { RunEventsState, HordeState, TimeRushState } from './run-events';
 import type { CurseLoadout } from './curses';
 import type { BlessingId } from './blessings';
 import type { TitleId } from './progression';
+import type { CosmeticId } from './cosmetics';
 import type { DangerState } from './dangers';
 import type { BuildOfferState } from './relics';
 import type { PuzzleLayout, PuzzleState } from './puzzles';
+import type { CoopState } from './coop';
+import type { FloorState } from './floors';
 
 // --- Enum'lar ---
 export type GamePhase = 'lobby' | 'class_select' | 'playing' | 'boss' | 'victory' | 'defeat' | 'game_over' | 'shopping';
@@ -47,6 +50,8 @@ export type PlayerState = {
   weapon?: string;
   /** Oyuncunun seçtiği unvan (`shared/progression.ts` → `TITLES`). */
   title?: TitleId;
+  /** Seçilen görünüm (`shared/cosmetics.ts`); yoksa sınıfın varsayılanı çizilir. */
+  cosmetic?: CosmeticId;
   position: Vec2;
   velocity: Vec2;
   hp: number;
@@ -111,6 +116,13 @@ export type PlayerState = {
   ambushReady?: boolean;
   /** Büyücü pasifi — sıradaki ateş topu güçlü. */
   empoweredNext?: boolean;
+  // --- Hamleler (shared/moves.ts) ---
+  /** Son temel saldırının zincir adımı (1..CHAIN_LENGTH; 0 / yok = zincir yok). */
+  chain?: number;
+  /** Kusursuz Kaçış / Savuşturma ödülü: kalan tick; içindeki ilk saldırı kritik Bitiriş. */
+  focus?: number;
+  /** Savaşçı: Savuşturma penceresi açık (kalan tick). */
+  guard?: number;
   // --- Sefer içi build (shared/relics.ts) — boşken gönderilmez ---
   /** Kalıntılar, `encodeRelics` biçiminde ("kor_tasi:2,ejder_yuregi:1"). */
   relics?: string;
@@ -176,6 +188,9 @@ export type MonsterState = {
   rootTicks?: number;
   /** Sisin içinde — saldırıları ıskalar. */
   blindTicks?: number;
+  /** Haydut'un Gölge İşareti (kalan tick) ve işaretleyenin id'si (shared/moves.ts). */
+  markTicks?: number;
+  markBy?: string;
   // --- İkinci içerik paketi: yalnızca ilgili tiplerde gönderilir ---
   /** Yerin altında / havada: çizilmez, vurulamaz (Gulyabani, Selvira'nın inişi). */
   hidden?: boolean;
@@ -207,6 +222,8 @@ export type ProjectileState = {
     | 'spark_bolt' | 'sniper_bolt';
   /** Büyücü pasifi: güçlenmiş ateş topu (daha büyük çizilir). */
   empowered?: boolean;
+  /** Temel saldırının zincir adımı; CHAIN_LENGTH = Bitiriş (daha büyük çizilir). */
+  chain?: number;
 };
 
 export type LootState = {
@@ -260,7 +277,11 @@ export type DungeonRoom = {
 //   quake / blink / puff — yalnız görsel işaret (Yer Sarsıntısı, ışınlanma varışı,
 //                          Simyacı pasifinin iksir buharı); birkaç tick yaşar
 export type GroundZoneKind =
-  | 'acid' | 'brew' | 'ember' | 'snare' | 'smoke' | 'frost' | 'quake' | 'blink' | 'puff';
+  | 'acid' | 'brew' | 'ember' | 'snare' | 'smoke' | 'frost' | 'quake' | 'blink' | 'puff'
+  /** Görsel işaret: Kaynatma (shared/moves.ts → SKILL_LINKS.alchemistCatalyze). */
+  | 'catalyst'
+  /** Görsel işaret: Kutsal Kalkan'ın Işık Patlaması. */
+  | 'ward_burst';
 
 export type GroundZoneState = {
   id: string;
@@ -324,6 +345,10 @@ export type GameState = {
   rush?: TimeRushState;
   /** Lanetli Sefer: seçili lanetler (yalnız o modda). */
   curses?: CurseLoadout;
+  /** Takım sistemleri (shared/coop.ts): işaretler, uyumlar, hedef, zar, takım odaları. Tek kişide yok. */
+  coop?: CoopState;
+  /** Kat keşfi: çatlaklar, sayfalar, perde odası, hedef, yol (shared/floors.ts). */
+  floor?: FloorState;
 };
 
 // Player Input (her tick gönderilir)

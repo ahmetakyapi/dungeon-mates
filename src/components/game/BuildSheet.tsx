@@ -62,7 +62,7 @@ export function BuildSheet({
       <Panel size="lg" className="max-h-[calc(100dvh-32px)] overflow-y-auto p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <div className="gu-pf-portrait m-1" style={{ ['--c' as string]: base.color, width: 60, height: 60 } as CSSProperties}>
-            <HudPortrait playerClass={player.class} />
+            <HudPortrait playerClass={player.class} cosmetic={player.cosmetic} />
           </div>
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="gu-title gu-title--md truncate">{player.name}</h2>

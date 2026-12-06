@@ -1,0 +1,34 @@
+'use client';
+
+import { useCallback, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { codexProgress } from '../../../../shared/types';
+import { useCodex } from '@/lib/codex-store';
+import { CodexPanel } from './CodexPanel';
+
+/**
+ * "Kodeks" düğmesi ve açtığı panel, tek parça (ChallengesButton gibi): bir
+ * ekrana tek satırla eklenir. `className` verilirse o ekranın düğme sınıfını
+ * giyer; yanında tamamlanma yüzdesi.
+ */
+export function CodexButton({ className, label = 'Kodeks' }: { className?: string; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const state = useCodex();
+  const close = useCallback(() => setOpen(false), []);
+  const pct = state ? Math.floor(codexProgress(state).pct * 100) : null;
+  return (
+    <>
+      <button
+        type="button"
+        className={className ?? 'gu-btn cx-open'}
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        data-codex-open
+      >
+        {label}
+        {pct !== null && <span className="cx-open-badge" aria-label={`Kodeks yüzde ${pct} dolu`}>%{pct}</span>}
+      </button>
+      {open && typeof document !== 'undefined' && createPortal(<div className="gu"><CodexPanel onClose={close} /></div>, document.body)}
+    </>
+  );
+}

@@ -17,6 +17,7 @@
 
 import {
   ATTACK_PROFILES,
+  PARRY,
   BOT_RANGE_BAND,
   BOT_ROLE,
   BOT_SHARED_LOOT,
@@ -101,6 +102,10 @@ export type BotWorld = {
   puzzleBlocked?: Uint8Array;
   /** Pressure plates: the tile (y * width + x) this bot should hold, -1 = none. */
   plateFor?: (player: Player, slot: number) => number;
+  /** [coop] Takım odası görevi (server/CoopDirector.ts → botDuty): ayak karosu ve R. */
+  coopDuty?: (player: Player) => { x: number; y: number; interact: boolean } | null;
+  /** [coop] "Saldır" işaretli canavarın kimliği (botlar ona döner). */
+  pingFocus?: () => string | null;
 };
 
 const MAX_THREATS = 48;
@@ -278,6 +283,8 @@ export class BotController {
     } else if (this.threatCount > 0 && !leashed) {
       this.doing = 'fight';
       this.fightMove(w);
+    } else if (this.coopDuty(w, input)) {
+      this.doing = 'puzzle'; // [coop] İkiz Mühür taşı / Eş Kollar kolu
     } else if (this.puzzleDuty(w)) {
       this.doing = 'puzzle'; // holding a pressure plate, or stepping out of a puzzle room
     } else if (this.goToStairs(w, input)) {
@@ -562,6 +569,15 @@ export class BotController {
     }
     this.mx = outX;
     this.my = outY;
+
+    // Savuşturma (shared/moves.ts → PARRY): a warrior with the shield ready
+    // raises it on the hit instead of running — the parry stuns the swinger and
+    // readies a crit Ağır Darbe. Inside the window, not before it.
+    if (st.class === 'warrior' && !st.shieldActive && dangerTicks >= 1 && dangerTicks <= PARRY.windowTicks - 2
+      && this.player.getAbilityCooldownTicks() <= 0 && st.mana >= ABILITY_MANA.warrior) {
+      input.ability = true;
+      return true;
+    }
 
     const speed = this.speedPerTick();
     const canWalkOut = need / speed <= dangerTicks - 1;
@@ -855,12 +871,14 @@ export class BotController {
     const reach = CLASS_STATS[st.class].attackRange;
     let best: Monster | null = null;
     let bestScore = -Infinity;
+    const focus = w.pingFocus?.() ?? null; // [coop]
     for (let i = 0; i < this.threatCount; i++) {
       const m = this.threats[i];
       if (!m) continue;
       const ms = m.state;
       const d = this.threatDist[i];
       let score = -d;
+      if (focus !== null && ms.id === focus) score += 6; // [coop] takım arkadaşı işaretledi
       const boss = isBossMonster(ms.type);
       if (m === this.target) score += 1.5;
       if (m === this.unreachable && w.tick < this.unreachableUntil) score -= 8;
@@ -1290,6 +1308,20 @@ export class BotController {
    * pressure plate while a human holds another — and otherwise gets out of the
    * way: inside a room whose puzzle is running, it walks back out of the door.
    */
+  /** [coop] Takım odası: insan bir taştayken öbürünü tut, kolu insanla aynı anda çek. */
+  private coopDuty(w: BotWorld, input: PlayerInput): boolean {
+    const duty = w.coopDuty?.(this.player);
+    if (!duty) return false;
+    const st = this.player.state;
+    const gx = duty.x + 0.5 - FOOT_DX;
+    const gy = duty.y + 0.5 - FOOT_DY;
+    if (duty.interact) input.interact = true;
+    if (Math.floor(st.position.x + FOOT_DX) === duty.x && Math.floor(st.position.y + FOOT_DY) === duty.y
+      && Math.abs(st.position.x - gx) < 0.25 && Math.abs(st.position.y - gy) < 0.25) return true;
+    this.moveTo(w, gx, gy, 0.08);
+    return true;
+  }
+
   private puzzleDuty(w: BotWorld): boolean {
     const st = this.player.state;
     const width = w.tiles[0]?.length ?? 0;

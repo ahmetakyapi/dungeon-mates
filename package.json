@@ -26,14 +26,17 @@
     "check:maps": "tsx scripts/map-check.ts",
     "check:modes": "tsx scripts/mode-check.ts",
     "check:weapons": "tsx scripts/weapon-check.ts",
+    "check:combo": "tsx scripts/combo-check.ts",
     "check:challenges": "tsx scripts/challenge-check.ts",
     "check:bots": "tsx scripts/bot-check.ts",
     "check:power": "tsx scripts/power-curve.ts",
     "check:events": "tsx scripts/event-check.ts",
     "check:puzzles": "tsx scripts/puzzle-check.ts",
     "check:frames": "tsx scripts/frame-check.ts",
+    "check:coopsys": "tsx scripts/coop-check.ts",
     "build:bench": "NEXT_PUBLIC_WS_URL=http://localhost:3411 next build",
-    "bench": "node scripts/perf-bench.mjs"
+    "bench": "node scripts/perf-bench.mjs",
+    "check:floors": "tsx scripts/floor-check.ts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

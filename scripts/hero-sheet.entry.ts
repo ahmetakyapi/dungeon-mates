@@ -1,6 +1,6 @@
 // Geliştirme aracı: kahraman sprite sayfalarını tarayıcıda çizer.
 // `node scripts/hero-sheet.mjs` bunu paketleyip Playwright ile PNG'ye döker.
-import { CLASS_ORDER, CLASS_WEAPONS, WEAPONS, type PlayerClass, type Direction } from '../shared/types';
+import { CLASS_COSMETICS, CLASS_ORDER, CLASS_WEAPONS, WEAPONS, type PlayerClass, type Direction } from '../shared/types';
 import {
   HERO_ACTION, HERO_CELL, HERO_OX, HERO_OY, clearHeroCache, getHeroFrame, getHeroSprite, heroCacheStats, type HeroAction,
 } from '../src/game/renderer/HeroSprites';
@@ -8,7 +8,7 @@ import { validateChibi } from '../src/game/renderer/ChibiHero';
 import { WEAPON_ICON_SIZE, drawWeaponIcon, getWeaponIcon } from '../src/game/renderer/HeroWeapons';
 import { drawPortrait, PORTRAIT_W, PORTRAIT_H } from '../src/game/renderer/PortraitRenderer';
 
-type Cell = { cls: PlayerClass; facing: Direction; action: HeroAction; phase: number; weapon?: string; flash?: boolean };
+type Cell = { cls: PlayerClass; facing: Direction; action: HeroAction; phase: number; weapon?: string; flash?: boolean; skin?: number; trail?: number };
 
 type Crop = { x: number; y: number; w: number; h: number };
 const FULL: Crop = { x: 0, y: 0, w: HERO_CELL, h: HERO_CELL };
@@ -29,7 +29,7 @@ function sheet(id: string, rows: Cell[][], scale: number, bg = '#3b3648', crop: 
     ctx.strokeStyle = 'rgba(255,255,255,0.18)';
     ctx.strokeRect(x + (HERO_OX - crop.x) * scale + 0.5, y + (HERO_OY - crop.y) * scale + 0.5, 16 * scale, 16 * scale);
     // Pişirme yoğunluğu = sayfa ölçeği: kare 1:1 cihaz pikseliyle çizilir.
-    const s = getHeroSprite(cell.cls, cell.facing, cell.action, cell.phase, cell.weapon, cell.flash, scale);
+    const s = getHeroSprite(cell.cls, cell.facing, cell.action, cell.phase, cell.weapon, cell.flash, scale, cell.skin ?? 0, cell.trail ?? 0);
     ctx.drawImage(s, crop.x * scale, crop.y * scale, crop.w * scale, crop.h * scale, x, y, crop.w * scale, crop.h * scale);
   }));
   document.body.appendChild(c);
@@ -72,6 +72,32 @@ for (const cls of CLASS_ORDER) {
   ], 3);
 }
 
+// Yeni pozlar: ters vuruş, irkilme, zafer, seviye, diriliş, durma salınımı.
+for (const cls of CLASS_ORDER) {
+  const R = (facing: Direction, action: HeroAction, phases: number[]): Cell[] => phases.map((phase) => ({ cls, facing, action, phase }));
+  sheet(`poses_${cls}`, [
+    [...R('right', A.attack, [4, 5, 6]), ...R('down', A.attack, [4, 5, 6]), ...R('up', A.attack, [5])],
+    [...R('right', A.hurt, [0, 1]), ...R('down', A.hurt, [0, 1]), ...R('up', A.hurt, [0]), ...R('right', A.settle, [0, 1, 2])],
+    [...R('down', A.cheer, [0, 1, 2]), ...R('right', A.cheer, [1, 2]), ...R('up', A.cheer, [1]), ...R('left', A.cheer, [2])],
+    [...R('down', A.levelup, [0, 1, 2]), ...R('right', A.levelup, [1]), ...R('down', A.revive, [0, 1, 2, 3]), ...R('right', A.revive, [0])],
+  ], 3);
+}
+
+// Görünümler: sınıf × görünüm, üç yön + saldırı + zafer (3×), oyun boyu (1×).
+for (const scale of [3, 1] as const) {
+  sheet(`skins_${scale}x`, CLASS_ORDER.flatMap((cls) => CLASS_COSMETICS[cls].map((_, skin) => [
+    { cls, facing: 'down' as Direction, action: A.idle, phase: 0, skin },
+    { cls, facing: 'right' as Direction, action: A.walk, phase: 1, skin },
+    { cls, facing: 'up' as Direction, action: A.idle, phase: 0, skin },
+    { cls, facing: 'right' as Direction, action: A.attack, phase: 1, skin },
+    { cls, facing: 'down' as Direction, action: A.cheer, phase: 1, skin },
+    { cls, facing: 'right' as Direction, action: A.dodge, phase: 1, skin },
+    { cls, facing: 'right' as Direction, action: A.downed, phase: 0, skin },
+  ])), scale);
+}
+// Oyun boyunda 1:1 piksel: altı sınıf × üç görünüm yan yana.
+sheet('skins_lineup', [0, 1, 2].map((skin) => CLASS_ORDER.map((cls) => ({ cls, facing: 'down' as Direction, action: A.idle, phase: 0, skin }))), 2, '#2a2633');
+
 // Oyun ölçeği: altı sınıf yan yana, 3× — ekranda göründüğü boy.
 for (const [id, bg] of [['lineup_dark', '#2a2633'], ['lineup_light', '#8a8172']] as const) {
   sheet(id, [
@@ -79,6 +105,19 @@ for (const [id, bg] of [['lineup_dark', '#2a2633'], ['lineup_light', '#8a8172']]
     CLASS_ORDER.map((cls) => ({ cls, facing: 'right' as Direction, action: A.walk, phase: 1 })),
     CLASS_ORDER.map((cls) => ({ cls, facing: 'up' as Direction, action: A.idle, phase: 0 })),
   ], 3, bg);
+}
+
+// Oyun ölçeği (1× ve 2×): duruş, yürüyüş, vuruş, acı, sevinç, seviye — gölge, kontur ve yüz okunuyor mu?
+for (const scale of [1, 2] as const) {
+  sheet(`game_${scale}x`, [
+    CLASS_ORDER.map((cls) => ({ cls, facing: 'down' as Direction, action: A.idle, phase: 0 })),
+    CLASS_ORDER.map((cls) => ({ cls, facing: 'right' as Direction, action: A.walk, phase: 1 })),
+    CLASS_ORDER.map((cls) => ({ cls, facing: 'down' as Direction, action: A.attack, phase: 2 })),
+    CLASS_ORDER.map((cls) => ({ cls, facing: 'down' as Direction, action: A.hurt, phase: 0 })),
+    CLASS_ORDER.map((cls) => ({ cls, facing: 'down' as Direction, action: A.cheer, phase: 1 })),
+    CLASS_ORDER.map((cls) => ({ cls, facing: 'right' as Direction, action: A.cheer, phase: 1 })),
+    CLASS_ORDER.map((cls) => ({ cls, facing: 'down' as Direction, action: A.levelup, phase: 2 })),
+  ], scale, '#2a2633');
 }
 
 // Yakın plan: üç görünüm, göz kırpma, büyü, takla — yüzleri ve ayrıntıyı denetlemek için.
@@ -91,6 +130,29 @@ for (const [tag, list] of [['a', CLASS_ORDER.slice(0, 3)], ['b', CLASS_ORDER.sli
   { cls, facing: 'left' as Direction, action: A.idle, phase: 6 },
   { cls, facing: 'right' as Direction, action: A.cast, phase: 1 },
 ]), 6, '#3b3648', CLOSE);
+
+// İfadeler yakından: göz kırpma, efor (vuruş), acı, sevinç (ön ve yan), yere serilme.
+sheet('expr', CLASS_ORDER.map((cls) => [
+  { cls, facing: 'down' as Direction, action: A.idle, phase: 4 },
+  { cls, facing: 'down' as Direction, action: A.attack, phase: 1 },
+  { cls, facing: 'down' as Direction, action: A.hurt, phase: 0 },
+  { cls, facing: 'right' as Direction, action: A.hurt, phase: 0 },
+  { cls, facing: 'down' as Direction, action: A.cheer, phase: 1 },
+  { cls, facing: 'right' as Direction, action: A.cheer, phase: 1 },
+  { cls, facing: 'left' as Direction, action: A.cheer, phase: 2 },
+  { cls, facing: 'down' as Direction, action: A.downed, phase: 0 },
+]), 4, '#3b3648', CLOSE);
+
+// Hız kovaları: yürüyüş / koşu / kalkış — pelerin, saç, şapka ucu ve kurdele ne kadar geride.
+sheet('trail', CLASS_ORDER.map((cls) => [
+  { cls, facing: 'right' as Direction, action: A.walk, phase: 2, trail: 0 },
+  { cls, facing: 'right' as Direction, action: A.walk, phase: 2, trail: 1 },
+  { cls, facing: 'right' as Direction, action: A.walk, phase: 2, trail: 2 },
+  { cls, facing: 'down' as Direction, action: A.walk, phase: 2, trail: 0 },
+  { cls, facing: 'down' as Direction, action: A.walk, phase: 2, trail: 1 },
+  { cls, facing: 'up' as Direction, action: A.walk, phase: 2, trail: 0 },
+  { cls, facing: 'up' as Direction, action: A.walk, phase: 2, trail: 1 },
+]), 3);
 
 // Takla (dört faz × üç yön) ve yere serilme.
 sheet('roll', CLASS_ORDER.map((cls) => [

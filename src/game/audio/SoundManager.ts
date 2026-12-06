@@ -26,6 +26,8 @@ import { fm, noise, noiseSwell, swell, tone, transient } from './engine/sfx';
 import { directMusic, smoothIntensity, TelegraphWatcher, type MusicDirection } from './music/director';
 import { actThemeFor, bossThemeFor, type StingerId, type ThemeId } from './music/themes';
 import type { GamePhase, GameState } from '../../../shared/types';
+import { COOP_ROOM_DONE } from '../../../shared/coop';
+import { CHAIN_LENGTH } from '../../../shared/moves';
 import type { WeaponKind, WeaponRarity } from '../../../shared/weapons';
 
 /**
@@ -102,6 +104,17 @@ export class SoundManager {
   private manualTheme: { theme: ThemeId | null; variant: number } | null = null;
   private telegraphs = new TelegraphWatcher();
   private wasDodging = false;
+  /** Co-op cues already played (state diff): last ping id, synergy seq, emote seq, vote / roll / room. */
+  private coopPing = 0;
+  private coopFx = 0;
+  private coopEmote = 0;
+  private coopVote = -2;
+  private coopRollDone = 0;
+  private coopRoomsDone = 0;
+  private coopTick = 0;
+  // Hamleler: rising edges read from the state (no socket event).
+  private wasFocus = 0;
+  private lastAttackSeen = 0;
   private lastHeartbeatMs = 0;
 
   // Ambience.
@@ -379,8 +392,20 @@ export class SoundManager {
       const c = this.telegraphs.cues[i];
       this.playTelegraph(c.lead, c.x, c.y, c.boss);
     }
+    if (state.coop) this.syncCoop(state);
     if (me.dodging && !this.wasDodging && me.alive) this.playDodge();
     this.wasDodging = me.dodging;
+    // Hamleler: Kusursuz Kaçış / Savuşturma light up focus; a finisher is the
+    // third step of the chain. Both read off the state, no event of their own.
+    const focus = me.focus ?? 0;
+    if (focus > this.wasFocus + 1 && me.alive) {
+      if (me.dodging) this.playPerfectDodge(); else this.playParry();
+    }
+    this.wasFocus = focus;
+    if (me.lastAttackTime !== this.lastAttackSeen) {
+      if (this.lastAttackSeen !== 0 && me.chain === CHAIN_LENGTH && me.alive) this.playFinisher();
+      this.lastAttackSeen = me.lastAttackTime;
+    }
     // Heartbeat under low health, faster as it drops.
     if (me.alive && dir.lowHealth > 0.3) {
       const period = 1050 - dir.lowHealth * 450;
@@ -389,6 +414,93 @@ export class SoundManager {
         this.playHeartbeat(dir.lowHealth);
       }
     }
+  }
+
+  /** Co-op cues from `state.coop` (no socket event): new ping, synergy, emote, vote result, roll result, room opened. */
+  private syncCoop(state: GameState): void {
+    const c = state.coop;
+    if (!c) return;
+    // A new room / run counts from zero again.
+    if (state.tick < this.coopTick) {
+      this.coopPing = 0; this.coopFx = 0; this.coopEmote = 0; this.coopVote = -2; this.coopRollDone = 0; this.coopRoomsDone = 0;
+    }
+    this.coopTick = state.tick;
+    let newest = -1;
+    for (let i = 0; i < c.pings.length; i++) if (c.pings[i].id > this.coopPing && (newest < 0 || c.pings[i].id > c.pings[newest].id)) newest = i;
+    if (newest >= 0) {
+      const pg = c.pings[newest];
+      this.coopPing = pg.id;
+      this.playPing(pg.kind === 'danger' || pg.kind === 'help', pg.x, pg.y);
+    }
+    for (let i = 0; i < c.fx.length; i++) {
+      const f = c.fx[i];
+      if (f.seq > this.coopFx) {
+        this.coopFx = f.seq;
+        this.playSynergy(f.id === 'ortak_hamle', f.x, f.y);
+      }
+    }
+    for (let i = 0; i < c.emotes.length; i++) {
+      const e = c.emotes[i];
+      if (e.seq > this.coopEmote) {
+        this.coopEmote = e.seq;
+        this.playEmote();
+      }
+    }
+    const vote = c.vote;
+    const voteKey = vote ? (vote.result >= 0 ? vote.id * 2 + 1 : vote.id * 2) : -2;
+    if (vote && voteKey !== this.coopVote) {
+      if (vote.result < 0) this.playMenuOpen();
+      else this.playLootJingle('rare');
+    }
+    this.coopVote = voteKey;
+    for (let i = 0; i < c.rolls.length; i++) {
+      const r = c.rolls[i];
+      if (r.winner && r.id > this.coopRollDone) {
+        this.coopRollDone = r.id;
+        this.playLootJingle('common');
+      }
+    }
+    let done = 0;
+    for (let i = 0; i < c.rooms.length; i++) if (c.rooms[i].status === COOP_ROOM_DONE) done++;
+    if (done > this.coopRoomsDone) this.playChestOpen();
+    this.coopRoomsDone = done;
+  }
+
+  /** Ping: two soft bell notes in key (a warning falls, the rest rise). */
+  playPing(warn = false, x?: number, y?: number): void {
+    const v = this.begin('ping', 110, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const a = this.keyNote(warn ? 5 : 2, 1);
+    const b = this.keyNote(warn ? 2 : 5, 1);
+    let end = playInstrument(k, 'bell', out, t, a, 0.12, 0.38);
+    end = Math.max(end, playInstrument(k, 'bell', out, t + 0.09, b, 0.22, 0.42));
+    this.done(v, end);
+  }
+
+  /** Team synergy: a bright chord swell; a joint move adds a low boom. */
+  playSynergy(big = false, x?: number, y?: number): void {
+    const v = this.begin('synergy', 260, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const root = this.keyNote(0, 0);
+    let end = t;
+    for (const s of [0, 4, 7, 12]) end = Math.max(end, playInstrument(k, 'bell', out, t + (s === 12 ? 0.06 : 0), root + s, 0.35, 0.36));
+    end = Math.max(end, noiseSwell(k, out, t, 0.25, 0.04, 'highpass', 3500, 9000));
+    if (big) {
+      transient(k, out, t, 0.25, 1200);
+      end = Math.max(end, tone(k, out, t, 'sine', 90, 40, 0.45, 0.3));
+      for (const s of [0, 7]) end = Math.max(end, playInstrument(k, 'brass', out, t + 0.03, root - 12 + s, 0.4, 0.5));
+    }
+    this.done(v, end);
+  }
+
+  /** Emote bubble: a short marimba blip. */
+  playEmote(): void {
+    const v = this.begin('emote', 200, { variation: 0.03 });
+    if (!v) return;
+    const { k, out, t } = v;
+    this.done(v, playInstrument(k, 'marimba', out, t, this.keyNote(4, 1), 0.08, 0.32));
   }
 
   private applyDirection(dir: MusicDirection, dt: number): void {
@@ -807,6 +919,39 @@ export class SoundManager {
     const v = this.begin('miss', 80, { x, y });
     if (!v) return;
     this.done(v, noise(v.k, v.out, v.t, 0.16, 0.24, 'bandpass', 700 * v.p, 1.3, 2600 * v.p, 0.03));
+  }
+
+  /** Hamleler — Kusursuz Kaçış: time catches its breath; a glassy rising shimmer. */
+  playPerfectDodge(): void {
+    const v = this.begin('perfectDodge', 250);
+    if (!v) return;
+    const { k, out, t } = v;
+    noise(k, out, t, 0.3, 0.12, 'bandpass', 600, 1.4, 4200, 0.02);
+    let end = t;
+    for (let i = 0; i < 3; i++) {
+      end = Math.max(end, playInstrument(k, 'bell', out, t + 0.04 + i * 0.06, this.keyNote(i * 2 + 4, 1), 0.14, 0.45));
+    }
+    this.done(v, end);
+  }
+
+  /** Hamleler — Savuşturma: a bright double clang with a ringing tail. */
+  playParry(): void {
+    const v = this.begin('parry', 250);
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.5, 4200);
+    fm(k, out, t, 1200 * p, 2.76, 4, 0.6, 0.1);
+    fm(k, out, t + 0.05, 1800 * p, 1.41, 2.5, 0.5, 0.06);
+    this.done(v, playInstrument(k, 'bell', out, t + 0.06, this.keyNote(7, 1), 0.2, 0.5));
+  }
+
+  /** Hamleler — Bitiriş: a low whoomp under the swing, so the third blow lands heavier. */
+  playFinisher(): void {
+    const v = this.begin('finisher', 120, { variation: 0.04 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    tone(k, out, t, 'sine', 110 * p, 42, 0.16, 0.34);
+    this.done(v, noise(k, out, t, 0.18, 0.2, 'bandpass', 380 * p, 1.1, 1500 * p, 0.02));
   }
 
   /** The local player's roll. */

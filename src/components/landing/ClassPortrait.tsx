@@ -19,7 +19,7 @@ import {
  * with the eyes open and no wave.
  */
 export function ClassPortrait({
-  cls, className = '', height = 192, still = false, greet = false, greetOnMount = true,
+  cls, className = '', height = 192, still = false, greet = false, greetOnMount = true, skin = 0,
 }: {
   cls: PortraitClass;
   className?: string;
@@ -30,6 +30,8 @@ export function ClassPortrait({
   greet?: boolean;
   /** Wave once when the portrait first appears on screen. */
   greetOnMount?: boolean;
+  /** Look index in the class (`shared/cosmetics.ts` → `cosmeticIndex`); 0 = default. */
+  skin?: number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   /** Clock time (ms) the current greeting started; -inf = none. */
@@ -56,10 +58,10 @@ export function ClassPortrait({
       if (canvas.width === w && canvas.height === h) return;
       canvas.width = w;
       canvas.height = h;
-      drawPortrait(ctx, cls, t, greetFor());
+      drawPortrait(ctx, cls, t, greetFor(), skin);
     };
     fit();
-    drawPortrait(ctx, cls, t);
+    drawPortrait(ctx, cls, t, -1, skin);
     const ro = new ResizeObserver(fit);
     ro.observe(canvas);
 
@@ -92,14 +94,14 @@ export function ClassPortrait({
       if (step === lastStep) return;
       lastStep = step;
       t = clock.current / 1000;
-      drawPortrait(ctx, cls, t, greetFor());
+      drawPortrait(ctx, cls, t, greetFor(), skin);
     };
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf); io.disconnect(); ro.disconnect();
       canvas.removeEventListener('pointerenter', onEnter);
     };
-  }, [cls, still, height, greetOnMount]);
+  }, [cls, still, height, greetOnMount, skin]);
 
   return (
     <canvas

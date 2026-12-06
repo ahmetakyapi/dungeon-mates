@@ -10,6 +10,7 @@
 import {
   TICK_RATE,
   PASSIVE_TUNING,
+  SKILL_LINKS,
   type DamageType,
   type GroundZoneKind,
   type GroundZoneState,
@@ -64,6 +65,11 @@ export interface SkillHost {
   hitMonster(monsterId: string, monster: Monster, rawDamage: number, owner: Player | undefined, ownerId: string, opts: SkillHitOptions): void;
   /** Bir oyuncuyu iyileştir ve yeşil sayıyı yayınla. */
   healPlayer(target: Player, amount: number, sourceId: string): void;
+  /**
+   * Simyacı — Kaynatma (shared/moves.ts): `pos` sahibin bir asit/buz alanının
+   * içindeyse alanı tazeler ve hemen vurur. GameRoom `SkillEffects.catalyze`e bağlar.
+   */
+  catalyze?(pos: Vec2, ownerId: string): boolean;
 }
 
 type Zone = {
@@ -144,6 +150,9 @@ export class SkillEffects {
           result.from.x, result.from.y, result.to.x, result.to.y,
         );
         if (dSq > reach * reach) continue;
+        // Gölge İşareti (shared/moves.ts): a finisher executes it later.
+        monster.state.markTicks = SKILL_LINKS.rogueMark.ticks;
+        monster.state.markBy = player.state.id;
         this.host.hitMonster(monsterId, monster, result.damage, player, player.state.id, opts);
       }
       return;
@@ -201,6 +210,8 @@ export class SkillEffects {
       }
       case 'frost_flask': {
         this.splash(result.position, result.radius, result.damage, player, ownerId, 'ice', 1.5, 0.35);
+        // Kaynatma: the frost flask boils an acid pool it lands in.
+        this.catalyze(result.position, ownerId, 'acid');
         const zone = this.addZone('frost', ownerId, result.position, result.radius, result.durationTicks, 0, 0);
         zone.effectTicks = result.chillTicks;
         return;
@@ -279,6 +290,51 @@ export class SkillEffects {
       owner, projectile.state.ownerId, projectile.damageType ?? 'poison', 2, 0.2,
     );
     HIT_OPTS.burnTicks = 0;
+    if (projectile.finisher?.catalyze) this.catalyze(projectile.state.position, projectile.state.ownerId);
+  }
+
+  /**
+   * Simyacı — Kaynatma (shared/moves.ts → SKILL_LINKS.alchemistCatalyze). If
+   * `pos` lies in one of the owner's acid pools (or frost patches, unless
+   * `only` says acid), the zone lives longer and pulses at once: an acid pool
+   * hits everything in it for `pulseMult` × its tick damage, a frost patch
+   * chills hard. One zone per call. Returns whether anything boiled.
+   */
+  catalyze(pos: Vec2, ownerId: string, only?: 'acid'): boolean {
+    if (this.zones.size === 0) return false;
+    const L = SKILL_LINKS.alchemistCatalyze;
+    for (const zone of this.zones.values()) {
+      const s = zone.state;
+      if (s.ownerId !== ownerId) continue;
+      if (s.kind !== 'acid' && (only === 'acid' || s.kind !== 'frost')) continue;
+      const dx = pos.x - s.position.x;
+      const dy = pos.y - s.position.y;
+      if (dx * dx + dy * dy > s.radius * s.radius) continue;
+      s.ticksLeft = Math.min(s.totalTicks, s.ticksLeft + L.refreshTicks);
+      const owner = this.host.findPlayer(ownerId);
+      if (s.kind === 'acid') {
+        const opts = this.resetOpts('poison', 0.35);
+        opts.severity = 'heavy';
+        for (const [monsterId, monster] of this.host.monsters) {
+          if (!monster.state.alive || !this.inZone(monster, s.position, s.radius)) continue;
+          this.host.hitMonster(monsterId, monster, Math.max(1, Math.floor(zone.damage * L.pulseMult)), owner, ownerId, opts);
+        }
+      } else {
+        for (const monster of this.host.monsters.values()) {
+          if (!monster.state.alive || !this.inZone(monster, s.position, s.radius)) continue;
+          monster.applyChill(L.chillTicks);
+        }
+      }
+      this.addZone('catalyst', ownerId, s.position, s.radius, MARKER_TICKS + 4, 0, 0);
+      owner?.pushMoveEvent('catalyst', ownerId, s.position.x, s.position.y, s.radius);
+      return true;
+    }
+    return false;
+  }
+
+  /** A short-lived visual marker zone (no effect of its own). */
+  addMarker(kind: GroundZoneKind, ownerId: string, position: Vec2, radius: number): void {
+    this.addZone(kind, ownerId, position, radius, MARKER_TICKS + 2, 0, 0);
   }
 
   // ---------- Tick ----------

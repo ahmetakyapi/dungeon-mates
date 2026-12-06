@@ -57,7 +57,7 @@ export async function landingCard() {
       art={
         <>
           {await King({ x: 742, y: -34, w: 430, opacity: 0.42 })}
-          {await Party({ ids: ['archer', 'mage', 'warrior', 'healer', 'rogue', 'alchemist'], cx: 905, floor: 572, gap: 92 })}
+          {await Party({ ids: ['archer', 'rogue', 'warrior', 'mage', 'alchemist', 'healer'], cx: 905, floor: 572, gap: 92 })}
         </>
       }
     >

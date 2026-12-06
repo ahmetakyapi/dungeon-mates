@@ -17,6 +17,8 @@ import {
 
 const GHOST_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 const WHITE_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/** Hurt tint (after the white flash). */
+const RED_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 
 // --- Color utilities ---
 const hexToRgb = (hex: string): [number, number, number] => {
@@ -464,7 +466,7 @@ export class SpriteRenderer {
 
     let act: HeroAction;
     let ph = phase;
-    if (action >= 0 && action <= HERO_ACTION.wave) {
+    if (action >= 0 && action <= HERO_ACTION.settle) {
       act = action as HeroAction;
     } else if (attacking) {
       act = HERO_ACTION.attack;
@@ -546,15 +548,15 @@ export class SpriteRenderer {
    */
   drawHeroTinted(
     ctx: CanvasRenderingContext2D, x: number, y: number, cls: PlayerClass, facing: Direction,
-    action: number, phase: number, frame: number, weapon: string | undefined, tint: 0 | 1,
+    action: number, phase: number, frame: number, weapon: string | undefined, tint: 0 | 1 | 2,
   ): void {
     let act: HeroAction;
     let ph = phase;
-    if (action >= 0 && action <= HERO_ACTION.wave) act = action as HeroAction;
+    if (action >= 0 && action <= HERO_ACTION.settle) act = action as HeroAction;
     else { act = HERO_ACTION.idle; ph = heroIdlePhase(cls, frame); }
     const f = getHeroFrame(cls, facing, act, ph, weapon, false);
     const src = f.canvas;
-    const cache = tint === 0 ? GHOST_CACHE : WHITE_CACHE;
+    const cache = tint === 0 ? GHOST_CACHE : tint === 1 ? WHITE_CACHE : RED_CACHE;
     let out = cache.get(src);
     if (!out) {
       out = document.createElement('canvas');
@@ -564,7 +566,7 @@ export class SpriteRenderer {
       if (g) {
         g.drawImage(src, 0, 0);
         g.globalCompositeOperation = 'source-atop';
-        g.fillStyle = tint === 0 ? 'rgba(103, 232, 249, 0.82)' : '#fffaf2';
+        g.fillStyle = tint === 0 ? 'rgba(103, 232, 249, 0.82)' : tint === 1 ? '#fffaf2' : '#ff3048';
         g.fillRect(0, 0, out.width, out.height);
       }
       cache.set(src, out);

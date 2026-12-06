@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { useTransitionRouter } from '@/components/fx/PageTransition';
 import { ChallengesButton } from '@/components/game/challenges/ChallengesButton';
+import { CodexButton } from '@/components/game/codex/CodexButton';
 import {
   PLAYER_NAME_MAX, cleanPlayerName, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl,
 } from '@/lib/player-name';
@@ -132,6 +133,7 @@ export function PlayPanel({ state, idPrefix, onStoke }: {
       </div>
 
       <ChallengesButton className="lp-btn lp-btn--quiet lp-btn--block lp-ch-btn" />
+      <CodexButton className="lp-btn lp-btn--quiet lp-btn--block lp-ch-btn" />
 
       <p id={errId} role="alert" className="lp-play-error" data-on={problem ? 'true' : undefined}>
         {problem?.text}

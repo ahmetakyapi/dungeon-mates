@@ -10,6 +10,7 @@ import { ModeTag } from './ModeTag';
 import { RoomStatus } from './hud/RoomStatus';
 import { Minimap } from './hud/Minimap';
 import { WeaponHud, WeaponIcon } from './hud/WeaponHud';
+import { MoveHud } from './hud/MoveHud';
 import { FloorHeader } from './hud/FloorHeader';
 import { ModeHud } from './hud/ModeHud';
 import { AbilityBar, type AbilitySlot } from './hud/AbilityBar';
@@ -20,7 +21,6 @@ import { classSkillIcon } from '@/game/ui/skillIcons';
 const EASE = [0.22, 1, 0.36, 1] as const;
 const TOAST_DURATION = 2400;
 const MAX_TOASTS = 3;
-const COMBO_WINDOW_MS = 3000;
 /** Level at which the ultimate unlocks (server/entities/Player.ts). */
 const ULTIMATE_LEVEL = 5;
 
@@ -137,19 +137,23 @@ type HUDProps = {
   headerExtra?: ReactNode;
   /** Receives the right column's slot for the challenge tracker (ChallengeRuntime portals into it). */
   trackerSlot?: (el: HTMLDivElement | null) => void;
+  /** [coop] Takım şeridi (hedef, uyum duyurusu, zar, oy, takım odası) — başlık sütununda, oda durumunun altında. */
+  coopExtra?: ReactNode;
+  /** [coop] Sağ üst kümede duraklat düğmesinin yanındaki düğme (işaret çarkı). */
+  topRightExtra?: ReactNode;
+  /** [coop] Büyük haritaya tıklayınca takım işareti. */
+  onMapPing?: (x: number, y: number) => void;
 };
 
 export function HUD({
   player, gameState, fps, showFps = false, attackCooldownPct = 0, dodgeCooldownPct = 0, colorSafe = false,
   abilityCooldownPct = 0, abilityActive = false, playerClass, monsterKillEvents, lootPickupEvents,
   isTouchDevice = false, bossDialogue, floorModifiers = [], difficulty = DEFAULT_DIFFICULTY, blessings,
-  onPause, extraSlots, headerExtra, trackerSlot,
+  onPause, extraSlots, headerExtra, trackerSlot, coopExtra, topRightExtra, onMapPing,
 }: HUDProps) {
   const { toasts, addToast } = useToasts();
   const layout = useHudLayout();
   const [killFeedEntries, setKillFeedEntries] = useState<KillFeedEntry[]>([]);
-  const [comboCount, setComboCount] = useState(0);
-  const comboTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [lastKiller, setLastKiller] = useState<string | null>(null);
   const [respawnCountdown, setRespawnCountdown] = useState(0);
@@ -190,15 +194,6 @@ export function HUD({
   // Kuşatma'nın boss dalgası faz değiştirmez (yükleme ekranı açılmasın); çubuk yine görünür.
   const boss = isBossPhase || mode === 'horde' ? findBoss(gameState) : findMiniBoss(gameState, player.position);
 
-  // Combo counter from kill events
-  useEffect(() => {
-    if (!monsterKillEvents || monsterKillEvents.length === 0) return;
-    setComboCount((prev) => prev + 1);
-    if (comboTimerRef.current) clearTimeout(comboTimerRef.current);
-    comboTimerRef.current = setTimeout(() => setComboCount(0), COMBO_WINDOW_MS);
-  }, [monsterKillEvents?.length]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => () => { if (comboTimerRef.current) clearTimeout(comboTimerRef.current); }, []);
 
   // Level up
   useEffect(() => {
@@ -331,15 +326,6 @@ export function HUD({
   } as CSSProperties;
 
   const tier = difficultyDef(difficulty);
-  const serverCombo = player.comboCount ?? 0;
-  const combo = Math.max(serverCombo, comboCount);
-  const comboTier = combo >= 10 ? 3 : combo >= 6 ? 2 : combo >= 4 ? 1 : 0;
-  const comboLook = [
-    { color: '#f3ead6', label: 'Kombo' },
-    { color: '#ffd98a', label: 'Kombo' },
-    { color: '#ffb85c', label: 'Süper Kombo' },
-    { color: '#ff7b6b', label: 'Katliam' },
-  ][comboTier];
 
   const header = (
     <>
@@ -359,6 +345,7 @@ export function HUD({
       {(gameState.horde || gameState.rush) && <ModeHud gameState={gameState} />}
       {boss && <BossBar boss={boss} dialogue={bossDialogue?.dialogue} />}
       <RoomStatus gameState={gameState} player={player} blessings={blessings} isTouchDevice={isTouchDevice} />
+      {coopExtra}
     </>
   );
 
@@ -371,6 +358,7 @@ export function HUD({
       scale={mapSize >= 168 ? 6 : mapSize >= 112 ? 5 : 4}
       colorSafe={colorSafe}
       compact={mapSize < 168}
+      onPing={onMapPing}
     />
   );
   const mapOnTop = isTouchDevice || layout !== 'wide';
@@ -387,6 +375,7 @@ export function HUD({
         <PlayerFrame player={player} compact={layout !== 'wide'} />
         {layout === 'portrait' && <div className="gu-hud-inline">{header}</div>}
         <PartyFrames mates={mates} compact={isTouchDevice || layout !== 'wide'} />
+        {isTouchDevice && <MoveHud player={player} compact />}
       </div>
 
       {/* Top-centre: floor, boss, room status */}
@@ -408,6 +397,7 @@ export function HUD({
               <span className="sr-only">Altın </span>{player.gold}
             </span>
           </div>
+          {topRightExtra}
           {onPause && (
             <button type="button" className="gh-round gu-hud-tap" onClick={onPause} aria-label="Duraklat ve Ayarlar" title="Duraklat (Esc)">
               <SkillIcon name="gear" size={layout === 'wide' ? 20 : 18} />
@@ -469,31 +459,8 @@ export function HUD({
         </div>
       )}
 
-      {/* Combo */}
-      <AnimatePresence>
-        {combo >= 2 && (
-          <motion.div
-            key={`combo-${comboTier}`}
-            className="pointer-events-none absolute right-[max(24px,6vw)] top-[38%] z-30 text-right"
-            initial={{ scale: 0.6, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.18, ease: EASE }}
-          >
-            <motion.div
-              key={combo}
-              initial={{ scale: 1.25 }}
-              animate={{ scale: 1 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 16 }}
-              className="gh-combo"
-              style={{ color: comboLook.color, transformOrigin: 'right center' }}
-            >
-              <b>{combo}×</b>
-              <span>{comboLook.label}</span>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Hamleler: Ritim sayacı, zincir, Odak (shared/moves.ts) */}
+      {!isTouchDevice && <MoveHud player={player} />}
 
       {/* Level up */}
       <AnimatePresence>
@@ -506,10 +473,18 @@ export function HUD({
             transition={{ duration: 0.3, ease: EASE }}
             role="status"
           >
-            <div className="gh-frame gh-orn flex items-center gap-4 px-6 pb-3 pt-2.5" style={{ ['--gh-edge' as string]: 'rgba(240, 192, 90, 0.6)' } as CSSProperties}>
-              <SkillIcon name="h_ultimate" size={40} />
+            <div className="gh-frame gh-lvl" aria-label={`Seviye ${player.level}`}>
+              <motion.div
+                className="gh-lvl-medal"
+                aria-hidden
+                initial={{ scale: 0.4, rotate: -12 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 16, delay: 0.05 }}
+              >
+                <span className="gu-figure">{player.level}</span>
+              </motion.div>
               <div>
-                <p className="gu-display text-[36px] leading-none" style={{ color: 'var(--gh-gold-hi)', textShadow: '0 2px 0 #2a1a06' }}>Seviye {player.level}</p>
+                <p className="gu-name gh-lvl-title">Seviye Atladın</p>
                 <p className="gu-text">Güçlerin Arttı</p>
               </div>
             </div>
@@ -518,20 +493,27 @@ export function HUD({
       </AnimatePresence>
 
       {/* Downed */}
-      {!player.alive && <DownedCard lastKiller={lastKiller} respawnCountdown={respawnCountdown} isSolo={gameState.isSolo} />}
+      {!player.alive && <DownedCard lastKiller={lastKiller} respawnCountdown={respawnCountdown} isSolo={gameState.isSolo} lastStand={!!gameState.coop} touch={isTouchDevice} />}
     </div>
   );
 }
 
 /** The downed card: who dropped you and when you get back up. */
-export function DownedCard({ lastKiller, respawnCountdown, isSolo }: { lastKiller?: string | null; respawnCountdown: number; isSolo: boolean }) {
+export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = false, touch = false }: {
+  lastKiller?: string | null; respawnCountdown: number; isSolo: boolean;
+  /** [coop] Son nefes: yerdeki oyuncu sürünür ve işaret koyar — kart kahramanı örtmesin diye yukarıda ve küçük. */
+  lastStand?: boolean;
+  touch?: boolean;
+}) {
   return (
     <div
-      className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center px-4"
-      style={{ background: 'radial-gradient(ellipse 70% 60% at 50% 50%, rgba(60, 8, 10, 0.35), rgba(10, 2, 4, 0.62))' }}
+      className={`pointer-events-none absolute inset-0 z-40 flex justify-center px-4 ${lastStand ? 'items-start pt-[22vh]' : 'items-center'}`}
+      style={{ background: lastStand
+        ? 'radial-gradient(ellipse 80% 70% at 50% 50%, rgba(60, 8, 10, 0.12), rgba(10, 2, 4, 0.5))'
+        : 'radial-gradient(ellipse 70% 60% at 50% 50%, rgba(60, 8, 10, 0.35), rgba(10, 2, 4, 0.62))' }}
       role="status"
     >
-      <Panel tone="danger" className="gu-pop flex w-full max-w-[400px] flex-col items-center gap-2.5 px-6 pb-5 pt-5 text-center">
+      <Panel tone="danger" className={`gu-pop flex w-full flex-col items-center text-center ${lastStand ? 'max-w-[360px] gap-1.5 px-5 pb-3 pt-3' : 'max-w-[400px] gap-2.5 px-6 pb-5 pt-5'}`}>
         <Icon name="skull" size={34} color="var(--gu-danger-hi)" />
         <p className="gu-title gu-title--md">Yere Düştün</p>
         {lastKiller && <p className="gu-text -mt-1">Seni {lastKiller} indirdi.</p>}
@@ -544,8 +526,13 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo }: { lastKille
         ) : (
           <p className="gu-text gu-blink text-[color:var(--gu-parch)]">Yeniden doğuyorsun</p>
         )}
-        {!isSolo && (
+        {!isSolo && !lastStand && (
           <p className="gu-label border-t border-[color:var(--gu-line)] pt-2.5">Yanına gelen bir arkadaşın R tuşunu basılı tutarak seni daha erken kaldırabilir.</p>
+        )}
+        {lastStand && (
+          <p className="gu-label border-t border-[color:var(--gu-line)] pt-2">
+            Son Nefes: arkadaşına doğru sürün, {touch ? 'işaret düğmesiyle' : 'G ya da orta tıkla'} yardım iste. İki arkadaş birlikte daha hızlı kaldırır.
+          </p>
         )}
       </Panel>
     </div>

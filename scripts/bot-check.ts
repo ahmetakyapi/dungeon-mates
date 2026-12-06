@@ -512,9 +512,17 @@ section('Lobby');
   check('friend leaving keeps the room', closed === 0 && room.getPlayerCount() === 3);
 
   check('one human + bots can start', room.startClassSelect('host') === true && room.getPhase() === 'class_select');
-  room.handleClassSelect('host', 'warrior');
+  // Looks (shared/cosmetics.ts): another class's id or garbage is dropped, a look of the class sticks.
+  room.handleClassSelect('host', 'warrior', undefined, 'mage_star');
+  check('a look of another class is refused', playersOf(room).get('host')?.state.cosmetic === undefined);
+  room.handleClassSelect('host', 'warrior', undefined, { evil: true });
+  check('a malformed look is refused', playersOf(room).get('host')?.state.cosmetic === undefined);
+  room.handleClassSelect('host', 'warrior', undefined, 'warrior_gold');
+  check('a look of the chosen class is kept and broadcast', playersOf(room).get('host')?.getState().cosmetic === 'warrior_gold');
   room.handleReady('host');
   check('bots are ready on their own: the run starts on the human', room.getPhase() === 'playing');
+  check('auto bots wear a look of their own class', [...playersOf(room).values()].filter((p) => p.state.isBot)
+    .every((p) => p.state.cosmetic === undefined || p.state.cosmetic.startsWith(`${p.state.class}_`)));
   const classes = [...playersOf(room).values()].map((p) => p.state.class);
   check('auto bots fill around the human and the picked bot', classes.includes('healer') && classes.includes('mage') && classes.filter((c) => c === 'warrior').length === 1, classes.join(', '));
   check('player-count scaling counts bots', (room['playerCount'] as number) === 3);

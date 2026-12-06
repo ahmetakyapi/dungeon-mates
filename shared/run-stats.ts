@@ -13,6 +13,8 @@ import type { BlessingId } from './blessings';
 import type { MonsterFamily, MonsterType } from './monsters';
 import type { FloorModifierId } from './floor-modifiers';
 import type { ModeResult } from './run-events';
+import type { CoopRunSummary } from './coop';
+import type { FloorRunFacts } from './floors';
 
 export type PlayerRunStats = {
   playerId: string;
@@ -72,6 +74,8 @@ export type RunPartyFacts = {
   goblinsCaught?: number;
   /** Lanetli Sefer'in ısısı (diğer modlarda 0). */
   heat?: number;
+  /** Kat keşfi ve Kodeks sayaçları (server/FloorDirector.ts). */
+  floors?: FloorRunFacts;
 };
 
 export function emptyFamilyKills(): Record<MonsterFamily, number> {
@@ -107,13 +111,15 @@ export type RunSummary = {
   party: RunPartyFacts;
   /** Moda özel sonuç: Kuşatma dalgaları, Hız Koşusu süresi ve ara zamanları, lanetler. */
   modeResult?: ModeResult;
+  /** Takım özeti: takım ödülleri, uyumlar, hedefler (yalnız 2+ kişide; shared/coop.ts). */
+  coop?: CoopRunSummary;
 };
 
 /**
  * Sefer sürerken gönderilen ara özet (`game:run_progress`): aynı sayaçlar, sonuç
  * ve ödül yok. Oyun içi mücadele izleyicisi bunu okur.
  */
-export type RunProgress = Omit<RunSummary, 'outcome' | 'awards'>;
+export type RunProgress = Omit<RunSummary, 'outcome' | 'awards' | 'coop'>;
 
 const fmt = (n: number): string => Math.round(n).toLocaleString('tr-TR');
 

@@ -79,6 +79,8 @@ type MinimapProps = {
   /** No caption row under the map (phones). */
   compact?: boolean;
   className?: string;
+  /** Takım işareti: büyük haritaya tıklanan karo (yalnız takım oyununda verilir). */
+  onPing?: (x: number, y: number) => void;
 };
 
 /**
@@ -86,7 +88,7 @@ type MinimapProps = {
  * canvas from dungeon.tiles and revealed as you explore. Tap it, or press M,
  * for the whole floor with a legend.
  */
-export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 168, scale = 3, colorSafe = false, compact = false, className = '' }: MinimapProps) {
+export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 168, scale = 3, colorSafe = false, compact = false, className = '', onPing }: MinimapProps) {
   const [open, setOpen] = useState(false);
   const [legend, setLegend] = useState<Legend | null>(null);
   const [visited, setVisited] = useState(0);
@@ -241,7 +243,16 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
 
           <div className="gu-mapdlg-body">
             <div ref={fullBoxRef} className="gu-mapdlg-canvas gu-well">
-              <canvas ref={fullRef} style={{ display: 'block', maxWidth: 'none' }} />
+              <canvas
+                ref={fullRef}
+                style={{ display: 'block', maxWidth: 'none', cursor: onPing ? 'crosshair' : undefined }}
+                onClick={onPing ? (e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const t = fullViewRef.current?.viewToTile(e.clientX - r.left, e.clientY - r.top);
+                  if (t) onPing(t.x, t.y);
+                } : undefined}
+                aria-label={onPing ? 'Haritaya işaret koy' : undefined}
+              />
             </div>
 
             <aside className="gu-mapdlg-legend" aria-label="Harita işaretleri">
@@ -283,6 +294,7 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
                 {legend?.water && <LegendRow swatch={<Tile color={MAP_COLORS.water} />}>Su</LegendRow>}
               </ul>
               <p className="gu-mapdlg-note">
+                {onPing && <>Haritaya tıkla: takıma <b>Buraya</b> işareti. </>}
                 Harita yalnız takımın gördüğü yerleri gösterir. Kapatmak için <KeyHint>M</KeyHint> ya da <KeyHint>Esc</KeyHint>.
               </p>
             </aside>

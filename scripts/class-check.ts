@@ -35,6 +35,11 @@ import { Monster } from '../server/entities/Monster';
 import { Projectile } from '../server/entities/Projectile';
 import { SkillEffects, type SkillHost } from '../server/SkillEffects';
 import { validateChibi } from '../src/game/renderer/ChibiHero';
+import { HERO_ACTION, TRAIL_BURST, TRAIL_FAST, heroPose, type HeroPoseKind } from '../src/game/renderer/HeroSprites';
+import {
+  CLASS_COSMETICS, COSMETICS, COSMETIC_IDS, cosmeticIndex, isCosmeticFor, isCosmeticId,
+} from '../shared/cosmetics';
+import { cosmeticRequirement, cosmeticUnlocked, emptyChallengeState, ACHIEVEMENTS } from '../shared/progression';
 
 let failures = 0;
 const ok = (cond: boolean, label: string): void => {
@@ -659,6 +664,53 @@ ok(Math.max(...ehpValues) / Math.min(...ehpValues) < 2.2, 'EHP spread stays with
 // every weapon kind a drawing. Pure data check; the drawing itself is looked at
 // with `node scripts/hero-sheet.mjs`.
 for (const problem of validateChibi(CLASS_ORDER)) ok(false, `hero art: ${problem}`);
+
+// Cosmetics (shared/cosmetics.ts): three looks per class, the first open by
+// default, every unlock condition names a real rank or achievement, and the
+// server-side check accepts only a look of the chosen class.
+for (const cls of CLASS_ORDER) {
+  const list = CLASS_COSMETICS[cls];
+  ok(list.length === 3, `${cls}: three looks`);
+  ok(COSMETICS[list[0]].unlock.kind === 'default', `${cls}: first look is open by default`);
+  list.forEach((id, i) => {
+    ok(COSMETICS[id].cls === cls, `${id} belongs to ${cls}`);
+    ok(cosmeticIndex(cls, id) === i, `${id} index ${i}`);
+    ok(isCosmeticFor(id, cls), `${id} valid for ${cls}`);
+  });
+  ok(!isCosmeticFor(CLASS_COSMETICS[cls === 'warrior' ? 'mage' : 'warrior'][1], cls), `${cls}: another class's look is refused`);
+  ok(cosmeticIndex(cls, 'nope') === 0 && cosmeticIndex(cls, undefined) === 0, `${cls}: unknown look draws the default`);
+}
+ok(!isCosmeticId('warrior_') && !isCosmeticId(42) && !isCosmeticId(null), 'garbage cosmetic ids are refused');
+ok(new Set(COSMETIC_IDS).size === COSMETIC_IDS.length, 'cosmetic ids are unique');
+{
+  const fresh = emptyChallengeState();
+  for (const id of COSMETIC_IDS) {
+    const u = COSMETICS[id].unlock;
+    if (u.kind === 'achievement') ok(ACHIEVEMENTS.some((a) => a.id === u.id), `${id}: unlock achievement ${u.id} exists`);
+    ok(cosmeticUnlocked(fresh, id) === (u.kind === 'default'), `${id}: a fresh save has only the default looks`);
+    ok(cosmeticRequirement(id).length > 0, `${id}: has a requirement text`);
+  }
+  const maxed = { ...fresh, xp: 1e9, achievements: ACHIEVEMENTS.map((a) => a.id) };
+  ok(COSMETIC_IDS.every((id) => cosmeticUnlocked(maxed, id)), 'a maxed save opens every look');
+}
+
+// Pose API: every named pose maps to a real action and an in-range phase.
+{
+  const kinds: HeroPoseKind[] = ['idle', 'walk', 'settle', 'windup', 'strike', 'follow', 'attack', 'windup2', 'strike2', 'follow2', 'attack2',
+    'cast', 'dodge', 'hurt', 'downed', 'revive', 'cheer', 'levelup', 'wave', 'run', 'burst'];
+  const actions = Object.values(HERO_ACTION) as number[];
+  for (const k of kinds) {
+    for (const t of [0, 0.1, 0.3, 0.5, 0.7, 0.99, 1.4]) {
+      const r = heroPose(k, t);
+      ok(actions.includes(r.action) && r.phase >= 0 && r.phase < 8, `heroPose(${k}, ${t}) → valid frame`);
+    }
+  }
+  ok(heroPose('strike2').phase === 5 && heroPose('attack2', 0.4).phase === 5 && heroPose('attack', 0.1).phase === 0, 'chain steps map to the two swing arcs');
+  // Walk trail buckets: only the walk family carries one, and the start burst uses even phases.
+  ok(heroPose('run', 0.3).trail === TRAIL_FAST && heroPose('burst', 0.3).trail === TRAIL_BURST && heroPose('walk', 0.3).trail === 0
+    && heroPose('idle').trail === 0, 'run / burst poses carry their trail bucket, the others none');
+  ok([0, 0.2, 0.45, 0.8].every((t) => (heroPose('burst', t).phase & 1) === 0), 'the start burst bakes four phases only');
+}
 
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`);

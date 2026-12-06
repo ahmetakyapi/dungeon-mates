@@ -26,7 +26,7 @@ export const PlayerFrame = memo(function PlayerFrame({ player, compact = false }
       data-down={player.alive ? undefined : ''}
     >
       <div className="gh-pf-ring" style={{ ['--c' as string]: cls.color } as CSSProperties}>
-        <div className="gh-pf-face"><HudPortrait playerClass={player.class} dimmed={false} /></div>
+        <div className="gh-pf-face"><HudPortrait playerClass={player.class} cosmetic={player.cosmetic} dimmed={false} /></div>
         <span className="gh-pf-lv" title={`Seviye ${player.level}`}><span className="sr-only">Seviye </span>{player.level}</span>
       </div>
       <div className="gh-pf-body gh-frame">
@@ -76,7 +76,7 @@ export const PartyFrames = memo(function PartyFrames({ mates, compact = false }:
           >
             <span className="gh-mate-avatar">
               <span className="gh-mate-face" style={{ ['--c' as string]: cls.color } as CSSProperties}>
-                <HudPortrait playerClass={mate.class} />
+                <HudPortrait playerClass={mate.class} cosmetic={mate.cosmetic} />
                 {!mate.alive && <span className="gh-mate-skull"><Icon name="skull" size={16} /></span>}
               </span>
               <svg className="gh-mate-ring" viewBox="0 0 28 28" aria-hidden>

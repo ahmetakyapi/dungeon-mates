@@ -23,10 +23,13 @@ let started = false;
 let version = 0;
 
 const SOURCES: ReadonlyArray<readonly [string, number]> = [
-  ['floor_crypt', 8], ['floor_cavern', 6], ['floor_fire', 2],
+  ['floor_crypt', 8], ['floor_cavern', 6], ['floor_fire', 6],
   ['wall_crypt', 4], ['wall_cavern', 4], ['wall_fire', 2],
-  ['top_crypt', 2], ['top_cavern', 6], ['top_fire', 2],
+  ['top_crypt', 6], ['top_cavern', 6], ['top_fire', 2],
   ['lava', 6],
+  // [camera-guide] Wear layers: a second material blended over each act's floor
+  // through a low-frequency mask at bake time, so no repeat grid shows.
+  ['wear_crypt', 8], ['wear_cavern', 8], ['wear_fire', 8],
 ];
 
 /** Start loading once; `onChange` fires each time a texture becomes usable. */
@@ -77,5 +80,146 @@ export function drawPainted(
   const cx = ((tileX % n) + n) % n;
   const cy = ((tileY % n) + n) % n;
   ctx.drawImage(sheet.img, cx * CELL, cy * CELL, CELL, CELL, x, y, TILE_SIZE, TILE_SIZE);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// [camera-guide] Wear blend: a second material (packed dirt in the crypts,
+// slate rubble in the caverns, ash-dark rock in the fire halls) painted over
+// the floor through soft, world-anchored blobs. Bake time only (GroundCache);
+// two scratch canvases the size of one chunk, reused; nothing per frame.
+// ---------------------------------------------------------------------------
+
+/** Blob grid (world px), share of cells that get a blob, and layer opacity, per act. */
+const WEAR_CELL = 56;
+const WEAR_COVER = [0.5, 0.62, 0.55] as const;
+const WEAR_ALPHA = [0.55, 0.6, 0.62] as const;
+
+let wearScratch: HTMLCanvasElement | null = null;
+let wearMask: HTMLCanvasElement | null = null;
+let wearBlob: HTMLCanvasElement | null = null;
+const wearPatterns = new Map<string, CanvasPattern>();
+
+function wearHash(x: number, y: number): number {
+  let h = (Math.imul(x | 0, 1597334677) + Math.imul(y | 0, 3812015801)) | 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
+function sized(c: HTMLCanvasElement | null, size: number): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const out = c ?? document.createElement('canvas');
+  if (out.width !== size || out.height !== size) { out.width = size; out.height = size; }
+  return out;
+}
+
+function makeWearBlob(): HTMLCanvasElement | null {
+  const c = sized(null, 64);
+  const g = c?.getContext('2d');
+  if (!c || !g) return null;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.4, 'rgba(255,255,255,0.8)');
+  grad.addColorStop(0.75, 'rgba(255,255,255,0.25)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return c;
+}
+
+/**
+ * Paint the act's wear layer over the floor tiles of the chunk whose top-left
+ * tile is (tx0, ty0) into `g` (a chunk canvas: pixel (0,0) = that tile's corner,
+ * `scale` px per world px). `isFloor` says which tiles take it. Returns false
+ * while the texture is still loading.
+ */
+export function blendWear(
+  g: CanvasRenderingContext2D, act: number, scale: number,
+  tx0: number, ty0: number, tx1: number, ty1: number,
+  isFloor: (tx: number, ty: number) => boolean,
+): boolean {
+  const name = `wear_${ACT_NAMES[act] ?? 'crypt'}`;
+  const sheet = sheets.get(name);
+  if (!sheet || !sheet.ready || typeof document === 'undefined') return false;
+  const wx0 = tx0 * TILE_SIZE, wy0 = ty0 * TILE_SIZE;
+  const spanX = (tx1 - tx0) * TILE_SIZE, spanY = (ty1 - ty0) * TILE_SIZE;
+  const size = Math.ceil(Math.max(spanX, spanY) * scale);
+  if (size <= 0) return true;
+  wearScratch = sized(wearScratch, size);
+  wearMask = sized(wearMask, size);
+  if (!wearBlob) wearBlob = makeWearBlob();
+  const sg = wearScratch?.getContext('2d');
+  const mg = wearMask?.getContext('2d');
+  if (!wearScratch || !wearMask || !wearBlob || !sg || !mg) return false;
+
+  // 1. Mask: soft blobs on a world-anchored grid, so chunks meet seamlessly.
+  mg.setTransform(1, 0, 0, 1, 0, 0);
+  mg.clearRect(0, 0, size, size);
+  mg.setTransform(scale, 0, 0, scale, -wx0 * scale, -wy0 * scale);
+  const cover = WEAR_COVER[act] ?? 0.5;
+  const c0x = Math.floor((wx0 - WEAR_CELL * 1.5) / WEAR_CELL), c1x = Math.floor((wx0 + spanX + WEAR_CELL * 1.5) / WEAR_CELL);
+  const c0y = Math.floor((wy0 - WEAR_CELL * 1.5) / WEAR_CELL), c1y = Math.floor((wy0 + spanY + WEAR_CELL * 1.5) / WEAR_CELL);
+  let any = false;
+  for (let cy = c0y; cy <= c1y; cy++) {
+    for (let cx = c0x; cx <= c1x; cx++) {
+      const h = wearHash(cx * 31 + act * 7, cy * 17 + 3);
+      if ((h & 1023) / 1023 > cover) continue;
+      // Two or three overlapping lobes per blob: organic edges, not circles.
+      const lobes = 2 + ((h >>> 10) & 1);
+      for (let l = 0; l < lobes; l++) {
+        const hl = wearHash(h + l * 101, l + 9);
+        const px = (cx + (hl & 255) / 255) * WEAR_CELL;
+        const py = (cy + ((hl >>> 8) & 255) / 255) * WEAR_CELL;
+        const r = WEAR_CELL * (0.45 + (((hl >>> 16) & 255) / 255) * 0.75);
+        mg.globalAlpha = 0.55 + (((hl >>> 24) & 127) / 127) * 0.45;
+        mg.drawImage(wearBlob, px - r, py - r * 0.8, r * 2, r * 1.6);
+        any = true;
+      }
+    }
+  }
+  mg.globalAlpha = 1;
+  if (!any) return true;
+
+  // 2. The material, on floor tiles only, anchored at the world origin.
+  sg.setTransform(1, 0, 0, 1, 0, 0);
+  sg.globalCompositeOperation = 'source-over';
+  sg.clearRect(0, 0, size, size);
+  let pat = wearPatterns.get(name);
+  if (!pat) {
+    const made = sg.createPattern(sheet.img, 'repeat');
+    if (!made) return false;
+    pat = made;
+    wearPatterns.set(name, pat);
+  }
+  const k = scale / HD; // one texel = 1/HD world px
+  pat.setTransform(new DOMMatrix([k, 0, 0, k, -wx0 * scale, -wy0 * scale]));
+  sg.fillStyle = pat;
+  sg.beginPath();
+  let rects = false;
+  for (let ty = ty0; ty < ty1; ty++) {
+    let run = -1;
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const f = tx < tx1 && isFloor(tx, ty);
+      if (f && run < 0) run = tx;
+      if (!f && run >= 0) {
+        sg.rect((run - tx0) * TILE_SIZE * scale, (ty - ty0) * TILE_SIZE * scale, (tx - run) * TILE_SIZE * scale, TILE_SIZE * scale);
+        run = -1;
+        rects = true;
+      }
+    }
+  }
+  if (!rects) return true;
+  sg.fill();
+  // 3. Keep it only under the mask.
+  sg.globalCompositeOperation = 'destination-in';
+  sg.drawImage(wearMask, 0, 0);
+  sg.globalCompositeOperation = 'source-over';
+
+  // 4. Onto the chunk, 1:1.
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = WEAR_ALPHA[act] ?? 0.55;
+  g.drawImage(wearScratch, 0, 0);
+  g.restore();
   return true;
 }

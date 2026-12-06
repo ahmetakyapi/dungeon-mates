@@ -25,6 +25,10 @@ import { MONSTER_NAMES } from './monster-names';
 import type { RunSummary } from './run-stats';
 import { dailyKey } from './rng';
 import { curseShards } from './curses';
+import { COSMETICS, type CosmeticId } from './cosmetics';
+import type { MarkId } from './marks';
+import { LORE_PAGES, isLorePageId } from './lore';
+import { START_BOON_RANK } from './floors';
 import {
   dailyChallenges, weeklyChallenges, isoWeekKey, daysBetween, factsFor, challengeApplies, progressAfter,
   DAILY_CHALLENGE_COUNT, WEEKLY_CHALLENGE_COUNT,
@@ -119,6 +123,19 @@ export type LifetimeStats = {
   kills: number;
   eliteKills: number;
   revives: number;
+  // --- Kat keşfi (shared/floors.ts); eski kayıtlarda yok, 0 sayılır ---
+  /** Bulunan gizli kasalar. */
+  secrets: number;
+  /** Bitirilen perde odaları. */
+  setPieces: number;
+  /** Tamamlanan kat hedefleri. */
+  floorObjectives: number;
+  /** Kanlı Geçit'ten geçilen katlar. */
+  bloodFloors: number;
+  /** Yakalanan Gezgin Ruhlar. */
+  wisps: number;
+  /** Bulunan Kayıp Sayfalar (tekil kimlik). */
+  lorePages: string[];
 };
 
 export function emptyLifetimeStats(): LifetimeStats {
@@ -136,6 +153,12 @@ export function emptyLifetimeStats(): LifetimeStats {
     kills: 0,
     eliteKills: 0,
     revives: 0,
+    secrets: 0,
+    setPieces: 0,
+    floorObjectives: 0,
+    bloodFloors: 0,
+    wisps: 0,
+    lorePages: [],
   };
 }
 
@@ -165,6 +188,27 @@ export function statsAfterRun(stats: LifetimeStats, f: ChallengeFacts): Lifetime
   next.eliteKills += f.eliteKills;
   next.revives += f.revives;
   return next;
+}
+
+/**
+ * Kat keşfi sayaçları (`RunPartyFacts.floors`): takımın ortak sayaçları, odadaki
+ * herkese yazılır. Sayfalar tekil kimlikle birikir. Eski sunucunun özetinde
+ * alan yoksa durum değişmez.
+ */
+export function floorStatsAfterRun(stats: LifetimeStats, run: Pick<RunSummary, 'party'>): LifetimeStats {
+  const f = run.party.floors;
+  if (!f) return stats;
+  const pages = stats.lorePages.slice();
+  for (const id of f.lorePages ?? []) if (isLorePageId(id) && !pages.includes(id)) pages.push(id);
+  return {
+    ...stats,
+    secrets: stats.secrets + num(f.secretsFound),
+    setPieces: stats.setPieces + num(f.setPieces),
+    floorObjectives: stats.floorObjectives + num(f.objectives),
+    bloodFloors: stats.bloodFloors + num(f.bloodFloors),
+    wisps: stats.wisps + num(f.wispsCaught),
+    lorePages: pages,
+  };
 }
 
 // ---------- Başarımlar ----------
@@ -276,6 +320,47 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     description: 'Takımlarınla toplam 30 kez yoldaş canlandır',
     value: (s) => s.stats.revives, reward: { shards: 25, xp: 200 },
   },
+  // --- Kat keşfi (shared/floors.ts) ---
+  {
+    id: 'secrets_1', title: 'Çatlağı Gören', target: 1,
+    description: 'Bir gizli kasa bul',
+    value: (s) => s.stats.secrets, reward: { shards: 6, xp: 50 },
+  },
+  {
+    id: 'secrets_15', title: 'Duvarların Dili', target: 15,
+    description: '15 gizli kasa bul',
+    value: (s) => s.stats.secrets, reward: { shards: 30, xp: 250 },
+  },
+  {
+    id: 'lore_5', title: 'Kayıp Sayfalar', target: 5,
+    description: '5 farklı Kayıp Sayfa bul',
+    value: (s) => s.stats.lorePages.length, reward: { shards: 12, xp: 100 },
+  },
+  {
+    id: 'lore_all', title: 'Zephara Arşivcisi', target: LORE_PAGES.length,
+    description: `${LORE_PAGES.length} Kayıp Sayfanın hepsini bul`,
+    value: (s) => s.stats.lorePages.length, reward: { shards: 60, xp: 450 },
+  },
+  {
+    id: 'setpieces_8', title: 'Perde Avcısı', target: 8,
+    description: '8 perde odasını bitir (lahit, kristal, kor bacası)',
+    value: (s) => s.stats.setPieces, reward: { shards: 25, xp: 200 },
+  },
+  {
+    id: 'objectives_20', title: 'Hedef Bilen', target: 20,
+    description: '20 kat hedefini tamamla',
+    value: (s) => s.stats.floorObjectives, reward: { shards: 25, xp: 200 },
+  },
+  {
+    id: 'blood_10', title: 'Kanlı Yolcu', target: 10,
+    description: 'Kanlı Geçit\'ten 10 kat geç',
+    value: (s) => s.stats.bloodFloors, reward: { shards: 30, xp: 250 },
+  },
+  {
+    id: 'wisps_3', title: 'Ruh Kovalayan', target: 3,
+    description: 'Üç Gezgin Ruh yakala',
+    value: (s) => s.stats.wisps, reward: { shards: 20, xp: 160 },
+  },
 ];
 
 export function achievementProgress(def: AchievementDef, state: ChallengeState): number {
@@ -288,7 +373,8 @@ export type TitleId =
   | 'torchbearer' | 'explorer' | 'wayfarer' | 'blade' | 'depth_hunter' | 'ember_guard' | 'dark_conqueror'
   | 'ancient_warden' | 'legend'
   | 'kingslayer' | 'nightmare_walker' | 'bottomless' | 'undying' | 'boss_butcher' | 'weekly_star'
-  | 'steady_flame' | 'six_paths';
+  | 'steady_flame' | 'six_paths'
+  | 'archivist' | 'secret_keeper' | 'bloodwalker';
 
 export type TitleUnlock =
   | { kind: 'rank'; level: number }
@@ -318,11 +404,15 @@ export const TITLES: Record<TitleId, TitleDef> = {
   weekly_star: { id: 'weekly_star', name: 'Haftanın Yıldızı', color: '#34d399', unlock: { kind: 'achievement', id: 'weekly_win' } },
   steady_flame: { id: 'steady_flame', name: 'Sönmeyen Meşale', color: '#fb923c', unlock: { kind: 'achievement', id: 'streak_7' } },
   six_paths: { id: 'six_paths', name: 'Altı Yolun Ustası', color: '#38bdf8', unlock: { kind: 'achievement', id: 'all_classes' } },
+  archivist: { id: 'archivist', name: 'Arşivci', color: '#f3dfa2', unlock: { kind: 'achievement', id: 'lore_all' } },
+  secret_keeper: { id: 'secret_keeper', name: 'Sır Bekçisi', color: '#c8a27a', unlock: { kind: 'achievement', id: 'secrets_15' } },
+  bloodwalker: { id: 'bloodwalker', name: 'Kanlı Yolcu', color: '#e5484d', unlock: { kind: 'achievement', id: 'blood_10' } },
 };
 
 export const TITLE_ORDER: readonly TitleId[] = [
   'torchbearer', 'explorer', 'wayfarer', 'blade', 'depth_hunter', 'ember_guard', 'dark_conqueror', 'ancient_warden', 'legend',
   'kingslayer', 'nightmare_walker', 'bottomless', 'undying', 'boss_butcher', 'weekly_star', 'steady_flame', 'six_paths',
+  'archivist', 'secret_keeper', 'bloodwalker',
 ];
 
 export function isTitleId(value: unknown): value is TitleId {
@@ -338,6 +428,96 @@ export function titleUnlocked(state: ChallengeState, id: TitleId): boolean {
 /** Unvanın nasıl açıldığı — kilitli unvanın altında gösterilir. */
 export function titleRequirement(id: TitleId): string {
   const unlock = TITLES[id].unlock;
+  if (unlock.kind === 'rank') return `Rütbe seviyesi ${unlock.level}`;
+  const a = ACHIEVEMENTS.find((x) => x.id === unlock.id);
+  return a ? `Başarım: ${a.title}` : 'Başarım';
+}
+
+// ---------- Rütbe ödülleri ve nişanlar ----------
+
+/**
+ * Rütbe yolunun durakları: oyun sonunda "sıradaki ödül" olarak gösterilir.
+ * Başlangıç Lütfu oynanışa dokunan tek ödüldür (sefer başında bir tılsım
+ * seçimi, `START_BOON_RANK`); geri kalanı unvan ve nişan.
+ */
+export type RankReward =
+  | { level: number; kind: 'start_boon'; label: string }
+  | { level: number; kind: 'mark'; id: MarkId; label: string }
+  | { level: number; kind: 'title'; id: TitleId; label: string };
+
+export type MarkUnlock = { id: MarkId; name: string; unlock: TitleUnlock };
+
+/**
+ * Nişanların (kozmetik kancası) açılma koşulları. Neye benzedikleri görünüm katmanında
+ * (`shared/marks.ts`); burada yalnız kimlik, ad ve koşul.
+ */
+export const MARK_UNLOCKS: readonly MarkUnlock[] = [
+  { id: 'torch_trail', name: 'Meşale İzi', unlock: { kind: 'rank', level: 3 } },
+  { id: 'crypt_hood', name: 'Lahit Başlığı', unlock: { kind: 'achievement', id: 'setpieces_8' } },
+  { id: 'crystal_aura', name: 'Kristal Hâle', unlock: { kind: 'rank', level: 12 } },
+  { id: 'forge_trim', name: 'Kor Süsü', unlock: { kind: 'rank', level: 18 } },
+  { id: 'archivist_quill', name: 'Arşivci Kalemi', unlock: { kind: 'achievement', id: 'lore_5' } },
+  { id: 'blood_mark', name: 'Kan Nişanı', unlock: { kind: 'achievement', id: 'blood_10' } },
+  { id: 'wisp_lantern', name: 'Ruh Feneri', unlock: { kind: 'achievement', id: 'wisps_3' } },
+  { id: 'legend_crown', name: 'Efsane Tacı', unlock: { kind: 'rank', level: MAX_RANK_LEVEL } },
+];
+
+function unlockMet(state: ChallengeState, unlock: TitleUnlock): boolean {
+  if (unlock.kind === 'rank') return rankLevelForXp(state.xp) >= unlock.level;
+  return state.achievements.includes(unlock.id);
+}
+
+/** Görünüm katmanının kancası: bu durumda açık olan nişan kimlikleri. */
+export function unlockedMarks(state: ChallengeState): MarkId[] {
+  return MARK_UNLOCKS.filter((c) => unlockMet(state, c.unlock)).map((c) => c.id);
+}
+
+export function markRequirement(id: MarkId): string {
+  const c = MARK_UNLOCKS.find((x) => x.id === id);
+  if (!c) return '';
+  if (c.unlock.kind === 'rank') return `Rütbe seviyesi ${c.unlock.level}`;
+  const unlockId = c.unlock.id;
+  const a = ACHIEVEMENTS.find((x) => x.id === unlockId);
+  return a ? `Başarım: ${a.title}` : 'Başarım';
+}
+
+export const RANK_REWARDS: readonly RankReward[] = (() => {
+  const out: RankReward[] = [{ level: START_BOON_RANK, kind: 'start_boon', label: 'Başlangıç Lütfu: sefer başında tılsım seçimi' }];
+  for (const c of MARK_UNLOCKS) {
+    if (c.unlock.kind === 'rank') out.push({ level: c.unlock.level, kind: 'mark', id: c.id, label: `Nişan: ${c.name}` });
+  }
+  for (const id of TITLE_ORDER) {
+    const u = TITLES[id].unlock;
+    if (u.kind === 'rank') out.push({ level: u.level, kind: 'title', id, label: `Unvan: ${TITLES[id].name}` });
+  }
+  return out.sort((a, b) => a.level - b.level);
+})();
+
+/** `level` seviyesinden sonraki ilk rütbe ödülü (yoksa null). */
+export function nextRankReward(level: number): RankReward | null {
+  return RANK_REWARDS.find((r) => r.level > level) ?? null;
+}
+
+/** Başlangıç Lütfu açık mı (rütbe `START_BOON_RANK`). */
+export function startBoonUnlocked(state: ChallengeState): boolean {
+  return rankLevelForXp(state.xp) >= START_BOON_RANK;
+}
+
+// ---------- Görünümler (shared/cosmetics.ts) ----------
+
+/** Görünüm açık mı: varsayılan hep, öbürleri rütbe ya da başarımla (yerel, onura dayalı). */
+export function cosmeticUnlocked(state: ChallengeState | null, id: CosmeticId): boolean {
+  const unlock = COSMETICS[id].unlock;
+  if (unlock.kind === 'default') return true;
+  if (!state) return false;
+  if (unlock.kind === 'rank') return rankLevelForXp(state.xp) >= unlock.level;
+  return state.achievements.includes(unlock.id);
+}
+
+/** Kilitli görünümün altında gösterilen koşul. */
+export function cosmeticRequirement(id: CosmeticId): string {
+  const unlock = COSMETICS[id].unlock;
+  if (unlock.kind === 'default') return 'Baştan açık';
   if (unlock.kind === 'rank') return `Rütbe seviyesi ${unlock.level}`;
   const a = ACHIEVEMENTS.find((x) => x.id === unlock.id);
   return a ? `Başarım: ${a.title}` : 'Başarım';
@@ -480,6 +660,12 @@ export function normalizeChallengeState(raw: unknown, now: Date = new Date()): C
     stats.kills = num(s.kills);
     stats.eliteKills = num(s.eliteKills);
     stats.revives = num(s.revives);
+    stats.secrets = num(s.secrets);
+    stats.setPieces = num(s.setPieces);
+    stats.floorObjectives = num(s.floorObjectives);
+    stats.bloodFloors = num(s.bloodFloors);
+    stats.wisps = num(s.wisps);
+    stats.lorePages = strings(s.lorePages).filter(isLorePageId);
   }
   const weeklyRuns: Record<string, WeeklyRunResult> = {};
   if (isRecord(raw.weeklyRuns)) {
@@ -674,7 +860,7 @@ export function applyRun(input: ChallengeState, run: RunSummary, playerId: strin
   };
 
   // Aşağıdaki `apply` sayaçları yerinde artırır: önce kopyala.
-  state = { ...state, stats: statsAfterRun(state.stats, facts), streak: { ...state.streak } };
+  state = { ...state, stats: floorStatsAfterRun(statsAfterRun(state.stats, facts), run), streak: { ...state.streak } };
   state.daily = apply(state.daily, active.daily, 'daily');
   state.weekly = apply(state.weekly, active.weekly, 'weekly');
   shards += bonus;

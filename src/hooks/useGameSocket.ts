@@ -19,11 +19,16 @@ import type {
   GameModeId,
   CurseLoadout,
   RunEventPayload,
+  FloorNotePayload,
+  FloorPathId,
+  PathOfferPayload,
   BlessingId,
   CombatLabel,
   RunSummary,
   RunProgress,
   TitleId,
+  CosmeticId,
+  CoopAction,
 } from '../../shared/types';
 import { DEFAULT_DIFFICULTY, DEFAULT_MODE } from '../../shared/types';
 import { applyStateFrame } from '../../shared/state-frame';
@@ -106,7 +111,7 @@ type UseGameSocketReturn = {
   joinRoom: (roomCode: string, playerName: string) => void;
   /** Move a multiplayer lobby on to class select (needs a second player). */
   startRoom: () => void;
-  selectClass: (playerClass: PlayerClass, meta?: MetaBonusPayload) => void;
+  selectClass: (playerClass: PlayerClass, meta?: MetaBonusPayload, cosmetic?: CosmeticId) => void;
   ready: () => void;
   sendInput: (input: PlayerInput) => void;
   sendChat: (text: string) => void;
@@ -138,6 +143,11 @@ type UseGameSocketReturn = {
   setCurses: (curses: CurseLoadout) => void;
   /** Sefer içi olaylar: afiş ve bildirim için son olaylar (shared/run-events.ts). */
   runEvents: Array<RunEventPayload & { _id: number }>;
+  /** Kat keşfi bildirimleri (shared/floors.ts): sayfa, gizli kasa, hedef… */
+  floorNotes: Array<FloorNotePayload & { _id: number }>;
+  /** Kat arası dükkânda sonraki katın yol oylaması (yoksa null). */
+  pathOffer: PathOfferPayload | null;
+  pickPath: (path: FloorPathId) => void;
   selectBlessing: (blessingId: BlessingId) => void;
   /** Per-player statistics and awards, sent once when the run ends. */
   runSummary: RunSummary | null;
@@ -145,6 +155,8 @@ type UseGameSocketReturn = {
   runProgress: RunProgress | null;
   /** Tell the room which title to show next to this player's name. */
   setTitle: (title: TitleId | null) => void;
+  /** Takım olayı (shared/coop.ts): işaret, söz, zar, oy, bağış — sunucu doğrular. */
+  coopAction: (action: CoopAction) => void;
 };
 
 export function useGameSocket(): UseGameSocketReturn {
@@ -188,6 +200,9 @@ export function useGameSocket(): UseGameSocketReturn {
   const [curses, setCursesState] = useState<CurseLoadout>({});
   const [runEvents, setRunEvents] = useState<Array<RunEventPayload & { _id: number }>>([]);
   const runEventSeqRef = useRef(0);
+  const [floorNotes, setFloorNotes] = useState<Array<FloorNotePayload & { _id: number }>>([]);
+  const floorNoteSeqRef = useRef(0);
+  const [pathOffer, setPathOffer] = useState<PathOfferPayload | null>(null);
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
   const [runProgress, setRunProgress] = useState<RunProgress | null>(null);
   const [ultimateActivatedEvents, setUltimateActivatedEvents] = useState<Array<{ playerId: string; playerClass: string; kind: string; _ts: number }>>([]);
@@ -390,6 +405,8 @@ export function useGameSocket(): UseGameSocketReturn {
     // Game events
     socket.on('game:phase_change', (data) => {
       setPhase(data.phase);
+      // Yol oylaması dükkâna aittir: her faz değişiminde eskisi düşer, yenisi ardından gelir.
+      setPathOffer(null);
     });
 
     socket.on('room:difficulty', (data) => {
@@ -403,6 +420,16 @@ export function useGameSocket(): UseGameSocketReturn {
       runEventSeqRef.current += 1;
       const entry = { ...data, _id: runEventSeqRef.current };
       setRunEvents((prev) => [...prev.slice(-7), entry]);
+    });
+
+    socket.on('game:floor_note', (data) => {
+      floorNoteSeqRef.current += 1;
+      const entry = { ...data, _id: floorNoteSeqRef.current };
+      setFloorNotes((prev) => [...prev.slice(-7), entry]);
+    });
+
+    socket.on('game:path_offer', (data) => {
+      setPathOffer(data);
     });
 
     socket.on('game:run_summary', (data) => {
@@ -661,8 +688,8 @@ export function useGameSocket(): UseGameSocketReturn {
     [executeRoomIntent],
   );
 
-  const selectClass = useCallback((playerClass: PlayerClass, meta?: MetaBonusPayload) => {
-    socketRef.current?.emit('player:class_select', { playerClass, meta });
+  const selectClass = useCallback((playerClass: PlayerClass, meta?: MetaBonusPayload, cosmetic?: CosmeticId) => {
+    socketRef.current?.emit('player:class_select', { playerClass, meta, cosmetic });
   }, []);
 
   const ready = useCallback(() => {
@@ -739,6 +766,10 @@ export function useGameSocket(): UseGameSocketReturn {
     socket.emit('chat:send', { text });
   }, []);
 
+  const pickPath = useCallback((path: FloorPathId) => {
+    socketRef.current?.emit('player:pick_path', { path });
+  }, []);
+
   const pickCard = useCallback((cardId: string) => {
     socketRef.current?.emit('player:pick_card', { cardId });
   }, []);
@@ -782,6 +813,10 @@ export function useGameSocket(): UseGameSocketReturn {
 
   const setTitle = useCallback((title: TitleId | null) => {
     socketRef.current?.emit('player:set_title', { title });
+  }, []);
+
+  const coopAction = useCallback((action: CoopAction) => {
+    socketRef.current?.emit('coop:action', action);
   }, []);
 
   const selectBlessing = useCallback((blessingId: BlessingId) => {
@@ -869,9 +904,13 @@ export function useGameSocket(): UseGameSocketReturn {
     curses,
     setCurses,
     runEvents,
+    floorNotes,
+    pathOffer,
+    pickPath,
     selectBlessing,
     runSummary,
     runProgress,
     setTitle,
+    coopAction,
   };
 }

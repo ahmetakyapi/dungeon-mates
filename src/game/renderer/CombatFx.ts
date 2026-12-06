@@ -6,6 +6,7 @@
 //   - parıltı: kritik vuruşta dört kollu ışık yıldızı
 //   - savurma izi (smear): kılıç yayı, mızrak hamlesi, atış ağzı
 //   - ışık sütunu: dirilme ve seviye atlama
+//   - seviye rozeti: altın madalyon + sayı, yaylanarak belirir, yükselip söner
 //   - kırık parçalar: boyama canavar ölünce kendi resminden kesilen
 //     parçalara ayrılır, yere düşüp seker ve söner; ruhlar yukarı dağılır.
 //
@@ -21,6 +22,59 @@ const GLINTS = 16;
 const SMEARS = 16;
 const PILLARS = 6;
 const SHARDS = 144;
+const BADGES = 4;
+
+/** Rozet bitmap'inin çözünürlüğü (mantıksal pikselin katı) ve mantıksal boyu. */
+const BADGE_RES = 4;
+const BADGE_W = 34;
+const BADGE_H = 30;
+/** Seviye başına bir kez çizilen rozet; kare başına yalnız drawImage. */
+const badgeCache = new Map<number, HTMLCanvasElement>();
+
+function badgeCanvas(level: number): HTMLCanvasElement | null {
+  const hit = badgeCache.get(level);
+  if (hit) return hit;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = BADGE_W * BADGE_RES;
+  c.height = BADGE_H * BADGE_RES;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.scale(BADGE_RES, BADGE_RES);
+  const cx = BADGE_W / 2;
+  const cy = 11;
+  // Kurdele: madalyonun altında, "Seviye" yazısı
+  g.fillStyle = '#2a1a06';
+  g.beginPath();
+  g.roundRect(cx - 14, cy + 6, 28, 9, 2.5);
+  g.fill();
+  g.fillStyle = '#c0392b';
+  g.beginPath();
+  g.roundRect(cx - 13, cy + 7, 26, 7, 2);
+  g.fill();
+  g.fillStyle = '#ffe9c4';
+  g.font = '700 5.4px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('Seviye', cx, cy + 10.7);
+  // Madalyon: koyu kontur, altın gövde, üstte parlama
+  g.fillStyle = '#2a1a06';
+  g.beginPath(); g.arc(cx, cy, 9.6, 0, Math.PI * 2); g.fill();
+  const grad = g.createRadialGradient(cx - 3, cy - 4, 1, cx, cy, 9);
+  grad.addColorStop(0, '#fff3cc');
+  grad.addColorStop(0.45, '#f0c05a');
+  grad.addColorStop(1, '#a26a18');
+  g.fillStyle = grad;
+  g.beginPath(); g.arc(cx, cy, 8.4, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255, 244, 210, 0.7)';
+  g.lineWidth = 0.6;
+  g.beginPath(); g.arc(cx, cy, 6.9, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#2a1a06';
+  g.font = `800 ${level >= 10 ? 8.4 : 10}px ui-monospace, Menlo, Consolas, monospace`;
+  g.fillText(String(level), cx, cy + 0.6);
+  badgeCache.set(level, c);
+  return c;
+}
 
 /** Savurma izinin türü. */
 export const SMEAR_ARC = 0;
@@ -97,6 +151,14 @@ export class CombatFx {
   private readonly kTri = new Uint8Array(SHARDS);
   private readonly kKey: string[] = new Array<string>(SHARDS).fill('');
   private kNext = 0;
+
+  // --- Seviye rozetleri ---
+  private readonly bX = new Float32Array(BADGES);
+  private readonly bY = new Float32Array(BADGES);
+  private readonly bLife = new Float32Array(BADGES);
+  private readonly bMax = new Float32Array(BADGES);
+  private readonly bImg: (HTMLCanvasElement | null)[] = new Array<HTMLCanvasElement | null>(BADGES).fill(null);
+  private bNext = 0;
   private live = 0;
 
   /** Herhangi bir efekt canlı mı (boşta render'ı atlamak için). */
@@ -141,6 +203,20 @@ export class CombatFx {
     this.pNext = (i + 1) % PILLARS;
     this.pX[i] = x; this.pY[i] = y; this.pW[i] = w; this.pH[i] = h; this.pLife[i] = life; this.pMax[i] = life;
     this.pColor[i] = color;
+    this.live = 1;
+  }
+
+  /**
+   * Seviye rozeti: (x, y) başın üstü (dünya). Yaylanarak büyür, bir süre
+   * durur, yükselerek söner. `still`: azaltılmış harekette yaylanma/yükselme yok.
+   */
+  badge(x: number, y: number, level: number, life = 1.4, still = false): void {
+    const img = badgeCanvas(Math.max(1, Math.min(99, level | 0)));
+    if (!img) return;
+    const i = this.bNext;
+    this.bNext = (i + 1) % BADGES;
+    this.bX[i] = x; this.bY[i] = y; this.bLife[i] = life; this.bMax[i] = still ? -life : life;
+    this.bImg[i] = img;
     this.live = 1;
   }
 
@@ -215,6 +291,7 @@ export class CombatFx {
     for (let i = 0; i < GLINTS; i++) if (this.gLife[i] > 0) { this.gLife[i] -= dt; any = 1; }
     for (let i = 0; i < SMEARS; i++) if (this.sLife[i] > 0) { this.sLife[i] -= dt; any = 1; }
     for (let i = 0; i < PILLARS; i++) if (this.pLife[i] > 0) { this.pLife[i] -= dt; any = 1; }
+    for (let i = 0; i < BADGES; i++) if (this.bLife[i] > 0) { this.bLife[i] -= dt; any = 1; }
     for (let i = 0; i < SHARDS; i++) {
       if (this.kLife[i] <= 0) continue;
       any = 1;
@@ -282,25 +359,32 @@ export class CombatFx {
       const color = this.sColor[i];
       if (this.sKind[i] === SMEAR_ARC) {
         // Baş hızla süpürür, kuyruk arkasından yetişir.
+        // Negative span sweeps the other way (the chain's mirrored second blow).
         const span = this.sSpan[i];
+        const dir = span < 0 ? -1 : 1;
         const a0 = this.sAng[i] - span / 2;
         const head = a0 + span * Math.min(1, t * 2.6);
         const tail = a0 + span * Math.max(0, (t - 0.25) / 0.75);
-        if (head - tail < 0.02) continue;
+        if ((head - tail) * dir < 0.02) continue;
+        const lo = dir > 0 ? tail : head;
+        const hi = dir > 0 ? head : tail;
+        const core = tail + (head - tail) * 0.25;
+        const cLo = dir > 0 ? core : head;
+        const cHi = dir > 0 ? head : core;
         const r = this.sR[i];
         const th = this.sThick[i] * (1 - t * 0.6);
         // Hot white body, class-coloured rim: reads on light and dark floors.
         ctx.globalAlpha = 0.9 * (1 - t * t);
         ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.arc(x, y, r + 1, tail, head, false);
-        ctx.arc(x, y, Math.max(1, r - th - 1), head, tail, true);
+        ctx.arc(x, y, r + 1, lo, hi, false);
+        ctx.arc(x, y, Math.max(1, r - th - 1), hi, lo, true);
         ctx.closePath();
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(x, y, r, tail + (head - tail) * 0.25, head, false);
-        ctx.arc(x, y, Math.max(1, r - th), head, tail + (head - tail) * 0.25, true);
+        ctx.arc(x, y, r, cLo, cHi, false);
+        ctx.arc(x, y, Math.max(1, r - th), cHi, cLo, true);
         ctx.closePath();
         ctx.fill();
       } else {
@@ -372,6 +456,30 @@ export class CombatFx {
       drawSparkle(ctx, 0, 0, s * 0.75, '#ffffff', a);
       ctx.restore();
     }
+
+    // Seviye rozetleri (en üstte)
+    for (let i = 0; i < BADGES; i++) {
+      const life = this.bLife[i];
+      const img = this.bImg[i];
+      if (life <= 0 || !img) continue;
+      const still = this.bMax[i] < 0;
+      const max = still ? -this.bMax[i] : this.bMax[i];
+      const t = 1 - life / max;
+      // 0-0,18 yaylanarak büyür (aşar, oturur), 0,7'den sonra yükselip söner.
+      let sc = 1;
+      if (!still && t < 0.3) {
+        const u = t / 0.3;
+        sc = u < 0.6 ? (u / 0.6) * 1.28 : 1.28 - 0.28 * Math.sin(((u - 0.6) / 0.4) * Math.PI * 0.5);
+      }
+      const rise = still ? 0 : t < 0.7 ? t * 4 : 2.8 + (t - 0.7) * 22;
+      const a = t < 0.7 ? Math.min(1, t * 12) : 1 - (t - 0.7) / 0.3;
+      const w = BADGE_W * sc;
+      const h = BADGE_H * sc;
+      const x = this.bX[i] - camX;
+      const y = this.bY[i] - camY - rise;
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.drawImage(img, x - w / 2, y - h * 0.4, w, h);
+    }
     ctx.globalAlpha = prevAlpha;
   }
 
@@ -426,7 +534,7 @@ export class CombatFx {
   }
 
   clear(): void {
-    this.rLife.fill(0); this.gLife.fill(0); this.sLife.fill(0); this.pLife.fill(0); this.kLife.fill(0);
+    this.rLife.fill(0); this.gLife.fill(0); this.sLife.fill(0); this.pLife.fill(0); this.kLife.fill(0); this.bLife.fill(0);
     this.live = 0;
   }
 }

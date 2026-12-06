@@ -1,4 +1,5 @@
 import {
+  type FinisherDef,
   ProjectileState,
   Vec2,
   TileType,
@@ -57,6 +58,12 @@ export class Projectile {
   public weapon: WeaponDef | null = null;
   /** Overrides the damage type GameRoom derives from the projectile type. */
   public damageType: DamageType | null = null;
+  /**
+   * Hamleler (shared/moves.ts): the chain finisher this projectile carries, or
+   * null. `server/WeaponEffects.ts` reads it before and after the hit. Set on
+   * the third step of a basic-attack chain and on a few ultimates' pieces.
+   */
+  public finisher: FinisherDef | null = null;
   private radius: number;
   private readonly isAoe: boolean;
   private aoeRadius: number;

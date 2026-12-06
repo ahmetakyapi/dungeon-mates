@@ -351,7 +351,8 @@ export class Decor {
     // --- Interior ground marks (flat; anything may stand on them).
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        if (at(x, y) !== 'floor' || rnd() >= 0.085) continue;
+        // [camera-guide] Ground detail density per act (crypt / caverns / fire halls).
+        if (at(x, y) !== 'floor' || rnd() >= (this.act === 0 ? 0.1 : this.act === 1 ? 0.12 : 0.115)) continue;
         this.decals.push({ kind: pick(pools.decal), x: x * T + T / 2 + (rnd() - 0.5) * 6, y: y * T + T / 2 + (rnd() - 0.5) * 6, variant: Math.floor(rnd() * 16), flip: rnd() < 0.5 });
       }
     }

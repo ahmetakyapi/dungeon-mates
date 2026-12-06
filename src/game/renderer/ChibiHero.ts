@@ -17,6 +17,7 @@
 
 import type { PlayerClass, WeaponKind } from '../../../shared/types';
 import { WEAPON_FAMILY, isHandItem, isPolearm } from './HeroWeapons';
+import { CLASS_COSMETICS, MAX_COSMETICS_PER_CLASS } from '../../../shared/cosmetics';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -37,8 +38,9 @@ export type ChibiPose = {
   /** -1 duruyor; yürüyüşte 0..7 (1 ve 5 temas, 3 ve 7 geçiş). */
   step: number;
   face: FaceId;
-  /** 0 yok · 1 hazırlık · 2 vuruş · 3 toparlanma · 4 büyü · 5 selam · 6 atılış · 7 iniş */
+  /** 0 yok · 1 hazırlık · 2 vuruş · 3 toparlanma · 4 büyü · 5 selam · 6 atılış · 7 iniş · 8 irkilme · 9 zafer */
   act: number;
+  /** act 1-3: 0 aşağı inen vuruş, 1 ters (yukarı kalkan) vuruş · 4/5/9: döngü karesi · 4: 2 = seviye parıltısı. */
   pulse: number;
   noWeapon: boolean;
   /** Nefes: gövdenin dikey ölçeği (1 = düz). */
@@ -49,6 +51,10 @@ export type ChibiPose = {
 export const ACT_WAVE = 5;
 export const ACT_DIVE = 6;
 export const ACT_LAND = 7;
+/** Vuruş yeme: silah eli geriye savrulur, öbür el yüzü korur. */
+export const ACT_HURT = 8;
+/** Zafer / seviye atlama: iki el havada, silah yukarıda. */
+export const ACT_CHEER = 9;
 /** Selam döngüsünde elin yana kayması (tb). */
 const WAVE_X = [0, 3.4, 0, -3.4] as const;
 
@@ -64,8 +70,8 @@ const HEAD_RX = 26.5;
 const HEAD_RY = 24;
 const SHOULDER_Y = -43;
 const HIP_Y = -17;
-/** İç çizgi kalınlığı. Dış kontur pişirmede ayrıca eklenir. */
-const LW = 1.5;
+/** İç çizgi kalınlığı (dış konturdan ince). Dış kontur pişirmede ayrıca eklenir. */
+const LW = 1.25;
 
 // ---------- Sınıf paletleri ----------
 
@@ -215,9 +221,21 @@ const shifted = (path: Path2D, dx: number, dy: number): Path2D => {
   return p;
 };
 
+/** Koyu çekirdek tonu (üçüncü ton): gölgenin konturla karışımı, önbellekli. */
+const CORE_CACHE = new Map<string, string>();
+function coreOf(shade: string): string {
+  let c = CORE_CACHE.get(shade);
+  if (!c) {
+    c = /^#[0-9a-f]{6}$/i.test(shade) ? mix(shade, '#1e1428', 0.32) : shade;
+    CORE_CACHE.set(shade, c);
+  }
+  return c;
+}
+
 /**
- * Hücre gölgeli dolgu: taban renk, sağ-alt kenarda gölge hilali, sol-üstte
- * ince ışık hilali, en son iç çizgi. Işık hep sol üstten gelir.
+ * Üç tonlu hücre gölgesi: taban renk, sağ-alt kenarda gölge hilali, onun da
+ * en dış kenarında ince koyu çekirdek, sol-üstte ışık hilali, en son iç çizgi.
+ * Işık hep sol üstten gelir.
  */
 function paint(
   ctx: Ctx, path: Path2D, base: string, shade: string, line: string | null,
@@ -233,6 +251,16 @@ function paint(
     cut.addPath(path, new DOMMatrix([1, 0, 0, 1, -sd * 0.75, -sd]));
     ctx.fillStyle = shade;
     ctx.fill(cut, 'evenodd');
+    if (sd >= 1.4) {
+      // Üçüncü ton: gölgenin dış kenarında dar, koyu çekirdek bandı
+      const core = new Path2D();
+      core.rect(-500, -500, 1000, 1000);
+      core.addPath(path, new DOMMatrix([1, 0, 0, 1, -sd * 0.3, -sd * 0.4]));
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = coreOf(shade);
+      ctx.fill(core, 'evenodd');
+      ctx.globalAlpha = 1;
+    }
     if (light) {
       const cut2 = new Path2D();
       cut2.rect(-500, -500, 1000, 1000);
@@ -324,7 +352,8 @@ function eyeFront(ctx: Ctx, L: Look, x: number, y: number, face: FaceId, side: n
     strokeLine(ctx, [x + 3.6, y - 3.6, x - 3.6, y + 3.6], INK, 1.9);
     return;
   }
-  const top = face === FACE.focus ? y - ry + 3 : y - ry;
+  // Efor: üst kapak iyice iner (kısık, kararlı göz).
+  const top = face === FACE.focus ? y - ry + 4.4 : y - ry;
   ctx.save();
   // Göz akı + iris
   const white = ell(x, y, rx, ry);
@@ -369,6 +398,8 @@ function eyeFront(ctx: Ctx, L: Look, x: number, y: number, face: FaceId, side: n
   ctx.globalAlpha = 0.8;
   ctx.fill(ell(x + 1.6 * side, hy - 0.6, 0.7, 0.7));
   ctx.globalAlpha = 1;
+  // Sevinç: gözde ikinci, yıldız biçimli parıltı
+  if (face === FACE.cheer) sparkle(ctx, x + 2 * side, y - 0.5, 2.6, '#ffffff');
   // Alt kirpik: dış köşede kısa ince çizgi
   ctx.globalAlpha = 0.55;
   strokeCurve(ctx, x + rx * 0.15 * side, y + ry + 0.2, x + rx * 0.75 * side, y + ry * 0.95, x + rx * 0.95 * side, y + ry * 0.55, INK, 0.9);
@@ -385,6 +416,13 @@ function eyeFront(ctx: Ctx, L: Look, x: number, y: number, face: FaceId, side: n
   ctx.lineWidth = 2.4;
   ctx.strokeStyle = INK;
   ctx.stroke();
+}
+
+function sweatDrop(ctx: Ctx, x: number, y: number): void {
+  const d = blob([x, y - 5, x + 2.6, y + 0.6, x, y + 2.4, x - 2.6, y + 0.6], true, 0.8);
+  flat(ctx, d, '#cdeeff', INK, 0.9);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(ell(x - 0.8, y - 0.2, 0.7, 1.1));
 }
 
 /** Yumuşak allık: ışınsal geçiş ve iki minik çizgi. */
@@ -439,17 +477,24 @@ function faceFront(ctx: Ctx, L: Look, face: FaceId, mouthHidden: boolean): void 
   ctx.globalAlpha = 0.55;
   strokeCurve(ctx, 0.2, 9.2, 1.2, 10.2, 0.2, 10.9, '#d8846e', 1.1);
   ctx.globalAlpha = 1;
-  if (face === FACE.focus || face === FACE.hurt) {
-    // Açık ağız (bağırış / acı)
-    const m = blob([-2.6, 13.2, 2.6, 13.2, 2.2, 17, 0, 18, -2.2, 17]);
+  if (face === FACE.focus) {
+    // Efor: sıkılmış dişler
+    const m = rrect(-3.8, 13, 7.6, 3.8, 1.6);
+    flat(ctx, m, '#ffffff', INK, 1.1);
+    strokeLine(ctx, [-3.2, 14.9, 3.2, 14.9], '#c8c0d8', 0.7);
+    strokeLine(ctx, [0, 13.4, 0, 16.4], '#c8c0d8', 0.6);
+  } else if (face === FACE.hurt) {
+    // Acı: açık, eğri ağız ve alında ter damlası
+    const m = blob([-2.8, 13.6, 2.8, 13, 2.4, 17, 0, 18, -2.4, 17.2]);
     flat(ctx, m, '#b8344a', INK, 1.1);
     ctx.fillStyle = '#ff8a94';
     ctx.fill(ell(0, 16.6, 1.5, 0.9));
   } else if (face === FACE.ko) {
     strokeCurve(ctx, -2.6, 15.6, 0, 13.6, 2.6, 15.6, INK, 1.4);
   } else if (face === FACE.joy || face === FACE.cheer) {
-    // Kocaman açık gülüş, dil görünür
-    const m = blob([-4, 13, 0, 13.6, 4, 13, 3, 16.6, 0, 18.4, -3, 16.6]);
+    // Kocaman açık gülüş, dil görünür (zaferde daha da geniş)
+    const w = face === FACE.cheer ? 1.3 : 1;
+    const m = blob([-4 * w, 12.8, 0, 13.6, 4 * w, 12.8, 3 * w, 16.8 * (w > 1 ? 1.03 : 1), 0, 18.4 + (w - 1) * 3, -3 * w, 16.8 * (w > 1 ? 1.03 : 1)]);
     flat(ctx, m, '#a8283e', INK, 1.15);
     ctx.save();
     ctx.clip(m);
@@ -486,7 +531,10 @@ function faceSide(ctx: Ctx, L: Look, face: FaceId, mouthHidden: boolean): void {
   ctx.globalAlpha = 0.5;
   strokeCurve(ctx, 24.6, 8.4, 26, 9.8, 24.8, 10.8, '#d8846e', 1.1);
   ctx.globalAlpha = 1;
-  if (face === FACE.focus || face === FACE.hurt) {
+  if (face === FACE.focus) {
+    flat(ctx, rrect(18.8, 13, 4.4, 3.4, 1.2), '#ffffff', INK, 1);
+    strokeLine(ctx, [19.2, 14.7, 22.8, 14.7], '#c8c0d8', 0.6);
+  } else if (face === FACE.hurt) {
     flat(ctx, blob([19.5, 13, 22.6, 13.4, 21.6, 17, 19.6, 16.6]), '#b8344a', INK, 1.1);
   } else if (face === FACE.joy || face === FACE.cheer) {
     const m = blob([18.4, 13, 23.2, 12.8, 22.4, 16.6, 19.6, 17.2]);
@@ -702,12 +750,14 @@ const warrior: ClassArt = {
       strokeCurve(ctx, 0, SHOULDER_Y + 2, 0.5, -30, 0, -22, W.steelS, 1.2);
       paint(ctx, rrect(-13.5, -23, 27, 5.5, 2), '#6b4a2e', '#4a301c', L.line, 1.2);
       flat(ctx, rrect(-3.2, -23.4, 6.4, 6.3, 1.5), W.gold, L.line, 1.1);
+      shine(ctx, -1.2, -21.6, 1);
       paint(ctx, blob([-5, -38, 5, -38, 4.5, -31, 0, -27, -4.5, -31]), W.cape, W.capeS, L.line, 1.2);
       // Etek plakaları
       paint(ctx, blob([-13, -18, 13, -18, 14, -12, 0, -11, -14, -12]), '#c6cfdf', W.steelS, L.line, 1.4);
     } else {
       paint(ctx, rrect(-10, -23, 21, 5.5, 2), '#6b4a2e', '#4a301c', L.line, 1.2);
       flat(ctx, rrect(5, -23.4, 5.5, 6.3, 1.5), W.gold, L.line, 1.1);
+      shine(ctx, 6.6, -21.6, 0.9);
       paint(ctx, blob([-10, -18, 11, -18, 11, -12, -10, -12]), '#c6cfdf', W.steelS, L.line, 1.4);
     }
   },
@@ -736,7 +786,8 @@ function mageHat(ctx: Ctx, p: ChibiPose): void {
   const s = p.sway * 3;
   const v = p.view;
   const tipX = v === 'side' ? -22 - s : v === 'back' ? -14 - s : 16 + s;
-  const tipY = -64;
+  // Hızlanınca uç geriye yatar: yalnız geride kalmaz, biraz da alçalır.
+  const tipY = -64 + Math.max(0, s - 2.4) * 1.6;
   // Koni (kıvrık uçlu)
   const coneL = v === 'side' ? -18 : -19, coneR = v === 'side' ? 16 : 19;
   const cone = blob([coneL, -17, coneL + 6, -34, (coneL + tipX) / 2 + 2, -50, tipX, tipY, tipX * 0.35 + 4, -46, coneR - 4, -32, coneR, -17], true, 0.8);
@@ -826,6 +877,12 @@ const mage: ClassArt = {
     if (v === 'front') {
       ctx.fillRect(-2, SHOULDER_Y, 4, 40);
     }
+    // Kumaş kıvrımları: etekte iki yumuşak çizgi
+    ctx.globalAlpha = 0.55;
+    const fs = p.sway * 1.6;
+    strokeCurve(ctx, -8, -26, -10 + fs * 0.3, -14, -12 + fs, -3, M.robeS, 1.2);
+    strokeCurve(ctx, 8, -26, 10 + fs * 0.3, -14, 12 + fs, -3, M.robeS, 1.2);
+    ctx.globalAlpha = 1;
     ctx.restore();
     if (v === 'front') {
       // Yaka ve yıldız benekleri
@@ -959,6 +1016,7 @@ const archer: ClassArt = {
       strokeLine(ctx, [-11, SHOULDER_Y + 2, 11, -24], A.strap, 2.6);
       paint(ctx, rrect(-14, -23, 28, 4.6, 2), A.strap, '#3e2412', L.line, 1);
       flat(ctx, rrect(-2.4, -23.4, 4.8, 5.4, 1), '#ffd25e', L.line, 1);
+      shine(ctx, -0.9, -21.8, 0.8);
     } else if (v === 'side') {
       paint(ctx, blob([-9, SHOULDER_Y + 2, 6, SHOULDER_Y + 1, 9, -22, -10, -22]), A.vest, A.vestS, L.line, 1.6);
       paint(ctx, rrect(-10.5, -23, 21, 4.6, 2), A.strap, '#3e2412', L.line, 1);
@@ -1046,6 +1104,12 @@ const healer: ClassArt = {
     ctx.clip(r);
     ctx.fillStyle = H.gold;
     ctx.fillRect(-30, -6.5, 60, 2.4);
+    // Kumaş kıvrımları
+    ctx.globalAlpha = 0.6;
+    const fs = p.sway * 1.6;
+    strokeCurve(ctx, -7, -24, -9 + fs * 0.3, -14, -11 + fs, -3, H.robeS, 1.2);
+    strokeCurve(ctx, 7, -24, 9 + fs * 0.3, -14, 11 + fs, -3, H.robeS, 1.2);
+    ctx.globalAlpha = 1;
     if (v === 'front') {
       ctx.fillStyle = H.teal;
       ctx.fillRect(-2.2, -26, 4.4, 24);
@@ -1150,6 +1214,7 @@ const rogue: ClassArt = {
       strokeLine(ctx, [-11, SHOULDER_Y + 3, 10, -22], R.strap, 2.4);
       strokeLine(ctx, [11, SHOULDER_Y + 3, -10, -22], R.strap, 2.4);
       flat(ctx, ell(0, -32.5, 2.2, 2.2), '#ffd25e', L.line, 1);
+      shine(ctx, -0.7, -33.2, 0.7);
       paint(ctx, rrect(-14, -22, 28, 4.4, 2), '#4a3020', '#2e1c12', L.line, 1);
       // Atkı boyunda
       paint(ctx, blob([-11, SHOULDER_Y - 1, 0, SHOULDER_Y - 3, 11, SHOULDER_Y - 1, 9, SHOULDER_Y + 4, 0, SHOULDER_Y + 5, -9, SHOULDER_Y + 4]), R.scarf, R.maskS, L.line, 1.5);
@@ -1276,6 +1341,286 @@ const alchemist: ClassArt = {
 };
 
 const ART: Readonly<Record<PlayerClass, ClassArt>> = { warrior, mage, archer, healer, rogue, alchemist };
+
+// ---------- Görünümler (kozmetik: shared/cosmetics.ts) ----------
+//
+// Bir görünüm sınıfın paletinin (LOOKS + sınıf renkleri W/M/A/H/R/C) üstüne
+// yazılan renkler ve isteğe bağlı küçük bir aksesuardır. Pişirici her kareyi
+// çizmeden önce `applyChibiSkin(cls, i)` çağırır; çizim fonksiyonları paleti
+// doğrudan okuduğu için hiçbirine dokunulmaz. Oyun döngüsünde ÇALIŞMAZ.
+
+type Pal = Record<string, string>;
+type Accessory = 'none' | 'laurel' | 'moon' | 'leaf' | 'flower' | 'ears';
+type Skin = { look?: Partial<Look>; art?: Pal; acc?: Accessory };
+
+const CLASS_PAL: Readonly<Record<PlayerClass, Pal>> = { warrior: W, mage: M, archer: A, healer: H, rogue: R, alchemist: C };
+const BASE_LOOK: Readonly<Record<PlayerClass, Look>> = {
+  warrior: { ...LOOKS.warrior }, mage: { ...LOOKS.mage }, archer: { ...LOOKS.archer },
+  healer: { ...LOOKS.healer }, rogue: { ...LOOKS.rogue }, alchemist: { ...LOOKS.alchemist },
+};
+const BASE_PAL: Readonly<Record<PlayerClass, Pal>> = {
+  warrior: { ...W }, mage: { ...M }, archer: { ...A }, healer: { ...H }, rogue: { ...R }, alchemist: { ...C },
+};
+
+/** Sıra `CLASS_COSMETICS` ile aynı: 0 varsayılan (boş). */
+const SKINS: Readonly<Record<PlayerClass, readonly Skin[]>> = {
+  warrior: [
+    {},
+    { // Gece Nöbetçisi: karartılmış çelik, gece mavisi pelerin, buz mavisi süs
+      look: {
+        hair: '#40486a', hairS: '#262c48', hairL: '#7480a8', hairLine: '#141a30', eye: '#ffcf4a', eyeD: '#a0640c',
+        sleeve: '#2c3350', sleeveS: '#1c2238', hand: '#3a4260', handS: '#232842', pant: '#262c44', pantS: '#181c2e',
+        boot: '#6a7696', bootS: '#3e4664', bootL: '#9aa6c6', bootCuff: '#9fd8ff', back: '#2f4590', backS: '#1d2a62', spark: '#9fd8ff',
+      },
+      art: {
+        steel: '#8a96b6', steelS: '#55607e', steelD: '#2e3550', steelL: '#c8d2ec', cape: '#2f4590', capeS: '#1d2a62', capeL: '#5a74c8',
+        gold: '#9fd8ff', goldS: '#4a8ac0', band: '#1d2a62',
+      },
+    },
+    { // Altın Şampiyon: altın zırh, beyaz pelerin, kızıl süs, defne tacı
+      look: {
+        hair: '#fff0b0', hairS: '#e0b85a', hairL: '#ffffff', hairLine: '#8a6420',
+        sleeve: '#c9343f', sleeveS: '#8e2030', cuff: '#fff6d0', pant: '#7a2a34', pantS: '#561c26',
+        boot: '#ffe08a', bootS: '#c99a32', bootL: '#fffbe0', bootCuff: '#e2344c', back: '#fbfaff', backS: '#c8c3e0', spark: '#fff0a0',
+      },
+      art: {
+        steel: '#ffe08a', steelS: '#c99a32', steelD: '#8a6418', steelL: '#fffbe0', cape: '#fbfaff', capeS: '#c8c3e0', capeL: '#ffffff',
+        gold: '#e2344c', goldS: '#a01d38', band: '#c9343f',
+      },
+      acc: 'laurel',
+    },
+  ],
+  mage: [
+    {},
+    { // Kor Cadısı: kızıl cübbe, kara şapka, kor saç
+      look: {
+        hair: '#ff9a4a', hairS: '#d8542a', hairL: '#ffd08a', hairLine: '#7a2418', eye: '#ffd24a', eyeD: '#a0480c',
+        sleeve: '#c8343a', sleeveS: '#8a1f2c', cuff: '#ffb03a', pant: '#5a1a22', pantS: '#3a0e16',
+        boot: '#3a2a40', bootS: '#1e1424', bootL: '#5e4a66', bootCuff: '#ffb03a', back: '#c8343a', backS: '#8a1f2c', spark: '#ffb08a',
+      },
+      art: {
+        robe: '#c8343a', robeS: '#8a1f2c', robeL: '#f06a5a', hat: '#3a2a40', hatS: '#1e1424', hatL: '#5e4a66',
+        gold: '#ffb03a', goldS: '#c86a12', star: '#ffd890',
+      },
+    },
+    { // Yıldız Kâhini: gece mavisi cübbe, gümüş süs, ay tokası
+      look: {
+        hair: '#eef2ff', hairS: '#b0bce0', hairL: '#ffffff', hairLine: '#4a5280', eye: '#7ad8ff', eyeD: '#1f6a9a',
+        sleeve: '#2c3f8c', sleeveS: '#1a275e', cuff: '#dfe8ff', pant: '#1a2050', pantS: '#10143a',
+        boot: '#1e2c6a', bootS: '#111a44', bootL: '#4a5ea8', bootCuff: '#dfe8ff', back: '#2c3f8c', backS: '#1a275e', spark: '#bfe0ff',
+      },
+      art: {
+        robe: '#2c3f8c', robeS: '#1a275e', robeL: '#5a74c8', hat: '#1e2c6a', hatS: '#111a44', hatL: '#4a5ea8',
+        gold: '#dfe8ff', goldS: '#8a9ac8', star: '#ffffff',
+      },
+      acc: 'moon',
+    },
+  ],
+  archer: [
+    {},
+    { // Güz Avcısı: turuncu başlık, kızıl saç, sarı tüy, akçaağaç yaprağı
+      look: {
+        hair: '#d8502e', hairS: '#9a2e1c', hairL: '#f8885a', hairLine: '#5a1a12', eye: '#d89a2a', eyeD: '#7a4a0c',
+        sleeve: '#c8a046', sleeveS: '#94742a', back: '#d9782e', backS: '#a04e1a', spark: '#ffd08a',
+      },
+      art: {
+        hood: '#d9782e', hoodS: '#a04e1a', hoodL: '#f5a860', vest: '#7a4a2a', vestS: '#54301a', tunic: '#c8a046',
+        strap: '#4a2c18', quiver: '#6a3a20', feather: '#ffe066', featherS: '#c8962a',
+      },
+      acc: 'leaf',
+    },
+    { // Kar Tilkisi: beyaz başlık, buz mavisi tüy
+      look: {
+        hair: '#d8e4f4', hairS: '#9aaccb', hairL: '#ffffff', hairLine: '#4a5a7a', eye: '#4a9cff', eyeD: '#173f96',
+        sleeve: '#8fb8d8', sleeveS: '#5e86a8', cuff: '#e8eef8', hand: '#8a9ab8', handS: '#5a6a8a', pant: '#5a6680', pantS: '#3e485e',
+        boot: '#e8eef8', bootS: '#a8b8d4', bootL: '#ffffff', bootCuff: '#7ad8ff', back: '#e8eef8', backS: '#a8b8d4', spark: '#c8f0ff',
+      },
+      art: {
+        hood: '#eef3fa', hoodS: '#a8b8d4', hoodL: '#ffffff', vest: '#6a7ea0', vestS: '#48587a', tunic: '#8fb8d8',
+        strap: '#3a4a68', quiver: '#5a6a8a', feather: '#7ad8ff', featherS: '#2a8ac0',
+      },
+    },
+  ],
+  healer: [
+    {},
+    { // Gül Şifacı: pembe cübbe, gül saç, çiçek tokası
+      look: {
+        hair: '#ff9ec4', hairS: '#e06a9a', hairL: '#ffd8ea', hairLine: '#8a2a5a', eye: '#e8507a', eyeD: '#8a1a42',
+        sleeve: '#ffd8e6', sleeveS: '#e8a0bc', pant: '#ffe8f0', pantS: '#e8b8cc', back: '#ffd8e6', backS: '#e8a0bc', spark: '#ffc0d8',
+      },
+      art: { robe: '#ffe0ec', robeS: '#eba6c2', robeL: '#fff4f8', teal: '#e8507a', tealS: '#a82a52' },
+      acc: 'flower',
+    },
+    { // Ay Rahibesi: gece moru cübbe, lacivert saç, gümüş süs, ay tokası
+      look: {
+        hair: '#2e3f86', hairS: '#1a2554', hairL: '#6078c8', hairLine: '#0e1636', eye: '#c8b8ff', eyeD: '#5a48a8',
+        sleeve: '#3a3270', sleeveS: '#241e50', cuff: '#dfe4ff', pant: '#2e2860', pantS: '#1e1a44',
+        boot: '#dfe4ff', bootS: '#9aa2d0', bootL: '#ffffff', bootCuff: '#9c8fe0', back: '#3a3270', backS: '#241e50', spark: '#d8d0ff',
+      },
+      art: { robe: '#3a3270', robeS: '#241e50', robeL: '#5e54a0', gold: '#dfe4ff', goldS: '#9aa2d0', teal: '#9c8fe0', tealS: '#6a5cb8' },
+      acc: 'moon',
+    },
+  ],
+  rogue: [
+    {},
+    { // Kızıl Tilki: kızıl başlık, tilki kulakları, kara maske
+      look: {
+        hair: '#ff8a4a', hairS: '#c85a2a', hairL: '#ffc08a', hairLine: '#6a2a14', eye: '#ffcf4a', eyeD: '#a0640c',
+        sleeve: '#5a2a2e', sleeveS: '#3a181c', cuff: '#c89a5a', hand: '#3a1a22', handS: '#200c14', pant: '#2e1c22', pantS: '#1c1014',
+        boot: '#3a222a', bootS: '#200c14', bootL: '#6a3a48', bootCuff: '#ffcf4a', back: '#a8283c', backS: '#6e1828', spark: '#ffb08a',
+      },
+      art: {
+        hood: '#a8283c', hoodS: '#6e1828', hoodL: '#d85a6a', mask: '#2a1a22', maskS: '#140c12',
+        tunic: '#5a2a2e', tunicS: '#3a181c', strap: '#c89a5a', scarf: '#2a1a22',
+      },
+      acc: 'ears',
+    },
+    { // Zümrüt Yılan: yeşil başlık, altın maske, kara saç
+      look: {
+        hair: '#2a2e36', hairS: '#14161c', hairL: '#5a626e', hairLine: '#08090c', eye: '#9cff6a', eyeD: '#3a8a1a',
+        sleeve: '#2a3a30', sleeveS: '#18241e', cuff: '#5a3a24', hand: '#1e2a24', handS: '#101814', pant: '#1e2622', pantS: '#121814',
+        boot: '#2a3a30', bootS: '#18241e', bootL: '#4a6252', bootCuff: '#e0b040', back: '#1f5a4a', backS: '#103a30', spark: '#b8ff9a',
+      },
+      art: {
+        hood: '#1f5a4a', hoodS: '#103a30', hoodL: '#3a8a72', mask: '#e0b040', maskS: '#9a7018',
+        tunic: '#2a3a30', tunicS: '#18241e', strap: '#5a3a24', scarf: '#e0b040',
+      },
+    },
+  ],
+  alchemist: [
+    {},
+    { // Erik İksirci: erik paltosu, pembe saç, pembe mercek, çiçek
+      look: {
+        hair: '#ff9ad8', hairS: '#d05aa8', hairL: '#ffd0ee', hairLine: '#6a1e52', eye: '#c05ab8', eyeD: '#5a1a58',
+        sleeve: '#8a3f8c', sleeveS: '#5e2462', cuff: '#3a2030', back: '#8a3f8c', backS: '#5e2462', spark: '#ffb0e8',
+      },
+      art: {
+        coat: '#8a3f8c', coatS: '#5e2462', coatL: '#c070c2', lapel: '#3a2030', lens: '#ff9ad8', lensS: '#b04a90', bag: '#4a2a38', vial: '#ff7ad8',
+      },
+      acc: 'flower',
+    },
+    { // Zehir Ustası: koyu camgöbeği palto, gümüş saç, mor mercek
+      look: {
+        hair: '#eef4ee', hairS: '#b0c4b8', hairL: '#ffffff', hairLine: '#3a4a44', eye: '#c870ff', eyeD: '#5a1a8a',
+        sleeve: '#1e6b6a', sleeveS: '#114544', cuff: '#1a2a2a', pant: '#2a3434', pantS: '#1a2222',
+        boot: '#2a3434', bootS: '#1a2222', bootL: '#4a5a5a', bootCuff: '#c870ff', back: '#1e6b6a', backS: '#114544', spark: '#d8a8ff',
+      },
+      art: {
+        coat: '#1e6b6a', coatS: '#114544', coatL: '#3fa8a4', lapel: '#1a2a2a', brass: '#b8c4cc', brassS: '#6a7a84',
+        lens: '#c870ff', lensS: '#7a2ab8', bag: '#2a3434', vial: '#c870ff',
+      },
+    },
+  ],
+};
+
+/** Bir sınıfın çizilebilen görünüm sayısı. */
+export const chibiSkinCount = (cls: PlayerClass): number => SKINS[cls].length;
+
+let skinAcc: Accessory = 'none';
+const appliedSkin: Record<PlayerClass, number> = { warrior: 0, mage: 0, archer: 0, healer: 0, rogue: 0, alchemist: 0 };
+
+/** Sınıfın paletini `i`. görünüme çevirir (0 varsayılan). Yalnız pişirmede. */
+export function applyChibiSkin(cls: PlayerClass, i: number): void {
+  const list = SKINS[cls];
+  const idx = i > 0 && i < list.length ? i : 0;
+  const sk = list[idx];
+  skinAcc = sk.acc ?? 'none';
+  if (appliedSkin[cls] === idx) return;
+  appliedSkin[cls] = idx;
+  Object.assign(LOOKS[cls], BASE_LOOK[cls], sk.look ?? {});
+  Object.assign(CLASS_PAL[cls], BASE_PAL[cls], sk.art ?? {});
+}
+
+/** Görünümün kıvılcım rengi (vuruş efektleri, landing). */
+export function chibiSkinSpark(cls: PlayerClass, i: number): string {
+  return SKINS[cls][i]?.look?.spark ?? BASE_LOOK[cls].spark;
+}
+
+/** Aksesuarın baş içindeki yeri (baş merkezli tb): ön x, y, yan x, y. Arka görünüm önün aynası. */
+const ACC_AT: Readonly<Record<PlayerClass, readonly [number, number, number, number]>> = {
+  warrior: [-22, -14, -14, -16],
+  mage: [11, -21, 4, -22],
+  archer: [-19, -20, -12, -22],
+  healer: [-22, -12, -14, -12],
+  rogue: [-19, -18, -12, -20],
+  alchemist: [-23, -12, -16, -14],
+};
+
+function leafShape(ctx: Ctx, x: number, y: number, a: number, len: number, c: string, cs: string): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  paint(ctx, blob([0, 0, len * 0.45, -len * 0.28, len, 0, len * 0.45, len * 0.28]), c, cs, INK, 1, null, 1);
+  ctx.restore();
+}
+
+/** Küçük aksesuar: başın üstünde, saçtan sonra (baş merkezli). */
+function drawAccessory(ctx: Ctx, cls: PlayerClass, view: HeroView): void {
+  const acc = skinAcc;
+  if (acc === 'none') return;
+  const at = ACC_AT[cls];
+  const side = view === 'side';
+  const x = side ? at[2] : view === 'back' ? -at[0] : at[0];
+  const y = side ? at[3] : at[1];
+  const L = LOOKS[cls];
+  if (acc === 'laurel') {
+    // Defne tacı: alnın iki yanında altın yapraklar
+    const gold = '#ffd25e', goldS = '#c98a22';
+    if (view === 'back') {
+      for (let k = 0; k < 4; k++) leafShape(ctx, -16 + k * 10, -18 + Math.abs(k - 1.5) * 1.5, -0.2 + k * 0.1, 8, gold, goldS);
+      return;
+    }
+    if (side) {
+      for (let k = 0; k < 3; k++) leafShape(ctx, -16 + k * 7, -19 - k * 0.6, 0.15 * k - 0.5, 8, gold, goldS);
+      return;
+    }
+    for (const sx of [-1, 1]) {
+      for (let k = 0; k < 3; k++) leafShape(ctx, sx * (26 - k * 6), -12 - k * 4.2, sx > 0 ? PI + 0.9 - k * 0.35 : -0.9 + k * 0.35, 8, gold, goldS);
+    }
+    return;
+  }
+  if (acc === 'ears') {
+    // Tilki kulakları başlığın tepesinde
+    const pal = CLASS_PAL[cls];
+    const hood = pal.hood ?? L.back;
+    const hoodS = pal.hoodS ?? L.backS;
+    const inner = '#ffd0b0';
+    const ear = (ex: number, lean: number, far: boolean): void => {
+      paint(ctx, blob([ex - 8, -20, ex + lean, -38, ex + 9, -19], true, 0.35), far ? hoodS : hood, hoodS, INK, 1.4, null, 1.3);
+      flat(ctx, blob([ex - 3.6, -22, ex + lean * 0.75, -33, ex + 4.4, -21.5], true, 0.35), inner);
+    };
+    if (side) { ear(-12, -5, true); ear(-2, -3, false); return; }
+    ear(-13, -5, false);
+    ear(13, 5, false);
+    return;
+  }
+  if (acc === 'moon') {
+    ctx.save();
+    ctx.translate(x, y);
+    const moon = new Path2D();
+    moon.arc(0, 0, 4.6, 0, PI * 2);
+    moon.arc(2.1, -1.4, 3.8, 0, PI * 2, true);
+    flat(ctx, moon, '#fff4c8', INK, 1);
+    ctx.restore();
+    sparkle(ctx, x + 5, y - 4, 2.2, '#ffffff');
+    return;
+  }
+  if (acc === 'leaf') {
+    leafShape(ctx, x - 2, y + 2, side ? -2.4 : -2.2, 13, '#b8242a', '#7a1218');
+    leafShape(ctx, x - 1, y + 1, side ? -1.5 : -1.4, 11, '#ffe066', '#c8962a');
+    return;
+  }
+  // flower
+  ctx.save();
+  ctx.translate(x, y);
+  const petal = L.spark;
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * PI * 2 - PI / 2;
+    paint(ctx, ell(Math.cos(a) * 3.2, Math.sin(a) * 3.2, 2.7, 2.7), petal, mix(petal, '#7a2a5a', 0.35), INK, 0.8, null, 0.9);
+  }
+  flat(ctx, ell(0, 0, 1.9, 1.9), '#ffd25e', INK, 0.8);
+  ctx.restore();
+}
 
 /** Şapka/başlık dahil başın en üst noktası (yerden, tb). Portre kadrajı için. */
 export const chibiCrown = (cls: PlayerClass): number => -(-HEAD_Y + ART[cls].crown);
@@ -1457,6 +1802,17 @@ function blade(ctx: Ctx, from: number, to: number, w: number, curve = 0): void {
   ctx.strokeStyle = WL;
   ctx.lineJoin = 'round';
   ctx.stroke(p);
+  // Metal parlaması: bıçağın üst kenarında küçük yıldız
+  sparkle(ctx, from + (to - from) * 0.66, -w * 0.28 - curve * 0.7, Math.min(3, w * 0.5), '#ffffff');
+}
+
+/** Küçük metal/toka parlaması: beyaz nokta ve yanında minik ikinci nokta. */
+function shine(ctx: Ctx, x: number, y: number, r = 1): void {
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(ell(x, y, r, r * 0.8));
+  ctx.globalAlpha = 0.7;
+  ctx.fill(ell(x + r * 1.6, y + r * 1.2, r * 0.45, r * 0.45));
+  ctx.globalAlpha = 1;
 }
 
 function stick(ctx: Ctx, a: number, b: number, w: number, c: { m: string; s: string; l: string }): void {
@@ -1692,7 +2048,10 @@ function drawShuriken(ctx: Ctx): void {
 
 function flask(ctx: Ctx, liquid: string, liquidS: string, wisp: string | null): void {
   if (wisp) glowDot(ctx, 0, 2, 12, wisp, 0.45);
-  const body = blob([-7, 2, -5, -3, -2.2, -5, -2.2, -10, 2.2, -10, 2.2, -5, 5, -3, 7, 2, 5, 7.5, 0, 9, -5, 7.5]);
+  // Asit: yuvarlak dipli balon · ateş: konik (dibi geniş, boynu uzun) — elde iki ayrı siluet.
+  const body = wisp
+    ? poly([-8, 8, -2.4, -4, -2.4, -11, 2.4, -11, 2.4, -4, 8, 8])
+    : blob([-7, 2, -5, -3, -2.2, -5, -2.2, -10, 2.2, -10, 2.2, -5, 5, -3, 7, 2, 5, 7.5, 0, 9, -5, 7.5]);
   ctx.fillStyle = '#e8f6ff';
   ctx.fill(body);
   ctx.save();
@@ -1707,8 +2066,18 @@ function flask(ctx: Ctx, liquid: string, liquidS: string, wisp: string | null): 
   ctx.restore();
   ctx.lineWidth = 1.4;
   ctx.strokeStyle = WL;
+  ctx.lineJoin = 'round';
   ctx.stroke(body);
-  flat(ctx, rrect(-2.8, -13, 5.6, 4, 1.2), '#b8844c', WL, 1);
+  flat(ctx, rrect(-2.8, -14, 5.6, 4, 1.2), '#b8844c', WL, 1);
+  if (!inHand) return;
+  if (wisp) {
+    // Ağızdan tüten küçük alev (yalnız elde; ikon kadrajına sığmaz)
+    paint(ctx, blob([-2.4, -14, 0, -21, 2.6, -14.5, 0.4, -13]), '#ffb050', '#e0461e', WL, 1, '#fff0a8', 1);
+  } else {
+    // Asidin kabarcıkları
+    flat(ctx, ell(-1.5, -14.5, 1.3, 1.3), liquid, WL, 0.8);
+    flat(ctx, ell(1.8, -17.5, 1, 1), liquid, WL, 0.8);
+  }
 }
 
 function drawBomb(ctx: Ctx): void {
@@ -1855,10 +2224,51 @@ function solveGrip(kind: WeaponKind, p: ChibiPose): Grip {
     else { g.wx = -21 * m; g.wy = -22; g.ox = 21 * m; g.oy = -22; }
     return g;
   }
+  if (p.act === ACT_HURT) {
+    // İrkilme: silah eli aşağı-geri savrulur, boştaki el yüzün önünde.
+    if (v === 'side') {
+      g.wx = -7; g.wy = -23; g.ox = 9; g.oy = -47;
+      if (!item && fam !== 'shoot') g.wa = pole ? -PI / 2 - 0.5 : 2.3;
+      if (kind === 'daggers') g.oa = -2.2;
+    } else {
+      g.wx = -22 * m; g.wy = -22; g.ox = 8 * m; g.oy = -45;
+      if (!item && fam !== 'shoot' && !pole) g.wa = m > 0 ? 2.45 : 0.69;
+      if (kind === 'daggers') g.oa = -PI / 2 - 0.5 * m;
+    }
+    return g;
+  }
+  if (p.act === ACT_CHEER) {
+    // Zafer: iki el başın iki yanında havada, silah yukarı; tek karede el biraz daha yüksek.
+    const hop = p.pulse & 1;
+    // Yanda yumruk yüzün önünde, çenenin altından ileri-yukarı kalkar (yüzü örtmez);
+    // boştaki el başın arkasından görünür.
+    if (v === 'side') { g.wx = item ? 33 : 31; g.wy = (item ? -47 : -51) - hop * 3; g.ox = -20; g.oy = -66 - hop * 2; }
+    else { g.wx = -30 * m; g.wy = -57 - hop * 3; g.ox = 30 * m; g.oy = -57 + hop * 2; }
+    if (!item && fam !== 'shoot') g.wa = -PI / 2 + (v === 'side' ? 0.35 : -0.35 * m);
+    if (fam === 'shoot') g.wa = v === 'side' ? -0.35 : -PI / 2 - 0.2 * m;
+    if (kind === 'daggers') g.oa = -PI / 2 + 0.35 * m;
+    return g;
+  }
   if (p.act === 0) return g;
 
   const a = p.act - 1;
-  if (fam === 'swing') {
+  // Ters vuruş (zincirin ikinci adımı): aşağıdan yukarı kalkan yay.
+  const rev = (p.pulse & 1) === 1;
+  if (fam === 'swing' && rev) {
+    if (v === 'side') {
+      g.wx = [-6, 18, 6][a]; g.wy = [-20, -40, -60][a]; g.wa = [2.3, -0.55, -1.9][a];
+      g.ox = [4, -6, -4][a]; g.oy = [-30, -28, -30][a];
+      if (kind === 'daggers') g.oa = [1.8, 0.0, -1.2][a];
+    } else if (v === 'front') {
+      g.wx = [14, -4, -18][a]; g.wy = [-21, -36, -56][a]; g.wa = [1.4, -0.3, -1.9][a];
+      g.ox = [17, 18, 17][a]; g.oy = [-32, -27, -25][a];
+      if (kind === 'daggers') g.oa = [1.6, -0.2, -1.4][a];
+    } else {
+      g.wx = [-8, 12, 18][a]; g.wy = [-28, -46, -54][a]; g.wa = [2.4, -0.8, -1.6][a];
+      g.behind = a >= 1;
+      if (kind === 'daggers') g.oa = [2.2, -1.2, -1.9][a];
+    }
+  } else if (fam === 'swing') {
     if (v === 'side') {
       g.wx = [-8, 17, 13][a]; g.wy = [-55, -33, -20][a]; g.wa = [-2.3, -0.05, 1.0][a];
       g.ox = [4, -6, -6][a]; g.oy = [-33, -28, -26][a];
@@ -1874,7 +2284,9 @@ function solveGrip(kind: WeaponKind, p: ChibiPose): Grip {
     }
   } else if (fam === 'thrust') {
     if (v === 'side') {
-      g.wx = [-6, 17, 9][a]; g.wy = -31; g.wa = 0; g.ox = [3, 24, 16][a]; g.oy = -31;
+      // Ters adım: alçaktan yukarı doğru dürtüş.
+      g.wx = [-6, 17, 9][a]; g.wy = rev ? [-24, -36, -32][a] : -31; g.wa = rev ? [0.25, -0.2, -0.1][a] : 0;
+      g.ox = [3, 24, 16][a]; g.oy = rev ? g.wy : -31;
     } else if (v === 'front') {
       g.wx = -14; g.wy = [-44, -22, -32][a]; g.wa = PI / 2 - 0.12;
     } else {
@@ -1912,17 +2324,24 @@ function solveGrip(kind: WeaponKind, p: ChibiPose): Grip {
   return g;
 }
 
+const HAND_ITEM_SCALE = 1.2;
+/** Silah kahramanın elinde çiziliyor (ikonda değil): elde ek ayrıntılar. */
+let inHand = false;
+
 function weaponAt(ctx: Ctx, kind: WeaponKind, x: number, y: number, angle: number, g: Grip): void {
   ctx.save();
   ctx.translate(x, y);
   if (isHandItem(kind)) {
-    // Nesne elde, dik durur; fener elden sarkar
+    // Nesne elde, dik durur; fener elden sarkar. Oyun boyunda okunsun diye biraz iri.
     const dy = kind === 'lantern' ? -1 : kind === 'tome' ? -2 : -6;
-    ctx.translate(kind === 'tome' ? 0 : 0, dy);
+    ctx.translate(0, dy);
+    ctx.scale(HAND_ITEM_SCALE, HAND_ITEM_SCALE);
   } else {
     ctx.rotate(angle);
   }
+  inHand = true;
   drawWeapon(ctx, kind, g.drawn, g.glow);
+  inHand = false;
   ctx.restore();
 }
 
@@ -1938,13 +2357,17 @@ export function drawChibi(ctx: Ctx, cls: PlayerClass, kind: WeaponKind, p: Chibi
   const v = p.view;
   const g = solveGrip(kind, p);
   const showW = !p.noWeapon;
-  const waving = p.act === ACT_WAVE;
-  // Selamda kalkan sırta asılır; el boş kalsın.
+  // Selam ve zaferde boştaki kol başın önüne biner (baştan sonra çizilir).
+  const waving = p.act === ACT_WAVE || p.act === ACT_CHEER;
+  const sideCheer = p.act === ACT_CHEER && v === 'side';
+  // Selamda / zaferde kalkan sırta asılır; el boş kalsın.
   const shielded = cls === 'warrior' && kind === 'sword' && showW && !waving;
   const wide = L.robe;
-  const lean = v === 'side' ? (p.act === 1 ? -0.08 : p.act === 2 ? 0.14 : p.act === 3 ? 0.07 : 0) + p.lean : 0;
-  const headDx = v === 'side' ? (p.act === 2 ? 2 : p.act === 1 ? -1.5 : 0) : 0;
-  const headDy = p.act === 2 ? 1 : 0;
+  const lean = v === 'side' ? (p.act === 1 ? -0.08 : p.act === 2 ? 0.14 : p.act === 3 ? 0.07 : p.act === ACT_HURT ? -0.16 : 0) + p.lean : 0;
+  const headDx = v === 'side' ? (p.act === 2 ? 2 : p.act === 1 ? -1.5 : p.act === ACT_HURT ? -2.5 : 0) : 0;
+  // İrkilmede baş geriye atılır ve hafif yana yatar.
+  const headDy = p.act === 2 ? 1 : p.act === ACT_HURT ? -1.5 : 0;
+  const headTilt = p.act === ACT_HURT ? (v === 'side' ? -0.12 : 0.1) : p.act === ACT_CHEER && v !== 'side' ? -0.05 * ((p.pulse & 1) * 2 - 1) : 0;
 
   // Üst gövde dönüşümü: kalça çevresinde eğilme + nefes
   const upper = (): void => {
@@ -1971,12 +2394,16 @@ export function drawChibi(ctx: Ctx, cls: PlayerClass, kind: WeaponKind, p: Chibi
   const head = (): void => {
     ctx.save();
     ctx.translate(headDx, HEAD_Y + headDy);
+    if (headTilt !== 0) ctx.rotate(headTilt);
     hairView = v;
     art.hairBack(ctx, p);
     headSkin(ctx, L, v, art.ear === true);
     if (v === 'front') faceFront(ctx, L, p.face, art.mask === true);
     else if (v === 'side') faceSide(ctx, L, p.face, art.mask === true);
     art.hairFront(ctx, p);
+    drawAccessory(ctx, cls, v);
+    // Acı ve eforda şakakta ter damlası (saçın üstünde, okunsun diye)
+    if ((p.face === FACE.hurt || p.face === FACE.focus) && v !== 'back') sweatDrop(ctx, v === 'side' ? 4 : 22, -4);
     if (v === 'front') browsFront(ctx, p.face);
     else if (v === 'side') browsSide(ctx, p.face);
     ctx.restore();
@@ -2014,6 +2441,8 @@ export function drawChibi(ctx: Ctx, cls: PlayerClass, kind: WeaponKind, p: Chibi
   if (v === 'front' && !waving) { weaponOff(); if (g.off) hand(ctx, L, g.ox, g.oy); }
   // Başın boyna ve omuzlara düşürdüğü gölge
   occlude(ctx, headDx, SHOULDER_Y + 1.5, 15, 5.5, 0.32);
+  // Yandan zaferde kol başın altından geçer: baştan önce çizilir, yüzü hiç örtmez.
+  if (sideCheer) { armW(false); weaponMain(); hand(ctx, L, g.wx, g.wy); }
   ctx.restore();
 
   ctx.save();
@@ -2025,7 +2454,7 @@ export function drawChibi(ctx: Ctx, cls: PlayerClass, kind: WeaponKind, p: Chibi
   // 4) Silah ve silah eli en üstte
   ctx.save();
   upper();
-  if (v !== 'back' || !g.behind) {
+  if ((v !== 'back' || !g.behind) && !sideCheer) {
     if (v !== 'back') armW(false);
     weaponMain();
     hand(ctx, L, g.wx, g.wy);
@@ -2086,7 +2515,11 @@ export function drawChibiFx(ctx: Ctx, cls: PlayerClass, kind: WeaponKind, p: Chi
   const v = p.view;
   if (p.act === 2 && !p.noWeapon) {
     const fam = WEAPON_FAMILY[kind];
-    if (fam === 'swing') {
+    if (fam === 'swing' && (p.pulse & 1) === 1) {
+      if (v === 'side') arc(ctx, 6, -36, 36, 1.2, -1.45, tint);
+      else if (v === 'front') arc(ctx, 0, -32, 30, 0.6, -2.6, tint);
+      else arc(ctx, 2, -44, 34, -2.0, 0.6, tint);
+    } else if (fam === 'swing') {
       if (v === 'side') arc(ctx, 6, -34, 36, -1.5, 1.15, tint);
       else if (v === 'front') arc(ctx, 0, -28, 30, 3.75, 0.35, tint);
       else arc(ctx, 2, -46, 34, 0.5, -2.0, tint);
@@ -2101,6 +2534,15 @@ export function drawChibiFx(ctx: Ctx, cls: PlayerClass, kind: WeaponKind, p: Chi
       }
       ctx.globalAlpha = 1;
       ctx.restore();
+    }
+  }
+  if (p.act === ACT_CHEER && p.pulse >= 2) {
+    // Seviye atlama: altın yıldızlar başın çevresinde yükselir.
+    const rise = (p.pulse & 1) * 6;
+    for (let k = 0; k < SPARK_X.length; k++) {
+      if (((k + p.pulse) % 3) === 0) continue;
+      glowDot(ctx, SPARK_X[k] * 1.1, SPARK_Y[k] - rise, 7, '#ffe27a', 0.5);
+      sparkle(ctx, SPARK_X[k] * 1.1, SPARK_Y[k] - rise, k & 1 ? 5.4 : 3.8, k & 1 ? '#fff4c0' : '#ffd25e');
     }
   }
   if (p.act === 4) {
@@ -2245,6 +2687,23 @@ export function validateChibi(classes: readonly PlayerClass[] = Object.keys(ART)
   }
   for (const k of Object.keys(WEAPON_FAMILY) as WeaponKind[]) {
     if (!CHIBI_WEAPON_KINDS.includes(k)) problems.push(`silah çizimi yok: ${k}`);
+  }
+  // Görünümler: her kimliğin bir çizimi var, renkler geçerli, palet anahtarları sınıfınkiler.
+  for (const c of classes) {
+    const list = SKINS[c];
+    if (!list) continue;
+    if (list.length !== CLASS_COSMETICS[c].length) problems.push(`${c}: ${CLASS_COSMETICS[c].length} görünüm tanımlı, ${list.length} çizim var (ChibiHero.ts → SKINS)`);
+    if (list.length > MAX_COSMETICS_PER_CLASS) problems.push(`${c}: görünüm sayısı önbellek sınırını aşıyor`);
+    list.forEach((sk, i) => {
+      for (const [k, val] of Object.entries(sk.look ?? {})) {
+        if (!(k in BASE_LOOK[c])) problems.push(`${c} görünüm ${i}: bilinmeyen alan ${k}`);
+        if (typeof val === 'string' && !/^#[0-9a-f]{6}$/i.test(val)) problems.push(`${c} görünüm ${i}.${k}: renk değil (${val})`);
+      }
+      for (const [k, val] of Object.entries(sk.art ?? {})) {
+        if (!(k in BASE_PAL[c])) problems.push(`${c} görünüm ${i}: sınıf paletinde olmayan renk ${k}`);
+        if (!/^#[0-9a-f]{6}$/i.test(val)) problems.push(`${c} görünüm ${i}.${k}: renk değil (${val})`);
+      }
+    });
   }
   return problems;
 }

@@ -65,9 +65,10 @@ export const PORTRAIT_GREET_S = 1.5;
  * follows the 80:96 box). Does not clear. `greet` is the time since a
  * greeting started (seconds): while it is under PORTRAIT_GREET_S the hero
  * waves at the viewer instead of breathing; negative means no greeting.
+ * `skin` is the look's index in the class (`shared/cosmetics.ts` → `cosmeticIndex`).
  */
 export function drawPortraitAt(
-  ctx: CanvasRenderingContext2D, cls: PortraitClass, t: number, x: number, y: number, w: number, greet = -1,
+  ctx: CanvasRenderingContext2D, cls: PortraitClass, t: number, x: number, y: number, w: number, greet = -1, skin = 0,
 ): void {
   const D = w / PORTRAIT_W;
   const s = scaleFor(cls);
@@ -75,8 +76,8 @@ export function drawPortraitAt(
   const r = s / DU;
   const waving = greet >= 0 && greet < PORTRAIT_GREET_S;
   const f = waving
-    ? getHeroFrame(cls, 'down', HERO_ACTION.wave, Math.floor(greet * 8) & 3, undefined, false, r * D)
-    : getHeroFrame(cls, 'down', HERO_ACTION.idle, portraitPhase(cls, t), undefined, false, r * D);
+    ? getHeroFrame(cls, 'down', HERO_ACTION.wave, Math.floor(greet * 8) & 3, undefined, false, r * D, skin)
+    : getHeroFrame(cls, 'down', HERO_ACTION.idle, portraitPhase(cls, t), undefined, false, r * D, skin);
   // Feet centre in portrait units, then the hero tile's top-left corner.
   const feetY = PORTRAIT_H - HIP * s;
   const tlx = PORTRAIT_W / 2 - 8 * r;
@@ -92,11 +93,11 @@ export function drawPortraitAt(
  * Draw one portrait filling `ctx`'s canvas (clears it first). The canvas
  * should have the 80:96 shape; its width sets the bake density.
  */
-export function drawPortrait(ctx: CanvasRenderingContext2D, cls: PortraitClass, t: number, greet = -1): void {
+export function drawPortrait(ctx: CanvasRenderingContext2D, cls: PortraitClass, t: number, greet = -1, skin = 0): void {
   const c = ctx.canvas;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, c.width, c.height);
-  drawPortraitAt(ctx, cls, t, 0, 0, c.width, greet);
+  drawPortraitAt(ctx, cls, t, 0, 0, c.width, greet, skin);
   ctx.restore();
 }

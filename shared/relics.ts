@@ -317,8 +317,8 @@ export const RELICS: Readonly<Record<RelicId, RelicDef>> = {
   },
   kan_kadehi: {
     id: 'kan_kadehi', name: 'Kan Kadehi', rarity: 'rare', tags: ['shield'], icon: 'trophy',
-    effect: (r) => ({ pct: { lifesteal: R(0.013, r) } }),
-    describe: (r) => `Verdiğin hasarın ${pct(R(0.013, r))} oranında can kazanırsın`,
+    effect: (r) => ({ pct: { lifesteal: R(0.012, r) } }),
+    describe: (r) => `Verdiğin hasarın ${pct(R(0.012, r))} oranında can kazanırsın`,
   },
 
   // --- Hız ---

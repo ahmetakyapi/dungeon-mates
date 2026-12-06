@@ -307,13 +307,13 @@ io.on('connection', (socket) => {
     room.handleSelectBlessing(socket.id, data.blessingId);
   });
 
-  socket.on('player:class_select', ({ playerClass, meta }) => {
+  socket.on('player:class_select', ({ playerClass, meta, cosmetic }) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     if (!isPlayerClass(playerClass)) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
-    room.handleClassSelect(socket.id, playerClass, meta);
+    room.handleClassSelect(socket.id, playerClass, meta, cosmetic);
   });
 
   socket.on('player:ready', () => {
@@ -414,6 +414,14 @@ io.on('connection', (socket) => {
     room.handleShopReroll(socket.id);
   });
 
+  socket.on('player:pick_path', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handlePickPath(socket.id, data?.path);
+  });
+
   socket.on('player:shop_done', () => {
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
@@ -429,6 +437,17 @@ io.on('connection', (socket) => {
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleChat(socket.id, data.text);
+  });
+
+  // Takım olayı (shared/coop.ts): işaret, söz, zar, oy, bağış. Genel sınırın
+  // üstüne CoopDirector kendi jeton kovasını ve beklemelerini uygular.
+  socket.on('coop:action', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    if (!data || typeof data !== 'object' || typeof data.t !== 'string') return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handleCoopAction(socket.id, data);
   });
 
   socket.on('disconnect', (reason) => {

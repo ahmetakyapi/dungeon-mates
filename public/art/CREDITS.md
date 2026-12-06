@@ -15,11 +15,20 @@ görsellerde renk tonu değiştirildi.
 Hepsi CC0 (kamu malı):
 
 - rubberduck, "Handpainted Rock Textures" (`floor_crypt`, `top_cavern`)
+- rubberduck, "2K Handpainted Style Textures" (`top_crypt` ← hp_02,
+  `wear_crypt` ← hp_04; koyultuldu, rengi kısıldı)
 - Cethiel, "Tileable Bricks Ground Textures Set 1" (`floor_cavern`)
 - drummyfish, "Big Pack of Hand Painted Tiling Textures"
-  (`floor_fire`, `wall_fire`, `top_crypt`, `top_fire`)
+  (`wall_fire`, `top_fire`)
+- melle, "Handpainted Stone Texture" (`floor_fire` ← lavastone; taşlar sıcak
+  bazalt tonuna, çatlaklar kor rengine çevrildi)
+- pamnawi, "Handpainted Stone Ground Texture 2K" (`wear_cavern` ← rockground,
+  `wear_fire` ← rockground3; koyultuldu, `wear_fire` kızıla tonlandı)
 - illin, "Handpainted Rock Walls" (`wall_crypt`, `wall_cavern`)
 - LuminousDragonGames, "2 Seamless Lava Tiles" (`lava`)
+
+`wear_*` dokuları zeminin üstüne pişirmede yumuşak bir maskeyle karıştırılan
+ikinci malzemedir (`renderer/PaintedWorld.ts` → `blendWear`).
 
 Kaynak: opengameart.org
 

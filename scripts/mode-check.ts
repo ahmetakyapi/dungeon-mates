@@ -91,8 +91,12 @@ function finishFloor(room: GameRoom): void {
       const p = (room['players'] as Map<string, { state: { position: { x: number; y: number } } }>).get(actor)!;
       p.state.position.x = x + 0.5;
       p.state.position.y = y + 0.5;
-      room.handleInteract(actor);
-      tick(room, 2);
+      // A weapon or a floor piece underfoot takes the first press (as for a
+      // player); press again until the stairs answer.
+      for (let press = 0; press < 4 && floorOf(room) === startFloor && room.getPhase() !== 'shopping'; press++) {
+        room.handleInteract(actor);
+        tick(room, 2);
+      }
       return;
     }
   }

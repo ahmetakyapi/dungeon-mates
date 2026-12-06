@@ -10,6 +10,11 @@ import { useSound } from '@/hooks/useSound';
 import { HUD } from '@/components/game/HUD';
 import { ChallengeRuntime } from '@/components/game/challenges/ChallengeRuntime';
 import { ChallengesButton } from '@/components/game/challenges/ChallengesButton';
+import { CodexButton } from '@/components/game/codex/CodexButton';
+import { applyCodexRun, noteCodexProgress } from '@/lib/codex-store';
+import { StartBoonToggle } from '@/components/game/floors/StartBoonToggle';
+import { setStartBoonPref, startBoonPref } from '@/lib/hints';
+import { loadChallenges } from '@/lib/challenge-store';
 import { PlayerTitle } from '@/components/game/challenges/PlayerTitle';
 import { ClassSelect } from '@/components/game/ClassSelect';
 import { LoadingScreen } from '@/components/game/LoadingScreen';
@@ -22,19 +27,24 @@ import { ChatBox } from '@/components/game/ChatBox';
 import { Lobby } from '@/components/game/Lobby';
 import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
-import { themeFloorOf, modeDef, dailyKey } from '../../../shared/types';
+import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked } from '../../../shared/types';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
 import { BotControls } from '@/components/game/BotControls';
 import { ModePicker, ModeBadge } from '@/components/game/ModePicker';
 import { EventBanner } from '@/components/game/hud/EventBanner';
+import { FloorNotes } from '@/components/game/hud/FloorNotes';
+import { PathChoice } from '@/components/game/floors/PathChoice';
 import { BuildSheet } from '@/components/game/BuildSheet';
 import { Button, Chip, Panel, Icon, Screen, CLASS_ICON } from '@/components/game/ui';
 import { GameErrorBoundary } from '@/components/game/ErrorBoundary';
 import { JoinPrompt } from '@/components/game/JoinPrompt';
 import { useTransitionRouter } from '@/components/fx/PageTransition';
+import { CoopStrip } from '@/components/game/coop/CoopStrip';
+import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
+import type { CoopAction } from '../../../shared/types';
 import type { PlayerInput, GamePhase, PlayerState } from '../../../shared/types';
-import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay, resolveWeapon, WEAPON_BY_ID, WEAPON_PICKUP_RADIUS } from '../../../shared/types';
-import type { PlayerClass } from '../../../shared/types';
+import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay, resolveWeapon, WEAPON_BY_ID, WEAPON_PICKUP_RADIUS, comboTierOf } from '../../../shared/types';
+import type { CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
 import { loadSettings, saveSettings, prefersReducedMotion, DEFAULT_SETTINGS, type GameSettings } from '@/lib/settings';
@@ -159,10 +169,14 @@ function GamePage() {
     curses,
     setCurses,
     runEvents,
+    floorNotes,
+    pathOffer,
+    pickPath,
     selectBlessing,
     runSummary,
     runProgress,
     setTitle,
+    coopAction,
   } = useGameSocket();
 
   const [gameOverStats, setGameOverStats] = useState<{
@@ -868,9 +882,26 @@ function GamePage() {
     }
   }, [phase, gameState, playerId, difficulty, mode, runSummary]);
 
+  // Kodeks: yalnız sunucunun sefer sayaçlarından (ara sayaçlar birleşir, bitiş bir kez işlenir).
+  useEffect(() => { if (runProgress) noteCodexProgress(runProgress); }, [runProgress]);
+  useEffect(() => { if (runSummary) applyCodexRun(runSummary); }, [runSummary]);
+
   // Hand the player's persistent bonuses to the server when the run starts.
-  const handleSelectClass = useCallback((playerClass: PlayerClass) => {
-    selectClass(playerClass, metaBonuses(loadMeta()));
+  // Başlangıç Lütfu: rütbe ve tercih cihazda (anahtar yalnız rütbe yetince görünür);
+  // sunucu bayrağı alan oyuncuya sefer başında tek bir tılsım teklifi açar.
+  const [startBoon, setStartBoon] = useState(true);
+  useEffect(() => { setStartBoon(startBoonPref()); }, []);
+  const pickedClassRef = useRef<{ cls: PlayerClass; cosmetic?: CosmeticId } | null>(null);
+  const handleSelectClass = useCallback((playerClass: PlayerClass, cosmetic?: CosmeticId) => {
+    pickedClassRef.current = { cls: playerClass, cosmetic };
+    selectClass(playerClass, { ...metaBonuses(loadMeta()), startBoon: startBoon && startBoonUnlocked(loadChallenges()) }, cosmetic);
+  }, [selectClass, startBoon]);
+  const toggleStartBoon = useCallback((on: boolean) => {
+    setStartBoon(on);
+    setStartBoonPref(on);
+    // Sınıf zaten seçildiyse tercihi sunucuya yeniden bildir (seçim tekrarı zararsız).
+    const picked = pickedClassRef.current;
+    if (picked) selectClass(picked.cls, { ...metaBonuses(loadMeta()), startBoon: on && startBoonUnlocked(loadChallenges()) }, picked.cosmetic);
   }, [selectClass]);
 
   const handlePlayAgain = useCallback(() => {
@@ -964,7 +995,11 @@ function GamePage() {
         const def = COMBAT_LABELS[ev.label];
         renderer?.addCombatLabel?.(ev.targetId, def.text, def.color);
         if (ev.label === 'miss') sound.playMiss(tx, ty);
-        else sound.playBlock(tx, ty);
+        // Hamleler: Kusursuz/Savuşturma ring from the hero's own state edge,
+        // Kaynatma/Işık Patlaması from their zone; İnfaz lands like a crit.
+        else if (ev.label === 'execute') sound.playCriticalHit(tx, ty);
+        else if (ev.label === 'parry') { if (ev.targetId !== playerId) sound.playBlock(tx, ty); }
+        else if (ev.label !== 'perfect' && ev.label !== 'catalyst' && ev.label !== 'ward_burst') sound.playBlock(tx, ty);
         continue;
       }
       if (renderer?.queueDamageMeta) {
@@ -1013,7 +1048,7 @@ function GamePage() {
     const localPlayer = playerId ? players[playerId] : undefined;
     if (!localPlayer) return;
     const combo = (localPlayer as PlayerState & { comboCount?: number }).comboCount ?? 0;
-    const tier = combo >= 10 ? 3 : combo >= 6 ? 2 : combo >= 4 ? 1 : 0;
+    const tier = comboTierOf(combo);
     if (tier > prevComboTierRef.current) {
       sound.playComboTier(tier);
     }
@@ -1130,6 +1165,27 @@ function GamePage() {
   // Chat is for people: with only bots alongside, it would just cover the screen.
   const hasHumanMates = useMemo(() => playerList.some((p) => p.id !== playerId && !p.isBot), [playerList, playerId]);
 
+  // ====== CO-OP: pings, emote wheel, team strip (shared/coop.ts) ======
+  const coopStateRef = useRef(gameState);
+  coopStateRef.current = gameState;
+  const [pingWheelSignal, setPingWheelSignal] = useState(0);
+  const coopLive = !!gameState?.coop && (phase === 'playing' || phase === 'boss') && !gameOverStats;
+  const coopToWorld = useCallback((clientX: number, clientY: number) => {
+    const r = rendererRef.current as { screenToWorld?: (x: number, y: number) => { x: number; y: number } | null } | null;
+    return r?.screenToWorld ? r.screenToWorld(clientX, clientY) : null;
+  }, [rendererRef]);
+  const coopSelfPos = useCallback(() => {
+    const me = coopStateRef.current?.players[playerId];
+    return me ? { x: me.position.x + 0.5, y: me.position.y + 0.5 } : null;
+  }, [playerId]);
+  const handleCoopAction = useCallback((action: CoopAction) => {
+    coopAction(action);
+  }, [coopAction]);
+  const handleMapPing = useCallback((x: number, y: number) => {
+    coopAction({ t: 'ping', kind: 'here', x, y, map: true });
+  }, [coopAction]);
+  const openPingWheel = useCallback(() => setPingWheelSignal((n) => n + 1), []);
+
   // ====== INVITE: ASK FOR A NAME ======
   if (awaitingName && roomParam) {
     return (
@@ -1183,7 +1239,7 @@ function GamePage() {
           onDifficultyChange={setDifficulty}
           difficultyLocked={!!modeDef(mode).fixedDifficulty}
           rulesExtra={<ModePicker value={mode} canEdit={hostId === playerId} onChange={setMode} curses={curses} onCursesChange={setCurses} />}
-          headerExtra={<ChallengesButton />}
+          headerExtra={<><ChallengesButton /><CodexButton /></>}
           playersExtra={playerId ? <BotControls players={players} canEdit={hostId === playerId} onAdd={addBot} onRemove={removeBot} /> : undefined}
           minPlayers={MIN_PLAYERS_TO_START}
           onStart={startRoom}
@@ -1215,6 +1271,7 @@ function GamePage() {
           headerSlot={(
             <>
               <ModeBadge value={mode} canEdit={isSolo || hostId === playerId} onChange={setMode} curses={curses} onCursesChange={setCurses} />
+              <StartBoonToggle on={startBoon} onChange={toggleStartBoon} />
               <BotControls variant="badge" players={players} canEdit={hostId === playerId} onAdd={addBot} onRemove={removeBot} />
               <DifficultyBadge
                 value={difficulty}
@@ -1262,12 +1319,33 @@ function GamePage() {
           blessings={gameState.blessings?.[playerId]}
           onPause={phase === 'playing' || phase === 'boss' ? openPauseMenu : undefined}
           trackerSlot={setTrackerSlot}
+          coopExtra={gameState.coop ? (
+            <CoopStrip gameState={gameState} localId={playerId} compact={isTouchDevice} onAction={handleCoopAction} />
+          ) : undefined}
+          topRightExtra={coopLive && isTouchDevice ? <PingButton onOpen={openPingWheel} small /> : undefined}
+          onMapPing={gameState.coop ? handleMapPing : undefined}
         />
       )}
+
+      {/* Co-op ping / emote wheel (G, middle click, touch button) */}
+      <PingWheel
+        enabled={coopLive}
+        isTouch={isTouchDevice}
+        openSignal={pingWheelSignal}
+        canGive={(localPlayer?.gold ?? 0) > 0 && hasHumanMates}
+        onAction={handleCoopAction}
+        toWorld={coopToWorld}
+        selfPos={coopSelfPos}
+      />
 
       {/* Sefer olayları ve mod duyuruları (game:run_event) */}
       {localPlayer && gameState && !gameOverStats && (phase === 'playing' || phase === 'boss') && (
         <EventBanner events={runEvents} gameState={gameState} player={localPlayer} isTouchDevice={isTouchDevice} />
+      )}
+
+      {/* Kat keşfi: sayfa, gizli kasa, hedef, perde odası (game:floor_note) */}
+      {localPlayer && gameState && !gameOverStats && (phase === 'playing' || phase === 'boss') && (
+        <FloorNotes notes={floorNotes} gameState={gameState} player={localPlayer} isTouchDevice={isTouchDevice} slot={trackerSlot} />
       )}
 
       {/* Solo lives indicator removed — lives shown in HUD */}
@@ -1480,6 +1558,9 @@ function GamePage() {
           onBuy={buyItem}
           onReroll={rerollShop}
           onContinue={shopDone}
+          pathChoice={pathOffer ? (
+            <PathChoice offer={pathOffer} playerId={playerId} players={gameState?.players ?? {}} onPick={pickPath} />
+          ) : undefined}
         />
       )}
     </main>

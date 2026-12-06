@@ -14,8 +14,9 @@
 // ==========================================
 
 import type { Direction, GameState, GroundZoneKind, MonsterState, PlayerState, ProjectileState } from '../../../shared/types';
-import { HERO_ACTION } from './HeroSprites';
-import { TILE_SIZE } from '../../../shared/types';
+import { HERO_ACTION, setHeroSkin } from './HeroSprites';
+import { cosmeticIndex } from '../../../shared/cosmetics';
+import { TILE_SIZE, CHAIN_LENGTH } from '../../../shared/types';
 import { SoundManager } from '../audio/SoundManager';
 import type { ParticleSystem } from './ParticleSystem';
 import type { SpriteRenderer } from './SpriteRenderer';
@@ -24,20 +25,26 @@ import { drawGroundZone } from './ClassSprites';
 import {
   GROUND_OFFSET_X, GROUND_OFFSET_Y,
   drawAmbushMark, drawBlindMark, drawEmpoweredHalo, drawEmpoweredMark, drawRootMark, drawSkillZone, drawWard,
+  drawShadowMark, drawFocusAura, drawGuardFlash, drawFinisherHalo, emitPerfectDodge, emitParry,
   emitBlink, emitEmber, emitFrostBurst, emitPuff, emitQuake, emitSmokeBurst, emitSnareSnap, emitWard, emitWardBreak,
 } from './SkillFx';
 
-type PlayerTrack = { x: number; y: number; ability: boolean; ult: number; barrier: number };
+type PlayerTrack = { x: number; y: number; ability: boolean; ult: number; barrier: number; focus: number };
 type FlaskTrack = { x: number; y: number; seen: number };
 type ZoneTrack = { x: number; y: number; radius: number; kind: GroundZoneKind; seen: number; phase: number };
-type Ghost = { active: boolean; x: number; y: number; facing: Direction; life: number; maxLife: number };
+/** `skin` / `weapon`: the rogue's own look and weapon, so the afterimage matches the hero. */
+type Ghost = { active: boolean; x: number; y: number; facing: Direction; life: number; maxLife: number; skin: number; weapon: string | undefined };
 
 const GHOST_COUNT = 6;
 const GHOST_LIFE = 0.34; // seconds
+/** Hamleler: a finisher in flight is ringed in this warm white. */
+const FINISHER_HALO = '#fde68a';
 
 export type ClassFxHooks = {
   /** Screen flash + scorch decal for the big blast; owned by GameRenderer. */
   onBrewBlast(worldX: number, worldY: number, radiusPx: number): void;
+  /** Hamleler: Kusursuz Kaçış / Savuşturma landed — ring, glint, hitstop for the local hero. */
+  onMove(kind: 'perfect' | 'parry', worldX: number, worldY: number, mine: boolean): void;
 };
 
 export class ClassFx {
@@ -55,7 +62,7 @@ export class ClassFx {
     private readonly hooks: ClassFxHooks,
   ) {
     for (let i = 0; i < GHOST_COUNT; i++) {
-      this.ghosts.push({ active: false, x: 0, y: 0, facing: 'down', life: 0, maxLife: GHOST_LIFE });
+      this.ghosts.push({ active: false, x: 0, y: 0, facing: 'down', life: 0, maxLife: GHOST_LIFE, skin: 0, weapon: undefined });
     }
   }
 
@@ -90,7 +97,7 @@ export class ClassFx {
       const p = players[i];
       let track = this.players.get(p.id);
       if (!track) {
-        track = { x: p.position.x, y: p.position.y, ability: p.abilityActive, ult: p.ultimateCooldownTicks, barrier: p.barrierHp ?? 0 };
+        track = { x: p.position.x, y: p.position.y, ability: p.abilityActive, ult: p.ultimateCooldownTicks, barrier: p.barrierHp ?? 0, focus: p.focus ?? 0 };
         this.players.set(p.id, track);
         continue;
       }
@@ -104,9 +111,21 @@ export class ClassFx {
         this.sound()?.playWardBreak(p.position.x, p.position.y);
       }
       track.barrier = barrier;
+      // Hamleler: focus jumping up = a perfect dodge (mid-roll) or a parry (shield up).
+      const focus = p.focus ?? 0;
+      if (focus > track.focus + 1 && p.alive) {
+        const cx = p.position.x * TILE_SIZE + TILE_SIZE / 2;
+        const cy = p.position.y * TILE_SIZE + TILE_SIZE / 2;
+        const kind = p.dodging ? 'perfect' : 'parry';
+        if (particlesOn) {
+          if (kind === 'perfect') emitPerfectDodge(this.particles, cx, cy); else emitParry(this.particles, cx, cy);
+        }
+        this.hooks.onMove(kind, cx, cy, p.id === localPlayerId);
+      }
+      track.focus = focus;
       if (p.class === 'rogue' && p.alive) {
         if (p.abilityActive && !track.ability) {
-          this.spawnDash(track.x, track.y, p.position.x, p.position.y, p.facing, particlesOn);
+          this.spawnDash(track.x, track.y, p.position.x, p.position.y, p.facing, particlesOn, cosmeticIndex(p.class, p.cosmetic), p.weapon);
           this.sound()?.playShadowStep(p.position.x, p.position.y);
           if (p.id === localPlayerId) this.camera.shake(1.6, 140);
         }
@@ -245,12 +264,24 @@ export class ClassFx {
         if (particlesOn) emitPuff(this.particles, wx, wy, rpx);
         snd?.playPotionPuff(tx, ty);
         break;
+      // Hamleler: Kaynatma and Işık Patlaması.
+      case 'catalyst':
+        if (particlesOn) emitPuff(this.particles, wx, wy, rpx);
+        snd?.playAcidPool(tx, ty);
+        break;
+      case 'ward_burst':
+        if (particlesOn) emitWardBreak(this.particles, wx, wy);
+        snd?.playHolyWard(tx, ty);
+        if (mine) this.camera.shake(2, 160);
+        break;
       default:
         break;
     }
   }
 
-  private spawnDash(fromX: number, fromY: number, toX: number, toY: number, facing: Direction, particlesOn: boolean): void {
+  private spawnDash(
+    fromX: number, fromY: number, toX: number, toY: number, facing: Direction, particlesOn: boolean, skin: number, weapon: string | undefined,
+  ): void {
     const dx = toX - fromX;
     const dy = toY - fromY;
     // A step with no travel (dashed straight into a wall) leaves nothing behind.
@@ -263,6 +294,8 @@ export class ClassFx {
       g.x = fromX + dx * t;
       g.y = fromY + dy * t;
       g.facing = facing;
+      g.skin = skin;
+      g.weapon = weapon;
       // Ghosts nearer the start fade first, so the trail collapses toward the rogue.
       g.maxLife = GHOST_LIFE * (0.55 + t * 0.6);
       g.life = g.maxLife;
@@ -308,7 +341,8 @@ export class ClassFx {
       if (!m.alive) continue;
       const rooted = (m.rootTicks ?? 0) > 0;
       const blind = (m.blindTicks ?? 0) > 0;
-      if (!rooted && !blind) continue;
+      const mark = m.markTicks ?? 0;
+      if (!rooted && !blind && mark <= 0) continue;
       const wx = m.position.x * TILE_SIZE;
       const wy = m.position.y * TILE_SIZE;
       if (!this.camera.isVisible(wx - 8, wy - 8, 48, 48)) continue;
@@ -317,12 +351,15 @@ export class ClassFx {
       const sy = Math.floor(wy - camY);
       if (rooted) drawRootMark(ctx, sx, sy, size, animFrame);
       if (blind) drawBlindMark(ctx, sx, sy, size, animFrame);
+      if (mark > 0) drawShadowMark(ctx, sx, sy, size, animFrame, mark);
     }
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
       if (!p.alive) continue;
       const barrier = (p.barrierHp ?? 0) > 0;
-      if (!barrier && !p.ambushReady && !p.empoweredNext) continue;
+      const focus = (p.focus ?? 0) > 0;
+      const guard = (p.guard ?? 0) > 0;
+      if (!barrier && !p.ambushReady && !p.empoweredNext && !focus && !guard) continue;
       const wx = p.position.x * TILE_SIZE;
       const wy = p.position.y * TILE_SIZE;
       if (!this.camera.isVisible(wx - 8, wy - 8, 32, 32)) continue;
@@ -331,11 +368,17 @@ export class ClassFx {
       if (barrier) drawWard(ctx, sx, sy, animFrame);
       if (p.ambushReady) drawAmbushMark(ctx, sx, sy, animFrame);
       if (p.empoweredNext) drawEmpoweredMark(ctx, sx, sy, animFrame);
+      if (focus) drawFocusAura(ctx, sx, sy, animFrame);
+      if (guard) drawGuardFlash(ctx, sx, sy, animFrame);
     }
     for (let i = 0; i < projectiles.length; i++) {
       const proj = projectiles[i];
-      if (!proj.empowered) continue;
-      drawEmpoweredHalo(ctx, Math.floor(proj.position.x * TILE_SIZE - camX), Math.floor(proj.position.y * TILE_SIZE - camY), animFrame);
+      const finisher = (proj.chain ?? 0) >= CHAIN_LENGTH && proj.type !== 'sword_slash' && proj.type !== 'dagger_slash';
+      if (!proj.empowered && !finisher) continue;
+      const psx = Math.floor(proj.position.x * TILE_SIZE - camX);
+      const psy = Math.floor(proj.position.y * TILE_SIZE - camY);
+      if (proj.empowered) drawEmpoweredHalo(ctx, psx, psy, animFrame);
+      else drawFinisherHalo(ctx, psx, psy, animFrame, FINISHER_HALO);
     }
     ctx.globalAlpha = 1;
   }
@@ -347,12 +390,14 @@ export class ClassFx {
       if (!g.active) continue;
       const k = g.life / g.maxLife;
       ctx.globalAlpha = 0.5 * k;
+      setHeroSkin(g.skin);
       this.sprites.drawPlayer(
         ctx, Math.floor(g.x * TILE_SIZE - camX), Math.floor(g.y * TILE_SIZE - camY),
         'rogue', g.facing, true, animFrame, false, false, false, false, false, 0, true,
-        undefined, HERO_ACTION.attack, 1,
+        g.weapon, HERO_ACTION.attack, 1,
       );
     }
+    setHeroSkin(0);
     ctx.globalAlpha = 1;
   }
 }

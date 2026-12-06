@@ -61,6 +61,13 @@ export const MAP_ICONS: Record<string, MapIcon> = {
   cursed_chest: { d: 'M3 11h18v8c0 .6-.4 1-1 1H4c-.6 0-1-.4-1-1Zm1-6h16c.6 0 1 .4 1 1v3.5H3V6c0-.6.4-1 1-1Z' },
   trial: { d: 'M6 3h12v2.2l-4.6 6.8 4.6 6.8V21H6v-2.2l4.6-6.8L6 5.2Z' },
   totem: { d: 'M10 3h4v6h6v4h-6v8h-4v-8H4V9h6Z' },
+  // Kat keşfi (shared/floors.ts → FLOOR_PROP_INFO / SET_PIECES).
+  lore: { d: 'M6 3h9l3 3v15H6Zm2.5 5v1.6h7V8Zm0 3.5v1.6h7v-1.6Zm0 3.5v1.6h5V15Z', color: '#f3dfa2', label: 'Kayıp Sayfa' },
+  wisp: { d: 'M12 2.5c2.6 3 5.5 5.6 5.5 9.6a5.5 5.5 0 0 1-11 0c0-2 1-3.4 2-4.6.3 1.6 1.1 2.6 2.2 3C10 8 10.8 5 12 2.5Z', color: '#b9f3ff', label: 'Gezgin Ruh' },
+  secret: { d: 'M4 4h16v16H4Zm7 2.2-1.6 4.3 2.4 1.5-2.6 5.8 5-6.7-2.5-1.4 1.4-3.5Z', color: '#c8a27a', label: 'Çatlak Duvar', evenOdd: true },
+  sp_crypt: { d: 'M7 3h10l2 4v13H5V7Zm4 4v3H8v2h3v6h2v-6h3v-2h-3V7Z', color: '#d6c29a', label: 'Lahit Odası', evenOdd: true },
+  sp_crystal: { d: 'M12 2 16 8 14 21h-4L8 8Zm-6.5 6L8 11l-1 8H4.5L3.5 11Zm13 0 2 3-1 8H17l-1-8Z', color: '#7fd6ff', label: 'Kristal Mağarası' },
+  sp_forge: { d: 'M12 2.5c3 3.5 6 6.4 6 10.5a6 6 0 0 1-12 0c0-2.4 1.2-4 2.4-5.4.3 1.8 1.2 3 2.5 3.4C10.3 8.3 11 5.4 12 2.5Z', color: '#ff8a3d', label: 'Kor Bacaları' },
   /** Anything without its own icon. */
   generic: { d: 'M12 4l8 8-8 8-8-8Z' },
 };

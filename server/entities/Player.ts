@@ -30,6 +30,17 @@ import {
   resolveWeapon,
   type WeaponDef,
   type BuildStats,
+  CHAIN_LENGTH,
+  CHAIN_TUNING,
+  CHAIN_FINISHERS,
+  COMBO_TIERS,
+  COMBO_TUNING,
+  DODGE_CANCEL,
+  PARRY,
+  PERFECT_DODGE,
+  SKILL_LINKS,
+  comboTierOf,
+  finisherFor,
 } from '../../shared/types';
 import { Projectile } from './Projectile';
 import { buildWeaponAttack } from '../WeaponEffects';
@@ -130,8 +141,6 @@ const HITSTOP_CRIT_TICKS = 3;     // ~150ms
 const HITSTOP_BOSS_TICKS = 4;     // ~200ms
 const KNOCKBACK_DECAY = 0.82;     // per tick
 const KNOCKBACK_MIN = 0.02;
-const COMBO_EXPIRY_TICKS = 20;    // 1s at 20 TPS
-const COMBO_CRIT_THRESHOLD = 4;   // 4th hit within window = guaranteed crit + bonus
 
 const SOLO_MANA_REGEN = 0.06;
 const SOLO_HP_REGEN = 0.01;
@@ -156,6 +165,25 @@ const REVIVE_CHANNEL_TICKS = 30;
 const REVIVE_DECAY_PER_TICK = 1;
 
 export type MonsterTarget = { position: Vec2; alive: boolean };
+
+/**
+ * Hamleler (shared/moves.ts) — something a move did that the room must finish:
+ * slow the monsters around a perfect dodge, stun the ones a parry turned away,
+ * burst a broken ward, say "İnfaz!". Player records, `server/CombatMoves.ts`
+ * drains once per tick. Rare, so plain objects are fine.
+ */
+export type MoveEventKind = 'perfect' | 'parry' | 'execute' | 'burst' | 'ward_burst' | 'catalyst';
+export type MoveEvent = {
+  kind: MoveEventKind;
+  /** Whose / what it happened to (player id, or monster id for execute/burst). */
+  targetId: string;
+  x: number;
+  y: number;
+  /** ward_burst: barrier size; burst/catalyst: radius. */
+  amount: number;
+  /** Credit for the damage (the healer behind a ward burst); defaults to the player. */
+  sourceId: string;
+};
 
 export type AuraBuffs = {
   defense: number;   // +% damage reduction
@@ -225,6 +253,27 @@ export class Player {
   private ambushTicks = 0;
   /** Büyücü pasifi: fireballs thrown since the last empowered one. */
   private basicAttackCount = 0;
+  // --- Hamleler (shared/moves.ts) ---
+  /** Last executed chain step (0 = no live chain). */
+  private chainStep = 0;
+  /** The last basic attack was a finisher: the next one waits a little longer. */
+  private lastWasFinisher = false;
+  /** Tick a cancel-granting action ended (dodge, Gölge Adımı); -1e9 = none. */
+  private cancelTick = -1e9;
+  /** Kusursuz Kaçış / Savuşturma reward: the next attack is a crit finisher. */
+  private focusTicks = 0;
+  /** The next rollCrit is a sure crit (the focused finisher). */
+  private critPending = false;
+  /** Savaşçı: parry window left on a fresh Kalkan Duvarı. */
+  private guardTicks = 0;
+  private parriedThisGuard = false;
+  private perfectThisDodge = false;
+  /** Who cast the Kutsal Kalkan currently on this player (ward burst credit). */
+  private wardSourceId = '';
+  private wardAmount = 0;
+  private tickNow = 0;
+  /** Drained by server/CombatMoves.ts every tick. */
+  public readonly moveEvents: MoveEvent[] = [];
   /** Savaşçı pasifi: an ally is standing close — GameRoom refreshes this. */
   public allyNear = false;
   /** Accumulated ticks of a teammate's revive channel on this player. */
@@ -362,15 +411,69 @@ export class Player {
     if (ticks > this.state.hitStopTicks) this.state.hitStopTicks = ticks;
   }
 
-  /** Register an attack for combo tracking; returns true if this hit triggered combo crit */
+  /**
+   * Ritim (shared/moves.ts → COMBO_TUNING): count a landed basic-attack hit.
+   * Returns true when this hit is the streak's sure crit (every `critEvery`th).
+   * At the top tier every hit also shaves the ultimate's cooldown.
+   */
   registerComboHit(currentTick: number): boolean {
     if (currentTick > this.state.comboExpiry) {
       this.state.comboCount = 1;
     } else {
       this.state.comboCount += 1;
     }
-    this.state.comboExpiry = currentTick + COMBO_EXPIRY_TICKS;
-    return this.state.comboCount >= COMBO_CRIT_THRESHOLD;
+    this.state.comboExpiry = currentTick + COMBO_TUNING.expiryTicks;
+    if (comboTierOf(this.state.comboCount) >= COMBO_TIERS.length && this.ultimateCooldownTicks > 0) {
+      this.ultimateCooldownTicks = Math.max(0, this.ultimateCooldownTicks - COMBO_TUNING.ultTicksPerHit);
+    }
+    return this.state.comboCount % COMBO_TUNING.critEvery === 0;
+  }
+
+  // --- Hamleler (shared/moves.ts) ---
+
+  pushMoveEvent(kind: MoveEventKind, targetId: string, x: number, y: number, amount: number, sourceId?: string): void {
+    // A room that never drains (a test harness) must not grow this forever.
+    if (this.moveEvents.length >= 32) this.moveEvents.shift();
+    this.moveEvents.push({ kind, targetId, x, y, amount, sourceId: sourceId ?? this.state.id });
+  }
+
+  /** Give back a fraction of the E skill's full cooldown (Gölge İşareti, Savuşturma). */
+  refundAbilityCooldown(fraction: number): void {
+    this.abilityCooldownTicks = Math.max(0, Math.floor(this.abilityCooldownTicks - ABILITY_MAX_COOLDOWNS[this.state.class] * fraction));
+  }
+
+  /** Read-only views for the companion AI and the checks. */
+  getChainStep(): number { return this.chainStep; }
+  getFocusTicks(): number { return this.focusTicks; }
+  getGuardTicks(): number { return this.guardTicks; }
+
+  /**
+   * Which chain step the next basic attack would be. A focused attack (perfect
+   * dodge / parry) jumps straight to the finisher. Otherwise the chain goes on
+   * if the press comes within the window after the cooldown — measured from the
+   * last attack, or from a dodge / Gölge Adımı that ended after it.
+   */
+  private nextChainStep(currentTick: number, cooldown: number): number {
+    if (this.focusTicks > 0) return CHAIN_LENGTH;
+    if (this.chainStep <= 0 || this.chainStep >= CHAIN_LENGTH) return 1;
+    return this.chainAlive(currentTick, cooldown) ? this.chainStep + 1 : 1;
+  }
+
+  private chainAlive(currentTick: number, cooldown: number): boolean {
+    const last = this.state.lastAttackTime;
+    if (this.cancelTick > last) return currentTick - this.cancelTick <= CHAIN_TUNING.windowTicks;
+    return currentTick - last <= this.recoveryTicks(cooldown) + CHAIN_TUNING.windowTicks;
+  }
+
+  /** Ticks after the last attack before the next may start — a finisher recovers longer. */
+  private recoveryTicks(cooldown: number): number {
+    return this.lastWasFinisher ? Math.ceil(cooldown * CHAIN_TUNING.finisherRecoveryMult) : cooldown;
+  }
+
+  /** Dodge-cancel: the first attack after a dodge (or Gölge Adımı) skips the cooldown. */
+  private cancelReady(currentTick: number): boolean {
+    return !this.dodging && this.cancelTick > this.state.lastAttackTime
+      && currentTick - this.cancelTick <= DODGE_CANCEL.attackWindowTicks;
   }
 
   /** Tick combo expiry (called each tick regardless of attack) */
@@ -451,6 +554,9 @@ export class Player {
   }
 
   processInput(input: PlayerInput, tiles: TileType[][], currentTick: number, monsters: MonsterTarget[] = [], droughtActive = false): Projectile | null {
+    this.tickNow = currentTick;
+    if (this.focusTicks > 0) this.focusTicks--;
+    if (this.guardTicks > 0) this.guardTicks--;
     // Tick down ability cooldown
     if (this.abilityCooldownTicks > 0) this.abilityCooldownTicks--;
     if (this.ultimateCooldownTicks > 0) this.ultimateCooldownTicks--;
@@ -459,7 +565,10 @@ export class Player {
     if (this.ambushTicks > 0) this.ambushTicks--;
     if (this.barrierTicks > 0) {
       this.barrierTicks--;
-      if (this.barrierTicks <= 0) this.barrierHp = 0;
+      if (this.barrierTicks <= 0) {
+        this.barrierHp = 0;
+        this.wardSourceId = '';
+      }
     }
 
     // Tick down shield
@@ -570,6 +679,7 @@ export class Player {
     if (input.dodge && !this.dodging && this.dodgeCooldownTicks <= 0 && this.state.mana >= DODGE_MANA_COST) {
       this.dodging = true;
       this.dodgeTicks = DODGE_DURATION_TICKS;
+      this.perfectThisDodge = false;
       this.dodgeCooldownTicks = Math.round(DODGE_COOLDOWN_TICKS * this.metaBonuses.dodgeCdrMult);
       this.state.mana -= DODGE_MANA_COST;
       // Dodge in movement direction, or facing direction if standing still
@@ -591,6 +701,8 @@ export class Player {
       if (this.dodgeTicks <= 0) {
         this.dodging = false;
         this.state.dodging = false;
+        // Kaçış iptali: the roll ends ready to strike, chain intact.
+        this.cancelTick = currentTick;
       }
     }
 
@@ -644,27 +756,36 @@ export class Player {
       this.attackBufferTicks--;
     }
 
+    const tickCooldown = this.getAttackCooldownTicks();
     if ((input.attack || this.attackBufferTicks > 0) && !this.sprinting) {
-      const tickCooldown = this.getAttackCooldownTicks();
-
-      if (currentTick - this.state.lastAttackTime >= tickCooldown) {
+      if (currentTick - this.state.lastAttackTime >= this.recoveryTicks(tickCooldown) || this.cancelReady(currentTick)) {
         const aimAngle = input.attack ? input.aimAngle : this.attackBufferAim;
         const aimDir = this.resolveAimDirection(monsters, aimAngle);
-        projectile = this.createAttack(aimDir ?? undefined);
+        const step = this.nextChainStep(currentTick, tickCooldown);
+        projectile = this.createAttack(aimDir ?? undefined, step);
         this.attackBufferTicks = 0;
         // Only commit the cooldown and swing animation if the attack actually
         // happened. createAttack returns null when mage/healer lack mana, and
         // committing first burned the cooldown on a swing that never fired.
         if (projectile) {
-          this.attackAnimTicks = 4;
+          const finisher = step >= CHAIN_LENGTH;
+          if (finisher && this.focusTicks > 0) {
+            // The focused finisher: a sure crit.
+            this.focusTicks = 0;
+            this.critPending = true;
+          }
+          this.chainStep = step;
+          this.lastWasFinisher = finisher;
+          this.attackAnimTicks = finisher ? 6 : 4;
           this.state.attacking = true;
           this.state.lastAttackTime = currentTick;
-          // Melee swings step into the hit. Only when a target was actually
-          // found, so swinging at air never drags the player around.
+          // Melee swings step into the hit — the finisher further. Only when a
+          // target was actually found, so swinging at air never drags the player.
           if (aimDir && MELEE_WEAPON_KINDS.has(this.getWeapon().kind)
             && (this.state.class === 'warrior' || this.state.class === 'rogue')) {
-            const lx = this.state.position.x + aimDir.x * MELEE_LUNGE;
-            const ly = this.state.position.y + aimDir.y * MELEE_LUNGE;
+            const lunge = finisher ? Math.max(MELEE_LUNGE, finisherFor(this.state.class, this.state.weapon).lunge) : MELEE_LUNGE;
+            const lx = this.state.position.x + aimDir.x * lunge;
+            const ly = this.state.position.y + aimDir.y * lunge;
             if (!this.collidesWithWall(lx, this.state.position.y, tiles)) this.state.position.x = lx;
             if (!this.collidesWithWall(this.state.position.x, ly, tiles)) this.state.position.y = ly;
           }
@@ -672,6 +793,11 @@ export class Player {
       }
     } else if (this.sprinting) {
       this.attackBufferTicks = 0;
+    }
+    // An unused chain lapses (the HUD pips go out).
+    if (this.chainStep > 0 && !projectile && !this.chainAlive(currentTick, tickCooldown)) {
+      this.chainStep = 0;
+      this.lastWasFinisher = false;
     }
 
     // Mana regen (faster in solo) + talent bonus — drought halves it
@@ -696,7 +822,7 @@ export class Player {
     return projectile;
   }
 
-  private createAttack(aimDir?: Vec2): Projectile | null {
+  private createAttack(aimDir?: Vec2, step = 1): Projectile | null {
     if (aimDir) {
       this.applyAimFacing(aimDir);
     }
@@ -710,7 +836,7 @@ export class Player {
     // The weapon decides the projectile: its type, damage, reach and special.
     const projectile = buildWeaponAttack(
       this.state.id, this.state.class, this.state.attack, this.state.position, dir,
-      this.getWeapon(), this.extraProjectiles,
+      this.getWeapon(), this.extraProjectiles, step,
     );
 
     if (this.state.class === 'mage') {
@@ -898,15 +1024,43 @@ export class Player {
   /** The player's connection dropped; the hero waits, untargeted and unharmed. */
   away = false;
 
-  takeDamage(damage: number, severity: 'normal' | 'crit' | 'boss' = 'normal'): { effectiveDamage: number; thornsDamage: number; dodged: boolean; absorbed?: number } {
+  /**
+   * `kind`: 'attack' for anything a player can read and avoid (swings, shots,
+   * slams, ground dangers); 'dot' for chip damage that ticks on its own (lava,
+   * poison aura, burning ground, trap floor). Only an attack can be perfectly
+   * dodged or parried — otherwise standing in a poison cloud and rolling would
+   * farm the reward.
+   */
+  takeDamage(damage: number, severity: 'normal' | 'crit' | 'boss' = 'normal', kind: 'attack' | 'dot' = 'attack'): { effectiveDamage: number; thornsDamage: number; dodged: boolean; absorbed?: number } {
     if (!this.state.alive) return { effectiveDamage: 0, thornsDamage: 0, dodged: false };
     if (this.away) return { effectiveDamage: 0, thornsDamage: 0, dodged: true };
 
-    // Dodge roll invincibility
-    if (this.dodging) return { effectiveDamage: 0, thornsDamage: 0, dodged: true };
+    // Dodge roll invincibility — and Kusursuz Kaçış when the roll was just in time.
+    if (this.dodging) {
+      if (kind === 'attack' && !this.perfectThisDodge && DODGE_DURATION_TICKS - this.dodgeTicks <= PERFECT_DODGE.windowTicks) {
+        this.perfectThisDodge = true;
+        this.focusTicks = PERFECT_DODGE.focusTicks;
+        this.dodgeCooldownTicks = Math.floor(this.dodgeCooldownTicks * (1 - PERFECT_DODGE.dodgeCdRefund));
+        this.state.dodgeCooldownTicks = this.dodgeCooldownTicks;
+        this.state.mana = Math.min(this.state.maxMana, this.state.mana + PERFECT_DODGE.mana);
+        this.pushMoveEvent('perfect', this.state.id, this.state.position.x, this.state.position.y, 0);
+      }
+      return { effectiveDamage: 0, thornsDamage: 0, dodged: true };
+    }
 
     // Divine Intervention / ultimate immunity
     if (this.immunityTicks > 0) return { effectiveDamage: 0, thornsDamage: 0, dodged: true };
+
+    // Savaşçı — Savuşturma: the first moments of a fresh Kalkan Duvarı turn the blow away.
+    if (kind === 'attack' && this.guardTicks > 0 && this.shieldActive) {
+      if (!this.parriedThisGuard) {
+        this.parriedThisGuard = true;
+        this.focusTicks = PARRY.focusTicks;
+        this.abilityCooldownTicks = Math.max(0, Math.floor(this.abilityCooldownTicks - ABILITY_MAX_COOLDOWNS.warrior * PARRY.cooldownRefund));
+        this.pushMoveEvent('parry', this.state.id, this.state.position.x, this.state.position.y, 0);
+      }
+      return { effectiveDamage: 0, thornsDamage: 0, dodged: true };
+    }
 
     this.ticksSinceLastDamage = 0;
 
@@ -943,7 +1097,14 @@ export class Player {
       const absorbed = Math.min(this.barrierHp, effectiveDamage);
       this.barrierHp -= absorbed;
       effectiveDamage -= absorbed;
-      if (this.barrierHp <= 0) this.barrierTicks = 0;
+      if (this.barrierHp <= 0) {
+        this.barrierTicks = 0;
+        // Şifacı — Işık Patlaması: a Kutsal Kalkan broken by a blow bursts.
+        if (this.wardSourceId) {
+          this.pushMoveEvent('ward_burst', this.state.id, this.state.position.x, this.state.position.y, this.wardAmount, this.wardSourceId);
+          this.wardSourceId = '';
+        }
+      }
       if (effectiveDamage <= 0) return { effectiveDamage: 0, thornsDamage: 0, dodged: false, absorbed };
     }
     this.state.hp -= effectiveDamage;
@@ -970,6 +1131,10 @@ export class Player {
       this.barrierHp = 0;
       this.barrierTicks = 0;
       this.ambushTicks = 0;
+      this.focusTicks = 0;
+      this.critPending = false;
+      this.chainStep = 0;
+      this.wardSourceId = '';
 
       if (this.isSolo) {
         if (this.totalDeaths < this.soloMaxDeaths) {
@@ -1346,6 +1511,9 @@ export class Player {
         this.shieldActive = true;
         this.abilityActiveTicks = 80;
         this.abilityCooldownTicks = 240;
+        // Savuşturma window (shared/moves.ts → PARRY).
+        this.guardTicks = PARRY.windowTicks;
+        this.parriedThisGuard = false;
         return { type: 'shield_wall' };
       }
       case 'mage': {
@@ -1430,8 +1598,9 @@ export class Player {
         this.immunityTicks = Math.max(this.immunityTicks, SHADOW_STEP_IFRAME_TICKS);
         this.abilityActiveTicks = SHADOW_STEP_IFRAME_TICKS;
         this.abilityCooldownTicks = ABILITY_MAX_COOLDOWNS.rogue;
-        // Arrive ready to strike: the dash is an opener, not a pause.
-        this.state.lastAttackTime = 0;
+        // Arrive ready to strike: the dash is an opener, not a pause. Like a
+        // dodge it cancels the cooldown and keeps the chain going.
+        this.cancelTick = this.tickNow;
         // A dash cancels whatever was shoving the player around.
         this.state.knockbackTicks = 0;
         this.state.knockbackVx = 0;
@@ -1470,9 +1639,26 @@ export class Player {
     return Math.floor(SECONDARY_MANA_COSTS[this.state.class] * (1 - this.talentBonuses.manaCostReduction));
   }
 
-  /** Kutsal Kalkan — never replaces a stronger barrier with a weaker one. */
-  grantBarrier(amount: number, ticks: number): void {
+  /** Takım uyumu (Arınma, Ortak Hamle): zehir, yavaşlama ve sersemlemeyi siler. Bir şey sildiyse true. */
+  cleanseDebuffs(): boolean {
+    const had = this.poisonTicks > 0 || this.slowTicks > 0 || this.state.stunTicks > 0;
+    this.poisonTicks = 0;
+    this.slowTicks = 0;
+    this.slowMultiplier = 1;
+    this.state.stunTicks = 0;
+    return had;
+  }
+
+  /**
+   * Kutsal Kalkan — never replaces a stronger barrier with a weaker one.
+   * `sourceId` (the healer) arms the Işık Patlaması for when it breaks.
+   */
+  grantBarrier(amount: number, ticks: number, sourceId?: string): void {
     if (!this.state.alive) return;
+    if (sourceId && amount >= this.barrierHp) {
+      this.wardSourceId = sourceId;
+      this.wardAmount = amount;
+    }
     this.barrierHp = Math.max(this.barrierHp, amount);
     this.barrierTicks = Math.max(this.barrierTicks, ticks);
   }
@@ -1545,7 +1731,8 @@ export class Player {
         return {
           type: 'ground_slam',
           position: { x: to.x, y: to.y },
-          radius: T.radius,
+          // Kalkan Darbesi: with the shield up the slam lands wider.
+          radius: T.radius * (this.shieldActive ? SKILL_LINKS.warriorShieldSlamRadius : 1),
           damage: Math.floor(this.state.attack * T.damageMult * abilityDmgMult),
           stunTicks: T.stunTicks,
           threat: T.threat,
@@ -1572,6 +1759,8 @@ export class Player {
         this.state.knockbackTicks = 0;
         this.state.knockbackVx = 0;
         this.state.knockbackVy = 0;
+        // Arkan Sıçrayışı: the blink charges Arkan Birikimi — the next fireball is the big one.
+        if (SKILL_LINKS.mageBlinkCharges) this.basicAttackCount = Math.max(this.basicAttackCount, PASSIVE_TUNING.mage.every - 1);
         return {
           type: 'blink',
           from,
@@ -1614,7 +1803,7 @@ export class Player {
           }
         }
         const amount = Math.floor((T.base + this.state.attack * T.attackMult) * abilityDmgMult);
-        target.grantBarrier(amount, T.ticks);
+        target.grantBarrier(amount, T.ticks, this.state.id);
         return { type: 'holy_ward', targetId: target.state.id, amount, ticks: T.ticks };
       }
       case 'rogue': {
@@ -1695,7 +1884,11 @@ export class Player {
             y: this.state.position.y + dir.y * 0.5,
           };
           const dmg = Math.floor(this.state.attack * 1.1 * abilityDmgMult);
-          slashes.push(new Projectile(this.state.id, spawnPos, dir, dmg, 'sword_slash'));
+          const slash = new Projectile(this.state.id, spawnPos, dir, dmg, 'sword_slash');
+          // Every slash of the rush lands as an Ağır Darbe (stun, shove, vs-stunned bonus).
+          slash.finisher = CHAIN_FINISHERS.warrior;
+          slash.state.chain = CHAIN_LENGTH;
+          slashes.push(slash);
         }
         this.attackAnimTicks = 10;
         return { type: 'berserker_rush', slashes };
@@ -1751,6 +1944,8 @@ export class Player {
           };
           const knife = new Projectile(this.state.id, spawnPos, dir, dmg, 'throwing_knife');
           knife.pierceRemaining = BLADE_STORM_PIERCE;
+          // Bıçak Fırtınası executes Gölge İşareti like a Çapraz Kesik.
+          knife.finisher = CHAIN_FINISHERS.rogue;
           projs.push(knife);
         }
         this.immunityTicks = Math.max(this.immunityTicks, 10);
@@ -1796,6 +1991,11 @@ export class Player {
       this.ambushTicks = 0;
       return { isCrit: true, multiplier: this.talentBonuses.critMultiplier };
     }
+    // Kusursuz Kaçış / Savuşturma: the focused finisher is a sure crit.
+    if (this.critPending) {
+      this.critPending = false;
+      return { isCrit: true, multiplier: this.talentBonuses.critMultiplier };
+    }
     const baseCrit = this.state.class === 'rogue' ? ROGUE_BASE_CRIT : 0;
     const totalCrit = baseCrit + this.talentBonuses.critChance + this.auraBuffs.critChance + this.blessingMods.critChance + this.metaBonuses.critChance;
     if (totalCrit > 0 && Math.random() < totalCrit) {
@@ -1835,6 +2035,9 @@ export class Player {
       barrierHp: this.barrierHp,
       ambushReady: this.ambushTicks > 0,
       empoweredNext: this.state.class === 'mage' && this.basicAttackCount === PASSIVE_TUNING.mage.every - 1,
+      chain: this.chainStep,
+      focus: this.focusTicks,
+      guard: this.guardTicks,
     };
   }
 

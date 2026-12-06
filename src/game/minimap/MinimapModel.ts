@@ -1,5 +1,5 @@
 import type { GameState, TileType } from '../../../shared/types';
-import { CLASS_STATS, ROOM_CATEGORY_INFO, floorTheme } from '../../../shared/types';
+import { CLASS_STATS, ROOM_CATEGORY_INFO, PING_INFO, floorTheme } from '../../../shared/types';
 import {
   T_CHEST, T_DOOR, T_DOOR_LOCKED, T_DOOR_SEALED, T_FLOOR, T_LAVA, T_STAIRS, T_VOID, T_WALL, T_WATER,
   VISION_RADIUS, VISION_RADIUS_DARKNESS, revealFrom,
@@ -201,6 +201,15 @@ export class MinimapModel {
     }
     const props = state.runEvents?.props;
     if (props) for (let i = 0; i < props.length; i++) rh = (rh * 17 + props[i].status.length + i) | 0;
+    // Kat keşfi: sayfa, ruh (yer değiştirir), açığa çıkan çatlak, perde odası.
+    const fprops = state.floor?.props;
+    if (fprops) {
+      for (let i = 0; i < fprops.length; i++) {
+        const fp = fprops[i];
+        rh = (rh * 19 + fp.status.length + fp.id + (fp.revealed ? 3 : 0) + Math.floor(fp.x) * 7 + Math.floor(fp.y)) | 0;
+      }
+      rh = (rh * 23 + fprops.length + (state.floor?.setPiece?.done ? 5 : 0)) | 0;
+    }
     this.hasUncleared = uncleared;
     this.hasUnexplored = unexplored;
     if (rh !== this.roomHash) { this.roomHash = rh; dirty = true; }
@@ -429,6 +438,31 @@ export class MinimapModel {
         drawBadge(ctx, p.kind, tx * S + S / 2, ty * S + S / 2, br, p.status === 'done');
       }
     }
+    // Kat keşfi (shared/floors.ts): sayfa görülünce, ruh her zaman (kovalanır),
+    // çatlak yalnız Gezgin Ruh gösterdiyse; perde odası odanın ortasında.
+    const fl = state.floor;
+    if (fl) {
+      const fps = fl.props;
+      for (let k = 0; k < fps.length; k++) {
+        const p = fps[k];
+        if (p.status === 'done' && p.kind !== 'crack') continue;
+        const tx = Math.floor(p.x);
+        const ty = Math.floor(p.y);
+        if (tx < 0 || ty < 0 || tx >= dw || ty >= dh) continue;
+        if (p.kind === 'lore' && seen[ty * dw + tx] === 0) continue;
+        if (p.kind === 'crack' && (!p.revealed || p.status === 'done')) continue;
+        if (p.kind !== 'lore' && p.kind !== 'wisp' && p.kind !== 'crack') continue;
+        drawBadge(ctx, p.kind === 'crack' ? 'secret' : p.kind, tx * S + S / 2, ty * S + S / 2, br, false);
+      }
+      const sp = fl.setPiece;
+      if (sp) {
+        const r = rooms.find((x) => x.id === sp.roomId);
+        const idx = r ? rooms.indexOf(r) : -1;
+        if (r && idx >= 0 && idx < n && this.roomSeen[idx] === 1 && r.cleared) {
+          drawBadge(ctx, `sp_${sp.kind}`, (r.x + r.width / 2) * S, (r.y + r.height / 2) * S, Math.round(br * 1.12), sp.done);
+        }
+      }
+    }
     const badgeR = Math.round(br * 1.12);
     for (let i = 0; i < n; i++) {
       if (this.roomSeen[i] === 0) continue;
@@ -532,6 +566,16 @@ export class MinimapView {
   /** Corner window origin (device px), eased toward the player. */
   private ox = Number.NaN;
   private oy = Number.NaN;
+  /** Last drawn origin and tile size (device px): a click on the map → tile (takım işareti). */
+  private lastOX = 0;
+  private lastOY = 0;
+  private lastS = 1;
+
+  /** CSS px on the canvas → tile, from the last pass; null before the first. */
+  viewToTile(cssX: number, cssY: number): { x: number; y: number } | null {
+    if (this.lastS <= 0) return null;
+    return { x: (cssX * this.dpr - this.lastOX) / this.lastS, y: (cssY * this.dpr - this.lastOY) / this.lastS };
+  }
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly mode: 'corner' | 'full') {
     this.ctx = canvas.getContext('2d');
@@ -651,8 +695,14 @@ export class MinimapView {
       if (tx < 0 || ty < 0 || tx >= model.dw || ty >= model.dh || model.vis[ty * model.dw + tx] === 0) continue;
       sig = (sig * 29 + Math.floor(m.position.x * 4) + Math.floor(m.position.y * 4) * 517) | 0;
     }
+    // Takım işaretleri (shared/coop.ts): her yeni ya da biten işaret yeniden çizdirir.
+    const pings = state.coop?.pings;
+    if (pings) for (let i = 0; i < pings.length; i++) sig = (sig * 37 + pings[i].id * 13 + (pulse ? 1 : 0)) | 0;
     if (sig === this.lastSig) return;
     this.lastSig = sig;
+    this.lastOX = originX;
+    this.lastOY = originY;
+    this.lastS = S;
 
     if (this.layerVersion !== model.version || this.layerScale !== S || this.layerSafe !== colorSafe) {
       if (this.layer.width !== lw || this.layer.height !== lh) { this.layer.width = lw; this.layer.height = lh; }
@@ -751,6 +801,32 @@ export class MinimapView {
         ctx.moveTo(cx - k, cy - k); ctx.lineTo(cx + k, cy + k);
         ctx.moveTo(cx + k, cy - k); ctx.lineTo(cx - k, cy + k);
         ctx.stroke();
+      }
+    }
+
+    // Takım işaretleri: türün renginde elmas; köşe penceresinin dışındakiler kenarda.
+    if (pings) {
+      const pz = (this.mode === 'full' ? 5 : 3.8) * dpr * (pulse ? 1.15 : 1);
+      for (let i = 0; i < pings.length; i++) {
+        const pg = pings[i];
+        if (pg.until <= state.tick) continue;
+        const color = PING_INFO[pg.kind].color;
+        const cx = originX + pg.x * S;
+        const cy = originY + pg.y * S;
+        if (this.mode === 'corner' && (cx < 0 || cy < 0 || cx > vw || cy > vh)) {
+          this.edgePointer(ctx, cx, cy, vw, vh, color, null, dpr);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - pz - ring); ctx.lineTo(cx + pz + ring, cy); ctx.lineTo(cx, cy + pz + ring); ctx.lineTo(cx - pz - ring, cy);
+        ctx.closePath();
+        ctx.fillStyle = '#05060b';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - pz); ctx.lineTo(cx + pz, cy); ctx.lineTo(cx, cy + pz); ctx.lineTo(cx - pz, cy);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
       }
     }
 

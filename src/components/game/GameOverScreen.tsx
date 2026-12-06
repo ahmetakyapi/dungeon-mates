@@ -11,6 +11,8 @@ import { DEFAULT_MODE, DIFFICULTIES, HORDE_WAVES, floorLore, floorProgress } fro
 import { floorHeading } from '@/lib/floor-label';
 import { ModeTag } from './ModeTag';
 import { ModeResultPanel } from './ModeResultPanel';
+import { CoopSummary } from './coop/CoopSummary';
+import { RunHooks } from './floors/RunHooks';
 import { Bar, Button, Chip, Panel, Icon, type IconName } from './ui';
 
 type PartyMemberStat = {
@@ -202,7 +204,10 @@ export function GameOverScreen({
         <ModeResultPanel summary={runSummary} />
 
         {hasSummary && runSummary ? (
-          <RunSummaryPanel summary={runSummary} localPlayerId={localPlayerId} />
+          <>
+            <RunSummaryPanel summary={runSummary} localPlayerId={localPlayerId} />
+            {runSummary.coop && <CoopSummary coop={runSummary.coop} localPlayerId={localPlayerId} />}
+          </>
         ) : (
           // No summary from the server (a dropped connection): the client's own totals.
           <Panel className="p-4 sm:p-5">
@@ -253,6 +258,8 @@ export function GameOverScreen({
         </div>
 
         <ChallengeResults runId={runSummary?.runId} className="mt-2 w-full" />
+
+        <RunHooks summary={runSummary} victory={isVictory} floorsCleared={stats.floorsCleared} />
 
         {/* The way forward */}
         <div className="flex flex-col-reverse items-stretch justify-center gap-3 pb-[env(safe-area-inset-bottom)] sm:flex-row sm:items-center">

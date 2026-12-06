@@ -20,13 +20,20 @@
 //     vitrin boyları ayrı); yalnız kullanılan sınıf/kare pişer.
 //   - Sol görünüm sağın aynasıdır ama ışık aynalanmaz: kontur ve kenar ışığı
 //     aynadan sonra hesaplanır.
+//   - Görünüm (kozmetik, `shared/cosmetics.ts`) anahtarın parçasıdır: sınıf
+//     içindeki sırası `setHeroSkin` ile (oyuncu başına, çizmeden önce) ya da
+//     `getHeroFrame(…, skin)` ile verilir; 0 varsayılan.
+//   - Poz adları `heroPose(kind, t)` ile eylem + faza çevrilir (saldırı
+//     zinciri adımları, irkilme, zafer, seviye, diriliş); eski sayısal
+//     `HERO_ACTION` çağrıları aynen çalışır.
 // ==========================================
 
 import type { Direction, PlayerClass } from '../../../shared/types';
 import { CLASS_ORDER, WEAPONS, resolveWeapon, type WeaponKind } from '../../../shared/types';
+import { MAX_COSMETICS_PER_CLASS } from '../../../shared/cosmetics';
 import {
-  ACT_DIVE, ACT_LAND, ACT_WAVE, FACE, TUCK_Y, drawChibi, drawChibiDowned, drawChibiFx, drawChibiRollFx, drawChibiTuck, newPose,
-  type HeroView,
+  ACT_CHEER, ACT_DIVE, ACT_HURT, ACT_LAND, ACT_WAVE, FACE, TUCK_Y, applyChibiSkin, drawChibi, drawChibiDowned, drawChibiFx,
+  drawChibiRollFx, drawChibiTuck, newPose, type HeroView,
 } from './ChibiHero';
 
 type Ctx = CanvasRenderingContext2D;
@@ -50,9 +57,19 @@ export const HERO_ACTION = {
   idle: 0, walk: 1, attack: 2, cast: 3, dodge: 4, downed: 5,
   /** Vitrin ve menüler: boştaki el sallanır (faz 0..3). Oyunda kullanılmaz. */
   wave: 6,
+  /** Vuruş yeme: 0 irkilme, 1 toparlanma. */
+  hurt: 7,
+  /** Zafer: iki el havada, 0..3 zıplama döngüsü. */
+  cheer: 8,
+  /** Seviye atlama: 0 çömelme, 1-3 sıçrayış + altın yıldızlar. */
+  levelup: 9,
+  /** Diriliş: 0 diz çökmüş, 1 doğruluyor, 2 ayakta, 3 yumruk havada. */
+  revive: 10,
+  /** Durunca pelerin/saç/şapka ucunun salınıp oturması (0..3). */
+  settle: 11,
 } as const;
 /** Eylem sayısı (anahtar uzayı). */
-const ACTION_SLOTS = 8;
+const ACTION_SLOTS = 12;
 /** Yürüyüş döngüsünün kare sayısı. */
 export const HERO_WALK_FRAMES = 8;
 /** Yürüyüş karesi süresi (ms): sekiz kare ≈ 0,58 sn'lik iki adım. */
@@ -96,6 +113,9 @@ export const heroDensity = (): number => density;
 // ---------- Poz ----------
 
 const POSE = newPose();
+/** Durunca ikincil hareketin (pelerin, saç, şapka ucu) sönen salınımı. */
+const SETTLE_SWAY = [1.5, -0.9, 0.45, -0.15] as const;
+const CHEER_BOB = [0, -4.5, -6, -3] as const;
 const IDLE_BOB = [0, -0.6, -1.1, -0.6] as const;
 const IDLE_BREATH = [1, 1.008, 1.016, 1.008] as const;
 const IDLE_SWAY = [0, 0.35, 0.7, 0.35] as const;
@@ -103,7 +123,7 @@ const IDLE_SWAY = [0, 0.35, 0.7, 0.35] as const;
 type FrameKind = 'figure' | 'tuck' | 'downed';
 
 /** Eylem ve fazdan pozu kurar; çizimin türünü döndürür. */
-function poseFor(view: HeroView, action: HeroAction, phase: number, flash: boolean): FrameKind {
+function poseFor(view: HeroView, action: HeroAction, phase: number, flash: boolean, trail = 0): FrameKind {
   const p = POSE;
   p.view = view; p.bob = 0; p.lean = 0; p.sway = 0; p.step = -1; p.face = FACE.normal;
   p.act = 0; p.pulse = 0; p.noWeapon = false; p.breath = 1;
@@ -122,6 +142,18 @@ function poseFor(view: HeroView, action: HeroAction, phase: number, flash: boole
     p.lean = view === 'side' ? 0.07 : 0;
     p.sway = view === 'side' ? 0.8 - 0.25 * Math.cos(2 * t) : 0.8 * Math.sin(t);
     p.breath = 1 - 0.012 * Math.cos(2 * t);
+    if (trail === TRAIL_FAST) {
+      // Koşu: pelerin, saç ve şapka ucu geride uçar, gövde öne yatar.
+      p.lean += view === 'side' ? 0.07 : 0;
+      p.sway = view === 'side' ? p.sway + 0.9 : p.sway * 1.6;
+      p.bob += 0.4;
+    } else if (trail === TRAIL_BURST) {
+      // Kalkış: gövde ileri atılır, sarkan her şey bir an geride kalır.
+      p.lean += view === 'side' ? 0.13 : 0;
+      p.sway = view === 'side' ? p.sway + 1.4 : p.sway * 1.3 + 0.5;
+      p.bob += 1;
+      p.breath *= 0.985;
+    }
   } else if (action === HERO_ACTION.wave) {
     p.act = ACT_WAVE;
     p.pulse = phase & 3;
@@ -129,12 +161,51 @@ function poseFor(view: HeroView, action: HeroAction, phase: number, flash: boole
     p.sway = (phase & 1) === 1 ? 0.5 : 0;
     p.face = FACE.cheer;
   } else if (action === HERO_ACTION.attack) {
+    // 0-2 aşağı inen vuruş (hazırlık, vuruş, toparlanma) · 4-6 ters vuruş · 3/7 = 2/6
     const a = Math.min(2, phase & 3);
+    const rev = (phase & 4) !== 0;
     p.act = 1 + a;
-    p.step = a === 1 ? 1 : -1;
+    p.pulse = rev ? 1 : 0;
+    p.step = a === 1 ? (rev ? 5 : 1) : -1;
     p.sway = a === 0 ? -0.7 : a === 1 ? 1 : 0.4;
-    p.bob = a === 1 ? 1.4 : a === 0 ? -0.6 : 0.6;
+    p.bob = a === 1 ? (rev ? 0.4 : 1.4) : a === 0 ? (rev ? 1.2 : -0.6) : (rev ? -0.8 : 0.6);
     p.face = a === 2 ? FACE.normal : FACE.focus;
+  } else if (action === HERO_ACTION.hurt) {
+    const h = phase & 1;
+    p.act = h === 0 ? ACT_HURT : 0;
+    p.face = FACE.hurt;
+    p.bob = h === 0 ? 1.6 : 0.6;
+    p.breath = h === 0 ? 0.95 : 0.985;
+    p.sway = h === 0 ? 1.4 : 0.8;
+    p.lean = view === 'side' && h === 1 ? -0.06 : 0;
+  } else if (action === HERO_ACTION.cheer || action === HERO_ACTION.levelup) {
+    const c = phase & 3;
+    if (action === HERO_ACTION.levelup && c === 0) {
+      // Çömelip güç topla
+      p.act = ACT_LAND; p.bob = 5; p.breath = 0.92; p.face = FACE.focus; p.sway = -0.5;
+    } else {
+      p.act = ACT_CHEER;
+      p.pulse = (action === HERO_ACTION.levelup ? 2 : 0) | (c & 1);
+      p.bob = CHEER_BOB[c];
+      p.breath = c === 2 ? 1.03 : 1;
+      p.sway = c === 2 ? -0.6 : 0.5;
+      p.face = FACE.cheer;
+    }
+  } else if (action === HERO_ACTION.revive) {
+    const r = phase & 3;
+    if (r <= 1) {
+      p.act = ACT_LAND; p.bob = r === 0 ? 9 : 4.5; p.breath = r === 0 ? 0.86 : 0.94;
+      p.face = r === 0 ? FACE.blink : FACE.hurt; p.lean = view === 'side' ? 0.22 - r * 0.1 : 0; p.sway = -0.4;
+      p.step = view === 'side' ? 5 : -1;
+    } else if (r === 2) {
+      p.bob = -1; p.face = FACE.joy; p.sway = 0.6;
+    } else {
+      p.act = ACT_CHEER; p.pulse = 1; p.bob = -3; p.face = FACE.cheer; p.sway = 0.4;
+    }
+  } else if (action === HERO_ACTION.settle) {
+    p.sway = SETTLE_SWAY[phase & 3];
+    p.bob = (phase & 3) === 0 ? 0.8 : 0;
+    p.breath = (phase & 3) === 0 ? 0.985 : 1;
   } else if (action === HERO_ACTION.cast) {
     p.act = 4;
     p.pulse = phase & 1;
@@ -179,7 +250,7 @@ function scratch(c: HTMLCanvasElement | null, size: number, readBack = false): H
 
 const OUTLINE = '#1e1428';
 const RIM_COOL = '#a8d4ff';
-const RIM_WARM = '#fff4dc';
+const RIM_WARM = '#ffe6b0';
 const ANGLES = 12;
 
 /** Figür tuvaline kenar ışığı: sağ kenarda serin hilal, sol üstte ılık parıltı. */
@@ -203,8 +274,9 @@ function rimLight(fig: HTMLCanvasElement, size: number, r: number): void {
     fctx.drawImage(scrTmp as HTMLCanvasElement, 0, 0);
     fctx.globalAlpha = 1;
   };
-  pass(-r, r * 0.35, RIM_COOL, 0.42);
-  pass(r * 0.8, r * 0.9, RIM_WARM, 0.32);
+  // Yumuşak ılık tepe ışığı (meşale yukarıda) ve sağ kenarda soluk serin karşı ışık.
+  pass(r * 0.35, r * 1.15, RIM_WARM, 0.5);
+  pass(-r, r * 0.35, RIM_COOL, 0.3);
   // Ayaklara doğru hafif koyulaşma: figür yere otursun.
   const g = fctx.createLinearGradient(0, FY * (size / HERO_CELL) - 50 * DU * (size / HERO_CELL), 0, FY * (size / HERO_CELL));
   g.addColorStop(0, 'rgba(30, 16, 50, 0)');
@@ -235,7 +307,14 @@ function designTransform(ctx: Ctx, k: number, flip: boolean): void {
   ctx.setTransform(flip ? -s : s, 0, 0, s, FX * k, FY * k);
 }
 
-function bake(cls: PlayerClass, kind: WeaponKind, facing: Direction, action: HeroAction, phase: number, flash: boolean, k: number): HeroFrame {
+function bake(cls: PlayerClass, kind: WeaponKind, facing: Direction, action: HeroAction, phase: number, flash: boolean, k: number, skin: number, trail: number): HeroFrame {
+  applyChibiSkin(cls, skin);
+  const f = bakeFigure(cls, kind, facing, action, phase, flash, k, trail);
+  applyChibiSkin(cls, 0);
+  return f;
+}
+
+function bakeFigure(cls: PlayerClass, kind: WeaponKind, facing: Direction, action: HeroAction, phase: number, flash: boolean, k: number, trail = 0): HeroFrame {
   const size = Math.ceil(HERO_CELL * k);
   const view: HeroView = facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side';
   const flip = facing === 'left';
@@ -245,7 +324,7 @@ function bake(cls: PlayerClass, kind: WeaponKind, facing: Direction, action: Her
   const out = scrOut.getContext('2d');
   if (!fig || !out) return { canvas: document.createElement('canvas'), x: 0, y: 0, w: 0, h: 0, k };
 
-  const fk = poseFor(view, action, phase, flash);
+  const fk = poseFor(view, action, phase, flash, trail);
   designTransform(fig, k, flip);
   if (fk === 'figure') {
     drawChibi(fig, cls, kind, POSE);
@@ -261,11 +340,12 @@ function bake(cls: PlayerClass, kind: WeaponKind, facing: Direction, action: Her
   }
   fig.setTransform(1, 0, 0, 1, 0, 0);
 
-  const lineR = Math.max(1, 1.75 * DU * k);
+  // Dış kontur iç çizgilerden kalın (ChibiHero LW 1.25 tb).
+  const lineR = Math.max(1, 2.1 * DU * k);
   rimLight(scrFig, size, Math.max(0.75, 1.5 * DU * k));
   outline(scrFig, scrOut, size, lineR);
 
-  if (fk === 'figure' && (POSE.act === 2 || POSE.act === 4)) {
+  if (fk === 'figure' && (POSE.act === 2 || POSE.act === 4 || (POSE.act === ACT_CHEER && POSE.pulse >= 2))) {
     designTransform(out, k, flip);
     drawChibiFx(out, cls, kind, POSE);
     out.setTransform(1, 0, 0, 1, 0, 0);
@@ -345,25 +425,65 @@ function store(lru: Lru, key: number, f: HeroFrame): void {
   }
 }
 
-const keyOf = (wi: number, fi: number, action: number, phase: number, flash: number, di: number): number =>
-  (((((wi * 4 + fi) * ACTION_SLOTS + action) * 8 + phase) << 1) | flash) * 16 + di;
+const WEAPON_SLOTS = WEAPONS.length;
+/** Anahtar: görünüm × silah × yön × eylem × faz × parlama × yoğunluk (çarpımla, dize yok; < 2^31). */
+const keyOf = (wi: number, fi: number, action: number, phase: number, flash: number, di: number, sk = 0): number =>
+  ((((((sk * WEAPON_SLOTS + wi) * 4 + fi) * ACTION_SLOTS + action) * 8 + phase) * 2 + flash) * 16) + di;
+
+/** Anahtar uzayının boyu: hız kovası bunun katı olarak eklenir. */
+const KEY_SPAN = MAX_COSMETICS_PER_CLASS * WEAPON_SLOTS * 4 * ACTION_SLOTS * 8 * 2 * 16;
+
+// ---------- Hız kovası (ikincil hareket) ----------
+
+/** Yürüyüşte sarkan parçaların (pelerin, saç, şapka ucu, kurdele) geride kalma kovası. */
+export const TRAIL_WALK = 0;
+/** Koşu (sprint ya da hız takviyesi): daha uzun iz, öne yatış. */
+export const TRAIL_FAST = 1;
+/** Kalkış anı (~200 ms): ivmeyle gövde ileri, parçalar geride. 4 fazla pişer. */
+export const TRAIL_BURST = 2;
+export const TRAIL_BUCKETS = 3;
+let trailIdx = 0;
+/**
+ * Sonraki yürüyüş karelerinin hız kovası (oyuncu başına, çizmeden önce; sonra
+ * 0). Yalnız `walk` eyleminde anahtara girer; bellek sınırlı kalır (kahraman
+ * başına en çok 8 + 4 ek yürüyüş karesi × yön).
+ */
+export function setHeroTrail(i: number): void {
+  trailIdx = i > 0 && i < TRAIL_BUCKETS ? i | 0 : 0;
+}
+
+// ---------- Görünüm ----------
+
+let skinIdx = 0;
+/**
+ * Sonraki `drawHero` / `getHeroFrame` çağrılarının görünümü (sınıf içindeki
+ * sıra, `shared/cosmetics.ts` → `cosmeticIndex`). Oyun her oyuncuyu çizmeden
+ * önce kendi görünümünü bildirir, sonra 0'a döner.
+ */
+export function setHeroSkin(i: number): void {
+  skinIdx = i > 0 && i < MAX_COSMETICS_PER_CLASS ? i | 0 : 0;
+}
+export const heroSkin = (): number => skinIdx;
 
 /**
  * Önbellekteki kareyi döndürür, yoksa pişirir. `phase` 0..7:
  *   idle — bit0-1 nefes döngüsü, bit2 göz kırpma · walk — adım (0..7; 1 ve
- *   5 temas) · attack — 0 hazırlık, 1 vuruş, 2 toparlanma · cast — parıltı
+ *   5 temas) · attack — 0 hazırlık, 1 vuruş, 2 toparlanma (4-6: ters vuruş) · cast — parıltı
  *   (0..1) · dodge — 0 atılış, 1-2 takla, 3 iniş · downed — 0 · wave — 0..3
  * `k` verilmezse son `setHeroDensity` değeri kullanılır.
  */
 export function getHeroFrame(
-  cls: PlayerClass, facing: Direction, action: HeroAction, phase: number, weaponId?: string, flash = false, k?: number,
+  cls: PlayerClass, facing: Direction, action: HeroAction, phase: number, weaponId?: string, flash = false, k?: number, skin?: number, trail?: number,
 ): HeroFrame {
   const def = resolveWeapon(cls, weaponId);
   const wi = WEAPON_INDEX.get(def.id) ?? 0;
   const fi = FACING_INDEX[facing];
-  const ph = action === HERO_ACTION.idle || action === HERO_ACTION.walk ? phase & 7 : phase & 3;
+  const tr = action !== HERO_ACTION.walk ? 0 : trail === undefined ? trailIdx : trail > 0 && trail < TRAIL_BUCKETS ? trail | 0 : 0;
+  let ph = action === HERO_ACTION.idle || action === HERO_ACTION.walk || action === HERO_ACTION.attack ? phase & 7 : phase & 3;
+  if (tr === TRAIL_BURST) ph &= 6;
   const di = k === undefined ? densityIdx : bucket(k);
-  const key = keyOf(wi, fi, action, ph, flash ? 1 : 0, di);
+  const sk = skin === undefined ? skinIdx : skin > 0 && skin < MAX_COSMETICS_PER_CLASS ? skin | 0 : 0;
+  const key = keyOf(wi, fi, action, ph, flash ? 1 : 0, di, sk) + tr * KEY_SPAN;
   const dens = DENSITIES[di];
   const lru = dens > 4 ? LARGE : SMALL;
   let f = lru.map.get(key);
@@ -379,23 +499,23 @@ export function getHeroFrame(
   if (bakeDeadline > 0) {
     const now = performance.now();
     if (now > bakeDeadline && now - bakeDeadline < 250) {
-      const stand = fallbackFrame(lru, wi, fi, action, ph, flash, di);
+      const stand = fallbackFrame(lru, wi, fi, action, ph, flash, di, sk);
       if (stand) {
         if (!pendingBakes.has(key)) {
           pendingBakes.add(key);
-          warmQueue.unshift({ cls, weapon: def.id, facing, action, phase: ph, k: dens, flash });
+          warmQueue.unshift({ cls, weapon: def.id, facing, action, phase: ph, k: dens, flash, skin: sk, trail: tr });
           scheduleWarm();
         }
         return stand;
       }
     }
   }
-  f = bake(cls, def.kind, facing, action, ph, flash, dens);
+  f = bake(cls, def.kind, facing, action, ph, flash, dens, sk, tr);
   pendingBakes.delete(key);
   store(lru, key, f);
   // Oyun boylarında: bu kahramanın sık kullanılan karelerini boşta pişir,
   // yürüyüşe ya da saldırıya ilk geçişte kare takılmasın.
-  if (dens <= 4) warmUp(cls, def.id, wi * 16 + di, dens);
+  if (dens <= 4) warmUp(cls, def.id, (sk * WEAPON_SLOTS + wi) * 16 + di, dens, sk);
   return f;
 }
 
@@ -414,19 +534,18 @@ export function beginHeroFrame(budgetMs: number): void {
 }
 
 /** A baked frame close to the wanted one: same hero and facing, nearest match. */
-function fallbackFrame(lru: Lru, wi: number, fi: number, action: number, ph: number, flash: boolean, di: number): HeroFrame | null {
+function fallbackFrame(lru: Lru, wi: number, fi: number, action: number, ph: number, flash: boolean, di: number, sk: number): HeroFrame | null {
   const f = flash ? 1 : 0;
-  const tries = [
-    keyOf(wi, fi, action, ph, 0, di),
-    keyOf(wi, fi, action, 0, f, di),
-    keyOf(wi, fi, action, 0, 0, di),
-    keyOf(wi, fi, HERO_ACTION.idle, 0, 0, di),
-  ];
-  for (const k of tries) { const hit = lru.map.get(k); if (hit) return hit; }
+  // Nearest pose of the same look first; the walk / idle frame stands in for the new poses.
+  const t0 = lru.map.get(keyOf(wi, fi, action, ph, 0, di, sk))
+    ?? lru.map.get(keyOf(wi, fi, action, 0, f, di, sk))
+    ?? lru.map.get(keyOf(wi, fi, action, 0, 0, di, sk))
+    ?? lru.map.get(keyOf(wi, fi, HERO_ACTION.idle, 0, 0, di, sk));
+  if (t0) return t0;
   // The same frame at another density (a tier change) scales well enough for a moment.
   for (let d = 0; d < DENSITIES.length; d++) {
     if (d === di) continue;
-    const hit = SMALL.map.get(keyOf(wi, fi, action, ph, f, d)) ?? SMALL.map.get(keyOf(wi, fi, HERO_ACTION.idle, 0, 0, d));
+    const hit = SMALL.map.get(keyOf(wi, fi, action, ph, f, d, sk)) ?? SMALL.map.get(keyOf(wi, fi, HERO_ACTION.idle, 0, 0, d, sk));
     if (hit) return hit;
   }
   return null;
@@ -434,7 +553,7 @@ function fallbackFrame(lru: Lru, wi: number, fi: number, action: number, ph: num
 
 // ---------- Boşta ön pişirme ----------
 
-type WarmTask = { cls: PlayerClass; weapon: string; facing: Direction; action: HeroAction; phase: number; k: number; flash?: boolean };
+type WarmTask = { cls: PlayerClass; weapon: string; facing: Direction; action: HeroAction; phase: number; k: number; flash?: boolean; skin?: number; trail?: number; opt?: boolean };
 const WARM_FACINGS: readonly Direction[] = ['down', 'right', 'left', 'up'];
 const warmed = new Set<number>();
 const warmQueue: WarmTask[] = [];
@@ -451,10 +570,13 @@ function warmStep(deadline?: { timeRemaining(): number; didTimeout?: boolean }):
   while (warmQueue.length > 0 && (!deadline || forced || deadline.timeRemaining() > 9)) {
     forced = false;
     const t = warmQueue.shift() as WarmTask;
+    // Optional extras (run buckets, rare poses) never push common frames out of
+    // the cache: skipped once it is mostly full; they then bake on first use.
+    if (t.opt && SMALL.px > SMALL.budget * 0.7) continue;
     // Outside the game's frame: the budget does not apply here.
     const saved = bakeDeadline;
     bakeDeadline = 0;
-    getHeroFrame(t.cls, t.facing, t.action, t.phase, t.weapon, t.flash ?? false, t.k);
+    getHeroFrame(t.cls, t.facing, t.action, t.phase, t.weapon, t.flash ?? false, t.k, t.skin ?? 0, t.trail ?? 0);
     bakeDeadline = saved;
     if (!deadline) break;
   }
@@ -470,14 +592,31 @@ function scheduleWarm(): void {
 }
 
 /** Kahraman + silah + yoğunluk ilk görüldüğünde bir kez: dört yönün durma, yürüme ve saldırı kareleri. */
-function warmUp(cls: PlayerClass, weapon: string, groupKey: number, k: number): void {
+function warmUp(cls: PlayerClass, weapon: string, groupKey: number, k: number, skin: number): void {
   if (warmed.has(groupKey) || typeof window === 'undefined') return;
   warmed.add(groupKey);
+  // Order = likelihood of being needed: standing, walking, the first swing, then
+  // the reactive poses (hurt, stop settle), the run / start-burst walk buckets,
+  // and last the rare poses (level up, revive, cheer) so their first use never pops.
   for (const facing of WARM_FACINGS) {
-    for (let ph = 0; ph < 5; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.idle, phase: ph, k });
-    for (let ph = 0; ph < HERO_WALK_FRAMES; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.walk, phase: ph, k });
-    for (let ph = 0; ph < 3; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.attack, phase: ph, k });
+    for (let ph = 0; ph < 5; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.idle, phase: ph, k, skin });
+    for (let ph = 0; ph < HERO_WALK_FRAMES; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.walk, phase: ph, k, skin });
+    for (let ph = 0; ph < 3; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.attack, phase: ph, k, skin });
   }
+  for (const facing of WARM_FACINGS) {
+    for (let ph = 0; ph < 2; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.hurt, phase: ph, k, skin });
+    for (let ph = 4; ph < 7; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.attack, phase: ph, k, skin });
+    for (let ph = 0; ph < 4; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.settle, phase: ph, k, skin });
+  }
+  for (const facing of WARM_FACINGS) {
+    for (let ph = 0; ph < HERO_WALK_FRAMES; ph += 2) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.walk, phase: ph, k, skin, trail: TRAIL_BURST, opt: true });
+    for (let ph = 0; ph < HERO_WALK_FRAMES; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.walk, phase: ph, k, skin, trail: TRAIL_FAST, opt: true });
+  }
+  for (const facing of WARM_FACINGS) {
+    for (let ph = 0; ph < 4; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.levelup, phase: ph, k, skin, opt: true });
+    for (let ph = 0; ph < 4; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.revive, phase: ph, k, skin, opt: true });
+  }
+  for (let ph = 0; ph < 4; ph++) warmQueue.push({ cls, weapon, facing: 'down', action: HERO_ACTION.cheer, phase: ph, k, skin, opt: true });
   scheduleWarm();
 }
 
@@ -488,9 +627,9 @@ function warmUp(cls: PlayerClass, weapon: string, groupKey: number, k: number): 
  * sık çizimde `getHeroFrame` + (x + f.x, y + f.y, f.w, f.h) daha hafiftir.
  */
 export function getHeroSprite(
-  cls: PlayerClass, facing: Direction, action: HeroAction, phase: number, weaponId?: string, flash = false, k = 1,
+  cls: PlayerClass, facing: Direction, action: HeroAction, phase: number, weaponId?: string, flash = false, k = 1, skin?: number, trail?: number,
 ): HTMLCanvasElement {
-  const f = getHeroFrame(cls, facing, action, phase, weaponId, flash, k);
+  const f = getHeroFrame(cls, facing, action, phase, weaponId, flash, k, skin, trail);
   const hit = cellCopies.get(f.canvas);
   if (hit) return hit;
   const c = document.createElement('canvas');
@@ -522,6 +661,66 @@ export function drawHero(
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(f.canvas, dx, dy, f.w, f.h);
   ctx.imageSmoothingEnabled = prev;
+}
+
+// ---------- Poz API'si ----------
+
+/**
+ * Adlı pozlar. Saldırı zinciri adımları `windup/strike/follow` (aşağı inen yay)
+ * ve `windup2/strike2/follow2` (ters, yukarı kalkan yay) arasında gidip
+ * gelebilir; `attack` / `attack2` tek bir 0..1 ilerlemeden üç kareyi seçer.
+ */
+export type HeroPoseKind =
+  | 'idle' | 'walk' | 'settle'
+  | 'windup' | 'strike' | 'follow' | 'attack'
+  | 'windup2' | 'strike2' | 'follow2' | 'attack2'
+  | 'cast' | 'dodge' | 'hurt' | 'downed' | 'revive' | 'cheer' | 'levelup' | 'wave'
+  | 'run' | 'burst';
+
+/** `trail`: yürüyüşün hız kovası (`getHeroFrame` son parametresi ya da `setHeroTrail`). */
+export type HeroPoseRef = { action: HeroAction; phase: number; trail: number };
+
+const POSE_OUT: HeroPoseRef = { action: HERO_ACTION.idle, phase: 0, trail: 0 };
+/** Saldırı karesi sınırları (ilerleme 0..1): hazırlık → vuruş → toparlanma. */
+const ATK_STRIKE_AT = 0.23;
+const ATK_FOLLOW_AT = 0.63;
+const q4 = (t: number): number => Math.min(3, Math.max(0, Math.floor(t * 4)));
+
+/**
+ * Poz adı + ilerleme (`t`, 0..1; döngülerde serbest) → `drawHero` /
+ * `getHeroFrame` eylemi ve fazı. Sonuç paylaşılan bir nesnedir (bellek
+ * ayrılmaz); hemen kullanın ya da `out` verin.
+ */
+export function heroPose(kind: HeroPoseKind, t = 0, out: HeroPoseRef = POSE_OUT): HeroPoseRef {
+  const A = HERO_ACTION;
+  const frac = t - Math.floor(t);
+  out.trail = TRAIL_WALK;
+  switch (kind) {
+    case 'walk': out.action = A.walk; out.phase = Math.floor(frac * HERO_WALK_FRAMES) & 7; break;
+    case 'run': out.action = A.walk; out.phase = Math.floor(frac * HERO_WALK_FRAMES) & 7; out.trail = TRAIL_FAST; break;
+    case 'burst': out.action = A.walk; out.phase = Math.floor(frac * HERO_WALK_FRAMES) & 6; out.trail = TRAIL_BURST; break;
+    case 'settle': out.action = A.settle; out.phase = q4(t); break;
+    case 'windup': out.action = A.attack; out.phase = 0; break;
+    case 'strike': out.action = A.attack; out.phase = 1; break;
+    case 'follow': out.action = A.attack; out.phase = 2; break;
+    case 'windup2': out.action = A.attack; out.phase = 4; break;
+    case 'strike2': out.action = A.attack; out.phase = 5; break;
+    case 'follow2': out.action = A.attack; out.phase = 6; break;
+    case 'attack': case 'attack2':
+      out.action = A.attack;
+      out.phase = (t < ATK_STRIKE_AT ? 0 : t < ATK_FOLLOW_AT ? 1 : 2) + (kind === 'attack2' ? 4 : 0);
+      break;
+    case 'cast': out.action = A.cast; out.phase = t < 0.33 ? 0 : t < 0.66 ? 1 : 0; break;
+    case 'dodge': out.action = A.dodge; out.phase = q4(t); break;
+    case 'hurt': out.action = A.hurt; out.phase = t < 0.5 ? 0 : 1; break;
+    case 'downed': out.action = A.downed; out.phase = 0; break;
+    case 'revive': out.action = A.revive; out.phase = q4(t); break;
+    case 'cheer': out.action = A.cheer; out.phase = Math.floor(frac * 4) & 3; break;
+    case 'levelup': out.action = A.levelup; out.phase = t < 0.18 ? 0 : 1 + (Math.floor((t - 0.18) * 10) % 3); break;
+    case 'wave': out.action = A.wave; out.phase = Math.floor(frac * 4) & 3; break;
+    default: out.action = A.idle; out.phase = 0;
+  }
+  return out;
 }
 
 /**

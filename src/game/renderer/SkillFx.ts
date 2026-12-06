@@ -95,6 +95,8 @@ const blot = (
 const FLAME = ['#f97316', '#fb923c', '#fbbf24', '#fef08a'];
 const SMOKE = ['#1e293b', '#334155', '#475569', '#64748b'];
 const ICE = ['#e0f2fe', '#bae6fd', '#7dd3fc', '#f0f9ff'];
+const PERFECT_COLORS = ['#a5f3fc', '#ecfeff', '#67e8f9'];
+const PARRY_COLORS = ['#fde68a', '#fef9c3', '#f59e0b'];
 
 /** Yeni alan türleri. `sx, sy` alanın merkezinin ekran konumu. */
 export function drawSkillZone(
@@ -302,6 +304,41 @@ export function drawSkillZone(
       break;
     }
 
+    // Hamleler — Kaynatma: the pool boils up, bubbles burst on its rim.
+    case 'catalyst': {
+      const t = 1 - life;
+      const ease = 1 - (1 - t) * (1 - t);
+      ctx.globalAlpha = (1 - t) * 0.9;
+      ring(ctx, sx, sy, r * (0.35 + ease * 0.75), 28, 2, '#d9f99d', frame * 0.08);
+      ring(ctx, sx, sy, r * (0.2 + ease * 0.5), 18, 1, '#65a30d', -frame * 0.1);
+      for (let i = 0; i < 7; i++) {
+        const a = hash01(seed + i * 3.3) * Math.PI * 2;
+        const d = r * (0.25 + hash01(seed + i) * 0.6);
+        const bx = sx + Math.cos(a) * d;
+        const by = sy + Math.sin(a) * d * 0.82 - t * 6;
+        const s = 1 + Math.floor(hash01(seed + i * 1.7) * 2 * (1 - t));
+        px(ctx, bx - s, by - s, s * 2 + 1, s * 2 + 1, i % 2 === 0 ? '#bef264' : '#ecfccb');
+      }
+      break;
+    }
+
+    // Hamleler — Işık Patlaması: the broken ward bursts outward in gold.
+    case 'ward_burst': {
+      const t = 1 - life;
+      const ease = 1 - (1 - t) * (1 - t);
+      ctx.globalAlpha = 1 - t;
+      ring(ctx, sx, sy, r * ease, 40, 3, '#fef3c7');
+      ring(ctx, sx, sy, r * ease - 3, 32, 1, '#fbbf24', 0.1);
+      ctx.globalAlpha = (1 - t) * 0.6;
+      ring(ctx, sx, sy, r * ease * 0.55, 24, 2, '#fde68a', frame * 0.1);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const d = r * ease;
+        px(ctx, sx + Math.cos(a) * d - 1, sy + Math.sin(a) * d * 0.82 - 1, 3, 3, '#fffbeb');
+      }
+      break;
+    }
+
     default:
       break;
   }
@@ -380,6 +417,80 @@ export function drawEmpoweredHalo(ctx: CanvasRenderingContext2D, sx: number, sy:
   ctx.globalAlpha = 0.6;
   ring(ctx, sx, sy, 10, 8, 1, '#fef08a', -frame * 0.3);
   ctx.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Hamleler (shared/moves.ts): marks over entities
+// ---------------------------------------------------------------------------
+
+/** Gölge İşareti: four corner ticks closing on the marked monster, sharper as it runs out. */
+export function drawShadowMark(ctx: CanvasRenderingContext2D, sx: number, sy: number, size: number, frame: number, left: number): void {
+  const cx = sx + size / 2;
+  const cy = sy + size / 2;
+  const urgent = left < 20;
+  const h = Math.floor(size * 0.55 + Math.sin(frame * 0.25) * 1.5);
+  ctx.globalAlpha = urgent && frame % 6 < 3 ? 0.55 : 0.95;
+  for (let i = 0; i < 4; i++) {
+    const sxn = i & 1 ? 1 : -1;
+    const syn = i & 2 ? 1 : -1;
+    const x = cx + sxn * h;
+    const y = cy + syn * h;
+    px(ctx, x - (sxn > 0 ? 3 : 0), y, 4, 1, '#67e8f9');
+    px(ctx, x, y - (syn > 0 ? 3 : 0), 1, 4, '#67e8f9');
+  }
+  px(ctx, cx - 1, cy - h - 4, 3, 3, '#0e7490');
+  px(ctx, cx, cy - h - 3, 1, 1, '#ecfeff');
+  ctx.globalAlpha = 1;
+}
+
+/** Odak (after a perfect dodge or a parry): the next finisher is a sure crit. */
+export function drawFocusAura(ctx: CanvasRenderingContext2D, sx: number, sy: number, frame: number): void {
+  const cx = sx + TILE_SIZE / 2;
+  const cy = sy + TILE_SIZE - 4;
+  ctx.globalAlpha = 0.55 + Math.sin(frame * 0.4) * 0.2;
+  ring(ctx, cx, cy, 10, 16, 1, '#a5f3fc', frame * 0.12);
+  ctx.globalAlpha = 0.9;
+  for (let i = 0; i < 2; i++) {
+    const a = frame * 0.22 + i * Math.PI;
+    px(ctx, Math.floor(cx + Math.cos(a) * 10), Math.floor(cy - 12 + Math.sin(a) * 3), 2, 2, '#ecfeff');
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Savuşturma window: the first beats of the warrior's shield flash white at the rim. */
+export function drawGuardFlash(ctx: CanvasRenderingContext2D, sx: number, sy: number, frame: number): void {
+  const cx = sx + TILE_SIZE / 2;
+  const cy = sy + TILE_SIZE / 2 + 2;
+  ctx.globalAlpha = 0.9;
+  ring(ctx, cx, cy, 13, 18, 2, '#fef9c3', frame * 0.3);
+  ctx.globalAlpha = 1;
+}
+
+/** A finisher in flight: a hot white core ringed in the class colour. */
+export function drawFinisherHalo(ctx: CanvasRenderingContext2D, sx: number, sy: number, frame: number, color: string): void {
+  ctx.globalAlpha = 0.8;
+  ring(ctx, sx, sy, 6 + (frame % 4 < 2 ? 0 : 1), 10, 2, color, frame * 0.4);
+  ctx.globalAlpha = 0.9;
+  px(ctx, sx - 1, sy - 1, 3, 3, '#ffffff');
+  ctx.globalAlpha = 1;
+}
+
+/** Hamleler: Kusursuz Kaçış — a ring of frozen time around the hero. */
+export function emitPerfectDodge(p: ParticleSystem, x: number, y: number): void {
+  p.emit({
+    x, y, count: 16, color: PERFECT_COLORS,
+    speedMin: 40, speedMax: 90, sizeMin: 1, sizeMax: 2, lifeMin: 0.2, lifeMax: 0.4,
+    gravity: 0, friction: 0.86, fadeOut: true, shrink: true, priority: 2,
+  });
+}
+
+/** Hamleler: Savuşturma — sparks off the shield. */
+export function emitParry(p: ParticleSystem, x: number, y: number): void {
+  p.emit({
+    x, y, count: 18, color: PARRY_COLORS,
+    speedMin: 50, speedMax: 120, sizeMin: 1, sizeMax: 2, lifeMin: 0.15, lifeMax: 0.35,
+    gravity: 120, friction: 0.88, fadeOut: true, priority: 2,
+  });
 }
 
 /** Tuzağa yakalanmış canavar: ayaklarını saran dikenli sarmaşık. */

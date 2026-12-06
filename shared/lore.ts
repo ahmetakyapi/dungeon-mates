@@ -312,3 +312,100 @@ export function floorLore(floor: number): FloorLore {
     icon: base.icon,
   };
 }
+
+// ---------- Kayıp Sayfalar ----------
+//
+// Katlara saklanmış kısa metinler: gizli kasalarda, lahitlerde, Gezgin Ruh'un
+// elinde. Her perdenin beş sayfası var; sırayla okununca o perdenin sorusuna
+// (`Act.question`) şehrin içinden, tanıkların ağzından bir cevap kuruyor.
+// Sunucu yalnız kimliği taşır (`game:floor_note`), metin buradan okunur;
+// Kodeks bulunanları cihazda saklar (src/lib/codex-store.ts).
+
+export type LorePage = {
+  id: string;
+  act: ActId;
+  title: string;
+  /** Sayfayı kim yazdı / nerede bulundu — küçük künye. */
+  source: string;
+  text: string;
+};
+
+export const LORE_PAGES: readonly LorePage[] = [
+  // Perde I — Yüzey: "Bu şehre ne oldu?"
+  {
+    id: 'y_surgu', act: 1, title: 'Kapı Defteri', source: 'Kapı bekçisinin nöbet defteri',
+    text: 'Bugün kapıları kapatma emri geldi. İçeriden. "Kimse çıkmayacak" dediler, "ateş dinene kadar." Sordum: hangi ateş? Kimse cevap vermedi. Sürgüleri ben çektim.',
+  },
+  {
+    id: 'y_sofra', act: 1, title: 'Yarım Kalan Mektup', source: 'Sessiz Sokaklar, kurulu bir sofranın altında',
+    text: 'Annecim, ekmek fırında, sen gelene kadar kızarır. Bu akşam herkes evde kalsın diyorlar; saray bir dua edecekmiş. Işıklar titredi şimdi. Mutfakta bir sıcaklık var, fırından gelmiyor.',
+  },
+  {
+    id: 'y_zincir', act: 1, title: 'Döküm Siparişi', source: 'Demircinin Ocağı, örsün yanındaki çivi',
+    text: 'Saraydan sipariş: tek halka, kırılmaz. Ölçü: bir bilek. Malzeme: Ateş-i Kadim\'e değmiş demir. Altına kralın mührü basılmış. Usta sordu: "Kimin bileği?" Haberci gülümsedi.',
+  },
+  {
+    id: 'y_terazi', act: 1, title: 'Tüccarın Hesabı', source: 'Terkedilmiş Pazar, devrik bir tezgâh',
+    text: 'Üç gündür kimse altın almıyor. Ekmek istiyorlar, su istiyorlar, gölge istiyorlar. Altın ellerini yakıyor diyorlar. Ben de artık dokunamıyorum. Terazinin iki kefesi de boş, ikisi de aşağı iniyor.',
+  },
+  {
+    id: 'y_nobet', act: 1, title: 'Son Nöbet Emri', source: 'Bir iskeletin göğüs zırhına kazınmış',
+    text: 'Nöbet devredilene kadar yerinizden ayrılmayın. — Komutan. Altına başka bir el eklemiş: Devralacak kimse kalmadı. Kalıyoruz.',
+  },
+  // Perde II — Derinlikler: "Neden hâlâ kimse çıkmadı?"
+  {
+    id: 'd_ag', act: 2, title: 'Karantina Çizimi', source: 'Selvira\'nın mimar masası',
+    text: 'Yedi kapı, yedi kilit. Biri açılırsa ötekiler kapanır. Karanmir\'e göstermedim; o ateşe bakıyor, ben aşağıdan yukarı sızan şeye. Haklı çıkmamayı dilerdim.',
+  },
+  {
+    id: 'd_kutuphane', act: 2, title: 'Ödünç Kayıtları', source: 'Yıkık Kütüphane, kâtibin defteri',
+    text: 'Kral aynı kitabı kırk gün üst üste aldı. Her sabah iade etti, her akşam yeniden istedi. Kırk birinci gün geri getirmedi. Kenarına not düştüm: "Ödünç süresi: sonsuz."',
+  },
+  {
+    id: 'd_heykel', act: 2, title: 'Bahçıvanın Notu', source: 'Taş Bahçeler, bir heykelin avucunda',
+    text: 'Taşlaşan çiçekleri sulamaya devam ediyorum. Belki bir gün geri dönerler. Muhafız beni de taşa çevirebilirdi; çevirmedi. "Sen kaçmıyorsun" dedi. Haklı. Nereye kaçayım?',
+  },
+  {
+    id: 'd_magara', act: 2, title: 'Madencinin Kazıması', source: 'Kristal mağarasının duvarı',
+    text: 'Kristaller şarkı söylüyor. Ateş yaklaştıkça sesleri tizleşiyor. Ustabaşı "kazmaya devam" diyor. Ben duydum: kristaller ağlamıyor, uyarıyor. Yukarı çıkan merdiveni yıktılar dün gece.',
+  },
+  {
+    id: 'd_muhur', act: 2, title: 'Yedinci Kapının Mührü', source: 'Derinliklerin son kapısı',
+    text: 'Bu kapıyı kapatan elim, yukarıdakileri korumak içindi. Yukarıdakiler artık yok. Kapı hâlâ kapalı. Belki koruduğum şey hiçbir zaman onlar değildi. — S.',
+  },
+  // Perde III — Ateşin Kalbi: "Kral canavar mı, yoksa kilit mi?"
+  {
+    id: 'a_ayin', act: 3, title: 'Ayinin Son Satırı', source: 'Lav Nehirleri, yanmayan bir parşömen',
+    text: 'Taşıyıcı ateşi kendi canıyla besler. Ateş sönmez, taşıyıcı ölmez. Taşıyıcı ayrılırsa ateş söner. Bu üç cümleyi okuyan herkes ayini bırakır. Karanmir üçüncüyü okuyup devam etti.',
+  },
+  {
+    id: 'a_rahip', act: 3, title: 'Reddedilen Dilekçe', source: 'Ruhlar Tapınağı, sunağın altında',
+    text: 'Biz yedi rahip, yükün bir parçasını taşımayı diliyoruz. Cevap: Hayır. Bölünen ateş, bölünen şehir demektir. Siz dua edin; yakılacak olan benim. — K.',
+  },
+  {
+    id: 'a_kor', act: 3, title: 'Kor Ustasının Uyarısı', source: 'Kor bacalarının dibinde',
+    text: 'Bacaları kapatmak ateşi boğmaz, yalnızca yönünü değiştirir. Her kapattığımız baca, taht salonuna giden sıcağı artırıyor. Kral bunu biliyor. "Kapatın" diyor yine de. Bütün sıcak bana gelsin diye.',
+  },
+  {
+    id: 'a_tac', act: 3, title: 'Tacın İç Yüzü', source: 'Taht salonunun önünde, erimiş bir taç',
+    text: 'Tacın içine kazınmış küçük harfler: "Kral şehrine hizmet eder, şehir krala değil." Altı yüz yıl önce taç giyme gününde okunmuş. Harfler erimemiş. Taç erimiş.',
+  },
+  {
+    id: 'a_devir', act: 3, title: 'Devir Teslim', source: 'Kimin yazdığı belli değil',
+    text: 'Bu sayfayı bulan biri aşağıya iniyor demektir. İyi. Biri gelmeliydi. Ateşi almaya değil — taşımaya. Kral bir canavar değil. Bir kilit. Anahtar artık sende.',
+  },
+];
+
+export const LORE_PAGE_BY_ID: Readonly<Record<string, LorePage>> = Object.freeze(
+  Object.fromEntries(LORE_PAGES.map((p) => [p.id, p])),
+);
+
+export function isLorePageId(id: unknown): id is string {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(LORE_PAGE_BY_ID, id);
+}
+
+/** Bir katın perdesinin sayfaları (Sonsuz Derinlik'te tema katına göre). */
+export function lorePagesForFloor(floor: number): readonly LorePage[] {
+  const act = actForFloor(floor).id;
+  return LORE_PAGES.filter((p) => p.act === act);
+}

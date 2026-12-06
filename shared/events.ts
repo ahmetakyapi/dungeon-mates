@@ -3,6 +3,7 @@
 // ==========================================
 
 import type { PlayerClass } from './classes';
+import type { CosmeticId } from './cosmetics';
 
 /**
  * Persistent between-run bonuses, owned by the client's localStorage and handed
@@ -23,6 +24,8 @@ export type MetaBonusPayload = {
   potionMult?: number;
   critChance?: number;
   reviveHpBonus?: number;
+  /** Başlangıç Lütfu (rütbe ödülü, shared/floors.ts → START_BOON_RANK): sefer başında tılsım seçimi. */
+  startBoon?: boolean;
 };
 import type { MonsterType } from './monsters';
 import type { TalentId } from './talents';
@@ -38,6 +41,8 @@ import type { TitleId } from './progression';
 import type { CurseLoadout } from './curses';
 import type { RunEventPayload } from './run-events';
 import type { StateFrame } from './state-frame';
+import type { CoopAction } from './coop';
+import type { FloorNotePayload, FloorPathId, PathOfferPayload } from './floors';
 
 // Rich damage event metadata — broadcast per hit for premium feedback
 export type DamageEventMeta = {
@@ -80,7 +85,8 @@ export type ClientEvents = {
   'room:remove_bot': (data: { botId: string }) => void;
   /** Take one of the blessings a shrine is offering this player. */
   'player:select_blessing': (data: { blessingId: BlessingId }) => void;
-  'player:class_select': (data: { playerClass: PlayerClass; meta?: MetaBonusPayload }) => void;
+  /** `cosmetic`: seçilen görünüm (`shared/cosmetics.ts`); sunucu sınıfa ait olduğunu denetler. */
+  'player:class_select': (data: { playerClass: PlayerClass; meta?: MetaBonusPayload; cosmetic?: CosmeticId }) => void;
   'player:ready': () => void;
   'player:input': (data: PlayerInput) => void;
   'player:attack': () => void;
@@ -92,6 +98,8 @@ export type ClientEvents = {
   'player:select_talent': (data: { talentId: TalentId }) => void;
   /** Take one card of the active build offer (`t:` talent, `r:` relic, `b:` boon). */
   'player:pick_card': (data: { cardId: string }) => void;
+  /** Kat arası dükkânda bir sonraki katın yoluna oy (shared/floors.ts). */
+  'player:pick_path': (data: { path: FloorPathId }) => void;
   /** Spend a reroll on the active build offer. */
   'player:reroll_cards': () => void;
   'player:buy_item': (data: { itemId: string }) => void;
@@ -100,6 +108,8 @@ export type ClientEvents = {
   /** Adın yanında görünen unvan (yerel ilerlemeden); null kaldırır. */
   'player:set_title': (data: { title: TitleId | null }) => void;
   'chat:send': (data: { text: string }) => void;
+  /** Takım olayı (shared/coop.ts): işaret, söz, zar, oy, altın bağışı. Sunucu doğrular ve sınırlar. */
+  'coop:action': (data: CoopAction) => void;
 };
 
 // Server → Client
@@ -113,6 +123,10 @@ export type ServerEvents = {
   'room:difficulty': (data: { difficulty: DifficultyId; hostId: string; mode: GameModeId; curses?: CurseLoadout }) => void;
   /** Sefer içi olay ve mod anı: afiş, bildirim ve ses için (shared/run-events.ts). */
   'game:run_event': (data: RunEventPayload) => void;
+  /** Kat keşfi bildirimi: sayfa, gizli kasa, hedef, perde odası (shared/floors.ts). */
+  'game:floor_note': (data: FloorNotePayload) => void;
+  /** Kat arası yol oylaması: dükkân açılınca ve her oyda. */
+  'game:path_offer': (data: PathOfferPayload) => void;
   /** Per-player statistics and awards, sent once when the run ends. */
   'game:run_summary': (data: RunSummary) => void;
   /** Sefer sürerken ara sayaçlar: mücadele izleyicisi için, birkaç saniyede bir. */

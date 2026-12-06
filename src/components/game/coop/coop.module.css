@@ -1,0 +1,92 @@
+/* Takım (co-op) arayüzü: HUD şeridi, işaret çarkı, sefer sonu ödülleri.
+   Renkler game-ui.css token'larından (--gu-*); yalnız işaret/ödül türünün kendi rengi satır içi (--c). */
+
+.strip { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(380px, calc(100vw - 32px)); max-width: 100%; }
+
+.goal {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
+  padding: 4px 10px 4px 8px; border-radius: 999px;
+  background: linear-gradient(180deg, var(--gu-panel-hi), var(--gu-panel));
+  box-shadow: 0 0 0 1px var(--gu-edge), var(--gu-bevel);
+  font: 600 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-parch);
+}
+.goal[data-done] { box-shadow: 0 0 0 1px rgba(108, 196, 122, 0.6), var(--gu-bevel); }
+.goal[data-failed] { opacity: 0.6; }
+.goalName { white-space: nowrap; }
+.goalText { color: var(--gu-dim); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.num { font: 600 13px/1 var(--gu-mono); font-variant-numeric: tabular-nums; color: var(--gu-torch); }
+
+.callout {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
+  padding: 5px 12px; border-radius: 10px;
+  background: rgba(14, 12, 15, 0.86);
+  box-shadow: 0 0 0 1px var(--c, var(--gu-edge)), 0 0 18px -6px var(--c, transparent);
+  color: var(--gu-parch);
+}
+.calloutName { font-family: var(--gu-display); font-size: 22px; line-height: 1; color: var(--c, var(--gu-torch)); white-space: nowrap; }
+.calloutWho { font: 500 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+.card { width: 100%; padding: 8px 10px; }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.cardTitle { font-family: var(--gu-display); font-size: 21px; line-height: 1; color: var(--gu-parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cardText { margin-top: 2px; font: 500 14px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
+.row { display: flex; gap: 6px; margin-top: 6px; }
+.row > * { flex: 1 1 0; min-width: 0; }
+.option { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; }
+.optionName { font: 600 13px/1.15 var(--font-body), system-ui, sans-serif; text-align: center; }
+.optionVotes { font: 600 12.5px/1 var(--gu-mono); color: var(--gu-dim); }
+.timer { height: 3px; margin-top: 6px; border-radius: 2px; background: var(--gu-well); overflow: hidden; }
+.timerFill { height: 100%; background: var(--gu-torch); transform-origin: left center; }
+
+/* İşaret çarkı */
+.wheelLayer { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
+.wheelLayer[data-modal] { pointer-events: auto; background: rgba(5, 4, 6, 0.28); }
+.wheel { position: absolute; width: 260px; height: 260px; margin: -130px 0 0 -130px; pointer-events: auto; touch-action: none; }
+.ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle, rgba(14, 12, 15, 0.94) 0 33%, rgba(14, 12, 15, 0.82) 34% 100%);
+  box-shadow: 0 0 0 1px var(--gu-edge), var(--gu-shadow);
+}
+.slice {
+  position: absolute; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  width: 80px; margin: -26px 0 0 -40px; padding: 4px 2px; border: 0; border-radius: 10px;
+  background: transparent; cursor: pointer; color: var(--gu-parch);
+  font: 600 13px/1.1 var(--font-body), system-ui, sans-serif; text-align: center;
+  transition: background 120ms ease, transform 120ms ease;
+}
+.slice[data-hot], .slice:hover, .slice:focus-visible { background: rgba(255, 226, 168, 0.12); transform: scale(1.06); outline: 0; }
+.hub { position: absolute; left: 50%; top: 50%; width: 96px; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; font: 600 12.5px/1.25 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
+.hubTab { padding: 4px 9px; border: 0; border-radius: 999px; cursor: pointer; background: var(--gu-stone); color: var(--gu-parch); font: 600 12.5px/1.2 var(--font-body), system-ui, sans-serif; }
+.hubTab:hover, .hubTab:focus-visible { background: var(--gu-stone-hi); outline: 0; }
+
+.pingBtn { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: linear-gradient(180deg, var(--gu-panel-hi), var(--gu-panel)); box-shadow: 0 0 0 1px var(--gu-edge), var(--gu-bevel), 0 4px 12px rgba(0, 0, 0, 0.45); }
+.pingBtn:active { transform: scale(0.94); }
+.pingBtn:focus-visible { outline: 2px solid var(--gu-focus); outline-offset: 3px; }
+
+/* Sefer sonu */
+.summary { margin-top: 12px; }
+.summaryHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.summaryTitle { font-family: var(--gu-display); font-size: 24px; line-height: 1; color: var(--gu-parch); }
+.summaryFacts { display: flex; gap: 10px; flex-wrap: wrap; font: 500 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
+.awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+.award { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 10px; background: var(--gu-well); box-shadow: 0 0 0 1px var(--gu-line-2); }
+.awardTitle { display: flex; align-items: center; gap: 6px; font: 700 14px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-gold); }
+.awardWho { font: 600 14px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.awardDetail { font: 500 12.5px/1.3 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
+
+/* Telefon: şerit daralır, kartlar sıkışır. */
+.compact { width: min(300px, calc(100vw - 32px)); }
+.compact .goalText, .compact .cardText { display: none; }
+.compact .card { padding: 6px 8px; }
+.compact .calloutName { font-size: 19px; }
+
+/* Upright narrow screens (the HUD stacks the header beside the map): the goal keeps its name only. */
+@media (max-width: 599px) {
+  .strip { align-items: flex-start; }
+  .goalText { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slice, .pingBtn { transition: none; }
+}

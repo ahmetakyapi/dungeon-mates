@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, type CSSProperties } from 'react';
+import { useState, useEffect, useCallback, type CSSProperties, type ReactNode } from 'react';
 import type { PlayerClass, ShopItem } from '../../../shared/types';
 import { WeaponShopCard } from './WeaponShopCard';
 import { shopRarity, RARITY_STYLE, merchantLine, RELICS, RELIC_RARITY, RELIC_TAG_INFO, isRelicId } from '../../../shared/types';
@@ -20,11 +20,13 @@ type ShopScreenProps = {
   onBuy: (itemId: string) => void;
   onReroll: () => void;
   onContinue: () => void;
+  /** Tezgâhın üstünde: sonraki katın yol oylaması (floors/PathChoice). */
+  pathChoice?: ReactNode;
 };
 
 const SHOP_SECONDS = 30;
 
-export function ShopScreen({ items, playerGold, playerLevel, playerClass, playerWeapon, floor, rerollCost, onBuy, onReroll, onContinue }: ShopScreenProps) {
+export function ShopScreen({ items, playerGold, playerLevel, playerClass, playerWeapon, floor, rerollCost, onBuy, onReroll, onContinue, pathChoice }: ShopScreenProps) {
   const [gold, setGold] = useState(playerGold);
   const [purchasedIds, setPurchasedIds] = useState<Set<string>>(new Set());
   const [timer, setTimer] = useState(SHOP_SECONDS);
@@ -107,6 +109,7 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
 
         <hr className="gu-orn-rule mx-4 flex-none sm:mx-6" />
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4 pt-5 sm:px-6">
+          {pathChoice}
           {renderGroup('Hemen Kullanılanlar', 'Hemen kullanılır, tekrar alınabilir.', consumables)}
           {renderGroup('Kalıcı Yükseltme', 'Seferin sonuna kadar kalır, bir kez alınır.', upgrades)}
           {renderGroup('Sefer Tılsımları', 'Seferin sonuna kadar kalır; elindekini almak derecesini büyütür.', relicItems)}

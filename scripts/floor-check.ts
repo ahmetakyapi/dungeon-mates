@@ -1,0 +1,294 @@
+/**
+ * Kat keşfi ve kalıcılık denetimi — sunucusuz: `npm run check:floors`
+ *
+ * Gizli kasalar (çatlak duvar → kasa; kırılmadan ulaşılmaz, kırılınca ulaşılır),
+ * Kayıp Sayfalar, kat arası yol seçimi (oylama, Kanlı Geçit'in tılsımı, çarpanlar),
+ * Yalnız Kurt, Başlangıç Lütfu, sefer sayaçları, Kodeks'in özetten dolması ve
+ * rütbe / başarım / nişan açılma koşulları. Gerçek GameRoom, sahte Socket.IO.
+ */
+import type { Server, Socket } from 'socket.io';
+import { GameRoom } from '../server/GameRoom';
+import type { Player } from '../server/entities/Player';
+import type { Monster } from '../server/entities/Monster';
+import type { FloorDirector } from '../server/FloorDirector';
+import { DungeonGenerator } from '../server/dungeon/DungeonGenerator';
+import { placeVaults, type SecretVault } from '../server/dungeon/SecretRooms';
+import {
+  ACTS, ACHIEVEMENTS, MARK_IDS, MARK_UNLOCKS, FLOOR_PATHS, FLOOR_PATH_ORDER, LAYOUT_INFO, LORE_PAGES, LORE_PAGE_BY_ID,
+  RANK_REWARDS, START_BOON_RANK, applyRunToCodex, codexProgress, createRng, emptyChallengeState, emptyCodex,
+  emptyFloorFacts, floorStatsAfterRun, isMarkId, lorePagesForFloor, nearestCodexSection, nextRankReward,
+  normalizeCodex, pathsAllowed, rankLevelForXp, resolvePathVote, startBoonUnlocked, totalXpForRankLevel,
+  unlockedMarks, type DungeonRoom, type FloorNotePayload, type FloorRunFacts, type LayoutId, type MetaBonusPayload,
+  type PathOfferPayload, type PlayerClass, type RunSummary, type TileType,
+} from '../shared/types';
+
+let failures = 0;
+const check = (name: string, cond: boolean, detail = ''): void => {
+  if (cond) { console.log(`  ok   ${name}`); return; }
+  failures++;
+  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
+};
+const section = (title: string): void => console.log(`\n${title}`);
+
+const broadcasts: Array<{ event: string; data: unknown }> = [];
+const io: Server = Object.assign(Object.create(null), {
+  to: () => ({ emit: (event: string, data: unknown) => { broadcasts.push({ event, data }); } }),
+});
+const socket = (id: string): Socket => Object.assign(Object.create(null), { id, emit: () => {}, join: () => {} });
+const notes = (): FloorNotePayload[] => broadcasts.filter((b) => b.event === 'game:floor_note').map((b) => b.data as FloorNotePayload);
+
+const META: MetaBonusPayload = { maxHp: 0, attack: 0, goldMult: 1, dodgeCdrMult: 1, xpMult: 1 };
+
+function startRun(players: Array<[string, PlayerClass, boolean?]>, solo = false): GameRoom {
+  const room = new GameRoom(io, 'FLOR', () => {});
+  room.isSolo = solo;
+  for (const [id] of players) room.addPlayer(socket(id), `P-${id}`);
+  if (solo) room.skipToClassSelect(); else room.startClassSelect(players[0][0]);
+  for (const [id, cls, boon] of players) { room.handleClassSelect(id, cls, { ...META, startBoon: boon === true }); room.handleReady(id); }
+  return room;
+}
+const tick = (room: GameRoom, n = 1): void => { for (let i = 0; i < n; i++) room['gameTick'](); };
+const playersOf = (room: GameRoom): Map<string, Player> => room['players'] as Map<string, Player>;
+const monstersOf = (room: GameRoom): Map<string, Monster> => room['monsters'] as Map<string, Monster>;
+const floorsOf = (room: GameRoom): FloorDirector => room['floors'] as FloorDirector;
+const factsOf = (room: GameRoom): FloorRunFacts => floorsOf(room).partyFacts().floors;
+function sustain(room: GameRoom): void {
+  for (const p of playersOf(room).values()) { p.state.alive = true; p.state.hp = p.state.maxHp; }
+}
+const walkable = (t: TileType | undefined): boolean => t !== undefined && t !== 'wall' && t !== 'void';
+
+/** Bir noktadan yürünerek ulaşılan karolar (kapılar açık sayılır). */
+function reach(tiles: TileType[][], sx: number, sy: number): Set<number> {
+  const w = tiles[0].length;
+  const seen = new Set<number>([sy * w + sx]);
+  const q: Array<[number, number]> = [[sx, sy]];
+  while (q.length) {
+    const [x, y] = q.pop()!;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (!walkable(tiles[ny]?.[nx]) || seen.has(ny * w + nx)) continue;
+      seen.add(ny * w + nx);
+      q.push([nx, ny]);
+    }
+  }
+  return seen;
+}
+
+// ---------------------------------------------------------------------------
+section('Veri');
+{
+  check('15 Kayıp Sayfa, perde başına 5, kimlikler tekil', LORE_PAGES.length === 15
+    && ACTS.every((a) => LORE_PAGES.filter((p) => p.act === a.id).length === 5)
+    && new Set(LORE_PAGES.map((p) => p.id)).size === LORE_PAGES.length);
+  check('her sayfanın başlığı, metni ve kaynağı var', LORE_PAGES.every((p) => p.title && p.text.length > 40 && p.source && LORE_PAGE_BY_ID[p.id] === p));
+  check('lorePagesForFloor perdeye göre', lorePagesForFloor(1).every((p) => p.act === 1) && lorePagesForFloor(9).every((p) => p.act === 3));
+  check('üç yol, hepsinin artısı, riskli yolların eksisi var', FLOOR_PATH_ORDER.length === 3 && FLOOR_PATH_ORDER.every((id) => FLOOR_PATHS[id].pros.length > 0) && FLOOR_PATHS.blood.cons.length > 0 && FLOOR_PATHS.whisper.cons.length > 0);
+  check('Kanlı Geçit riskli ve ödüllü', FLOOR_PATHS.blood.monsterHp > 1 && FLOOR_PATHS.blood.monsterDamage > 1 && FLOOR_PATHS.blood.gold > 1 && FLOOR_PATHS.blood.relicOnClear);
+  check('yol seçimi hikâye modlarında var, Kuşatma / Boss Koşusu / Hız Koşusu’nda yok',
+    pathsAllowed('story') && pathsAllowed('daily') && pathsAllowed('endless') && !pathsAllowed('horde') && !pathsAllowed('bossrush') && !pathsAllowed('timerush'));
+  check('oy: çoğunluk kazanır', resolvePathVote({ a: 'blood', b: 'blood', c: 'whisper' }, 'c') === 'blood');
+  check('oy: eşitlikte oda sahibinin oyu', resolvePathVote({ a: 'blood', b: 'whisper' }, 'b') === 'whisper');
+  check('oy: eşitlikte sahip oy vermediyse sıradaki ilk', resolvePathVote({ a: 'whisper', b: 'blood' }, 'z') === 'blood');
+  check('oy: oy yoksa Kervan Yolu', resolvePathVote({}, 'a') === 'steady');
+  check('nişan kimlikleri tek kaynakta, her birinin koşulu var',
+    MARK_IDS.every((id) => MARK_UNLOCKS.some((c) => c.id === id)) && MARK_UNLOCKS.every((c) => isMarkId(c.id)));
+}
+
+// ---------------------------------------------------------------------------
+section('Gizli kasalar (üretilmiş haritalarda)');
+{
+  let attempts = 0, placed = 0, crackWall = 0, sealed = 0, opened = 0, carved = 0, apart = 0, chestIn = 0;
+  for (const layout of Object.keys(LAYOUT_INFO) as LayoutId[]) {
+    for (let seed = 1; seed <= 10; seed++) {
+      for (const floor of [2, 4, 6, 9]) {
+        const rng = createRng(seed * 7919 + floor * 31 + layout.length);
+        const d = new DungeonGenerator().generate(floor, 2, { rng, layout, hasBoss: false });
+        attempts++;
+        const vaults: SecretVault[] = placeVaults(d.tiles, d.rooms, 1, rng);
+        if (vaults.length === 0) continue;
+        placed++;
+        const v = vaults[0];
+        const room = d.rooms.find((r: DungeonRoom) => r.id === v.roomId)!;
+        if (d.tiles[v.crackY][v.crackX] === 'wall') crackWall++;
+        let ok = true;
+        for (let y = v.y; y < v.y + v.h; y++) for (let x = v.x; x < v.x + v.w; x++) if (!walkable(d.tiles[y][x])) ok = false;
+        if (ok) carved++;
+        if (d.tiles[v.chestY]?.[v.chestX] === 'chest') chestIn++;
+        // Kasa başka bir odanın ayak izine girmez.
+        if (!d.rooms.some((r: DungeonRoom) => v.x < r.x + r.width && v.x + v.w > r.x && v.y < r.y + r.height && v.y + v.h > r.y)) apart++;
+        const w = d.tiles[0].length;
+        const inside = v.y * w + v.x;
+        const from = reach(d.tiles, room.centerX, room.centerY);
+        if (!from.has(inside)) sealed++;
+        d.tiles[v.crackY][v.crackX] = 'floor';
+        if (reach(d.tiles, room.centerX, room.centerY).has(inside)) opened++;
+      }
+    }
+  }
+  console.log(`    ${placed}/${attempts} haritaya kasa sığdı`);
+  check('çoğu haritada kasa yeri bulunur (≥ %60)', placed / attempts >= 0.6, `${placed}/${attempts}`);
+  check('çatlak her zaman duvar karosu', crackWall === placed);
+  check('kasanın içi oyulmuş, sandık içeride', carved === placed && chestIn === placed, `${carved}/${chestIn}/${placed}`);
+  check('kasa başka bir odaya taşmaz', apart === placed, `${apart}/${placed}`);
+  check('kırılmadan kasaya yürünerek ulaşılmaz', sealed === placed, `${sealed}/${placed}`);
+  check('çatlak açılınca kasaya ulaşılır', opened === placed, `${opened}/${placed}`);
+}
+
+// ---------------------------------------------------------------------------
+section('Yol seçimi ve gizli kasa (gerçek oda)');
+{
+  const room = startRun([['a', 'warrior'], ['b', 'mage']]);
+  check('sefer başladı', room.getPhase() === 'playing');
+  // Dükkânı aç: yol oylaması gelir.
+  sustain(room);
+  for (const m of monstersOf(room).values()) m.state.alive = false;
+  room['startShoppingPhase']();
+  const offer = broadcasts.filter((b) => b.event === 'game:path_offer').map((b) => b.data as PathOfferPayload).pop();
+  check('dükkânda yol teklifi yayınlandı', !!offer && offer.options.length === 3);
+  check('botsuz insan oyu kabul, saçma yol reddedilir', room.handlePickPath('a', 'whisper') && !room.handlePickPath('a', 'bogus'));
+  room.handlePickPath('b', 'whisper');
+  for (const id of playersOf(room).keys()) room.handleShopDone(id);
+  if (room.getPhase() === 'shopping') room['endShoppingPhase']();
+  check('sonraki katın yolu Fısıltı Patikası', floorsOf(room).currentPath() === 'whisper');
+  const st = floorsOf(room).state();
+  const cracks = st?.props.filter((p) => p.kind === 'crack') ?? [];
+  check('Fısıltı Patikası katında çatlak var', cracks.length >= 1, `${cracks.length}`);
+  check('Fısıltı Patikası perde odası kurdu', !!st?.setPiece);
+
+  if (cracks.length > 0) {
+    const crack = cracks[0];
+    const tiles = room['tiles'] as TileType[][];
+    const cx = Math.floor(crack.x), cy = Math.floor(crack.y);
+    const dir = crack.dir ?? 0;
+    const [ox, oy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][dir];
+    const pl = playersOf(room).get('a')!;
+    pl.state.position.x = cx + ox + 0.5;
+    pl.state.position.y = cy + oy + 0.5;
+    check('oyuncu çatlağın oda tarafında duruyor', walkable(tiles[cy + oy]?.[cx + ox]), `${tiles[cy + oy]?.[cx + ox]}`);
+    const before = factsOf(room).secretsFound;
+    sustain(room);
+    tick(room); // ilk tick son saldırı anını kaydeder
+    for (let i = 0; i < 3; i++) {
+      sustain(room);
+      pl.state.lastAttackTime = 1000 + i * 500;
+      tick(room);
+    }
+    check('üç vuruşta çatlak açıldı (karo zemin oldu)', tiles[cy][cx] === 'floor', `${tiles[cy][cx]}`);
+    check('gizli oda sayacı arttı', factsOf(room).secretsFound === before + 1);
+    check('secret_found duyurusu', notes().some((n) => n.kind === 'secret_found' && n.playerId === 'a'));
+    const lore = floorsOf(room).state()?.props.find((p) => p.kind === 'lore' && p.status !== 'done');
+    check('kasada bir Kayıp Sayfa', !!lore);
+    if (lore) {
+      pl.state.position.x = lore.x;
+      pl.state.position.y = lore.y;
+      sustain(room);
+      tick(room);
+      const f = factsOf(room);
+      check('sayfa alındı ve sefer sayaçlarına girdi', f.lorePages.length >= 1 && f.lorePages.every((id) => !!LORE_PAGE_BY_ID[id]));
+      check('lore duyurusu sayfa kimliğiyle', notes().some((n) => n.kind === 'lore' && !!n.pageId && LORE_PAGE_BY_ID[n.pageId] !== undefined));
+      const n = f.lorePages.length;
+      pl.state.position.x = lore.x; pl.state.position.y = lore.y;
+      tick(room, 2);
+      check('aynı sayfa ikinci kez sayılmaz', factsOf(room).lorePages.length === n);
+    }
+  }
+  const progress = room['buildRunProgress'](room['buildRunStats']()) as { party: { floors?: FloorRunFacts } };
+  check('ara sayaçlar (run_progress) kat keşfini taşır', !!progress.party.floors && progress.party.floors.secretsFound >= 1);
+}
+
+// ---------------------------------------------------------------------------
+section('Kanlı Geçit');
+{
+  const room = startRun([['a', 'archer'], ['b', 'healer']]);
+  for (const m of monstersOf(room).values()) m.state.alive = false;
+  room['startShoppingPhase']();
+  room.handlePickPath('a', 'blood');
+  room.handlePickPath('b', 'steady');
+  // Eşitlik: oda sahibi (a) kazanır.
+  for (const id of playersOf(room).keys()) room.handleShopDone(id);
+  if (room.getPhase() === 'shopping') room['endShoppingPhase']();
+  const fd = floorsOf(room);
+  check('eşitlikte oda sahibinin yolu (Kanlı Geçit)', fd.currentPath() === 'blood');
+  check('altın ve XP çarpanı', fd.mult('gold') === FLOOR_PATHS.blood.gold && fd.mult('xp') === FLOOR_PATHS.blood.xp);
+  check('kanlı geçit duyurusu', notes().some((n) => n.kind === 'path' && n.path === 'blood'));
+  fd.onFloorComplete();
+  const offers = (room['relics'] as { offersRecord: (p: Map<string, Player>) => Record<string, unknown> }).offersRecord(playersOf(room));
+  check('kat bitince herkese tılsım teklifi', Object.keys(offers).length === 2);
+  check('kanlı kat sayacı', factsOf(room).bloodFloors === 1);
+}
+
+// ---------------------------------------------------------------------------
+section('Yalnız Kurt ve Başlangıç Lütfu');
+{
+  const solo = startRun([['s', 'rogue', true]], true);
+  check('botsuz solo: Yalnız Kurt', floorsOf(solo).loneWolf() && floorsOf(solo).state()?.loneWolf === true);
+  check('Yalnız Kurt XP ve iksir çarpanı', floorsOf(solo).mult('xp') > 1 && floorsOf(solo).mult('potionDrop') > 1);
+  check('lone_wolf duyurusu', notes().some((n) => n.kind === 'lone_wolf'));
+  const offers = (solo['relics'] as { offersRecord: (p: Map<string, Player>) => Record<string, unknown> }).offersRecord(playersOf(solo));
+  check('Başlangıç Lütfu: sefer başında tılsım teklifi', !!offers.s);
+
+  const duo = startRun([['a', 'warrior', true], ['b', 'mage', false]]);
+  const o2 = (duo['relics'] as { offersRecord: (p: Map<string, Player>) => Record<string, unknown> }).offersRecord(playersOf(duo));
+  check('lütuf yalnız isteyen oyuncuya', !!o2.a && !o2.b);
+  check('co-op’ta Yalnız Kurt yok', !floorsOf(duo).loneWolf() && floorsOf(duo).mult('xp') === 1);
+}
+
+// ---------------------------------------------------------------------------
+section('Kodeks (yalnız sunucu özetinden)');
+{
+  const f: FloorRunFacts = {
+    ...emptyFloorFacts(),
+    seen: ['skeleton', 'slime'],
+    killsByType: { skeleton: 4, boss_demon: 1 },
+    relics: ['kor_tasi'],
+    weapons: ['warrior_axe'],
+    lorePages: ['y_surgu', 'nope'],
+  };
+  const run = { runId: 'r1', party: { floors: f } } as Pick<RunSummary, 'runId' | 'party'>;
+  const mid = applyRunToCodex(emptyCodex(), run, false);
+  check('ara sayaç: kümeler birleşir', mid.applied && mid.state.seen.includes('skeleton') && mid.state.seen.includes('boss_demon') && mid.state.pages.includes('y_surgu'));
+  check('ara sayaç: öldürme sayılmaz, sefer işlenmiş sayılmaz', Object.keys(mid.state.kills).length === 0 && !mid.state.appliedRuns.includes('r1') && mid.state.runs === 0);
+  check('geçersiz sayfa kimliği atılır', !mid.state.pages.includes('nope'));
+  const again = applyRunToCodex(mid.state, run, false);
+  check('ara sayaç tekrar edilebilir (yeni bir şey yoksa değişmez)', !again.applied && again.state === mid.state);
+  const fin = applyRunToCodex(mid.state, run, true);
+  check('bitiş: öldürmeler eklenir, boss anlatısı açılır', fin.applied && fin.state.kills.skeleton === 4 && fin.reveal.bosses.includes('boss_demon') && fin.state.runs === 1);
+  check('bitiş: ara sayaçta görülenler yeniden "yeni" sayılmaz', fin.reveal.monsters.length === 0);
+  const dup = applyRunToCodex(fin.state, run, true);
+  check('aynı sefer ikinci kez işlenmez', !dup.applied && dup.state.kills.skeleton === 4);
+  const noFloors = applyRunToCodex(emptyCodex(), { runId: 'r2', party: {} } as Pick<RunSummary, 'runId' | 'party'>, true);
+  check('eski sunucunun özeti (floors yok) Kodeks’i değiştirmez', !noFloors.applied);
+  const n = normalizeCodex({ seen: ['skeleton', 42, 'unicorn'], kills: { skeleton: 3, x: 9 }, pages: ['y_surgu', 'y_surgu'], runs: -4 });
+  check('bozuk kayıt güvenli duruma çevrilir', n.seen.length === 1 && n.kills.skeleton === 3 && n.pages.length === 1 && n.runs === 0);
+  check('normalizeCodex(çöp) fırlatmaz', normalizeCodex('x').seen.length === 0 && normalizeCodex(null).runs === 0);
+  const p = codexProgress(fin.state);
+  check('ilerleme oranı 0-1 arası', p.pct > 0 && p.pct < 1);
+  check('en yakın bölüm önizlemesi', !!nearestCodexSection(fin.state));
+}
+
+// ---------------------------------------------------------------------------
+section('Rütbe, başarım, nişan');
+{
+  const s = emptyChallengeState();
+  const f: FloorRunFacts = { ...emptyFloorFacts(), secretsFound: 2, setPieces: 1, objectives: 3, bloodFloors: 1, wispsCaught: 1, lorePages: ['y_surgu', 'y_sofra'] };
+  const stats = floorStatsAfterRun(s.stats, { party: { floors: f } } as Pick<RunSummary, 'party'>);
+  check('kat sayaçları ömür boyu istatistiğe eklenir', stats.secrets === 2 && stats.setPieces === 1 && stats.floorObjectives === 3 && stats.bloodFloors === 1 && stats.wisps === 1 && stats.lorePages.length === 2);
+  const stats2 = floorStatsAfterRun(stats, { party: { floors: f } } as Pick<RunSummary, 'party'>);
+  check('aynı sayfa ömür boyu bir kez sayılır', stats2.lorePages.length === 2 && stats2.secrets === 4);
+  const ids = ['secrets_1', 'secrets_15', 'lore_5', 'lore_all', 'setpieces_8', 'objectives_20', 'blood_10', 'wisps_3'];
+  check('yeni başarımlar tanımlı', ids.every((id) => ACHIEVEMENTS.some((a) => a.id === id)));
+  check('başarım kimlikleri tekil', new Set(ACHIEVEMENTS.map((a) => a.id)).size === ACHIEVEMENTS.length);
+  const sec1 = ACHIEVEMENTS.find((a) => a.id === 'secrets_1')!;
+  check('İlk gizli oda başarımı sayaçtan okunur', sec1.value({ ...s, stats }) >= sec1.target);
+  check('sıfır rütbede nişan yok, Başlangıç Lütfu kapalı', unlockedMarks(s).length === 0 && !startBoonUnlocked(s));
+  const atBoon = { ...s, xp: totalXpForRankLevel(START_BOON_RANK) };
+  check('Başlangıç Lütfu rütbe ' + START_BOON_RANK + '’te açılır', rankLevelForXp(atBoon.xp) >= START_BOON_RANK && startBoonUnlocked(atBoon));
+  check('rütbe 3 nişanı (Meşale İzi) açılır', unlockedMarks(atBoon).includes('torch_trail'));
+  check('başarım nişanı başarımla açılır', unlockedMarks({ ...s, achievements: ['lore_5'] }).includes('archivist_quill'));
+  check('rütbe ödülleri sıralı ve sıradaki ödül bulunur', RANK_REWARDS.every((r, i) => i === 0 || RANK_REWARDS[i - 1].level <= r.level) && nextRankReward(0)?.level === RANK_REWARDS[0].level);
+  check('Başlangıç Lütfu rütbe ödülü listesinde', RANK_REWARDS.some((r) => r.kind === 'start_boon' && r.level === START_BOON_RANK));
+  check('nişan ödülleri geçerli kimlik', RANK_REWARDS.every((r) => r.kind !== 'mark' || isMarkId(r.id)));
+}
+
+console.log(failures === 0 ? '\nAll floor checks passed.' : `\n${failures} floor check(s) FAILED.`);
+process.exit(failures === 0 ? 0 : 1);
