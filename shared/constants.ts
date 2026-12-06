@@ -54,6 +54,29 @@ export function levelFromXp(xp: number): number {
 // Sürü modifiye edicisinin etkisi tamamen bu tavana bağlı: odalar zaten tavanda
 // oturuyorsa sayıyı çarpmak hiçbir şey değiştirmez ve arayüzde yazan şey yalan
 // olur. Bu yüzden sunucunun içinde değil, doğrulanabilecekleri yerdeler.
-export const ROOM_AREA_PER_MONSTER = 14;
-export const MAX_MONSTERS_PER_ROOM = 14;
-export const MIN_MONSTERS_PER_ROOM = 4;
+// Kalabalık değil nitelik: eskiden 4 kişilik 1. kat 130+ canavar, tek odada
+// 22-24 (fare sürüleri) doğuruyordu. Tavan artık sürü üyeleri dahil gövde sayısı.
+export const ROOM_AREA_PER_MONSTER = 20;
+/** Bir odadaki gövde tavanı (sürü üyeleri ve elit dahil değil — elit ayrıca gelir). */
+export const MAX_MONSTERS_PER_ROOM = 10;
+export const MIN_MONSTERS_PER_ROOM = 3;
+/**
+ * Oyuncu sayısına göre oda nüfusu çarpanı. Yumuşak: daha büyük parti daha çok
+ * değil, biraz daha çok ve daha dayanıklı düşman görür (can ölçeği
+ * Monster.scaleForPlayerCount'ta).
+ */
+export const CROWD_BY_PLAYERS: Record<number, number> = { 1: 0.85, 2: 1.15, 3: 1.35, 4: 1.55 };
+
+/** Takviye dalgasının gövde sayısı (oda dalgaları; Meydan kendi sayısını kullanır). */
+export function waveMonsterCount(floor: number, players: number): number {
+  const p = Math.max(1, Math.min(4, Math.floor(players)));
+  return Math.max(2, Math.round((1.6 + floor * 0.22) * (CROWD_BY_PLAYERS[p] / CROWD_BY_PLAYERS[1])));
+}
+
+/**
+ * Gövde başına XP çarpanı (boss hariç): daha az ama daha dayanıklı düşman,
+ * seviye eğrisi eski kalabalıkla aynı kalsın diye.
+ */
+export const MONSTER_XP_MULT = 1.4;
+/** Öldürmenin oyuncu başına XP payı, parti boyuna göre (nüfus çarpanıyla dengeli). */
+export const XP_SHARE_BY_PLAYERS: Record<number, number> = { 1: 1, 2: 0.98, 3: 0.84, 4: 0.77 };

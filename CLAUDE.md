@@ -34,7 +34,7 @@ npm run build          # Next production build
 npm run build:server   # tsc -p tsconfig.server.json → dist/server
 npm run start:server   # node dist/server/index.js
 npx tsc --noEmit       # tip kontrolü — her değişiklikten sonra
-npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes · content · maps · modes · weapons · challenges · bots · power · events · puzzles · coopsys · floors · combo · enemies · leaderboard
+npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes · content · maps · modes · weapons · challenges · bots · power · events · puzzles · coopsys · floors · combo · enemies · leaderboard · crowd
 ```
 
 `check:*` betikleri `scripts/` altında, sunucusuz çalışır; `check:smoke` ayrıca
@@ -158,11 +158,14 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   Silah sefer içinde bulunur (boss, şampiyon, elit, hazine odası, sandık, dükkân), yalnız
   takımdaki sınıflar için düşer, yerden etkileşimle (R) alınır ve eskisi yere bırakılır;
   sefer bitince sıfırlanır. İstemci: `hud/WeaponHud.tsx` (yuva, ipucu, bildirim),
-  `renderer/WeaponFx.ts` (yerdeki silah). Değişiklikten sonra `npm run check:weapons`.
+  `renderer/WeaponFx.ts` (yerdeki silah). Alan saldırısı kalabalıkta büyür (`SPLASH_CROWD`: sıçrayan her ek
+  düşman sıçrama hasarını herkese +%15, en çok 4; `WeaponEffects.splashCrowdMult`, GameRoom'da `[balance]` kancası)
+  — Büyücü/Simyacı kalabalıkta, Okçu/Haydut tek hedefte öne çıkar. Değişiklikten sonra `npm run check:weapons`.
 - **Tılsımlar / sefer içi build** (`shared/relics.ts`, kodda `relic`; "Kadim Kalıntılar" meta
   katmanıyla karışmasın diye oyuncuya "Tılsım"): 38 tılsım, dört nadirlik, dokuz etiket (ateş,
   buz, zehir, kritik, çağrı, kalkan, hız, mana, yoldaş). Aynı etiketten 2 ve 3 ayrı tılsım set
-  bonusu açar (`SET_BONUSES`), silah + tılsım silahı evriltir (`EVOLUTIONS`, 7). Seviye atlamak
+  bonusu açar (`SET_BONUSES`; üçten fazla tılsımda her fazlası üçlü bonusun sayısal kısmını bir kez daha
+  verir — `SET_DEPTH_PER_EXTRA`, kalkan hariç), silah + tılsım silahı evriltir (`EVOLUTIONS`, 7). Seviye atlamak
   ve tılsım ödülleri (hazine/şampiyon şansla, boss her zaman, sunak şansla, dükkân) aynı "üçten
   birini seç" teklifidir: `GameState.buildOffers[id]` (kartlar `t:` ustalık, `r:` tılsım ya da
   derece, `b:` lütuf), `player:pick_card` / `player:reroll_cards`. Teklif sunucuda bekler, oyun
@@ -170,7 +173,10 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   Bütün etkiler `server/RelicEffects.ts`'te (GameRoom'da yalnız kanca); botlar
   `botPickCard`. Görünüm: `renderer/RelicFx.ts` (ruhlar, evrim halesi), `BuildSheet` (tılsım,
   derece, set ilerlemesi). Sayılar `BUILD_TUNING` / `RELIC_TUNING`; değişiklikten sonra
-  `npm run check:power` (veri + akış + 1-4 oyuncu × 4 zorluk güç eğrisi + tek tılsım sınırı).
+  `npm run check:power` (veri + akış + 1-4 oyuncu × 4 zorluk güç eğrisi + tek tılsım sınırı; boss süreleri —
+  ara boss 45-90 sn, final 90-170 sn ve en uzun ara boss'un ≥1.3 katı, Bekçi 20-70 sn —, tek vuruşta ölmeme,
+  sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil), odaklı build 10. katta ≥1.15× güç).
+  `POWER_VERBOSE=1` sınıf ayrıntısını ve odak dökümünü yazar.
 - **Yer alanları**: `GameState.zones` (asit havuzu, fitilli karışım, alev, tuzak, sis, buz ve
   birkaç tick yaşayan görsel işaretler) — sunucuda `server/SkillEffects.ts`, istemcide
   `renderer/ClassFx.ts` (durum farkı) + `renderer/SkillFx.ts` (ikinci yetenek çizimleri). Bu yetenekler için ayrı socket
@@ -187,6 +193,17 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   `monster-names.ts` + rol + havuz + görsel (`public/art/tokens/mon_<tür>.webp`; yoksa
   `ContentFx.drawFallbackMonster` gövdesi), YZ `ContentAI.ts` / `EnemyAI.ts`, sonra
   `npm run check:content` ve `check:enemies`.
+  **Kalabalık** (`shared/constants.ts`): oda başına `ROOM_AREA_PER_MONSTER` 20 karo, en çok
+  `MAX_MONSTERS_PER_ROOM` 10 gövde (sürü grubu tek tek sayılır), en az 3; oyuncu ölçeği
+  `CROWD_BY_PLAYERS` (1: 0,85 · 2: 1,15 · 3: 1,35 · 4: 1,55; üretici ve Meydan dalgası
+  `waveMonsterCount` aynı tabloyu okur). Az canavarın XP'si `MONSTER_XP_MULT` (1,4) ve
+  `XP_SHARE_BY_PLAYERS` ile dengelenir. **Yol ve sürü** (`server/entities/MonsterNav.ts`, GameRoom'da
+  `[nav]` kancası): oyuncu başına BFS akış alanı (Uint16Array, tile değişince ≥4 tick'te, yoksa 20 tick'te
+  bir tazelenir), karo kovası komşuluk, kütle ağırlıklı ayrışma (tick başına ≤0,07 karo), yakın dövüşçüye
+  hedef çevresinde halka yuvası (4 tick'te bir dağıtılır), DDA görüş hattı. `Monster.moveToward` görüş
+  yoksa akış alanından yürür, köşede serbest eksende kayar; menzilli görüş yoksa görüş alacak yere
+  yürür; `MONSTER_FLEE_HP` türleri (elit/şampiyon değil) düşük canda `FLEE_TUNING` bütçesiyle kaçar.
+  Sıcak döngüde bellek ayırma yok. Değişiklikten sonra `npm run check:crowd`.
 - **Tehlike alanları** (`GameState.dangers`, `shared/dangers.ts`): canavar tarafının zemin
   alanları — kurulur (hasarsız, kaçma penceresi), vurur, bazıları yerde kalır. YZ yalnız istek
   bırakır (`dangerRequests` / `summonRequests` / `manaDrains` / `allyHeals` / `hookPulls`); `server/ContentDirector.ts`
@@ -228,7 +245,14 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   bir güç küresi; `MonsterState.phaseShift`, HUD `hud/BossPhaseCard.tsx`; kamera aynı alanı okuyabilir);
   son faz **Çaresizlik** (`desperate`, `desperation*`). Faz başına imza hamleleri
   `server/entities/BossSignatures.ts` (halka, süpürme şeridi, damga, bağlı yardımcılar); fazlalık
-  `BossMechanics.bossExtra` = takım + zorluk + Derin Zindan. Değişiklikten sonra `npm run check:boss`
+  `BossMechanics.bossExtra` = takım + zorluk + Derin Zindan. **Açık pencereleri** (`server/entities/BossPoise.ts`,
+  sayılar `BOSS_POISE`): büyük hamle bitince (imza/faz saati yeniden kurulur, alan saldırısı iner, hücum biter,
+  Selvira iner) kısa **Yorgunluk** (1,5 sn, hasar ×1.25); kaynaklı vuruşlar **denge çubuğunu** doldurur (Bitiriş
+  ×2.6, Odak Bitiriş'i ×2.6×1.4, ağır ×1.8, kritik ×1.4; yanma/zehir doldurmaz), dolunca **Kırılma** (2 sn, ×1.4,
+  çubuk her seferinde büyür). İkisi de `staggerTicks` kullanır: boss durur, saatleri işlemez, Fırsat/sersemlemiş
+  bonusları geçerli; faz geçişi pencereyi kapatır, Çaresizlikte pencere kısa. Monster.ts'te üç `[boss-poise]`
+  kancası; durum `MonsterState.exposed` / `.poise`, çizim `ContentFx.drawMonsterMarks` (dönen yıldızlar + halka,
+  ayakta denge çizgisi). Değişiklikten sonra `npm run check:boss`
   ve `check:enemies`.
 - **Güç Küreleri** (`shared/powerups.ts`, `server/PowerUpDirector.ts`): Öfke, Rüzgâr, Mıknatıs, Kalkan
   Küresi, Kritik Fırtınası, Zaman Yavaşlatma; süreli. Elit/şampiyon/boss fazı düşürür (`POWER_TUNING`),
@@ -336,16 +360,25 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   aynı bekleme süresi/mana/çarpışma. Botlar insanların açmadığı odaya girmez, merdiveni kendi
   başına kullanmaz, insan kalmayınca oda kapanır. Sayılar `BOT_TUNING`'de. İstemci:
   `game/BotControls.tsx` (+ `BotChip`). Değişiklikten sonra `npm run check:bots`
-  (`BOT_RUNS=n` denge koşusu sayısı, `BOT_DEBUG=1` takılan koşunun dökümü).
+  (`BOT_RUNS=n` denge koşusu sayısı, `BOT_DEBUG=1` takılan koşunun dökümü). Koşular birbirinden
+  bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectileIds`, `resetZoneIds`,
+  `resetLootIds`) ve `resetBotScratch` sıfırlanır; botların eşitlik bozması harita sırasına göre.
 - **Takım sistemleri** (2+ oyuncu, botlar sayılır; tek kişide `GameState.coop` hiç gönderilmez): veri ve sayılar
   `shared/coop.ts`, kurallar `server/CoopDirector.ts` (GameRoom'da yalnız `[coop]` etiketli kancalar). **Uyumlar**:
   zemin alanından geçen mermi (Kor/Buz/Zehir Mermisi, Sisli Nişan), Şifa Dalgası arındırır (Arınma), iki yönden
   isabet (Çapraz Ateş), iki oyuncunun yeteneği yakın anda (Ortak Hamle — sınıf çiftinin adı `JOINT_MOVES`),
   ikili canlandırma (Omuz Omuza); duyuru `coop.fx` (`seq`). **İşaret ve söz**: tek istemci olayı `coop:action`
   (`ping` · `emote` · `roll` · `vote` · `give`), sunucuda jeton kovası; G'ye dokun / orta tık bağlamsal işaret, G'yi
-  tut çark (`coop/PingWheel.tsx`), dokunmatikte üst sağ düğme, haritaya tık "Buraya". **Son nefes**: yerdeki
-  sürünür ve işaret koyar; iki kişi daha hızlı kaldırır (`REVIVE_TUNING`, eski canlandırma bloğu
-  `CoopDirector.updateRevives`). **Takım Hedefi** kat başına; tamamlanınca ödül oylanır (`TEAM_REWARD_INFO`).
+  tut çark (`coop/PingWheel.tsx`), dokunmatikte üst sağ düğme, haritaya tık "Buraya". **Son nefes**: düşen oyuncu
+  kanar (`DOWN_TUNING`, zorluğa göre: Kolay 30 sn · Normal 20 · Zor 15 · Kâbus 12; aynı katta her düşüş
+  süreyi kısaltır, `bleedTicksFor`, taban 6-16 sn), kanal sürerken sayaç durur; sürünür ve işaret koyar,
+  iki kişi daha hızlı kaldırır (`REVIVE_TUNING`, `CoopDirector.updateRevives`). Süre biterse **ruh** olur
+  (`PlayerState.ghost`, `downTicks`): kaldırılamaz, yavaş süzülür; savaş odası temizlenince ya da 6 sn
+  sakinlikte (8 karoda canavar yok) %30 canla en yakın canlı oyuncunun yanına döner (`GHOST_TUNING`,
+  kat başına dönüş hakkı: Kolay sınırsız · Normal 4 · Zor 2 · Kâbus 1), Diriliş Totemi de kaldırır;
+  sonraki katta herkes %50 canla döner. Yenilgi: hiçbir insan ayakta değilse ve (canlı biri yoksa ya da
+  ne kanayan insan ne dönüş hakkı kaldıysa) — `GameRoom.checkGameEnd`. Botlar kaldırmaya devam eder;
+  solo kuralları değişmedi (bekleme süreli yeniden doğuş). **Takım Hedefi** kat başına; tamamlanınca ödül oylanır (`TEAM_REWARD_INFO`).
   **Ganimet**: altın paylaşılır, iki kişinin kullanabildiği silah İhtiyaç/Pas zarına girer, tek sahipliyse ona
   ayrılır; "Altın Ver". **Takım odaları** (İkiz Mühür, Eş Kollar) temizlenen sıradan odanın üstüne kurulur, merdiveni
   kilitlemez; botlar diğer taşa/kola geçer (`CoopDirector.botDuty`). Sefer sonu ödülleri `RunSummary.coop`

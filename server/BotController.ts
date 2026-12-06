@@ -136,6 +136,15 @@ let bfsStamp = new Uint32Array(0);
 let bfsQueue = new Int32Array(0);
 let bfsGen = 0;
 
+/** Test hook: drop the shared BFS scratch so a run starts from a clean slate. */
+export function resetBotScratch(): void {
+  bfsCells = 0;
+  bfsPrev = new Int32Array(0);
+  bfsStamp = new Uint32Array(0);
+  bfsQueue = new Int32Array(0);
+  bfsGen = 0;
+}
+
 function ensureBfs(cells: number): void {
   if (cells === bfsCells) return;
   bfsCells = cells;
@@ -429,12 +438,16 @@ export class BotController {
   private isClosestBotTo(w: BotWorld, casualty: Player, myDist: number): boolean {
     const cx = casualty.state.position.x;
     const cy = casualty.state.position.y;
+    // Ties go to whoever joined first (map order), not to the random bot id —
+    // a random tie-break made two identically seeded runs play differently.
+    let before = true;
     for (const p of w.players.values()) {
-      if (p === this.player || !p.state.isBot || !p.state.alive) continue;
+      if (p === this.player) { before = false; continue; }
+      if (!p.state.isBot || !p.state.alive) continue;
       const dx = p.state.position.x - cx;
       const dy = p.state.position.y - cy;
       const d = Math.sqrt(dx * dx + dy * dy);
-      if (d < myDist - 0.01 || (Math.abs(d - myDist) <= 0.01 && p.state.id < this.player.state.id)) return false;
+      if (d < myDist - 0.01 || (Math.abs(d - myDist) <= 0.01 && before)) return false;
     }
     return true;
   }

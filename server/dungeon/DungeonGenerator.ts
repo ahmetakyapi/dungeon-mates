@@ -22,6 +22,7 @@ import {
   PUZZLE_SECOND_CHANCE,
   puzzleFits,
   createRng,
+  CROWD_BY_PLAYERS,
 } from '../../shared/types';
 import type { Rng, LayoutId, GameModeId, PuzzleKind } from '../../shared/types';
 import { buildPuzzleLayout, findPlayArea, pickPuzzleKind } from '../PuzzleLayouts';
@@ -114,12 +115,8 @@ const DUNGEON_SIZE_BY_PLAYERS: Record<number, { size: number; roomMin: number; r
   4: { size: 72, roomMin: 8, roomMax: 14 },
 } as const;
 
-export const MONSTER_MULTIPLIER_BY_PLAYERS: Record<number, number> = {
-  1: 0.85,
-  2: 1.5,
-  3: 1.9,
-  4: 2.4,
-} as const;
+/** Oda nüfusu çarpanı — tek kaynak shared/constants.ts → CROWD_BY_PLAYERS. */
+export const MONSTER_MULTIPLIER_BY_PLAYERS: Record<number, number> = CROWD_BY_PLAYERS;
 
 export const FLOOR_CONFIG: Record<number, { roomCountMin: number; roomCountMax: number; hpMultiplier: number; attackMultiplier: number; hasBoss: boolean }> = {
   1: { roomCountMin: 5, roomCountMax: 7, hpMultiplier: 1.2, attackMultiplier: 1.1, hasBoss: false },

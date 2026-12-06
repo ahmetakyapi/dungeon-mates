@@ -25,14 +25,17 @@
  * not the bots. Read the dump before blaming either.
  */
 import type { Server, Socket } from 'socket.io';
-import { GameRoom } from '../server/GameRoom';
-import { Monster } from '../server/entities/Monster';
+import { GameRoom, resetLootIds } from '../server/GameRoom';
+import { Monster, resetMonsterIds } from '../server/entities/Monster';
 import type { Player } from '../server/entities/Player';
-import { BotController, botPickBlessing, botPickCard, botShoppingList } from '../server/BotController';
+import { BotController, botPickBlessing, botPickCard, botShoppingList, resetBotScratch } from '../server/BotController';
+import { resetProjectileIds } from '../server/entities/Projectile';
+import { resetZoneIds } from '../server/SkillEffects';
 import type { RelicEffects } from '../server/RelicEffects';
+import type { ContentDirector } from '../server/ContentDirector';
 import {
   BLESSINGS, BOT_NAMES, BOT_TUNING, CLASS_STATS, MAX_BOTS, MAX_PLAYERS, TICK_RATE,
-  createRng, isBotId, pickBotClass, SHOP_ITEMS,
+  createRng, isBotId, pickBotClass, SHOP_ITEMS, dangerContains,
   type BlessingId, type DungeonRoom, type LootState, type MonsterType, type PlayerClass,
   type PlayerInput, type TileType,
 } from '../shared/types';
@@ -41,7 +44,16 @@ import {
 const SEED = Number(process.env.BOT_SEED) || 20261205;
 let rng = createRng(SEED);
 Math.random = () => rng();
-const reseed = (n: number): void => { rng = createRng(SEED + n * 7919); };
+// A run must not depend on the runs before it: Math.random is reseeded and every
+// module-level counter or scratch buffer the simulation keeps is reset too.
+const reseed = (n: number): void => {
+  rng = createRng(SEED + n * 7919);
+  resetMonsterIds();
+  resetProjectileIds();
+  resetZoneIds();
+  resetLootIds();
+  resetBotScratch();
+};
 
 let failures = 0;
 const check = (name: string, cond: boolean, detail = ''): void => {
@@ -234,6 +246,45 @@ class Human {
 
     const pos = me.state.position;
     const tiles = tilesOf(room);
+    // A player steps out of a telegraphed circle on the ground (mortar shells,
+    // blasts): standing still in one is how a whole stack dies at once.
+    {
+      for (const { state: d } of (room['content'] as ContentDirector).dangerStates()) {
+        if (d.armLeft <= 0 || !dangerContains(d, pos.x, pos.y)) continue;
+        const ox = pos.x - d.position.x;
+        const oy = pos.y - d.position.y;
+        const len = Math.hypot(ox, oy);
+        input.dx = len > 0.01 ? ox / len : 1;
+        input.dy = len > 0.01 ? oy / len : 0;
+        return;
+      }
+    }
+    // Son nefes: a fallen friend bleeds out, so a real player picks them up as
+    // soon as nothing is swinging close by (deaths are not free respawns any more).
+    if (this.mode === 'clear') {
+      let threatened = false;
+      for (const m of monstersOf(room).values()) {
+        if (m.state.alive && dist(m.state.position, pos) < 3.5) { threatened = true; break; }
+      }
+      if (!threatened) {
+        let downed: Player | null = null;
+        let downedD = 9;
+        for (const p of playersOf(room).values()) {
+          if (p === me || !p.canBeRevived()) continue;
+          const d = dist(p.state.position, pos);
+          if (d < downedD && sightLine(tiles, pos, p.state.position)) { downedD = d; downed = p; }
+        }
+        if (downed) {
+          if (downedD > 1.2) {
+            input.dx = (downed.state.position.x - pos.x) / downedD;
+            input.dy = (downed.state.position.y - pos.y) / downedD;
+          } else {
+            input.interactHeld = true;
+          }
+          return;
+        }
+      }
+    }
     const reach = CLASS_STATS[me.state.class].attackRange;
     let nearest: Monster | null = null;
     let nearestD = Infinity;
@@ -393,7 +444,7 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
       const ps = [...playersOf(room).values()].map((p) => `${p.state.class.slice(0, 3)}${p.state.alive ? '' : '†'} ${Math.round(p.state.hp)} @${p.state.position.x.toFixed(0)},${p.state.position.y.toFixed(0)}`).join(' | ');
       let awake = 0; let alive = 0;
       for (const m of monstersOf(room).values()) if (m.state.alive) { alive++; if (m.state.targetPlayerId) awake++; }
-      console.log(`    [trace] ${(t / TICK_RATE).toFixed(0)}s f${floorOf(room)} ${ps} · monsters ${awake}/${alive} awake`);
+      console.log(`    [trace] ${(t / TICK_RATE).toFixed(0)}s f${floorOf(room)} ${ps} · monsters ${awake}/${alive} awake · ${[...botsOf(room).values()].map((b) => b.doing).join(",")}`);
     }
     const floorBefore = floorOf(room);
     const pressed = !!inputsOf(room).get(HUMAN)?.interact;
@@ -414,7 +465,11 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
         const rid = grid[Math.floor(p.position.y)]?.[Math.floor(p.position.x)] ?? -1;
         if (rid < 0) continue;
         const r = roomsOf(room)[rid];
-        if (r && !r.cleared && !r.isStartRoom && r.monsterIds.length > 0 && !humanRooms.has(rid)) {
+        // The room's rim (door and wall row) counts for the room in the tile grid;
+        // a bot holding a doorway has not gone ahead, so only the inside counts.
+        const inside = r && p.position.x >= r.x + 1 && p.position.x < r.x + r.width - 1
+          && p.position.y >= r.y + 1 && p.position.y < r.y + r.height - 1;
+        if (r && inside && !r.cleared && !r.isStartRoom && r.monsterIds.length > 0 && !humanRooms.has(rid)) {
           result.botOpenedRoom++;
           if (process.env.BOT_DEBUG) console.log(`    [debug] ${p.class} bot inside unopened room ${rid} (${r.category}) at ${p.position.x.toFixed(1)},${p.position.y.toFixed(1)} t=${t} kb=${p.knockbackTicks} floor ${floorOf(room)}`);
         }
@@ -894,7 +949,8 @@ section('Loot manners');
   const gold = [...lootOf(room).values()].filter((l) => l.type === 'gold').length;
   check('gold the human ignored gets collected', gold === 0 && bots.some((b) => b.player.state.gold > 0));
   check('a healthy bot leaves the potion', [...lootOf(room).values()].some((l) => l.type === 'health_potion'));
-  bots[0].player.state.hp = Math.floor(bots[0].player.state.maxHp * 0.4);
+  // Low enough that a healer bot's own Şifa Dalgası does not lift it past the potion line first.
+  bots[0].player.state.hp = Math.floor(bots[0].player.state.maxHp * 0.25);
   for (let t = 0; t < 4 * TICK_RATE; t++) { human.step(); tick(room); }
   check('a hurt bot takes it', ![...lootOf(room).values()].some((l) => l.type === 'health_potion'));
   // …but not from under a human who needs it as much.

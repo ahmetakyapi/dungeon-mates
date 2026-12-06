@@ -50,7 +50,11 @@ import {
   BOSS_PHASE_SHIFT_DAMAGE_TAKEN,
   type DifficultyDef,
   type RealEliteAffix,
+  MONSTER_ROLE,
+  MONSTER_FLEE_HP,
+  FLEE_TUNING,
 } from '../../shared/types';
+import type { MonsterNav } from './MonsterNav';
 
 import {
   type AIState,
@@ -127,6 +131,7 @@ import {
   bossPhaseUpdate,
 } from './BossMechanics';
 import { bossSignature } from './BossSignatures';
+import { bossPoiseTick, bossPoiseDamageMult, bossPoiseHit, createBossPoise, type BossPoiseState } from './BossPoise'; // [boss-poise]
 import {
   updateGraveHound,
   updateDarkNun,
@@ -159,6 +164,10 @@ const CAST_BREAK_COOLDOWN: Partial<Record<MonsterType, number>> = {
 
 // How far a monster may drift from its spawn before it walks home (squared, tiles).
 const LEASH_RANGE_SQ = 10 * 10;
+/** Kuşatma yuvasının oyuncuya uzaklığı (karo) — her yakın dövüş menzilinin içinde. */
+const SURROUND_RING = 0.85;
+/** Kovalayan yakın dövüşçü hedefini algı menzilinin bu katına kadar unutmaz. */
+const CHASE_MEMORY_MULT = 1.6;
 
 // Threat tuning. THREAT_PULL converts a threat point into "tiles of apparent
 // closeness"; THREAT_FALLOFF damps that by distance so a tank cannot hold a
@@ -176,6 +185,8 @@ const MON_KNOCKBACK_DECAY = 0.82;
 const MON_KNOCKBACK_MIN = 0.02;
 
 let nextMonsterId = 0;
+/** Test hook (scripts/bot-check.ts): restart the monster id counter so seeded runs do not depend on run order. */
+export function resetMonsterIds(): void { nextMonsterId = 0; }
 
 const generateMonsterId = (): string => {
   nextMonsterId += 1;
@@ -327,6 +338,8 @@ export class Monster implements MonsterContext {
   /** Derin Zindan boss: remixed patterns, faster phases. */
   public abyssal = false;
   public phaseShiftTicks = 0;
+  /** [boss-poise] Yorgunluk + denge çubuğu (yalnız boss'larda; BossPoise.ts). */
+  public poise: BossPoiseState | null = null;
   public powerDrops = 0;
   public tierEliteAddChance = 0;
   public desperate = false;
@@ -352,6 +365,21 @@ export class Monster implements MonsterContext {
   // --- Per-hit results, read by GameRoom right after takeDamage ---
   /** Status combo the last hit triggered, if any. */
   public lastCombo: StatusCombo | null = null;
+  // --- Yön bulma ve sürü düzeni (server/entities/MonsterNav.ts) ---
+  /** Odanın yön bulucusu; GameRoom her tick verir (yoksa eski düz kovalama). */
+  public nav: MonsterNav | null = null;
+  /** Kuşatma yuvası: hedef oyuncunun çevresinde birim yön, kimin için, ne zaman. */
+  public navSlotX = 0;
+  public navSlotY = 0;
+  public navSlotId = '';
+  public navSlotTick = -1;
+  private navLosTarget: Vec2 | null = null;
+  private navLosTick = -99;
+  private navLos = true;
+  private readonly navPoint: Vec2 = { x: 0, y: 0 };
+  /** Korkak kaçış bütçesi (tick, ömür boyu). */
+  private fleeTicksLeft: number = FLEE_TUNING.budgetTicks;
+
   /** The last hit landed on a shield bearer's shield. */
   public lastBlocked = false;
   /** The last hit was (partly) soaked by a Shielded elite's barrier. */
@@ -480,11 +508,12 @@ export class Monster implements MonsterContext {
   scaleForPlayerCount(playerCount: number): void {
     this.partySize = Math.max(1, Math.min(4, Math.floor(playerCount)));
     if (playerCount <= 1) return;
-    // Regular monsters arrive in bigger packs for bigger parties, so their health
-    // grows gently. A boss is alone: its health has to keep pace with the party's
-    // combined damage or four players melt it in a third of the solo time.
+    // Packs grow only gently with the party (shared/constants.ts → CROWD_BY_PLAYERS),
+    // so each body carries a bit more health: fewer, sturdier enemies rather than
+    // a carpet of them. A boss is alone: its health has to keep pace with the
+    // party's combined damage or four players melt it in a third of the solo time.
     const isBoss = this.monsterType.startsWith('boss_');
-    const hpScale = 1 + (playerCount - 1) * (isBoss ? 0.7 : 0.35);
+    const hpScale = 1 + (playerCount - 1) * (isBoss ? 0.85 : 0.45);
     const atkScale = 1 + (playerCount - 1) * 0.15;
     this.state.maxHp = Math.floor(this.state.maxHp * hpScale);
     this.state.hp = this.state.maxHp;
@@ -802,7 +831,13 @@ export class Monster implements MonsterContext {
   ): { targetId: string; damage: number } | null {
     if ((this.state.blindTicks ?? 0) > 0) this.state.blindTicks = (this.state.blindTicks ?? 0) - 1;
     const rootTicks = this.state.rootTicks ?? 0;
-    if (rootTicks <= 0) return this.step(players, tiles);
+    if (rootTicks <= 0) {
+      const res = this.step(players, tiles);
+      if (this.nav && this.state.alive && this.state.attackPhase === 'idle' && !this.pendingAoe && !this.hidden && !this.isBoss()) {
+        this.nav.separate(this, tiles);
+      }
+      return res;
+    }
     // Rooted: run the AI as usual (it may still attack), then put it back.
     this.state.rootTicks = rootTicks - 1;
     const x = this.state.position.x;
@@ -896,11 +931,13 @@ export class Monster implements MonsterContext {
     if (this.hookPulls.length > 0) this.hookPulls = [];
     // Boss phase from health — before an attack in flight can return early.
     if (this.isBoss()) bossPhaseUpdate(this);
+    // [boss-poise] Punish windows; a reeling boss's clocks stand still.
+    if (this.isBoss()) bossPoiseTick(this, this.poise ??= createBossPoise(this));
 
     // Ability cooldowns tick every frame, including while an attack is in flight.
     // They used to live inside each AI function, which the attack state machine now
     // short-circuits — so boss slams and summons would have almost never come up.
-    this.tickAbilityCooldowns();
+    if (!(this.poise && this.state.staggerTicks > 0)) this.tickAbilityCooldowns();
     this.threatDecayCounter += 1;
     if (this.threat.size > 0 && this.threatDecayCounter >= THREAT_DECAY_INTERVAL) {
       this.threatDecayCounter = 0;
@@ -977,6 +1014,7 @@ export class Monster implements MonsterContext {
       }
     }
 
+    if (!busy && nearest && this.navOverride(nearest, tiles)) return null;
     if (this.state.isElite && this.updateEliteTraits(nearest, tiles)) return null;
     // Boss phase change: the roar beat. It plants, the arena reacts.
     if (this.phaseShiftTicks > 0) {
@@ -1145,6 +1183,13 @@ export class Monster implements MonsterContext {
     r.id = bestPlayer.id;
     r.position = bestPlayer.position;
     r.distance = Math.sqrt(bestDistSq);
+    // Aggro hysteresis for melee chasers with a route (MonsterNav): stepping
+    // behind a wall, or the detour round a pillar stretching the straight-line
+    // distance past detection, no longer makes a chasing monster forget you.
+    if (this.nav && r.distance > DETECTION_RANGE && r.distance < DETECTION_RANGE * CHASE_MEMORY_MULT
+      && this.state.targetPlayerId === r.id && this.usesSurroundSlot()) {
+      r.distance = DETECTION_RANGE;
+    }
     return r;
   }
 
@@ -1158,7 +1203,103 @@ export class Monster implements MonsterContext {
   private detourTicks = 0;
   private lastChaseDist = 0;
 
+  /** Yakın dövüşçü mü (kuşatma yuvası alır)? */
+  usesSurroundSlot(): boolean {
+    if (this.hidden || this.isBoss() || this.radius > 0.7) return false;
+    if (RANGED_MONSTERS.has(this.monsterType)) return false;
+    const role = MONSTER_ROLE[this.monsterType];
+    return role === 'front' || role === 'swarm';
+  }
+
+  /** Ayrışmada kütle: büyük gövde küçüğü iter; boss kımıldamaz. */
+  separationMass(): number {
+    if (this.isBoss()) return 1000;
+    return this.radius * this.radius * (this.state.isElite ? 1.6 : 1);
+  }
+
+  /** Gövde genişliğinde görüş hattı, hedef başına 3 tick önbellekli. */
+  private losTo(target: Vec2): boolean {
+    const nav = this.nav;
+    if (!nav) return true;
+    if (this.navLosTarget !== target || nav.tick - this.navLosTick >= 3) {
+      this.navLosTarget = target;
+      this.navLosTick = nav.tick;
+      this.navLos = nav.clearPath(this.state.position.x, this.state.position.y, target.x, target.y, this.radius * 0.9);
+    }
+    return this.navLos;
+  }
+
+  /**
+   * Taktik geçersiz kılmalar, türün YZ'sinden önce: korkak kaçışı ve görüşü
+   * kapalı menzillinin yer değiştirmesi. true → bu tick YZ çalışmaz.
+   */
+  private navOverride(nearest: { id: string; position: Vec2; distance: number }, tiles: TileType[][]): boolean {
+    const nav = this.nav;
+    if (!nav || this.isBoss()) return false;
+    const stats = MONSTER_STATS[this.monsterType];
+    const fleeAt = MONSTER_FLEE_HP[this.monsterType];
+    if (fleeAt !== undefined && this.fleeTicksLeft > 0 && !this.state.isElite && !this.isChampion()
+      && this.state.hp < this.state.maxHp * fleeAt && nearest.distance < FLEE_TUNING.triggerRange) {
+      if (nav.step(this.state.position.x, this.state.position.y, nearest.position, this.navPoint, true)) {
+        this.fleeTicksLeft -= 1;
+        this.aiState = 'retreat';
+        this.state.targetPlayerId = nearest.id;
+        this.moveRaw(this.navPoint, stats.speed * FLEE_TUNING.speedMult, tiles, true);
+        return true;
+      }
+      this.fleeTicksLeft = 0; // cornered: turn and fight
+    }
+    if (RANGED_MONSTERS.has(this.monsterType) && nearest.distance <= ATTACK_PROFILES[this.monsterType].range + 1
+      && !this.losTo(nearest.position)
+      && nav.step(this.state.position.x, this.state.position.y, nearest.position, this.navPoint)) {
+      // A wall between caster and target: walk round it for a clear shot
+      // instead of firing bolts into the stone.
+      this.aiState = 'chase';
+      this.state.targetPlayerId = nearest.id;
+      this.moveRaw(this.navPoint, stats.speed * 0.9, tiles, true);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Hedefe yürü. Hedef bir oyuncuysa yön bulucu devrede: görüş kapalıysa akış
+   * alanının sıradaki karosu, açıksa ve yakınsa kuşatma yuvası.
+   */
   moveToward(target: Vec2, speed: number, tiles: TileType[][]): void {
+    const nav = this.nav;
+    if (nav && !this.isBoss() && this.radius <= 0.7) {
+      const fieldId = nav.fieldIdFor(target);
+      if (fieldId !== null) {
+        if (!this.losTo(target)) {
+          if (nav.step(this.state.position.x, this.state.position.y, target, this.navPoint)) {
+            this.moveRaw(this.navPoint, speed, tiles, true);
+            this.updateFacing(target.x - this.state.position.x, target.y - this.state.position.y);
+            return;
+          }
+        } else if (this.navSlotTick >= 0 && this.navSlotId === fieldId && nav.tick - this.navSlotTick <= 8) {
+          const dx = target.x - this.state.position.x;
+          const dy = target.y - this.state.position.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 4.5 * 4.5 && d2 > 0.5 * 0.5) {
+            const ring = SURROUND_RING;
+            const sx = target.x + this.navSlotX * ring;
+            const sy = target.y + this.navSlotY * ring;
+            if (this.canStandAt(sx, sy, tiles)) {
+              this.navPoint.x = sx;
+              this.navPoint.y = sy;
+              this.moveRaw(this.navPoint, speed, tiles, true);
+              this.updateFacing(dx, dy);
+              return;
+            }
+          }
+        }
+      }
+    }
+    this.moveRaw(target, speed, tiles, false);
+  }
+
+  private moveRaw(target: Vec2, speed: number, tiles: TileType[][], guided: boolean): void {
     const dx = target.x - this.state.position.x;
     const dy = target.y - this.state.position.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
@@ -1174,7 +1315,7 @@ export class Monster implements MonsterContext {
     const prevX = this.state.position.x;
     const prevY = this.state.position.y;
 
-    if (this.detourTicks > 0) {
+    if (this.detourTicks > 0 && !guided) {
       this.detourTicks--;
       // Sideways along the obstacle, with a little forward pressure so the
       // monster hugs it and turns the corner as soon as there is one.
@@ -1198,6 +1339,18 @@ export class Monster implements MonsterContext {
     }
 
     this.tryMove(ndx * step, ndy * step, tiles);
+    if (guided) {
+      // A fat body clips the corner it is routing round: spend the blocked part
+      // of the step sliding along the free axis toward the waypoint.
+      const moved = Math.abs(this.state.position.x - prevX) + Math.abs(this.state.position.y - prevY);
+      if (moved < step * 0.5) {
+        const left = step - moved;
+        const rx = target.x - this.state.position.x;
+        const ry = target.y - this.state.position.y;
+        if (Math.abs(this.state.position.x - prevX) < 0.001 && Math.abs(ry) > 0.01) this.tryMove(0, Math.sign(ry) * Math.min(left, Math.abs(ry) + 0.05), tiles);
+        else if (Math.abs(this.state.position.y - prevY) < 0.001 && Math.abs(rx) > 0.01) this.tryMove(Math.sign(rx) * Math.min(left, Math.abs(rx) + 0.05), 0, tiles);
+      }
+    }
 
     const movedX = Math.abs(this.state.position.x - prevX) > 0.001;
     const movedY = Math.abs(this.state.position.y - prevY) > 0.001;
@@ -1205,7 +1358,11 @@ export class Monster implements MonsterContext {
     const closing = dist < this.lastChaseDist - step * 0.25;
     this.lastChaseDist = dist;
 
-    if (blocked && !closing) {
+    if (guided) {
+      // The flow field already routes round obstacles; no blind detour on top.
+      this.wallStuckTicks = 0;
+      this.detourTicks = 0;
+    } else if (blocked && !closing) {
       this.wallStuckTicks++;
       if (this.wallStuckTicks > 3) {
         // Go round the side the target is already leaning toward; if it is dead
@@ -1346,6 +1503,8 @@ export class Monster implements MonsterContext {
 
     // Boss phase change: a roar, not a free burst window.
     if (this.phaseShiftTicks > 0) damage = Math.floor(damage * BOSS_PHASE_SHIFT_DAMAGE_TAKEN);
+    // [boss-poise] Open (exhausted / poise broken): it takes more.
+    if (this.poise) damage = Math.floor(damage * bossPoiseDamageMult(this.poise));
 
     // Stone Warden rock shield — %70 damage reduction
     if (this.shieldActive) {
@@ -1402,6 +1561,7 @@ export class Monster implements MonsterContext {
       }
     }
     this.state.hp -= effectiveDamage;
+    if (this.poise) bossPoiseHit(this, this.poise, effectiveDamage, severity, !!sourceId); // [boss-poise]
 
     // Elemental status application. Remember who applied the DoT so its ticks can
     // be credited back — DoT kills previously passed a literal 'burning'/'poison'

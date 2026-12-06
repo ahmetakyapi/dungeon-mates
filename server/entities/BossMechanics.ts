@@ -288,7 +288,8 @@ export function updateBossGoblinKing(
       m.abilityStep = 1;
       m.abilityCd2 = cfg.callCooldown;
       if (first) m.summonRequests.push({ type: 'goblin', count: 1 });
-      m.summonRequests.push({ type: 'bomber', count: 1 + extra });
+      // Half the party extra: four bombers at once wiped weak teams (bot sim).
+      m.summonRequests.push({ type: 'bomber', count: 1 + Math.floor(extra / 2) });
     }
     // Bıçak Fırtınası.
     if (m.spinCooldown <= 0 && nearest.distance <= cfg.spinRadius - 0.4) {

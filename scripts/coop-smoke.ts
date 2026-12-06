@@ -150,21 +150,29 @@ function makeBot(name: string, classIdx: number): Bot {
     const goals: { x: number; y: number }[] = [];
     for (const id in state.players) {
       const p = state.players[id];
-      if (id !== bot.id && !p.alive) goals.push(p.position);
+      // A ghost (Son nefes ran out) cannot be channelled; it returns on a room clear.
+      if (id !== bot.id && !p.alive && !p.ghost) goals.push(p.position);
     }
-    if (goals.length === 0) {
+    let step = goals.length ? bfsStep(state, me.position, goals) : null;
+    // A friend who bled out behind a shut door cannot be reached: hunt instead
+    // of standing still until the bleed runs out.
+    let onGoal = goals.some((g) => Math.hypot(g.x - me.position.x, g.y - me.position.y) < 1.5);
+    if (!step && !onGoal) {
+      goals.length = 0;
       for (const id in state.monsters) {
         const m = state.monsters[id];
         if (m.alive) goals.push(m.position);
       }
+      step = goals.length ? bfsStep(state, me.position, goals) : null;
+      onGoal = goals.some((g) => Math.hypot(g.x - me.position.x, g.y - me.position.y) < 1.5);
     }
-    let step = goals.length ? bfsStep(state, me.position, goals) : null;
+    // Nothing reachable at all (a shut combat door): wander until something is.
     // Pillars and rubble can pin a bot that steers by tile centres. If it has
     // not moved for half a second, shove off in a random direction briefly.
     if (Math.hypot(me.position.x - bot.stuckAt.x, me.position.y - bot.stuckAt.y) > 0.15) {
       bot.stuckAt = { x: me.position.x, y: me.position.y };
       bot.stuckTicks = 0;
-    } else if (step && ++bot.stuckTicks > 10) {
+    } else if ((step || !onGoal) && ++bot.stuckTicks > 10) {
       const a = Math.random() * Math.PI * 2;
       bot.shakeDir = { x: Math.cos(a), y: Math.sin(a) };
       bot.shake = 8;

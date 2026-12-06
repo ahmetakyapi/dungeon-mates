@@ -89,12 +89,12 @@ export const TALENT_TREE: Record<PlayerClass, TalentDef[]> = {
     { id: 'w_a6', name: 'Son Kale', description: '+60 can, Kalkan Duvarı hasarı %85 azaltır', branch: 'branch_a', level: 6, effects: { maxHp: 60, shieldDmgReduction: 0.85 } },
     { id: 'w_a7', name: 'Efsanevi Kale', description: '+80 can, Kalkan Duvarı hasarı %90 azaltır, aura menzili %30 artar', branch: 'branch_a', level: 7, effects: { maxHp: 80, shieldDmgReduction: 0.9, auraBoost: 0.3 } },
     // Berserker (branch_b)
-    { id: 'w_b2', name: 'Kan Hasadı', description: '+8 saldırı, %10 can çalma', branch: 'branch_b', level: 2, effects: { attack: 8, lifesteal: 0.1 } },
+    { id: 'w_b2', name: 'Kan Hasadı', description: '+8 saldırı, %5 can çalma', branch: 'branch_b', level: 2, effects: { attack: 8, lifesteal: 0.05 } },
     { id: 'w_b3', name: 'Öfke', description: '+12 saldırı', branch: 'branch_b', level: 3, effects: { attack: 12 } },
-    { id: 'w_b4', name: 'Kanlı Bıçak', description: '%15 can çalma, +5 saldırı', branch: 'branch_b', level: 4, effects: { lifesteal: 0.15, attack: 5 } },
+    { id: 'w_b4', name: 'Kanlı Bıçak', description: '%6 can çalma, +5 saldırı', branch: 'branch_b', level: 4, effects: { lifesteal: 0.06, attack: 5 } },
     { id: 'w_b5', name: 'Çılgın Savaşçı', description: '+15 saldırı, +20 can', branch: 'branch_b', level: 5, effects: { attack: 15, maxHp: 20 } },
-    { id: 'w_b6', name: 'Ölüm Makinesi', description: '+20 saldırı, %20 can çalma', branch: 'branch_b', level: 6, effects: { attack: 20, lifesteal: 0.2 } },
-    { id: 'w_b7', name: 'Kan Denizi', description: '+25 saldırı, %30 can çalma, vuruşlar %20 ihtimalle yakar', branch: 'branch_b', level: 7, effects: { attack: 25, lifesteal: 0.3, fireInfusion: 0.2 } },
+    { id: 'w_b6', name: 'Ölüm Makinesi', description: '+20 saldırı, %7 can çalma', branch: 'branch_b', level: 6, effects: { attack: 20, lifesteal: 0.07 } },
+    { id: 'w_b7', name: 'Kan Denizi', description: '+25 saldırı, %10 can çalma, vuruşlar %20 ihtimalle yakar', branch: 'branch_b', level: 7, effects: { attack: 25, lifesteal: 0.1, fireInfusion: 0.2 } },
     // Komutan (branch_c)
     { id: 'w_c2', name: 'Savaş Narası', description: '+5 saldırı, +10 savunma', branch: 'branch_c', level: 2, effects: { attack: 5, defense: 10 } },
     { id: 'w_c3', name: 'İlham', description: '+20 can, +10 mana', branch: 'branch_c', level: 3, effects: { maxHp: 20, maxMana: 10 } },
@@ -128,12 +128,12 @@ export const TALENT_TREE: Record<PlayerClass, TalentDef[]> = {
   ],
   archer: [
     // Keskin Nişancı (branch_a)
-    { id: 'a_a2', name: 'Keskin Göz', description: '%15 kritik şansı', branch: 'branch_a', level: 2, effects: { critChance: 0.15 } },
-    { id: 'a_a3', name: 'Zayıf Nokta', description: '+10 saldırı, kritik hasar 2 kat', branch: 'branch_a', level: 3, effects: { attack: 10, critMultiplier: 2.0 } },
-    { id: 'a_a4', name: 'Ölümcül Nişan', description: '%25 kritik şansı, +5 saldırı', branch: 'branch_a', level: 4, effects: { critChance: 0.25, attack: 5 } },
-    { id: 'a_a5', name: 'Tek Atış', description: '+15 saldırı, kritik hasar 2,5 kat', branch: 'branch_a', level: 5, effects: { attack: 15, critMultiplier: 2.5 } },
-    { id: 'a_a6', name: 'Hayalet Okçu', description: '%35 kritik şansı, +20 saldırı', branch: 'branch_a', level: 6, effects: { critChance: 0.35, attack: 20 } },
-    { id: 'a_a7', name: 'Okçular Kralı', description: '%45 kritik şansı, +25 saldırı, kritik hasar 3 kat, öldürünce bekleme süresi kısalır', branch: 'branch_a', level: 7, effects: { critChance: 0.45, attack: 25, critMultiplier: 3.0, killRefund: 0.2 } },
+    { id: 'a_a2', name: 'Keskin Göz', description: '%10 kritik şansı', branch: 'branch_a', level: 2, effects: { critChance: 0.1 } },
+    { id: 'a_a3', name: 'Zayıf Nokta', description: '+8 saldırı, kritik hasar 1,8 kat', branch: 'branch_a', level: 3, effects: { attack: 8, critMultiplier: 1.8 } },
+    { id: 'a_a4', name: 'Ölümcül Nişan', description: '%14 kritik şansı, +5 saldırı', branch: 'branch_a', level: 4, effects: { critChance: 0.14, attack: 5 } },
+    { id: 'a_a5', name: 'Tek Atış', description: '+12 saldırı, kritik hasar 2,1 kat', branch: 'branch_a', level: 5, effects: { attack: 12, critMultiplier: 2.1 } },
+    { id: 'a_a6', name: 'Hayalet Okçu', description: '%15 kritik şansı, +16 saldırı', branch: 'branch_a', level: 6, effects: { critChance: 0.15, attack: 16 } },
+    { id: 'a_a7', name: 'Okçular Kralı', description: '%18 kritik şansı, +20 saldırı, kritik hasar 2,4 kat, öldürünce bekleme süresi kısalır', branch: 'branch_a', level: 7, effects: { critChance: 0.18, attack: 20, critMultiplier: 2.4, killRefund: 0.2 } },
     // Tuzakçı (branch_b)
     { id: 'a_b2', name: 'Zehirli Ok', description: '+8 saldırı, yetenek hasarı %15 artar', branch: 'branch_b', level: 2, effects: { attack: 8, abilityDamageBonus: 0.15 } },
     { id: 'a_b3', name: 'Patlayıcı Ok', description: '+12 saldırı, yetenek hasarı %25 artar', branch: 'branch_b', level: 3, effects: { attack: 12, abilityDamageBonus: 0.25 } },
@@ -151,12 +151,12 @@ export const TALENT_TREE: Record<PlayerClass, TalentDef[]> = {
   ],
   healer: [
     // Kutsal Işık (branch_a) — İyileştirme gücü
-    { id: 'h_a2', name: 'Kutsal Dokunuş', description: '+15 mana, iyileştirme %15 artar', branch: 'branch_a', level: 2, effects: { maxMana: 15, abilityDamageBonus: 0.15 } },
-    { id: 'h_a3', name: 'Işık Seli', description: '+25 mana, iyileştirme %25 artar', branch: 'branch_a', level: 3, effects: { maxMana: 25, abilityDamageBonus: 0.25 } },
-    { id: 'h_a4', name: 'Kutsal Aura', description: 'Can yenilenmesi, +15 mana', branch: 'branch_a', level: 4, effects: { hpRegen: 0.06, maxMana: 15 } },
-    { id: 'h_a5', name: 'İlahi Güç', description: '+30 mana, iyileştirme %35 artar', branch: 'branch_a', level: 5, effects: { maxMana: 30, abilityDamageBonus: 0.35 } },
-    { id: 'h_a6', name: 'Mucize', description: '+40 mana, iyileştirme %50 artar, can yenilenmesi', branch: 'branch_a', level: 6, effects: { maxMana: 40, abilityDamageBonus: 0.5, hpRegen: 0.08 } },
-    { id: 'h_a7', name: 'İlahi Kutsama', description: '+50 mana, iyileştirme %70 artar, güçlü can yenilenmesi, aura menzili %40 artar', branch: 'branch_a', level: 7, effects: { maxMana: 50, abilityDamageBonus: 0.7, hpRegen: 0.12, auraBoost: 0.4 } },
+    { id: 'h_a2', name: 'Kutsal Dokunuş', description: '+4 saldırı, +15 mana, iyileştirme %15 artar', branch: 'branch_a', level: 2, effects: { attack: 4, maxMana: 15, abilityDamageBonus: 0.15 } },
+    { id: 'h_a3', name: 'Işık Seli', description: '+5 saldırı, +25 mana, iyileştirme %25 artar', branch: 'branch_a', level: 3, effects: { attack: 5, maxMana: 25, abilityDamageBonus: 0.25 } },
+    { id: 'h_a4', name: 'Kutsal Aura', description: 'Can yenilenmesi, +15 mana', branch: 'branch_a', level: 4, effects: { hpRegen: 0.03, maxMana: 15 } },
+    { id: 'h_a5', name: 'İlahi Güç', description: '+7 saldırı, +30 mana, iyileştirme %35 artar', branch: 'branch_a', level: 5, effects: { attack: 7, maxMana: 30, abilityDamageBonus: 0.35 } },
+    { id: 'h_a6', name: 'Mucize', description: '+9 saldırı, +40 mana, iyileştirme %50 artar, can yenilenmesi', branch: 'branch_a', level: 6, effects: { attack: 9, maxMana: 40, abilityDamageBonus: 0.5, hpRegen: 0.05 } },
+    { id: 'h_a7', name: 'İlahi Kutsama', description: '+12 saldırı, +50 mana, iyileştirme %70 artar, güçlü can yenilenmesi, aura menzili %40 artar', branch: 'branch_a', level: 7, effects: { attack: 12, maxMana: 50, abilityDamageBonus: 0.7, hpRegen: 0.07, auraBoost: 0.4 } },
     // Koruyucu (branch_b) — Savunma
     { id: 'h_b2', name: 'İnanç Kalkanı', description: '+10 savunma, +15 can', branch: 'branch_b', level: 2, effects: { defense: 10, maxHp: 15 } },
     { id: 'h_b3', name: 'Kutsal Zırh', description: '+15 savunma, +20 can', branch: 'branch_b', level: 3, effects: { defense: 15, maxHp: 20 } },
@@ -179,7 +179,7 @@ export const TALENT_TREE: Record<PlayerClass, TalentDef[]> = {
     { id: 'r_a4', name: 'Pusu', description: '+%10 kritik şansı, +4 saldırı', branch: 'branch_a', level: 4, effects: { critChance: 0.1, attack: 4 } },
     { id: 'r_a5', name: 'Soğukkanlı', description: '+8 saldırı, kritik hasar 2,4 kat', branch: 'branch_a', level: 5, effects: { attack: 8, critMultiplier: 2.4 } },
     { id: 'r_a6', name: 'İnfaz', description: '+%12 kritik şansı, +10 saldırı', branch: 'branch_a', level: 6, effects: { critChance: 0.12, attack: 10 } },
-    { id: 'r_a7', name: 'Gece Yarısı Hükmü', description: '+12 saldırı, kritik hasar 2,8 kat, öldürünce bekleme süresi kısalır', branch: 'branch_a', level: 7, effects: { attack: 12, critMultiplier: 2.8, killRefund: 0.25 } },
+    { id: 'r_a7', name: 'Gece Yarısı Hükmü', description: '+12 saldırı, kritik hasar 2,6 kat, öldürünce bekleme süresi kısalır', branch: 'branch_a', level: 7, effects: { attack: 12, critMultiplier: 2.6, killRefund: 0.25 } },
     // Gölge (branch_b) — hız, kaçınma, Gölge Adımı ve Bıçak Fırtınası hasarı
     { id: 'r_b2', name: 'Hafif Ayak', description: '+0,2 hız, %8 kaçınma', branch: 'branch_b', level: 2, effects: { speed: 0.2, dodgeChance: 0.08 } },
     { id: 'r_b3', name: 'Karanlık Geçit', description: 'Yetenek hasarı %25 artar, +10 mana', branch: 'branch_b', level: 3, effects: { abilityDamageBonus: 0.25, maxMana: 10 } },

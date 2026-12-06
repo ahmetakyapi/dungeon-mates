@@ -8,11 +8,12 @@
  *   npx tsx scripts/boss-check.ts
  */
 import { Monster } from '../server/entities/Monster';
+import { markFinisherHit } from '../server/entities/BossPoise';
 import {
   TELEGRAPH_NONE, TELEGRAPH_LINE, MONSTER_STATS, BOSS_PHASES, bossPhaseCount, isBossMonster, isMiniBoss,
   BOSS_ENRAGE_AFTER_TICKS, MINIBOSS_ENRAGE_AFTER_TICKS, BOSS_ENRAGE_STEP_TICKS, BOSS_ENRAGE_MAX_STACKS,
   MINI_BOSS_BY_FLOOR, MINI_BOSSES, BOSS_RUSH_POOL, ENDLESS_BOSS_POOL, STORY_BOSS_BY_FLOOR, BOSS_PHASE_LINES,
-  bossRushPoolComplete, bossLore, partyExtra, MONSTER_NAMES,
+  bossRushPoolComplete, bossLore, partyExtra, MONSTER_NAMES, BOSS_POISE,
   type MonsterType,
 } from '../shared/types';
 
@@ -269,6 +270,92 @@ for (const b of ALL_BOSSES) {
   check(`${b} enrages on a timer, in steps, with a cap`,
     calm && one === 1 && atkOne > base && m.enrageStacks === BOSS_ENRAGE_MAX_STACKS && m.scaledAttack > atkOne && m.getState().enraged === true,
     `${base} → ${atkOne} → ${m.scaledAttack} (${m.enrageStacks} stacks)`);
+}
+
+
+console.log('\nPunish windows (exhaust + poise break)');
+{
+  const player = { id: 'p1', position: { x: 27, y: 24 }, alive: true };
+  /** Fresh boss at 90% HP (inside its first phase), one tick in so the poise bar exists. */
+  const fresh = (type: MonsterType): Monster => {
+    const m = new Monster(type, { x: 24, y: 24 }, 0);
+    m.state.hp = Math.floor(m.state.maxHp * 0.9);
+    m.update([player], tiles);
+    return m;
+  };
+  /** Sourced hits of `dmg` until the bar breaks; returns how many it took (cap 400). */
+  const hitsToBreak = (finisher: boolean): number => {
+    const m = fresh('boss_forge_guardian');
+    for (let i = 1; i <= 400; i++) {
+      if (finisher) markFinisherHit(m.poise);
+      m.takeDamage(40, 'normal', 'physical', 'p1');
+      m.state.hp = Math.floor(m.state.maxHp * 0.9);
+      if (m.state.exposed === 'break') return i;
+    }
+    return 400;
+  };
+  const plain = hitsToBreak(false);
+  const fin = hitsToBreak(true);
+  check('sustained hits break a boss\'s poise', plain < 400, `${plain} hits`);
+  check('finishers break it markedly faster', fin < plain * 0.6, `${fin} vs ${plain}`);
+
+  const burn = fresh('boss_forge_guardian');
+  for (let i = 0; i < 400; i++) { burn.takeDamage(40, 'normal', 'fire'); burn.state.hp = Math.floor(burn.state.maxHp * 0.9); }
+  check('burns and poison ticks (no source) do not knock a boss over', burn.state.exposed === undefined && (burn.state.poise ?? 0) === 0);
+
+  const broken = fresh('boss_forge_guardian');
+  for (let i = 0; i < 400 && broken.state.exposed !== 'break'; i++) {
+    markFinisherHit(broken.poise);
+    broken.takeDamage(60, 'crit', 'physical', 'p1');
+    broken.state.hp = Math.floor(broken.state.maxHp * 0.9);
+  }
+  const calm = fresh('boss_forge_guardian');
+  const hpB = broken.state.hp; broken.takeDamage(100, 'normal', 'physical', 'p1'); const tookB = hpB - broken.state.hp;
+  const hpC = calm.state.hp; calm.takeDamage(100, 'normal', 'physical', 'p1'); const tookC = hpC - calm.state.hp;
+  check('a broken boss reels (stagger) and takes bonus damage',
+    broken.state.staggerTicks > 0 && tookB >= Math.floor(tookC * (BOSS_POISE.breakDamageTaken - 0.05)), `${tookB} vs ${tookC}`);
+  // Hits in a tight loop leave knockback and hit-stop that would skip the AI this tick; clear them.
+  broken.state.knockbackTicks = 0; broken.state.hitStopTicks = 0;
+  const clocks = [broken.sigCd, broken.sigCd2, broken.sigCd3];
+  broken.state.hp = Math.floor(broken.state.maxHp * 0.9);
+  broken.update([player], tiles);
+  check('…and its move clocks stop while it reels',
+    broken.state.exposed === 'break' && broken.sigCd === clocks[0] && broken.sigCd2 === clocks[1] && broken.sigCd3 === clocks[2],
+    `${clocks.join('/')} → ${broken.sigCd}/${broken.sigCd2}/${broken.sigCd3}`);
+  let ticks = 0;
+  while (broken.state.exposed && ticks < 400) { broken.state.hp = Math.floor(broken.state.maxHp * 0.9); broken.update([player], tiles); ticks++; }
+  check('the window is short (≤ 3 s) and then the boss fights on', ticks > 0 && ticks <= 60, `${ticks} ticks`);
+
+  // A phase change (the roar beat) closes an open window.
+  const shift = fresh('boss_forge_guardian');
+  for (let i = 0; i < 400 && shift.state.exposed !== 'break'; i++) {
+    markFinisherHit(shift.poise);
+    shift.takeDamage(60, 'crit', 'physical', 'p1');
+    shift.state.hp = Math.floor(shift.state.maxHp * 0.9);
+  }
+  shift.state.knockbackTicks = 0; shift.state.hitStopTicks = 0;
+  shift.state.hp = Math.floor(shift.state.maxHp * 0.5);
+  shift.update([player], tiles);
+  shift.update([player], tiles);
+  check('a phase change closes the window', shift.state.exposed === undefined && shift.phaseShiftTicks > 0,
+    `exposed=${shift.state.exposed} shift=${shift.phaseShiftTicks}`);
+
+  // Every story boss and Bekçi tires after a big move within a short fight.
+  for (const b of ALL_BOSSES) {
+    const m = new Monster(b, { x: 24, y: 24 }, 0);
+    const near = { id: 'p1', position: { x: 26, y: 24 }, alive: true };
+    let exhausted = 0;
+    let prev: string | undefined;
+    for (let i = 0; i < 1800; i++) {
+      m.state.hp = Math.max(1, Math.floor(m.state.maxHp * 0.5));
+      m.update([near], tiles);
+      if (m.state.exposed === 'exhaust' && prev !== 'exhaust') exhausted++;
+      prev = m.state.exposed;
+      m.aoeHits.length = 0; m.shouldSummon = false;
+      m.dangerRequests.length = 0; m.summonRequests.length = 0;
+    }
+    check(`${b} opens a window after its big moves (90 s, mid phase)`, exhausted >= 2, `${exhausted}`);
+  }
 }
 
 console.log(failures === 0 ? '\nAll boss checks passed.\n' : `\n${failures} boss check(s) failed.\n`);

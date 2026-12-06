@@ -141,7 +141,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   { id: 'alchemist_bomb', class: 'alchemist', name: 'Kazan Bombası', kind: 'bomb',
     description: 'Ağır demir bomba; yavaş atılır, yakına düşer, geniş bir alanı patlatır.',
     effect: 'Çok geniş patlama, yavaş atılır ve yakına düşer',
-    damageMult: 1.4, cooldownMult: 1.6, rangeMult: 0.7, special: 'splash_big', rarity: 'epic' },
+    damageMult: 1.55, cooldownMult: 1.6, rangeMult: 0.7, special: 'splash_big', rarity: 'epic' },
 ] as const;
 
 export const WEAPON_BY_ID: Readonly<Record<string, WeaponDef>> = Object.freeze(
@@ -206,6 +206,15 @@ export const WEAPON_TUNING = {
   /** Fırlatma Yıldızları: merminin hızı (menzil = sınıf menzili * rangeMult). */
   ranged: { speed: 9 },
 } as const;
+
+/**
+ * Alan saldırısı kalabalıkta büyür: patlamanın (ateş topu, şişe, bomba)
+ * sıçradığı her ek düşman, sıçrayan hasarı herkes için `perTarget` kadar
+ * artırır (en çok `maxTargets` düşmana kadar). Tek hedefte hiçbir şey
+ * değişmez; alan sınıfı (Büyücü, Simyacı) kalabalıkta tek hedeften belirgin
+ * daha çok hasar verir. Sunucu: `WeaponEffects.splashCrowdMult`.
+ */
+export const SPLASH_CROWD = { perTarget: 0.15, maxTargets: 4 } as const;
 
 /** Bu ailenin saldırısı yakın dövüş darbesi mi (mermi değil)? */
 export const MELEE_WEAPON_KINDS: ReadonlySet<WeaponKind> = new Set<WeaponKind>([

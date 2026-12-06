@@ -29,6 +29,7 @@
 
 import { CLASS_ORDER, type PlayerClass } from './classes';
 import { TICK_RATE } from './constants';
+import type { DifficultyId } from './difficulty';
 
 // --- Genel ---
 /** En az bu kadar kişi (botlar dahil) varken takım sistemleri açılır. */
@@ -248,6 +249,53 @@ export const REVIVE_TUNING = {
   /** Yerdeki oyuncu sürünebilir: bu hızla (karo/tick). */
   crawlSpeed: 0.035,
 } as const;
+
+/**
+ * Son nefes → ruh. Takımda düşen oyuncu yerde kan kaybeder: bu süre içinde bir
+ * arkadaşı (ya da bot) kaldırmazsa ruh olur. Ruh savaşmaz, hedef alınmaz, yavaşça
+ * süzülür; takım bir odayı temizleyince (ya da ortalık `calmReturnTicks` sakin
+ * kalınca) `returnHp` canla bir arkadaşının yanında döner (kat başına
+ * `roomReturns` hak, takımın ortak hakkı), haklar bitince sonraki katta
+ * (`floorReturnHp`) ya da Diriliş Totemi ile. Aynı katta her yeni
+ * düşüş kanama süresini `bleedStepSec` kısaltır (`bleedMinSec` tabanına kadar).
+ * Yenilgi: takımdaki bütün insanlar ruh ya da yerde, ve ayakta kimse yok ya da
+ * (hepsi ruhsa) katın dönüş hakkı bitti. Tek kişilik seferde bu kurallar yok (zorluk başına can hakkı).
+ */
+export type DownTuning = {
+  bleedSec: number;
+  bleedStepSec: number;
+  bleedMinSec: number;
+  /** Takımın kat başına oda temizliğiyle ruh dönüş hakkı. */
+  roomReturns: number;
+};
+
+export const DOWN_TUNING: Record<DifficultyId, DownTuning> = {
+  easy: { bleedSec: 30, bleedStepSec: 4, bleedMinSec: 16, roomReturns: 99 },
+  normal: { bleedSec: 20, bleedStepSec: 4, bleedMinSec: 10, roomReturns: 4 },
+  hard: { bleedSec: 15, bleedStepSec: 4, bleedMinSec: 8, roomReturns: 2 },
+  nightmare: { bleedSec: 12, bleedStepSec: 3, bleedMinSec: 6, roomReturns: 1 },
+};
+
+export const GHOST_TUNING = {
+  /** Oda temizlenince dönen ruhun canı (azami canın oranı). */
+  returnHp: 0.3,
+  /** Yeni katta dönen ruhun canı. */
+  floorReturnHp: 0.5,
+  /** Dönüşte dokunulmazlık (tick). */
+  returnImmunityTicks: 2 * TICK_RATE,
+  /** Ruhun süzülme hızı (karo/tick). */
+  speed: 0.09,
+  /** Ayaktakilerin bu yarıçapında canlı canavar yoksa ortalık sakin (karo). */
+  calmRange: 8,
+  /** Sakinlik bu kadar sürünce ruh döner (tick) — oda temizliği gibi bir hak harcar. */
+  calmReturnTicks: 6 * TICK_RATE,
+} as const;
+
+/** Bu kattaki `downsThisFloor`. düşüşün kanama süresi (tick). */
+export function bleedTicksFor(t: DownTuning, downsThisFloor: number): number {
+  const sec = Math.max(t.bleedMinSec, t.bleedSec - t.bleedStepSec * Math.max(0, downsThisFloor - 1));
+  return Math.round(sec * TICK_RATE);
+}
 
 // ==========================================
 // Takım Hedefi

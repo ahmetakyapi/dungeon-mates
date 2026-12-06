@@ -51,12 +51,20 @@ export const NOVA_RADIUS_P2 = 4.4;
 export const SUNBURST_RADIUS = 7.0;
 export const SUNBURST_WINDUP = 40;
 export const SUNBURST_COOLDOWN = 220;
+/** Nova / sunburst damage as a multiple of his attack (before the phase multiplier). */
+export const NOVA_DAMAGE_MULT = 1.15;
+export const SUNBURST_DAMAGE_MULT = 1.35;
+/** Karanmir's attack multiplier by phase (0-3): the fight escalates. */
+export const DEMON_PHASE_ATTACK_MULT: readonly number[] = [1, 1.08, 1.16, 1.25];
+/** His charge hits this hard (× the phase multiplier). */
+export const DEMON_CHARGE_DAMAGE_MULT = 1.3;
 
 // --- Forge Guardian constants ---
 export const FORGE_SLAM_COOLDOWN = 120; // ticks — AoE slam every 6s
 export const FORGE_SLAM_RANGE = 2.5; // tiles
-export const FORGE_SLAM_DAMAGE_MULT = 1.8;
+export const FORGE_SLAM_DAMAGE_MULT = 1.45;
 export const FORGE_OVERHEAT_HP = 0.5; // enrage at 50% HP
+export const FORGE_OVERHEAT_ATTACK_MULT = 1.15;
 
 // --- Spider Queen constants ---
 // Phase-2 web roots every player in range. Kept well under the phase-2 web cooldown
@@ -78,7 +86,9 @@ export const FLAME_CHARGE_SPEED_MULT = 4.0;
 export const FLAME_CHARGE_DURATION = 15; // ticks
 export const FLAME_SPIN_COOLDOWN = 160; // ticks — spinning slash every 8s
 export const FLAME_SPIN_RANGE = 2.0; // tiles
-export const FLAME_SPIN_DAMAGE_MULT = 2.0;
+export const FLAME_SPIN_DAMAGE_MULT = 1.5;
+/** Charges (Selvira's, the Flame Knight's) hit this hard. */
+export const BOSS_CHARGE_DAMAGE_MULT = 1.5;
 
 // --- Selvira (Spider Queen): three phases ---
 //   0  web shot, charge, spiderlings
@@ -196,7 +206,7 @@ export function updateBossSpiderQueen(
     m.tryMove(m.chargeDir.x * speed, m.chargeDir.y * speed, tiles);
     if (nearest && nearest.distance <= ATTACK_RANGE * 1.5 && m.attackCooldown <= 0) {
       m.attackCooldown = Math.floor(TICK_RATE * 0.35);
-      return { targetId: nearest.id, damage: Math.floor(m.scaledAttack * 1.5) };
+      return { targetId: nearest.id, damage: Math.floor(m.scaledAttack * BOSS_CHARGE_DAMAGE_MULT) };
     }
     return null;
   }
@@ -267,7 +277,7 @@ export function updateBossDemon(
   // Phase scaling: faster summons, faster charges, more damage
   const summonCdMult = phase >= 3 ? 0.4 : phase >= 2 ? 0.6 : phase >= 1 ? 0.8 : 1.0;
   const speedMult = phase >= 3 ? 1.5 : phase >= 2 ? 1.3 : phase >= 1 ? 1.1 : 1.0;
-  const atkMult = phase >= 3 ? 1.6 : phase >= 2 ? 1.3 : phase >= 1 ? 1.1 : 1.0;
+  const atkMult = DEMON_PHASE_ATTACK_MULT[Math.min(3, phase)];
 
   // Summons arrive in phase 2. Holding them back keeps phases 0-1 legible —
   // the player learns the charge and the nova before anything else is on the
@@ -286,7 +296,7 @@ export function updateBossDemon(
     startBossAoe(m, {
       kind: TELEGRAPH_CIRCLE,
       radius: sunburst ? SUNBURST_RADIUS : phase >= 2 ? NOVA_RADIUS_P2 : NOVA_RADIUS_P1,
-      damage: Math.floor(m.scaledAttack * (sunburst ? 1.6 : 1.15) * atkMult),
+      damage: Math.floor(m.scaledAttack * (sunburst ? SUNBURST_DAMAGE_MULT : NOVA_DAMAGE_MULT) * atkMult),
       windupTicks: sunburst ? SUNBURST_WINDUP : NOVA_WINDUP,
     });
     m.aiState = 'cast';
@@ -309,7 +319,7 @@ export function updateBossDemon(
 
     if (nearest && nearest.distance <= ATTACK_RANGE * 1.5 && m.attackCooldown <= 0) {
       m.attackCooldown = Math.floor(TICK_RATE * 0.35);
-      return { targetId: nearest.id, damage: Math.floor(m.scaledAttack * 1.5 * atkMult) };
+      return { targetId: nearest.id, damage: Math.floor(m.scaledAttack * DEMON_CHARGE_DAMAGE_MULT * atkMult) };
     }
 
     return null;
@@ -382,7 +392,7 @@ export function updateBossForgeGuardian(
   const hpRatio = m.state.hp / m.state.maxHp;
   const enraged = hpRatio <= FORGE_OVERHEAT_HP;
   const speedMult = enraged ? 1.4 : 1.0;
-  const atkMult = enraged ? 1.3 : 1.0;
+  const atkMult = enraged ? FORGE_OVERHEAT_ATTACK_MULT : 1.0;
 
   // Ground slam AoE — telegraphed, resolves after the windup so players can leave
   // the circle. It used to hit everyone the instant it came off cooldown.
@@ -599,7 +609,7 @@ export function updateBossFlameKnight(
       const dy = player.position.y - m.state.position.y;
       if (Math.sqrt(dx * dx + dy * dy) <= ATTACK_RANGE * 1.5) {
         m.chargeHitPlayerIds.push(player.id);
-        m.aoeHits.push({ playerId: player.id, damage: Math.floor(m.scaledAttack * 1.5) });
+        m.aoeHits.push({ playerId: player.id, damage: Math.floor(m.scaledAttack * BOSS_CHARGE_DAMAGE_MULT) });
       }
     }
     return null;

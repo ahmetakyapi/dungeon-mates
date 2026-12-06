@@ -3102,7 +3102,7 @@ export class GameRenderer {
         ctx.fillRect(sx + 2, sy + Math.floor(renderSize) - 1, Math.floor(renderSize) - 4, 1);
       }
 
-      if (monster.warded || monster.empowered || monster.casting) {
+      if (monster.warded || monster.empowered || monster.casting || monster.exposed || monster.poise) { // [boss-poise]
         drawMonsterMarks(ctx, monster, sx, sy, renderSize, this.animFrame);
       }
 

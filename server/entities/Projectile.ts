@@ -10,6 +10,8 @@ import {
 } from '../../shared/types';
 
 let nextProjectileId = 0;
+/** Test hook (scripts/bot-check.ts): restart the projectile id counter so seeded runs do not depend on run order. */
+export function resetProjectileIds(): void { nextProjectileId = 0; }
 
 const generateProjectileId = (): string => {
   nextProjectileId += 1;

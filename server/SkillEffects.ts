@@ -86,6 +86,8 @@ type Zone = {
 };
 
 let nextZoneId = 0;
+/** Test hook (scripts/bot-check.ts): restart the zone id counter so seeded runs do not depend on run order. */
+export function resetZoneIds(): void { nextZoneId = 0; }
 
 const HIT_OPTS: SkillHitOptions = {
   damageType: 'physical', severity: 'normal', kx: 0, ky: 0, knockback: 0, shake: 0, canCrit: false,

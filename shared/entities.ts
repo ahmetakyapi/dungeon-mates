@@ -95,6 +95,10 @@ export type PlayerState = {
    * decision with a cost.
    */
   reviveProgress: number;
+  /** [coop] Son nefes: yerde kalan kanama süresi (tick); 0 = yerde değil ya da ruh. */
+  downTicks?: number;
+  /** [coop] Kanama bitti: ruh — oda temizlenince, sonraki katta ya da totemle döner. */
+  ghost?: boolean;
   // Premium combat feel — hit-stop & knockback
   hitStopTicks: number;
   knockbackVx: number;
@@ -213,6 +217,14 @@ export type MonsterState = {
   desperate?: boolean;
   /** Derin Zindan boss (remixed patterns). */
   abyssal?: boolean;
+  /**
+   * Boss açık: yorgunluk ('exhaust', büyük hamleden sonra) ya da denge kırıldı
+   * ('break'). Süresi `staggerTicks`; bu sırada fazladan hasar alır
+   * (shared/bosses.ts → BOSS_POISE, bossExposedMult).
+   */
+  exposed?: 'exhaust' | 'break';
+  /** Boss denge çubuğunun doluluğu, 0..1 (yalnız boss'larda, 0 iken gönderilmez). */
+  poise?: number;
 };
 
 // --- Damage / Event Metadata ---

@@ -42,7 +42,7 @@ export const CLASS_STATS: Record<PlayerClass, {
     emoji: '⚔️',
   },
   mage: {
-    maxHp: 70,
+    maxHp: 80,
     maxMana: 100,
     attack: 20,
     defense: 3,
@@ -54,10 +54,10 @@ export const CLASS_STATS: Record<PlayerClass, {
     emoji: '🔮',
   },
   archer: {
-    maxHp: 90,
+    maxHp: 80,
     maxMana: 50,
     attack: 12,
-    defense: 5,
+    defense: 4,
     speed: 2.8,
     attackRange: 6,
     attackCooldown: 400,
@@ -68,11 +68,11 @@ export const CLASS_STATS: Record<PlayerClass, {
   healer: {
     maxHp: 85,
     maxMana: 80,
-    attack: 10,
-    defense: 6,
+    attack: 16,
+    defense: 7,
     speed: 2.2,
     attackRange: 4,
-    attackCooldown: 600,
+    attackCooldown: 520,
     color: '#f59e0b',
     label: 'Şifacı',
     emoji: '✨',
@@ -86,7 +86,7 @@ export const CLASS_STATS: Record<PlayerClass, {
     defense: 4,
     speed: 3.0,
     attackRange: 1.4,
-    attackCooldown: 300,
+    attackCooldown: 320,
     color: '#22b8cf',
     label: 'Haydut',
     emoji: '🗡️',
@@ -124,7 +124,7 @@ export const ABILITY_MAX_COOLDOWNS: Record<PlayerClass, number> = {
   warrior: 240,
   mage: 300,
   archer: 200,
-  healer: 360,
+  healer: 300,
   rogue: 140,
   alchemist: 260,
 } as const;
@@ -175,7 +175,7 @@ export const PASSIVE_TUNING = {
   /** Okçu — Uzak Nişan */
   archer: { minDist: 2, maxDist: 6, maxBonus: 0.3 },
   /** Şifacı — Şifalı Dokunuş */
-  healer: { radius: 6, base: 2, attackMult: 0.2 },
+  healer: { radius: 6, base: 3, attackMult: 0.25 },
   /** Haydut — Fırsat Vuruşu */
   rogue: { mult: 1.4 },
   /** Simyacı — Damıtma Artığı */

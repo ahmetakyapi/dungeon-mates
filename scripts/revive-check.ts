@@ -3,8 +3,11 @@
  *
  *   npx tsx scripts/revive-check.ts
  */
+import type { Server, Socket } from 'socket.io';
 import { Player } from '../server/entities/Player';
-import { TICK_RATE } from '../shared/types';
+import { GameRoom } from '../server/GameRoom';
+import type { CoopDirector } from '../server/CoopDirector';
+import { TICK_RATE, DOWN_TUNING, GHOST_TUNING, DIFFICULTY_ORDER, bleedTicksFor, type DungeonRoom, type PlayerInput } from '../shared/types';
 
 let failures = 0;
 const check = (name: string, cond: boolean, detail = '') => {
@@ -87,7 +90,7 @@ console.log('\nRevive channel');
   check('revive brings the player back', p.state.alive);
   check('revive resets progress', p.getState().reviveProgress === 0);
   // The auto-respawn hands back 50%; a rescue has to beat it or nobody bothers.
-  check('revive beats the auto-respawn', p.state.hp > maxHp * 0.5,
+  check('revive beats a ghost return and the next floor', p.state.hp > maxHp * Math.max(GHOST_TUNING.returnHp, GHOST_TUNING.floorReturnHp),
     `${p.state.hp}/${maxHp}`);
   check('revive grants brief immunity', p.state.alive && p.canBeRevived() === false);
 }
@@ -98,6 +101,94 @@ console.log('\nRevive channel');
   p.selectClass('mage');
   check('living player is not revivable', !p.canBeRevived());
   check('channel on a living player never completes', p.tickReviveChannel() === false);
+}
+
+
+console.log('\nSon nefes → ruh (co-op)');
+const STILL = { dx: 0, dy: 0 } as PlayerInput;
+const idle = (p: Player): void => { p.processInput(STILL, [], 0); };
+
+// --- co-op: no auto-respawn; bleed-out, then ghost ---
+{
+  const p = downed();
+  const bleed = p.getBleedTicks();
+  check('co-op death starts a bleed-out', bleed === bleedTicksFor(DOWN_TUNING.normal, 1), String(bleed));
+  for (let i = 0; i < bleed - 1; i++) idle(p);
+  check('still revivable just before the end', p.canBeRevived() && !p.ghost);
+  idle(p);
+  check('bleed-out ends in a ghost', p.ghost && !p.state.alive && !p.canBeRevived());
+  for (let i = 0; i < 20 * TICK_RATE; i++) idle(p);
+  check('a ghost does not respawn by itself', !p.state.alive && p.ghost);
+  p.returnFromGhost({ x: 9, y: 9 }, GHOST_TUNING.returnHp);
+  check('ghost returns where it is put, at low HP, immune for a moment',
+    p.state.alive && !p.ghost && p.state.position.x === 9 && p.state.hp <= Math.ceil(p.state.maxHp * GHOST_TUNING.returnHp));
+}
+
+// --- a teammate channelling pauses the bleed ---
+{
+  const p = downed();
+  const before = p.getBleedTicks();
+  for (let i = 0; i < 10; i++) { p.tickReviveChannel(); idle(p); }
+  check('bleed pauses while a teammate channels', p.getBleedTicks() === before, `${before} → ${p.getBleedTicks()}`);
+}
+
+// --- each down on the same floor bleeds out faster; tiers order ---
+{
+  const t = DOWN_TUNING.normal;
+  check('escalating: later downs on a floor bleed shorter, never below the floor',
+    bleedTicksFor(t, 1) > bleedTicksFor(t, 2) && bleedTicksFor(t, 2) > bleedTicksFor(t, 3) && bleedTicksFor(t, 50) === t.bleedMinSec * TICK_RATE);
+  let ordered = true;
+  for (let i = 1; i < DIFFICULTY_ORDER.length; i++) {
+    const a = DOWN_TUNING[DIFFICULTY_ORDER[i - 1]];
+    const b = DOWN_TUNING[DIFFICULTY_ORDER[i]];
+    if (!(a.bleedSec >= b.bleedSec && a.roomReturns >= b.roomReturns)) ordered = false;
+  }
+  check('Kolay generous, Kâbus strict (bleed and returns)', ordered);
+}
+
+// --- solo keeps its lives and its short respawn ---
+{
+  const p = new Player('s1', 'Solo', { x: 5, y: 5 });
+  p.selectClass('warrior');
+  p.isSolo = true;
+  p.soloMaxDeaths = 2;
+  p.takeDamage(100000);
+  for (let i = 0; i < 4 * TICK_RATE; i++) idle(p);
+  check('solo: still respawns after its delay', p.state.alive && p.getSoloDeathsRemaining() === 1);
+}
+
+// --- in a room: ghost returns on room clear (budget), defeat rules ---
+{
+  const io: Server = Object.assign(Object.create(null), { to: () => ({ emit: () => {} }) });
+  const sock = (id: string): Socket => Object.assign(Object.create(null), { id, emit: () => {}, join: () => {} });
+  const room = new GameRoom(io, 'REVV', () => {});
+  room.addPlayer(sock('a'), 'A');
+  room.addPlayer(sock('b'), 'B');
+  room.startClassSelect('a');
+  room.handleSetDifficulty('a', 'hard');
+  room.handleClassSelect('a', 'warrior'); room.handleReady('a');
+  room.handleClassSelect('b', 'mage'); room.handleReady('b');
+  const players = room['players'] as Map<string, Player>;
+  const coop = room['coop'] as CoopDirector;
+  const a = players.get('a')!;
+  const b = players.get('b')!;
+  check('returns per floor come from the tier', coop.getGhostReturnsLeft() === DOWN_TUNING.hard.roomReturns, String(coop.getGhostReturnsLeft()));
+  b.takeDamage(1e7);
+  const bleedB = b.getBleedTicks();
+  for (let i = 0; i <= bleedB; i++) idle(b);
+  check('teammate bled out into a ghost', b.ghost);
+  const fight = (room['rooms'] as DungeonRoom[]).find((r) => !r.isStartRoom && !r.isBossRoom && r.monsterIds.length > 0)!;
+  coop.onRoomCleared(fight);
+  check('room clear brings the ghost back beside a living teammate', b.state.alive && Math.hypot(b.state.position.x - a.state.position.x, b.state.position.y - a.state.position.y) < 3,
+    `${b.state.alive} ${b.state.position.x.toFixed(1)},${b.state.position.y.toFixed(1)}`);
+  check('…at low HP, spending a return', b.state.hp <= Math.ceil(b.state.maxHp * GHOST_TUNING.returnHp) && coop.getGhostReturnsLeft() === DOWN_TUNING.hard.roomReturns - 1);
+  // Everyone down at once → defeat (after the return immunity wears off).
+  for (let i = 0; i <= GHOST_TUNING.returnImmunityTicks; i++) idle(b);
+  a.takeDamage(1e7);
+  b.takeDamage(1e7);
+  room['checkGameEnd']();
+  check('everyone down with nobody to help: defeat', room.getPhase() === 'defeat', room.getPhase());
+  room.destroy();
 }
 
 console.log(failures === 0 ? '\nAll revive checks passed.\n' : `\n${failures} revive check(s) failed.\n`);

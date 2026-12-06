@@ -14,6 +14,7 @@ import {
   MELEE_WEAPON_KINDS,
   PASSIVE_TUNING,
   SKILL_LINKS,
+  SPLASH_CROWD,
   TICK_RATE,
   comboDamageMult,
   finisherFor,
@@ -29,6 +30,7 @@ import {
 import { Projectile, PROJECTILE_CONFIG } from './entities/Projectile';
 import type { Monster } from './entities/Monster';
 import type { Player } from './entities/Player';
+import { markFinisherHit } from './entities/BossPoise';
 import type { SkillHitOptions, SkillHost } from './SkillEffects';
 
 /** Şifalı Dokunuş yarıçapı — Bitiriş'in ikinci dokunuşu aynı alanı arar. */
@@ -216,6 +218,7 @@ export function weaponPreHitMult(projectile: Projectile, monster: Monster, owner
   let mult = 1;
   if (weapon?.special === 'smite' && ms.staggerTicks > 0) mult *= WEAPON_TUNING.smite.staggeredMult;
   const f = projectile.finisher;
+  if (f) markFinisherHit(monster.poise); // [boss-poise] a Bitiriş knocks a boss off balance
   if (f && f.vsStunnedMult !== 1 && (ms.staggerTicks > 0 || ms.freezeTicks > 0)) mult *= f.vsStunnedMult;
   if (!owner) return mult;
   // Ritim: the streak's tier bonus (shared/moves.ts → COMBO_TIERS).
@@ -233,6 +236,14 @@ export function weaponPreHitMult(projectile: Projectile, monster: Monster, owner
     owner.pushMoveEvent('execute', ms.id, ms.position.x, ms.position.y, 0);
   }
   return mult;
+}
+
+/**
+ * Sıçrama hasarının kalabalık çarpanı: patlamanın tuttuğu ana hedef dışındaki
+ * düşman sayısına göre (shared/weapons.ts → SPLASH_CROWD).
+ */
+export function splashCrowdMult(others: number): number {
+  return 1 + SPLASH_CROWD.perTarget * Math.max(0, Math.min(SPLASH_CROWD.maxTargets, others) - 1);
 }
 
 /** Yere düşen / yana sıçrayan hasarın bırakacağı yanma süresi (0 = yok). */

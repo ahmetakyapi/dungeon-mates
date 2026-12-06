@@ -28,6 +28,10 @@ import {
   DEFAULT_WEAPON,
   MELEE_WEAPON_KINDS,
   resolveWeapon,
+  DOWN_TUNING,
+  GHOST_TUNING,
+  bleedTicksFor,
+  type DownTuning,
   type WeaponDef,
   type BuildStats,
   CHAIN_LENGTH,
@@ -80,7 +84,6 @@ const IMMUNITY_TICKS_DEFAULT = 3 * TICK_RATE;
 
 const LOOT_PICKUP_RADIUS = 0.8;
 const PLAYER_RADIUS = 0.4;
-const RESPAWN_DELAY_TICKS = 5 * TICK_RATE;
 const DODGE_SPEED_MULT = 3.5;
 const DODGE_DURATION_TICKS = 6; // ~0.3 seconds
 const DODGE_COOLDOWN_TICKS = 30; // ~1.5 seconds
@@ -218,6 +221,14 @@ export class Player {
   public blessingMods: BlessingMods = createBlessingMods();
   /** Deaths a solo player may spend — set from the difficulty tier at run start. */
   public soloMaxDeaths = SOLO_MAX_DEATHS;
+  /** [coop] Son nefes ayarı — sefer başında zorluktan (shared/coop.ts → DOWN_TUNING). */
+  public downTuning: DownTuning = DOWN_TUNING.normal;
+  /** [coop] Bu kattaki düşüş sayısı: her düşüş kanamayı kısaltır. */
+  public floorDowns = 0;
+  /** [coop] Kanama bitti, oyuncu ruh. */
+  public ghost = false;
+  /** [coop] Kalan kanama süresi (tick). */
+  private bleedTicks = 0;
   /** Lifetime damage absorbed this run, for the end-of-run statistics. */
   public damageTakenTotal = 0;
   /** Attack from damage_boost pickups. Kept apart so a stat recalculation (level-up, blessing) cannot wipe it. */
@@ -601,9 +612,13 @@ export class Player {
     }
 
     if (!this.state.alive) {
-      this.respawnTimer -= 1;
-      if (this.respawnTimer <= 0) {
-        this.respawn();
+      if (this.isSolo) {
+        this.respawnTimer -= 1;
+        if (this.respawnTimer <= 0) this.respawn();
+      } else if (!this.ghost && this.bleedTicks > 0) {
+        // [coop] Son nefes: kanal sürerken kanama durur — kurtarma yarıda kesilmez.
+        if (this.reviveTicks === 0) this.bleedTicks -= 1;
+        if (this.bleedTicks <= 0) this.becomeGhost();
       }
       return null;
     }
@@ -1144,7 +1159,11 @@ export class Player {
           this.respawnTimer = SOLO_RESPAWN_DELAY_TICKS;
         }
       } else {
-        this.respawnTimer = RESPAWN_DELAY_TICKS;
+        // [coop] Kendiliğinden doğma yok: kanama başlar, kaldırılmazsa ruh.
+        this.respawnTimer = 0;
+        this.floorDowns += 1;
+        this.ghost = false;
+        this.bleedTicks = bleedTicksFor(this.downTuning, this.floorDowns);
       }
     }
 
@@ -1157,7 +1176,33 @@ export class Player {
 
   /** Check if player can be revived by a teammate standing nearby */
   canBeRevived(): boolean {
-    return !this.state.alive && this.respawnTimer > 0;
+    return !this.state.alive && !this.ghost && (this.bleedTicks > 0 || this.respawnTimer > 0);
+  }
+
+  /** [coop] Kanama süresi bitti: ruh olur, kanal sıfırlanır. */
+  private becomeGhost(): void {
+    this.bleedTicks = 0;
+    this.reviveTicks = 0;
+    this.ghost = true;
+    this.state.velocity.x = 0;
+    this.state.velocity.y = 0;
+  }
+
+  /** [coop] Yerde kalan kanama (tick). */
+  getBleedTicks(): number {
+    return this.bleedTicks;
+  }
+
+  /**
+   * [coop] Ruh (ya da yerdeki) oyuncu döner: verilen yerde, azami canın bu
+   * oranıyla, kısa dokunulmazlıkla. Oda temizliği ve yeni kat buradan geçer.
+   */
+  returnFromGhost(pos: Vec2, hpFrac: number): void {
+    if (this.state.alive) return;
+    this.revive();
+    this.state.hp = Math.max(1, Math.floor(this.state.maxHp * hpFrac));
+    this.state.position = { x: pos.x, y: pos.y };
+    this.immunityTicks = Math.max(this.immunityTicks, GHOST_TUNING.returnImmunityTicks);
   }
 
   /**
@@ -1181,9 +1226,9 @@ export class Player {
   }
 
   /**
-   * Revive this player (co-op mechanic). Must return MORE than the 5s auto-respawn
-   * (50% HP) or the mechanic is strictly worse than standing still and waiting,
-   * which is what the old 30% did.
+   * Revive this player (co-op mechanic). A teammate's rescue hands back more than
+   * a ghost's room-clear return (GHOST_TUNING.returnHp) or the next floor's 50%,
+   * so picking a friend up mid-fight is always worth the risk.
    */
   revive(): void {
     if (this.state.alive) return;
@@ -1195,6 +1240,8 @@ export class Player {
     this.slowMultiplier = 1;
     this.slowTicks = 0;
     this.respawnTimer = 0;
+    this.bleedTicks = 0;
+    this.ghost = false;
   }
 
   /** Get remaining respawn ticks (for revive progress display) */
@@ -1565,7 +1612,7 @@ export class Player {
         if (this.state.mana < cost) return null;
         this.state.mana -= cost;
         this.abilityActiveTicks = 15; // visual feedback
-        this.abilityCooldownTicks = 360;
+        this.abilityCooldownTicks = ABILITY_MAX_COOLDOWNS.healer;
         const healAmount = Math.floor((20 + this.state.attack * 0.5) * abilityDmgMult);
         return {
           type: 'healing_wave',
@@ -2031,6 +2078,8 @@ export class Player {
       poisoned: this.poisonTicks > 0,
       slowed: this.slowTicks > 0,
       reviveProgress: this.reviveTicks / REVIVE_CHANNEL_TICKS,
+      downTicks: this.bleedTicks,
+      ghost: this.ghost,
       ultimateCooldownTicks: this.ultimateCooldownTicks,
       ultimateReady: this.state.level >= ULTIMATE_UNLOCK_LEVEL && this.ultimateCooldownTicks <= 0 && this.state.mana >= this.getUltimateManaCost(1 - this.talentBonuses.manaCostReduction),
       auraFrom: auraParts.join(','),

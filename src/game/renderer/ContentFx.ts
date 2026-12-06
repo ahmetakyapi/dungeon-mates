@@ -337,6 +337,49 @@ export function drawMonsterMarks(
     ctx.fillRect(cx, top, 1, 3);
     ctx.fillRect(cx, top + 4, 1, 1);
   }
+  if (m.exposed) drawBossExposed(ctx, m.exposed, sx, sy, size, frame);
+  else if (m.poise) drawPoiseBar(ctx, m.poise, sx, sy, size);
+}
+
+/**
+ * Boss açığı (BossPoise): başının üstünde dönen üç yıldız ve ayağında yanıp
+ * sönen altın halka — "şimdi vur". Denge kırıldıysa (break) halka daha geniş
+ * ve turuncu; yorgunlukta (exhaust) soluk altın.
+ */
+function drawBossExposed(
+  ctx: CanvasRenderingContext2D, kind: 'exhaust' | 'break', sx: number, sy: number, size: number, frame: number,
+): void {
+  const cx = sx + size / 2;
+  const broken = kind === 'break';
+  ctx.globalAlpha = 0.45 + Math.sin(frame * 0.35) * 0.2;
+  ctx.strokeStyle = broken ? '#fb923c' : '#fde68a';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(cx, sy + size - 1, size * (broken ? 0.62 : 0.5), size * (broken ? 0.2 : 0.16), 0, 0, TAU);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = broken ? '#fdba74' : '#fef3c7';
+  const top = sy - 5;
+  for (let i = 0; i < 3; i++) {
+    const a = frame * 0.18 + (i * TAU) / 3;
+    const x = Math.floor(cx + Math.cos(a) * size * 0.32);
+    const y = Math.floor(top + Math.sin(a) * 2);
+    ctx.fillRect(x, y - 1, 1, 3);
+    ctx.fillRect(x - 1, y, 3, 1);
+  }
+}
+
+/** Denge çubuğu: boss'un ayağında ince bir çizgi; dolunca boss sendeler. */
+function drawPoiseBar(ctx: CanvasRenderingContext2D, poise: number, sx: number, sy: number, size: number): void {
+  const w = Math.max(8, Math.floor(size * 0.7));
+  const x = Math.floor(sx + (size - w) / 2);
+  const y = Math.floor(sy + size + 2);
+  ctx.globalAlpha = 0.7;
+  ctx.fillStyle = '#0b0b12';
+  ctx.fillRect(x - 1, y - 1, w + 2, 3);
+  ctx.fillStyle = poise > 0.75 ? '#fdba74' : '#fde68a';
+  ctx.fillRect(x, y, Math.max(1, Math.round(w * Math.min(1, poise))), 1);
+  ctx.globalAlpha = 1;
 }
 
 /**

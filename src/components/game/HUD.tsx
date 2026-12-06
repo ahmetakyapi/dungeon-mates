@@ -251,8 +251,9 @@ export function HUD({
         if (d < best) { best = d; nearest = m.championName || monsterDisplay(m.type).name; }
       }
       setLastKiller(nearest);
-      // Mirrors SOLO_RESPAWN_DELAY_TICKS / RESPAWN_DELAY_TICKS in server/entities/Player.ts
-      setRespawnCountdown(gameState.isSolo ? 3 : 5);
+      // Mirrors SOLO_RESPAWN_DELAY_TICKS in server/entities/Player.ts; co-op has no
+      // respawn — the bleed-out comes from the server (player.downTicks).
+      setRespawnCountdown(gameState.isSolo ? 3 : 0);
     }
     wasAliveRef.current = player.alive;
   }, [player.alive, gameState.monsters, gameState.isSolo, player.position.x, player.position.y]);
@@ -528,14 +529,16 @@ export function HUD({
       </AnimatePresence>
 
       {/* Downed */}
-      {!player.alive && <DownedCard lastKiller={lastKiller} respawnCountdown={respawnCountdown} isSolo={gameState.isSolo} lastStand={!!gameState.coop} touch={isTouchDevice} />}
+      {!player.alive && <DownedCard lastKiller={lastKiller} respawnCountdown={gameState.isSolo ? respawnCountdown : Math.ceil((player.downTicks ?? 0) / TICK_RATE)} isSolo={gameState.isSolo} lastStand={!!gameState.coop} ghost={!!player.ghost} touch={isTouchDevice} />}
     </div>
   );
 }
 
 /** The downed card: who dropped you and when you get back up. */
-export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = false, touch = false }: {
+export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = false, ghost = false, touch = false }: {
   lastKiller?: string | null; respawnCountdown: number; isSolo: boolean;
+  /** [coop] Kanama bitti: ruh — oda temizlenince ya da sonraki katta döner. */
+  ghost?: boolean;
   /** [coop] Son nefes: yerdeki oyuncu sürünür ve işaret koyar — kart kahramanı örtmesin diye yukarıda ve küçük. */
   lastStand?: boolean;
   touch?: boolean;
@@ -552,9 +555,17 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
           teammates coming to lift you) must stay visible around it. */}
       <Panel tone="danger" className={`gu-pop flex w-full flex-col items-center text-center ${lastStand ? (touch ? 'max-w-[300px] gap-1 px-4 pb-2 pt-2' : 'max-w-[360px] gap-1.5 px-5 pb-3 pt-3') : 'max-w-[400px] gap-2.5 px-6 pb-5 pt-5'}`}>
         {!(lastStand && touch) && <Icon name="skull" size={34} color="var(--gu-danger-hi)" />}
-        <p className="gu-title gu-title--md">Yere Düştün</p>
+        <p className="gu-title gu-title--md">{ghost ? 'Ruh Oldun' : 'Yere Düştün'}</p>
         {lastKiller && <p className="gu-text -mt-1">Seni {lastKiller} indirdi.</p>}
-        {respawnCountdown > 0 ? (
+        {ghost ? (
+          <p className="gu-text text-[color:var(--gu-parch)]">Takımın bir odayı temizleyince az canla dönersin; haklar bittiyse sonraki katta.</p>
+        ) : !isSolo ? (
+          <p className="gu-text flex items-baseline gap-2 text-[color:var(--gu-parch)]">
+            Kaldırılmazsan ruh olmana
+            <span className="gu-figure text-[30px] leading-none text-[color:var(--gu-torch)]">{respawnCountdown}</span>
+            saniye
+          </p>
+        ) : respawnCountdown > 0 ? (
           <p className="gu-text flex items-baseline gap-2 text-[color:var(--gu-parch)]">
             Yeniden doğmana
             <span className="gu-figure text-[30px] leading-none text-[color:var(--gu-torch)]">{respawnCountdown}</span>
@@ -563,10 +574,10 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
         ) : (
           <p className="gu-text gu-blink text-[color:var(--gu-parch)]">Yeniden doğuyorsun</p>
         )}
-        {!isSolo && !lastStand && (
-          <p className="gu-label border-t border-[color:var(--gu-line)] pt-2.5">Yanına gelen bir arkadaşın R tuşuna basılı tutarak seni daha erken kaldırabilir.</p>
+        {!isSolo && !lastStand && !ghost && (
+          <p className="gu-label border-t border-[color:var(--gu-line)] pt-2.5">Yanına gelen bir arkadaşın R tuşuna basılı tutarak seni kaldırabilir.</p>
         )}
-        {lastStand && !touch && (
+        {lastStand && !touch && !ghost && (
           <p className="gu-label border-t border-[color:var(--gu-line)] pt-2">
             Son Nefes: arkadaşına doğru sürün, G ya da orta tıkla yardım iste. İki arkadaş birlikte daha hızlı kaldırır.
           </p>

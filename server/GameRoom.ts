@@ -31,6 +31,9 @@ import {
   ROOM_AREA_PER_MONSTER,
   MAX_MONSTERS_PER_ROOM,
   MIN_MONSTERS_PER_ROOM,
+  waveMonsterCount,
+  MONSTER_XP_MULT,
+  XP_SHARE_BY_PLAYERS,
   goldValueForFloor,
   SUMMONER_COOLDOWN_TICKS,
   VOLATILE_DEATH_DAMAGE_MULT,
@@ -152,15 +155,17 @@ import {
   type CoopAction,
   type RunEventPayload,
 } from '../shared/types';
+import { DOWN_TUNING } from '../shared/coop'; // [coop] son nefes
 import { Player } from './entities/Player';
 import { Monster } from './entities/Monster';
+import { MonsterNav } from './entities/MonsterNav'; // [nav]
 import { Projectile } from './entities/Projectile';
 import { SkillEffects, type SkillHitOptions, type SkillHost } from './SkillEffects';
 // --- Hamleler (shared/moves.ts) ---
 import { CombatMoves } from './CombatMoves';
 import { COMBO_TUNING } from '../shared/moves';
 // --- /Hamleler ---
-import { applyWeaponOnHit, weaponPreHitMult, weaponSplashBurnTicks } from './WeaponEffects';
+import { applyWeaponOnHit, splashCrowdMult, weaponPreHitMult, weaponSplashBurnTicks } from './WeaponEffects';
 import { ContentDirector } from './ContentDirector';
 import { RelicEffects } from './RelicEffects';
 // Mod kuralları (Kuşatma, Hız Koşusu, Lanetli Sefer) ve sefer içi olaylar.
@@ -259,6 +264,8 @@ const AOE_DAMAGE_MULTIPLIER = 0.6;
 const MAX_CHAT_LENGTH = 100;
 
 let nextLootId = 0;
+/** Test hook (scripts/bot-check.ts): restart the loot id counter so seeded runs do not depend on run order. */
+export function resetLootIds(): void { nextLootId = 0; }
 
 const generateLootId = (): string => {
   nextLootId += 1;
@@ -281,6 +288,8 @@ const PAUSE_MAX_MS = 15 * 60 * 1000;
 export class GameRoom {
   public readonly roomCode: string;
   public isSolo: boolean;
+  /** [nav] Canavar yön bulma: oyuncu akış alanları, ayrışma, kuşatma yuvaları. */
+  private readonly nav = new MonsterNav();
   private readonly io: Server;
   private phase: GamePhase;
   private tick: number;
@@ -911,7 +920,7 @@ export class GameRoom {
   private spawnWave(room: DungeonRoom): void {
     const clampedPlayers = Math.max(1, Math.min(4, this.playerCount));
     const pool = monsterPoolFor(this.themeFloor, this.mode === 'abyss');
-    let count = Math.max(2, Math.round((2 + this.currentFloor * 0.3) * (clampedPlayers > 1 ? 1.4 : 1)));
+    let count = waveMonsterCount(this.currentFloor, clampedPlayers); // [crowd] shared/constants.ts
 
     // Arena waves escalate, run on a clock, and the last one brings an elite.
     if (room.category === 'arena') {
@@ -2012,6 +2021,7 @@ export class GameRoom {
     if (this.weeklyKey) this.partyFacts.mutators = weeklyMutators(this.weeklyKey);
     this.floorDowns = 0;
     this.runStartTick = this.tick;
+    for (const player of this.players.values()) { player.downTuning = DOWN_TUNING[this.difficulty]; player.floorDowns = 0; player.ghost = false; } // [coop] son nefes
     for (const player of this.players.values()) player.state.gold += player.getMetaStartGold();
     this.currentFloor = firstFloor(this.mode);
     if (this.devStartFloor > 0) {
@@ -2440,7 +2450,9 @@ export class GameRoom {
         // never arrive without something to stand behind (shared/monsters.ts).
         const pack = composePack(pool, scaledCount);
 
-        for (let i = 0; i < scaledCount; i++) {
+        // [crowd] The cap counts bodies: a swarm slot spends its whole group.
+        let bodies = 0;
+        for (let i = 0; i < scaledCount && bodies < scaledCount; i++) {
           const type = pack[i];
 
           const spot = this.spawnPoint(room);
@@ -2450,7 +2462,8 @@ export class GameRoom {
           // Swarm types spawn in groups (MONSTER_GROUP_SIZE: rats, Mezar Kurdu) — [enemies]
           const group = MONSTER_GROUP_SIZE[type];
           if (group) {
-            const groupSize = group[0] + Math.floor(Math.random() * (group[1] - group[0] + 1));
+            const groupSize = Math.min(scaledCount - bodies, group[0] + Math.floor(Math.random() * (group[1] - group[0] + 1)));
+            bodies += groupSize;
             for (let r = 0; r < groupSize; r++) {
               const rx = mx + (Math.random() - 0.5) * 1.5;
               const ry = my + (Math.random() - 0.5) * 1.5;
@@ -2462,6 +2475,7 @@ export class GameRoom {
               room.monsterIds.push(rat.state.id);
             }
           } else {
+            bodies += 1;
             const monster = new Monster(type, { x: mx + 0.5, y: my + 0.5 }, room.id);
             monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
             if (this.isSolo) monster.scaleForSolo();
@@ -2969,6 +2983,7 @@ export class GameRoom {
         alivePlayers.push({ id: p.state.id, position: p.state.position, alive: true });
       }
     }
+    this.nav.beginTick(this.tick, this.tiles, alivePlayers, this.monsters); // [nav] akış alanı, ayrışma, kuşatma
 
     for (const [monsterId, monster] of this.monsters) {
       if (!monster.state.alive) continue;
@@ -3338,10 +3353,17 @@ export class GameRoom {
 
             // AoE: damage nearby monsters too
             if (projectile.getIsAoe()) {
+              // [balance] The splash grows with the crowd it catches (shared/weapons.ts → SPLASH_CROWD).
+              let caught = 0;
+              for (const [otherId, otherMonster] of this.monsters) {
+                if (otherMonster.state.alive && otherId !== monsterId
+                  && projectile.getAoeTargetsInRange(otherMonster.state.position, otherMonster.getRadius())) caught++;
+              }
+              const splashDamage = Math.floor(projectile.state.damage * AOE_DAMAGE_MULTIPLIER * splashCrowdMult(caught));
               for (const [otherId, otherMonster] of this.monsters) {
                 if (!otherMonster.state.alive || otherId === monsterId) continue;
                 if (projectile.getAoeTargetsInRange(otherMonster.state.position, otherMonster.getRadius())) {
-                  const aoeDamage = otherMonster.takeDamage(Math.floor(projectile.state.damage * AOE_DAMAGE_MULTIPLIER), 'normal', dmgType);
+                  const aoeDamage = otherMonster.takeDamage(splashDamage, 'normal', dmgType);
                   const aoeLabel = this.afterPlayerHit(otherMonster, owner, aoeDamage);
                   if (owner) owner.state.totalDamageDealt += aoeDamage;
                   const splashBurn = weaponSplashBurnTicks(projectile.weapon);
@@ -3720,8 +3742,8 @@ export class GameRoom {
     }
 
     const clampedPlayers = Math.max(1, Math.min(4, this.playerCount));
-    const xpMultipliers: Record<number, number> = { 1: 1.0, 2: 0.75, 3: 0.6, 4: 0.5 };
-    const xpScale = xpMultipliers[clampedPlayers] ?? 1.0;
+    // [crowd] shared/constants.ts: fewer, sturdier bodies pay more XP each.
+    const xpScale = (XP_SHARE_BY_PLAYERS[clampedPlayers] ?? 1.0) * (isBossMonster(monster.state.type) ? 1 : MONSTER_XP_MULT);
     const eliteXpMult = monster.isChampion() ? CHAMPION_XP_MULT : monster.state.isElite ? 3 : 1;
 
     // Anyone alive and within range of the kill shares it; the killer always does.
@@ -3950,13 +3972,30 @@ export class GameRoom {
         return;
       }
     } else {
-      // Co-op defeat: all players dead simultaneously
+      // [coop] Yenilgi: bütün insanlar ruh ya da yerde, ve ayakta kimse (bot dahil)
+      // yok ya da hepsi ruh ve katın dönüş hakkı bitti. Yalnız botlu odada (denetim) botlar insan sayılır.
+      let humans = 0;
+      let humanUp = false;
+      let humanBleeding = false;
       let anyAlive = false;
       for (const p of this.players.values()) {
-        if (p.state.alive) { anyAlive = true; break; }
+        if (p.state.alive) anyAlive = true;
+        if (p.state.isBot || p.away) continue;
+        humans++;
+        if (p.state.alive) humanUp = true;
+        else if (p.canBeRevived()) humanBleeding = true;
       }
+      if (humans === 0) {
+        for (const p of this.players.values()) {
+          if (p.state.alive) humanUp = true;
+          else if (p.canBeRevived()) humanBleeding = true;
+        }
+      }
+      // Bots carry a fallen human only while a way back exists: a bleeding human
+      // (they revive) or a ghost with a room-clear return left this floor.
+      const lost = !humanUp && !(anyAlive && (humanBleeding || this.coop.getGhostReturnsLeft() > 0));
       // Diriliş Totemi: takım tümden düşerse bir kez herkesi kaldırır.
-      if (!anyAlive && this.players.size > 0 && !this.events.rescueWipe()) {
+      if (lost && this.players.size > 0 && !this.events.rescueWipe()) {
         this.emitRunSummary('defeat');
         this.setPhase('defeat');
         this.io.to(this.roomCode).emit('game:defeat');

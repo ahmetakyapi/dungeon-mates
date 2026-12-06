@@ -19,12 +19,12 @@ import type { SkillHost } from './SkillEffects';
 import {
   COOP_MIN_PARTY, SYNERGY_INFO, SYNERGY_TUNING, ZONE_SYNERGY, jointMoveFor,
   PING_TUNING, isPingKind, isEmoteId, EMOTE_TUNING, TICK_RATE,
-  REVIVE_TUNING, TEAM_GOAL_INFO, TEAM_GOAL_TUNING, GOAL_ACTIVE, GOAL_DONE, GOAL_FAILED,
+  REVIVE_TUNING, GHOST_TUNING, TEAM_GOAL_INFO, TEAM_GOAL_TUNING, GOAL_ACTIVE, GOAL_DONE, GOAL_FAILED,
   TEAM_REWARD_IDS, TEAM_REWARD_INFO, TEAM_REWARD_TUNING, LOOT_TUNING,
   COOP_ROOM_INFO, COOP_ROOM_TUNING, COOP_ROOM_KINDS, COOP_ROOM_DORMANT, COOP_ROOM_READY, COOP_ROOM_DONE,
   computeTeamAwards, isBossMonster, footTileX, footTileY, FOOT_DX, FOOT_DY, WEAPON_BY_ID,
   type CoopAction, type CoopFxState, type CoopPlayerStats, type CoopRoomState, type CoopRunSummary,
-  type CoopState, type DungeonRoom, type EmoteState, type GameModeId, type GroundZoneState, type LootClaimState,
+  type CoopState, type DownTuning, type DungeonRoom, type EmoteState, type GameModeId, type GroundZoneState, type LootClaimState,
   type LootRollState, type LootState, type LootType, type PingKind, type PingState, type PingTarget,
   type PlayerInput, type PlayerRunStats, type SynergyId, type TeamGoalId, type TeamGoalState,
   type TeamVoteState, type TileType, type Vec2, type WeaponRarity,
@@ -102,6 +102,9 @@ export class CoopDirector {
   private readonly reviveCount = new Map<string, number>();
   private readonly reviveFirst = new Map<string, Player>();
   private readonly reviveSecond = new Map<string, Player>();
+  /** Bu katta takımın kalan oda-temizliği ruh dönüş hakkı (DOWN_TUNING.roomReturns). */
+  private ghostReturnsLeft = 0;
+  private calmTicks = 0;
 
   // --- hedef ve oylama ---
   private goal: TeamGoalState | undefined;
@@ -149,6 +152,8 @@ export class CoopDirector {
     this.infused.clear();
     this.synergyCount.clear();
     this.reviveAcc.clear();
+    this.ghostReturnsLeft = 0;
+    this.calmTicks = 0;
     this.goal = undefined;
     this.goalsDone = 0;
     this.goalsTotal = 0;
@@ -205,6 +210,7 @@ export class CoopDirector {
   // ===========================================================================
 
   onFloorGenerated(): void {
+    this.floorReturns();
     this.pings = [];
     this.infused.clear();
     this.crossMarks.clear();
@@ -297,6 +303,7 @@ export class CoopDirector {
   }
 
   onRoomCleared(room: DungeonRoom): void {
+    if (!room.isStartRoom && room.monsterIds.length > 0) this.roomReturns(room);
     if (!this.enabled()) return;
     for (const cr of this.rooms) if (cr.roomId === room.id && cr.status === COOP_ROOM_DORMANT) cr.status = COOP_ROOM_READY;
     if (room.isStartRoom || room.monsterIds.length === 0) return;
@@ -707,11 +714,100 @@ export class CoopDirector {
   // Son nefes ve canlandırma
   // ===========================================================================
 
-  /** Yerdeki oyuncu sürünür (hasar almaz, saldıramaz; işaret koyabilir). */
+  /**
+   * Yeni kat: yerdekiler ve ruhlar kat başında (GameRoom onları başlangıç
+   * odasına dizdi) yarı canla döner; kat sayaçları ve dönüş hakkı yenilenir.
+   */
+  private floorReturns(): void {
+    if (this.host.isSolo()) return;
+    let tuning: DownTuning | undefined;
+    for (const p of this.host.players.values()) {
+      tuning ??= p.downTuning;
+      p.floorDowns = 0;
+      if (!p.state.alive) p.returnFromGhost(p.state.position, GHOST_TUNING.floorReturnHp);
+    }
+    this.ghostReturnsLeft = tuning ? tuning.roomReturns : 0;
+  }
+
+  /**
+   * Oda temizlendi: ruhlar (yerde kanayanlar değil — onları arkadaşı kaldırır)
+   * odaya en yakın ayaktaki arkadaşın yanında az canla döner, katın hakkı
+   * yettiğince. Haklar bitince ruh sonraki katı ya da totemi bekler.
+   */
+  private roomReturns(room: DungeonRoom): void {
+    this.returnGhostsNear(room.centerX + 0.5, room.centerY + 0.5, 'oda temizlenince');
+  }
+
+  /**
+   * Sakinlik: ruh varken ayaktakilerin yakınında canlı canavar yoksa (dövüş
+   * bitti ama oda sayılmadı — tehlikeye düşmek, temiz koridor) ruh
+   * `GHOST_TUNING.calmReturnTicks` sonra yine döner. Aynı hak harcanır.
+   */
+  private updateGhosts(): void {
+    const tick = this.host.getTick();
+    if (tick % 10 !== 0) return;
+    let ghosts = false;
+    for (const p of this.host.players.values()) if (!p.state.alive && p.ghost) { ghosts = true; break; }
+    if (!ghosts || this.ghostReturnsLeft <= 0) { this.calmTicks = 0; return; }
+    const R2 = GHOST_TUNING.calmRange * GHOST_TUNING.calmRange;
+    let calm = true;
+    let ax = 0;
+    let ay = 0;
+    let any = false;
+    for (const p of this.host.players.values()) {
+      if (!p.state.alive || p.away) continue;
+      if (!any) { ax = p.state.position.x; ay = p.state.position.y; any = true; }
+      for (const m of this.host.monsters.values()) {
+        if (!m.state.alive) continue;
+        const dx = m.state.position.x - p.state.position.x;
+        const dy = m.state.position.y - p.state.position.y;
+        if (dx * dx + dy * dy <= R2) { calm = false; break; }
+      }
+      if (!calm) break;
+    }
+    if (!any || !calm) { this.calmTicks = 0; return; }
+    this.calmTicks += 10;
+    if (this.calmTicks < GHOST_TUNING.calmReturnTicks) return;
+    this.calmTicks = 0;
+    this.returnGhostsNear(ax, ay, 'ortalık sakinleşince');
+  }
+
+  private returnGhostsNear(cx: number, cy: number, why: string): void {
+    if (this.host.isSolo() || this.ghostReturnsLeft <= 0) return;
+    let anchor: Player | undefined;
+    let best = Infinity;
+    for (const p of this.host.players.values()) {
+      if (!p.state.alive || p.away) continue;
+      const dx = p.state.position.x - cx;
+      const dy = p.state.position.y - cy;
+      const d = dx * dx + dy * dy;
+      if (d < best) { best = d; anchor = p; }
+    }
+    if (!anchor) return;
+    const home = this.host.roomAt(anchor.state.position);
+    let n = 0;
+    for (const p of this.host.players.values()) {
+      if (p.state.alive || !p.ghost || this.ghostReturnsLeft <= 0) continue;
+      const a = n * 2.1;
+      const want = { x: anchor.state.position.x + Math.cos(a) * 0.9, y: anchor.state.position.y + Math.sin(a) * 0.9 };
+      const pos = home ? this.host.safePoint(home, want) : anchor.state.position;
+      p.returnFromGhost(pos, GHOST_TUNING.returnHp);
+      this.ghostReturnsLeft -= 1;
+      n++;
+      this.host.announce(`${p.state.name} ${why} takıma döndü.`);
+    }
+  }
+
+  /** Kalan oda-temizliği dönüş hakkı (denetim betikleri). */
+  getGhostReturnsLeft(): number {
+    return this.ghostReturnsLeft;
+  }
+
+  /** Yerdeki oyuncu sürünür (hasar almaz, saldıramaz; işaret koyabilir); ruh süzülür. */
   private crawl(): void {
     const tiles = this.host.getTiles();
     for (const [key, p] of this.host.players) {
-      if (p.state.alive || p.away || !p.canBeRevived()) continue;
+      if (p.state.alive || p.away || (!p.canBeRevived() && !p.ghost)) continue;
       const input = this.host.getInput(key);
       if (!input) continue;
       let dx = Number(input.dx) || 0;
@@ -720,7 +816,7 @@ export class CoopDirector {
       if (len < 0.1) { p.state.velocity.x = 0; p.state.velocity.y = 0; continue; }
       dx /= len;
       dy /= len;
-      const s = REVIVE_TUNING.crawlSpeed;
+      const s = p.ghost ? GHOST_TUNING.speed : REVIVE_TUNING.crawlSpeed;
       const nx = p.state.position.x + dx * s;
       const ny = p.state.position.y + dy * s;
       if (!this.blocked(tiles, nx, p.state.position.y)) p.state.position.x = nx;
@@ -745,6 +841,7 @@ export class CoopDirector {
    */
   updateRevives(): void {
     if (this.host.isSolo()) return;
+    this.updateGhosts();
     const R2 = REVIVE_TUNING.radius * REVIVE_TUNING.radius;
     const count = this.reviveCount;
     const first = this.reviveFirst;

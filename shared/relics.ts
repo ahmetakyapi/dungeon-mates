@@ -402,23 +402,23 @@ export type SetBonus = { need: 2 | 3; effect: RelicEffectBlock; text: string };
 export const SET_BONUSES: Record<RelicTag, readonly [SetBonus, SetBonus]> = {
   fire: [
     { need: 2, effect: { procs: { fireDamagePct: 0.1, burnOnHit: 0.05 } }, text: 'Ateş hasarı %10, tutuşturma şansı %5 artar' },
-    { need: 3, effect: { procs: { burningExplode: true } }, text: 'Yanan düşman ölünce patlar' },
+    { need: 3, effect: { procs: { burningExplode: true, vsBurningPct: 0.15 } }, text: 'Yanan düşman ölünce patlar; yanana hasar %15 artar' },
   ],
   ice: [
     { need: 2, effect: { procs: { chillOnHit: 0.06, vsChilledPct: 0.08 } }, text: 'Üşütme şansı %6, üşüyene hasar %8 artar' },
-    { need: 3, effect: { procs: { freezeOnChilled: 0.15 }, pct: { combo: 0.2 } }, text: 'Üşüyene vuruş %15 ihtimalle dondurur, kombolar %20 daha sert' },
+    { need: 3, effect: { procs: { freezeOnChilled: 0.15, vsChilledPct: 0.08 }, pct: { combo: 0.25 } }, text: 'Üşüyene vuruş %15 ihtimalle dondurur, üşüyene hasar %8 daha, kombolar %25 daha sert' },
   ],
   poison: [
     { need: 2, effect: { procs: { poisonOnHit: 0.06, vsPoisonedPct: 0.08 } }, text: 'Zehirleme şansı %6, zehirliye hasar %8 artar' },
-    { need: 3, effect: { procs: { poisonSpread: true, vsPoisonedPct: 0.08 } }, text: 'Zehirli ölünce zehir yayılır, zehirliye hasar %8 daha' },
+    { need: 3, effect: { procs: { poisonSpread: true, vsPoisonedPct: 0.18 } }, text: 'Zehirli ölünce zehir yayılır, zehirliye hasar %18 daha' },
   ],
   crit: [
-    { need: 2, effect: { stats: { critChance: 0.05 } }, text: 'Kritik şansı %5 artar' },
-    { need: 3, effect: { stats: { critMultiplier: 0.3 }, procs: { critMana: 2 } }, text: 'Kritik hasarı %30 artar, her kritik 2 mana verir' },
+    { need: 2, effect: { stats: { critChance: 0.04 } }, text: 'Kritik şansı %4 artar' },
+    { need: 3, effect: { stats: { critMultiplier: 0.35 }, procs: { critMana: 2 } }, text: 'Kritik hasarı %35 artar, her kritik 2 mana verir' },
   ],
   summon: [
     { need: 2, effect: { procs: { wisps: 1, wispPower: 0.03 } }, text: 'Bir ruh daha' },
-    { need: 3, effect: { procs: { wispPower: 0.05, wispRateMult: 0.75 } }, text: 'Ruhlar %33 daha sık ve daha sert vurur' },
+    { need: 3, effect: { procs: { wispPower: 0.08, wispRateMult: 0.7 } }, text: 'Ruhlar %40 daha sık ve daha sert vurur' },
   ],
   shield: [
     { need: 2, effect: { stats: { defense: 6 } }, text: '+6 savunma' },
@@ -426,11 +426,11 @@ export const SET_BONUSES: Record<RelicTag, readonly [SetBonus, SetBonus]> = {
   ],
   speed: [
     { need: 2, effect: { pct: { speed: 0.05 }, stats: { dodgeChance: 0.04 } }, text: 'Hız %5, sıyrılma şansı %4 artar' },
-    { need: 3, effect: { procs: { movingPct: 0.1 } }, text: 'Hareket ederken hasar %10 artar' },
+    { need: 3, effect: { procs: { movingPct: 0.15 } }, text: 'Hareket ederken hasar %15 artar' },
   ],
   mana: [
     { need: 2, effect: { stats: { maxMana: 20, manaCostReduction: 0.08 } }, text: '+20 mana, yetenekler %8 ucuz' },
-    { need: 3, effect: { stats: { abilityDamageBonus: 0.2, ultimateCdr: 0.1 } }, text: 'Yetenek hasarı %20 artar, ulti %10 daha sık' },
+    { need: 3, effect: { stats: { abilityDamageBonus: 0.3, ultimateCdr: 0.12 } }, text: 'Yetenek hasarı %30 artar, ulti %12 daha sık' },
   ],
   coop: [
     { need: 2, effect: { stats: { auraBoost: 0.3 } }, text: 'Sınıf aurası %30 daha geniş' },
@@ -460,31 +460,31 @@ export type EvolutionDef = {
 export const EVOLUTIONS: Readonly<Record<EvolutionId, EvolutionDef>> = {
   gunes_asasi: {
     id: 'gunes_asasi', name: 'Güneş Asası', weaponId: 'mage_fire_staff', relicId: 'ejder_yuregi', color: '#ffb347',
-    damagePct: 0.1, description: 'Her ateş topu isabeti çevresine alev saçar (yakındakilere %45 hasar)',
+    damagePct: 0.25, description: 'Her ateş topu isabeti çevresine alev saçar (yakındakilere %45 hasar)',
   },
   kis_asasi: {
     id: 'kis_asasi', name: 'Kış Asası', weaponId: 'mage_frost_staff', relicId: 'buz_kalbi', color: '#bae6fd',
-    damagePct: 0.1, description: 'Üşüyen düşmana isabet onu dondurur; donmuş düşmana hasar artar',
+    damagePct: 0.25, description: 'Üşüyen düşmana isabet onu dondurur; donmuş düşmana hasar artar',
   },
   firtina_arbaleti: {
     id: 'firtina_arbaleti', name: 'Fırtına Arbaleti', weaponId: 'archer_crossbow', relicId: 'kartal_gozu', color: '#fde047',
-    damagePct: 0.08, description: 'Kritik oklar yakındaki iki düşmana yıldırım sıçratır (%60 hasar)',
+    damagePct: 0.2, description: 'Kritik oklar yakındaki iki düşmana yıldırım sıçratır (%60 hasar)',
   },
   kan_hasadi: {
     id: 'kan_hasadi', name: 'Kan Hasadı', weaponId: 'warrior_axe', relicId: 'kan_kadehi', color: '#f87171',
-    damagePct: 0.12, description: 'Balta isabetleri canını yeniler (vuruş başına %1, savuruş başına en çok %4)',
+    damagePct: 0.28, description: 'Balta isabetleri canını yeniler (vuruş başına %1, savuruş başına en çok %4)',
   },
   engerek_pala: {
     id: 'engerek_pala', name: 'Engerek Pala', weaponId: 'rogue_saber', relicId: 'engerek_disi', color: '#86efac',
-    damagePct: 0.08, description: 'Her kesik zehirler; zehirli düşmana hasar %20 artar',
+    damagePct: 0.3, description: 'Her kesik zehirler; zehirli düşmana hasar %20 artar',
   },
   safak_feneri: {
     id: 'safak_feneri', name: 'Şafak Feneri', weaponId: 'healer_lantern', relicId: 'bekci_feneri', color: '#fef08a',
-    damagePct: 0.1, description: 'Her isabet en yaralı dosta, canının %3 oranında kalkan da verir',
+    damagePct: 0.45, description: 'Her isabet en yaralı dosta, canının %3 oranında kalkan da verir',
   },
   cehennem_kazani: {
     id: 'cehennem_kazani', name: 'Cehennem Kazanı', weaponId: 'alchemist_bomb', relicId: 'barut_fici', color: '#fb923c',
-    damagePct: 0.15, description: 'Bomba patladığı yerdeki herkesi tutuşturur',
+    damagePct: 0.45, description: 'Bomba patladığı yerdeki herkesi tutuşturur',
   },
 };
 
@@ -601,6 +601,36 @@ function addBlock(build: ComputedBuild, block: RelicEffectBlock, times = 1): voi
   }
 }
 
+/**
+ * Set derinliği: bir etikette üçten fazla ayrı tılsım taşıyan, üçlü set bonusunu
+ * her fazla tılsım için bu kadar daha alır (dördüncü tılsım bonusu bir kez daha verir).
+ * Etikete bağlanmak (odaklı build) dağınık toplamaktan belirgin güçlü olsun diye.
+ */
+export const SET_DEPTH_PER_EXTRA = 1;
+export const SET_DEPTH_NOTE = 'Üçten fazla tılsımda her fazlası üçlü bonusu bir kez daha verir';
+
+/** Bir bonusun sayısal kısmını `scale` kadar ekler (açık/kapalı etkiler ve kalkan değişmez: derinlik hasar ödülüdür). */
+function addScaledBlock(build: ComputedBuild, block: RelicEffectBlock, scale: number): void {
+  if (scale <= 0) return;
+  if (block.stats) {
+    const target = build.stats as Record<string, number>;
+    for (const [k, v] of Object.entries(block.stats)) {
+      if (typeof v === 'number') target[k] = (target[k] ?? 0) + v * scale;
+    }
+  }
+  if (block.pct) {
+    for (const [k, v] of Object.entries(block.pct) as Array<[keyof BuildPct, number]>) build.pct[k] += v * scale;
+  }
+  if (block.procs) {
+    const p = build.procs as Record<string, number | boolean>;
+    for (const [k, v] of Object.entries(block.procs)) {
+      if (typeof v !== 'number' || k === 'barrierEvery' || k === 'barrierPct') continue;
+      if (k === 'wispRateMult') p[k] = (p[k] as number) * Math.pow(v, scale);
+      else p[k] = (p[k] as number) + v * scale;
+    }
+  }
+}
+
 /** Kalıntılar + set bonusları + lütuflar → tek build özeti. Saf: istemci de aynısını hesaplar. */
 export function computeBuild(relics: readonly RelicStack[], boons: BoonCounts = {}): ComputedBuild {
   const build: ComputedBuild = {
@@ -620,7 +650,11 @@ export function computeBuild(relics: readonly RelicStack[], boons: BoonCounts = 
     const n = build.tagCounts[tag];
     const [two, three] = SET_BONUSES[tag];
     if (n >= two.need) { addBlock(build, two.effect); build.sets[tag] = 2; }
-    if (n >= three.need) { addBlock(build, three.effect); build.sets[tag] = 3; }
+    if (n >= three.need) {
+      addBlock(build, three.effect);
+      build.sets[tag] = 3;
+      if (n > three.need) addScaledBlock(build, three.effect, SET_DEPTH_PER_EXTRA * (n - three.need));
+    }
   }
   for (const id of BOON_IDS) {
     const n = boons[id] ?? 0;

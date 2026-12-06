@@ -118,6 +118,57 @@ export function partyExtra(partySize: number): number {
   return partySize >= 4 ? 2 : partySize >= 3 ? 1 : 0;
 }
 
+// --- Oku → kaç → cezalandır: yorgunluk ve denge (sersemletme) ---
+//
+// Boss'un iki açığı var, ikisi de aynı durumda biter: boss yerinde sallanır
+// (`MonsterState.staggerTicks`), saati durur (birikmiş hamleyle geri dönmez) ve
+// fazladan hasar alır (`MonsterState.exposed`).
+//   1. Yorgunluk: büyük bir hamleden (imza hamlesi, ezme/nova/dönüş/nefes,
+//      zincir hücumun sonu, Selvira'nın inişi) sonra, şekiller yere indikten
+//      hemen sonra kısa bir pencere. Hamleyi okuyup kaçan, sonra vurur.
+//   2. Denge kırılması: boss'un gizli bir denge çubuğu var (`MonsterState.poise`,
+//      0..1 dolu). Sürekli vuruş doldurur; Bitiriş ve Odak kritikleri çok daha
+//      fazla, sıradan kritikler biraz fazla doldurur. Dolunca boss daha uzun
+//      sallanır ve daha çok hasar alır; her kırılmadan sonra çubuk büyür.
+// Faz geçişi (kükreme) ikisini de keser; gizliyken/havadayken açık olmaz.
+export const BOSS_POISE = {
+  /** Denge çubuğu: boss azami canının bu kadarı (etkin hasar, ağırlıklı). */
+  poiseFrac: 0.13,
+  /** Bekçilerin çubuğu daha kısa: dövüşleri de kısa. */
+  miniPoiseFrac: 0.1,
+  /** Her kırılmadan sonra çubuk bu kadar büyür (en çok `poiseGrowthMax` katı). */
+  poiseGrowth: 1.4,
+  poiseGrowthMax: 3,
+  /** Vuruş ağırlıkları: Bitiriş/Odak/ağır vuruş, kritik, sıradan. */
+  weightFinisher: 2.6,
+  weightHeavy: 1.8,
+  weightCrit: 1.4,
+  weightNormal: 1,
+  /** Bu kadar tick vuruş gelmezse çubuk boşalmaya başlar (tick başına çubuğun payı). */
+  decayDelayTicks: 50,
+  decayPerTick: 0.006,
+  /** Kırılma: sallanma süresi ve aldığı hasar çarpanı. */
+  breakTicks: 40,
+  breakDamageTaken: 1.4,
+  /** Yorgunluk: hamle bittikten bu kadar sonra başlar, bu kadar sürer, bu çarpanla. */
+  exhaustDelayTicks: 10,
+  exhaustTicks: 30,
+  exhaustDamageTaken: 1.25,
+  /** İki yorgunluk penceresi arasında en az bu kadar tick (ritim, sürekli açık değil). */
+  exhaustGapTicks: 220,
+  /** İmza hamlesinin şekilleri inene kadar bekleme (kurulma süresinin kabaca ortası). */
+  signatureDelayTicks: 30,
+  /** Çaresizlikte pencereler kısalır (yine de vardır). */
+  desperationWindowMult: 0.7,
+  /** Kırılmadan sonra çubuk bu kadar tick dolmaz (art arda kırılma yok). */
+  breakImmuneTicks: 90,
+} as const;
+
+/** Boss bu durumdayken aldığı hasarın çarpanı (açık değilse 1). */
+export function bossExposedMult(exposed: 'break' | 'exhaust' | undefined): number {
+  return exposed === 'break' ? BOSS_POISE.breakDamageTaken : exposed === 'exhaust' ? BOSS_POISE.exhaustDamageTaken : 1;
+}
+
 // --- Mekanik ayarları ---
 export const BOSS_TUNING = {
   // Demirci Koruyucu
@@ -148,7 +199,7 @@ export const BOSS_TUNING = {
     leapRiseTicks: 10,
     leapArmTicks: 24,
     leapRadius: 2.4,
-    leapDamageMult: 1.6,
+    leapDamageMult: 1.4,
     leapBroodCount: 1,
   },
   // Taş Muhafız
@@ -211,7 +262,7 @@ export const BOSS_TUNING = {
     callCooldown: 260,
     spinCooldown: 130,
     spinRadius: 2.3,
-    spinDamageMult: 1.5,
+    spinDamageMult: 1.25,
   },
   // Morga Ana
   hag: {
@@ -270,7 +321,7 @@ export const BOSS_TUNING = {
     breathRadius: 5,
     breathArc: Math.PI / 4.5,
     breathWindupTicks: 22,
-    breathDamageMult: 1.4,
+    breathDamageMult: 1.3,
     breathLaneLingerTicks: 60,
     breathLaneHalfWidth: 0.8,
     /** Faz 1 — Kanat Çırpışı: iter, ardından herkesin üstüne kor. */
@@ -335,7 +386,7 @@ export const BOSS_TUNING = {
   keeperWaveCooldown: 170,
   /** Çaresizlikte bütün mekanik bekleme sürelerinin akış hızı. */
   desperationHaste: 1.35,
-  desperationAttackMult: 1.2,
+  desperationAttackMult: 1.15,
   desperationSpeedMult: 1.2,
   /** Derin Zindan boss'u: hiçlik çatlakları. */
   abyssRiftCooldown: 220,

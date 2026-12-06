@@ -94,15 +94,15 @@ export const MONSTER_STATS: Record<MonsterType, {
   ember_elemental: { hp: 150, attack: 26, defense: 8, speed: 1.7, xp: 28, color: '#f97316', size: 1.1 },
   // --- Bekçiler: ara boss'lar. Kendi katlarına göre ayarlı; bir kat boss'u
   // olarak çıktıklarında MINIBOSS_AS_MAIN_HP_MULT uygulanır (shared/bosses.ts).
-  boss_goblin_king: { hp: 600, attack: 26, defense: 8, speed: 1.9, xp: 60, color: '#65a30d', size: 1.5 },
-  boss_hag: { hp: 1000, attack: 34, defense: 8, speed: 1.5, xp: 90, color: '#a855f7', size: 1.5 },
-  boss_spriggan: { hp: 1150, attack: 38, defense: 12, speed: 1.3, xp: 110, color: '#4ade80', size: 1.7 },
-  boss_cinder_dragon: { hp: 1500, attack: 58, defense: 18, speed: 1.6, xp: 180, color: '#ea580c', size: 2.2 },
-  boss_forge_guardian: { hp: 1200, attack: 45, defense: 18, speed: 1.2, xp: 100, color: '#f97316', size: 1.8 },
-  boss_spider_queen: { hp: 2000, attack: 55, defense: 18, speed: 1.5, xp: 150, color: '#7c3aed', size: 2.2 },
-  boss_stone_warden: { hp: 1600, attack: 40, defense: 30, speed: 1.0, xp: 120, color: '#6b7280', size: 2.0 },
-  boss_flame_knight: { hp: 1800, attack: 65, defense: 16, speed: 2.4, xp: 140, color: '#b91c1c', size: 1.6 },
-  boss_demon: { hp: 3500, attack: 80, defense: 25, speed: 1.8, xp: 300, color: '#dc2626', size: 2.5 },
+  boss_goblin_king: { hp: 1450, attack: 26, defense: 8, speed: 1.9, xp: 60, color: '#65a30d', size: 1.5 },
+  boss_hag: { hp: 2600, attack: 34, defense: 8, speed: 1.5, xp: 90, color: '#a855f7', size: 1.5 },
+  boss_spriggan: { hp: 2500, attack: 38, defense: 12, speed: 1.3, xp: 110, color: '#4ade80', size: 1.7 },
+  boss_cinder_dragon: { hp: 2100, attack: 58, defense: 18, speed: 1.6, xp: 180, color: '#ea580c', size: 2.2 },
+  boss_forge_guardian: { hp: 3400, attack: 26, defense: 18, speed: 1.2, xp: 100, color: '#f97316', size: 1.8 },
+  boss_spider_queen: { hp: 3500, attack: 42, defense: 18, speed: 1.5, xp: 150, color: '#7c3aed', size: 2.2 },
+  boss_stone_warden: { hp: 2550, attack: 40, defense: 30, speed: 1.0, xp: 120, color: '#6b7280', size: 2.0 },
+  boss_flame_knight: { hp: 3000, attack: 52, defense: 16, speed: 2.4, xp: 140, color: '#b91c1c', size: 1.6 },
+  boss_demon: { hp: 3600, attack: 50, defense: 25, speed: 1.8, xp: 300, color: '#dc2626', size: 2.5 },
 } as const;
 
 /**
@@ -372,13 +372,38 @@ export const MONSTER_BEHAVIOR = {
 } as const;
 
 /**
- * Bazı türler tek değil grup hâlinde doğar: paket bir sıçan yerine iki-üç sıçan
- * getirir. [en az, en çok].
+ * Bazı türler tek değil grup hâlinde doğar: paket bir sıçan yerine bir-iki sıçan
+ * getirir (sürü üyeleri oda tavanına sayılır). [en az, en çok].
  */
 export const MONSTER_GROUP_SIZE: Partial<Record<MonsterType, readonly [number, number]>> = {
-  rat: [2, 3],
+  rat: [1, 2],
   grave_hound: [2, 2],
 };
+
+/**
+ * Korkaklar: canı bu oranın altına inince yakın oyuncudan kaçar (yön bulma
+ * akış alanında mesafeyi artıran yöne). Kaçış bütçesi sınırlı
+ * (`FLEE_TUNING.budgetTicks`, ömür boyu): köşeye sıkışan ya da bütçesi biten
+ * korkak döner ve dövüşür. Elitler ve şampiyonlar kaçmaz. Goblin'in kendi
+ * geri çekilmesi var (MonsterAI), burada değil.
+ */
+export const MONSTER_FLEE_HP: Partial<Record<MonsterType, number>> = {
+  bone_mage: 0.3,
+  cultist: 0.3,
+  dark_nun: 0.3,
+  deep_ranger: 0.25,
+  fire_imp: 0.25,
+  evoker: 0.25,
+  rat: 0.2,
+};
+
+export const FLEE_TUNING = {
+  /** Kaçışı tetikleyen oyuncu uzaklığı (karo). */
+  triggerRange: 3.5,
+  /** Bir canavarın ömrü boyunca kaçabileceği toplam süre (tick). */
+  budgetTicks: 60,
+  speedMult: 1.05,
+} as const;
 
 /**
  * Canavarın paketteki rolü. Oda doldurulurken `composePack` buna bakar: bir
