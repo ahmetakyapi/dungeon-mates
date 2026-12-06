@@ -383,7 +383,11 @@ export function ClassSelect({
                 key={cls}
                 cls={cls}
                 isSelected={selected === cls}
-                isShown={shown === cls}
+                // Only the pointer / focus lights a tile up besides the pick: the
+                // beginner preview in the detail panel used to colour the
+                // Savaşçı tile as if it were chosen while the button still
+                // said "Bir Sınıf Seç".
+                isShown={hoveredClass === cls}
                 locked={isReady}
                 takenBy={takenBy[cls] ?? EMPTY}
                 skin={cosmeticIndex(cls, previewLook !== null && cls === shown && COSMETICS[previewLook].cls === cls ? previewLook : lookOf(cls))}

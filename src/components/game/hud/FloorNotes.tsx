@@ -32,7 +32,7 @@ const PROMPT_RADIUS = 1.7;
 
 type Chip = { id: number; icon: IconName; title: string; text?: string; color: string };
 type TimedChip = Chip & { until: number };
-type Lore = { id: number; pageId: string; who: string };
+type Lore = { id: number; pageId: string; who: string; chip?: boolean };
 /** One thing waiting for the phone's single transient slot. */
 type Slot = { kind: 'chips'; chips: Chip[] } | { kind: 'lore'; lore: Lore };
 
@@ -50,6 +50,23 @@ const handledNotes = new WeakSet<object>();
 
 /** Phone (upright or held sideways): one slot, cards wait their turn. */
 const COMPACT_QUERY = '(max-height: 499px), (max-width: 699px) and (orientation: portrait)';
+
+/**
+ * `html[data-dm-combat]` (HUD.tsx): a fight is on near the local hero. Read
+ * here so a phone's page card turns into a one-line chip mid-fight.
+ */
+function useCombatFlag(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    const read = () => setOn(root.hasAttribute('data-dm-combat'));
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(root, { attributes: true, attributeFilter: ['data-dm-combat'] });
+    return () => mo.disconnect();
+  }, []);
+  return on;
+}
 
 function useCompactSlot(): boolean {
   const [compact, setCompact] = useState(false);
@@ -104,6 +121,9 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
   const compact = useCompactSlot();
   const compactRef = useRef(compact);
   compactRef.current = compact;
+  const combat = useCombatFlag();
+  const combatRef = useRef(combat);
+  combatRef.current = combat;
   // Desktop: chips under the floor title, the page card bottom-left (they never meet).
   const [chips, setChips] = useState<TimedChip[]>([]);
   // Pages wait for each other everywhere; on a phone chips wait for them too.
@@ -186,12 +206,16 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
       item = { kind: 'chips', chips: [...head.chips, ...rest[0].chips].slice(-2) };
       remaining = rest.slice(1);
     }
+    // Phone mid-fight: a page is one line (its title), never a card over the
+    // fight; the whole text waits in the Keşif Defteri. Decided once, so the
+    // chip does not grow into a card when the fight ends under it.
+    if (item.kind === 'lore' && compactRef.current && combatRef.current) item = { kind: 'lore', lore: { ...item.lore, chip: true } };
     setQueue(remaining);
     setActive(item);
   }, [active, queue]);
   useEffect(() => {
     if (!active) return;
-    const t = setTimeout(() => setActive(null), active.kind === 'lore' ? LORE_MS : NOTE_MS);
+    const t = setTimeout(() => setActive(null), active.kind === 'lore' && !active.lore.chip ? LORE_MS : NOTE_MS);
     return () => clearTimeout(t);
   }, [active]);
 
@@ -314,11 +338,29 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
               </Panel>
             </motion.div>
           ))}
+          {page && lore && lore.chip && (
+            <motion.div
+              key={`lore-${lore.id}`}
+              className="fl-lore-chip"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22, ease: EASE }}
+              aria-label={`Kayıp Sayfa: ${page.title}. Tamamı Keşif Defterinde.`}
+              data-lore-card
+            >
+              <Panel hud className="gu gu-event-chip fl-chip" style={{ ['--c' as string]: 'var(--gu-torch)' } as CSSProperties}>
+                <Icon name="book" size={16} color="var(--gu-torch)" />
+                <span style={{ color: 'var(--gu-torch)' }}>Kayıp Sayfa</span>
+                <small>{page.title} · Defterde</small>
+              </Panel>
+            </motion.div>
+          )}
         </AnimatePresence>
       </div>
 
       <AnimatePresence>
-        {page && lore && (
+        {page && lore && !lore.chip && (
           <motion.aside
             key={lore.id}
             className="fl-lore"

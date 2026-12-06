@@ -161,20 +161,22 @@ function RoomCard({ room, gs, localId }: { room: CoopRoomState; gs: GameState; l
     ? `${room.mask === 3 ? 'İki taş basılı' : room.mask ? 'Bir taş basılı' : 'Taşlar boş'} · %${pct}`
     : `Tur ${room.prog}/${room.need}`;
   return (
-    <Panel hud tone={done ? 'gold' : 'ember'} className={s.card} role="status">
+    <Panel hud tone={done ? 'gold' : 'ember'} className={`${s.card} ${s.roomCard}`} role="status" title={`Takım Odası · ${info.name}: ${info.rule}`}>
       <div className={s.cardHead}>
         <span className="flex min-w-0 items-center gap-2">
           <Icon name={room.kind === 'twin' ? 'target' : 'link'} size={16} color="var(--gu-torch)" />
           <span className={s.cardTitle}>{info.name}</span>
+          {/* Phone mid-fight the card folds to this one line (coop.module.css). */}
+          <span className={`${s.num} ${s.roomInline}`}>{done ? 'Açıldı' : progress}</span>
         </span>
-        <Chip color="#7dd3fc">Takım Odası</Chip>
+        <span className={s.roomTag}><Chip color="#7dd3fc">Takım Odası</Chip></span>
       </div>
       <p className={s.cardText} style={done ? { display: 'block' } : undefined}>
         {done ? 'Açıldı: sandık takımın' : me && !me.alive ? 'Yerdesin: takımın açsın' : info.rule}
       </p>
-      {!done && <p className={`${s.num} mt-1`}>{progress}</p>}
+      {!done && <p className={`${s.num} ${s.roomFull} mt-1`}>{progress}</p>}
       {!done && room.kind === 'sync' && (
-        <p className="gu-label mt-0.5">Pencere {(COOP_ROOM_TUNING.syncWindowTicks / TICK_RATE).toFixed(1)} sn</p>
+        <p className={`gu-label ${s.roomFull} mt-0.5`}>Pencere {(COOP_ROOM_TUNING.syncWindowTicks / TICK_RATE).toFixed(1)} sn</p>
       )}
     </Panel>
   );

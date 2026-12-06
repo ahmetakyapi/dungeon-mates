@@ -41,6 +41,15 @@ Koç kartının kamera güvenli alanıyla ilişkisi (`hudBand.card`): `.claude/r
 
 Takım kararları (`CoopDock`) ve bekleyen kart seçimi çipi (`BuildPickChip`) sol sütunda: `.claude/rules/coop.md`.
 
+**Telefonda dövüşte geçici kartlar** (`html[data-dm-combat]`): Kayıp Sayfa telefonda dövüş sırasında kart değil, kat notu
+yuvasında tek satırlık çip ("Kayıp Sayfa · {başlık} · Defterde", `FloorNotes` → `lore.chip`, yuvaya girerken bir kez karar verilir;
+tamamı Keşif Defteri'nde). Takım Odası kartı ("Eş Kollar", "İkiz Mühür") telefonda dövüşte tek satır: ikon + ad + ilerleme
+(`coop.module.css` → `.roomCard`), kural ipucunda ve dövüş bitince geri gelir.
+
+**Dik telefonda sıkı üst bant**: harita 88 px; ritim/zincir (`MoveHud`) sol sütunun dibinde değil joystick'in hemen üstünde
+(`.gu-hud-move`, `--touch-joy-h`; sütunu ekranın ortasının altına uzatıyordu); dövüşte kat başlığı, Takım Hedefi ve mücadele
+çipi çekilir (kat hedefi ve boss çubuğu kalır). Bant dövüşte ~%40-56'dan ~%29-34'e indi.
+
 **Boss fazında takım şeridi** (`CoopStrip` `fold`, `[boss-fold]`): orta sütunda boss çubuğu ve faz kartı var, şerit altına
 çip yığmaz. Telefonda (iki yönde) Takım Hedefi orta sütundan çıkar: sağ sütunda mücadele izleyicisinin altında küçük çip
 (`CoopGoalSide` → HUD `sideExtra`, `.gu-hud-side`; ad + sayı, kural ipucunda — sol sütun yatayda joystick'e iniyordu); uyum duyurusu ("Çapraz Ateş Emir + …") HUD'da hiç çıkmaz — adı zaten dünyada çiftin üstünde
@@ -51,22 +60,28 @@ yükselir (`CoopFx`). Masaüstünde ikisi de kalır, duyuru küçük çip (`call
 telefonda boss çubuğunun sayılarına biniyordu. Dik telefonda yere düşme şeridi bütün üst sıranın altında (`--hud-band-end`;
 sabit 150 px boss fazında boss çubuğunun üstündeydi).
 
-**Dokunma kontrollerinin kenarları** (`TouchControls.publishArc`): `--touch-joy-w` (soldan joystick'in sağ kenarı + boşluk) ve
-`--touch-arc-w` (sağdan düğme yayının en soldaki diski, bağlamsal etkileşim düğmesi dahil, + boşluk) `<html>`'e yazılır. Yatay
+**Dokunma kontrollerinin kenarları** (`TouchControls.publishArc`): `--touch-joy-w` (soldan joystick'in sağ kenarı + boşluk),
+`--touch-arc-w` (sağdan düğme yayının en soldaki diski, bağlamsal etkileşim düğmesi dahil, + boşluk), `--touch-joy-h` /
+`--touch-arc-h` (alttan joystick'in / yayın tepesine) `<html>`'e yazılır; aynı kenarlar kamera için `hudBand.touch`'a. Yatay
 telefonda kat notu yuvası ve hikâye kartı bu ikisinin arasında (eski `62vh` kenarı etkileşim düğmesinin altına giriyordu).
 
 **Kart şeridi** (`BuildPick.tsx`, seviye ve tılsım teklifleri): tam ekran panel değil, üç küçük kart. Masaüstünde aksiyon
 çubuğunun üstünde (açıkken aktif güç sırası şeridin üstüne çıkar, koç gizlenir: `html[data-dm-pick]`), yatay telefonda
-iki kontrolün arasında altta (sol 140, sağ 192 px boşluk: düğme yayına binmez), dik telefonda üst bandın hemen altında
-(`--hud-band-end`; `hudBand.card` + `cardHard`: kamera kahramanı harita kenarında da altına alır). Masaüstü/yatay şerit
-`hudBand.foot`'a yazılır: kamera kahramanın ayağını aksiyon çubuğu gibi şeridin üstünde tutar. Hareketi kesmez:
+iki kontrolün arasında altta (sol 140, sağ 192 px boşluk: düğme yayına binmez), dik telefonda düğme yayının hemen üstünde
+(`--touch-arc-h`; eskiden üst bandın altından sarkıyor, kamera kahramanı onun altına, düğme yayının üstüne itiyordu; ayrıntı
+kartın üstünde açılır). Şerit her yerleşimde `hudBand.foot`'a yazılır: kamera kahramanın ayağını aksiyon çubuğu gibi şeridin
+üstünde tutar. Hareketi kesmez:
 yalnız 1/2/3 (rakam satırı + tuş takımı; InputManager kullanmaz) seçer, 4 yeniden çeker (R etkileşim olduğu için
 eskiden R'ydi), Esc yakalama aşamasında şeridi kapatır (duraklatma menüsü ikinci Esc'te); yazı alanında ve Ctrl/Alt/Meta ile
 çalışmaz, düğmeler fareyle odak almaz (Boşluk saldırısı kartı seçmesin). Kartın ayrıntısı (metin, etiketlerin set
 ilerlemesi n/3, set ve evrim ipucu) üstüne gelince / odakta ya da dokunmatikte basılı tutunca (380 ms; bırakınca kapanır,
-seçmez) kartın üstünde açılır, dik telefonda şeridin altında. Yakında canavar yoksa kendiliğinden açılır, dövüş
+seçmez) kartın üstünde açılır. Yakında canavar yoksa kendiliğinden açılır, dövüş
 yaklaşınca çipe katlanır (B ya da çiple elle açılan şerit dövüşte de kalır); yerdeyken ve başka bir pencere açıkken
-görünmez. Solo (tek insan) şerit açıkken dünya durur; iki insanlı odada hiç durmaz.
+görünmez. **Duraklatma**: kendiliğinden açılan şerit dünyayı hiç durdurmaz (eskiden soloda sessizce donduruyordu, WASD
+bozuk sanılıyordu). Solo (tek insan, botlar sayılmaz) B ya da çiple elle açılan şerit durdurur ve bunu şeridin üstünde
+söyler ("Oyun Durdu · Kartını Seç", "Yürü ve devam et" / dokunmatikte "Oyuna dokun ve devam et"); herhangi bir hareket
+tuşu (WASD, oklar) ya da dokunmatikte şeridin dışına basmak şeridi çipe katlar ve dünya sürer (`BuildPick` `paused`,
+`GameClient` `stripPauses`). 1/2/3/4/Esc aynı. İki insanlı odada hiç durmaz.
 
 **Son Direniş** (`HUD.tsx` → `DownedCard`, `CoopState.lastStand`): bütün takım yerdeyken yere düşme kartının üstünde
 kırmızı çip "Son Direniş · N sn · Birbirinizi Kaldırın" (ruh: "Yerdekiler Birbirini Kaldırabilir"); telefonda ayrı çip yok,
@@ -82,7 +97,14 @@ seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıks
 üç sütun, sıkı satırlar, kayan gövde altta solma + "Devamı aşağıda" düğmesi.
 
 Önsöz / hikâye / boss girişi Enter'ı yakalama aşamasında tüketir (sohbet açılmaz). **Önsöz** co-op'ta seferin ortasında hiç açılmaz: lobide (opak,
-eğitimden önce) oynar, sınıf seçimine geçilince kapanır; dokunmatikte ipucu "Dokun ve geç" (`useCoarsePointer`).
+eğitimden önce) oynar, sınıf seçimine geçilince kapanır. Geçiş ipucu (`skipHint`) masaüstünde "Boşluk ya da tıkla ve geç" (Enter
+de geçer ama oyunda sohbet tuşu, öğretilmez), dokunmatikte "Dokun ve geç" (`useCoarsePointer`).
+
+**Sınıf seçimi**: kart yalnız seçilince (rozet "Seçildi") ya da üstüne gelince / odakta renklenir; hiçbir şey seçili değilken
+ayrıntı paneli Savaşçı'yı önizler ama kartı boyamaz (eskiden Savaşçı seçili görünüyor, düğme "Bir Sınıf Seç" diyordu).
+
+**Kat kartı** ("Kat N Temizlendi"): yalnız oynanan kat için (`playedFloorRef`: faz 'playing'/'boss' görülen son kat);
+`DM_START_FLOOR` ile atlanan katlar kart göstermez (eskiden "Kat 1 Temizlendi · 0 canavar").
 
 Oyun sonu telefonda sıkı başlık (simge + başlık tek satır, giriş metni yok), liderlik satırı sayıların hemen altında.
 

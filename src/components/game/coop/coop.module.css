@@ -128,3 +128,18 @@
 .dock.compact .cardText { display: none; }
 .dock.compact .option { white-space: normal; }
 .dock.compact .optionName { white-space: normal; overflow-wrap: anywhere; }
+
+/* Takım Odası card. On a phone mid-fight (html[data-dm-combat]) it folds to one
+   line: icon, name and the live progress; the rule stays in the tooltip and
+   comes back when the fight is over. It sat over the monsters in the room. */
+.roomInline { display: none; white-space: nowrap; }
+@media (max-width: 699px) and (orientation: portrait), (max-height: 499px) {
+  :global(html[data-dm-combat]) .roomCard { width: auto; align-self: center; padding: 0 var(--chip-px) 0 10px; min-height: var(--chip-h); display: flex; align-items: center; border-radius: 999px; }
+  :global(html[data-dm-combat]) .roomCard .cardTitle { font: var(--chip-font); color: var(--gu-parch); }
+  :global(html[data-dm-combat]) .roomCard .roomInline { display: inline; }
+  :global(html[data-dm-combat]) .roomCard .roomTag,
+  :global(html[data-dm-combat]) .roomCard .cardText,
+  :global(html[data-dm-combat]) .roomCard .roomFull { display: none; }
+}
+/* Upright phone mid-fight: the Takım Hedefi steps out of the compressed top band (name + count come back after the fight). */
+:global(.gu-hud[data-layout='portrait'][data-combat]) .strip > .goal { display: none; }

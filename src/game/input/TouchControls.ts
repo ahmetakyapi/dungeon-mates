@@ -11,6 +11,7 @@ import { classSkillIcon, drawSkillIcon, type SkillIconName } from '../ui/skillIc
 
 // --- Constants ---
 import { installCanvasShims } from '../compat';
+import { writeHudTouch } from '../renderer/hudBand';
 
 installCanvasShims();
 
@@ -236,9 +237,12 @@ export class TouchControls {
     window.removeEventListener('orientationchange', this.handleResize);
     this.resetState();
     this.attached = false;
+    this.unpublishArc();
     if (typeof document !== 'undefined') {
       document.documentElement.style.removeProperty('--touch-arc-w');
       document.documentElement.style.removeProperty('--touch-joy-w');
+      document.documentElement.style.removeProperty('--touch-joy-h');
+      document.documentElement.style.removeProperty('--touch-arc-h');
     }
   }
 
@@ -1075,6 +1079,30 @@ export class TouchControls {
     const root = document.documentElement.style;
     root.setProperty('--touch-arc-w', `${Math.round(this.canvasWidth - left + 10)}px`);
     root.setProperty('--touch-joy-w', `${Math.round(this.joystickBaseX + JOYSTICK_OUTER_RADIUS + 10)}px`);
+    // Height from the bottom edge to the joystick's top (upright phone: ritim / chain sit on it).
+    root.setProperty('--touch-joy-h', `${Math.round(this.canvasHeight - (this.joystickBaseY - JOYSTICK_OUTER_RADIUS))}px`);
+    // [camera-safe] The camera keeps the local hero (and the party fit) above
+    // the controls: the joystick's right edge and top, the arc's left edge and top.
+    const arcTop = Math.min(
+      this.attackBtnY - ATTACK_BTN_RADIUS,
+      this.dodgeBtnY - DODGE_BTN_RADIUS,
+      this.skillBtnY - SKILL_BTN_RADIUS,
+      this.skill2BtnY - SKILL2_BTN_RADIUS,
+      this.ultimateBtnY - ULTIMATE_BTN_RADIUS,
+      this.interactBtnY - INTERACT_BTN_RADIUS,
+    );
+    // Height from the bottom edge to the arc's top: upright the card strip stands on it (BuildPick).
+    root.setProperty('--touch-arc-h', `${Math.round(this.canvasHeight - arcTop)}px`);
+    writeHudTouch(
+      this.canvasWidth, this.canvasHeight,
+      this.joystickBaseX + JOYSTICK_OUTER_RADIUS + 10, this.joystickBaseY - JOYSTICK_OUTER_RADIUS - 8,
+      left - 10, arcTop - 8,
+    );
+  }
+
+  /** The controls are gone (game left): the camera stops keeping room for them. */
+  private unpublishArc(): void {
+    writeHudTouch(0, 0, 0, 0, 0, 0);
   }
 
   private resetState(): void {

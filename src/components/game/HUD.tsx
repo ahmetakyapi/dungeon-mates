@@ -460,7 +460,8 @@ export function HUD({
     </>
   );
 
-  const mapSize = isTouchDevice || layout !== 'wide' ? (layout === 'landscape' ? 96 : 112) : 168;
+  // Upright phone: a smaller map (the top band took ~40% of the screen).
+  const mapSize = isTouchDevice || layout !== 'wide' ? (layout === 'landscape' ? 96 : layout === 'portrait' ? 88 : 112) : 168;
   const minimap = (
     <Minimap
       gameState={gameState}
@@ -488,8 +489,12 @@ export function HUD({
         {layout === 'portrait' && <div className="gu-hud-inline">{header}</div>}
         <PartyFrames mates={mates} compact={isTouchDevice || layout !== 'wide'} />
         {layout !== 'portrait' && dockExtra}
-        {isTouchDevice && <MoveHud player={player} compact />}
+        {isTouchDevice && layout !== 'portrait' && <MoveHud player={player} compact />}
       </div>
+
+      {/* Upright phone: ritim and chain sit just above the joystick, not at the
+          foot of the top band (they pushed it down past the middle of the screen). */}
+      {isTouchDevice && layout === 'portrait' && <div className="gu-hud-move"><MoveHud player={player} compact /></div>}
 
       {/* Top-centre: floor, boss, room status */}
       {layout !== 'portrait' && <div ref={setTcEl} className="gu-hud-tc">{header}</div>}

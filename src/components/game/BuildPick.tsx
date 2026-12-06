@@ -8,7 +8,7 @@ import {
   computeBuild, decodeRelics, describeCard, type CardView,
 } from '../../../shared/types';
 import { KeyHint, Icon, type IconName } from './ui';
-import { hudBand, writeHudColumn, writeHudFoot } from '@/game/renderer/hudBand';
+import { writeHudFoot } from '@/game/renderer/hudBand';
 
 export type BuildPickLayout = 'wide' | 'landscape' | 'portrait';
 
@@ -21,6 +21,12 @@ type BuildPickProps = {
   onDefer: () => void;
   layout: BuildPickLayout;
   touch: boolean;
+  /**
+   * Solo, opened by hand: the world waits while the strip is up. The strip says
+   * so, and a movement key (or a tap on the game, touch) folds it back to the
+   * chip so the hero moves again.
+   */
+  paused?: boolean;
 };
 
 const SET_MAX = 3;
@@ -39,6 +45,8 @@ const PICK_CODES: Record<string, number> = {
   Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2,
 };
 const REROLL_CODES = new Set(['Digit4', 'Numpad4']);
+/** Movement keys: while the strip pauses the world (solo, opened by hand) they fold it. */
+const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 function typing(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -54,7 +62,7 @@ function typing(target: EventTarget | null): boolean {
  * to 1/2/3, 4 and Esc); a card opens its details on hover, focus or a long
  * press. No countdown: the offer waits on the server. Esc puts it away (chip, B).
  */
-export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, touch }: BuildPickProps) {
+export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, touch, paused = false }: BuildPickProps) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [peek, setPeek] = useState<number | null>(null);
   const pickedRef = useRef(false);
@@ -113,29 +121,41 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
     };
   }, [views, choose, canReroll, onReroll, onDefer]);
 
-  // [camera-safe] Upright phone: the strip hangs from the top row, where the
-  // camera would park the hero — it eases the hero below, like the coach card.
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  // Desktop and sideways phone: it stands on the bottom edge, and the camera
-  // keeps the hero's feet above it (hudBand.foot), as above the ability bar.
-  // Re-measured twice a second: the top row it hangs from grows and shrinks.
+  // Paused (solo, by hand): moving means "later". Any movement key folds the
+  // strip and the world resumes; on touch a press anywhere outside the strip.
   useEffect(() => {
-    const measure = () => {
-      if (layout === 'portrait') {
-        writeHudColumn(hudBand.card, rootRef.current);
-        if (hudBand.card.bottom > 0) hudBand.card.bottom += 12; // room for the hero's name label
-        hudBand.cardHard = true;
-        hudBand.version++;
-      } else {
-        writeHudFoot(rootRef.current);
-      }
+    if (!paused) return;
+    const onMove = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !MOVE_CODES.has(e.code)) return;
+      onDefer();
     };
+    const onPress = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
+      const root = rootRef.current;
+      if (root && e.target instanceof Node && root.contains(e.target)) return;
+      onDefer();
+    };
+    window.addEventListener('keydown', onMove);
+    window.addEventListener('pointerdown', onPress, true);
+    return () => {
+      window.removeEventListener('keydown', onMove);
+      window.removeEventListener('pointerdown', onPress, true);
+    };
+  }, [paused, onDefer]);
+
+  // [camera-safe] The strip stands on the bottom edge (desktop: above the
+  // ability bar; phones: right above the touch controls), and the camera keeps
+  // the hero's feet above it (hudBand.foot), as above the ability bar. Upright
+  // it used to hang from the top row and pushed the hero down under the button
+  // arc. Re-measured twice a second (the controls move on rotation).
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const measure = () => writeHudFoot(rootRef.current);
     measure();
     const t = window.setInterval(measure, 500);
     return () => {
       window.clearInterval(t);
-      if (layout === 'portrait') { writeHudColumn(hudBand.card, null); hudBand.cardHard = false; hudBand.version++; }
-      else writeHudFoot(null);
+      writeHudFoot(null);
     };
   }, [layout, views.length]);
 
@@ -160,9 +180,17 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
       className="gu bp-strip"
       data-layout={layout}
       data-touch={touch ? '' : undefined}
+      data-paused={paused ? '' : undefined}
       role="dialog"
       aria-label={`${source}: ${title}`}
     >
+      {paused && (
+        <div className="bp-strip-paused" role="status">
+          <Icon name="pause" size={14} />
+          <span>Oyun Durdu · Kartını Seç</span>
+          <span className="bp-strip-paused-hint">{touch ? 'Oyuna dokun ve devam et' : 'Yürü ve devam et'}</span>
+        </div>
+      )}
       <div className="bp-strip-head">
         <span className="bp-strip-title">
           <Icon name={isLevel ? 'up' : offer.source === 'boss' ? 'crown' : 'chest'} size={16} />
@@ -203,7 +231,7 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
             open={peek === i}
             compact={compact}
             touch={touch}
-            flipDown={layout === 'portrait'}
+            flipDown={false}
             onPeek={setPeek}
             onChoose={choose}
           />

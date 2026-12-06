@@ -200,7 +200,7 @@ export function StoryIntro({ onComplete, floor }: StoryIntroProps) {
             animate={{ opacity: 1 }}
             transition={{ delay: 1 }}
           >
-            {touch ? 'Dokun ve geç' : 'Tıkla veya Enter ile geç'}
+            {skipHint(touch)}
           </motion.p>
         </div>
       </motion.div>

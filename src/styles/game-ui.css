@@ -854,6 +854,18 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gu-hud-inline .gh-floor { align-items: flex-start; }
 .gu-hud-inline .gh-floor-extra { justify-content: flex-start; }
 
+/* Upright phone, compressed top band (it took ~40% of the screen, ~56% with
+   the chain row): the map is smaller (HUD.tsx), ritim and chain sit above the
+   joystick (`.gu-hud-move`, --touch-joy-h from TouchControls), and in a fight
+   the floor pill, the team goal and the challenge chip step out (the floor goal
+   and the boss bar stay); they come back ~2.5 s after the fight. */
+.gu-hud[data-layout='portrait'] .gu-hud-inline { width: calc(100vw - var(--sl) - var(--sr) - 104px); }
+.gu-hud-move { position: absolute; left: var(--sl); bottom: calc(var(--touch-joy-h, 180px) + 6px); }
+.gu-hud[data-layout='portrait'][data-combat] .gu-hud-inline > .gh-floor { display: none; }
+.gu-hud[data-layout='portrait'][data-combat] .gu-hud-tracker > :not([data-floor-objective]) { display: none; }
+.gu-hud[data-layout='portrait'] .gu-hud-tl { gap: 6px; }
+.gu-hud[data-layout='portrait'] .gu-hud-tr { gap: 6px; }
+
 /* Interactive HUD parts. On a touch device the controls canvas (z 50) covers
    the whole screen, so the HUD gives up its own stacking context and lifts
    only what can be tapped above it. */
@@ -1064,8 +1076,18 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 }
 .bp-strip > * { pointer-events: auto; }
 .bp-strip[data-layout='landscape'] { --sb: max(8px, env(safe-area-inset-bottom)); bottom: var(--sb); width: auto; left: calc(var(--sl) + 140px); right: calc(var(--sr) + 192px); transform: none; gap: 4px; }
-.bp-strip[data-layout='portrait'] { top: calc(var(--hud-band-end, 200px) + 8px); bottom: auto; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; transform: none; gap: 4px; }
+.bp-strip[data-layout='portrait'] { top: auto; bottom: calc(var(--touch-arc-h, 200px) + 6px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; transform: none; gap: 4px; }
 @keyframes bp-strip-in { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+
+/* Solo, opened by hand: the world waits. Said plainly on the strip, above its head (a movement key folds it). */
+.bp-strip-paused {
+  align-self: center; display: inline-flex; align-items: center; gap: 8px; height: var(--chip-h); padding: 0 var(--chip-px) 0 10px;
+  border-radius: 999px; font: var(--chip-font); font-weight: 700; color: #fff; white-space: nowrap; max-width: 100%;
+  background: color-mix(in srgb, var(--gu-danger, #c0392b) 30%, #0e0c0f); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gu-gold) 70%, transparent), 0 0 18px rgba(0, 0, 0, 0.55);
+}
+.bp-strip-paused > svg { color: var(--gu-gold); flex: none; }
+.bp-strip-paused-hint { font-weight: 500; color: var(--gu-dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bp-strip[data-layout='landscape'] .bp-strip-paused-hint { display: none; }
 
 .bp-strip-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .bp-strip-title {
@@ -1163,7 +1185,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 /* Upright phone: the details drop under the whole strip, centred (the cards are narrow). */
 .bp-strip[data-layout='portrait'] .bp-strip-cards { position: relative; }
 .bp-strip[data-layout='portrait'] .bp-slot { position: static; }
-.bp-strip[data-layout='portrait'] .bp-slot .bp-detail { left: 50%; right: auto; top: calc(100% + 8px); bottom: auto; translate: -50% -6px; }
+.bp-strip[data-layout='portrait'] .bp-slot .bp-detail { left: 50%; right: auto; bottom: calc(100% + 8px); top: auto; translate: -50% 6px; }
 .bp-strip[data-layout='portrait'] .bp-slot[data-open] .bp-detail { translate: -50% 0; }
 
 /* While the strip is up: the active powers step above it, the coach steps aside. */

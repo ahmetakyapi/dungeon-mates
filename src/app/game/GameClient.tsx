@@ -249,6 +249,8 @@ function GamePage() {
   const [showRoomCleared, setShowRoomCleared] = useState(false);
   const previousPhaseRef = useRef<GamePhase | null>(null);
   const previousFloorRef = useRef(1);
+  /** The floor last seen in play ('playing' / 'boss'): a floor never played (DM_START_FLOOR) gets no "Temizlendi" card. */
+  const playedFloorRef = useRef(0);
   const gameStartTime = useRef(Date.now());
   const floorStartTime = useRef(Date.now());
   const floorKillsRef = useRef(0);
@@ -277,7 +279,8 @@ function GamePage() {
   // Level-up / relic cards wait in the state too (shared/relics.ts). The card
   // strip (BuildPick) opens by itself only when no monster is close and folds
   // back into the HUD chip when one comes near (unless opened by hand: B or the
-  // chip); Esc puts it away for later. It never blocks movement.
+  // chip); Esc puts it away for later. It never blocks movement (by hand in solo
+  // it pauses visibly and a movement key folds it: see wantPause).
   const buildOffer = (playerId && (phase === 'playing' || phase === 'boss') && gameState?.buildOffers?.[playerId]) || null;
   const [buildPickSeq, setBuildPickSeq] = useState<number | null>(null);
   const [deferredBuildSeq, setDeferredBuildSeq] = useState<number | null>(null);
@@ -467,7 +470,15 @@ function GamePage() {
   useEffect(() => {
     if (!gameState) return;
     const currentFloor = gameState.dungeon.currentFloor;
-    if (currentFloor > previousFloorRef.current) {
+    // Only a floor actually played can be "cleared": the dev start floor
+    // (DM_START_FLOOR) jumped 1 → N before play and showed "Kat 1 Temizlendi · 0 canavar".
+    const playedPrev = playedFloorRef.current === previousFloorRef.current;
+    if (gameState.phase === 'playing' || gameState.phase === 'boss') playedFloorRef.current = currentFloor;
+    if (currentFloor > previousFloorRef.current && !playedPrev) {
+      floorKillsRef.current = 0;
+      floorStartTime.current = Date.now();
+      sound.startAmbience(themeFloorOf(currentFloor));
+    } else if (currentFloor > previousFloorRef.current) {
       const floorTime = Math.floor((Date.now() - floorStartTime.current) / 1000);
       // Kept for the run summary — a total says how the run went, the breakdown
       // says where it went wrong.
@@ -587,11 +598,16 @@ function GamePage() {
     setBuildPickSeq(buildOffer.seq);
   }, [buildOffer]);
 
-  // Solo pause: with one person in the room, an open menu, the card strip, build
-  // sheet, blessing or story beat stops the world on the server (bots wait too).
-  // Co-op never pauses: the strip is small and the hero keeps moving.
+  // Solo pause: with one person in the room, an open menu, build sheet, blessing
+  // or story beat stops the world on the server (bots wait too). The card strip
+  // that opens by itself never does (the hero keeps moving; a frozen world with
+  // no sign read as broken WASD). Opened by hand (B / the chip) in solo it
+  // pauses, says so on the strip ("Oyun Durdu · Kartını Seç"), and any movement
+  // key or a tap on the game folds it back to the chip (BuildPick `paused`).
+  // Co-op never pauses.
+  const stripPauses = humans === 1 && buildStripShown && buildPickManual;
   const wantPause = humans === 1 && (phase === 'playing' || phase === 'boss') &&
-    (showPauseMenu || showPrologue || showBossIntro || showTutorial || buildStripShown || showBuildSheet || blessingOffer !== null);
+    (showPauseMenu || showPrologue || showBossIntro || showTutorial || stripPauses || showBuildSheet || blessingOffer !== null);
   useEffect(() => {
     setPaused(wantPause);
     // Heartbeat: a dropped pause/unpause event (rate limit, reconnect = new
@@ -1740,6 +1756,7 @@ function GamePage() {
           onPick={handlePickCard}
           onReroll={rerollCards}
           onDefer={deferBuildPick}
+          paused={stripPauses}
           layout={hudLayout}
           touch={isTouchDevice}
         />

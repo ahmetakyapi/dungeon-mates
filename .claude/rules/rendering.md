@@ -37,8 +37,8 @@ yarışında ikinci renderer ve tam ekran 3× dokunma tuvali DOM'da kalıyordu (
 `npm run build:bench` + `npm run bench` (`?perf=1` → `window.__dmPerf` bölüm süreleri). Kademeyi sabitlemek (geliştirmede ya da
 `?perf=1` ile): konsolda `window.__dmRenderer.lockQuality('low' | 'medium' | 'high')`, otomatiğe dönüş `lockQuality(null)`
 (oyuncu tarafı: duraklatma menüsündeki kalite seçimi aynı kilidi kullanır). Sefer başlayınca renderer yeniden kurulduğu
-için bench kademeyi URL'den de sabitler (`?perf=1&quality=high`) ve ısınmadan sonra yeniden kilitler; tek kişide kart şeridi açıkken
-dünya durur, bench "Sonra Seç" ile şeridi kapatır (yoksa donmuş dünya ölçülüyordu). Kamera yakınlığı ve kademe inişi tarayıcısız
+için bench kademeyi URL'den de sabitler (`?perf=1&quality=high`) ve ısınmadan sonra yeniden kilitler; bench "Sonra Seç" ile
+kart şeridini kapatır (eskiden tek kişide açık şerit dünyayı durduruyordu; artık yalnız elle açılan şerit durdurur). Kamera yakınlığı ve kademe inişi tarayıcısız
 denetlenir: `npm run check:camera`.
 
 ## Kamera
@@ -58,7 +58,17 @@ zarfı; boss girişi `reveal`, faz `phase`, zafer `victory`). **Güvenli alan** 
 (sol, orta, sağ) `renderer/hudBand.ts`'e yazar (`useHudBand`), renderer bunları görünüm payına çevirir (`setHudColumns`);
 kamera yerel kahramanı (baş + ad etiketi dahil) altında durduğu sütunun altında, dokunma düğmelerinin (`setControlInsets`) ve
 masaüstü aksiyon çubuğunun (`setBottomBar`) üstünde tutar — takım çerçevesiyle çatışırsa yerel kahraman kazanır (hem hedefte
-hem yumuşatılmış merkezde, harita kenarı kıskacından sonra). Üst banttan sarkan koç kartı (`hudBand.card`, `FloorNotes`) yalnız
+hem yumuşatılmış merkezde, harita kenarı kıskacından sonra). Kahramanın üstünde ad etiketi payı: `HERO_ABOVE` 2,3 karo +
+`setTagPad` (etiket CSS'te sabit boyda, kısa telefonda dünyadan daha yükseğe uzanır; yatayda "Test Sv 5" takım çipinin altına giriyordu).
+**Dokunma bölgesi** (`setTouchZone`, `TouchControls.publishArc` → `hudBand.touch`, kamera `update`'te kendisi okur): joystick'in
+sağ kenarı/tepesi, yayın sol kenarı/tepesi. Varken sabit `setControlInsets`/`setVerticalBias` tahminlerinin yerine geçer:
+kahraman (ve takım sığdırması) üst HUD ile kontroller arasındaki **serbest bandın** ortasına konur (`freeBand`); dikte
+joystick-yay arası dar (`TOUCH_GAP_MIN`) olduğu için bütün alt kapalı sayılır (takım düğme yayının altına inmiyor), yatayda
+yalnız kontrollerin üstü. Yerden duran kart şeridi (`hudBand.foot` → `setBottomBar`) bandın tabanını yükseltir.
+**Arena** (`[camera-arena]`): boss fazında arena (duvarlar + boss başı + pay) serbest banda sığıyorsa arena çerçevelenir
+(takım yakınlığına inmez, taban yakınlıktan öteye de yaklaşmaz), ortası bandın ortasında; sığmayan büyük arena merkezine
+`ARENA_LEAN` ile çekilir. Kahraman kapıya / yandaki koridora çıkınca son arena `ARENA_STICK` (5 karo) içinde çerçevede kalır
+(renderer arenayı yalnız kahraman içerideyken gönderir; Dorvan'da görüntü yarı yarıya koridora kayıyordu). Üst banttan sarkan koç kartı (`hudBand.card`, `FloorNotes`) yalnız
 hedefe girer: kahraman altına yumuşakça iner, sıçrama yok. Kahraman pişirme yoğunluğu
 `camera.densityZoom` ile sabit (dinamik yakınlık yeniden pişirmez). GameRenderer'daki kancalar
 `[camera-guide]` etiketli.
