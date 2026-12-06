@@ -908,39 +908,143 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 
 /* ── Class select ──────────────────────────────────────── */
 
+/*
+ * Phones and narrow screens: one column that scrolls — header, the 3×2
+ * roster, the detail panel, the ready bar sticky at the bottom. The roster
+ * column (`.gu-cs-side`) dissolves into the flow there so the ready bar can
+ * come after the detail.
+ *
+ * Desktop (lg, ≥1024 px): one screen with no page scroll. The frame is the
+ * viewport height (capped), the roster column (2×3 cards over the ready
+ * button) and the detail panel share what the header leaves, the cards grow
+ * their portraits into it and the skills sit in a 2×3 grid whose rows clamp
+ * their text to the room they have (full text on hover / focus).
+ */
+.gu-screen.gu-cs { overflow: clip; padding-bottom: 0; }
+/* The wall torches stand at the screen's edges, where the wide layout puts cards. */
+@media (max-width: 1599px) { .gu-cs .dm-room-torch { display: none; } }
+.gu-cs-frame { max-width: 1180px; }
+.gu-cs-main { display: flex; flex-direction: column; gap: 16px; }
+.gu-cs-side { display: contents; }
+.gu-cs-roster { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.gu-cs-detail { order: 1; }
+.gu-cs-ready { order: 2; }
+.gu-cs-ready-end { order: 3; }
+@media (min-width: 640px) { .gu-cs-roster { gap: 16px; } .gu-cs-main { gap: 20px; } }
+
 .gu-cs-portrait {
   display: grid; place-items: end center; width: 100%; height: 100px; overflow: hidden;
   border-radius: 10px 10px 0 0;
   background: radial-gradient(ellipse 60% 55% at 50% 85%, color-mix(in srgb, var(--c, var(--gu-gold)) 26%, transparent), transparent 75%);
 }
 .gu-cs-portrait > canvas { height: 96px; width: auto; }
-@media (min-width: 1024px) and (min-height: 760px) {
-  .gu-cs-portrait { height: 132px; }
-  .gu-cs-portrait > canvas { height: 128px !important; }
-}
 @media (max-width: 479px) {
   .gu-cs-portrait { height: 76px; }
   .gu-cs-portrait > canvas { height: 72px !important; }
 }
+
+/* Detail head: who they are, beside their looks (stacked on phones). */
+.gu-cs-head { display: flex; flex-direction: column; gap: 14px; }
+@media (min-width: 640px) {
+  .gu-cs-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 330px); gap: 20px; align-items: start; }
+}
+
 .gu-cs-look { position: relative; min-width: 0; }
 .gu-cs-look[data-locked] { opacity: 0.78; }
 .gu-cs-look[aria-disabled='true'] { cursor: help; }
 .gu-cs-look-portrait {
-  position: relative; display: grid; place-items: end center; width: 100%; height: 66px; overflow: hidden; border-radius: 8px;
+  position: relative; display: grid; place-items: end center; width: 100%; height: 60px; overflow: hidden; border-radius: 8px;
   background: radial-gradient(ellipse 60% 55% at 50% 85%, color-mix(in srgb, var(--c, var(--gu-gold)) 22%, transparent), transparent 75%);
 }
-.gu-cs-look-portrait > canvas { height: 64px !important; width: auto; }
+.gu-cs-look-portrait > canvas { height: 58px !important; width: auto; }
 .gu-cs-look[data-locked] .gu-cs-look-portrait > canvas { filter: saturate(0.6) brightness(0.72); }
 .gu-cs-look-lock {
   position: absolute; right: 4px; top: 4px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
   color: var(--gu-parch); background: rgba(11, 10, 12, 0.85); box-shadow: 0 0 0 1px var(--gu-line);
 }
+
+/* Stats: one band of five (three, then two, on phones). */
+.gu-cs-stats { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--gu-line); }
+.gu-cs-stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
+@media (min-width: 480px) { .gu-cs-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 700px) { .gu-cs-stat-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+/* A touch slower than the HUD's 220 ms: the bars glide between classes. */
+.gu-cs-stats .gu-bar-fill { transition: transform 320ms cubic-bezier(0.25, 0.8, 0.3, 1); }
+
+/* Skills: one column on phones, two from tablets up. */
+.gu-cs-skills { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 22px; }
+@media (min-width: 768px) { .gu-cs-skills { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gu-cs-skill { position: relative; display: flex; gap: 10px; min-width: 0; border-radius: 10px; }
+.gu-cs-skill-icon { width: 38px; height: 38px; border-radius: 10px; }
+.gu-cs-skill-text { margin-top: 3px; font-size: 14.5px; line-height: 1.45; color: var(--gu-dim); text-wrap: pretty; }
+/* The whole text of a clamped row, over its neighbours. */
+.gu-cs-skill-full {
+  display: none; position: absolute; z-index: 4; left: -10px; right: -10px; top: -8px; gap: 10px; padding: 8px 10px 10px;
+  border-radius: 12px; pointer-events: none;
+  background: linear-gradient(180deg, #241e1c, #141215);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c, var(--gu-gold)) 55%, transparent), 0 14px 34px rgba(0, 0, 0, 0.65);
+}
+.gu-cs-skill[data-up] .gu-cs-skill-full { top: auto; bottom: -8px; }
+.gu-cs-skill[data-clip]:is(:hover, :focus-visible) .gu-cs-skill-full { display: flex; }
+.gu-cs-skill[data-clip] { cursor: help; }
+.gu-cs-skill:focus-visible { outline-offset: 6px; }
+
+/* Panel swap: the new class fades / slides in (transform + opacity only). */
+.gu-cs-swap { animation: gu-cs-swap 200ms var(--gu-ease) both; }
+@keyframes gu-cs-swap { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
 .gu-cs-ready {
   position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
   padding: 12px 0 max(12px, env(safe-area-inset-bottom));
 }
 .gu-cs-ready[data-stuck] { background: rgba(11, 10, 12, 0.96); box-shadow: 0 -1px 0 0 var(--gu-line), 0 0 0 100vmax rgba(11, 10, 12, 0.96); clip-path: inset(-1px -100vmax 0); }
-.gu-screen.gu-cs { overflow: clip; padding-bottom: 0; }
+/* Landscape phone: the sticky bar keeps to one slim line. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .gu-cs-ready { flex-wrap: nowrap; padding: 6px 0 max(6px, env(safe-area-inset-bottom)); }
+  .gu-cs-ready .gu-btn[data-size='lg'] { min-height: 44px; padding: 0 20px; font-size: 16px; }
+}
+
+@media (min-width: 1024px) {
+  .gu-screen.gu-cs { padding-top: 24px; padding-inline: 32px; }
+  .gu-cs > .gu-screen-body { min-height: calc(100dvh - 24px); justify-content: center; }
+  .gu-cs-frame {
+    max-width: 1280px; padding-bottom: 24px;
+    height: clamp(600px, calc(100dvh - 24px), 780px);
+  }
+  .gu-cs-main {
+    flex: 1 1 0; min-height: 0; display: grid; gap: 20px;
+    grid-template-columns: minmax(280px, 0.42fr) minmax(0, 1fr);
+  }
+  .gu-cs-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .gu-cs-roster { flex: 1 1 0; min-height: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .gu-cs-tile { min-height: 0; overflow: hidden; }
+  /* The portrait grows into the card's height; the canvas re-bakes at its size. */
+  .gu-cs-tile .gu-cs-portrait { position: relative; flex: 1 1 0; min-height: 56px; height: auto; }
+  .gu-cs-tile .gu-cs-portrait > canvas {
+    position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    height: min(100%, 168px) !important;
+  }
+  .gu-cs-ready, .gu-cs-ready[data-stuck] {
+    position: static; flex-direction: column; align-items: stretch; gap: 8px; padding: 0;
+    background: none; box-shadow: none; clip-path: none;
+  }
+  .gu-cs-ready > p { flex: none; }
+  .gu-cs-ready .gu-btn { width: 100%; }
+  .gu-cs-ready-end { display: none; }
+  .gu-cs-detail { min-height: 0; }
+  .gu-cs-head { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); }
+  /* The rows share what is left of the panel (each up to its content); a row
+     clamps its text to the lines it has room for (`--lines`, useSkillClamp). */
+  .gu-cs-skills { flex: 1 1 0; min-height: 0; grid-template-rows: repeat(3, minmax(0, auto)); align-content: start; gap: 12px 22px; }
+  .gu-cs-skills [data-clamp] {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 3); overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gu-cs-swap { animation: none; }
+  .gu-cs-stats .gu-bar-fill { transition: none; }
+}
 
 /* ── Segmented choice (difficulty, quality, tabs) ──────── */
 

@@ -147,6 +147,15 @@ de geçer ama oyunda sohbet tuşu, öğretilmez), dokunmatikte "Dokun ve geç" (
 
 **Sınıf seçimi**: kart yalnız seçilince (rozet "Seçildi") ya da üstüne gelince / odakta renklenir; hiçbir şey seçili değilken
 ayrıntı paneli Savaşçı'yı önizler ama kartı boyamaz (eskiden Savaşçı seçili görünüyor, düğme "Bir Sınıf Seç" diyordu).
+Masaüstünde (lg, ≥1024 px) ekran kaydırmasız tek sayfa (`.gu-cs-frame` yüksekliği `100dvh`, en çok 780 px): solda 2×3 kart
+sütunu (portre kartın yüksekliğine büyür) ve altında "Hazırım" düğmesi, sağda ayrıntı paneli — ad/rol/tanıtım ile Görünüm
+yan yana, beş güç değeri tek bantta, altı yetenek 2×3 ızgarada. Yetenek satırları panelden kalan yeri paylaşır; sığmayan
+metin satırın sığdığı kadar kırpılır (`useSkillClamp`, `--lines`), kırpılan satır odaklanabilir ve üstüne gelince / odakta
+tamamı komşularının üstünde kartta açılır (`[data-clip]`). Telefonda tek sütun, kaydırılır, düğme altta yapışık (yatayda ince).
+Panel imleci ~180 ms bekletir (`HOVER_INTENT_MS`; kartlar arasında gezinirken her kartta değişmesin), kart dışına çıkınca aynı
+sürede seçime döner; imleç karttan panele geçerse önizleme kalır (o sınıfın görünümü seçilebilsin). Tıklama ve klavye odağı
+anında. Değişince başlık ve yetenekler ~200 ms solup kayarak gelir, güç çubukları eski değerden yenisine ~320 ms akar
+(azaltılmış harekette ikisi de yok). Başka sınıf önizlenirken fark seçilen sınıfa göre sayının yanında.
 
 **Kat kartı** ("Kat N Temizlendi"): yalnız oynanan kat için (`playedFloorRef`: faz 'playing'/'boss' görülen son kat);
 `DM_START_FLOOR` ile atlanan katlar kart göstermez (eskiden "Kat 1 Temizlendi · 0 canavar").
