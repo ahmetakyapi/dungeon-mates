@@ -42,6 +42,7 @@ import {
   DODGE_CANCEL,
   PARRY,
   PERFECT_DODGE,
+  FOCUS_FINISHER_MULT,
   SKILL_LINKS,
   comboTierOf,
   finisherFor,
@@ -278,6 +279,8 @@ export class Player {
   private focusTicks = 0;
   /** The next rollCrit is a sure crit (the focused finisher). */
   private critPending = false;
+  /** Last tick seen by tickCombo — takeDamage has no tick argument. */
+  private lastTick = 0;
   /** Savaşçı: parry window left on a fresh Kalkan Duvarı. */
   private guardTicks = 0;
   private parriedThisGuard = false;
@@ -443,6 +446,12 @@ export class Player {
     return this.state.comboCount % COMBO_TUNING.critEvery === 0;
   }
 
+  /** [skill] Kusursuz Kaçış / Savuşturma feed the Ritim streak instead of pausing it. */
+  private bumpCombo(hits: number, currentTick: number): void {
+    this.state.comboCount += hits;
+    this.state.comboExpiry = Math.max(this.state.comboExpiry, currentTick + COMBO_TUNING.expiryTicks);
+  }
+
   // --- Hamleler (shared/moves.ts) ---
 
   pushMoveEvent(kind: MoveEventKind, targetId: string, x: number, y: number, amount: number, sourceId?: string): void {
@@ -492,6 +501,7 @@ export class Player {
 
   /** Tick combo expiry (called each tick regardless of attack) */
   tickCombo(currentTick: number): void {
+    this.lastTick = currentTick;
     if (this.state.comboCount > 0 && currentTick > this.state.comboExpiry) {
       this.state.comboCount = 0;
     }
@@ -1061,6 +1071,7 @@ export class Player {
         this.dodgeCooldownTicks = Math.floor(this.dodgeCooldownTicks * (1 - PERFECT_DODGE.dodgeCdRefund));
         this.state.dodgeCooldownTicks = this.dodgeCooldownTicks;
         this.state.mana = Math.min(this.state.maxMana, this.state.mana + PERFECT_DODGE.mana);
+        this.bumpCombo(PERFECT_DODGE.comboHits, this.lastTick);
         this.pushMoveEvent('perfect', this.state.id, this.state.position.x, this.state.position.y, 0);
       }
       return { effectiveDamage: 0, thornsDamage: 0, dodged: true };
@@ -1075,6 +1086,7 @@ export class Player {
         this.parriedThisGuard = true;
         this.focusTicks = PARRY.focusTicks;
         this.abilityCooldownTicks = Math.max(0, Math.floor(this.abilityCooldownTicks - ABILITY_MAX_COOLDOWNS.warrior * PARRY.cooldownRefund));
+        this.bumpCombo(PARRY.comboHits, this.lastTick);
         this.pushMoveEvent('parry', this.state.id, this.state.position.x, this.state.position.y, 0);
       }
       return { effectiveDamage: 0, thornsDamage: 0, dodged: true };
@@ -2044,7 +2056,7 @@ export class Player {
     // Kusursuz Kaçış / Savuşturma: the focused finisher is a sure crit.
     if (this.critPending) {
       this.critPending = false;
-      return { isCrit: true, multiplier: this.talentBonuses.critMultiplier };
+      return { isCrit: true, multiplier: this.talentBonuses.critMultiplier * FOCUS_FINISHER_MULT };
     }
     const baseCrit = this.state.class === 'rogue' ? ROGUE_BASE_CRIT : 0;
     const totalCrit = baseCrit + this.talentBonuses.critChance + this.auraBuffs.critChance + this.blessingMods.critChance + this.metaBonuses.critChance + this.powerCrit;

@@ -62,7 +62,7 @@ export const DEMON_CHARGE_DAMAGE_MULT = 1.3;
 // --- Forge Guardian constants ---
 export const FORGE_SLAM_COOLDOWN = 120; // ticks — AoE slam every 6s
 export const FORGE_SLAM_RANGE = 2.5; // tiles
-export const FORGE_SLAM_DAMAGE_MULT = 1.45;
+export const FORGE_SLAM_DAMAGE_MULT = 1.3; // telegraphed: the heavy-hit weight (difficulty.ts) rides on top
 export const FORGE_OVERHEAT_HP = 0.5; // enrage at 50% HP
 export const FORGE_OVERHEAT_ATTACK_MULT = 1.15;
 

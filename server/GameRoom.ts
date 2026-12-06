@@ -151,6 +151,9 @@ import {
   pickBotClass,
   TIMERUSH_FLOORS,
   TIMERUSH_FINAL_BOSS,
+  ATTACK_PROFILES,
+  telegraphHitMult,
+  TELEGRAPH_WEIGHT,
   type CurseLoadout,
   type CoopAction,
   type RunEventPayload,
@@ -542,7 +545,8 @@ export class GameRoom {
       spawnMonster: (type, pos, room) => this.createScaledMonster(type, pos, room),
       safePoint: (room, pos) => this.safePoint(room, pos),
       hurtPlayer: (player, rawDamage, sourceId, opts) => {
-        const scaled = Math.floor(rawDamage * this.incomingDamageMult() * this.diff.monsterDamage);
+        // [skill] Set-up danger zones are telegraphed: standing in one is punished (heavyHitMult).
+        const scaled = Math.floor(rawDamage * this.incomingDamageMult() * this.diff.monsterDamage * this.diff.heavyHitMult);
         const result = player.takeDamage(scaled, 'boss');
         if (result.absorbed) this.queueDamage(player.state.id, 0, sourceId, { label: 'barrier' });
         const landed = !result.dodged && result.effectiveDamage > 0;
@@ -946,7 +950,7 @@ export class GameRoom {
       const type = wavePack[i];
       const pos = this.spawnPoint(room);
       const monster = new Monster(type, pos, room.id);
-      monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+      monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
       if (this.isSolo) monster.scaleForSolo();
       monster.scaleForPlayerCount(clampedPlayers);
       if (this.hasModifier('haste_monsters')) monster.floorSpeedMultiplier = MODIFIER_EFFECTS.hasteSpeedMult;
@@ -1204,7 +1208,7 @@ export class GameRoom {
   /** Spawn one fully scaled monster into a room and register it. */
   private createScaledMonster(type: MonsterType, pos: Vec2, room: DungeonRoom): Monster {
     const monster = new Monster(type, pos, room.id);
-    monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+    monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
     if (this.isSolo) monster.scaleForSolo();
     monster.scaleForPlayerCount(Math.max(1, Math.min(4, this.playerCount)));
     if (this.hasModifier('haste_monsters')) monster.floorSpeedMultiplier *= MODIFIER_EFFECTS.hasteSpeedMult;
@@ -2382,7 +2386,7 @@ export class GameRoom {
           { x: room.centerX, y: room.centerY },
           room.id,
         );
-        guard.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+        guard.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
         if (this.isSolo) guard.scaleForSolo();
         guard.scaleForPlayerCount(clampedPlayers);
         guard.makeElite(this.currentFloor);
@@ -2398,7 +2402,7 @@ export class GameRoom {
         const boss = new Monster(bossType, { x: room.centerX, y: room.centerY }, room.id);
         boss.abyssal = this.mode === 'abyss'; // [enemies] Derin Zindan remix
         // Boss uses its own MONSTER_STATS HP, then scale for floor + players
-        boss.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+        boss.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
         if (this.isSolo) boss.scaleForSolo();
         boss.scaleForPlayerCount(clampedPlayers);
         // A Bekçi standing in as a floor boss gets a floor boss's health.
@@ -2417,7 +2421,7 @@ export class GameRoom {
             x: room.centerX + Math.cos(angle) * 2,
             y: room.centerY + Math.sin(angle) * 2,
           }), room.id);
-          skel.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+          skel.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
           if (this.isSolo) skel.scaleForSolo();
           skel.scaleForPlayerCount(clampedPlayers);
           this.monsters.set(skel.state.id, skel);
@@ -2431,7 +2435,7 @@ export class GameRoom {
             const gx = room.centerX + (i === 0 ? -3 : 3);
             const gy = room.centerY + (i === 0 ? 2 : -2);
             const goblin = new Monster('goblin', this.safePoint(room, { x: gx, y: gy }), room.id);
-            goblin.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+            goblin.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
             goblin.scaleForPlayerCount(clampedPlayers);
             this.monsters.set(goblin.state.id, goblin);
             room.monsterIds.push(goblin.state.id);
@@ -2470,7 +2474,7 @@ export class GameRoom {
               const rx = mx + (Math.random() - 0.5) * 1.5;
               const ry = my + (Math.random() - 0.5) * 1.5;
               const rat = new Monster(type, this.safePoint(room, { x: rx + 0.5, y: ry + 0.5 }), room.id);
-              rat.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+              rat.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
               if (this.isSolo) rat.scaleForSolo();
               rat.scaleForPlayerCount(clampedPlayers);
               this.monsters.set(rat.state.id, rat);
@@ -2479,7 +2483,7 @@ export class GameRoom {
           } else {
             bodies += 1;
             const monster = new Monster(type, { x: mx + 0.5, y: my + 0.5 }, room.id);
-            monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+            monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
             if (this.isSolo) monster.scaleForSolo();
             monster.scaleForPlayerCount(clampedPlayers);
             this.monsters.set(monster.state.id, monster);
@@ -2499,7 +2503,7 @@ export class GameRoom {
         if (Math.random() < eliteChance) {
           const eliteType = this.pickEliteType();
           const elite = new Monster(eliteType, this.spawnPoint(room), room.id);
-          elite.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+          elite.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
           if (this.isSolo) elite.scaleForSolo();
           elite.scaleForPlayerCount(clampedPlayers);
           elite.makeElite(this.currentFloor);
@@ -3033,7 +3037,9 @@ export class GameRoom {
           const fragileMultiplier = this.incomingDamageMult();
           const isBoss = monster.state.type.startsWith('boss_');
           const severity: 'normal' | 'crit' | 'boss' = isBoss ? 'boss' : 'normal';
-          const scaled = attackResult.damage * fragileMultiplier * this.monsterDamageMult() * monster.damageOutMult();
+          // [skill] Long-telegraphed swings hit harder, quick chip hits softer (shared/difficulty.ts).
+          const weight = telegraphHitMult(this.diff, ATTACK_PROFILES[monster.state.type]?.windupTicks ?? TELEGRAPH_WEIGHT.chipTicks);
+          const scaled = attackResult.damage * fragileMultiplier * this.monsterDamageMult() * monster.damageOutMult() * weight;
           const result = targetPlayer.takeDamage(Math.floor(scaled), severity);
           if (result.absorbed) this.queueDamage(attackResult.targetId, 0, monsterId, { label: 'barrier' });
           if (!result.dodged && result.effectiveDamage > 0) {
@@ -3102,7 +3108,7 @@ export class GameRoom {
         if (aoePlayer && aoePlayer.state.alive) {
           const fragileMultiplier = this.incomingDamageMult();
           const aoeResult = aoePlayer.takeDamage(
-            Math.floor(aoeHit.damage * fragileMultiplier * this.diff.monsterDamage * monster.damageOutMult()), 'boss',
+            Math.floor(aoeHit.damage * fragileMultiplier * this.diff.monsterDamage * monster.damageOutMult() * this.diff.heavyHitMult), 'boss',
           );
           if (!aoeResult.dodged && aoeResult.effectiveDamage > 0) {
             const ndx = aoePlayer.state.position.x - monster.state.position.x;
@@ -3174,7 +3180,7 @@ export class GameRoom {
           x: monster.state.position.x + (Math.random() - 0.5) * 2,
           y: monster.state.position.y + (Math.random() - 0.5) * 2,
         }, monster.roomId);
-        helper.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
+        helper.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
         if (this.isSolo) helper.scaleForSolo();
         helper.scaleForPlayerCount(Math.max(1, Math.min(4, this.playerCount)));
         this.monsters.set(helper.state.id, helper);

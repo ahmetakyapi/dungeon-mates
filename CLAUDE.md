@@ -149,7 +149,9 @@ süreğen hasar (lav, yanan zemin, zehir, tuzak zemini) kusursuz kaçılamaz/sav
 DoT çağrısı bu bayrağı verir. İstemci durum farkından türetir (`chain`, `focus`, `guard`,
 `markTicks`, mermide `chain`): iz `GameRenderer.spawnSmear` (2. adım ters, Bitiriş büyük),
 işaretler `ClassFx` + `SkillFx`, ses `SoundManager.syncWithState`, HUD `hud/MoveHud.tsx`.
-Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:power`.
+Kusursuz Kaçış ve Savuşturma Ritim sayacına `comboHits` (3) ekler ve sayacı tazeler; Odaklı Bitiriş'in kritiği
+`FOCUS_FINISHER_MULT` (1.35) ile ayrıca büyür. Ritim eşikleri %5 / %10 / %18. Botlar Savuşturma yapar.
+Değişiklikten sonra `npm run check:combo` ve `check:power`.
 
 ## Oyun ve Hikâye
 
@@ -173,7 +175,7 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   düşman sıçrama hasarını herkese +%15, en çok 4; `WeaponEffects.splashCrowdMult`, GameRoom'da `[balance]` kancası)
   — Büyücü/Simyacı kalabalıkta, Okçu/Haydut tek hedefte öne çıkar. Değişiklikten sonra `npm run check:weapons`.
 - **Tılsımlar / sefer içi build** (`shared/relics.ts`, kodda `relic`; "Kadim Kalıntılar" meta
-  katmanıyla karışmasın diye oyuncuya "Tılsım"): 38 tılsım, dört nadirlik, dokuz etiket (ateş,
+  katmanıyla karışmasın diye oyuncuya "Tılsım"): 41 tılsım, dört nadirlik, dokuz etiket (ateş,
   buz, zehir, kritik, çağrı, kalkan, hız, mana, yoldaş). Aynı etiketten 2 ve 3 ayrı tılsım set
   bonusu açar (`SET_BONUSES`; üçten fazla tılsımda her fazlası üçlü bonusun sayısal kısmını bir kez daha
   verir — `SET_DEPTH_PER_EXTRA`, kalkan hariç), silah + tılsım silahı evriltir (`EVOLUTIONS`, 7). Seviye atlamak
@@ -183,10 +185,18 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   durmaz; istemci (`game/BuildPick.tsx`) yakında canavar yoksa açar, yoksa HUD'da çip (B).
   Bütün etkiler `server/RelicEffects.ts`'te (GameRoom'da yalnız kanca); botlar
   `botPickCard`. Görünüm: `renderer/RelicFx.ts` (ruhlar, evrim halesi), `BuildSheet` (tılsım,
-  derece, set ilerlemesi). Sayılar `BUILD_TUNING` / `RELIC_TUNING`; değişiklikten sonra
+  derece, set ilerlemesi, Sınıf Uyumu). **Sınıf Uyumu** (`CLASS_RESONANCE`): her sınıfın kitine uyan etiket
+  çifti/üçlüsü (Savaşçı buz+kalkan, Haydut zehir+kritik, Okçu kritik+hız, Büyücü ateş+buz (+kritik derinlik),
+  Simyacı ateş+zehir, Şifacı çağrı+mana+yoldaş — en az 2'sinde) her biri `RESONANCE_TAG_NEED` (3) tılsıma
+  ulaşınca açılır; etki `RESONANCE_BASE_SCALE` + fazla tılsım başına `RESONANCE_DEPTH_PER_EXTRA` ile derinleşir
+  (`computeBuild(relics, boons, cls)`). Teklif uyumu (`offerAffinity`): elde olan etiketler, sınıfın Uyum
+  etiketleri ve taşınan silahın evrim tılsımı daha ağır çekilir (`tagAffinity`, `classAffinity`,
+  `evolutionAffinity`). Sayılar `BUILD_TUNING` / `RELIC_TUNING`; değişiklikten sonra
   `npm run check:power` (veri + akış + 1-4 oyuncu × 4 zorluk güç eğrisi + tek tılsım sınırı; boss süreleri —
   ara boss 45-90 sn, final 90-170 sn ve en uzun ara boss'un ≥1.3 katı, Bekçi 20-70 sn —, tek vuruşta ölmeme,
-  sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil), odaklı build 10. katta ≥1.15× güç).
+  sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil), odaklı (Uyum planlı) build plansız build'e göre 10. katta
+  ortalama ≥1.25×, her sınıf ≥1.15× güç; teklif uyumu; pürüzsüz eğri — oda kaybı kat kat düşmez (≤%15), uçurum
+  ≤1.6×, 10. kat 1. kattan belirgin sert, 4 kişi tek kişinin ±%35'inde, TTK kat arası ≤1.6×).
   `POWER_VERBOSE=1` sınıf ayrıntısını ve odak dökümünü yazar.
 - **Yer alanları**: `GameState.zones` (asit havuzu, fitilli karışım, alev, tuzak, sis, buz ve
   birkaç tick yaşayan görsel işaretler) — sunucuda `server/SkillEffects.ts`, istemcide
@@ -226,7 +236,15 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   yayılır; oyuncu sayısı ölçeği bunun üstüne çarpılır. Çarpan bileşene elle yazılmaz. Sayıların
   yanında davranış da değişir (`telegraphMult` — taban `TELEGRAPH_MIN_TICKS`, `abilityHaste`,
   `attackCooldownMult`, `bossExtra`, `eliteSecondAffix`, `eliteAddChance`); canavara bir kez
-  `Monster.applyTier` ile uygulanır (`ContentDirector.afterMonsterUpdate`).
+  `Monster.applyTier` ile uygulanır (`ContentDirector.afterMonsterUpdate`). Beceri ağırlığı: telegrafı uzun
+  darbeler, boss alanları ve kurulan tehlikeler `heavyHitMult` (Normal 1.15 · Kâbus 1.35), kısa telegraflı sıyırma
+  vuruşları `chipHitMult` (0.9 · 0.82) — aradaki doğrusal geçiş `telegraphHitMult` (`TELEGRAPH_WEIGHT` 6→12 tick);
+  yerinde durup yiyen cezalanır.
+- **Kat ve takım eğrisi** (`shared/constants.ts`, `Monster.scaleForFloor/ForSolo/ForPlayerCount`): sıradan canavar
+  kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı), story boss'larına `BOSS_FLOOR_HP` (Bekçiler hariç), tek kişide
+  `SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP`, takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
+  `PARTY_SCALE_BY_FLOOR` (boss'lar oyuncu başına tam pay). Sayılar `check:power`'ın eğri denetimlerine göre
+  ayarlı — değiştirince yeniden koş.
 - **Oda türleri** (`RoomCategory`, `shared/rooms.ts`): hazine, dinlenme, tuzak, **Sunak**
   (üç kutsamadan biri — `shared/blessings.ts`), **Meydan** (mangalı yak, üç dalga),
   **Şampiyon** (adlı, iki özellikli elit; yalnız boss'suz katlarda). Sunak ve mangal tile

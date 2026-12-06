@@ -191,6 +191,9 @@ section('Lanetli Sandık');
   check('pressing again does nothing mid-ambush', runEvents('chest_ambush').length === 1);
   const lootBefore = loot(room).size;
   killAll(room);
+  // Step the heroes clear of the chest so nothing is picked up (an elite can drop
+  // a Mıknatıs orb that pulls loot in) before the payout is counted.
+  for (const p of players(room).values()) { p.state.powers = undefined; p.state.position.y += 40; }
   tick(room, 1);
   check('clearing it pays out', prop.status === 'done' && runEvents('chest_reward').length === 1 && loot(room).size > lootBefore + 3,
     `${lootBefore} → ${loot(room).size}`);

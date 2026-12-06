@@ -93,7 +93,7 @@ export const TALENT_TREE: Record<PlayerClass, TalentDef[]> = {
     { id: 'w_b3', name: 'Öfke', description: '+12 saldırı', branch: 'branch_b', level: 3, effects: { attack: 12 } },
     { id: 'w_b4', name: 'Kanlı Bıçak', description: '%6 can çalma, +5 saldırı', branch: 'branch_b', level: 4, effects: { lifesteal: 0.06, attack: 5 } },
     { id: 'w_b5', name: 'Çılgın Savaşçı', description: '+15 saldırı, +20 can', branch: 'branch_b', level: 5, effects: { attack: 15, maxHp: 20 } },
-    { id: 'w_b6', name: 'Ölüm Makinesi', description: '+20 saldırı, %7 can çalma', branch: 'branch_b', level: 6, effects: { attack: 20, lifesteal: 0.07 } },
+    { id: 'w_b6', name: 'Ölüm Makinesi', description: '+17 saldırı, %7 can çalma', branch: 'branch_b', level: 6, effects: { attack: 17, lifesteal: 0.07 } },
     { id: 'w_b7', name: 'Kan Denizi', description: '+25 saldırı, %10 can çalma, vuruşlar %20 ihtimalle yakar', branch: 'branch_b', level: 7, effects: { attack: 25, lifesteal: 0.1, fireInfusion: 0.2 } },
     // Komutan (branch_c)
     { id: 'w_c2', name: 'Savaş Narası', description: '+5 saldırı, +10 savunma', branch: 'branch_c', level: 2, effects: { attack: 5, defense: 10 } },
@@ -108,7 +108,7 @@ export const TALENT_TREE: Record<PlayerClass, TalentDef[]> = {
     { id: 'm_a2', name: 'Alev Gücü', description: '+10 saldırı', branch: 'branch_a', level: 2, effects: { attack: 10 } },
     { id: 'm_a3', name: 'Yangın', description: '+15 saldırı, yetenek hasarı %20 artar', branch: 'branch_a', level: 3, effects: { attack: 15, abilityDamageBonus: 0.2 } },
     { id: 'm_a4', name: 'Cehennem Ateşi', description: '+12 saldırı, yetenek hasarı %30 artar', branch: 'branch_a', level: 4, effects: { attack: 12, abilityDamageBonus: 0.3 } },
-    { id: 'm_a5', name: 'Ateş Lordu', description: '+20 saldırı', branch: 'branch_a', level: 5, effects: { attack: 20 } },
+    { id: 'm_a5', name: 'Ateş Lordu', description: '+20 saldırı, +30 can', branch: 'branch_a', level: 5, effects: { attack: 20, maxHp: 30 } },
     { id: 'm_a6', name: 'Güneş Çarpması', description: '+25 saldırı, yetenek hasarı %40 artar', branch: 'branch_a', level: 6, effects: { attack: 25, abilityDamageBonus: 0.4 } },
     { id: 'm_a7', name: 'Süpernova', description: '+30 saldırı, yetenek hasarı %60 artar, vuruşlar %40 ihtimalle yakar', branch: 'branch_a', level: 7, effects: { attack: 30, abilityDamageBonus: 0.6, fireInfusion: 0.4 } },
     // Buz Ustası (branch_b)
@@ -200,8 +200,8 @@ export const TALENT_TREE: Record<PlayerClass, TalentDef[]> = {
     { id: 's_a2', name: 'Sert Karışım', description: '+6 saldırı', branch: 'branch_a', level: 2, effects: { attack: 6 } },
     { id: 's_a3', name: 'Kezzap', description: '+5 saldırı, yetenek hasarı %20 artar', branch: 'branch_a', level: 3, effects: { attack: 5, abilityDamageBonus: 0.2 } },
     { id: 's_a4', name: 'Uçucu Öz', description: '+8 saldırı, %10 kritik şansı', branch: 'branch_a', level: 4, effects: { attack: 8, critChance: 0.1 } },
-    { id: 's_a5', name: 'Kaynar Kazan', description: '+6 saldırı, yetenek hasarı %30 artar', branch: 'branch_a', level: 5, effects: { attack: 6, abilityDamageBonus: 0.3 } },
-    { id: 's_a6', name: 'Barut Tozu', description: '+14 saldırı, %10 kritik şansı', branch: 'branch_a', level: 6, effects: { attack: 14, critChance: 0.1 } },
+    { id: 's_a5', name: 'Kaynar Kazan', description: '+6 saldırı, +25 can, yetenek hasarı %30 artar', branch: 'branch_a', level: 5, effects: { attack: 6, abilityDamageBonus: 0.3, maxHp: 25 } },
+    { id: 's_a6', name: 'Barut Tozu', description: '+17 saldırı, %10 kritik şansı', branch: 'branch_a', level: 6, effects: { attack: 17, critChance: 0.1 } },
     { id: 's_a7', name: 'Felsefe Taşı', description: '+16 saldırı, yetenek hasarı %45 artar, öldürünce bekleme süresi kısalır', branch: 'branch_a', level: 7, effects: { attack: 16, abilityDamageBonus: 0.45, killRefund: 0.2 } },
     // Otacı (branch_b) — dayanıklılık; Büyük Karışım'ın şifası yetenek bonusuyla büyür
     { id: 's_b2', name: 'Şifalı Çay', description: '+15 can, can yenilenmesi', branch: 'branch_b', level: 2, effects: { maxHp: 15, hpRegen: 0.03 } },

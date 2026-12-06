@@ -195,7 +195,12 @@ export const PERFECT_DODGE = {
   /** Takla beklemesinin geri verilen oranı ve iade edilen mana. */
   dodgeCdRefund: 0.5,
   mana: 5,
+  /** Ritim sayacına eklenen isabet (sayaç da tazelenir) — kaçış dövüşü bozmaz, besler. */
+  comboHits: 3,
 } as const;
+
+/** Odaklı Bitiriş: kesin kritiğin üstüne bindirilen çarpan (Kusursuz Kaçış ve Savuşturma). */
+export const FOCUS_FINISHER_MULT = 1.35;
 
 // ---------------------------------------------------------------------------
 // Savaşçı: Savuşturma
@@ -212,6 +217,8 @@ export const PARRY = {
   focusTicks: 40,
   /** Savuşturma, Kalkan Duvarı'nın bekleme süresinden bu kadarını geri verir. */
   cooldownRefund: 0.25,
+  /** Ritim sayacına eklenen isabet. */
+  comboHits: 3,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -240,9 +247,9 @@ export const COMBO_TUNING = {
 
 /** Sayaç eşikleri — HUD, ses ve sunucu aynı tabloyu okur. Sıralı. */
 export const COMBO_TIERS: readonly ComboTier[] = [
-  { at: 5, label: 'Ritim', damagePct: 0.04, color: '#ffd98a' },
-  { at: 12, label: 'Akış', damagePct: 0.08, color: '#ffb85c' },
-  { at: 25, label: 'Fırtına', damagePct: 0.12, color: '#ff7b6b' },
+  { at: 5, label: 'Ritim', damagePct: 0.05, color: '#ffd98a' },
+  { at: 12, label: 'Akış', damagePct: 0.1, color: '#ffb85c' },
+  { at: 25, label: 'Fırtına', damagePct: 0.18, color: '#ff7b6b' },
 ] as const;
 
 /** Sayacın bulunduğu eşik: 0 = yok, 1..COMBO_TIERS.length. */

@@ -204,7 +204,7 @@ export class RelicEffects {
   /** Re-derive the build after relics, boons, weapon or proximity changed. */
   refresh(player: Player): void {
     const s = this.get(player);
-    s.build = computeBuild(s.relics, s.boons);
+    s.build = computeBuild(s.relics, s.boons, player.state.class);
     const d = s.dyn;
     // Flat stats: the build plus what standing next to allies grants right now.
     const flat: BuildStats = { ...s.build.stats };
@@ -290,7 +290,7 @@ export class RelicEffects {
   }
 
   private rollCards(player: Player, s: BuildState, source: BuildOfferSource, exclude: string[]): { cards: string[]; rerollable: boolean } {
-    const ctx = { floor: this.host.floor(), partySize: this.host.partySize(), owned: s.relics, exclude };
+    const ctx = { floor: this.host.floor(), partySize: this.host.partySize(), owned: s.relics, exclude, cls: player.state.class, weaponId: player.getWeapon().id };
     if (source === 'level') {
       return rollLevelCards({
         ...ctx, cls: player.state.class, level: player.state.level,

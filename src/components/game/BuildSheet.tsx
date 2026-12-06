@@ -4,8 +4,8 @@ import { useId, useMemo, type CSSProperties } from 'react';
 import type { PlayerState } from '../../../shared/types';
 import { CLASS_ROLES, CLASS_SKILLS, CLASS_STATS, SECONDARY_MANA_COSTS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, TALENT_TREE, TALENT_BRANCH_NAMES, totalXpForLevel, xpForLevel } from '../../../shared/types';
 import {
-  BOONS, BOON_IDS, EVOLUTIONS, RELICS, RELIC_MAX_RANK, RELIC_RARITY, RELIC_TAGS, RELIC_TAG_INFO, SET_BONUSES,
-  computeBuild, decodeBoons, decodeRelics, isEvolutionId,
+  BOONS, BOON_IDS, EVOLUTIONS, RELICS, RELIC_MAX_RANK, RELIC_RARITY, RELIC_TAGS, RELIC_TAG_INFO, SET_BONUSES, CLASS_RESONANCE, RESONANCE_TAG_NEED,
+  computeBuild, resonanceActive, decodeBoons, decodeRelics, isEvolutionId,
 } from '../../../shared/types';
 import { formatCount, formatStat } from '@/lib/format';
 import { Bar, Button, Chip, KeyHint, Modal, Panel, Icon, SkillIcon, CLASS_ICON, iconForEmoji, type IconName } from './ui';
@@ -41,6 +41,9 @@ export function BuildSheet({
   const relics = useMemo(() => decodeRelics(player.relics), [player.relics]);
   const boons = useMemo(() => decodeBoons(player.boons), [player.boons]);
   const tagCounts = useMemo(() => computeBuild(relics).tagCounts, [relics]);
+  const resonance = CLASS_RESONANCE[player.class];
+  const resonanceOn = resonanceActive(player.class, tagCounts);
+  const resonanceHave = resonance.tags.filter((t) => tagCounts[t] >= RESONANCE_TAG_NEED).length;
   const evolution = player.evolved && isEvolutionId(player.evolved) ? EVOLUTIONS[player.evolved] : null;
   const setTags = RELIC_TAGS.filter((t) => tagCounts[t] > 0);
   const xpNeed = xpForLevel(player.level);
@@ -103,6 +106,15 @@ export function BuildSheet({
               </div>
             </div>
           )}
+
+          <div className="gu-well mb-3 px-3 py-2.5" style={{ boxShadow: resonanceOn ? 'inset 3px 0 0 0 var(--gu-gold)' : undefined }}>
+            <p className="text-[14.5px] font-semibold" style={{ color: resonanceOn ? 'var(--gu-gold)' : undefined }}>
+              Sınıf Uyumu: {resonance.name} {resonanceOn ? '· Açık' : `· ${Math.min(resonanceHave, resonance.minTags)}/${resonance.minTags}`}
+            </p>
+            <p className="gu-label text-[color:var(--gu-dim)]">
+              {resonance.tags.map((t) => RELIC_TAG_INFO[t].name).join(', ')} etiketlerinden {resonance.minTags} tanesinde {RESONANCE_TAG_NEED}'şer tılsım: {resonance.text}
+            </p>
+          </div>
 
           {relics.length === 0 ? (
             <div className="gu-well px-3 py-4">

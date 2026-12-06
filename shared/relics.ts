@@ -131,7 +131,8 @@ export type RelicId =
   | 'tas_kabuk' | 'kalkan_kirigi' | 'dikenli_halka' | 'dev_kemeri' | 'kan_kadehi'
   | 'ruzgar_tuyu' | 'cevik_eldiven' | 'kum_saati' | 'golge_pelerini'
   | 'mana_kristali' | 'arkan_muhur' | 'akis_tasi'
-  | 'kardeslik_muhru' | 'bekci_feneri' | 'savas_davulu' | 'can_bagi' | 'ortak_ocak';
+  | 'kardeslik_muhru' | 'bekci_feneri' | 'savas_davulu' | 'can_bagi' | 'ortak_ocak'
+  | 'akrep_ignesi' | 'kukurt_tozu' | 'kirag_bicagi';
 
 export type RelicDef = {
   id: RelicId;
@@ -223,6 +224,12 @@ export const RELICS: Readonly<Record<RelicId, RelicDef>> = {
     describe: (r) => `9 saniyede bir canının ${pct(R(0.05, r))} oranında kalkan kazanırsın; kalkan gelince yakındakiler üşür`,
   },
 
+  kirag_bicagi: {
+    id: 'kirag_bicagi', name: 'Kırağı Bıçağı', rarity: 'rare', tags: ['ice', 'crit'], icon: 'gem',
+    effect: (r) => ({ stats: { critChance: R(0.02, r) }, procs: { chillOnHit: R(0.06, r), vsChilledPct: R(0.05, r) } }),
+    describe: (r) => `Vuruşların ${pct(R(0.06, r))} ihtimalle üşütür; üşüyene hasarın ${pct(R(0.05, r))}, kritik şansın ${pct(R(0.02, r))} artar`,
+  },
+
   // --- Zehir ---
   zehir_kesesi: {
     id: 'zehir_kesesi', name: 'Zehir Kesesi', rarity: 'common', tags: ['poison'], icon: 'venom',
@@ -243,6 +250,17 @@ export const RELICS: Readonly<Record<RelicId, RelicDef>> = {
     id: 'kara_lale', name: 'Kara Lale', rarity: 'rare', tags: ['poison', 'mana'], icon: 'leaf',
     effect: (r) => ({ stats: { maxMana: int(R(10, r)) }, procs: { manaOnPoisonedHit: R(1.2, r, 1) } }),
     describe: (r) => `+${int(R(10, r))} maksimum mana; zehirli düşmana her isabet ${R(1.2, r, 1)} mana verir`,
+  },
+
+  akrep_ignesi: {
+    id: 'akrep_ignesi', name: 'Akrep İğnesi', rarity: 'rare', tags: ['poison', 'speed'], icon: 'dagger',
+    effect: (r) => ({ procs: { poisonOnHit: R(0.06, r), movingPct: R(0.04, r) } }),
+    describe: (r) => `Vuruşların ${pct(R(0.06, r))} ihtimalle zehirler; hareket ederken hasarın ${pct(R(0.04, r))} artar`,
+  },
+  kukurt_tozu: {
+    id: 'kukurt_tozu', name: 'Kükürt Tozu', rarity: 'rare', tags: ['fire', 'poison'], icon: 'flask',
+    effect: (r) => ({ pct: { combo: R(0.1, r) }, procs: { burnOnHit: R(0.04, r), poisonOnHit: R(0.04, r) } }),
+    describe: (r) => `Vuruşların ${pct(R(0.04, r))} ihtimalle tutuşturur, ${pct(R(0.04, r))} ihtimalle zehirler; Patlama ${pct(R(0.1, r))} daha sert`,
   },
 
   // --- Kritik ---
@@ -439,6 +457,87 @@ export const SET_BONUSES: Record<RelicTag, readonly [SetBonus, SetBonus]> = {
 };
 
 // ==========================================
+// Sınıf Uyumu — sınıfın kitine oturan etiketler. Listedeki etiketlerden en az
+// `minTags` tanesinde üçlü set açıksa (her birinde 3+ ayrı tılsım) sınıfa özel
+// bonus gelir. Odaklı build'in ödülü: dağınık toplayan bunu açamaz.
+// ==========================================
+export type ClassResonance = {
+  name: string;
+  tags: readonly RelicTag[];
+  minTags: number;
+  /** Uyumu açmaz ama derinliğe sayılır (Büyücünün kritiği). */
+  depthTags?: readonly RelicTag[];
+  effect: RelicEffectBlock;
+  text: string;
+};
+
+/** Bir etiketin uyuma sayılması için gereken ayrı tılsım sayısı. */
+export const RESONANCE_TAG_NEED = 3;
+
+export const CLASS_RESONANCE: Record<PlayerClass, ClassResonance> = {
+  warrior: {
+    // Kalkan + buz: önce üşüt, sonra ağır vuruşla kır (Kırılma fiziksel vuruşla açılır).
+    name: 'Buzkıran Kale', tags: ['ice', 'shield'], minTags: 2,
+    effect: { stats: { defense: 4 }, procs: { chillOnHit: 0.1, vsChilledPct: 0.12 }, pct: { combo: 0.3 } },
+    text: 'Üşütme şansı %10, üşüyene hasar %12, Kırılma ve kombolar %30 daha sert, +4 savunma',
+  },
+  rogue: {
+    name: 'Engerek Yolu', tags: ['poison', 'crit'], minTags: 2,
+    effect: { procs: { poisonOnHit: 0.12, vsPoisonedPct: 0.22, executePct: 0.2 }, stats: { critMultiplier: 0.2 }, pct: { lifesteal: 0.006 } },
+    text: 'Zehirleme şansı %12, zehirliye hasar %22, canı %30\'un altındaki düşmana %20, kritik hasarı %20; verdiğin hasarın %0,6\'sı can olur',
+  },
+  archer: {
+    name: 'Rüzgâr Nişancısı', tags: ['crit', 'speed'], minTags: 2,
+    effect: { procs: { movingPct: 0.18 }, stats: { critMultiplier: 0.3, critChance: 0.04, dodgeChance: 0.04 } },
+    text: 'Hareket ederken hasar %18, kritik hasarı %30, kritik şansı %4, sıyrılma şansı %4 artar',
+  },
+  mage: {
+    name: 'Element Ustası', tags: ['fire', 'ice'], minTags: 2, depthTags: ['crit'],
+    effect: { procs: { fireDamagePct: 0.18, vsChilledPct: 0.12, vsBurningPct: 0.12 }, stats: { critMultiplier: 0.2, abilityDamageBonus: 0.15 }, pct: { combo: 0.25, maxHp: 0.12 } },
+    text: 'Ateş hasarı %18, üşüyene %12, yanana %12, yetenek hasarı %15, kritik hasarı %20, kombolar %25, canın %12 artar',
+  },
+  alchemist: {
+    name: 'Simya Patlaması', tags: ['fire', 'poison'], minTags: 2,
+    effect: { procs: { burnOnHit: 0.12, poisonOnHit: 0.12, vsBurningPct: 0.12, vsPoisonedPct: 0.12, killExplodeChance: 0.15 }, pct: { combo: 0.6, maxHp: 0.1, lifesteal: 0.01 } },
+    text: 'Tutuşturma ve zehirleme şansı %12; yanana ve zehirliye %12 hasar; Patlama %60 daha sert; ölen düşman %15 ihtimalle patlar; canın %10 artar, hasarının %1\'i can olur',
+  },
+  healer: {
+    name: 'Işık Korosu', tags: ['summon', 'mana', 'coop'], minTags: 2,
+    effect: { stats: { abilityDamageBonus: 0.3 }, procs: { wispPower: 0.1, allyAttackPct: 0.1, allyRegen: 2, allyCrit: 0.05 }, pct: { maxHp: 0.06 } },
+    text: 'Yetenek hasarı ve şifa %30, ruhlar daha sert, canın %6 artar; yakındaki dostlar %10 saldırı, %5 kritik ve saniyede 2 can kazanır',
+  },
+};
+
+/**
+ * Uyum derinliği: uyum açıkken sınıf etiketlerinde eşiğin üstündeki her ayrı
+ * tılsım, uyum bonusunun sayısal kısmını bu kadar daha verir (en çok `RESONANCE_DEPTH_MAX`).
+ * Yola sonuna kadar bağlanan, yarı yolda kalan karışık elden belirgin güçlü olsun diye.
+ */
+export const RESONANCE_DEPTH_PER_EXTRA = 0.45;
+export const RESONANCE_DEPTH_MAX = 1.6;
+/** Uyum ilk açıldığında bonusun bu kadarı gelir; gerisi derinlikle (en çok 0.4 + 1.6 = 2 kat). */
+export const RESONANCE_BASE_SCALE = 0.4;
+
+/** Uyum derinliği çarpanının fazlası (0 = yalnız taban bonus). */
+export function resonanceDepth(cls: PlayerClass, tagCounts: Record<RelicTag, number>): number {
+  let extra = 0;
+  const r = CLASS_RESONANCE[cls];
+  for (const tag of r.tags) extra += Math.max(0, tagCounts[tag] - RESONANCE_TAG_NEED);
+  for (const tag of r.depthTags ?? []) extra += Math.max(0, tagCounts[tag] - 1);
+  return Math.min(RESONANCE_DEPTH_MAX, extra * RESONANCE_DEPTH_PER_EXTRA);
+}
+
+/** Bu etiket sayılarıyla sınıfın uyumu açık mı. */
+export function resonanceActive(cls: PlayerClass | undefined, tagCounts: Record<RelicTag, number>): boolean {
+  if (!cls) return false;
+  const r = CLASS_RESONANCE[cls];
+  if (!r) return false;
+  let n = 0;
+  for (const tag of r.tags) if (tagCounts[tag] >= RESONANCE_TAG_NEED) n++;
+  return n >= r.minTags;
+}
+
+// ==========================================
 // Evrimler — silah + kalıntı.
 // ==========================================
 export type EvolutionId =
@@ -552,6 +651,8 @@ export type ComputedBuild = {
   tagCounts: Record<RelicTag, number>;
   /** Açık set bonusları: etiket → en yüksek eşik (0 / 2 / 3). */
   sets: Record<RelicTag, 0 | 2 | 3>;
+  /** Sınıf Uyumu açık mı (`CLASS_RESONANCE`; sınıf verilmediyse hep kapalı). */
+  resonance: boolean;
 };
 
 export function emptyProcs(): BuildProcs {
@@ -632,13 +733,14 @@ function addScaledBlock(build: ComputedBuild, block: RelicEffectBlock, scale: nu
 }
 
 /** Kalıntılar + set bonusları + lütuflar → tek build özeti. Saf: istemci de aynısını hesaplar. */
-export function computeBuild(relics: readonly RelicStack[], boons: BoonCounts = {}): ComputedBuild {
+export function computeBuild(relics: readonly RelicStack[], boons: BoonCounts = {}, cls?: PlayerClass): ComputedBuild {
   const build: ComputedBuild = {
     stats: {},
     pct: emptyPct(),
     procs: emptyProcs(),
     tagCounts: { fire: 0, ice: 0, poison: 0, crit: 0, summon: 0, shield: 0, speed: 0, mana: 0, coop: 0 },
     sets: { fire: 0, ice: 0, poison: 0, crit: 0, summon: 0, shield: 0, speed: 0, mana: 0, coop: 0 },
+    resonance: false,
   };
   for (const stack of relics) {
     const def = RELICS[stack.id];
@@ -655,6 +757,10 @@ export function computeBuild(relics: readonly RelicStack[], boons: BoonCounts = 
       build.sets[tag] = 3;
       if (n > three.need) addScaledBlock(build, three.effect, SET_DEPTH_PER_EXTRA * (n - three.need));
     }
+  }
+  if (resonanceActive(cls, build.tagCounts)) {
+    addScaledBlock(build, CLASS_RESONANCE[cls!].effect, RESONANCE_BASE_SCALE + resonanceDepth(cls!, build.tagCounts));
+    build.resonance = true;
   }
   for (const id of BOON_IDS) {
     const n = boons[id] ?? 0;
@@ -709,6 +815,17 @@ export const BUILD_TUNING = {
   boonWeight: 3,
   /** Dükkânda kalıntı sayısı. */
   shopRelics: 2,
+  /**
+   * Teklif yakınlığı: sahip olunan her tılsımla paylaşılan etiket, yeni tılsımın
+   * ağırlığını bu kadar artırır (toplam en çok `tagAffinityCap`). Bir yöne
+   * bağlanan oyuncu o yönün kartlarını daha sık görür; dağınık el yine gelir.
+   */
+  tagAffinity: 0.2,
+  tagAffinityCap: 0.8,
+  /** Sınıf Uyumu etiketlerinden birini taşıyan tılsıma ek ağırlık. */
+  classAffinity: 0.5,
+  /** Elindeki silahı evrilten tılsımın ağırlık çarpanı (nadir evrimler de görünsün). */
+  evolutionAffinity: 1.5,
 } as const;
 
 /** Nadirlik ağırlıkları kata ve kaynağa göre kayar. */
@@ -753,7 +870,29 @@ export type OfferContext = {
   rng?: () => number;
   /** Bu kimlikler dışarıda kalır (yeniden çekmede eski kartlar). */
   exclude?: readonly string[];
+  /** Verilirse Sınıf Uyumu etiketleri ve evrim tılsımı teklifte öne çıkar. */
+  cls?: PlayerClass;
+  weaponId?: string;
 };
+
+/**
+ * Yeni tılsımın teklif ağırlığı çarpanı: sahip olunan etiketler, sınıf uyumu ve
+ * eldeki silahın evrimi. Saf; `rollNewRelics` nadirlik ağırlığıyla çarpar.
+ */
+export function offerAffinity(def: RelicDef, ctx: OfferContext): number {
+  let shared = 0;
+  for (const own of ctx.owned) {
+    const o = RELICS[own.id];
+    if (o && o.tags.some((t) => def.tags.includes(t))) shared += 1;
+  }
+  let mult = 1 + Math.min(BUILD_TUNING.tagAffinityCap, shared * BUILD_TUNING.tagAffinity);
+  if (ctx.cls && def.tags.some((t) => CLASS_RESONANCE[ctx.cls!].tags.includes(t))) mult += BUILD_TUNING.classAffinity;
+  if (ctx.weaponId) {
+    const evo = evolutionOfRelic(def.id);
+    if (evo && evo.weaponId === ctx.weaponId) mult *= BUILD_TUNING.evolutionAffinity;
+  }
+  return mult;
+}
 
 function relicEligible(def: RelicDef, ctx: OfferContext): boolean {
   if (def.partyOnly && ctx.partySize < 2) return false;
@@ -770,11 +909,11 @@ export function rollNewRelics(ctx: OfferContext, source: BuildOfferSource | 'sho
   // Boss: one card is guaranteed to be epic or better.
   if (source === 'boss') {
     const high = pool.filter((id) => RELICS[id].rarity === 'epic' || RELICS[id].rarity === 'legendary');
-    const pick = weightedPick(high, (id) => weights[RELICS[id].rarity], rng);
+    const pick = weightedPick(high, (id) => weights[RELICS[id].rarity] * offerAffinity(RELICS[id], ctx), rng);
     if (pick) { out.push(pick); pool.splice(pool.indexOf(pick), 1); }
   }
   while (out.length < count && pool.length > 0) {
-    const pick = weightedPick(pool, (id) => weights[RELICS[id].rarity], rng);
+    const pick = weightedPick(pool, (id) => weights[RELICS[id].rarity] * offerAffinity(RELICS[id], ctx), rng);
     if (!pick) break;
     out.push(pick);
     pool.splice(pool.indexOf(pick), 1);
@@ -908,6 +1047,15 @@ export function describeCard(
         const n = counts[tag] + 1;
         const bonus = SET_BONUSES[tag].find((s) => s.need === n);
         if (bonus) { setHint = `${RELIC_TAG_INFO[tag].name} ${n}/3: ${bonus.text}`; break; }
+      }
+      // Sınıf Uyumu bu kartla açılıyorsa o haber set ipucundan önce gelir.
+      if (!resonanceActive(ctx.cls, counts)) {
+        const next = { ...counts };
+        for (const tag of def.tags) next[tag] += 1;
+        if (resonanceActive(ctx.cls, next)) {
+          const res = CLASS_RESONANCE[ctx.cls];
+          setHint = `Sınıf Uyumu açılır · ${res.name}: ${res.text}`;
+        }
       }
     }
     const evo = evolutionOfRelic(payload);

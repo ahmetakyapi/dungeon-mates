@@ -366,6 +366,14 @@ section('Kusursuz Kaçış');
   const res = p.takeDamage(30);
   check('a hit early in the roll is dodged', res.dodged);
   check('and lights focus', p.getFocusTicks() === PERFECT_DODGE.focusTicks, `${p.getFocusTicks()}`);
+  check('and feeds the Ritim streak', p.state.comboCount >= PERFECT_DODGE.comboHits, `${p.state.comboCount}`);
+  {
+    const pending = p['critPending'];
+    p['critPending'] = true;
+    const roll = p.rollCrit();
+    check('the focused crit hits harder than a plain crit', roll.isCrit && roll.multiplier > p['talentBonuses'].critMultiplier * 1.2, `${roll.multiplier}`);
+    p['critPending'] = pending;
+  }
   tick(a, {}, false);
   check('the room slows what stands near', (d['slowTicks'] as number) > 0, `${d['slowTicks']}`);
   check('the hero gets the Kusursuz! word', broadcasts.some((b) => Array.isArray(b.data) && (b.data as Array<{ label?: string }>).some((e) => e?.label === 'perfect')));

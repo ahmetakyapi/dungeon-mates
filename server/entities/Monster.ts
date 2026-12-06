@@ -53,6 +53,14 @@ import {
   MONSTER_ROLE,
   MONSTER_FLEE_HP,
   FLEE_TUNING,
+  PARTY_SCALE,
+  isMiniBoss,
+  BOSS_FLOOR_HP,
+  PARTY_SCALE_BY_FLOOR,
+  PARTY_SIZE_WEIGHT,
+  SOLO_MOB_HP_BY_FLOOR,
+  SOLO_BOSS_HP,
+  mobFloorCurve,
 } from '../../shared/types';
 import type { MonsterNav } from './MonsterNav';
 
@@ -486,20 +494,31 @@ export class Monster implements MonsterContext {
     if (type === 'cursed_skull') this.state.auraRadius = MONSTER_BEHAVIOR.cursed_skull.auraRadius;
   }
 
-  scaleForFloor(hpMultiplier: number, attackMultiplier: number): void {
-    const scaledHp = Math.floor(this.state.maxHp * hpMultiplier);
+  /** Floor this monster was scaled for (scaleForFloor), read by scaleForSolo. */
+  private spawnFloor = 0;
+
+  scaleForFloor(hpMultiplier: number, attackMultiplier: number, floor = 0): void {
+    this.spawnFloor = floor;
+    // Ordinary monsters ride the mob floor curve on top (shared/constants.ts → MOB_FLOOR_CURVE).
+    const isBoss = this.monsterType.startsWith('boss_');
+    const curve = floor >= 1 && !isBoss ? mobFloorCurve(floor) : null;
+    // Story bosses (not Bekçi) carry their own floor share (BOSS_FLOOR_HP).
+    const bossHp = floor >= 1 && isBoss && !isMiniBoss(this.monsterType)
+      ? BOSS_FLOOR_HP[Math.min(BOSS_FLOOR_HP.length, floor) - 1] : 1;
+    const scaledHp = Math.floor(this.state.maxHp * hpMultiplier * (curve?.hp ?? 1) * bossHp);
     this.state.maxHp = scaledHp;
     this.state.hp = scaledHp;
-    this.scaledAttack = Math.floor(MONSTER_STATS[this.monsterType].attack * attackMultiplier);
+    this.scaledAttack = Math.floor(MONSTER_STATS[this.monsterType].attack * attackMultiplier * (curve?.attack ?? 1));
     // Defense scales alongside attack — otherwise late-game player damage faces
     // floor-1 mitigation and every hit collapses to raw damage.
     this.scaledDefense = Math.floor(MONSTER_STATS[this.monsterType].defense * attackMultiplier);
   }
 
   scaleForSolo(): void {
-    // Solo mode: bosses keep 85% HP, regular monsters 70%
+    // Solo mode: bosses keep SOLO_BOSS_HP, regular monsters follow the floor (shared/constants.ts).
     const isBoss = this.monsterType.startsWith('boss_');
-    const soloScale = isBoss ? 0.85 : 0.7;
+    const f = Math.max(1, Math.min(SOLO_MOB_HP_BY_FLOOR.length, this.spawnFloor || 1));
+    const soloScale = isBoss ? SOLO_BOSS_HP : SOLO_MOB_HP_BY_FLOOR[f - 1];
     const soloHp = Math.floor(this.state.maxHp * soloScale);
     this.state.maxHp = soloHp;
     this.state.hp = soloHp;
@@ -513,8 +532,12 @@ export class Monster implements MonsterContext {
     // a carpet of them. A boss is alone: its health has to keep pace with the
     // party's combined damage or four players melt it in a third of the solo time.
     const isBoss = this.monsterType.startsWith('boss_');
-    const hpScale = 1 + (playerCount - 1) * (isBoss ? 0.85 : 0.45);
-    const atkScale = 1 + (playerCount - 1) * 0.15;
+    const table = PARTY_SCALE_BY_FLOOR[Math.min(4, this.partySize)];
+    const f = Math.max(1, Math.min(table.length, this.spawnFloor || 1));
+    const share = isBoss ? 1 : table[f - 1];
+    const extra = isBoss ? playerCount - 1 : PARTY_SIZE_WEIGHT[this.partySize] ?? playerCount - 1;
+    const hpScale = 1 + extra * (isBoss ? PARTY_SCALE.bossHp : PARTY_SCALE.monsterHp * share);
+    const atkScale = 1 + extra * PARTY_SCALE.attack * share;
     this.state.maxHp = Math.floor(this.state.maxHp * hpScale);
     this.state.hp = this.state.maxHp;
     // Compound onto the already floor-scaled attack. Recomputing from base stats

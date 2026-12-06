@@ -257,12 +257,12 @@ export const BOSS_TUNING = {
     bombCooldown: 110,
     bombRadius: 1.5,
     bombArmTicks: 24,
-    bombDamageMult: 1.3,
+    bombDamageMult: 1.15, // kat 2: Bekçi öğretir, silmez
     /** Faz 1 — Yağma Çağrısı ve Bıçak Fırtınası. */
     callCooldown: 260,
     spinCooldown: 130,
     spinRadius: 2.3,
-    spinDamageMult: 1.25,
+    spinDamageMult: 1.1,
   },
   // Morga Ana
   hag: {

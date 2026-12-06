@@ -34,14 +34,14 @@ import { botCardScore, botPickCard } from '../server/BotController';
 import {
   ATTACK_PROFILES, BOON_IDS, BUILD_TUNING, CLASS_ORDER, CHAMPION_XP_MULT, DEF_K, DIFFICULTIES, DIFFICULTY_ORDER,
   DETONATE_DAMAGE_MULT, DETONATE_FLOOR_BONUS, EVOLUTIONS, EVOLUTION_IDS, MONSTER_STATS, RELICS, RELIC_IDS,
-  RELIC_MAX_RANK, RELIC_TAGS, SET_BONUSES, SHATTER_CHILLED_MULT, TICK_RATE, TALENT_TREE, WEAPON_BY_ID,
+  RELIC_MAX_RANK, RELIC_TAGS, SET_BONUSES, CLASS_RESONANCE, RESONANCE_TAG_NEED, SHATTER_CHILLED_MULT, TICK_RATE, TALENT_TREE, WEAPON_BY_ID,
   cardKind, cardPayload, computeBuild, decodeBoons, decodeRelics, describeCard, encodeBoons, encodeRelics,
   evolutionFor, isBossMonster, isMiniBoss, levelFromXp, rollLevelCards, rollRelicCards, createRng,
   type BuildOfferSource, type ComputedBuild, type DifficultyId, type MonsterType, type PlayerClass, type RelicId, type RelicTag,
   type TalentBranch,
   COMBO_TIERS, COMBO_TUNING, CLASS_WEAPONS, chainDamageFactor,
   ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, SECONDARY_TUNING, BOSS_POISE, BOSS_TUNING, WEAPON_TUNING, MINI_BOSS_BY_FLOOR,
-  waveMonsterCount, MONSTER_XP_MULT, XP_SHARE_BY_PLAYERS,
+  waveMonsterCount, MONSTER_XP_MULT, XP_SHARE_BY_PLAYERS, TELEGRAPH_WEIGHT,
 } from '../shared/types';
 import {
   BOSS_CHARGE_DAMAGE_MULT, DEMON_CHARGE_DAMAGE_MULT, DEMON_PHASE_ATTACK_MULT, FLAME_SPIN_DAMAGE_MULT, FORGE_OVERHEAT_ATTACK_MULT, FORGE_SLAM_DAMAGE_MULT, SUNBURST_DAMAGE_MULT,
@@ -64,7 +64,7 @@ const reseed = (n: number): void => { rngState = createRng(n); };
 // ===========================================================================
 section('Kalıntı verisi');
 {
-  check(`30-40 kalıntı (${RELIC_IDS.length})`, RELIC_IDS.length >= 30 && RELIC_IDS.length <= 40);
+  check(`30-45 kalıntı (${RELIC_IDS.length})`, RELIC_IDS.length >= 30 && RELIC_IDS.length <= 45);
   const names = new Set(RELIC_IDS.map((id) => RELICS[id].name));
   check('adlar benzersiz', names.size === RELIC_IDS.length);
   const rarities = { common: 0, rare: 0, epic: 0, legendary: 0 };
@@ -139,6 +139,19 @@ section('Teklifler: seviye kartı, kalıntı ödülü, nadirlik');
   check('yoldaş kalıntıları tek başına sunulmaz', soloCoop === 0 && party > 0, `solo ${soloCoop}, grup ${party}`);
   check('efsane geç katta daha olası', legendaryLate > legendaryEarly * 1.8, `kat 1: ${legendaryEarly}/600, kat 10: ${legendaryLate}/600`);
   check('boss ödülünde her zaman destansı+', bossHigh === 600);
+  // Teklif uyumu: sınıfın Uyum etiketleri ve silahın evrim tılsımı daha sık gelir (zar yine zar).
+  let evoPlain = 0; let evoArmed = 0; let tagPlain = 0; let tagClass = 0;
+  const alchTags = CLASS_RESONANCE.alchemist.tags;
+  for (let i = 0; i < 1200; i++) {
+    const base = { floor: 5, partySize: 1, owned: [] as { id: RelicId; rank: number }[] };
+    if (rollRelicCards(base, 'treasure').includes('r:ejder_yuregi')) evoPlain++;
+    if (rollRelicCards({ ...base, cls: 'mage', weaponId: 'mage_fire_staff' }, 'treasure').includes('r:ejder_yuregi')) evoArmed++;
+    const hits = (cards: string[]): number => cards.filter((c) => cardKind(c) === 'relic' && RELICS[cardPayload(c) as RelicId].tags.some((t) => alchTags.includes(t))).length;
+    tagPlain += hits(rollRelicCards(base, 'treasure'));
+    tagClass += hits(rollRelicCards({ ...base, cls: 'alchemist' }, 'treasure'));
+  }
+  check('silahın evrim tılsımı teklifte öne çıkar', evoArmed > evoPlain * 1.3, `silahsız ${evoPlain}, ateş asasıyla ${evoArmed} / 1200`);
+  check('sınıfın Uyum etiketleri teklifte öne çıkar ama tekel olmaz', tagClass > tagPlain * 1.15 && tagClass < 1200 * 3 * 0.85, `bağlamsız ${tagPlain}, simyacı ${tagClass} kart`);
   const allOwned = RELIC_IDS.map((id) => ({ id, rank: RELIC_MAX_RANK }));
   const full = rollRelicCards({ floor: 6, partySize: 2, owned: allOwned }, 'treasure');
   check('her şey elde ve azamideyse lütuf gelir', full.length === 3 && full.every((c) => cardKind(c) === 'boon'));
@@ -186,8 +199,10 @@ section('Akış: seçim, yeniden çekme, bot');
   fx.addRelic(p, 'dev_kemeri');
   check('Dev Kemeri canı artırır', p.state.maxHp > hp0);
   const crit0 = p.getCritStats().chance;
+  // The picks above are random: the eye may already be in hand (then it ranks up).
+  const eyeRank = fx.relicsOf(p).find((r) => r.id === 'kartal_gozu')?.rank ?? 0;
   fx.addRelic(p, 'kartal_gozu');
-  check('Kartal Gözü kritiği artırır', p.getCritStats().chance > crit0 + 0.05);
+  check('Kartal Gözü kritiği artırır', eyeRank >= 3 || p.getCritStats().chance > crit0 + (eyeRank === 0 ? 0.05 : 0.03), `${crit0.toFixed(3)} → ${p.getCritStats().chance.toFixed(3)} (derece ${eyeRank})`);
   fx.addRelic(p, 'kartal_gozu'); fx.addRelic(p, 'kartal_gozu');
   check('azami dereceden sonra büyümez', !fx.addRelic(p, 'kartal_gozu') && fx.relicsOf(p).find((r) => r.id === 'kartal_gozu')?.rank === 3);
   check('saldırı kalıntısız değişmedi', p.state.attack === atk0);
@@ -343,16 +358,17 @@ const SPLASH_COVER: Partial<Record<string, number>> = {
 const DPS_BRANCH: Record<PlayerClass, TalentBranch> = {
   warrior: 'branch_b', mage: 'branch_a', archer: 'branch_a', healer: 'branch_a', rogue: 'branch_a', alchemist: 'branch_a',
 };
-const FOCUS: Record<PlayerClass, readonly RelicTag[]> = {
-  warrior: ['crit', 'fire'], mage: ['fire', 'crit'], archer: ['crit', 'speed'],
-  healer: ['summon', 'mana'], rogue: ['poison', 'crit'], alchemist: ['fire', 'poison'],
-};
+/** The focused build follows its class's Sınıf Uyumu path (shared/relics.ts → CLASS_RESONANCE). */
+const FOCUS = {} as Record<PlayerClass, readonly RelicTag[]>;
+for (const c of CLASS_ORDER) FOCUS[c] = [...CLASS_RESONANCE[c].tags, ...(CLASS_RESONANCE[c].depthTags ?? [])];
 
 type FloorStats = {
   /** Mean effective HP (defense folded in) of a normal monster. */
   mobEhp: number;
   /** Raw damage per second of a normal monster if every swing landed. */
   mobDps: number;
+  /** Damage-weighted telegraph weight of those swings (0 = all chip, 1 = all heavy). */
+  heavyShare: number;
   /** Effective HP of a whole room (initial monsters + waves). */
   roomEhp: number;
   roomMobs: number;
@@ -373,7 +389,7 @@ type FloorStats = {
 /** Floors generated by the real GameRoom, at Normal; difficulty is a scale on top. */
 function measureFloors(party: number, seeds: number): FloorStats[] {
   const out: FloorStats[] = [];
-  for (let f = 1; f <= 10; f++) out.push({ mobEhp: 0, mobDps: 0, roomEhp: 0, roomMobs: 0, bossEhp: 0, bossDps: 0, miniEhp: 0, miniSeen: 0, bossAtk: 0, miniAtk: 0, bossType: null, miniType: null, xp: 0, relicOffers: 0 });
+  for (let f = 1; f <= 10; f++) out.push({ mobEhp: 0, mobDps: 0, heavyShare: 0, roomEhp: 0, roomMobs: 0, bossEhp: 0, bossDps: 0, miniEhp: 0, miniSeen: 0, bossAtk: 0, miniAtk: 0, bossType: null, miniType: null, xp: 0, relicOffers: 0 });
   for (let seed = 0; seed < seeds; seed++) {
     reseed(1000 + party * 31 + seed);
     const room = startRoom(Array.from({ length: party }, (_, i) => CLASS_ORDER[i % CLASS_ORDER.length]));
@@ -399,7 +415,8 @@ function measureFloors(party: number, seeds: number): FloorStats[] {
       const waveCount = waveMonsterCount(f, party);
       let roomEhp = 0; let roomMobs = 0; let xp = 0;
       for (const r of fightRooms) {
-        const ms = r.monsterIds.map((id) => monsters.find((m) => m.state.id === id)).filter((m): m is Monster => !!m);
+        // The Bekçi is its own fight (miniSec column); its room's escort still counts.
+        const ms = r.monsterIds.map((id) => monsters.find((m) => m.state.id === id)).filter((m): m is Monster => !!m && !isMiniBoss(m.state.type));
         roomEhp += ms.reduce((a, m) => a + ehp(m), 0) + r.wavesRemaining * waveCount * mobEhp;
         roomMobs += ms.length + r.wavesRemaining * waveCount;
         for (const m of ms) {
@@ -409,9 +426,13 @@ function measureFloors(party: number, seeds: number): FloorStats[] {
         xp += r.wavesRemaining * waveCount * mean(plain.map((m) => MONSTER_STATS[m.state.type].xp)) * MONSTER_XP_MULT;
       }
       if (boss) xp += MONSTER_STATS[boss.state.type].xp;
+      if (mini && fightRooms.some((r) => r.id === mini.roomId)) xp += MONSTER_STATS[mini.state.type].xp * (mini.isChampion() ? CHAMPION_XP_MULT : mini.state.isElite ? 3 : 1) * MONSTER_XP_MULT;
       const s = out[f - 1];
       s.mobEhp += mobEhp / seeds;
       s.mobDps += mean(plain.map(dps)) / seeds;
+      // Damage-weighted share of telegraph weight (shared/difficulty.ts → telegraphHitMult is linear in it).
+      const tw = (m: Monster): number => Math.max(0, Math.min(1, (ATTACK_PROFILES[m.state.type].windupTicks - TELEGRAPH_WEIGHT.chipTicks) / (TELEGRAPH_WEIGHT.heavyTicks - TELEGRAPH_WEIGHT.chipTicks)));
+      s.heavyShare += plain.reduce((a, m) => a + dps(m) * tw(m), 0) / Math.max(1e-6, plain.reduce((a, m) => a + dps(m), 0)) / seeds;
       s.roomEhp += roomEhp / Math.max(1, fightRooms.length) / seeds;
       s.roomMobs += roomMobs / Math.max(1, fightRooms.length) / seeds;
       s.bossEhp += (boss ? ehp(boss) : 0) / seeds;
@@ -442,13 +463,15 @@ function measureFloors(party: number, seeds: number): FloorStats[] {
 /** Hamleler (zincir + Ritim) modelde açık mı — sınıf dengesi bölümü kapatıp karşılaştırır. */
 let movesOn = true;
 
-type BuildKind = 'bare' | 'typical' | 'focused';
+type BuildKind = 'bare' | 'typical' | 'plain' | 'focused';
 const XP_SCALE: Record<number, number> = XP_SHARE_BY_PLAYERS;
 
 type Snapshot = {
   level: number; relics: number; dps: number; ehp: number; maxHp: number; sustain: number; build: ComputedBuild; player: Player;
   /** DPS with a pack on the target (area attacks catch more), and HP/s this class restores to allies. */
   crowdDps: number; support: number;
+  /** Share of an ally's damage this build adds to each nearby ally (aura buffs × allies × uptime). */
+  allyBuff: number;
 };
 
 /**
@@ -481,7 +504,16 @@ function walkClass(cls: PlayerClass, party: number, diff: DifficultyId, floors: 
         if (cardKind(c) === 'talent') sc = 5;
         if (cardKind(c) === 'relic') {
           const def = RELICS[cardPayload(c) as RelicId];
-          if (def.tags.some((t) => FOCUS[cls].includes(t))) sc += 6;
+          // The plan: fill each Sınıf Uyumu tag to its set first, then deepen them.
+          const counts = fx.buildOf(p).tagCounts;
+          const fresh = !fx.relicsOf(p).some((r) => r.id === def.id);
+          let focus = 0;
+          for (const t of def.tags) {
+            if (!FOCUS[cls].includes(t)) continue;
+            const core = CLASS_RESONANCE[cls].tags.includes(t);
+            focus = Math.max(focus, core && fresh && counts[t] < RESONANCE_TAG_NEED ? 9 : 5);
+          }
+          sc += focus;
           if (evoDef && def.id === evoDef.relicId) sc += 6;
         }
         if (sc > bestScore) { bestScore = sc; best = c; }
@@ -489,9 +521,18 @@ function walkClass(cls: PlayerClass, party: number, diff: DifficultyId, floors: 
       return best;
     }
     // typical: what a bot would take, but its own DPS branch for the talents.
+    // plain: a player without a class plan — the bot's card sense (talents, rarity,
+    // set thresholds, evolution) minus its role taste, which already steers bots
+    // toward their class's Sınıf Uyumu. The focused build is measured against it.
     const t = cards.find((c) => cardKind(c) === 'talent');
     if (t && !p.state.talentBranch) return cards.find((c) => TALENT_TREE[cls].find((x) => x.id === cardPayload(c))?.branch === branch) ?? t;
-    return botPickCard(p, cards, fx.relicsOf(p)) ?? cards[0];
+    if (kind === 'typical') return botPickCard(p, cards, fx.relicsOf(p)) ?? cards[0];
+    let best = cards[0]; let bestScore = -Infinity;
+    for (const c of cards) {
+      const sc = plainCardScore(p, c, fx.relicsOf(p));
+      if (sc > bestScore) { bestScore = sc; best = c; }
+    }
+    return best;
   };
   const drain = (): void => {
     for (let guard = 0; guard < 40; guard++) {
@@ -537,6 +578,23 @@ function walkClass(cls: PlayerClass, party: number, diff: DifficultyId, floors: 
     xp += gained / 2;
   }
   return shots;
+}
+
+/** botCardScore without the role taste: what a planless player sees in a card. */
+const PLAIN_RARITY: Record<string, number> = { common: 5, rare: 7, epic: 9, legendary: 12 };
+function plainCardScore(p: Player, card: string, owned: readonly { id: RelicId; rank: number }[]): number {
+  if (cardKind(card) !== 'relic') return botCardScore(p, card, owned);
+  const id = cardPayload(card) as RelicId;
+  const def = RELICS[id];
+  const have = owned.find((r) => r.id === id);
+  if (have && have.rank >= RELIC_MAX_RANK) return 0;
+  let score = PLAIN_RARITY[def.rarity];
+  if (have) return score + 0.5;
+  const counts = computeBuild(owned).tagCounts;
+  for (const tag of def.tags) if (SET_BONUSES[tag].some((b) => b.need === counts[tag] + 1)) score += 3;
+  const evo = EVOLUTION_IDS.map((e) => EVOLUTIONS[e]).find((e) => e.relicId === id);
+  if (evo && evo.weaponId === p.getWeapon().id) score += 8;
+  return score;
 }
 
 const isBossFloorIndex = (f: number): boolean => [3, 5, 7, 8, 10].includes(f);
@@ -624,6 +682,11 @@ function snapshot(p: Player, fx: RelicEffects, cls: PlayerClass, party: number, 
     support += perHit * hitsPerSec * MODEL.hitRate * MODEL.healEfficiency;
   }
 
+  // Auras for the party (Ortak Ocak, the coop set, Işık Korosu): regen as support,
+  // the attack/crit buff as a share of the allies' damage (buildPower folds it in).
+  support += pr.allyRegen * allies * MODEL.allyUptime * MODEL.healEfficiency;
+  const allyBuff = (pr.allyAttackPct + pr.allyCrit * 0.6) * allies * MODEL.allyUptime;
+
   // Survivability.
   const dr = (DEF_K / (DEF_K + p.state.defense)) * p.blessingMods.damageTakenMult * (1 - Math.min(0.5, t.dodgeChance));
   const barrierPerSec = pr.barrierEvery > 0 ? p.state.maxHp * pr.barrierPct / (pr.barrierEvery / TICK_RATE) : 0;
@@ -633,7 +696,7 @@ function snapshot(p: Player, fx: RelicEffects, cls: PlayerClass, party: number, 
   const evoHeal = evo?.id === 'kan_hasadi' ? Math.min(hitsPerSec * 2, 4) * p.state.maxHp * 0.01 : 0;
   const sustain = lifesteal + regen + critHeal + evoHeal + barrierPerSec;
   const ehp = p.state.maxHp / dr;
-  return { level: p.state.level, relics: fx.relicsOf(p).length, dps, ehp, maxHp: p.state.maxHp, sustain, build, player: p, crowdDps, support };
+  return { level: p.state.level, relics: fx.relicsOf(p).length, dps, ehp, maxHp: p.state.maxHp, sustain, build, player: p, crowdDps, support, allyBuff };
 }
 
 /**
@@ -641,16 +704,20 @@ function snapshot(p: Player, fx: RelicEffects, cls: PlayerClass, party: number, 
  * crowd (area attacks catch more of a pack); survivability counts the class's
  * own sustain and the HP it gives the rest of the party (10 s of either).
  */
-function buildPower(s: Snapshot): number {
-  return Math.sqrt((s.dps + s.crowdDps) / 2 * (s.ehp + (s.sustain + s.support) * 10));
+function buildPower(s: Snapshot, allyDps = 0): number {
+  return Math.sqrt(((s.dps + s.crowdDps) / 2 + s.allyBuff * allyDps) * (s.ehp + (s.sustain + s.support) * 10));
 }
 
 type Row = {
   floor: number; level: number; relics: number;
   dpsBare: number; dps: number; dpsFocused: number;
-  /** Focused build's power over the typical build's, averaged per class (buildPower). */
+  /** Focused build's power over the planless (plain) build's, averaged per class (buildPower). */
   focusPower: number;
-  ttkMob: number; roomSec: number; roomLoss: number; roomLossBare: number; bossSec: number;
+  /** The same, per class (CLASS_ORDER). */
+  focusByClass: number[];
+  ttkMob: number; roomSec: number; roomLoss: number;
+  /** Room loss before the per-room top-up (MODEL.roomHeal): what the curve checks smooth. */
+  roomGross: number; roomLossBare: number; bossSec: number;
   /** Bekçi fight on this floor (0 if the floor has none). */
   miniSec: number;
 };
@@ -694,9 +761,9 @@ function bossFightSec(rawSec: number, mini: boolean): number {
 function curve(party: number, diff: DifficultyId, floors: FloorStats[], seeds = 3): Row[] {
   const D = DIFFICULTIES[diff];
   const rows: Row[] = [];
-  const per: Record<BuildKind, Snapshot[][]> = { bare: [], typical: [], focused: [] };
+  const per: Record<BuildKind, Snapshot[][]> = { bare: [], typical: [], plain: [], focused: [] };
   for (const cls of CLASS_ORDER) {
-    for (const kind of ['bare', 'typical', 'focused'] as BuildKind[]) {
+    for (const kind of ['bare', 'typical', 'plain', 'focused'] as BuildKind[]) {
       const runs = kind === 'bare' ? 1 : seeds;
       for (let s = 0; s < runs; s++) per[kind].push(walkClass(cls, party, diff, floors, kind, 500 + s * 17 + CLASS_ORDER.indexOf(cls)));
     }
@@ -708,22 +775,29 @@ function curve(party: number, diff: DifficultyId, floors: FloorStats[], seeds = 
       return xs.reduce((a, b) => a + b, 0) / xs.length;
     };
     const dps = avg('typical', (s) => s.dps);
+    const allyDps = avg('typical', (s) => (s.dps + s.crowdDps) / 2);
     const mobEhp = fs.mobEhp * D.monsterHp;
     const roomEhp = fs.roomEhp * D.monsterHp;
     const roomSec = roomEhp / (dps * party);
     // HP lost in a room: monsters on you × their damage × the share that lands, against your EHP and sustain.
-    const loss = (kind: BuildKind): number => avg(kind, (s) => {
+    const loss = (kind: BuildKind, gross = false): number => avg(kind, (s) => {
       const engaged = Math.min(MODEL.engagedPerPlayer, fs.roomMobs / party);
-      const incoming = engaged * fs.mobDps * D.monsterDamage * MODEL.hitTaken;
+      const weight = D.chipHitMult + (D.heavyHitMult - D.chipHitMult) * fs.heavyShare;
+      const incoming = engaged * fs.mobDps * D.monsterDamage * weight * MODEL.hitTaken;
       const sec = roomEhp / (s.dps * party);
       const lost = incoming * sec * (s.maxHp / s.ehp) - s.sustain * sec;
-      return Math.max(0, lost / s.maxHp - MODEL.roomHeal);
+      return gross ? lost / s.maxHp : Math.max(0, lost / s.maxHp - MODEL.roomHeal);
     });
     rows.push({
       floor: f, level: avg('typical', (s) => s.level), relics: avg('typical', (s) => s.relics),
       dpsBare: avg('bare', (s) => s.dps), dps, dpsFocused: avg('focused', (s) => s.dps),
-      focusPower: per.focused.reduce((a, run, i) => a + buildPower(run[f - 1]) / buildPower(per.typical[i][f - 1]), 0) / per.focused.length,
-      ttkMob: mobEhp / dps, roomSec, roomLoss: loss('typical'), roomLossBare: loss('bare'),
+      focusByClass: CLASS_ORDER.map((_, ci) => {
+        let sum = 0;
+        for (let k = 0; k < seeds; k++) sum += buildPower(per.focused[ci * seeds + k][f - 1], allyDps) / buildPower(per.plain[ci * seeds + k][f - 1], allyDps);
+        return sum / seeds;
+      }),
+      focusPower: per.focused.reduce((a, run, i) => a + buildPower(run[f - 1], allyDps) / buildPower(per.plain[i][f - 1], allyDps), 0) / per.focused.length,
+      ttkMob: mobEhp / dps, roomSec, roomLoss: loss('typical'), roomGross: loss('typical', true), roomLossBare: loss('bare'),
       bossSec: fs.bossEhp > 0 ? bossFightSec(fs.bossEhp * D.monsterHp / (dps * party), false) : 0,
       miniSec: fs.miniEhp > 0 ? bossFightSec(fs.miniEhp * D.monsterHp / (dps * party), true) : 0,
     });
@@ -750,16 +824,22 @@ const floorsByParty: Record<number, FloorStats[]> = {};
 // Six maps per party: rooms hold fewer, sturdier bodies now, so three maps left the
 // per-floor monster mean at the mercy of one odd pack.
 for (const party of [1, 2, 3, 4]) floorsByParty[party] = measureFloors(party, 6);
+if (process.env.POWER_FLOORS) for (const party of [1, 4]) for (const [i, s] of floorsByParty[party].entries()) console.log(`  p${party} k${i + 1} mobEhp ${s.mobEhp.toFixed(0)} mobDps ${s.mobDps.toFixed(1)} roomEhp ${s.roomEhp.toFixed(0)} mobs ${s.roomMobs.toFixed(1)} xp ${s.xp.toFixed(0)} relic ${s.relicOffers.toFixed(2)}`);
 
 const curves: Record<string, Row[]> = {};
 for (const party of [1, 2, 3, 4]) {
   for (const diff of DIFFICULTY_ORDER) {
-    curves[`${party}:${diff}`] = curve(party, diff, floorsByParty[party], 3);
+    curves[`${party}:${diff}`] = curve(party, diff, floorsByParty[party], 6);
   }
 }
 for (const party of [1, 2, 4]) printCurve(`${party} oyuncu · Normal`, curves[`${party}:normal`]);
 printCurve('1 oyuncu · Kâbus', curves['1:nightmare']);
 if (verbose) for (const key of Object.keys(curves)) printCurve(key, curves[key]);
+// Compact view of the whole grid: room HP loss per floor (typical build) and time to kill one monster.
+console.log('\n  oda can kaybı % / kat (olağan build), 1-4 oyuncu × 4 zorluk');
+for (const key of Object.keys(curves)) {
+  console.log(`  ${key.padEnd(12)} ${curves[key].map((r) => (r.roomLoss * 100).toFixed(0).padStart(3)).join(' ')}   ttk ${curves[key].map((r) => r.ttkMob.toFixed(1)).join(' ')}`);
+}
 if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map((f) => f.relicOffers.toFixed(2)).join(' '));
 
 {
@@ -805,14 +885,30 @@ if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map(
   const focusGap = [1, 2, 3, 4].map((n) => curves[`${n}:normal`][9]).reduce((a, r) => a + r.focusPower, 0) / 4;
   if (verbose) {
     for (const cls of CLASS_ORDER) {
-      const t = walkClass(cls, 2, 'normal', floorsByParty[2], 'typical', 500 + CLASS_ORDER.indexOf(cls))[9];
+      let tOn = 0; let fOn = 0;
+      for (let k = 0; k < 8; k++) {
+        if (walkClass(cls, 3, 'normal', floorsByParty[3], 'plain', 300 + k * 7)[9].build.resonance) tOn++;
+        if (walkClass(cls, 3, 'normal', floorsByParty[3], 'focused', 300 + k * 7)[9].build.resonance) fOn++;
+      }
+      console.log(`    uyum ${cls}: plansız ${tOn}/8 · odaklı ${fOn}/8`);
+    }
+    for (const cls of CLASS_ORDER) {
+      const t = walkClass(cls, 2, 'normal', floorsByParty[2], 'plain', 500 + CLASS_ORDER.indexOf(cls))[9];
       const f = walkClass(cls, 2, 'normal', floorsByParty[2], 'focused', 500 + CLASS_ORDER.indexOf(cls))[9];
       const sets = (b: ComputedBuild): string => Object.entries(b.tagCounts).filter(([, n]) => n >= 2).map(([k, n]) => `${k}${n}`).join(',');
+      if (process.env.POWER_RELICS) console.log(`      olağan ${t.player.state.relics} res=${t.build.resonance} ehp ${t.ehp.toFixed(0)}\n      odaklı ${f.player.state.relics} res=${f.build.resonance} ehp ${f.ehp.toFixed(0)} dps ${t.dps.toFixed(0)}→${f.dps.toFixed(0)} crowd ${t.crowdDps.toFixed(0)}→${f.crowdDps.toFixed(0)}`);
       console.log(`    odak ${cls}: güç ${(buildPower(f) / buildPower(t)).toFixed(2)}× DPS ${(f.dps / t.dps).toFixed(2)}× · olağan ${t.relics} [${sets(t.build)}] ${t.player.state.evolved ?? '-'} · odaklı ${f.relics} [${sets(f.build)}] ${f.player.state.evolved ?? '-'} ${f.player.getWeapon().id}`);
     }
   }
-  check('odaklı build olağandan belirgin güçlü: 10. katta güç ≥ 1.15× (sınıf başına, 1-4 oyuncu ortalaması)',
-    focusGap >= 1.15 && n1[9].focusPower >= 1.05, `${focusGap.toFixed(2)}× (tek: ${n1[9].focusPower.toFixed(2)}×)`);
+  const focusCls = CLASS_ORDER.map((_, ci) => [1, 2, 3, 4].reduce((a, n) => a + curves[`${n}:normal`][9].focusByClass[ci], 0) / 4);
+  console.log('  odaklı / plansız güç, 10. kat (1-4 oyuncu ortalaması): ' + CLASS_ORDER.map((c, i) => `${c} ${focusCls[i].toFixed(2)}`).join(' · '));
+  check('odaklı build plansızdan belirgin güçlü: 10. katta güç ≥ 1.25× ortalama, her sınıf ≥ 1.15× (1-4 oyuncu ortalaması)',
+    focusGap >= 1.25 && focusCls.every((x) => x >= 1.15) && n1[9].focusPower >= 1.05, `${focusGap.toFixed(2)}× (tek: ${n1[9].focusPower.toFixed(2)}×)`);
+  check('Sınıf Uyumu her sınıfın odaklı build\'inde 10. kata kadar açılır (çoğu koşu)', CLASS_ORDER.every((c) => {
+    let on = 0;
+    for (let k = 0; k < 4; k++) if (walkClass(c, 2, 'normal', floorsByParty[2], 'focused', 900 + k * 13 + CLASS_ORDER.indexOf(c))[9].build.resonance) on++;
+    return on >= 3;
+  }));
   check('geç katta build ister: çıplak build 10. katta belirgin zorlanır', n1[9].roomLossBare >= n1[9].roomLoss * 1.25, `${(n1[9].roomLossBare * 100).toFixed(0)}% / ${(n1[9].roomLoss * 100).toFixed(0)}%`);
   check('erken katlarda build şart değil (1. kat çıplak ≈ olağan)', n1[0].dps / n1[0].dpsBare < 1.25);
   const monotonic = n1.every((r, i) => i === 0 || (r.dps > n1[i - 1].dps * 0.98 && floorsByParty[1][i].mobEhp > floorsByParty[1][i - 1].mobEhp));
@@ -826,6 +922,41 @@ if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map(
   const party4 = curves['4:normal'][9].bossSec / curves['1:normal'][9].bossSec;
   check('4 kişide boss süresi tek kişiye yakın (0.6-1.6×)', party4 >= 0.6 && party4 <= 1.6, `${party4.toFixed(2)}×`);
   check('10. kata kadar ortalama 6+ kalıntı', n1[9].relics >= 6, `${n1[9].relics.toFixed(1)}`);
+
+  // Smooth difficulty: the room HP loss of the typical build climbs floor by floor for
+  // every party size and difficulty — small seeded noise allowed, no step down, no cliff.
+  const bad = (pred: (key: string, prev: number, cur: number, i: number) => boolean): string[] => {
+    const out: string[] = [];
+    for (const key of Object.keys(curves)) {
+      const c = curves[key];
+      for (let i = 1; i < c.length; i++) if (pred(key, c[i - 1].roomLoss * 100, c[i].roomLoss * 100, i)) out.push(`${key} k${i}→${i + 1} ${(c[i - 1].roomLoss * 100).toFixed(0)}→${(c[i].roomLoss * 100).toFixed(0)}`);
+    }
+    return out;
+  };
+  const dips = bad((_, prev, cur) => cur < prev - Math.max(4, prev * 0.15));
+  check('oda zorluğu kat kat yükselir (düşüş ≤ 4 puan ya da %15; 1-4 oyuncu × 4 zorluk)', dips.length === 0, dips.join(' · '));
+  const cliffs = bad((_, prev, cur) => cur > Math.max(prev * 1.6, prev + 7));
+  check('kat geçişinde uçurum yok (bir sonraki kat ≤ 1.6× ya da +7 puan)', cliffs.length === 0, cliffs.join(' · '));
+  const rises = DIFFICULTY_ORDER.filter((d) => d !== 'easy').every((d) => [1, 2, 3, 4].every((n) => {
+    const c = curves[`${n}:${d}`];
+    return c[9].roomLoss >= c[0].roomLoss + 0.05 && c[9].roomLoss >= c[2].roomLoss;
+  }));
+  check('10. kat 1. ve 3. kattan belirgin zor (Normal ve üstü, 1-4 oyuncu)', rises);
+  const unfair: string[] = [];
+  for (const d of DIFFICULTY_ORDER) {
+    for (let i = 0; i < 10; i++) {
+      const solo = curves[`1:${d}`][i].roomLoss * 100;
+      const four = curves[`4:${d}`][i].roomLoss * 100;
+      if (Math.abs(four - solo) > Math.max(solo * 0.35, 5)) unfair.push(`${d} k${i + 1} ${solo.toFixed(0)}/${four.toFixed(0)}`);
+    }
+  }
+  check('4 kişide oda zorluğu tek kişiye yakın (±%35 ya da ±5 puan, her kat ve zorluk)', unfair.length === 0, unfair.join(' · '));
+  const ttkCliff: string[] = [];
+  for (const key of Object.keys(curves)) {
+    const c = curves[key];
+    for (let i = 1; i < c.length; i++) if (c[i].ttkMob > c[i - 1].ttkMob * 1.6) ttkCliff.push(`${key} k${i + 1}`);
+  }
+  check('tek düşmanı öldürme süresi kattan kata ≤ 1.6× uzar', ttkCliff.length === 0, ttkCliff.join(' · '));
 }
 
 // ===========================================================================
@@ -858,7 +989,8 @@ section('Boss darbeleri tek vuruşta öldürmez (Normal, beklenen seviye, en kı
       const frail = walks.reduce((best, run, i) => (run[f - 1].ehp < best.ehp ? { ehp: run[f - 1].ehp, cls: CLASS_ORDER[i] } : best), { ehp: Infinity, cls: '' as string });
       for (const [type, atk] of [[fs.bossType, fs.bossAtk], [fs.miniType, fs.miniAtk]] as Array<[MonsterType | null, number]>) {
         if (!type || atk <= 0) continue;
-        const hit = atk * (BIG_HIT[type] ?? 2) * DIFFICULTIES.normal.monsterDamage;
+        // Big moves are telegraphed: they carry the heavy-hit weight (shared/difficulty.ts).
+        const hit = atk * (BIG_HIT[type] ?? 2) * DIFFICULTIES.normal.monsterDamage * DIFFICULTIES.normal.heavyHitMult;
         const ratio = hit / frail.ehp;
         if (ratio > worst.ratio) worst = { ratio, text: `${party}p k${f} ${type}: ${hit.toFixed(0)} ham vs ${frail.cls} ${frail.ehp.toFixed(0)} EHP` };
         if (party === 2 || verbose) rows.push(`${verbose ? party + 'p ' : ''}k${f} ${type.replace('boss_', '')} ${(ratio * 100).toFixed(0)}%${verbose ? ` (atk ${atk.toFixed(0)}, ${frail.cls} ${frail.ehp.toFixed(0)})` : ''}`);
@@ -876,12 +1008,15 @@ section('Sınıf dengesi (hamleler dahil: zincir, Bitiriş, Ritim)');
   // half single target, half a crowd (area attacks catch more of a pack);
   // survivability counts the class's own sustain and, for the healer, the HP it
   // gives the rest of the party (10 s of either, like the rest of the model).
-  const power = buildPower;
+  // Aura buffs count against the party's mean damage (the allies they land on).
+  const meanDps = (xs: Snapshot[]): number => xs.reduce((a, s) => a + (s.dps + s.crowdDps) / 2, 0) / xs.length;
   const powerTable = (): number[][] => {
     const out: number[][] = [];
     for (const party of [1, 2, 3, 4]) {
       for (const diff of DIFFICULTY_ORDER) {
-        out.push(CLASS_ORDER.map((cls) => power(walkClass(cls, party, diff, floorsByParty[party], 'typical', 700 + CLASS_ORDER.indexOf(cls))[9])));
+        const xs = CLASS_ORDER.map((cls) => walkClass(cls, party, diff, floorsByParty[party], 'typical', 700 + CLASS_ORDER.indexOf(cls))[9]);
+        const ref = meanDps(xs);
+        out.push(xs.map((x) => buildPower(x, ref)));
       }
     }
     return out;
@@ -890,13 +1025,16 @@ section('Sınıf dengesi (hamleler dahil: zincir, Bitiriş, Ritim)');
   {
     const shots = new Map<PlayerClass, Snapshot[]>();
     for (const cls of CLASS_ORDER) {
-      shots.set(cls, [2, 3, 4].map((party) => walkClass(cls, party, 'normal', floorsByParty[party], 'typical', 700 + CLASS_ORDER.indexOf(cls))[9]));
+      // Three seeds per party size: one walk leaves a class at the mercy of its offers.
+      shots.set(cls, [2, 3, 4].flatMap((party) => [0, 1, 2].map((k) => walkClass(cls, party, 'normal', floorsByParty[party], 'typical', 700 + k * 31 + CLASS_ORDER.indexOf(cls))[9])));
     }
     const avg = (cls: PlayerClass, pick: (s: Snapshot) => number): number => {
       const xs = shots.get(cls)!;
       return xs.reduce((a, x) => a + pick(x), 0) / xs.length;
     };
-    const pw = CLASS_ORDER.map((c) => avg(c, power));
+    const nShots = shots.get(CLASS_ORDER[0])!.length;
+    const refs = Array.from({ length: nShots }, (_, k) => meanDps(CLASS_ORDER.map((c) => shots.get(c)![k])));
+    const pw = CLASS_ORDER.map((c) => shots.get(c)!.reduce((a, x, k) => a + buildPower(x, refs[k]), 0) / nShots);
     const mean = pw.reduce((a, b) => a + b, 0) / pw.length;
     const ehpMean = CLASS_ORDER.reduce((a, c) => a + avg(c, (s) => s.ehp), 0) / CLASS_ORDER.length;
     console.log('  2-4 oyuncu · Normal, 10. kat: sınıf   güç   tek/kalabalık DPS   EHP   destek/sn');

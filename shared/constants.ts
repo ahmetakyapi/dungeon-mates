@@ -67,6 +67,62 @@ export const MIN_MONSTERS_PER_ROOM = 3;
  */
 export const CROWD_BY_PLAYERS: Record<number, number> = { 1: 0.85, 2: 1.15, 3: 1.35, 4: 1.55 };
 
+/**
+ * Parti boyu ölçeği (Monster.scaleForPlayerCount): fazladan her oyuncu için can ve
+ * saldırı payı. Sıradan canavar paketin büyümesiyle (CROWD_BY_PLAYERS) birlikte
+ * okunur — ikisinin çarpımı 4 kişide tek kişiye yakın oda süresi verecek kadar.
+ * Boss yalnızdır: canı takımın toplam hasarına yetişmeli.
+ */
+export const PARTY_SCALE = { monsterHp: 0.2, bossHp: 0.95, attack: 0.15 } as const;
+/**
+ * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),
+ * parti boyu başına (2-3 kişinin paketi ve XP payı 4 kişiden farklı büyür).
+ * Parti ilk katlarda daha çok XP toplayıp tek kişiden önde gider (seviye 6 / 4),
+ * geç katlarda kalabalık oda zaten uzar: erken pay büyük, geç pay küçük.
+ */
+/**
+ * Parti payının "fazladan oyuncu" ağırlığı (sıradan canavar; boss düz n-1 alır).
+ * 2-3 kişilik oda paketi (CROWD_BY_PLAYERS) ve XP payı 4 kişiden farklı büyüdüğü
+ * için doğrusal değil: check:power her boyu tek kişiyle aynı oda zorluğunda tutar.
+ */
+export const PARTY_SIZE_WEIGHT: Record<number, number> = { 1: 0, 2: 0.83, 3: 1.43, 4: 3 };
+export const PARTY_SCALE_BY_FLOOR: Readonly<Record<number, readonly number[]>> = {
+  2: [2.42, 2.39, 1.41, 1.6, 1.15, 1.51, 0.81, 0.81, 0.69, 0.64],
+  3: [2.5, 2.3, 1.5, 1.79, 0.68, 1.09, 0.95, 1.2, 0.92, 0.69],
+  4: [1.35, 2.04, 1.8, 2.01, 1.2, 1.03, 0.92, 0.83, 0.96, 0.74],
+};
+
+/**
+ * Sıradan canavarın kat eğrisi: kat çarpanının (DungeonGenerator FLOOR_CONFIG,
+ * boss'larla ortak) üstüne yalnız boss olmayanlara binen can ve saldırı payı.
+ * Oyuncunun gücü 2-4. katlarda (ilk ustalıklar, ilk tılsımlar) sıçrar; boss
+ * sürelerine dokunmadan oda zorluğunu kat kat düzgün yükseltmek için burada.
+ * 10'dan derin katlar son değeri kullanır. check:power eğriyi denetler.
+ */
+export const MOB_FLOOR_CURVE = {
+  hp: [1, 0.95, 1, 1.12, 1.12, 0.92, 1, 1.06, 1.11, 1.06],
+  attack: [0.95, 0.7, 0.88, 1.33, 1.14, 1.1, 0.92, 1.08, 1.22, 1.13],
+} as const;
+/**
+ * Tek kişilik oyunda sıradan canavarın can payı, kata göre (Monster.scaleForSolo).
+ * Erken katlarda yalnız oyuncu partiden düşük seviyede (az XP) — daha az can; geç
+ * katlarda tek başına tılsım/ustalık birikimi partiyi yakalar — pay yükselir.
+ * Boss'lar sabit SOLO_BOSS_HP.
+ */
+export const SOLO_MOB_HP_BY_FLOOR: readonly number[] = [0.7, 0.62, 0.66, 0.7, 0.71, 0.82, 0.79, 0.82, 0.85, 0.88];
+export const SOLO_BOSS_HP = 0.85;
+
+/**
+ * Kat boss'unun (Bekçi değil) kat başına can payı: güç eğrisi tılsım ve uyumla
+ * yükseldikçe ara boss'lar 45-90 sn, Karanmir belirgin en uzun dövüş kalsın diye.
+ */
+export const BOSS_FLOOR_HP: readonly number[] = [1, 1, 0.92, 1, 1.05, 1, 1.08, 1.15, 1, 1.3];
+
+export function mobFloorCurve(floor: number): { hp: number; attack: number } {
+  const i = Math.max(0, Math.min(MOB_FLOOR_CURVE.hp.length - 1, Math.floor(floor) - 1));
+  return { hp: MOB_FLOOR_CURVE.hp[i], attack: MOB_FLOOR_CURVE.attack[i] };
+}
+
 /** Takviye dalgasının gövde sayısı (oda dalgaları; Meydan kendi sayısını kullanır). */
 export function waveMonsterCount(floor: number, players: number): number {
   const p = Math.max(1, Math.min(4, Math.floor(players)));

@@ -49,6 +49,13 @@ export type DifficultyDef = {
   eliteSecondAffix: number;
   /** Boss'un faz geçişinde çağırdığı yardımcıların elit olma olasılığı. */
   eliteAddChance: number;
+  /**
+   * Beceri ödülü: telegrafı uzun (kaçılabilir) darbelerin ve kurulan tehlike
+   * alanlarının hasar çarpanı — yerinde durup yiyen cezalanır.
+   */
+  heavyHitMult: number;
+  /** Telegrafı kısa sürü/sıyırma vuruşlarının çarpanı (kaçması zor olan az acıtır). */
+  chipHitMult: number;
 };
 
 /** Hiçbir kademede, hiçbir saldırının telegrafı bundan kısa olamaz (tick). */
@@ -61,7 +68,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     monsterHp: 0.8, monsterDamage: 0.75, eliteChance: 0.6,
     gold: 0.9, xp: 0.9, soloLives: 3, potionDrop: 1.25, shardMult: 0.75,
     telegraphMult: 1.2, abilityHaste: 0.8, attackCooldownMult: 1.2, bossExtra: 0,
-    eliteSecondAffix: 0, eliteAddChance: 0,
+    eliteSecondAffix: 0, eliteAddChance: 0, heavyHitMult: 1, chipHitMult: 0.95,
   },
   normal: {
     id: 'normal', name: 'Normal', color: '#facc15',
@@ -69,28 +76,42 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     monsterHp: 1, monsterDamage: 1, eliteChance: 1,
     gold: 1, xp: 1, soloLives: 2, potionDrop: 1, shardMult: 1,
     telegraphMult: 1, abilityHaste: 1, attackCooldownMult: 1, bossExtra: 0,
-    eliteSecondAffix: 0.08, eliteAddChance: 0,
+    eliteSecondAffix: 0.08, eliteAddChance: 0, heavyHitMult: 1.15, chipHitMult: 0.9,
   },
   hard: {
     id: 'hard', name: 'Zor', color: '#f97316',
     description: 'Daha sık özel hamle, daha kısa telegraf, çift özellikli elitler. Altın ve XP artar.',
     monsterHp: 1.25, monsterDamage: 1.25, eliteChance: 1.4,
-    gold: 1.25, xp: 1.15, soloLives: 2, potionDrop: 0.9, shardMult: 1.5,
+    gold: 1.25, xp: 1.1, soloLives: 2, potionDrop: 0.9, shardMult: 1.5,
     telegraphMult: 0.88, abilityHaste: 1.2, attackCooldownMult: 0.85, bossExtra: 0,
-    eliteSecondAffix: 0.3, eliteAddChance: 0.25,
+    eliteSecondAffix: 0.3, eliteAddChance: 0.25, heavyHitMult: 1.25, chipHitMult: 0.86,
   },
   nightmare: {
     id: 'nightmare', name: 'Kâbus', color: '#ef4444',
     description: 'Bosslar bir mekanik fazla, canavarlar durmadan saldırır, tek kişilikte tek can. En büyük ödül.',
     monsterHp: 1.55, monsterDamage: 1.5, eliteChance: 1.9,
-    gold: 1.6, xp: 1.3, soloLives: 1, potionDrop: 0.75, shardMult: 2.25,
+    gold: 1.6, xp: 1.15, soloLives: 1, potionDrop: 0.75, shardMult: 2.25,
     telegraphMult: 0.78, abilityHaste: 1.4, attackCooldownMult: 0.72, bossExtra: 1,
-    eliteSecondAffix: 0.55, eliteAddChance: 0.5,
+    eliteSecondAffix: 0.55, eliteAddChance: 0.5, heavyHitMult: 1.35, chipHitMult: 0.82,
   },
 } as const;
 
 export const DIFFICULTY_ORDER: readonly DifficultyId[] = ['easy', 'normal', 'hard', 'nightmare'];
 export const DEFAULT_DIFFICULTY: DifficultyId = 'normal';
+
+/**
+ * Telegraf ağırlığı: hazırlığı bu kadar tick ya da kısa olan yakın dövüş vuruşu
+ * "sıyırma" (chipHitMult), bu kadar ya da uzun olan "ağır" (heavyHitMult); arası doğrusal.
+ * Taban süre (ATTACK_PROFILES) okunur, kademenin telegraphMult kısaltması değil.
+ */
+export const TELEGRAPH_WEIGHT = { chipTicks: 6, heavyTicks: 12 } as const;
+
+/** Yakın dövüş vuruşunun telegraf ağırlığına göre hasar çarpanı. */
+export function telegraphHitMult(def: DifficultyDef, windupTicks: number): number {
+  const { chipTicks, heavyTicks } = TELEGRAPH_WEIGHT;
+  const t = Math.max(0, Math.min(1, (windupTicks - chipTicks) / (heavyTicks - chipTicks)));
+  return def.chipHitMult + (def.heavyHitMult - def.chipHitMult) * t;
+}
 
 /** Elit şansı hiçbir kademede bunu aşmaz — her odada elit, elit olmaktan çıkar. */
 export const ELITE_CHANCE_CAP = 0.85;
