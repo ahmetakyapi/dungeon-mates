@@ -1,0 +1,82 @@
+---
+paths:
+  - "shared/coop.ts"
+  - "shared/bots.ts"
+  - "server/GameRoom.ts"
+  - "server/CoopDirector.ts"
+  - "server/BotController.ts"
+  - "server/PlayerSpacing.ts"
+  - "src/components/game/coop/**"
+  - "src/components/game/BotControls.tsx"
+  - "src/components/game/Lobby.tsx"
+  - "src/components/game/JoinPrompt.tsx"
+  - "src/game/renderer/CoopFx.ts"
+  - "scripts/coop-check.ts"
+  - "scripts/bot-check.ts"
+  - "scripts/revive-check.ts"
+  - "scripts/lobby-check.ts"
+---
+
+# Oda akışı, botlar ve takım sistemleri
+
+**Oda akışı**: çok oyunculu lobi `room:start` ile sınıf seçimine geçer (odadaki herkes
+basabilir, en az `MIN_PLAYERS_TO_START` = 2 kişi; `GameRoom.startClassSelect`). Sınıf
+seçimi sırasında katılan oyuncuya faz ayrıca gönderilir. Solo'da lobi ve geri sayım yok.
+
+**Davet bağlantısı** `/game?room=KOD` (isim yok) → `JoinPrompt` isim sorar. Oyuncu adı
+`src/lib/player-name.ts`'te saklanır; solo, "Tekrar Oyna" ve landing formu oradan okur.
+
+**Bot yoldaşlar** (`shared/bots.ts`, `server/BotController.ts`): oda sahibi lobide ya da sınıf
+seçiminde en çok `MAX_BOTS` (3) bot ekler/çıkarır (`room:add_bot` / `room:remove_bot`); "Tek Oyna"
+`?bots=n` ile botlu başlar ve o zaman oda co-op kurallarıyla oynar. Bot gerçek bir `Player`'dır
+(`PlayerState.isBot`, kimlik `bot_…`), her tick'te istemcinin göndereceği girdiyi üretir; hile yok,
+aynı bekleme süresi/mana/çarpışma. Botlar insanların açmadığı odaya girmez, merdiveni kendi
+başına kullanmaz, insan kalmayınca oda kapanır, kilitli dövüş odasından kaçarak çıkmaz. Yerdeki tehlikeden çıkışın
+kendi tepki saati var (`groundId`; eskiden her tick sıfırlanıyor, bot ayağındaki çemberden hiç çıkmıyordu), duvar/köşede
+yanlara dener, bir vuruşun dışında beklerken ayağındaki şekil önce gelir. Ustalık dalı `BOT_TALENT_BRANCH`
+(dengeli hasar dağılımı için: Savaşçı Komutan, Büyücü Buz, Okçu İzci, Simyacı Damıtıcı). Sayılar `BOT_TUNING`'de. İstemci:
+`game/BotControls.tsx` (+ `BotChip`). Değişiklikten sonra `npm run check:bots`
+(`BOT_RUNS=n` denge koşusu sayısı, `BOT_DEBUG=1` takılan koşunun dökümü). Koşular birbirinden
+bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectileIds`, `resetZoneIds`,
+`resetLootIds`) ve `resetBotScratch` sıfırlanır; botların eşitlik bozması harita sırasına göre.
+
+**Takım sistemleri** (2+ oyuncu, botlar sayılır; tek kişide `GameState.coop` hiç gönderilmez): veri ve sayılar
+`shared/coop.ts`, kurallar `server/CoopDirector.ts` (GameRoom'da yalnız `[coop]` etiketli kancalar).
+
+- **Uyumlar**: zemin alanından geçen mermi (Kor/Buz/Zehir Mermisi, Sisli Nişan), Şifa Dalgası arındırır (Arınma), iki yönden
+  isabet (Çapraz Ateş), iki oyuncunun yeteneği yakın anda (Ortak Hamle — sınıf çiftinin adı `JOINT_MOVES`),
+  ikili canlandırma (Omuz Omuza); duyuru `coop.fx` (`seq`).
+- **İşaret ve söz**: tek istemci olayı `coop:action`
+  (`ping` · `emote` · `roll` · `vote` · `give`), sunucuda jeton kovası; G'ye dokun / orta tık bağlamsal işaret, G'yi
+  tut çark (`coop/PingWheel.tsx`), dokunmatikte üst sağ düğme, haritaya tık "Buraya".
+- **Son nefes**: düşen oyuncu
+  kanar (`DOWN_TUNING`, zorluğa göre: Kolay 30 sn · Normal 20 · Zor 15 · Kâbus 12; aynı katta her düşüş
+  süreyi kısaltır, `bleedTicksFor`, taban 6-16 sn), kanal sürerken sayaç durur; sürünür ve işaret koyar,
+  iki kişi daha hızlı kaldırır (`REVIVE_TUNING`, `CoopDirector.updateRevives`). Süre biterse **ruh** olur
+  (`PlayerState.ghost`, `downTicks`): kaldırılamaz, yavaş süzülür; savaş odası temizlenince ya da 6 sn
+  sakinlikte (8 karoda canavar yok) %30 canla en yakın canlı oyuncunun yanına döner (`GHOST_TUNING`,
+  kat başına dönüş hakkı: Kolay sınırsız · Normal 4 · Zor 2 · Kâbus 1), Diriliş Totemi de kaldırır;
+  sonraki katta herkes %50 canla döner; kalan hak `CoopState.ghostReturns` ile istemciye gider (ruh kartı gerçek kuralı yazar:
+  kaldırılamaz, oda temizlenince / sakinlikte ya da sonraki katta / Diriliş Totemi'yle döner). Yenilgi: hiçbir insan ayakta değilse ve (canlı biri yoksa ya da
+  ne kanayan insan ne dönüş hakkı kaldıysa) — `GameRoom.checkGameEnd`. Botlar kaldırmaya devam eder;
+  solo kuralları değişmedi (bekleme süreli yeniden doğuş). Görünüm (`GameRenderer.renderDownedMarker` / `renderGhost`,
+  `heroTransitions`): kanayan kahramanın başının üstünde herkesin gördüğü geri sayım halkası + saniye (kanal sürerken
+  amber, son %30'da kırmızı nabız); ruh yarı saydam, soğuk tonlu, süzülüp salınan, arkasında yumuşak hale, yerde
+  soluk gölge; ruha dönüşte mavi motlar, dönüşte mavi ışık sütunu.
+- **Takım Hedefi** kat başına; tamamlanınca ödül
+  oylanır (`TEAM_REWARD_INFO`). Aynı anlama gelen kat hedefiyle birlikte çıkmaz (`GOAL_OVERLAP` →
+  `objectivesBlockedBy`: "Kimse Düşmesin" varken kat hedefi "Kırılmayan Zincir" olmaz; `FloorDirector.rollObjective`
+  aynı zarla sıradakine kayar, tohumlu modlar tohumlu kalır).
+- **Takım ayrışması** (`server/PlayerSpacing.ts`, sayılar `PLAYER_SPACING`, GameRoom'da `[spacing]` kancası): ayaktaki
+  kahramanlar `minDist` (1,6 karo, çizilen kahramandan geniş) altında yumuşakça itilir (tick başına ≤`maxPush`, bot insana
+  yol verir, duvar/lav/kilitli kapıya girmez; takla, ruh, `away` hariç); bir eksende duvara çarpan itme serbest eksene geçer
+  (`slide`: koridorda ard arda dizilirler); dikey mesafe `vertical` (0,77) oranında sayılır (dikine çift ~2,1 karoda ayrışır); yerde kanayanlar yalnız birbirinden ayrışır (`downedDist`, kaldıran üstünde
+  durabilir); botlar insandan biraz daha açık durur (`BOT_SPACING*`).
+- **Takım kararları** (`CoopDock`: ödül oyu, silah zarı) oyun alanında değil sol sütunda parti çerçevelerinin altında
+  (dik telefonda başlığın altında), telefonda tek satır; dövüşte çipe katlanır, çip açar; V oyu sırayla değiştirir.
+  Bekleyen kart seçimi çipi (`BuildPickChip`) de aynı sütunda.
+- **Ganimet**: altın paylaşılır, iki kişinin kullanabildiği silah İhtiyaç/Pas zarına girer, tek sahipliyse ona
+  ayrılır; "Altın Ver". **Takım odaları** (İkiz Mühür, Eş Kollar) temizlenen sıradan odanın üstüne kurulur, merdiveni
+  kilitlemez; botlar diğer taşa/kola geçer (`CoopDirector.botDuty`). Sefer sonu ödülleri `RunSummary.coop`
+  (`computeTeamAwards`, sunucu sayaçları). İstemci `renderer/CoopFx.ts`, `components/game/coop/` (şerit, çark,
+  özet), ses `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:coopsys`.

@@ -1,0 +1,99 @@
+---
+paths:
+  - "shared/modes.ts"
+  - "shared/horde.ts"
+  - "shared/time-rush.ts"
+  - "shared/curses.ts"
+  - "shared/challenges.ts"
+  - "shared/progression.ts"
+  - "shared/codex.ts"
+  - "shared/marks.ts"
+  - "shared/leaderboard.ts"
+  - "shared/run-stats.ts"
+  - "server/ModeDirector.ts"
+  - "server/RunArchive.ts"
+  - "src/lib/*-store.ts"
+  - "src/lib/leaderboard-cache.ts"
+  - "src/lib/profile.ts"
+  - "src/lib/db.ts"
+  - "src/components/game/challenges/**"
+  - "src/components/game/codex/**"
+  - "src/components/records/**"
+  - "src/components/game/ModePicker.tsx"
+  - "src/app/liderlik/**"
+  - "src/app/profil/**"
+  - "src/app/api/**"
+  - "scripts/mode-check.ts"
+  - "scripts/challenge-check.ts"
+  - "scripts/leaderboard-check.ts"
+---
+
+# Modlar, ilerleme, mücadeleler, Kodeks, liderlik
+
+Ekleme adımları `add-mode` skill'i.
+
+**Modlar** (`GameModeId`, `shared/modes.ts`): Sefer (varsayılan), Sonsuz Derinlik, Boss
+Koşusu, Günlük Sefer, **Haftalık Sefer** (ISO haftasından tohumlu harita + o haftanın üç
+sabit mutatörü, zorluk Zor). Oda sahibi lobide ya da sınıf seçiminde belirler (`room:set_mode`),
+`GameState.mode` ile yayılır. Kat ilerleyişi (`nextFloor`, `isFinalFloor`, `isBossFloor`,
+`themeFloorOf`) oradan okunur; "10" elle yazılmaz. 10'dan derin katların adı `floorLore`.
+Günlük Sefer'de harita, kat etkileri ve oda dağıtımı `shared/rng.ts` tohumuyla (UTC gün)
+üretilir, dövüş `Math.random` kalır. **Derin Zindan** (`abyss`, `POSTGAME_MODES`): Karanmir
+yenilince açılır (`ModePicker`), 16-20. katlar (tema 6-10), bosslar 17/18/20 ilk fazı atlar ve
+boşluk yarıkları açar (`abyssal`), seviye 10 + altınla başlar (`ABYSS_*`). Değişiklikten sonra
+`npm run check:modes`.
+
+**Kuşatma / Hız Koşusu / Lanetli Sefer** (`server/ModeDirector.ts`): Kuşatma tek sekizgen meydanda
+20 dalga (`shared/horde.ts`; işaretli doğma, her 3 dalgada elit, her 5'te boss, XP taşları, skor dalga +
+süre, faz `boss`'a geçmez). Hız Koşusu 5 kat + genel saat (`shared/time-rush.ts`; oda/temiz/kat bonusu,
+ara zamanlar, rekor yerelde `src/lib/mode-records.ts`). Lanetli Sefer seçilen lanetlerin ısısı
+(`shared/curses.ts`, `room:set_curses`, oda sahibi; çarpanlar zorluğun üstüne, şard bonusu `curseShards`).
+Durum `GameState.horde` / `.rush` / `.curses`, sonuç `RunSummary.modeResult`. İstemci `hud/ModeHud.tsx`,
+`CursePicker.tsx`, `ModeResultPanel.tsx`.
+
+**Sefer istatistikleri ve ödüller** `shared/run-stats.ts` (`game:run_summary`).
+
+**Kodeks** (`shared/codex.ts` saf, kayıt `src/lib/codex-store.ts`, anahtar `dungeon-mates-codex-v1`): görülen /
+öldürülen canavarlar (boss anlatısı ilk zaferde açılır), tılsımlar, silahlar, Kayıp Sayfalar. Yalnız sunucu
+sayaçlarından (`run_progress` kümeleri birleştirir, `run_summary` bir kez işlenir, `runId`). Panel
+`game/codex/CodexButton` (landing oyna paneli, lobi, oyun sonu). Oyun sonu "Bir Sefer Daha"
+(`floors/RunHooks.tsx`): Kodeks'e yeni girenler, kıl payı, sıradaki rütbe ödülü. Nişanlar (kozmetik kancası):
+kimlikler `shared/marks.ts`, koşullar `progression.ts` → `MARK_UNLOCKS` / `unlockedMarks`.
+
+**Mücadeleler** (`shared/challenges.ts`): her UTC günü 3 günlük (`DAILY_POOL`), her ISO haftası
+3 haftalık (`WEEKLY_POOL`) + sabit "Haftanın Seferi". Seçim tarihten tohumludur
+(`dailyChallenges`, `weeklyChallenges`, `isoWeekKey`); yeni hedef havuza tek satırdır (metrik
+`METRICS` tablosunda yoksa oraya da bir satır). İlerleme **yalnız sunucu sayaçlarından**
+hesaplanır: `RunSummary.party` (`RunPartyFacts`: aile öldürmeleri, kat, kusursuz kat, boss
+süreleri, sandık, Meydan, düşüş) + oyuncu satırları; sefer sürerken aynı sayaçlar
+`game:run_progress` ile 4 sn'de bir gelir. Takım sayaçları odadaki herkese yazılır. İstemci
+sayı uydurmaz; yeni hedef yeni bir sayaç istiyorsa önce sunucuya eklenir.
+
+**İlerleme** (`shared/progression.ts`, saf fonksiyonlar): Zindan Rütbesi (mücadele XP'si, 30
+seviye, 10 adlı rütbe), unvanlar (`TITLES`; `player:set_title` → `PlayerState.title`, lobide
+adın altında), günlük seri (bir gün kaçırmak bozmaz, uzun arada yarıya iner), 23 başarım
+(`ACHIEVEMENTS`, ilerleme `LifetimeStats`'tan). `applyRun` özeti bir kez işler (`runId`),
+ödülü bir kez verir. Yerel kayıt `src/lib/challenge-store.ts` (`dungeon-mates-challenges-v1`;
+ilk açılışta eski meta kayıttan kurulur, şard meta kaydına **eklenir**, hiçbir şey silinmez).
+
+**Kalıntılar** (`META_UPGRADES`): beş birinci kademe + altı ikinci kademe (`tier: 2`). Yeni
+bonus: `MetaBonusPayload` alanı + `GameRoom.handleClassSelect`'te `clampMeta` + `Player`.
+
+**Mücadele arayüzü** `src/components/game/challenges/` (kendi CSS modülü): `ChallengesButton`
+(düğme + panel; landing oyna paneli, lobi, oyun sonu), `ChallengeRuntime` (oyun sayfasındaki
+tek bağlantı: oyun içi izleyici, bildirim, özeti işleme, unvanı bildirme), `ChallengeResults`
+(oyun sonu bloğu), `PlayerTitle`. Değişiklikten sonra `npm run check:challenges`.
+
+**Liderlik ve profil** (Neon Postgres, `DATABASE_URL` yalnız Vercel ortamında / yerelde `.env.local`): kurallar saf
+`shared/leaderboard.ts` (kimlik biçimleri, `rankable`, `summaryToRows`, `playerScore`, tablolar `BOARDS`). Cihaz profili
+`src/lib/profile.ts` (nanoid, localStorage) `player:class_select` → `profileId` ile gider, sunucu doğrular
+(`GameRoom.profileIds`, `[leaderboard]` kancaları) → `PlayerRunStats.profileId` / `isBot`; geliştirme yardımcısı açıksa
+`RunSummary.ranked = false` (`server/RunArchive.ts` → `runsAreRanked`; deneme için üretim dışında `DM_RANK_DEV=1`).
+**Hile koruması**: biten özet sunucu belleğinde ~2 sa durur, `GET /runs/:runId` (`server/index.ts`); oyun sonu
+(`components/records/RunLeaderboardResult.tsx`) yalnız `{ runId, profileId }` POST eder, `/api/runs` özeti oyun
+sunucusundan okuyup idempotent yazar (`src/lib/leaderboard-store.ts`, ON CONFLICT DO NOTHING; ulaşılamazsa 202, istemci
+bir kez yeniden dener). Botlar ve profilsizler satır almaz, kat geçilmemiş sefer sayılmaz. Tablolar `runs` +
+`run_players` ilk kullanımda kurulur (`src/lib/db.ts`). Sayfalar `/liderlik` (tablo/mod/zorluk/zaman süzgeci, okumalar
+`src/lib/leaderboard-cache.ts` ile 60 sn önbellek) ve `/profil/[id]` (`/profil` yerel profile yönlendirir); stiller
+`styles/records.css`, girişler `RecordsLinks` (landing oyna paneli, lobi, oyun sonu). Oyun sonu tablosu
+(`RunSummaryPanel`) herkesin satırını sunucu sayaçlarıyla gösterir. Değişiklikten sonra `npm run check:leaderboard`.

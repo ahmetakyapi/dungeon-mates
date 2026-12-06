@@ -1,0 +1,82 @@
+---
+paths:
+  - "shared/rooms.ts"
+  - "shared/puzzles.ts"
+  - "shared/layouts.ts"
+  - "shared/floors.ts"
+  - "shared/run-events.ts"
+  - "shared/powerups.ts"
+  - "shared/blessings.ts"
+  - "shared/floor-modifiers.ts"
+  - "shared/hazards.ts"
+  - "server/dungeon/**"
+  - "server/PuzzleDirector.ts"
+  - "server/PuzzleLayouts.ts"
+  - "server/FloorDirector.ts"
+  - "server/EventDirector.ts"
+  - "server/PowerUpDirector.ts"
+  - "src/game/renderer/PuzzleFx.ts"
+  - "src/game/renderer/FloorFx.ts"
+  - "src/game/renderer/EventFx.ts"
+  - "src/game/renderer/PowerFx.ts"
+  - "src/components/game/floors/**"
+  - "scripts/map-check.ts"
+  - "scripts/puzzle-check.ts"
+  - "scripts/floor-check.ts"
+  - "scripts/event-check.ts"
+---
+
+# Zindan: odalar, bulmacalar, kat düzenleri, kat keşfi, olaylar, güç küreleri
+
+Ekleme adımları `add-room-or-puzzle` skill'i.
+
+**Oda türleri** (`RoomCategory`, `shared/rooms.ts`): hazine, dinlenme, tuzak, **Sunak**
+(üç kutsamadan biri — `shared/blessings.ts`), **Meydan** (mangalı yak, üç dalga),
+**Şampiyon** (adlı, iki özellikli elit; yalnız boss'suz katlarda). Sunak ve mangal tile
+değil, odanın merkez karosunda duran oda özelliğidir (`featureUsed`).
+
+**Bulmaca odaları** (`'puzzle'`, `shared/puzzles.ts`): beş bulmaca (Basınç Taşları, Taş İtme,
+Mangal Sırası, Işık Aynası, Hafıza Karoları) + beş zamanlama (Diken Koridoru, Alev Çarkı,
+Kaya Yağmuru, Çöken Zemin, Sekme Kulesi). Oda baştan temizdir, merdiveni hiç kilitlemez;
+başlangıç taşına basınca başlar, sandığın kademesi (Bronz/Gümüş/Altın) süre, yanlış ve
+vuruşa göre; kaybetmek yalnız sandığı mühürler. Sayılar ve kat/mod ağırlıkları
+`shared/puzzles.ts` (`PUZZLE_CHANCE_BY_FLOOR`, `PUZZLE_KIND_WEIGHTS_BY_FLOOR`,
+`PUZZLE_MODE_MULT`); düzen `server/PuzzleLayouts.ts` (üreticinin kendi tohumlu akışıyla),
+kurallar `server/PuzzleDirector.ts` (`GameState.puzzles`), istemci `renderer/PuzzleFx.ts` +
+`hud/PuzzleStatus.tsx`. Botlar başlatmaz, iterek/basarak bozmaz, süren odadan çıkar,
+Basınç Taşları'nda boştaki taşı tutar. Değişiklikten sonra `npm run check:puzzles`.
+
+**Kat düzenleri** (`LayoutId`, `shared/layouts.ts`): Odalar, Mağara, Büyük Salon, Dehliz,
+Adalar, Halka, Arena. Kat başına ağırlıklı seçim `LAYOUT_WEIGHTS_BY_FLOOR`; üretici
+`server/dungeon/DungeonGenerator.ts` her düzende aynı sözleşmeyi verir (dikdörtgen oda ayak
+izi, 1-2 karo kapı, bağlantı onarımı, boss odası yaprak). Odanın içi şekilli olabilir; canavar
+ve ganimet `GameRoom.spawnPoint` / `safePoint` ile yerleştirilir, dikdörtgenden rastgele
+nokta seçilmez. Değişiklikten sonra `npm run check:maps`.
+
+**Güç Küreleri** (`shared/powerups.ts`, `server/PowerUpDirector.ts`): Öfke, Rüzgâr, Mıknatıs, Kalkan
+Küresi, Kritik Fırtınası, Zaman Yavaşlatma; süreli. Elit/şampiyon/boss fazı düşürür (`POWER_TUNING`),
+alan yakındaki takım arkadaşlarıyla kısaltılmış süreyle paylaşır. Durum `GameState.powerups`
+(yerdeki küreler) + `PlayerState.powers`; istemci `renderer/PowerFx.ts`, `hud/PowerHud.tsx`, ses
+durum farkından. Botlar yalnız bir insan paylaşım alanındaysa ya da küre sönüyorsa alır.
+
+**Sefer olayları** (`shared/run-events.ts`, `server/EventDirector.ts`): kat olayı afişi (Kan Ayı…), Gezgin
+Tüccar (kumar), Lanetli Sandık (pusu), Sınav Taşı, Diriliş Totemi, Hazine Cücesi. Durum
+`GameState.runEvents`, duyuru `game:run_event` (ses kancası buradan); zarlar kendi tohumlu üreteciyle
+(`Math.random` değil). İstemci `hud/EventBanner.tsx`, `renderer/EventFx.ts`. Değişiklikten sonra
+`npm run check:events` ve `check:modes`.
+
+**Kat keşfi** (`shared/floors.ts`, `server/FloorDirector.ts`, GameRoom'da yalnız kancalar): gizli kasalar
+(`server/dungeon/SecretRooms.ts`, saf: oda duvarının ardına oyulur, çatlak karo `wall` kalır; vuruşla ya da R ile
+açılır, içinde altın + Kayıp Sayfa), Kayıp Sayfalar (`lore.ts` → `LORE_PAGES`, perde başına 5), perde odası
+(Lahit Odası / Kristal Mağarası / Kor Bacaları), kat hedefi, Gezgin Ruh, temiz alanda yol rüzgârı (hız). Kat arası
+dükkânda **yol seçimi** (Kervan Yolu, Kanlı Geçit, Fısıltı Patikası; `player:pick_path`, oy, eşitlikte oda sahibi).
+Botsuz solo **Yalnız Kurt** (`LONE_WOLF`), rütbe ödülü **Başlangıç Lütfu** (`MetaBonusPayload.startBoon`).
+Durum `GameState.floor`, duyuru `game:floor_note`, teklif `game:path_offer`; sayaçlar `RunPartyFacts.floors`.
+Seeded modlarda yerleşim tohumdan. İstemci `renderer/FloorFx.ts`, `hud/FloorNotes.tsx` (çip, sayfa kartı,
+bağlam ipucu `lib/hints.ts`, bir kez), `floors/PathChoice.tsx`, minimap ikonları; stiller `styles/floor-ui.css`.
+Değişiklikten sonra `npm run check:floors` ve `check:maps`.
+
+**Mutatörler**: `FloorModifierKind` `'mutator'` (Cam Top, Kıtlık, Kısa Fitil, Bereket, Seçkin
+Akını) kat başına çekilmez (`ROLLABLE_MODIFIER_IDS` dışı); yalnız Haftalık Sefer'de, seferin
+tamamında geçerlidir. Haftanın üçlüsü `shared/challenges.ts` → `weeklyMutators` (havuzda dört
+eski takas da var). Sayılar `MODIFIER_EFFECTS`'te.

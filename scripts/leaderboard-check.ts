@@ -16,13 +16,7 @@ import {
 } from '../shared/types';
 import { ingestSummary, readScoreRank, weekStartUtc, type SqlFn } from '../src/lib/leaderboard-store';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string): void => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 
 // --- Kimlikler ---
 section('Kimlik biçimleri');
@@ -174,8 +168,7 @@ section('GameRoom özeti ve arşiv');
   check('malformed run id never archived', getArchivedRun('not-a-run') === undefined);
 }
 
-console.log(failures === 0 ? '\nAll leaderboard checks passed.\n' : `\n${failures} leaderboard check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('leaderboard');
 }
 
 void main();

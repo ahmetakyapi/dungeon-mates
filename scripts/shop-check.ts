@@ -8,12 +8,7 @@ import {
   type ShopItem,
 } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = '') => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
+import { check, finish } from './lib/check';
 
 console.log('\nShop');
 
@@ -99,5 +94,4 @@ console.log('\nShop');
   check('first re-roll is affordable', costs[0] <= 50, String(costs[0]));
 }
 
-console.log(failures === 0 ? '\nAll shop checks passed.\n' : `\n${failures} shop check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('shop');

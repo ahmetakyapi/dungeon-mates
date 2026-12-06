@@ -31,13 +31,7 @@ import {
   type MonsterType, type TileType, type DangerState, type LootState,
 } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = '') => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string) => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 
 const NEW: MonsterType[] = [
   'grave_hound', 'dark_nun', 'chain_jailer', 'goblin_bombardier', 'deep_spawner',
@@ -542,5 +536,4 @@ section('Derin Zindan');
   }
 }
 
-console.log(failures === 0 ? '\nAll enemy checks passed.' : `\n${failures} enemy check(s) FAILED.`);
-process.exit(failures === 0 ? 0 : 1);
+finish('enemies');

@@ -9,6 +9,8 @@ import { io } from 'socket.io-client';
 // its named exports arrive on the namespace or on `default`.
 const stateFrame = await import('../shared/state-frame.ts');
 const applyStateFrame = stateFrame.applyStateFrame ?? stateFrame.default.applyStateFrame;
+const checkLib = await import('./lib/check.ts');
+const { check, finish } = checkLib.check ? checkLib : checkLib.default;
 
 // Port follows the server's own default; override with DM_SERVER when 3001 is busy.
 const SERVER = process.env.DM_SERVER ?? 'http://localhost:3001';
@@ -184,7 +186,7 @@ function onState(state) {
 }
 
 setTimeout(() => {
-  const ok = (label, cond) => console.log(`${cond ? 'PASS' : 'FAIL'}  ${label}`);
+  const ok = (label, cond) => check(label, cond);
   console.log('--- state ticks received:', seen.ticks);
   console.log('--- phases:', [...seen.phases].join(', '));
   console.log('--- attack phases observed:', [...seen.attackPhases].join(', '));
@@ -200,7 +202,7 @@ setTimeout(() => {
   ok('monsters reach active frame', seen.attackPhases.has('active'));
   ok('monsters recover', seen.attackPhases.has('recovery'));
   // Floor 1 is deliberately all SWIFT-profile monsters (rat/slime/bat), which carry
-  // no telegraph — telegraph shapes are covered by scripts/combat-check.ts instead.
+  // no telegraph — telegraph shapes are covered by scripts/core-check.ts instead.
   ok('player damages monsters', seen.damageToMonsters > 0);
   ok('monsters damage player', seen.monsterDamageToPlayer > 0);
   ok('kills registered', seen.kills > 0);
@@ -209,5 +211,5 @@ setTimeout(() => {
   ok('rooms get cleared', seen.roomsCleared > 0);
   ok('second skill goes on cooldown', seen.skill2Cooldown > 0);
   ok('second skill leaves its zone marker', seen.zoneKinds.has('quake'));
-  process.exit(0);
+  finish('smoke');
 }, 60000);

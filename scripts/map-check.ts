@@ -26,11 +26,7 @@ import {
   type DungeonRoom, type LayoutId, type TileType,
 } from '../shared/types';
 
-let failures = 0;
-function check(name: string, ok: boolean, detail = ''): void {
-  if (!ok) failures++;
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
-}
+import { check, finish } from './lib/check';
 
 const DIRS: ReadonlyArray<readonly [number, number]> = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const walkable = (t: TileType | undefined): boolean =>
@@ -368,5 +364,4 @@ const started = Date.now();
 }
 
 console.log(`\n  ${((Date.now() - started) / 1000).toFixed(1)} s`);
-console.log(failures === 0 ? '\nAll map checks passed.\n' : `\n${failures} map check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('maps');

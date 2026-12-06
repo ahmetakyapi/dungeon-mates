@@ -28,13 +28,7 @@ import {
 } from '../shared/types';
 import { META_UPGRADES, buyUpgrade, grantShards, metaBonuses, recordRun, upgradeCost, type MetaState, type MetaUpgradeId } from '../src/lib/meta-progression';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string): void => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 const utc = (iso: string): Date => new Date(`${iso}Z`);
 
 // ---------- hand-made summaries ----------
@@ -813,5 +807,4 @@ section('Lanetli Sefer reward');
   check('…and nothing outside it', cold.curseBonus === 0);
 }
 
-console.log(failures === 0 ? '\nAll challenge checks passed.\n' : `\n${failures} challenge check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('challenges');

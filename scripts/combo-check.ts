@@ -51,14 +51,7 @@ import {
   type Vec2,
 } from '../shared/types';
 
-let failures = 0;
-let passed = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { passed++; return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string): void => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 
 // ---------- stand-in for Socket.IO ----------
 const broadcasts: Array<{ event: string; data: unknown }> = [];
@@ -521,10 +514,4 @@ section('Class links');
   }
 }
 
-console.log(`\n${passed} passed, ${failures} failed`);
-if (failures > 0) {
-  console.log('Combo checks FAILED');
-  process.exit(1);
-}
-console.log('All combo checks passed.');
-process.exit(0);
+finish('combo');

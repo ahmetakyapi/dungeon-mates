@@ -33,12 +33,7 @@ function stubCtx() {
   return { ctx, calls, drawOps: () => calls.filter((c) => c.op === 'fillRect' || c.op === 'fill' || c.op === 'stroke') };
 }
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = '') => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
+import { check, finish } from './lib/check';
 
 console.log('\nDecalSystem');
 
@@ -137,5 +132,4 @@ for (const [label, kind] of [
   check('decal geometry is stable between frames', sig() === sig());
 }
 
-console.log(failures === 0 ? '\nAll decal checks passed.\n' : `\n${failures} decal check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('decals');

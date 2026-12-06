@@ -43,13 +43,7 @@ let rng = createRng(SEED);
 Math.random = () => rng();
 const reseed = (n: number): void => { rng = createRng(SEED + n * 7919); };
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}${detail ? ' — ' + detail : ''}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string): void => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 
 // ============================================================================
 // 1. Layout contract and paper solvability
@@ -1145,5 +1139,4 @@ section('Tohumlu modlar: aynı gün, aynı bulmaca odası (gerçek oda)');
   }
 }
 
-console.log(failures === 0 ? '\nAll puzzle checks passed.\n' : `\n${failures} puzzle check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('puzzles');

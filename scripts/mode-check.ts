@@ -24,13 +24,7 @@ import {
   challengeGain, type ChallengeInstance, type HordeState, type RunEventPayload, type TimeRushState,
 } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string): void => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 
 const broadcasts: Array<{ event: string; data: unknown }> = [];
 const io: Server = Object.assign(Object.create(null), {
@@ -579,5 +573,4 @@ section('Seeded events (daily)');
   one.destroy(); two.destroy();
 }
 
-console.log(failures === 0 ? '\nAll mode checks passed.\n' : `\n${failures} mode check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('modes');

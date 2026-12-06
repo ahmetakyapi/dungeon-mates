@@ -19,13 +19,7 @@ import {
   type DungeonRoom, type MonsterType, type PlayerClass, type TileType, type Vec2,
 } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}${detail ? ' — ' + detail : ''}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (t: string): void => console.log(`\n${t}`);
+import { check, section, finish } from './lib/check';
 
 let rng = createRng(20261206);
 Math.random = () => rng();
@@ -204,5 +198,4 @@ section('Bedel');
   check('60 canavar + 4 oyuncu tick başına ucuz (< 4 ms, yön bulma dahil)', ms < 4, `${ms.toFixed(2)} ms/tick`);
 }
 
-console.log(failures === 0 ? '\nAll crowd checks passed.' : `\n${failures} crowd check(s) FAILED.`);
-process.exit(failures === 0 ? 0 : 1);
+finish('crowd');

@@ -1,0 +1,33 @@
+---
+paths:
+  - "server/index.ts"
+  - "server/GameRoom.ts"
+  - "server/RelicEffects.ts"
+  - "server/FloorDirector.ts"
+  - "server/RunArchive.ts"
+---
+
+# Geliştirme yardımcıları (sunucu ortam değişkenleri)
+
+Yalnız üretim dışı; açıkken sefer liderliğe sayılmaz (`RunSummary.ranked = false`, deneme için `DM_RANK_DEV=1`).
+`npm run dev:server` önüne yazılır: `DM_START_FLOOR=8 DM_GOD=1 npm run dev:server`.
+
+| Değişken | Ne yapar |
+|---|---|
+| `DM_START_FLOOR=n` | sefer n. kattan başlar |
+| `DM_MODE=<mod>` | mod (`GameModeId`) |
+| `DM_LAYOUT=<düzen>` | her katın düzeni (`LayoutId`) |
+| `DM_WEAPON_DROPS=1` | her katın başında bir silah |
+| `DM_SPAWN=minotaur,boss_hag@0.4` | başlangıç odasına bu türler; `@` can oranı |
+| `DM_GOD=1` | takım her tick tam can; `DM_GOD=<ad>` yalnız o adlı oyuncu — co-op düşüş/ruh denemesi için |
+| `DM_RELICS=kor_tasi:3,ruh_feneri` | başta bu tılsımlar |
+| `DM_BUILD_OFFER=treasure` | başta bir tılsım teklifi |
+| `DM_ROOM=<bulmaca türü>` | her katta başlangıca en yakın sığan odaya o bulmaca |
+| `DM_PATH=whisper\|blood\|steady` | oylama yoksa her katın yolu |
+| `DM_LEVEL=n` | herkes n. seviyeden başlar |
+| `DM_TEAM_VOTE=1` | katın Takım Hedefi her 30 sn'de tamamlanır; oylama arayüzü denemesi |
+| `DM_HORDE_WAVE=n` | Kuşatma n. dalgadan başlar (geç dalga ölçümü) |
+| `DM_PERF=1` | tick maliyeti ve yayın boyutu 5 sn'de bir JSON satırı (sıralamayı etkilemez) |
+
+Diğer ortam değişkenleri: sunucu `PORT` (varsayılan 3001), `ALLOWED_ORIGINS` (virgülle; yoksa `*`);
+istemci `NEXT_PUBLIC_WS_URL` (varsayılan `http://localhost:3001`); liderlik `DATABASE_URL` (Vercel / `.env.local`).

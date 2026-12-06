@@ -1,0 +1,78 @@
+---
+paths:
+  - "shared/monsters.ts"
+  - "shared/monster-names.ts"
+  - "shared/combat.ts"
+  - "shared/dangers.ts"
+  - "shared/difficulty.ts"
+  - "shared/elites.ts"
+  - "shared/constants.ts"
+  - "server/entities/Monster*.ts"
+  - "server/entities/EnemyAI.ts"
+  - "server/entities/ContentAI.ts"
+  - "server/ContentDirector.ts"
+  - "src/game/renderer/ContentFx.ts"
+  - "src/game/renderer/EntityArt.ts"
+  - "scripts/content-check.ts"
+  - "scripts/enemy-check.ts"
+  - "scripts/crowd-check.ts"
+---
+
+# Canavarlar, kalabalık, tehlike alanları, zorluk ve eğri
+
+Ekleme adımları `add-monster`, sayı değiştirme `balance-change` skill'i.
+
+**Canavarlar**: 38 normal (ikisi yalnız çağrılır: Yutan, Kaos Kırıntısı — `SUMMON_ONLY_MONSTERS`)
++ 9 boss — `shared/monsters.ts` (`MonsterType`, kat havuzu `MONSTER_POOL_BY_FLOOR` / `monsterPoolFor`,
+davranış sabitleri `MONSTER_BEHAVIOR`, rol `MONSTER_ROLE`, grup doğanlar `MONSTER_GROUP_SIZE`).
+Üçüncü paket (YZ `server/entities/EnemyAI.ts`): Mezar Kurdu (sürü, şerit atılışı), Kara Rahibe
+(kesilebilir şifa duası), Goblin Topçu (üç havan), Zincirli Dev (zincirle çeker), Derin Döl (yavru),
+Gölge Suikastçı (gölgeden arkaya), Kristal Dev (dışarı yürüyen halkalar), Sapkın Başrahip (oyuncuyla
+yürüyen damga), Kor Elementali (yanan iz + nabız). Odalar `composePack` ile karılır (en çok bir
+destek, arka saf paketin yarısını geçmez ve önünde ön saf olur, sürü dışı bir tür odada en çok iki
+kez; tekrarın yerine sürü gelmez). Yeni tür: istatistik + `ATTACK_PROFILES` +
+`monster-names.ts` + rol + havuz + görsel (`public/art/tokens/mon_<tür>.webp`; yoksa
+`ContentFx.drawFallbackMonster` gövdesi), YZ `ContentAI.ts` / `EnemyAI.ts`, sonra
+`npm run check:content` ve `check:enemies`.
+
+**Kalabalık** (`shared/constants.ts`): oda başına `ROOM_AREA_PER_MONSTER` 20 karo, en çok
+`MAX_MONSTERS_PER_ROOM` 10 gövde (sürü grubu tek tek sayılır), en az 3; oyuncu ölçeği
+`CROWD_BY_PLAYERS` (1: 0,85 · 2: 1,15 · 3: 1,35 · 4: 1,55; üretici ve Meydan dalgası
+`waveMonsterCount` aynı tabloyu okur). Az canavarın XP'si `MONSTER_XP_MULT` (1,4) ve
+`XP_SHARE_BY_PLAYERS` ile dengelenir.
+
+**Yol ve sürü** (`server/entities/MonsterNav.ts`, GameRoom'da
+`[nav]` kancası): oyuncu başına BFS akış alanı (Uint16Array, tile değişince ≥4 tick'te, yoksa 20 tick'te
+bir tazelenir), karo kovası komşuluk, kütle ağırlıklı ayrışma (tick başına ≤0,07 karo), yakın dövüşçüye
+hedef çevresinde halka yuvası (4 tick'te bir dağıtılır), DDA görüş hattı. `Monster.moveToward` görüş
+yoksa akış alanından yürür, köşede serbest eksende kayar; menzilli görüş yoksa görüş alacak yere
+yürür; `MONSTER_FLEE_HP` türleri (elit/şampiyon değil) düşük canda `FLEE_TUNING` bütçesiyle kaçar.
+Sıcak döngüde bellek ayırma yok. Değişiklikten sonra `npm run check:crowd`.
+
+**Tehlike alanları** (`GameState.dangers`, `shared/dangers.ts`): canavar tarafının zemin
+alanları — kurulur (hasarsız, kaçma penceresi), vurur, bazıları yerde kalır. YZ yalnız istek
+bırakır (`dangerRequests` / `summonRequests` / `manaDrains` / `allyHeals` / `hookPulls`); `server/ContentDirector.ts`
+uygular (ölüm kancaları, destek bağları, Yutan sandığı da orada). İstemci
+`renderer/ContentFx.ts` — şekil sunucunun sınadığıyla aynı (`dangerContains`: daire, şerit, halka;
+damga `followId` ile oyuncuyla yürür, `lockAt`'ta durur).
+
+**Zorluk**: dört kademe (Kolay, Normal, Zor, Kâbus) — `shared/difficulty.ts`. Oda sahibi
+lobide ya da sınıf seçiminde belirler (`room:set_difficulty`), `GameState.difficulty` ile
+yayılır; oyuncu sayısı ölçeği bunun üstüne çarpılır. Çarpan bileşene elle yazılmaz. Sayıların
+yanında davranış da değişir (`telegraphMult` — taban `TELEGRAPH_MIN_TICKS`, `abilityHaste`,
+`attackCooldownMult`, `bossExtra`, `eliteSecondAffix`, `eliteAddChance`); canavara bir kez
+`Monster.applyTier` ile uygulanır (`ContentDirector.afterMonsterUpdate`; Kolay'ın kat rampası `difficultyFloorDamage`
+— saldırı 1. katta ×0.85, kat başına +0.03 — da orada, bir kez). Beceri ağırlığı: telegrafı uzun
+darbeler, boss alanları ve kurulan tehlikeler `heavyHitMult` (Normal 1.15 · Kâbus 1.35), kısa telegraflı sıyırma
+vuruşları `chipHitMult` (0.9 · 0.82) — aradaki doğrusal geçiş `telegraphHitMult` (`TELEGRAPH_WEIGHT` 6→12 tick);
+yerinde durup yiyen cezalanır. **Kâbus'a özgü kural** `deathMark` — **Lanet İzi**: ölen her oda canavarı (boss ve
+çağrılan değil) yerinde telegraflı bir çember bırakır, kısa süre sonra patlar (`ContentDirector.onMonsterKilled`;
+açıklama seçicide).
+
+**Kat ve takım eğrisi** (`shared/constants.ts`, `Monster.scaleForFloor/ForSolo/ForPlayerCount`): sıradan canavar
+kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı), her boss'a (Bekçi dahil) `BOSS_FLOOR_HP` + `BOSS_FLOOR_ATTACK`, tek kişide
+`SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP_BY_FLOOR` / `SOLO_BOSS_ATTACK` (0.62; davranış `SOLO_BOSS_TUNING`, `.claude/rules/bosses.md`), takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
+`PARTY_SCALE_BY_FLOOR` (boss'lar ek oyuncu başına `PARTY_SCALE.bossHp` 0.7 can, `bossAttack` 0.05 saldırı). Sayılar
+`check:bossfight` (gerçek dövüş) ve `check:power`'ın eğri denetimlerine göre ayarlı — değiştirince ikisini de koş.
+
+**Elit özellikleri** `shared/elites.ts` (11; yeni: Erimiş, Göz Kırpan, Öfkeli).

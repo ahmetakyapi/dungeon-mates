@@ -20,12 +20,7 @@ import { createRng, type GameState, type PlayerInput } from '../shared/types';
 let rng = createRng(4242);
 Math.random = () => rng();
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}${detail ? ' — ' + detail : ''}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
+import { check, finish } from './lib/check';
 
 let last: GameState | null = null;
 const io: Server = Object.assign(Object.create(null), {
@@ -137,5 +132,4 @@ play('story', 2400);
 rng = createRng(777);
 play('horde', 1800);
 
-console.log(failures === 0 ? '\nall frame checks passed' : `\n${failures} frame check(s) FAILED`);
-process.exit(failures === 0 ? 0 : 1);
+finish('frames');

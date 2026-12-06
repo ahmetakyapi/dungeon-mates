@@ -48,13 +48,7 @@ import {
   BOSS_CHARGE_DAMAGE_MULT, DEMON_CHARGE_DAMAGE_MULT, DEMON_PHASE_ATTACK_MULT, FLAME_SPIN_DAMAGE_MULT, FORGE_OVERHEAT_ATTACK_MULT, FORGE_SLAM_DAMAGE_MULT, SUNBURST_DAMAGE_MULT,
 } from '../server/entities/BossAI';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}${detail && process.env.POWER_VERBOSE ? ' — ' + detail : ''}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (t: string): void => console.log(`\n${t}`);
+import { check, section, finish } from './lib/check';
 const verbose = !!process.env.POWER_VERBOSE;
 
 // Deterministic: Math.random drives the floor generator and the relic dice.
@@ -1208,6 +1202,5 @@ section('Evrimler');
   }
 }
 
-if (BOON_IDS.length < 3) failures++;
-console.log(failures === 0 ? '\nAll power checks passed.' : `\n${failures} power check(s) FAILED.`);
-process.exit(failures === 0 ? 0 : 1);
+check('en az üç lütuf var', BOON_IDS.length >= 3);
+finish('power');

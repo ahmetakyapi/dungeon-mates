@@ -1,0 +1,148 @@
+---
+paths:
+  - "src/game/renderer/**"
+  - "src/hooks/useGameLoop.ts"
+  - "public/art/**"
+  - "scripts/hero-sheet*"
+  - "scripts/monster-sheet*"
+  - "scripts/perf-bench.mjs"
+  - "scripts/defringe-tokens.py"
+---
+
+# Çizim: tuval, kamera, kahraman ve canavar görselleri
+
+Genel kurallar (bellek ayırma yok, tek rAF, sabit havuzlar) kök `CLAUDE.md` → Kesin Kurallar;
+efekt ya da görsel ekleme adımları `render-canvas` skill'i.
+
+## Tuval ve kalite
+
+Canvas mantıksal çözünürlüğü kısa kenarda masaüstü 270, telefon 240, uzun kenar en çok 640
+(`fitLogicalFrame`, `GameRenderer.ts`); taban yakınlık masaüstü 1.12, telefon dikey 1.1, yatay 1.06
+(yatay telefonda dokunma düğmeleri %80 boyda; kamera `setControlInsets` ile kahramanı biraz yukarıda tutar,
+takım sığdırmasını düğmesiz alana göre yapar).
+
+**Kalite ve kare bütçesi** (`renderer/Quality.ts`): iki kötü pencerede bir kademe iner; geri çıkış histerezisli — inişten
+sonraki ilk pencerenin betik maliyeti "kalabalık tabanı" olur, yük onun %62'sinin altına düşünce (dövüş bitti) sakin sayılır;
+başarısız deneme 45 sn sonra unutulur (kademe oturum boyu kilitlenmez). Sis yalnız bir kahraman karo değiştirince, görüş ya da
+karolar değişince yeniden dökülür; yumuşak sis tamponu pencere/sis değişmedikçe yeniden bulanıklaştırılmaz; lav ışığı karo
+seti başına çeyrek çözünürlüklü dünya katmanına pişer (tek kopya); meşale havuzları görüş dışında çizilmez. Kare
+kopyalanmaz: offscreen tuval görünür tuvalin altına sayfaya konur ve CSS ile gerilir (`attachFrameLayer`; 1×'te
+`pixelated`), görünür tuval saydamdır ve yalnız yazıları ve kahraman üst geçişini taşır (her karede `clearRect`). Ölçüm:
+`npm run build:bench` + `npm run bench` (`?perf=1` → `window.__dmPerf` bölüm süreleri).
+
+## Kamera
+
+**Kamera** (`renderer/Camera.ts`, merkez tabanlı: `cx/cy` ekran ortasındaki dünya noktası, yakınlık
+merkez etrafında): hız öngörüsü + nişan eğilimi, 6×5 px ölü bölge, takım çerçevesi (`addFramePoint`:
+15 karoya kadar normal taban, 30 karoya kadar `FRAME_RANGE_WIDE` — takım dağılınca yakınlık taban yakınlığın
+%60'ına kadar yavaşça açılır, grup sığıyorsa ortası çerçevelenir, sığmıyorsa yerel kahraman önce; daha uzaktakine
+kenar oku), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.86), oda girişinde yumuşak geçiş
+(`setRoom`), arena/boss çerçevesi (`setArena`, `setBossPoint(x, y, tepe)` — boss kutusunun ortası ve boyanmış
+gövdenin tepesi; uzun boss başıyla birlikte takıma sığdırılır), harita kenarında sınırlı taşma,
+sarsıntı bütçesi (`SHAKE_BUDGET`; azaltılmış harekette sarsıntı/itme/vuruş yok). Sahne vuruşu:
+`renderer.cameraBeat(kind)` → `camera.beat('phase'|'slam'|'reveal'|'victory'|'wide')` (kısa yakınlaşma
+zarfı; boss girişi `reveal`, faz `phase`, zafer `victory`). **Güvenli alan** (`[camera-safe]`): HUD üst sıranın üç sütununu
+(sol, orta, sağ) `renderer/hudBand.ts`'e yazar (`useHudBand`), renderer bunları görünüm payına çevirir (`setHudColumns`);
+kamera yerel kahramanı (baş + ad etiketi dahil) altında durduğu sütunun altında, dokunma düğmelerinin (`setControlInsets`) ve
+masaüstü aksiyon çubuğunun (`setBottomBar`) üstünde tutar — takım çerçevesiyle çatışırsa yerel kahraman kazanır (hem hedefte
+hem yumuşatılmış merkezde, harita kenarı kıskacından sonra). Üst banttan sarkan koç kartı (`hudBand.card`, `FloorNotes`) yalnız
+hedefe girer: kahraman altına yumuşakça iner, sıçrama yok. Kahraman pişirme yoğunluğu
+`camera.densityZoom` ile sabit (dinamik yakınlık yeniden pişirmez). GameRenderer'daki kancalar
+`[camera-guide]` etiketli.
+
+**Rehber** (`renderer/GameGuide.ts`): hedef seçimi (merdiven → boss odası → en yakın temizlenmemiş oda),
+BFS mesafe alanıyla ayak altında ok (yalnız sakinken), keşfedilmemiş kapı parıltısı, hedef işareti,
+"!" saldırgan uyarısı, ekran dışı takım arkadaşı okları (yerdeki kırmızı "+"), ilk katta klavye
+ipuçları (WASD / Boşluk / Q; `dm-guide-hints-v1`, bir kez). Etkileşim vurgusu zemin parıltısı + ince çerçeve.
+
+## Dünya ve canavar görselleri
+
+**Dokular**: zemin parçaları (`GroundCache`) pişirmede perde başına ikinci malzemeyle (`wear_*`)
+dünyaya bağlı yumuşak maskeyle karıştırılır (`PaintedWorld.blendWear`, yalnız pişirmede).
+
+**Canavar görselleri**: `public/art/tokens/` dosyalarının beyaz çıkartma kenarı çevrimdışı temizlendi
+(`python3 scripts/defringe-tokens.py`, tekrar çalıştırmak güvenli). `EntityArt` yüklerken ince koyu dış çizgi,
+hafif kontrast ve alt kenarda eğrisel solma pişirir (tuval dolgusu `padX/padY`), yarıya inen kopyalar
+(`bodyMips`) hazırlar; çizim karenin yoğunluğuna (`setArtDensity`, renderer: `renderScale × zoom`) göre
+uygun kopyayı seçer (tek adımda büyük küçültme bloklaşıyordu). Takım arkadaşlarının ayağında parti renginde
+halka (`PARTY_RING_COLORS`), ad etiketinin kenarı aynı renkte; yerel kahraman altın.
+Pişirmede sol üstten sıcak kenar ışığı (`RIM_COLOR`) ve biraz daha parlak/doygun filtre (`ART_FILTER`): boyama
+canavarlar parlak vektör kahramanlarla aynı dünyada durur; ortam ışığı (`AMBIENT_BY_ACT` / `_BOSS`) bir kademe açık.
+
+**Boss katmanı** (`[boss-layer]`): boss'lar `monsterArtHeight` ile büyük çizilir (kutunun 2,35 katı, en az 64 px),
+sıradan canavarlardan sonra ayrı geçişte; ayağı boss'un gerisinde kalan kahramanlar önce, gerisi ve **yerel
+kahraman her zaman** sonra. Pozu `captureSolved` ile saklanır, parçacık, efekt ve yeniden çizilen telegraf/tehlike
+kenarlarından sonra pişmiş çift bantlı (koyu dış + açık iç) siluet halkası (`drawCapturedRing`, sisle gizliyse yok)
+çizilir — bir kahraman önündeyse daha belirgin; kahraman üst geçişinde (`heroOverlay`) halka kahramanların da üstüne. Kahramanlar arasında yerel
+kahraman en son çizilir; üstüne binen müttefik yarı saydam (`ALLY_OVERLAP`), yerelin altında net altın halka.
+
+**Telegraf kalabalığı**: ekranda 2'den çok canavar telegrafı varken yalnız en yakında inenler (`TELEGRAPH_LEAD_BAND`)
+güçlü, gerisi ince/soluk ve efekt üstü kenar geçişinde yeniden çizilmez; boss telegrafı turuncu, kalın, çift kenarlı.
+Lav perdesinde (tema katı ≥8, `HOT_THEME_FLOOR`) her telegraf ve tehlike kenarının altına koyu çizgi (`ContentFx.strokeEdge`,
+`setHotGround`), boss kenarı soluk altın. Keşfedilmemiş alan opak ama zifiri değil: duvar zeminden bir ton açık (`FOG_WALL_*`),
+haritanın silueti seçilir, içindekiler görünmez.
+
+**Dünya yazısı yerleşimi** (`WorldText.layout`, çizimden önce): ad etiketleri önce yerleşir, sonra yerdeki eşya adları (üst
+üste binen yukarı dizilir, aynı ad aynı yerde birleşir), en son savaş sözleri ("Denge Kırıldı!") hepsinden yukarı kayar.
+**Yerdeki eşya adları** yalnız yerel kahramana ~2,5 karo yakınken, uzaklıkla solarak (`LOOT_LABEL_NEAR`); altın küçük
+"+N" çipi; ender ve üstü silah adı her zaman.
+
+## Vuruş hissi ve canavar animasyonu
+
+**Vuruş hissi** (istemci, durum farkından türetilir): varlık başına tepki saati
+(`EntityReact`: vuruş anı/yönü, dönüş, saldırı, doğuş, son yerel vuruş) →
+boyama canavar pozu `EntityArt.drawEntityArtPosed` (`ART_POSE`: beyaz parlama, ezilme,
+geri tepme, hazırlık eğilmesi + parıltı, hamle, dönüş sıkışması, doğuş, durum tonları,
+elit aurası); kahraman pozu `renderPlayers` içinde `drawHero` çevresinde dönüşüm
+(sprite kaynağına dokunmaz). Sabit havuzlu efektler `renderer/CombatFx.ts`: çarpma
+halkası, kritik parıltısı, silah izi, ışık sütunu, ölüm parçaları (canavar kendi
+resminden üçgen parçalara ayrılır). Hitstop ve kamera itmesi yalnız yerel oyuncunun
+vuruşunda (`sourceId`); boss vuruş flaşı seyrek ve soluk; azaltılmış hareket
+(`reducedMotion` ya da sistem tercihi) sarsıntı/itme/flaşı kapatır. Telegraf ve
+kurulan tehlike kenarları efektlerin üstüne yeniden çizilir. Hasar olayları
+`seq` ile işlenir (dizi kırpıldığı için indeks kullanılmaz).
+
+**Canavar animasyonu** (`EntityArt`, GameRenderer'da `[anim]` kancaları): her tür bir hareket ailesinde
+(`motionFamily`: biped, slime zıplar/titrer, iskelet kesik adım + takırtı, uçan süzülür/eğilir, ruh sürüklenir,
+ağır basar — adımda toz, boss'ta hafif sarsıntı —, büyücü süzülür/nabız atar, dört ayaklı dörtnala). `solveArtPose`
+→ gölge (`outLift` ile küçülür) → `drawSolvedArt`; resim 4 yatay şeritte kaydırılarak eğilir (`bend`). Saldırı
+aileye göre hazırlık → vuruş → toparlanma (`recover`, sunucu `attackPhase/attackProgress`), vuruşta tepe darbe
+yönüne savrulur, itilmede eğilir, dönüş daralıp ters yüze geçer, boss açığında sendeler + sıcak ton. Ölüm
+`deathStyle`: kemik/taş parçalanır, gövde darbe yönüne yığılır, slime yayılır, uçan düşüp seker, ruh ışığa
+dönüşür (`CombatFx.corpse`, sabit havuz). Kalabalıkta: yerel vuruşun halkası/parlaması büyük, başkalarınınki
+ince ve soluk doğar (`CombatFx.setDim`: 2 kişi `OTHERS_FX_DIM` 0,62, 4 kişi 0,4; daha az kıvılcım, kamera yalnız yerel
+kritikte sarsılır); sayılar hedef başına birikir (`DMG_MERGE_WINDOW`; boss'ta `[boss-numbers]`: sayılar boyanmış başın üstünde, darbe yönünün
+yanında, bütün düz vuruşlar tek toplamda `BOSS_DMG_MERGE_WINDOW`, en çok `BOSS_DMG_LIVE` sayı, başkasının düz vuruşu yalnız
+var olana eklenir; boss'un vuruş parlaması `BOSS_FLASH_GAP_MS`'de bir ve soluk — takım dövüşünde boss beyaza boğulmuyordu), başkalarının sayısı küçük/soluk ve ekran doluyken
+(`DMG_CROWDED`) eklenmez; yerel öldürmede beyaz pop + `playKillConfirm`; denge kırılınca hitstop + `slam`
+vuruşu + "Denge Kırıldı!". Kare sayfası: `MONSTER_SHEET_URL=http://localhost:3002 node scripts/monster-sheet.mjs <dizin>`.
+
+## Kahraman
+
+**Kahraman pozları ve görünümleri**: `HERO_ACTION` idle · walk · attack (faz 0-2 aşağı inen
+yay, 4-6 ters yay) · cast · dodge · downed · wave · hurt · cheer · levelup · revive · settle
+(durunca pelerin/saç salınımı). Adla seçim `heroPose(kind, t)` (`windup/strike/follow`,
+`…2`, `attack(2)`, `hurt`, `cheer`, `levelup`, `revive`…; paylaşılan nesne döner, bellek
+ayırmaz) — saldırı zinciri adımları buna eşlenir. `renderPlayers` sırası: takla > büyü >
+saldırı > irkilme > diriliş > seviye > zafer (`victory`) > yürüme > settle > idle.
+Görünümler (`shared/cosmetics.ts`, sınıf başına 3, ilki varsayılan; açılma
+`progression.ts` → `cosmeticUnlocked`, yerel/onura dayalı): çizimi `ChibiHero.ts` → `SKINS`
+(palet üstüne yazım + küçük aksesuar, pişirmede `applyChibiSkin`), önbellek anahtarına
+girer; oyun oyuncu başına `setHeroSkin(cosmeticIndex(...))`, portreler `skin` alır. Seçim
+`ClassSelect` → `LookPicker`, kayıt `src/lib/cosmetic-store.ts`, `player:class_select`
+`cosmetic` alanı → sunucu `isCosmeticFor` → `PlayerState.cosmetic`; botlar rastgele giyer.
+Kilitli görünüm üstüne gelince / odaklanınca büyük kartta önizlenir (seçilmez).
+
+**İkincil hareket**: yürüyüşte hız kovası `setHeroTrail` (0 yürüme, 1 koşu — sprint/hız
+takviyesi, 2 kalkış ~200 ms, 4 faz) yalnız `walk` anahtarına girer; pelerin/saç/şapka ucu
+`p.sway` ile geride kalır. Nadir pozlar ve kovalar boşta, önbellek %70 dolmadıysa pişer.
+
+**Vuruş/seviye**: beyaz parlama → kırmızı ton (`drawHeroTinted` tint 2) + ezilme + darbe
+yönüne eğilme; seviyede ışık sütunu, halkalar, yıldızlar, `cheer` pozu, altın rozet
+(`CombatFx.badge`, seviye başına bir bitmap) ve HUD tostu (`.gh-lvl`, Jersey değil);
+seviye/dirilişte önbellekli `glowSprite` halesi. Haydut atılma hayaletleri oyuncunun
+görünümü ve silahıyla çizilir. Sayfa: `node scripts/hero-sheet.mjs <dizin>` (`poses_*`,
+`skins_*`, `game_1x/2x` oyun boyu, `expr` yüzler, `trail` kovalar).
+Kahraman vuruş parlaması yarım güçte ve sıcak tonda (tam beyaz siluet "beyaz bulut" gibi görünüyordu);
+ölüm/ayak tozu orta taş tonlarında, küçük ve kısa. Yüksek kalitede kahramanlar ekran çözünürlüğünde ayrı
+geçişle çizildiği için o geçişin yazıları (ad etiketleri, kanama sayacı) ayrıca `worldText.flush` edilir.

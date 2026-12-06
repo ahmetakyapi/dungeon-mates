@@ -29,13 +29,7 @@ import {
   type MonsterType, type TileType, type DungeonRoom, type PlayerRunStats, type RunSummary, type RoomCategory,
 } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = '') => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string) => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 
 const ALL_TYPES = Object.keys(MONSTER_STATS) as MonsterType[];
 const NEW_TYPES: MonsterType[] = ['bomber', 'bone_mage', 'shield_bearer', 'frost_spirit', 'fire_imp'];
@@ -1151,5 +1145,4 @@ section('Bekçi (mini-bosses)');
   room.destroy();
 }
 
-console.log(failures === 0 ? '\nall content checks passed' : `\n${failures} content check(s) failed`);
-process.exit(failures === 0 ? 0 : 1);
+finish('content');

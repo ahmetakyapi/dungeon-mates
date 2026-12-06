@@ -9,6 +9,7 @@ import { io, type Socket } from 'socket.io-client';
 import { MONSTER_STATS } from '../shared/types';
 import type { GameState, MonsterType } from '../shared/types';
 import { applyStateFrame, type StateFrame } from '../shared/state-frame';
+import { check, finish } from './lib/check';
 
 const SERVER = process.env.DM_SERVER ?? 'http://localhost:3001';
 const CLASSES = ['warrior', 'healer', 'archer'] as const;
@@ -245,7 +246,7 @@ async function main() {
   await wait(600);
   ada.socket.emit('room:create', { playerName: 'Ada' });
   await wait(600);
-  if (!facts.roomCode) { console.log('FAIL  room was created (is the server running?)'); process.exit(1); }
+  if (!facts.roomCode) { check('room was created (is the server running?)', false); return finish('coop'); }
 
   const bora = makeBot('Bora', 1);
   const cem = makeBot('Cem', 2);
@@ -324,7 +325,7 @@ async function main() {
     if (facts.downedSeen && ada.last?.players[id].alive) facts.revivedSeen = true;
   }
 
-  const ok = (label: string, cond: boolean) => console.log(`${cond ? 'PASS' : 'FAIL'}  ${label}`);
+  const ok = (label: string, cond: boolean) => check(label, cond);
   const avgRatio = facts.hpRatioSamples.length
     ? facts.hpRatioSamples.reduce((a, b) => a + b, 0) / facts.hpRatioSamples.length
     : 0;
@@ -347,7 +348,7 @@ async function main() {
   ok('a stranger cannot join a running game', facts.strangerRejected);
   ok('rejoining by name restores the same hero', facts.rejoinLevelAfter >= facts.rejoinLevelBefore && facts.rejoinLevelAfter > 0);
   ok('the rejoined client streams state again', facts.rejoinTicks > 30);
-  process.exit(0);
+  finish('coop');
 }
 
 main();

@@ -17,13 +17,7 @@ import {
   type DungeonRoom, type LootState, type RunPropState, type FloorEventId,
 } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string): void => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 
 const broadcasts: Array<{ event: string; data: unknown }> = [];
 const io: Server = Object.assign(Object.create(null), {
@@ -320,5 +314,4 @@ section('Hız Koşusu bonus');
 }
 
 void sustain;
-console.log(failures === 0 ? '\nAll event checks passed.\n' : `\n${failures} event check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('events');

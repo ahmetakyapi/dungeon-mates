@@ -22,13 +22,7 @@ import {
   type PathOfferPayload, type PlayerClass, type RunSummary, type TileType,
 } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string): void => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 
 const broadcasts: Array<{ event: string; data: unknown }> = [];
 const io: Server = Object.assign(Object.create(null), {
@@ -313,5 +307,4 @@ section('Kat hedefi ile Takım Hedefi çakışmaz');
   check('odada "Kimse Düşmesin" çıkınca kat hedefi "Kırılmayan Zincir" olmaz', clashes === 0, `${clashes}/${pairs}`);
 }
 
-console.log(failures === 0 ? '\nAll floor checks passed.' : `\n${failures} floor check(s) FAILED.`);
-process.exit(failures === 0 ? 0 : 1);
+finish('floors');

@@ -10,12 +10,7 @@ import {
   BOSS_LORE, FLOOR_LORE, monsterDisplay, floorTheme,
 } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = '') => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
+import { check, finish } from './lib/check';
 
 console.log('\nFloor modifiers');
 
@@ -106,5 +101,4 @@ check('Brittle Foes gives and takes', MODIFIER_EFFECTS.brittleDamageMult > 1);
     `${BOSS_LORE.boss_demon.name} vs ${monsterDisplay('boss_demon').name}`);
 }
 
-console.log(failures === 0 ? '\nAll modifier checks passed.\n' : `\n${failures} modifier check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('modifiers');

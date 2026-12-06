@@ -8,12 +8,7 @@
 import type { Server, Socket } from 'socket.io';
 import { GameRoom } from '../server/GameRoom';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = '') => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
+import { check, finish } from './lib/check';
 
 /** Every room-wide emit, in order. */
 const broadcasts: Array<{ event: string; data: unknown }> = [];
@@ -65,5 +60,4 @@ console.log('\nMultiplayer lobby');
   room.destroy();
 }
 
-console.log(failures === 0 ? '\nall lobby checks passed' : `\n${failures} lobby check(s) failed`);
-process.exit(failures === 0 ? 0 : 1);
+finish('lobby');

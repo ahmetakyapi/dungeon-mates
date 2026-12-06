@@ -9,12 +9,7 @@ import { GameRoom } from '../server/GameRoom';
 import type { CoopDirector } from '../server/CoopDirector';
 import { TICK_RATE, DOWN_TUNING, GHOST_TUNING, DIFFICULTY_ORDER, bleedTicksFor, type DungeonRoom, type PlayerInput } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = '') => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
+import { check, finish } from './lib/check';
 
 const downed = () => {
   const p = new Player('p1', 'Test', { x: 5, y: 5 });
@@ -191,5 +186,4 @@ const idle = (p: Player): void => { p.processInput(STILL, [], 0); };
   room.destroy();
 }
 
-console.log(failures === 0 ? '\nAll revive checks passed.\n' : `\n${failures} revive check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('revive');

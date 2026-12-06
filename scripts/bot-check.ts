@@ -55,13 +55,7 @@ const reseed = (n: number): void => {
   resetBotScratch();
 };
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}${detail ? ' — ' + detail : ''}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string): void => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
 // --- socket stand-in --------------------------------------------------------
@@ -1097,5 +1091,4 @@ section('Balance: floors 1-3 with the floor-3 boss (Normal, 1 human + 3 bots)');
   check('across every run: no bot took the stairs or opened a room', stairsByBot === 0 && opened === 0, `stairs ${stairsByBot}, rooms ${opened}`);
 }
 
-console.log(failures === 0 ? '\nAll bot checks passed.' : `\n${failures} bot check(s) FAILED.`);
-process.exit(failures === 0 ? 0 : 1);
+finish('bots');

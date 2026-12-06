@@ -7,12 +7,7 @@
 import { DungeonGenerator } from '../server/dungeon/DungeonGenerator';
 import type { TileType } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = '') => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
+import { check, finish } from './lib/check';
 
 const count = (tiles: TileType[][], t: TileType) => {
   let n = 0;
@@ -116,5 +111,4 @@ function floodReachesStairs(tiles: TileType[][], sx: number, sy: number): boolea
   return false;
 }
 
-console.log(failures === 0 ? '\nAll hazard checks passed.\n' : `\n${failures} hazard check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('hazards');

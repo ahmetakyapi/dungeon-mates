@@ -40,14 +40,7 @@ import {
   type WeaponDef,
 } from '../shared/types';
 
-let failures = 0;
-let passed = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { passed++; return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
-const section = (title: string): void => console.log(`\n${title}`);
+import { check, section, finish } from './lib/check';
 const near = (a: number, b: number, tol: number): boolean => Math.abs(a - b) <= tol * Math.max(Math.abs(b), 0.0001);
 
 // ---------- stand-in for Socket.IO ----------
@@ -700,5 +693,4 @@ section('Pickup, Swap, Class Restriction');
 }
 
 Math.random = realRandom;
-console.log(`\n${failures === 0 ? 'OK' : 'FAILED'} — ${passed} checks passed, ${failures} failed\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('weapons');

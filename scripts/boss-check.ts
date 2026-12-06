@@ -19,12 +19,7 @@ import {
 
 const tiles = Array.from({ length: 48 }, () => Array.from({ length: 48 }, () => 'floor' as const));
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = '') => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
+import { check, finish } from './lib/check';
 
 /** Run a boss for `ticks` with its HP pinned to a given fraction of max. */
 function observe(type: MonsterType, hpRatio: number, ticks = 600) {
@@ -375,5 +370,4 @@ console.log('\nPunish windows (exhaust + poise break)');
   }
 }
 
-console.log(failures === 0 ? '\nAll boss checks passed.\n' : `\n${failures} boss check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('boss');

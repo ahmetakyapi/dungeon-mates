@@ -41,13 +41,8 @@ import {
 } from '../shared/cosmetics';
 import { cosmeticRequirement, cosmeticUnlocked, emptyChallengeState, ACHIEVEMENTS } from '../shared/progression';
 
-let failures = 0;
-const ok = (cond: boolean, label: string): void => {
-  if (!cond) {
-    failures++;
-    console.error(`  FAIL  ${label}`);
-  }
-};
+import { check, finish } from './lib/check';
+const ok = (cond: boolean, label: string): void => { check(label, cond); };
 
 const SIZE = 32;
 const tiles: TileType[][] = Array.from({ length: SIZE }, (_, y) =>
@@ -712,8 +707,4 @@ ok(new Set(COSMETIC_IDS).size === COSMETIC_IDS.length, 'cosmetic ids are unique'
   ok([0, 0.2, 0.45, 0.8].every((t) => (heroPose('burst', t).phase & 1) === 0), 'the start burst bakes four phases only');
 }
 
-if (failures > 0) {
-  console.error(`\n${failures} check(s) failed`);
-  process.exit(1);
-}
-console.log('\nall class checks passed');
+finish('classes');

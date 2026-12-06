@@ -27,12 +27,7 @@ import { layerLevel } from '../src/game/audio/engine/MusicEngine';
 import { CueWatcher, CUE_IDS, IMPACT_KINDS } from '../src/game/audio/cues';
 import type { GameState, MonsterState, PlayerState } from '../shared/types';
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = '') => {
-  if (cond) { console.log(`  ok   ${name}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
+import { check, finish } from './lib/check';
 
 // ===========================================================================
 // 1. Theory
@@ -677,5 +672,4 @@ console.log('\nMusic engine');
 }
 
 sm.destroy();
-console.log(failures === 0 ? '\nAll audio checks passed.\n' : `\n${failures} audio check(s) failed.\n`);
-process.exit(failures === 0 ? 0 : 1);
+finish('audio');

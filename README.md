@@ -268,14 +268,10 @@ Sunucu otomatik olarak `localhost:3001` üzerinde çalışır.
 ### Kontrol Betikleri
 
 ```bash
-npx tsc --noEmit        # tip kontrolü
-npm run check:lobby     # çok oyunculu lobi: başlatma, geç katılım, hazır olma
-npm run check:classes   # altı sınıf: değerler, yetenek ağacı, yetenek ve ultimate, denge tablosu
-npm run check:combat    # ayrıca: decals, hazards, revive, shop, modifiers, audio, boss
-npm run check:content   # canavar kataloğu, zorluk, elit özellikleri, sunak/meydan/şampiyon, kombolar, sefer istatistikleri
-npm run check:maps      # kat düzenleri: bağlantı, kapılar, oda türleri, duvara doğan yok
-npm run check:modes     # dört mod: akış, 10'dan derin katlar, boss koşusu, günlük tohum
-npm run check:smoke     # çalışan sunucuya karşı gerçek bir solo oyun (DM_SERVER ile port)
+npm run check           # hızlı katman: tip + sunucusuz denetimler, paralel (~20-40 sn)
+npm run check:full      # + bot, gerçek boss dövüşü ve güç eğrisi benzetimleri — yayından önce
+npm run check:live      # kendi sunucusunu açar: smoke + iki istemcili co-op (~2 dk)
+npm run check:maps      # tek denetim; tam liste ve ne zaman hangisi: CLAUDE.md → Test Akışı
 ```
 
 ### Environment Variables

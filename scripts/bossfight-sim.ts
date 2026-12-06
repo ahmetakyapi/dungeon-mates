@@ -62,12 +62,7 @@ const SOLO_FINAL_BAND: readonly [number, number] = [90, 180];
 /** Tek kişi Normal: kat başına en çok bu oranda silinme (gerçekten biten sefer). */
 const SOLO_WIPE_MAX = 1 / 8;
 
-let failures = 0;
-const check = (name: string, cond: boolean, detail = ''): void => {
-  if (cond) { console.log(`  ok   ${name}${detail ? ' — ' + detail : ''}`); return; }
-  failures++;
-  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
-};
+import { check, finish } from './lib/check';
 const verbose = !!process.env.FIGHT_VERBOSE;
 
 const io: Server = Object.assign(Object.create(null), { to: () => ({ emit: () => {} }) });
@@ -366,6 +361,5 @@ if (process.argv[1]?.includes('bossfight-sim')) {
     }
   }
 
-  console.log(failures === 0 ? '\nBütün boss dövüşü denetimleri geçti.' : `\n${failures} boss dövüşü denetimi BAŞARISIZ.`);
-  process.exit(failures === 0 ? 0 : 1);
+  finish('bossfight');
 }
