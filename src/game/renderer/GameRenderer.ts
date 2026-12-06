@@ -18,6 +18,7 @@ import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, 
 import { TILE_SIZE, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
+import { hudBand } from './hudBand';
 import { Camera, type CameraBeat } from './Camera';
 import { GameGuide } from './GameGuide'; // [camera-guide]
 import { QualityGovernor, estimateTier } from './Quality';
@@ -120,6 +121,12 @@ const MAX_DAMAGE_NUMBERS = 16;
 // Merge window: same entity (or <8px when unknown) within 350ms → add to existing
 const DMG_MERGE_RADIUS = 8;
 const DMG_MERGE_WINDOW = 0.45; // [anim] a flurry folds into one rising total
+/** [boss-numbers] Boss sprite hit flash: spaced like the screen flash (BOSS_FLASH_GAP_MS), this strong (local / teammate hit). */
+const BOSS_FLASH_LOCAL = 0.42;
+const BOSS_FLASH_OTHER = 0.22;
+/** [boss-numbers] On a boss: plain hits fold over this long, and this many numbers float at once. */
+const BOSS_DMG_MERGE_WINDOW = 0.75;
+const BOSS_DMG_LIVE = 2;
 /** [anim] Above this many live numbers, other players' plain hits stop adding new ones. */
 const DMG_CROWDED = 9;
 /** Arc gravity for floating numbers (logical px/s²). */
@@ -293,6 +300,8 @@ type EntityReact = {
   stagger: number;
   /** When the local player last damaged it — kill credit. */
   localHitAt: number;
+  /** [boss-numbers] When a boss's last hit flash started (flashes are spaced, see BOSS_FLASH_GAP_MS). */
+  flashAt: number;
   dead: boolean;
   /** [anim] Last hit came from the local player (longer, brighter flash). */
   hitLocal: boolean;
@@ -1046,7 +1055,7 @@ export class GameRenderer {
   /** Add a floating damage number */
   addDamageNumber(
     x: number, y: number, amount: number, isHealing: boolean, kind?: DamageNumberKind,
-    targetId = '', dirX = 0, prio = 1,
+    targetId = '', dirX = 0, prio = 1, boss = false,
   ): void {
     // Always round to integer for clean display
     const rounded = Math.round(amount);
@@ -1057,10 +1066,21 @@ export class GameRenderer {
 
     // Rapid hits on one target fold into one growing number that re-pops,
     // instead of a column of small ones. Crits never fold into plain hits.
-    const mergeAge = DAMAGE_NUMBER_DURATION - DMG_MERGE_WINDOW;
+    // [boss-numbers] On a boss every plain hit (any element) folds into one
+    // running total over a longer window, crits into one crit total, and at
+    // most BOSS_DMG_LIVE numbers float per boss; someone else's plain hit
+    // only ever adds to an existing total.
+    const isCritKind = resolvedKind === 'critical';
+    const mergeAge = DAMAGE_NUMBER_DURATION - (boss ? BOSS_DMG_MERGE_WINDOW : DMG_MERGE_WINDOW);
+    let bossLive = 0;
+    let bossOldest = -1;
     for (let i = 0; i < this.damageNumbers.length; i++) {
       const dn = this.damageNumbers[i];
-      if (dn.kind !== resolvedKind) continue;
+      if (boss && dn.targetId === targetId && dn.kind !== 'label') {
+        bossLive++;
+        if (bossOldest < 0 || dn.life < this.damageNumbers[bossOldest].life) bossOldest = i;
+      }
+      if (boss ? (dn.kind === 'critical') !== isCritKind || dn.kind === 'label' || dn.kind === 'heal' : dn.kind !== resolvedKind) continue;
       if (dn.life < mergeAge) continue;
       const same = targetId !== ''
         ? dn.targetId === targetId
@@ -1073,8 +1093,20 @@ export class GameRenderer {
         dn.life = DAMAGE_NUMBER_DURATION; // refresh
         dn.mergeBumpTimer = 1;            // trigger bump
         // Kick it up again so the growing number stays above the target.
-        dn.vy = Math.min(dn.vy, -30);
+        // [boss-numbers] On a boss it returns to its anchor over the head
+        // instead: a long flurry must not walk it off into the room.
+        if (boss) { dn.y = y; dn.vy = -24; } else dn.vy = Math.min(dn.vy, -30);
         return;
+      }
+    }
+
+    if (boss) {
+      if (prio === 0 && !isCritKind && bossLive > 0) return;
+      if (bossLive >= BOSS_DMG_LIVE && bossOldest >= 0) {
+        // The oldest number on this boss makes room (no stack over its body).
+        this.dnPool.push(this.damageNumbers[bossOldest]);
+        this.damageNumbers[bossOldest] = this.damageNumbers[this.damageNumbers.length - 1];
+        this.damageNumbers.pop();
       }
     }
 
@@ -1096,8 +1128,8 @@ export class GameRenderer {
     dn.x = x + (Math.random() - 0.5) * 4;
     dn.y = y;
     // Away from the hit, with a little scatter so a flurry fans out.
-    dn.vx = dirX * 16 + (Math.random() - 0.5) * 18;
-    dn.vy = isCrit ? -78 : resolvedKind === 'heal' || resolvedKind === 'gold' ? -40 : -60;
+    dn.vx = boss ? dirX * 10 : dirX * 16 + (Math.random() - 0.5) * 18;
+    dn.vy = boss ? (isCrit ? -46 : -36) : isCrit ? -78 : resolvedKind === 'heal' || resolvedKind === 'gold' ? -40 : -60;
     dn.targetId = targetId;
     dn.hits = 1;
     dn.group = 0;
@@ -1511,6 +1543,7 @@ export class GameRenderer {
 
     // Update dungeon bounds
     this.camera.setBounds(state.dungeon.width, state.dungeon.height);
+    this.syncHudBand();
     this.camera.update(dt);
     this.guide.update(state, localPlayerId, dt, this.threatNear); // [camera-guide]
 
@@ -2578,6 +2611,27 @@ export class GameRenderer {
     fCtx.fillRect(0, 0, size, size);
   }
 
+  /**
+   * [camera-safe] The HUD's top columns (measured by the HUD into
+   * renderer/hudBand.ts, CSS px of the viewport) as shares of the game view,
+   * so the camera keeps the local hero below them. Only when they change.
+   */
+  private hudBandVersion = -1;
+  private syncHudBand(): void {
+    if (hudBand.version === this.hudBandVersion) return;
+    this.hudBandVersion = hudBand.version;
+    const vw = hudBand.vw, vh = hudBand.vh;
+    if (vw <= 0 || vh <= 0) { this.camera.setHudColumns(0, 0, 0, 0, 0, 0, 0, 0, 0); this.camera.setHudCard(0, 0, 0); return; }
+    const l = hudBand.tl, c = hudBand.tc, r = hudBand.tr;
+    this.camera.setHudColumns(
+      l.left / vw, l.right / vw, l.bottom / vh,
+      c.left / vw, c.right / vw, c.bottom / vh,
+      r.left / vw, r.right / vw, r.bottom / vh,
+    );
+    const k = hudBand.card;
+    this.camera.setHudCard(k.left / vw, k.right / vw, k.bottom / vh);
+  }
+
   private resizeCanvas(): void {
     const parent = this.canvas.parentElement;
     if (!parent) return;
@@ -2593,6 +2647,8 @@ export class GameRenderer {
     // the open middle.
     const sideways = this.isMobile && w > h && h < 500;
     this.camera.setControlInsets(sideways ? 0.14 : 0, sideways ? 0.12 : 0);
+    // [camera-safe] Desktop: the ability bar (~90 px tall, ~390 px wide) at the bottom centre.
+    this.camera.setBottomBar(this.isMobile ? 0 : 96 / Math.max(1, h), this.isMobile ? 0 : 210 / Math.max(1, w) + 0.03);
     // [camera-guide] Resting (exploration) zoom per device. The camera pulls
     // back from it in fights (×0.93 / ×0.88), boss arenas (×0.86) and to keep
     // teammates in shot; see Camera.ts and CLAUDE.md for the numbers.
@@ -3219,9 +3275,19 @@ export class GameRenderer {
       // Full white for the first ~45 ms, then gone by 110 ms. [anim] Your own
       // hits hold the white longer; a teammate's flash is shorter and softer,
       // so in a swarm the body you are hitting is the one that lights up.
-      const flashK = react.hitLocal
-        ? (sinceHit < 70 ? 1 : decay01(sinceHit - 70, 80))
-        : (sinceHit < 30 ? 0.7 : decay01(sinceHit - 30, 50) * 0.7);
+      // [boss-numbers] A boss takes a hit every few frames in a team fight:
+      // a full flash each time kept the painting near-white. Its flashes are
+      // spaced (one per BOSS_FLASH_GAP_MS) and soft, so the sprite stays readable.
+      let flashK: number;
+      if (monster.type.startsWith('boss_')) {
+        if (react.hitAt - react.flashAt > BOSS_FLASH_GAP_MS) react.flashAt = react.hitAt;
+        const sinceFlash = nowMs - react.flashAt;
+        flashK = (sinceFlash < 40 ? 1 : decay01(sinceFlash - 40, 70)) * (react.hitLocal ? BOSS_FLASH_LOCAL : BOSS_FLASH_OTHER);
+      } else {
+        flashK = react.hitLocal
+          ? (sinceHit < 70 ? 1 : decay01(sinceHit - 70, 80))
+          : (sinceHit < 30 ? 0.7 : decay01(sinceHit - 30, 50) * 0.7);
+      }
       const flashWhite = flashK > 0.5;
 
       // Attack pose comes from authoritative server state.
@@ -5082,7 +5148,7 @@ export class GameRenderer {
       r = {
         hitAt: -1e9, hitDX: 0, hitDY: 0, hitPow: 0, hitCrit: false,
         facing, flipAt: -1e9, spawnAt: -1e9, strikeAt: -1e9, phase: 'idle', stagger: 0,
-        localHitAt: -1e9, dead: false, hitLocal: false, step: 0, exposed: 0, lift: 0,
+        localHitAt: -1e9, flashAt: -1e9, dead: false, hitLocal: false, step: 0, exposed: 0, lift: 0,
       };
       this.reacts.set(id, r);
     }
@@ -5599,7 +5665,21 @@ export class GameRenderer {
           if (local) r.localHitAt = this.nowMs;
           r.hitLocal = local; // [anim]
 
-          this.addDamageNumber(wx, wy, diff, false, kind, m.id, dx, local ? 1 : 0);
+          if (isBoss) {
+            // [boss-numbers] Above the painted head, to the side the blow came
+            // from: the box top is mid-body on a 2.35× boss, and a column of
+            // white numbers there washed the sprite out.
+            const bs = MONSTER_STATS[m.type].size;
+            const boxW = TILE_SIZE * bs;
+            const artTop = (m.position.y + bs) * TILE_SIZE - monsterArtHeight(true, Math.floor(boxW));
+            const side = dx >= 0 ? 1 : -1;
+            this.addDamageNumber(
+              m.position.x * TILE_SIZE + boxW / 2 + side * boxW * 0.55, artTop - 2,
+              diff, false, kind, m.id, side, local ? 1 : 0, true,
+            );
+          } else {
+            this.addDamageNumber(wx, wy, diff, false, kind, m.id, dx, local ? 1 : 0);
+          }
           // Impact point: the body's middle, nudged toward the attacker.
           const size = TILE_SIZE * MONSTER_STATS[m.type].size;
           this.spawnImpact(

@@ -72,7 +72,11 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
   /* The hero stands just under this slot: two lines of the page, the rest is in the Kodeks. */
   .fl-lore[data-compact] .fl-lore-text { -webkit-line-clamp: 2; }
   .fl-lore[data-compact] .fl-lore-source { display: none; }
-  .fl-coach { top: auto; bottom: 44%; border-radius: 12px; font-size: 13.5px; }
+  /* Coach: just above the touch controls, off the hero in the middle of the
+     view; full width available (a left: 50% box wrapped it to three lines),
+     and a step up when an R prompt shares the spot. */
+  .fl-coach { top: auto; bottom: 35%; left: 0; right: 0; margin: 0 auto; transform: none; width: fit-content; max-width: calc(100vw - 24px); border-radius: 12px; font-size: 13.5px; }
+  .fl-coach:has(~ .fl-prompt) { bottom: calc(37% + 52px); }
   .fl-prompt { bottom: 37%; }
   .fl-hint { flex-wrap: wrap; }
 }
@@ -143,8 +147,17 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
   .fl-lore[data-compact] { width: auto; max-width: 440px; }
   .fl-notes[data-compact] { width: max-content; max-width: calc(100vw - 107vh - 16px); }
   .fl-chip { max-width: 100%; padding-top: 4px; padding-bottom: 4px; }
-  .fl-coach { top: calc(var(--hud-tc-end, 52px) + 6px); bottom: auto; left: calc(max(8px, env(safe-area-inset-left)) + var(--tc-l, 226px)); right: calc(max(8px, env(safe-area-inset-right)) + var(--tc-r, 318px)); transform: none; width: max-content; max-width: none; margin: 0 auto; border-radius: 12px; font-size: 13px; }
+  .fl-coach { top: calc(var(--hud-tc-end, 52px) + 6px); bottom: auto; left: calc(max(8px, env(safe-area-inset-left)) + var(--tc-l, 226px)); right: calc(max(8px, env(safe-area-inset-right)) + var(--tc-r, 318px)); transform: none; width: fit-content; max-width: none; margin: 0 auto; border-radius: 12px; font-size: 13px; }
   .fl-prompt { bottom: 37%; }
+}
+/* Narrow phone sideways (iPhone SE): the centre column is ~145px, where the
+   coach stood four lines tall over the hero. Under the floor title the left
+   column is only the narrow icon stack (boot, party portraits), so the coach
+   reaches left past the player frame's edge to just beside them: two lines,
+   small and tight. (Under the whole top row it collided with the button arc.) */
+@media (max-height: 499px) and (orientation: landscape) and (max-width: 699px) {
+  .fl-coach { left: calc(max(8px, env(safe-area-inset-left)) + 48px); gap: 6px; padding: 4px 10px 5px 6px; font-size: 12.5px; line-height: 1.3; }
+  .fl-coach .fl-hint-mark { width: 18px; height: 18px; font-size: 11px; }
 }
 /* Downed strip and the slot share the bottom gap on a landscape phone: the slot steps up. */
 html:has(.gh-downed[data-layout='landscape']) .fl-notes[data-compact],

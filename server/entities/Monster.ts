@@ -48,6 +48,7 @@ import {
   BERSERK_SIZE_MULT,
   DANGER_CIRCLE,
   BOSS_TUNING,
+  SOLO_BOSS_TUNING,
   BOSS_PHASE_SHIFT_DAMAGE_TAKEN,
   type DifficultyDef,
   difficultyFloorDamage,
@@ -342,6 +343,9 @@ export class Monster implements MonsterContext {
 
   // --- Difficulty tier (applied once by ContentDirector) ---
   public windupMult = 1;
+  public castMult = 1;
+  /** Tek kişilik odanın boss'u (scaleForSolo): SOLO_BOSS_TUNING applyTier'da uygulanır. */
+  public soloBoss = false;
   public cooldownMult = 1;
   public abilityHaste = 1;
   private hasteAcc = 0;
@@ -540,7 +544,16 @@ export class Monster implements MonsterContext {
     const soloHp = Math.floor(this.state.maxHp * soloScale);
     this.state.maxHp = soloHp;
     this.state.hp = soloHp;
-    if (isBoss) this.scaledAttack = Math.floor(this.scaledAttack * SOLO_BOSS_ATTACK);
+    if (isBoss) {
+      this.scaledAttack = Math.floor(this.scaledAttack * SOLO_BOSS_ATTACK);
+      this.soloBoss = true;
+      this.castMult = SOLO_BOSS_TUNING.telegraphMult;
+    }
+  }
+
+  /** Tek kişide boss'un çağırdığı yardımcı: daha hafif vurur (SOLO_BOSS_TUNING.addAttack). */
+  softenAsSoloAdd(): void {
+    this.scaledAttack = Math.max(1, Math.floor(this.scaledAttack * SOLO_BOSS_TUNING.addAttack));
   }
 
   scaleForPlayerCount(playerCount: number): void {
@@ -729,10 +742,11 @@ export class Monster implements MonsterContext {
       const ramp = difficultyFloorDamage(tier, this.spawnFloor);
       if (ramp !== 1) this.scaledAttack = Math.max(1, Math.round(this.scaledAttack * ramp));
     }
-    this.windupMult = tier.telegraphMult;
+    const solo = this.soloBoss ? SOLO_BOSS_TUNING : null;
+    this.windupMult = tier.telegraphMult * (solo?.telegraphMult ?? 1);
     this.cooldownMult = tier.attackCooldownMult * (this.berserkOn ? BERSERK_COOLDOWN_MULT : 1);
     // The clock steps at most twice per tick (tickAbilityCooldowns), so stay under 2.
-    this.abilityHaste = Math.min(1.95, tier.abilityHaste * (this.desperate ? BOSS_TUNING.desperationHaste : 1)
+    this.abilityHaste = Math.min(1.95, tier.abilityHaste * (solo?.abilityHaste ?? 1) * (this.desperate ? BOSS_TUNING.desperationHaste : 1)
       * (this.abyssal ? 1.15 : 1));
     this.tierBossExtra = tier.bossExtra;
     this.tierEliteAddChance = tier.eliteAddChance;

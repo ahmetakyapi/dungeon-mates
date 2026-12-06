@@ -123,11 +123,18 @@ export const SOLO_MOB_HP_BY_FLOOR: readonly number[] = [0.7, 0.62, 0.66, 0.7, 0.
 /**
  * Tek kişide boss'un saldırı payı: yalnız oyuncu boss'un bütün dikkatini ve
  * her darbesini tek başına karşılar (takımda saldırılar dağılır, düşeni biri
- * kaldırır). Gerçek dövüşte (check:bossfight) tek kişi 5. kat boss'unda
- * koşuların çoğunda düşüyordu.
+ * kaldırır). Davranış payı shared/bosses.ts → SOLO_BOSS_TUNING (uzun telegraf,
+ * yavaş saatler, hafif ve az yardımcı); ikisi birlikte check:bossfight'ın tek kişi
+ * bandına göre: kat başına silinme ≤ 1/8, dövüş 40-110 sn (final 90-180).
  */
-export const SOLO_BOSS_ATTACK = 0.8;
-export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.85, 0.7, 0.85, 0.85, 1.2, 1.14, 1.08, 1.4, 1.2];
+export const SOLO_BOSS_ATTACK = 0.62;
+/**
+ * Tek kişide yeniden doğuş (kalan can hakkıyla): canın/mananın bu payıyla ve kısa
+ * dokunulmazlıkla döner — dövüşün ortasında doğan kahraman ilk saniyede yeniden
+ * düşmesin, yer değiştirip telegrafı okuyabilsin.
+ */
+export const SOLO_RESPAWN = { hpFrac: 0.5, manaFrac: 0.5, immunityTicks: 40 } as const;
+export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.85, 0.7, 0.85, 0.85, 1.2, 1.14, 1.08, 1.4, 1.05];
 
 /**
  * Boss'un kat başına can payı — kat boss'u da, o katın Bekçi'si de (2/4/6/9).

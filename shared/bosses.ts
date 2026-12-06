@@ -176,6 +176,26 @@ export function bossExposedMult(exposed: 'break' | 'exhaust' | undefined): numbe
   return exposed === 'break' ? BOSS_POISE.breakDamageTaken : exposed === 'exhaust' ? BOSS_POISE.exhaustDamageTaken : 1;
 }
 
+/**
+ * Tek kişilik boss dövüşü (yalnız insan, bot yok): takımda boss'un dikkati ve
+ * şekilleri oyunculara dağılır, tek kişide hepsi aynı kahramana iner — üst üste
+ * binen desenler okunamaz olur. Tek kişide boss'un (ve onun kurduğu tehlikelerin)
+ * telegrafı uzar, mekanik saatleri yavaş akar; durana ceza ve Uzak Erişim aynen
+ * kalır. Takım hiç etkilenmez. Sayılar `check:bossfight`'ın tek kişi silinme bandına göre.
+ */
+export const SOLO_BOSS_TUNING = {
+  /** Boss'un vuruş hazırlığı ve kurduğu tehlike alanlarının telegrafı (zorluk çarpanının üstüne). */
+  telegraphMult: 1.25,
+  /** Mekanik bekleme saatlerinin akış hızı (zorluk ve faz hızlanmasının üstüne). */
+  abilityHaste: 0.85,
+  /** Boss'un çağırdığı yardımcıların saldırı payı (tek kişide hepsi aynı kahramanı kovalar). */
+  addAttack: 0.55,
+  /** Boss odasında aynı anda yaşayan en çok gövde, boss dahil (çağrılar bu tavanda durur). */
+  maxAlive: 4,
+  /** Durana ceza sabrının çarpanı (BOSS_TUNING.stillTicks / stillTicksDesperate). */
+  stillPatience: 1.5,
+} as const;
+
 // --- Mekanik ayarları ---
 export const BOSS_TUNING = {
   // Demirci Koruyucu

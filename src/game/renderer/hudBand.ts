@@ -1,0 +1,39 @@
+/**
+ * Where the HUD's top row sits, measured by the HUD (`useHudBand`) and read by
+ * the renderer each frame so the camera keeps the local hero out from under it.
+ * One mutable record, no allocation: the HUD writes CSS px of the viewport,
+ * the renderer turns them into shares of the game view.
+ *
+ * Three columns: left (player + party frames), centre (floor title, boss bar,
+ * room status), right (gold, pause, map). `bottom` 0 = the column is absent.
+ */
+export type HudColumn = { left: number; right: number; bottom: number };
+
+export const hudBand = {
+  /** Viewport size the rects were measured in (CSS px); 0 = not measured yet. */
+  vw: 0,
+  vh: 0,
+  tl: { left: 0, right: 0, bottom: 0 } as HudColumn,
+  tc: { left: 0, right: 0, bottom: 0 } as HudColumn,
+  tr: { left: 0, right: 0, bottom: 0 } as HudColumn,
+  /** A transient card under the top row (the coach hint, FloorNotes); the camera eases the hero below it. */
+  card: { left: 0, right: 0, bottom: 0 } as HudColumn,
+  /** Bumped on every write, so readers can skip unchanged frames. */
+  version: 0,
+};
+
+export function writeHudColumn(col: HudColumn, el: HTMLElement | null): void {
+  if (!el) { col.left = 0; col.right = 0; col.bottom = 0; return; }
+  const r = el.getBoundingClientRect();
+  // An empty column (nothing rendered in it) covers nothing.
+  if (r.height < 2 || r.width < 2) { col.left = 0; col.right = 0; col.bottom = 0; return; }
+  col.left = r.left; col.right = r.right; col.bottom = r.bottom;
+}
+
+export function clearHudBand(): void {
+  hudBand.vw = 0; hudBand.vh = 0;
+  writeHudColumn(hudBand.tl, null);
+  writeHudColumn(hudBand.tc, null);
+  writeHudColumn(hudBand.tr, null);
+  hudBand.version++;
+}

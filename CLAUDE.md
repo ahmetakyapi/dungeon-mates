@@ -80,7 +80,12 @@ kenar oku), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.
 gövdenin tepesi; uzun boss başıyla birlikte takıma sığdırılır), harita kenarında sınırlı taşma,
 sarsıntı bütçesi (`SHAKE_BUDGET`; azaltılmış harekette sarsıntı/itme/vuruş yok). Sahne vuruşu:
 `renderer.cameraBeat(kind)` → `camera.beat('phase'|'slam'|'reveal'|'victory'|'wide')` (kısa yakınlaşma
-zarfı; boss girişi `reveal`, faz `phase`, zafer `victory`). Kahraman pişirme yoğunluğu
+zarfı; boss girişi `reveal`, faz `phase`, zafer `victory`). **Güvenli alan** (`[camera-safe]`): HUD üst sıranın üç sütununu
+(sol, orta, sağ) `renderer/hudBand.ts`'e yazar (`useHudBand`), renderer bunları görünüm payına çevirir (`setHudColumns`);
+kamera yerel kahramanı (baş + ad etiketi dahil) altında durduğu sütunun altında, dokunma düğmelerinin (`setControlInsets`) ve
+masaüstü aksiyon çubuğunun (`setBottomBar`) üstünde tutar — takım çerçevesiyle çatışırsa yerel kahraman kazanır (hem hedefte
+hem yumuşatılmış merkezde, harita kenarı kıskacından sonra). Üst banttan sarkan koç kartı (`hudBand.card`, `FloorNotes`) yalnız
+hedefe girer: kahraman altına yumuşakça iner, sıçrama yok. Kahraman pişirme yoğunluğu
 `camera.densityZoom` ile sabit (dinamik yakınlık yeniden pişirmez). GameRenderer'daki kancalar
 `[camera-guide]` etiketli.
 **Rehber** (`renderer/GameGuide.ts`): hedef seçimi (merdiven → boss odası → en yakın temizlenmemiş oda),
@@ -135,7 +140,9 @@ yönüne savrulur, itilmede eğilir, dönüş daralıp ters yüze geçer, boss a
 `deathStyle`: kemik/taş parçalanır, gövde darbe yönüne yığılır, slime yayılır, uçan düşüp seker, ruh ışığa
 dönüşür (`CombatFx.corpse`, sabit havuz). Kalabalıkta: yerel vuruşun halkası/parlaması büyük, başkalarınınki
 ince ve soluk doğar (`CombatFx.setDim`: 2 kişi `OTHERS_FX_DIM` 0,62, 4 kişi 0,4; daha az kıvılcım, kamera yalnız yerel
-kritikte sarsılır); sayılar hedef başına birikir (`DMG_MERGE_WINDOW`), başkalarının sayısı küçük/soluk ve ekran doluyken
+kritikte sarsılır); sayılar hedef başına birikir (`DMG_MERGE_WINDOW`; boss'ta `[boss-numbers]`: sayılar boyanmış başın üstünde, darbe yönünün
+yanında, bütün düz vuruşlar tek toplamda `BOSS_DMG_MERGE_WINDOW`, en çok `BOSS_DMG_LIVE` sayı, başkasının düz vuruşu yalnız
+var olana eklenir; boss'un vuruş parlaması `BOSS_FLASH_GAP_MS`'de bir ve soluk — takım dövüşünde boss beyaza boğulmuyordu), başkalarının sayısı küçük/soluk ve ekran doluyken
 (`DMG_CROWDED`) eklenmez; yerel öldürmede beyaz pop + `playKillConfirm`; denge kırılınca hitstop + `slam`
 vuruşu + "Denge Kırıldı!". Kare sayfası: `MONSTER_SHEET_URL=http://localhost:3002 node scripts/monster-sheet.mjs <dizin>`.
 
@@ -230,8 +237,14 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   `POWER_VERBOSE=1` sınıf ayrıntısını ve odak dökümünü yazar. **Gerçek boss dövüşü**: `npm run check:bossfight`
   (`scripts/bossfight-sim.ts`, gerçek GameRoom; takım kat seviyesi/tılsımıyla boss ya da Bekçi odasına konur, "insan" da
   bir BotController'la oynar) — bağlayıcı bantlar: 4 kişi Normal ara boss + Bekçi 60-110 sn, final 120-180 sn, 4 kişinin
-  süresi 1-2 kişinin ±%35'i, 2. kat Bekçi'si koşuların çoğunda takımı silmez (`FIGHT_RUNS`, `FIGHT_FLOORS`, `FIGHT_PARTIES`,
-  `FIGHT_VERBOSE`). Boss sayılarını değiştirince bunu da koş.
+  süresi 1-2 kişinin ±%35'i, 2. kat Bekçi'si koşuların çoğunda takımı silmez; Bekçi 4 kişide 40-110 sn. **Tek kişi taraması**
+  (bot yok, 2-10. kat × 16 sabit tohumlu koşu): silinme — can hakları dövüşte tükendi — kat başına ≤ 1/8, süre 40-110 sn
+  (final 90-180); yerinde duran tek kişi (yürümez, takla atmaz) koşuların ≥ %35'inde silinir ve ≥ 2,5× can kaybeder
+  (`FIGHT_RUNS` 8, `FIGHT_FLOORS`, `FIGHT_PARTIES`, `FIGHT_SOLO_RUNS`, `FIGHT_SOLO_FLOORS`, `FIGHT_STILL_RUNS`, `FIGHT_VERBOSE`).
+  Boss sayılarını değiştirince bunu da koş. **Tek kişilik boss** (`SOLO_BOSS_TUNING`, `Monster.soloBoss`, yalnız botsuz solo):
+  vuruş hazırlığı, kurduğu tehlikeler ve büyü dökümü ×1.25 telegraf, mekanik saatler ×0.85, durana ceza sabrı ×1.5, çağırdığı
+  yardımcılar ×0.55 saldırı ve odada en çok 4 gövde (boss dahil), telegrafsız hücum (Selvira, Karanmir) oyuncuya bir kez değer;
+  yeniden doğuş `SOLO_RESPAWN` (%50 can/mana + 2 sn dokunulmazlık). Takım kuralları değişmedi.
 - **Yer alanları**: `GameState.zones` (asit havuzu, fitilli karışım, alev, tuzak, sis, buz ve
   birkaç tick yaşayan görsel işaretler) — sunucuda `server/SkillEffects.ts`, istemcide
   `renderer/ClassFx.ts` (durum farkı) + `renderer/SkillFx.ts` (ikinci yetenek çizimleri). Bu yetenekler için ayrı socket
@@ -279,7 +292,7 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   açıklama seçicide).
 - **Kat ve takım eğrisi** (`shared/constants.ts`, `Monster.scaleForFloor/ForSolo/ForPlayerCount`): sıradan canavar
   kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı), her boss'a (Bekçi dahil) `BOSS_FLOOR_HP` + `BOSS_FLOOR_ATTACK`, tek kişide
-  `SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP_BY_FLOOR` / `SOLO_BOSS_ATTACK`, takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
+  `SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP_BY_FLOOR` / `SOLO_BOSS_ATTACK` (0.62; davranış `SOLO_BOSS_TUNING`), takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
   `PARTY_SCALE_BY_FLOOR` (boss'lar ek oyuncu başına `PARTY_SCALE.bossHp` 0.7 can, `bossAttack` 0.05 saldırı). Sayılar
   `check:bossfight` (gerçek dövüş) ve `check:power`'ın eğri denetimlerine göre ayarlı — değiştirince ikisini de koş.
   Temel saldırının mana bedeli isabette `BASIC_MANA_REFUND` oranında geri döner (`Projectile.manaRefund`; ıskalayan öder).
@@ -437,7 +450,9 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   `?bots=n` ile botlu başlar ve o zaman oda co-op kurallarıyla oynar. Bot gerçek bir `Player`'dır
   (`PlayerState.isBot`, kimlik `bot_…`), her tick'te istemcinin göndereceği girdiyi üretir; hile yok,
   aynı bekleme süresi/mana/çarpışma. Botlar insanların açmadığı odaya girmez, merdiveni kendi
-  başına kullanmaz, insan kalmayınca oda kapanır, kilitli dövüş odasından kaçarak çıkmaz. Ustalık dalı `BOT_TALENT_BRANCH`
+  başına kullanmaz, insan kalmayınca oda kapanır, kilitli dövüş odasından kaçarak çıkmaz. Yerdeki tehlikeden çıkışın
+  kendi tepki saati var (`groundId`; eskiden her tick sıfırlanıyor, bot ayağındaki çemberden hiç çıkmıyordu), duvar/köşede
+  yanlara dener, bir vuruşun dışında beklerken ayağındaki şekil önce gelir. Ustalık dalı `BOT_TALENT_BRANCH`
   (dengeli hasar dağılımı için: Savaşçı Komutan, Büyücü Buz, Okçu İzci, Simyacı Damıtıcı). Sayılar `BOT_TUNING`'de. İstemci:
   `game/BotControls.tsx` (+ `BotChip`). Değişiklikten sonra `npm run check:bots`
   (`BOT_RUNS=n` denge koşusu sayısı, `BOT_DEBUG=1` takılan koşunun dökümü). Koşular birbirinden
@@ -503,7 +518,9 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   sayfa ve çipler kuyrukta sırayla (yatayda iki kontrolün arasında altta, dikte üst bandın hemen altında; sayfa metni
   kırpılır, tamamı Kodeks'te); her not bir kez işlenir (modül düzeyinde `WeakSet`, yeniden bağlanınca tekrar çıkmaz) ve
   süresi dolunca kalkar. Dar yatay telefonda (≤699 px) çerçeve ve harita küçülür, orta sütun sınırları `--tc-l/--tc-r`.
-  Kat adı telefonda ikinci satıra iner (kırpılmaz). **Önsöz** co-op'ta seferin ortasında hiç açılmaz: lobide (opak,
+  Kat adı telefonda ikinci satıra iner (kırpılmaz). Koç kartı yatay telefonda orta sütun genişliğinde `width: fit-content`
+(eskiden `max-content` sağ sınırı aşıp hedef çipinin üstüne biniyordu); dar yatayda (≤699 px) sol ikon sütununun yanına kadar
+uzanır, küçük ve iki satır; dik telefonda tam genişlikte kontrollerin hemen üstünde (R istemiyle çakışırsa bir basamak yukarı). **Önsöz** co-op'ta seferin ortasında hiç açılmaz: lobide (opak,
   eğitimden önce) oynar, sınıf seçimine geçilince kapanır; dokunmatikte ipucu "Dokun ve geç" (`useCoarsePointer`).
   Oyun sonu telefonda sıkı başlık (simge + başlık tek satır, giriş metni yok), liderlik satırı sayıların hemen altında.
 - **Liderlik ve profil** (Neon Postgres, `DATABASE_URL` yalnız Vercel ortamında / yerelde `.env.local`): kurallar saf

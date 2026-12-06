@@ -27,6 +27,7 @@ import {
   DANGER_RING,
   dangerContains,
   isBossMonster,
+  SOLO_BOSS_TUNING,
   canBeElite,
   themeFloorOf,
   type LootState,
@@ -155,7 +156,9 @@ export class ContentDirector {
     // never below the floor in shared/difficulty.ts (TELEGRAPH_MIN_TICKS).
     const harmful = (req.damage ?? 0) > 0;
     const baseArm = Math.max(1, Math.floor(req.armTicks));
-    const arm = harmful ? scaleTelegraph(baseArm, this.host.difficulty().telegraphMult) : baseArm;
+    // Tek kişilik boss'un şekilleri daha uzun görünür (SOLO_BOSS_TUNING).
+    const soloMult = this.host.monsters.get(ownerId)?.soloBoss ? SOLO_BOSS_TUNING.telegraphMult : 1;
+    const arm = harmful ? scaleTelegraph(baseArm, this.host.difficulty().telegraphMult * soloMult) : baseArm;
     const linger = Math.max(0, Math.floor(req.lingerTicks ?? 0));
     const state: DangerState = {
       id: `dz_${nanoid(8)}`,
@@ -318,13 +321,16 @@ export class ContentDirector {
         let alive = 0;
         for (const id of room.monsterIds) if (this.host.monsters.get(id)?.state.alive) alive++;
         for (const req of monster.summonRequests) {
-          for (let i = 0; i < req.count && alive < MAX_ADDS_PER_ROOM; i++) {
+          // Tek kişide odada aynı anda daha az gövde (SOLO_BOSS_TUNING.maxAlive, boss dahil).
+          const cap = monster.soloBoss ? Math.min(MAX_ADDS_PER_ROOM, SOLO_BOSS_TUNING.maxAlive) : MAX_ADDS_PER_ROOM;
+          for (let i = 0; i < req.count && alive < cap; i++) {
             const angle = Math.random() * Math.PI * 2;
             const dist = 1.6 + Math.random() * 1.6;
             const add = this.host.spawnMonster(req.type, this.host.safePoint(room, {
               x: (req.x ?? monster.state.position.x) + Math.cos(angle) * dist,
               y: (req.y ?? monster.state.position.y) + Math.sin(angle) * dist,
             }), room);
+            if (monster.soloBoss) add.softenAsSoloAdd();
             if (req.hpMult !== undefined) {
               add.state.maxHp = Math.max(1, Math.floor(add.state.maxHp * req.hpMult));
               add.state.hp = add.state.maxHp;

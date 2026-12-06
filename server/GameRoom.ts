@@ -49,6 +49,7 @@ import {
   BOSS_RUSH_POOL,
   ENDLESS_BOSS_POOL,
   BOSS_MINION,
+  SOLO_BOSS_TUNING,
   BOSS_PHASE_LINES,
   MINIBOSS_AS_MAIN_HP_MULT,
   MINIBOSS_GUARDS,
@@ -3229,11 +3230,14 @@ export class GameRoom {
           let aliveAdds = 0;
           for (const id of room.monsterIds) if (this.monsters.get(id)?.state.alive) aliveAdds++;
           const count = 1 + (partyExtra(monster.partySize) > 0 ? 1 : 0);
-          for (let i = 0; i < count && aliveAdds < 10; i++, aliveAdds++) {
-            this.createScaledMonster(minionType, this.safePoint(room, {
+          // Tek kişide odada aynı anda daha az gövde (SOLO_BOSS_TUNING.maxAlive, boss dahil).
+          const cap = monster.soloBoss ? SOLO_BOSS_TUNING.maxAlive : 10;
+          for (let i = 0; i < count && aliveAdds < cap; i++, aliveAdds++) {
+            const add = this.createScaledMonster(minionType, this.safePoint(room, {
               x: monster.state.position.x + (Math.random() - 0.5) * 3,
               y: monster.state.position.y + (Math.random() - 0.5) * 3,
             }), room);
+            if (monster.soloBoss) add.softenAsSoloAdd();
           }
         }
       }

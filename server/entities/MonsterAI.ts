@@ -253,6 +253,10 @@ export interface MonsterContext {
   hookPulls: HookPull[];
   /** Difficulty: telegraph (windup) length and basic-attack cooldown multipliers. */
   windupMult: number;
+  /** Cast wind-ups (beginCast) — 1 except a solo boss (SOLO_BOSS_TUNING). */
+  castMult: number;
+  /** Boss of a solo room (Monster.scaleForSolo): SOLO_BOSS_TUNING rules apply. */
+  soloBoss: boolean;
   cooldownMult: number;
   /** Extra boss mechanic count on top of party size (difficulty, Derin Zindan). */
   tierBossExtra: number;

@@ -8,6 +8,7 @@ import {
   FLOOR_OBJECTIVES, FLOOR_PATHS, FLOOR_PROP_INFO, LORE_PAGE_BY_ID, SECRET_TUNING, SET_PIECES, TICK_RATE, ACTS,
 } from '../../../../shared/types';
 import { hintSeen, markHint } from '@/lib/hints';
+import { hudBand, writeHudColumn } from '@/game/renderer/hudBand';
 import { KeyHint, Panel, Icon, type IconName } from '../ui';
 
 type Entry = FloorNotePayload & { _id: number };
@@ -109,6 +110,18 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
   const [coach, setCoach] = useState<{ id: string; text: string } | null>(null);
   const nearHinted = useRef<number>(-1);
   const coachTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const coachRef = useRef<HTMLDivElement | null>(null);
+  // [camera-safe] The coach card sits just under the top HUD row, where the
+  // camera would otherwise park the local hero: it tells the camera (once on
+  // show, once on hide) so the hero eases below it while it is up.
+  useEffect(() => {
+    // Only a card hanging from the top band counts (desktop and upright phone
+    // put the coach low, away from where the camera parks the hero).
+    const el = coach ? coachRef.current : null;
+    writeHudColumn(hudBand.card, el && el.getBoundingClientRect().top < window.innerHeight * 0.4 ? el : null);
+    hudBand.version++;
+    return () => { writeHudColumn(hudBand.card, null); hudBand.version++; };
+  }, [coach]);
   const slotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chipTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const [objFresh, setObjFresh] = useState(false);
@@ -305,7 +318,7 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
       </AnimatePresence>
 
       {coach && (
-        <div className="fl-coach" role="note">
+        <div ref={coachRef} className="fl-coach" role="note">
           <span className="fl-hint-mark" aria-hidden>?</span>
           {coach.text}
         </div>

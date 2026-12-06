@@ -19,6 +19,7 @@ import { AbilityBar, type AbilitySlot } from './hud/AbilityBar';
 import { BossBar, PartyFrames, PlayerFrame, findBoss, findMiniBoss } from './hud/Frames';
 import { Icon, SkillIcon, type IconName } from './ui';
 import { classSkillIcon } from '@/game/ui/skillIcons';
+import { clearHudBand, hudBand, writeHudColumn } from '@/game/renderer/hudBand';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const TOAST_DURATION = 2400;
@@ -127,6 +128,14 @@ function useHudBand(tl: HTMLElement | null, tc: HTMLElement | null, tr: HTMLElem
       const centre = tc ? tc.getBoundingClientRect().bottom : band;
       root.style.setProperty('--hud-tc-end', `${Math.round(centre)}px`);
       root.style.setProperty('--hud-band-end', `${Math.round(band)}px`);
+      // The camera reads the same columns (renderer/hudBand.ts) and keeps the
+      // local hero below them.
+      hudBand.vw = window.innerWidth;
+      hudBand.vh = window.innerHeight;
+      writeHudColumn(hudBand.tl, tl);
+      writeHudColumn(hudBand.tc, tc);
+      writeHudColumn(hudBand.tr, tr);
+      hudBand.version++;
     };
     const schedule = () => { if (!raf) raf = requestAnimationFrame(measure); };
     const ro = new ResizeObserver(schedule);
@@ -139,6 +148,7 @@ function useHudBand(tl: HTMLElement | null, tc: HTMLElement | null, tr: HTMLElem
       if (raf) cancelAnimationFrame(raf);
       root.style.removeProperty('--hud-tc-end');
       root.style.removeProperty('--hud-band-end');
+      clearHudBand();
     };
   }, [tl, tc, tr]);
 }

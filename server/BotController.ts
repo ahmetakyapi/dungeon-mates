@@ -198,6 +198,14 @@ export class BotController {
   private evadeId = '';
   private evadeReactTick = 0;
   private evadeIgnore = false;
+  /**
+   * Ground dangers keep their own read: `evade` clears `evadeId` every tick no
+   * swing is coming, which used to restart this reaction clock each tick — a bot
+   * never walked out of a circle under its feet.
+   */
+  private groundId = '';
+  private groundReactTick = 0;
+  private groundIgnore = false;
   private kiteDir = -1;
   private kiteTick = 0;
   private evading = false;
@@ -249,6 +257,7 @@ export class BotController {
     this.pathGoal = -1;
     this.target = null;
     this.evadeId = '';
+    this.groundId = '';
     this.stuck = 0;
     this.shakeTicks = 0;
     this.kiteDir = -1;
@@ -570,6 +579,9 @@ export class BotController {
       this.evadeId = '';
       return this.evadeGround(w, input) || this.sidestepProjectile(w, input);
     }
+    // Only holding just outside a swing: a shape on the ground under the feet
+    // comes first (standing still to wait out the swing must not mean eating it).
+    if (need <= 0 && outX === 0 && outY === 0 && this.evadeGround(w, input)) return true;
 
     // Human-ish read: notice late, and now and then not at all.
     if (danger.state.id !== this.evadeId) {
@@ -672,17 +684,27 @@ export class BotController {
         need = d.radius - Math.abs(across) + 0.3;
       }
       if (!this.openWay(w, px, py, ox, oy, need + 0.3)) {
-        ox = -ox;
-        oy = -oy;
-        if (!this.openWay(w, px, py, ox, oy, need + 0.3)) continue;
+        // Backed into a wall or a corner: the other way, then either side.
+        // (A circle dropped on the bot's own feet has no "out" — any open side will do.)
+        const fx = ox;
+        const fy = oy;
+        ox = -fx; oy = -fy;
+        if (!this.openWay(w, px, py, ox, oy, need + 0.3)) {
+          ox = -fy; oy = fx;
+          if (!this.openWay(w, px, py, ox, oy, d.radius + 0.6)) {
+            ox = fy; oy = -fx;
+            if (!this.openWay(w, px, py, ox, oy, d.radius + 0.6)) continue;
+          }
+          if (d.shape === DANGER_CIRCLE) need = d.radius + 0.3;
+        }
       }
-      if (d.id !== this.evadeId) {
-        this.evadeId = d.id;
-        this.evadeReactTick = w.tick + randInt(BOT_TUNING.reactionMinTicks, BOT_TUNING.reactionMaxTicks);
-        this.evadeIgnore = d.armLeft > 0 && Math.random() < BOT_TUNING.missReadChance;
+      if (d.id !== this.groundId) {
+        this.groundId = d.id;
+        this.groundReactTick = w.tick + randInt(BOT_TUNING.reactionMinTicks, BOT_TUNING.reactionMaxTicks);
+        this.groundIgnore = d.armLeft > 0 && Math.random() < BOT_TUNING.missReadChance;
         this.stats.telegraphsSeen++;
       }
-      if (this.evadeIgnore || w.tick < this.evadeReactTick) return false;
+      if (this.groundIgnore || w.tick < this.groundReactTick) return false;
       this.mx = ox;
       this.my = oy;
       const ticksLeft = d.armLeft > 0 ? d.armLeft : 9999;

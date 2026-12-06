@@ -9,14 +9,23 @@
  * — tarayıcı denemesindeki otomatik pilot gibi), yanındakiler gerçek botlar.
  *
  * Ölçülen: boss'u öldürme süresi, takımın can kaybı (alınan hasar / azami can),
- * düşüşler, takımın silinmesi (yenilgi), oyuncu başına hasar. Bantlar:
- *   - ara boss (Bekçi ve 3/5/7/8. kat) 4 kişi Normal'de 60-110 sn, final 120-180 sn
+ * düşüşler, takımın silinmesi (yenilgi), oyuncu başına hasar. Tek kişide "silinme"
+ * oyunun gerçekten bittiği andır: zorluğun can hakkı (Normal'de 2, soloLives) dövüşte
+ * tükenir; araya giren yeniden doğuşlar (SOLO_RESPAWN) oynanır. Bantlar:
+ *   - takım: ara boss 4 kişi Normal'de 60-110 sn, Bekçi (2/4/6/9) 40-110 sn (check:power ile aynı),
+ *     final 120-180 sn
  *   - 2. kat Bekçi'si Normal'de koşuların çoğunda takımı silmez
  *   - takım ölçeği: 4 kişinin süresi 1-2 kişinin ±%35'i
- *   - Kolay'da can kaybı kat kat hafifçe artar
+ *   - tek kişi (bot yok) 2-10. kat: silinme ≤ 1/8, kazanılan dövüş medyanı ara boss/Bekçi 40-110 sn,
+ *     final 90-180 sn
+ *   - yerinde duran tek kişi (yürümez, takla atmaz): toplamda koşuların ≥ %35'inde silinir ve
+ *     hareket edenin ≥ 2,5 katı can kaybeder
  *
- * `FIGHT_RUNS=n` kat × takım başına koşu (varsayılan 4), `FIGHT_FLOORS=2,3,5`
- * katlar, `FIGHT_VERBOSE=1` her koşunun satırı. Math.random tohumlu.
+ * `FIGHT_RUNS=n` kat × takım başına koşu (varsayılan 8), `FIGHT_FLOORS=2,3,5`
+ * katlar, `FIGHT_PARTIES=1,2,4`, `FIGHT_SOLO_RUNS` (16) / `FIGHT_SOLO_FLOORS` (2-10) tek kişi
+ * taraması (`FIGHT_SOLO_RUNS=0` kapatır), `FIGHT_STILL_RUNS` (6) yerinde duran tarama,
+ * `FIGHT_VERBOSE=1` her koşunun satırı. Math.random her koşuda sabit tohumla yeniden kurulur
+ * (kat × takım × koşu), aynı tablo her seferinde aynı çıkar.
  */
 import type { Server, Socket } from 'socket.io';
 import { GameRoom, resetLootIds } from '../server/GameRoom';
@@ -43,9 +52,15 @@ const reseed = (n: number): void => {
   resetBotScratch();
 };
 
-/** 4 kişi Normal'de boss süresi bantları (sn): ara boss ve Bekçi / final. */
+/** 4 kişi Normal'de boss süresi bantları (sn): ara boss / Bekçi / final. */
 const MID_BAND: readonly [number, number] = [60, 110];
+const KEEPER_BAND: readonly [number, number] = [40, 110];
 const FINAL_BAND: readonly [number, number] = [120, 180];
+/** Tek kişi (bot yok) Normal: kazanılan dövüşün medyanı, ara boss + Bekçi / final. */
+const SOLO_MID_BAND: readonly [number, number] = [40, 110];
+const SOLO_FINAL_BAND: readonly [number, number] = [90, 180];
+/** Tek kişi Normal: kat başına en çok bu oranda silinme (gerçekten biten sefer). */
+const SOLO_WIPE_MAX = 1 / 8;
 
 let failures = 0;
 const check = (name: string, cond: boolean, detail = ''): void => {
@@ -104,7 +119,7 @@ function drainOffers(room: GameRoom): void {
 }
 
 /** Bir takım kur, kata kadar büyüt, boss odasına koy, dövüşü oyna. */
-export function simulateBossFight(floor: number, party: number, humanClass: PlayerClass, difficulty: DifficultyId = 'normal', maxSec = 420): FightResult | null {
+export function simulateBossFight(floor: number, party: number, humanClass: PlayerClass, difficulty: DifficultyId = 'normal', maxSec = 420, still = false): FightResult | null {
   const room = new GameRoom(io, 'FIGHT', () => {});
   const solo = party === 1;
   room.isSolo = solo;
@@ -217,6 +232,8 @@ export function simulateBossFight(floor: number, party: number, humanClass: Play
     // With no bots the room never refreshes the bot world itself.
     if (solo) room['updateBots']();
     if (input) pilot.update(world, input);
+    // Yerinde duran oyuncu: vurur, yetenek atar ama hiç yürümez, takla atmaz.
+    if (input && still) { input.dx = 0; input.dy = 0; input.dodge = false; input.sprint = false; }
     if (process.env.FIGHT_TRACE && ticks % Number(process.env.FIGHT_TRACE) === 0) console.log(`    [pilot] t${ticks} ${pilot.doing} d=${input?.dx.toFixed(1)},${input?.dy.toFixed(1)} atk ${input?.attack} dangers ${[...world.dangers()].map((d) => `${d.state.position.x.toFixed(1)},${d.state.position.y.toFixed(1)} a${d.state.armLeft}`).join(";")} me ${players.get(HUMAN)!.state.position.x.toFixed(1)},${players.get(HUMAN)!.state.position.y.toFixed(1)} wtick ${world.tick}`);
     drainOffers(room);
     if (process.env.FIGHT_GOD) for (const p of players.values()) if (p.state.alive) p.state.hp = p.state.maxHp;
@@ -258,13 +275,14 @@ function median(xs: number[]): number {
   return s.length === 0 ? 0 : s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 }
 
-export function summarize(floor: number, party: number, runs: number, difficulty: DifficultyId = 'normal', log = verbose): FightSummary {
+export function summarize(floor: number, party: number, runs: number, difficulty: DifficultyId = 'normal', log = verbose, still = false): FightSummary {
   const secs: number[] = [];
   let wins = 0; let wipes = 0; let loss = 0; let downs = 0; let hp = 0; let n = 0;
   for (let i = 0; i < runs; i++) {
+    // Fixed seed per case (floor × party × run): the same table every time.
     reseed(floor * 1000 + party * 100 + i + (difficulty === 'normal' ? 0 : 50000));
     const cls = CLASS_ORDER[(i + floor) % CLASS_ORDER.length];
-    const r = simulateBossFight(floor, party, cls, difficulty);
+    const r = simulateBossFight(floor, party, cls, difficulty, 420, still);
     if (!r) continue;
     n++;
     if (r.won) wins++;
@@ -272,7 +290,7 @@ export function summarize(floor: number, party: number, runs: number, difficulty
     if (r.won) secs.push(r.sec);
     loss += r.hpLoss; downs += r.downs; hp += r.bossHp;
     if (log) {
-      console.log(`    f${floor} ${party}p ${r.boss.padEnd(20)} ${r.won ? 'won ' : r.wiped ? 'WIPE' : 'time'} ${r.sec.toFixed(0).padStart(4)} s · hp ${r.bossHp} · loss ${(r.hpLoss * 100).toFixed(0)}% · downs ${r.downs} · ${r.classes.map((c, j) => `${c.slice(0, 4)} ${Math.round(r.damage[j])}`).join(' / ')}`);
+      console.log(`    f${floor} ${party}p${still ? ' still' : ''} ${r.boss.padEnd(20)} ${r.won ? 'won ' : r.wiped ? 'WIPE' : 'time'} ${r.sec.toFixed(0).padStart(4)} s · hp ${r.bossHp} · loss ${(r.hpLoss * 100).toFixed(0)}% · downs ${r.downs} · ${r.classes.map((c, j) => `${c.slice(0, 4)} ${Math.round(r.damage[j])}`).join(' / ')}`);
     }
   }
   return { floor, party, runs: n, wins, wipes, medianSec: secs.length > 0 ? median(secs) : 999, meanLoss: loss / Math.max(1, n), meanDowns: downs / Math.max(1, n), bossHp: Math.round(hp / Math.max(1, n)) };
@@ -280,7 +298,7 @@ export function summarize(floor: number, party: number, runs: number, difficulty
 
 // ===========================================================================
 if (process.argv[1]?.includes('bossfight-sim')) {
-  const runs = Math.max(1, Number(process.env.FIGHT_RUNS) || 4);
+  const runs = Math.max(1, Number(process.env.FIGHT_RUNS) || 8);
   const floors = (process.env.FIGHT_FLOORS ?? '2,3,4,5').split(',').map(Number).filter((f) => f >= 2 && f <= 10);
   const parties = (process.env.FIGHT_PARTIES ?? '1,2,4').split(',').map(Number);
   console.log(`\nGerçek boss dövüşleri (Normal, ${runs} koşu / kat × takım)`);
@@ -298,8 +316,9 @@ if (process.argv[1]?.includes('bossfight-sim')) {
     const four = table[`${f}:4`];
     if (four) {
       const final = isFinalFloor('story', f);
-      const [lo, hi] = final ? FINAL_BAND : MID_BAND;
-      check(`${f}. kat: 4 kişi Normal ${final ? 'final' : 'ara'} boss süresi ${lo}-${hi} sn (gerçek dövüş)`, four.medianSec >= lo && four.medianSec <= hi, `${four.medianSec.toFixed(0)} sn`);
+      const keeper = !!MINI_BOSS_BY_FLOOR[f];
+      const [lo, hi] = final ? FINAL_BAND : keeper ? KEEPER_BAND : MID_BAND;
+      check(`${f}. kat: 4 kişi Normal ${final ? 'final' : keeper ? 'Bekçi' : 'ara boss'} süresi ${lo}-${hi} sn (gerçek dövüş)`, four.medianSec >= lo && four.medianSec <= hi, `${four.medianSec.toFixed(0)} sn`);
       const small = [table[`${f}:1`], table[`${f}:2`]].filter((x): x is FightSummary => !!x && x.wins > 0);
       if (small.length > 0) {
         const ref = small.reduce((a, s) => a + s.medianSec, 0) / small.length;
@@ -313,6 +332,40 @@ if (process.argv[1]?.includes('bossfight-sim')) {
       }
     }
   }
+
+  // --- Tek kişi (bot yok): bütün katlar, daha çok koşu ---
+  const soloRuns = Number(process.env.FIGHT_SOLO_RUNS ?? 16);
+  if (soloRuns > 0) {
+    const soloFloors = (process.env.FIGHT_SOLO_FLOORS ?? '2,3,4,5,6,7,8,9,10').split(',').map(Number).filter((f) => f >= 2 && f <= 10);
+    console.log(`\nTek kişi (Normal, bot yok, ${soloRuns} koşu / kat; silinme = can hakları tükendi)`);
+    console.log('  kat  boss can   süre (medyan)  kazanma  silinme  can kaybı  düşüş');
+    const moving: FightSummary[] = [];
+    for (const f of soloFloors) {
+      const s = table[`${f}:1`]?.runs === soloRuns ? table[`${f}:1`] : summarize(f, 1, soloRuns);
+      moving.push(s);
+      console.log(`  ${String(f).padStart(3)}  ${String(s.bossHp).padStart(8)}   ${s.medianSec.toFixed(0).padStart(6)} sn       ${String(s.wins).padStart(2)}/${s.runs}    ${String(s.wipes).padStart(2)}/${s.runs}      ${(s.meanLoss * 100).toFixed(0).padStart(4)}%   ${s.meanDowns.toFixed(1)}`);
+    }
+    console.log('');
+    for (const s of moving) {
+      const final = isFinalFloor('story', s.floor);
+      const [lo, hi] = final ? SOLO_FINAL_BAND : SOLO_MID_BAND;
+      check(`${s.floor}. kat: tek kişi Normal silinme ≤ 1/8`, s.wipes <= s.runs * SOLO_WIPE_MAX, `${s.wipes}/${s.runs}`);
+      check(`${s.floor}. kat: tek kişi Normal ${final ? 'final' : 'boss'} süresi ${lo}-${hi} sn`, s.medianSec >= lo && s.medianSec <= hi, `${s.medianSec.toFixed(0)} sn`);
+    }
+    // Yerinde duran tek kişi: hâlâ cezalanır.
+    const stillRuns = Number(process.env.FIGHT_STILL_RUNS ?? 6);
+    if (stillRuns > 0) {
+      let wipes = 0; let n = 0; let stillLoss = 0; let moveLoss = 0;
+      for (const m of moving) {
+        const s = summarize(m.floor, 1, stillRuns, 'normal', verbose, true);
+        wipes += s.wipes; n += s.runs; stillLoss += s.meanLoss; moveLoss += m.meanLoss;
+      }
+      const ratio = stillLoss / Math.max(1e-6, moveLoss);
+      check('yerinde duran tek kişi (yürümez, takla atmaz) koşuların ≥ %35\'inde silinir', wipes >= n * 0.35, `${wipes}/${n}`);
+      check('yerinde duran tek kişi hareket edenin ≥ 2,5 katı can kaybeder', ratio >= 2.5, `${ratio.toFixed(2)}×`);
+    }
+  }
+
   console.log(failures === 0 ? '\nBütün boss dövüşü denetimleri geçti.' : `\n${failures} boss dövüşü denetimi BAŞARISIZ.`);
   process.exit(failures === 0 ? 0 : 1);
 }

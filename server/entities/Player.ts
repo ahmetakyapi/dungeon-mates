@@ -31,6 +31,7 @@ import {
   resolveWeapon,
   DOWN_TUNING,
   GHOST_TUNING,
+  SOLO_RESPAWN,
   bleedTicksFor,
   type DownTuning,
   type WeaponDef,
@@ -1299,9 +1300,10 @@ export class Player {
 
   private respawn(): void {
     this.state.alive = true;
-    this.state.hp = Math.floor(this.state.maxHp * 0.5);
-    this.state.mana = Math.floor(this.state.maxMana * 0.5);
+    this.state.hp = Math.floor(this.state.maxHp * SOLO_RESPAWN.hpFrac);
+    this.state.mana = Math.floor(this.state.maxMana * SOLO_RESPAWN.manaFrac);
     this.state.position = { ...this.spawnPosition };
+    this.immunityTicks = Math.max(this.immunityTicks, SOLO_RESPAWN.immunityTicks);
     this.slowMultiplier = 1;
     this.slowTicks = 0;
   }

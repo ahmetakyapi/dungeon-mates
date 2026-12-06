@@ -62,6 +62,7 @@ export function rayLength(tiles: TileType[][], x: number, y: number, dx: number,
  * cast never completes (Monster.takeDamage).
  */
 export function beginCast(m: MonsterContext, ticks: number, poise = 0): void {
+  if (m.castMult !== 1) ticks = Math.max(1, Math.round(ticks * m.castMult));
   m.castTicks = ticks;
   m.castTotal = ticks;
   m.castPoise = poise;

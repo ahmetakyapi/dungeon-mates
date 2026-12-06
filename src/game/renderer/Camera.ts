@@ -117,6 +117,14 @@ export class Camera {
   /** Touch controls: share of the view height covered at the bottom, of the width at each side. */
   private insetBottom = 0;
   private insetSide = 0;
+  /**
+   * The HUD's top row as three columns (left, centre, right), each as shares
+   * of the view: [left, right, bottom]. A column with bottom 0 covers nothing.
+   * The local hero is kept below whichever column it stands under. A fourth
+   * entry is a transient card under the HUD (the coach hint): the camera eases
+   * the hero below it but never snaps for it.
+   */
+  private readonly hudCols = new Float32Array(12);
 
   // Focus (local hero) and its motion
   private fx = 0;
@@ -219,6 +227,79 @@ export class Camera {
   setControlInsets(bottomShare: number, sideShare: number): void {
     this.insetBottom = Math.max(0, Math.min(0.4, bottomShare));
     this.insetSide = Math.max(0, Math.min(0.3, sideShare));
+  }
+
+  /**
+   * The HUD's top row (shares of the view, see `hudCols`). Written each frame
+   * from renderer/hudBand.ts; numbers only, no allocation.
+   */
+  setHudColumns(
+    lL: number, lR: number, lB: number,
+    cL: number, cR: number, cB: number,
+    rL: number, rR: number, rB: number,
+  ): void {
+    const h = this.hudCols;
+    h[0] = lL; h[1] = lR; h[2] = Math.max(0, Math.min(0.6, lB));
+    h[3] = cL; h[4] = cR; h[5] = Math.max(0, Math.min(0.6, cB));
+    h[6] = rL; h[7] = rR; h[8] = Math.max(0, Math.min(0.6, rB));
+  }
+
+  /** The transient card under the HUD (coach hint), shares of the view; bottom 0 = none. */
+  setHudCard(left: number, right: number, bottom: number): void {
+    const h = this.hudCols;
+    h[9] = left; h[10] = right; h[11] = Math.max(0, Math.min(0.6, bottom));
+  }
+
+  /**
+   * Top of the HUD-free area (share of the view height) at a horizontal screen
+   * share `sx`: the bottom of every HUD column the hero's body (±HERO_HALF_W)
+   * overlaps.
+   */
+  private hudTopAt(sx: number, halfShare: number, withCard: boolean): number {
+    const h = this.hudCols;
+    let top = 0;
+    const n = withCard ? 12 : 9;
+    for (let i = 0; i < n; i += 3) {
+      if (h[i + 2] <= 0) continue;
+      if (sx + halfShare > h[i] && sx - halfShare < h[i + 1] && h[i + 2] > top) top = h[i + 2];
+    }
+    return top;
+  }
+
+  /**
+   * [camera-safe] The local hero stays inside the HUD-free area: below the top
+   * HUD columns it stands under and above the touch controls. Given a centre x
+   * and the zoom, returns the allowed centre-y range in `safeLo/safeHi`. When
+   * the two limits cross (a very tall HUD), the top one wins: the hero is
+   * never hidden under the floor title.
+   */
+  private safeLo = 0;
+  private safeHi = 0;
+  private safeRange(cx: number, zoom: number, withCard: boolean): void {
+    const viewW = this.viewWidth, viewH = this.viewHeight;
+    const sx = 0.5 + ((this.fx + T / 2 - cx) * zoom) / viewW;
+    // A little wider than the body: a hero squeezed into the gap between two columns still reads as under the HUD.
+    const top = this.hudTopAt(sx, (HERO_HALF_W * zoom) / viewW + 0.04, withCard);
+    // Touch buttons sit in the bottom corners; in the open middle the hero may go lower.
+    const side = this.insetSide > 0 && (sx < this.insetSide * 1.6 || sx > 1 - this.insetSide * 1.6);
+    let bottom = this.insetBottom > 0 ? (side ? this.insetBottom * 1.6 : this.insetBottom * 0.5) : 0;
+    // Desktop: the ability bar sits bottom-centre.
+    if (this.barH > 0 && Math.abs(sx - 0.5) < this.barHalfW && this.barH > bottom) bottom = this.barH;
+    // Hero screen y: (fy - cy) * zoom + viewH / 2.
+    // Head (and name label) below the top band:  fy - HERO_ABOVE >= cy - halfH + top * viewH / zoom
+    const hiY = this.fy - HERO_ABOVE + viewH / (2 * zoom) - (top * viewH) / zoom;
+    // Feet above the controls: fy + HERO_BELOW <= cy + halfH - bottom * viewH / zoom
+    const loY = this.fy + HERO_BELOW - viewH / (2 * zoom) + (bottom * viewH) / zoom;
+    this.safeHi = hiY;
+    this.safeLo = Math.min(loY, hiY);
+  }
+
+  /** A bar along the bottom centre (desktop ability bar): height and half width, shares of the view. */
+  private barH = 0;
+  private barHalfW = 0;
+  setBottomBar(heightShare: number, halfWidthShare: number): void {
+    this.barH = Math.max(0, Math.min(0.3, heightShare));
+    this.barHalfW = Math.max(0, Math.min(0.5, halfWidthShare));
   }
 
   setShakeMultiplier(m: number): void {
@@ -416,7 +497,7 @@ export class Camera {
     const spanY = maxY - minY + 6.5 * T;
     const fit = Math.min(
       (viewW * (1 - this.insetSide)) / spanX,
-      (viewH * (1 - this.verticalBias - this.insetBottom)) / spanY,
+      (viewH * (1 - this.verticalBias - this.insetBottom - this.hudCols[5] * 0.6)) / spanY,
     );
     if (fit < want) want = fit;
     const rest = this.baseZoom * this.userZoom;
@@ -466,6 +547,10 @@ export class Camera {
     // Landscape phone: the touch buttons cover the bottom corners, so the hero
     // sits a little above centre, in the open middle of the screen.
     ty += halfH * this.insetBottom;
+    // [camera-safe] Team framing never pushes the local hero under the HUD's
+    // top row or the touch buttons: the local hero comes first.
+    this.safeRange(tx, zoom, true);
+    if (ty > this.safeHi) ty = this.safeHi; else if (ty < this.safeLo) ty = this.safeLo;
 
     // --- dead-zone, then ease ---
     if (this.snapPending) {
@@ -489,6 +574,11 @@ export class Camera {
     if (Math.abs(this.punchY) < 0.1) this.punchY = 0;
 
     this.clamp();
+    // [camera-safe] Hard limit on the eased centre too (after the map clamp:
+    // near the map's top edge a little dark beats a hidden hero).
+    this.safeRange(this.cx, zoom, false);
+    if (this.cy > this.safeHi) { this.cy = this.safeHi; if (this.ay > this.cy) this.ay = this.cy; }
+    else if (this.cy < this.safeLo) { this.cy = this.safeLo; if (this.ay < this.cy) this.ay = this.cy; }
     this.shakeSpent = Math.max(0, this.shakeSpent - dt * SHAKE_DRAIN);
     this.updateShake(dt);
   }
@@ -614,3 +704,10 @@ const SHAKE_DRAIN = 9;
 const SHAKE_MAX = 6;
 /** Share of the half-view the camera may look past the map's edge. */
 const OVERSCROLL = 0.42;
+/**
+ * The local hero's drawn extent from its position (top-left of its tile, world
+ * px): head + name label above, feet + shadow below, half width around its centre.
+ */
+const HERO_ABOVE = 2.1 * T;
+const HERO_BELOW = 1.4 * T;
+const HERO_HALF_W = 0.7 * T;

@@ -13,6 +13,7 @@
 // ==========================================================================
 import {
   BOSS_TUNING,
+  SOLO_BOSS_TUNING,
   DANGER_CIRCLE,
   isDesperationPhase,
   type MonsterType,
@@ -113,7 +114,10 @@ export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef
   if (m.state.bossPhase < T.stillMinPhase) return;
   let track = STILL.get(m);
   if (!track) { track = new Map(); STILL.set(m, track); }
-  const patience = isDesperationPhase(m.state.type as MonsterType, m.state.bossPhase) ? T.stillTicksDesperate : T.stillTicks;
+  const desperate = isDesperationPhase(m.state.type as MonsterType, m.state.bossPhase);
+  // Tek kişide sabır biraz daha uzun (SOLO_BOSS_TUNING.stillPatience): ağlar ve
+  // yavaşlatan zeminler tek kahramanı yerinde tutar; ceza yine gelir.
+  const patience = Math.round((desperate ? T.stillTicksDesperate : T.stillTicks) * (m.soloBoss ? SOLO_BOSS_TUNING.stillPatience : 1));
   const reachSq = T.stillReach * T.stillReach;
   const moveSq = T.stillMoveTiles * T.stillMoveTiles;
   for (const p of players) {
@@ -139,7 +143,7 @@ export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef
       armTicks: T.stillArmTicks, damage: dmg(m, T.stillDamageMult), damageType: 'fire', knockback: 3,
     });
   }
-  reachFar(m, players, tiles, track, patience === T.stillTicksDesperate);
+  reachFar(m, players, tiles, track, desperate);
 }
 
 /**
