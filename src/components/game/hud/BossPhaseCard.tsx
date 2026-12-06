@@ -11,7 +11,9 @@ type Card = { key: string; numeral: string; name: string; boss: string; last: bo
 
 /**
  * Boss faz başlık kartı: boss yeni bir faza geçtiğinde ("II · Ağ Tarlası")
- * ekranın üst üçte birinde kısa bir an görünür; son faz "Çaresizlik" olarak
+ * üst bantta, boss çubuğunun hemen altında kısa bir an görünür (orta sütunun
+ * akışında: kamera kahramanı onun da altında tutar, kart kahramanların üstüne
+ * binmez); son faz "Çaresizlik" olarak
  * işaretlenir. Faz adları shared/bosses.ts → BOSS_PHASE_NAMES. Sunucu faz
  * geçişini `MonsterState.phaseShift` ile de bildirir (kamera vuruşu için).
  */

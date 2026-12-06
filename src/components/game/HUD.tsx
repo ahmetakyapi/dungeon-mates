@@ -450,6 +450,8 @@ export function HUD({
       />
       {(gameState.horde || gameState.rush) && <ModeHud gameState={gameState} />}
       {boss && <BossBar boss={boss} dialogue={bossDialogue?.dialogue} />}
+      {/* Phase title in the top band, right under the boss bar: never over the heroes. */}
+      {boss && <BossPhaseCard gameState={gameState} />}
       <RoomStatus gameState={gameState} player={player} blessings={blessings} isTouchDevice={isTouchDevice} />
       {coopExtra}
       {layout === 'portrait' && dockExtra}
@@ -562,7 +564,6 @@ export function HUD({
       <WeaponHud player={player} loot={gameState.loot} isTouchDevice={isTouchDevice} />
       {/* Güç Küreleri: active powers, above the action bar */}
       <div className="gh-pow-wrap" data-touch={isTouchDevice ? '' : undefined}><PowerHud player={player} /></div>
-      <BossPhaseCard gameState={gameState} />
 
       {/* Bottom-right: kill feed */}
       {!isTouchDevice && (
