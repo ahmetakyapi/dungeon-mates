@@ -176,6 +176,7 @@ export class Camera {
 
   // Zoom
   private _zoom = 1;
+  private zoomVel = 0;
   private baseZoom = 1;
   private userZoom = 1;
   private _inBossRoom = false;
@@ -678,8 +679,22 @@ export class Camera {
       const d = this.beatDef;
       if (this.beatT >= d.attack + d.hold + d.release) this.beatDef = null;
     }
-    const kz = this.snapPending ? 1 : 1 - Math.exp(-dt * (want < this._zoom ? ZOOM_OUT_RATE : ZOOM_RATE));
-    this._zoom += (want - this._zoom) * kz;
+    // [smooth] Zoom rides a critically damped spring, not a plain exponential:
+    // entering or leaving a fight (or a boss arena) used to start the zoom at
+    // full speed in one frame, a visible lurch. Same settle time (~95% in
+    // 3 / rate s), but it eases in as well as out.
+    if (this.snapPending || dt <= 0) {
+      if (this.snapPending) { this._zoom = want; this.zoomVel = 0; }
+    } else {
+      const w = (want < this._zoom ? ZOOM_OUT_RATE : ZOOM_RATE) * 1.6;
+      const steps = dt > 0.034 ? 2 : 1;
+      const h = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        const acc = w * w * (want - this._zoom) - 2 * w * this.zoomVel;
+        this.zoomVel += acc * h;
+        this._zoom += this.zoomVel * h;
+      }
+    }
     const zoom = this.zoom;
 
     // --- desired centre ---
@@ -866,13 +881,35 @@ export class Camera {
     return Math.round(this.cy - this.viewHeight / 2 + this.shakeState.offsetY + this.punchY);
   }
 
+  /**
+   * [smooth] What `scrollX` rounded away (world px, −0.5..0.5), snapped to the
+   * drawing surface's device pixel (`setPixelQuantum`). The renderer shifts
+   * the whole scene by it: the view glides by device pixels instead of
+   * jumping a whole world pixel (3-4 screen px on desktop) at a time.
+   */
+  get subX(): number {
+    const raw = this.cx - this.viewWidth / 2 + this.shakeState.offsetX + this.punchX;
+    const q = this.pxQ;
+    return Math.round((raw - Math.round(raw)) * q) / q;
+  }
+
+  get subY(): number {
+    const raw = this.cy - this.viewHeight / 2 + this.shakeState.offsetY + this.punchY;
+    const q = this.pxQ;
+    return Math.round((raw - Math.round(raw)) * q) / q;
+  }
+
+  private pxQ = 1;
+  /** Device pixels per world pixel of the frame (renderScale × zoom). */
+  setPixelQuantum(q: number): void { this.pxQ = q > 0 ? q : 1; }
+
   /** Logical screen position of a world point (after the zoom transform). */
   screenX(wx: number): number {
-    return this.viewWidth / 2 + (wx - this.scrollX - this.viewWidth / 2) * this.zoom;
+    return this.viewWidth / 2 + (wx - this.scrollX - this.subX - this.viewWidth / 2) * this.zoom;
   }
 
   screenY(wy: number): number {
-    return this.viewHeight / 2 + (wy - this.scrollY - this.viewHeight / 2) * this.zoom;
+    return this.viewHeight / 2 + (wy - this.scrollY - this.subY - this.viewHeight / 2) * this.zoom;
   }
 
   /** Is a world-space rect on screen? */
@@ -897,7 +934,8 @@ const OVERSCROLL = 0.42;
  * The local hero's drawn extent from its position (top-left of its tile, world
  * px): head + name label above, feet + shadow below, half width around its centre.
  */
-const HERO_ABOVE = 2.3 * T;
+/** Head + name tag above the hero's tile (the in-game figure is 0.74 scale, [hero-size]). */
+const HERO_ABOVE = 1.9 * T;
 const HERO_BELOW = 1.4 * T;
 const HERO_HALF_W = 0.7 * T;
 /** Extra room over the head for the name pill, CSS px (half its clamped height + a gap). */

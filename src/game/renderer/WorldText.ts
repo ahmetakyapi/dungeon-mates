@@ -123,25 +123,33 @@ export class WorldText {
   }
 
   /** Called at the start of every frame. */
-  begin(zoom: number, cx: number, cy: number): void {
+  begin(zoom: number, cx: number, cy: number, ox = 0, oy = 0): void {
     this.n = 0;
     this.zoom = zoom;
     this.zcx = cx;
     this.zcy = cy;
+    this.ox = ox;
+    this.oy = oy;
   }
 
+  /** [smooth] The scene's sub-pixel shift (Camera.subX/subY), applied before the zoom. */
+  private ox = 0;
+  private oy = 0;
+
   /** Coordinates pushed after the zoom transform has been popped. */
-  screenSpace(): void { this.zoom = 1; }
+  screenSpace(): void { this.zoom = 1; this.ox = 0; this.oy = 0; }
 
   /**
    * Back inside the zoom transform without clearing the queue: the hero
    * overlay pass queues its name tags into the frame's own queue, so one
    * `layout()` sees tags and combat words together.
    */
-  worldSpace(zoom: number, cx: number, cy: number): void {
+  worldSpace(zoom: number, cx: number, cy: number, ox = 0, oy = 0): void {
     this.zoom = zoom;
     this.zcx = cx;
     this.zcy = cy;
+    this.ox = ox;
+    this.oy = oy;
   }
 
   /**
@@ -154,8 +162,8 @@ export class WorldText {
     const i = this.n++;
     const z = this.zoom;
     this.kind[i] = kind;
-    this.x[i] = z === 1 ? x : this.zcx + (x - this.zcx) * z;
-    this.y[i] = z === 1 ? y : this.zcy + (y - this.zcy) * z;
+    this.x[i] = z === 1 ? x - this.ox : this.zcx + (x - this.ox - this.zcx) * z;
+    this.y[i] = z === 1 ? y - this.oy : this.zcy + (y - this.oy - this.zcy) * z;
     this.size[i] = size * (z === 1 ? 1 : Math.sqrt(z));
     this.text[i] = text;
     this.sub[i] = sub;

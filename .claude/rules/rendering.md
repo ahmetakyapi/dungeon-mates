@@ -41,6 +41,33 @@ için bench kademeyi URL'den de sabitler (`?perf=1&quality=high`) ve ısınmadan
 kart şeridini kapatır (eskiden tek kişide açık şerit dünyayı durduruyordu; artık yalnız elle açılan şerit durdurur). Kamera yakınlığı ve kademe inişi tarayıcısız
 denetlenir: `npm run check:camera`.
 
+## Akıcılık (konum, kamera, yürüyüş)
+
+Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
+
+- **Ara değerleme** (`[smooth]`, `renderer/Interp.ts`): eskiden her kare son sunucu konumuna üstel yaklaşılıyordu; hedef
+  50 ms sabit durduğu için kahraman her tick'te hızlanıp yavaşlıyordu (çizilen hız ±%80 dalgalanıyordu). Şimdi kahraman,
+  canavar, mermi ve ruh konumları sunucu saatiyle (`tick × TICK_MS`) iz başına 8 örnekte tutulur; çizim saati bir tick +
+  ölçülen varış titremesi (+6 ms) geriden akar (yerelde ~60-90 ms, en çok 160), iki örnek arası doğrusal. 3 karodan uzun
+  tek-tick sıçrama ışınlanmadır (kaydırmaz); saat hedefi aşarsa en yeni örnekte durur (duvara taşmaz). Varış zamanı
+  socket dinleyicisinde damgalanır (`game/stateFeed.ts`): döngü durumu React commit'ini beklemeden okur. Hitstop saati
+  durdurur, sonra en çok %20 hızla yetişir. `renderPlayers` birkaç geçişte çalışır; örnekleme her geçişte aynı sonucu verir.
+- **Alt piksel kaydırma**: `camera.scrollX/Y` tam sayı kalır (bütün çizim kodu onunla), yuvarlanan kesir cihaz pikseline
+  oturtulup (`setPixelQuantum(renderScale × zoom)`, `subX/subY`) sahnenin tamamı ona göre kaydırılır (kare, üst geçiş,
+  `WorldText` aynı kaymayı alır). Eskiden dünya masaüstünde 3-4 ekran pikseli adımlarla kayıyordu. Hareketli gövdeler
+  (`bodyX/bodyY`: kahraman, canavar, mermi, ruh, takla hayaleti) gerçek konumlarında, cihaz pikseline oturtulmuş çizilir —
+  `Math.floor` kahramanı dünya pikseli ızgarasına koyup kameraya göre titretiyordu.
+- **Yürüyüş** (`[walk]`): adım karesi kat edilen yoldan (`WALK_STRIDE` 0,29 karo/kare; ayak kaymaz, koşunca hızlanır),
+  yürüme/durma çizilen hızdan histerezisle (`WALK_START/STOP_SPEED`; duvara yaslanınca yerinde yürümez). Yön çizilen yolla
+  birlikte döner (`Interp` örneğinin yönü); saldırı, büyü ve taklada sunucunun şimdiki yönü.
+- **Geçiş** (`[blend]`): saldırı, büyü, takla ve irkilmeden çıkarken son kare `BLEND_MS` (120) boyunca yeni pozun üstünde
+  söner (kol ve silah yerine oturur, sıçramaz).
+- **Yakınlık**: kritik sönümlü yay (`zoomVel`, aynı ~3/hız sn oturma): dövüşe girip çıkarken ve arenada sarsılmaz.
+- **Sis**: karo başına yumuşar (`fogA`): yeni görülen yer `FOG_REVEAL_MS` 160'ta açılır, geride kalan `FOG_COVER_MS` 380'de
+  kararır; yeni katta her şey kapalıdan başlar.
+- Ölçüm: tarayıcıda yürürken kahramanın ekrandaki titremesi (kare başına ikinci fark) ve kaydırma adımı; tarayıcısız
+  `npm run check:camera` → "Varlık ara değerlemesi".
+
 ## Kamera
 
 **Kamera** (`renderer/Camera.ts`, merkez tabanlı: `cx/cy` ekran ortasındaki dünya noktası, yakınlık
@@ -58,7 +85,7 @@ zarfı; boss girişi `reveal`, faz `phase`, zafer `victory`). **Güvenli alan** 
 (sol, orta, sağ) `renderer/hudBand.ts`'e yazar (`useHudBand`), renderer bunları görünüm payına çevirir (`setHudColumns`);
 kamera yerel kahramanı (baş + ad etiketi dahil) altında durduğu sütunun altında, dokunma düğmelerinin (`setControlInsets`) ve
 masaüstü aksiyon çubuğunun (`setBottomBar`) üstünde tutar — takım çerçevesiyle çatışırsa yerel kahraman kazanır (hem hedefte
-hem yumuşatılmış merkezde, harita kenarı kıskacından sonra). Kahramanın üstünde ad etiketi payı: `HERO_ABOVE` 2,3 karo +
+hem yumuşatılmış merkezde, harita kenarı kıskacından sonra). Kahramanın üstünde ad etiketi payı: `HERO_ABOVE` 1,9 karo (kahraman 0,74 ölçekte) +
 `setTagPad` (etiket CSS'te sabit boyda, kısa telefonda dünyadan daha yükseğe uzanır; yatayda "Test Sv 5" takım çipinin altına giriyordu).
 **Dokunma bölgesi** (`setTouchZone`, `TouchControls.publishArc` → `hudBand.touch`, kamera `update`'te kendisi okur): joystick'in
 sağ kenarı/tepesi, yayın sol kenarı/tepesi. Varken sabit `setControlInsets`/`setVerticalBias` tahminlerinin yerine geçer:
@@ -186,6 +213,14 @@ var olana eklenir; boss'un vuruş parlaması `BOSS_FLASH_GAP_MS`'de bir ve soluk
 vuruşu + "Denge Kırıldı!". Kare sayfası: `MONSTER_SHEET_URL=http://localhost:3002 node scripts/monster-sheet.mjs <dizin>`.
 
 ## Kahraman
+
+**Oyun içi boy** (`[hero-size]`): kahraman figürü ayakları çevresinde `HERO_GAME_SCALE` 0,74 ölçekte çizilir (pişirme
+yoğunluğu da aynı oranda; landing, portre ve sınıf seçimi 1). Etiket, işaret ve rozetler `GAME_HEAD_ROOM` ile; can/mana
+çubukları ayağın altında değişmez. 1 ölçekte figür ~1,8 karo boyundaydı, odayı dolduruyordu.
+
+**Yetenek vurgusu** (`[cast-fx]`, `castBurst`): E ya da C bekleme süresi sıçrayınca (yeni olay yok) ayakta sınıf renginde
+halka + beyaz iç halka, E'de kısa ışık sütunu, kıvılcım ve figürde `CAST_FLASH_MS` sıcak parlama; müttefikte küçük ve soluk.
+Ulti `triggerUltimateBurst`.
 
 **Kahraman pozları ve görünümleri**: `HERO_ACTION` idle · walk · attack (faz 0-2 aşağı inen
 yay, 4-6 ters yay) · cast · dodge · downed · wave · hurt · cheer · levelup · revive · settle

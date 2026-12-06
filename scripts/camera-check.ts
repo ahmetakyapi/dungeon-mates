@@ -9,6 +9,7 @@
 import { check, section, finish } from './lib/check';
 import { Camera } from '../src/game/renderer/Camera';
 import { QualityGovernor } from '../src/game/renderer/Quality';
+import { InterpBuffer } from '../src/game/renderer/Interp';
 
 /** Masaüstü mantıksal kare (1440×900 → 432×270) ve taban yakınlık. */
 const W = 432;
@@ -213,6 +214,52 @@ section('Kalite kademesi yük altında iner (Quality.ts)');
   locked.lock('high');
   feed(locked, 40, 4000, 0);
   check('kilitli kademe inmez (bench, duraklatma menüsü)', locked.tier === 'high');
+}
+
+// [smooth] Snapshot interpolation (renderer/Interp.ts): 20 Hz server steps,
+// 60 Hz frames with ±8 ms arrival jitter → the drawn hero moves at a constant
+// speed (the old per-frame exponential surged and settled every tick, ±80%).
+section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
+{
+  const run = (frameMs: number, jitter: number) => {
+    const b = new InterpBuffer();
+    let now = 1000, tick = 100, x = 0, nextArr = now;
+    const xs: number[] = [];
+    for (let f = 0; f < 240; f++) {
+      now += frameMs;
+      while (now >= nextArr) {
+        tick++; x += 0.25; // 5 karo/sn
+        b.beginSnapshot(tick, nextArr);
+        b.push('a', tick, x, 0, 'right');
+        nextArr += 50 + (Math.random() * 2 - 1) * jitter;
+      }
+      b.advance(frameMs, now);
+      b.sample('a');
+      xs.push(b.out.x);
+    }
+    const v: number[] = [];
+    for (let i = 60; i < xs.length; i++) v.push((xs[i] - xs[i - 1]) / frameMs * 1000);
+    const mean = v.reduce((s, a) => s + a, 0) / v.length;
+    const sd = Math.sqrt(v.reduce((s, a) => s + (a - mean) ** 2, 0) / v.length);
+    return { mean, cv: sd / mean, delay: b.delayMs };
+  };
+  const a = run(16.67, 8);
+  check('60 Hz, ±8 ms titreme: hız sabit (sapma < %6)', a.cv < 0.06 && Math.abs(a.mean - 5) < 0.3, `${a.mean.toFixed(2)} karo/sn, sapma %${(a.cv * 100).toFixed(1)}, gecikme ${a.delay.toFixed(0)} ms`);
+  const c = run(6.94, 4);
+  check('144 Hz: hız sabit', c.cv < 0.06, `sapma %${(c.cv * 100).toFixed(1)}`);
+  check('gecikme bir tick ile 160 ms arasında', a.delay >= 50 && a.delay <= 160, `${a.delay.toFixed(0)} ms`);
+  // A jump of more than three tiles in one tick (floor, revive) is drawn at once.
+  const b = new InterpBuffer();
+  b.beginSnapshot(10, 0); b.push('a', 10, 0, 0, 'down');
+  b.beginSnapshot(11, 50); b.push('a', 11, 20, 0, 'down');
+  b.advance(16, 60); b.sample('a');
+  check('ışınlanma kaydırılmadan çizilir', b.out.x === 20, `x ${b.out.x}`);
+  // Facing follows the drawn path: the tick that turns the hero lands when the body gets there.
+  const f = new InterpBuffer();
+  let t = 0;
+  for (let k = 0; k < 6; k++) { f.beginSnapshot(k, t); f.push('a', k, k * 0.25, 0, k < 5 ? 'right' : 'left'); t += 50; }
+  f.advance(1, t - 50); f.sample('a');
+  check('yön, çizilen konumla birlikte döner (bir tick erken değil)', f.out.facing === 'right', f.out.facing);
 }
 
 finish('camera');
