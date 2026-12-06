@@ -124,7 +124,8 @@ type DamageNumber = {
 };
 
 const DAMAGE_NUMBER_DURATION = 0.8;
-const MAX_DAMAGE_NUMBERS = 16;
+/** [dmg-clear] On-screen cap (was 16: a 4-hero boss fight stacked a wall of numbers). */
+const MAX_DAMAGE_NUMBERS = 12;
 // Merge window: same entity (or <8px when unknown) within 350ms → add to existing
 const DMG_MERGE_RADIUS = 8;
 const DMG_MERGE_WINDOW = 0.45; // [anim] a flurry folds into one rising total
@@ -135,7 +136,16 @@ const BOSS_FLASH_OTHER = 0.22;
 const BOSS_DMG_MERGE_WINDOW = 0.75;
 const BOSS_DMG_LIVE = 2;
 /** [anim] Above this many live numbers, other players' plain hits stop adding new ones. */
-const DMG_CROWDED = 9;
+const DMG_CROWDED = 7;
+/**
+ * [dmg-clear] A hero's own numbers start beside the figure, not on it: taken
+ * damage to one side, healing to the other (logical px from the centre line).
+ */
+const HERO_NUM_SIDE = 12;
+/** [dmg-clear] Box round the local hero (half width, height above the tile top, below) that other targets' numbers do not spawn in. */
+const LOCAL_CLEAR_HW = 11;
+const LOCAL_CLEAR_UP = 30;
+const LOCAL_CLEAR_DOWN = 14;
 /** Arc gravity for floating numbers (logical px/s²). */
 const DMG_GRAVITY = 150;
 /** The first beat after a number appears (or grows) it is one glyph size bigger. */
@@ -254,8 +264,15 @@ const OTHERS_FX_DIM_CROWD = 0.4;
 /** [readability] First theme floor of the lava act (Ateşin Kalbi). */
 const HOT_THEME_FLOOR = 8;
 /** [world-visual] Unexplored ambient: wall / floor tone under the opaque fog (map silhouette, no contents). */
-const FOG_WALL_R = 27, FOG_WALL_G = 29, FOG_WALL_B = 47;
-const FOG_FLOOR_R = 14, FOG_FLOOR_G = 16, FOG_FLOOR_B = 31;
+// [world-light] Unexplored ground is a deep blue-grey, not black: rooms were
+// ~60% black on screen (audit wave 10, land-14 / desk-20). Still opaque.
+const FOG_WALL_R = 36, FOG_WALL_G = 38, FOG_WALL_B = 60;
+const FOG_FLOOR_R = 22, FOG_FLOOR_G = 24, FOG_FLOOR_B = 42;
+const FOG_VOID_R = 16, FOG_VOID_G = 18, FOG_VOID_B = 34;
+/** Explored but out of sight: the veil's opacity (0-255). Was 118. */
+const FOG_SEEN_ALPHA = 92;
+/** Soft fog blur tap, in quarter-tile px (±): wider = softer edge. Was 3. */
+const FOG_BLUR_TAP = 4;
 /** [hi-res] Monster bodies the overlay pass can take per frame (the rest stay in the frame). */
 const BODY_MAX = 64;
 /** Boss silhouette ring opacity: at rest, during an open window, with a hero in front of it. */
@@ -340,7 +357,29 @@ type EntityReact = {
   exposed: number;
   /** [anim] Body lift last frame (death drop starts there). */
   lift: number;
+  /** [boss-pose] When the last phase change (roar beat) started, and the phase seen last frame. */
+  rearAt: number;
+  bossPhase: number;
+  /** [boss-pose] Smoothed casting crouch (0..1) while the boss arms ground dangers. */
+  cast: number;
 };
+
+/** [hero-over-boss] Dark pool behind a hero standing on the boss (logical px, peak opacity) and the light rim's opacity. */
+const HERO_POOL_W = 40;
+const HERO_POOL_H = 52;
+const HERO_POOL_ALPHA = 0.62;
+const HERO_RIM_ALPHA = 0.9;
+/** [boss-pose] Phase-change rear-up: rise, hold, come down (ms). */
+const REAR_UP_MS = 280;
+const REAR_HOLD_MS = 520;
+const REAR_DOWN_MS = 360;
+/** [boss-pose] Casting crouch: how far a fully armed danger bends the boss, and how fast it follows (1/s). */
+const BOSS_CAST_DEPTH = 0.7;
+const BOSS_CAST_RATE = 6;
+/** [boss-pose] Idle heave of bosses and of big painted monsters (box size ≥ BIG_MONSTER_SIZE). */
+const BOSS_BREATH = 1;
+const BIG_MONSTER_BREATH = 0.5;
+const BIG_MONSTER_SIZE = 1.4;
 
 /** Hit flash and squash length (ms). */
 const HIT_REACT_MS = 170;
@@ -1161,6 +1200,18 @@ export class GameRenderer {
     // [anim] Crowd declutter: when the screen is already busy, someone else's
     // plain hit adds no number (its flash and ring still show).
     if (prio === 0 && !isCrit && this.damageNumbers.length >= DMG_CROWDED) return;
+    // [dmg-clear] A number for anything but the local hero never starts on
+    // the local hero's body: it moves out to the nearer side of the figure.
+    if (this.localIdForFx !== '' && targetId !== this.localIdForFx) {
+      const lp = this.prevEntityPositions.get(this.localIdForFx);
+      if (lp) {
+        const hx = lp.x * TILE_SIZE + TILE_SIZE / 2;
+        const hy = lp.y * TILE_SIZE;
+        if (Math.abs(x - hx) < LOCAL_CLEAR_HW && y > hy - LOCAL_CLEAR_UP && y < hy + LOCAL_CLEAR_DOWN) {
+          x = x >= hx ? hx + LOCAL_CLEAR_HW : hx - LOCAL_CLEAR_HW;
+        }
+      }
+    }
     const dn = this.dnPool.pop() ?? this.makeDamageNumber();
     dn.x = x + (Math.random() - 0.5) * 4;
     dn.y = y;
@@ -1844,6 +1895,23 @@ export class GameRenderer {
       this.bossFootY = m.position.y + MONSTER_STATS[m.type].size;
       break;
     }
+    // [boss-pose] Boss signature moves arm ground dangers instead of running
+    // attackPhase, so the painting never moved for them. The most-armed danger
+    // drives a casting crouch; a nearly armed one going off is the strike.
+    {
+      let arm = 0;
+      if (this.bossFootY === this.bossFootY && state.dangers) {
+        for (const id in state.dangers) {
+          const d = state.dangers[id];
+          if (d.armLeft <= 0 || d.armTotal <= 0) continue;
+          const k = 1 - d.armLeft / d.armTotal;
+          if (k > arm) arm = k;
+        }
+      }
+      if (this.bossArmPrev > 0.7 && arm < this.bossArmPrev - 0.3) this.bossDangerFireAt = this.nowMs;
+      this.bossArmPrev = arm;
+      this.bossArm = arm;
+    }
     this.renderMonsters(ctx, monstersArr, camX, camY, dt, false);
     // 6b. Puzzle room objects that stand up: blocks, braziers, mirrors, flame wheel, boulders, turret.
     renderPuzzleObjects(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
@@ -1895,7 +1963,7 @@ export class GameRenderer {
       const vw = this.logicalWidth / zoom, vh = this.logicalHeight / zoom;
       const vx = camX - (vw - this.logicalWidth) / 2, vy = camY - (vh - this.logicalHeight) / 2;
       const mw = state.dungeon.width * TILE_SIZE, mh = state.dungeon.height * TILE_SIZE;
-      ctx.fillStyle = '#0a0c1a';
+      ctx.fillStyle = '#101222';
       if (vx < 0) ctx.fillRect(vx - camX - 2, vy - camY - 2, -vx + 2, vh + 4);
       if (vx + vw > mw) ctx.fillRect(mw - camX, vy - camY - 2, vx + vw - mw + 2, vh + 4);
       if (vy < 0) ctx.fillRect(vx - camX - 2, vy - camY - 2, vw + 4, -vy + 2);
@@ -1984,7 +2052,7 @@ export class GameRenderer {
 
       // Boss room dramatic lighting (subtle red tint without excessive darkening)
       if (isBossPhase) {
-        ctx.globalAlpha = 0.06;
+        ctx.globalAlpha = 0.03; // [world-light] was 0.06: boss rooms read too dark
         ctx.fillStyle = '#000000';
         ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
         ctx.globalAlpha = 0.04;
@@ -1998,9 +2066,9 @@ export class GameRenderer {
 
       // Vignette effect
       if (isBossPhase) {
-        this.renderVignette(ctx, 0.18);
+        this.renderVignette(ctx, 0.14); // [world-light] was 0.18
       } else {
-        this.renderVignette(ctx, 0.12); // [world-visual] a felt frame, not a dark one
+        this.renderVignette(ctx, 0.1); // [world-visual] a felt frame, not a dark one
       }
 
       // Subtle film grain overlay (1.5% alpha). High tier only: a 64 px noise
@@ -3431,6 +3499,29 @@ export class GameRenderer {
         if (exposedNow > 0) this.onBossExposed(monster.id, wx + renderSize / 2, wy + renderSize, renderSize, exposedNow === 2);
         react.exposed = exposedNow;
       }
+      // [boss-pose] Key poses of a painted boss, all from state it already sends:
+      // phase change (bossPhase / phaseShift) rears up, arming ground dangers
+      // crouches it, one going off lunges it, a hit recoils it, and it breathes.
+      if (bossPass) {
+        const phaseNow = monster.bossPhase;
+        if (react.bossPhase >= 0 && phaseNow !== react.bossPhase) react.rearAt = nowMs;
+        if ((monster.phaseShift ?? 0) > 0 && nowMs - react.rearAt > REAR_UP_MS + REAR_HOLD_MS + REAR_DOWN_MS) react.rearAt = nowMs;
+        react.bossPhase = phaseNow;
+        const sr = nowMs - react.rearAt;
+        pose.rear = (sr < REAR_UP_MS ? sr / REAR_UP_MS
+          : sr < REAR_UP_MS + REAR_HOLD_MS ? 1
+            : 1 - Math.min(1, (sr - REAR_UP_MS - REAR_HOLD_MS) / REAR_DOWN_MS)) * motion;
+        const castTarget = monster.exposed ? 0 : this.bossArm * BOSS_CAST_DEPTH;
+        react.cast += (castTarget - react.cast) * Math.min(1, dt * BOSS_CAST_RATE);
+        pose.cast = react.cast * motion;
+        const fired = decay01(nowMs - this.bossDangerFireAt, STRIKE_MS) * motion;
+        if (fired > pose.strike) pose.strike = fired;
+        // A blow that landed hard (crit, or a big share of the bar) rocks it back.
+        if (react.hitCrit) pose.rot += react.hitDX * 0.08 * rk * motion;
+        pose.breath = BOSS_BREATH;
+      } else if (stats.size >= BIG_MONSTER_SIZE) {
+        pose.breath = BIG_MONSTER_BREATH;
+      }
 
       // Elite aura: the creature's own silhouette in the affix colour, so the
       // threat is identifiable before it acts. Motes rise off it.
@@ -4281,6 +4372,29 @@ export class GameRenderer {
         : nowMs - anim.moveAt < BURST_MS && !this.reducedMotion ? TRAIL_BURST
           : player.sprinting || player.speedBoosted ? TRAIL_FAST : TRAIL_WALK);
 
+      // [hero-over-boss] A hero drawn over the painted boss gets a soft dark
+      // pool behind it (the boss body dims round the figure) and a light rim:
+      // same-palette paintings (Dorvan's orange, Karanmir's red-gold) swallowed
+      // the chibi otherwise.
+      let onBoss = false;
+      if (part === 2 && this.bossRingN > 0) {
+        const hx = sx + TILE_SIZE / 2;
+        for (let k = 0; k < this.bossRingN; k++) {
+          const rx = this.bossRingRect[k * 4], ry = this.bossRingRect[k * 4 + 1];
+          const rw = this.bossRingRect[k * 4 + 2], rh = this.bossRingRect[k * 4 + 3];
+          if (hx > rx + 2 && hx < rx + rw - 2 && sy + TILE_SIZE > ry + 4 && sy - HERO_HEAD_ROOM < ry + rh) { onBoss = true; break; }
+        }
+        if (onBoss) {
+          const pool = this.heroPoolSprite();
+          if (pool) {
+            const pa = ctx.globalAlpha;
+            ctx.globalAlpha = pa * (isLocal ? HERO_POOL_ALPHA : HERO_POOL_ALPHA * 0.7);
+            const pw = HERO_POOL_W, ph = HERO_POOL_H;
+            ctx.drawImage(pool, sx + TILE_SIZE / 2 - pw / 2, sy + TILE_SIZE * 0.35 - ph / 2 - HERO_HEAD_ROOM * 0.35, pw, ph);
+            ctx.globalAlpha = pa;
+          }
+        }
+      }
       // An ally standing on the local hero goes see-through, so yours stays readable.
       const fadeBase = ctx.globalAlpha;
       if (localAlive && localNow && !isLocal) {
@@ -4297,6 +4411,12 @@ export class GameRenderer {
         if (rot !== 0) ctx.rotate(rot);
         ctx.scale(scX, scY);
         ctx.translate(-pcx, -pcy);
+      }
+      if (onBoss) {
+        const pa = ctx.globalAlpha;
+        ctx.globalAlpha = pa * (isLocal ? HERO_RIM_ALPHA : HERO_RIM_ALPHA * 0.6);
+        this.sprites.drawHeroRim(ctx, sx, sy, player.class, player.facing, heroAction, heroPhase, this.animFrame, player.weapon);
+        ctx.globalAlpha = pa;
       }
 
       this.sprites.drawPlayer(
@@ -4415,6 +4535,28 @@ export class GameRenderer {
   private tagCount = 0;
   /** True while renderPlayers draws the screen-resolution hero overlay. */
   private heroOverlayPass = false;
+  /** [hero-over-boss] Soft dark ellipse sprite, baked once. */
+  private heroPool: HTMLCanvasElement | null = null;
+  private heroPoolSprite(): HTMLCanvasElement | null {
+    if (this.heroPool) return this.heroPool;
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(8,6,14,1)');
+    gr.addColorStop(0.45, 'rgba(8,6,14,0.75)');
+    gr.addColorStop(1, 'rgba(8,6,14,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    this.heroPool = c;
+    return c;
+  }
+  /** [boss-pose] Progress of the most-armed ground danger this frame (0..1), last frame's, and when one went off. */
+  private bossArm = 0;
+  private bossArmPrev = 0;
+  private bossDangerFireAt = -1e9;
   /** [hi-res] Monster bodies go to the overlay pass this frame (renderMonsters defers them). */
   private monsterOverlay = false;
   /** [hi-res] Deferred bodies: monster index, EntityArt record (-1 none), frame-space origin, flags (1 boss, 2 flash). */
@@ -5086,7 +5228,7 @@ export class GameRenderer {
         // [world-visual] Unexplored is not pitch black: an opaque field with a
         // faint ambient — walls a touch lighter than floor — so the map's
         // silhouette barely shows. Opaque: nothing standing there shows through.
-        let r = 10, g = 12, b = 26;
+        let r = FOG_VOID_R, g = FOG_VOID_G, b = FOG_VOID_B;
         if (fog === 0 && fogRow) {
           const t = tiles[ty]?.[tx];
           if (t === 'wall') { r = FOG_WALL_R; g = FOG_WALL_G; b = FOG_WALL_B; } else if (t !== undefined && t !== 'void') { r = FOG_FLOOR_R; g = FOG_FLOOR_G; b = FOG_FLOOR_B; }
@@ -5094,7 +5236,7 @@ export class GameRenderer {
         data[i] = r;
         data[i + 1] = g;
         data[i + 2] = b;
-        data[i + 3] = fog === 0 ? 255 : fog === 1 ? 118 : 0;
+        data[i + 3] = fog === 0 ? 255 : fog === 1 ? FOG_SEEN_ALPHA : 0;
         i += 4;
       }
     }
@@ -5132,16 +5274,16 @@ export class GameRenderer {
       ma.globalCompositeOperation = 'copy';
       ma.globalAlpha = 1;
       ma.drawImage(this.fogBuffer, 0, 0, mw, mh);
-      // Horizontal then vertical 3-tap box (offset ±3 px = ±3/4 tile).
+      // Horizontal then vertical 3-tap box (offset ±FOG_BLUR_TAP px, 4 = one tile).
       mb.globalCompositeOperation = 'copy'; mb.globalAlpha = 1;
-      mb.drawImage(this.fogMidA, -3, 0);
+      mb.drawImage(this.fogMidA, -FOG_BLUR_TAP, 0);
       mb.globalCompositeOperation = 'source-over';
-      mb.globalAlpha = 1 / 2; mb.drawImage(this.fogMidA, 3, 0);
+      mb.globalAlpha = 1 / 2; mb.drawImage(this.fogMidA, FOG_BLUR_TAP, 0);
       mb.globalAlpha = 1 / 3; mb.drawImage(this.fogMidA, 0, 0);
       ma.globalCompositeOperation = 'copy'; ma.globalAlpha = 1;
-      ma.drawImage(this.fogMidB, 0, -3);
+      ma.drawImage(this.fogMidB, 0, -FOG_BLUR_TAP);
       ma.globalCompositeOperation = 'source-over';
-      ma.globalAlpha = 1 / 2; ma.drawImage(this.fogMidB, 0, 3);
+      ma.globalAlpha = 1 / 2; ma.drawImage(this.fogMidB, 0, FOG_BLUR_TAP);
       ma.globalAlpha = 1 / 3; ma.drawImage(this.fogMidB, 0, 0);
       ma.globalAlpha = 1;
       }
@@ -5372,6 +5514,7 @@ export class GameRenderer {
         hitAt: -1e9, hitDX: 0, hitDY: 0, hitPow: 0, hitCrit: false,
         facing, flipAt: -1e9, spawnAt: -1e9, strikeAt: -1e9, phase: 'idle', stagger: 0,
         localHitAt: -1e9, flashAt: -1e9, dead: false, hitLocal: false, step: 0, exposed: 0, lift: 0,
+        rearAt: -1e9, bossPhase: -1, cast: 0,
       };
       this.reacts.set(id, r);
     }
@@ -5786,7 +5929,8 @@ export class GameRenderer {
             : dType === 'poison' ? 'poison'
             : dType === 'holy' ? 'holy'
             : 'damage';
-          this.addDamageNumber(wx, wy, diff, false, kind, p.id);
+          // [dmg-clear] Beside the figure (left), drifting outward: on the body it hid the hero.
+          this.addDamageNumber(wx - HERO_NUM_SIDE, wy - 4, diff, false, kind, p.id, -0.7);
           if (preset.particles) {
             this.particles.emitHit(wx, wy);
             this.particles.emitBloodSplatter(wx, wy + TILE_SIZE / 2);
@@ -5826,7 +5970,7 @@ export class GameRenderer {
             }
           }
         } else {
-          this.addDamageNumber(wx, wy, Math.abs(diff), true, 'heal', p.id);
+          this.addDamageNumber(wx + HERO_NUM_SIDE, wy - 4, Math.abs(diff), true, 'heal', p.id, 0.7); // [dmg-clear] right side
           if (preset.particles) {
             this.particles.emitHealSparkles(wx, wy + TILE_SIZE / 2);
           }

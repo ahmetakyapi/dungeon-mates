@@ -19,6 +19,11 @@ const GHOST_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 const WHITE_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 /** Hurt tint (after the white flash). */
 const RED_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/** [hero-over-boss] Light rim silhouettes (dilated figure), per hero frame canvas. */
+const RIM_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/** Rim width in logical px, and its colour (warm parchment, like the boss ring). */
+const HERO_RIM_PX = 1.25;
+const HERO_RIM_COLOR = '#fff1c7';
 
 // --- Color utilities ---
 const hexToRgb = (hex: string): [number, number, number] => {
@@ -590,6 +595,50 @@ export class SpriteRenderer {
     const prev = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(out, Math.round((x + f.x) * d) / d, Math.round((y + f.y) * d) / d, f.w, f.h);
+    ctx.imageSmoothingEnabled = prev;
+  }
+
+  /**
+   * [hero-over-boss] The hero's silhouette grown by HERO_RIM_PX in a light
+   * colour, drawn just before the hero: a bright rim round the dark outline,
+   * so a figure standing on a painted boss of the same palette still reads.
+   * Baked once per hero frame canvas (WeakMap), same anchoring as drawHero.
+   */
+  drawHeroRim(
+    ctx: CanvasRenderingContext2D, x: number, y: number, cls: PlayerClass, facing: Direction,
+    action: number, phase: number, frame: number, weapon: string | undefined,
+  ): void {
+    let act: HeroAction;
+    let ph = phase;
+    if (action >= 0 && action <= HERO_ACTION.settle) act = action as HeroAction;
+    else { act = HERO_ACTION.idle; ph = heroIdlePhase(cls, frame); }
+    const f = getHeroFrame(cls, facing, act, ph, weapon, false);
+    const src = f.canvas;
+    if (src.width === 0 || f.w <= 0) return;
+    const k = src.width / f.w;
+    const pr = Math.max(2, Math.round(HERO_RIM_PX * k));
+    let out = RIM_CACHE.get(src);
+    if (!out) {
+      out = document.createElement('canvas');
+      out.width = src.width + pr * 2;
+      out.height = src.height + pr * 2;
+      const g = out.getContext('2d');
+      if (g) {
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          g.drawImage(src, pr + Math.cos(a) * pr, pr + Math.sin(a) * pr);
+        }
+        g.globalCompositeOperation = 'source-in';
+        g.fillStyle = HERO_RIM_COLOR;
+        g.fillRect(0, 0, out.width, out.height);
+      }
+      RIM_CACHE.set(src, out);
+    }
+    const d = heroDensity();
+    const pl = pr / k;
+    const prev = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(out, Math.round((x + f.x) * d) / d - pl, Math.round((y + f.y) * d) / d - pl, f.w + pl * 2, f.h + pl * 2);
     ctx.imageSmoothingEnabled = prev;
   }
 
