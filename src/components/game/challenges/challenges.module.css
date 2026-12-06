@@ -376,8 +376,8 @@
   position: fixed;
   z-index: 90;
   left: 50%;
-  /* Below the floor header and its chips. */
-  top: 140px;
+  /* Below the floor header and its chips, and below a story beat (StoryBeats → --story-beat-end). */
+  top: max(140px, calc(var(--story-beat-end, 0px) + 8px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -465,5 +465,20 @@
   .mutator { flex-direction: column; gap: 0; }
   /* Upright phone: under the map and weapon slot on the right. */
   .tracker { right: 8px; top: 232px; width: 184px; }
-  .toasts { top: 45%; }
+  .toasts { top: max(45%, calc(var(--story-beat-end, 0px) + 8px)); }
+}
+
+/* Telefon yatay: 140px'teki geniş kart oyun alanının ortasında kahramanı örtüyordu. HUD'un
+   tostları gibi orta sütunda, kat başlığının hemen altında, küçük (--tc-l/--tc-r, game-ui.css). */
+@media (max-height: 499px) and (orientation: landscape) {
+  .toasts {
+    top: calc(var(--hud-tc-end, 72px) + 6px);
+    left: calc(max(8px, env(safe-area-inset-left)) + var(--tc-l, 226px));
+    right: calc(max(8px, env(safe-area-inset-right)) + var(--tc-r, 318px));
+    width: auto; margin: 0 auto; transform: none; gap: 4px;
+  }
+  .toast { width: fit-content; max-width: 100%; gap: 8px; padding: 5px 10px; border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+  .toastMark { width: 20px; height: 20px; font-size: 12.5px; }
+  .toastKind { font-size: 12.5px; line-height: 1.25; }
+  .toastTitle { font-size: 13.5px; line-height: 1.25; }
 }

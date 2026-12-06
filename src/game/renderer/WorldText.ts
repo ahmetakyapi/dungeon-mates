@@ -134,6 +134,17 @@ export class WorldText {
   screenSpace(): void { this.zoom = 1; }
 
   /**
+   * Back inside the zoom transform without clearing the queue: the hero
+   * overlay pass queues its name tags into the frame's own queue, so one
+   * `layout()` sees tags and combat words together.
+   */
+  worldSpace(zoom: number, cx: number, cy: number): void {
+    this.zoom = zoom;
+    this.zcx = cx;
+    this.zcy = cy;
+  }
+
+  /**
    * Queue one string. `x, y` are logical coordinates in the space currently
    * being drawn (inside the zoom transform until screenSpace()); `y` is the
    * vertical centre. `size` is in logical px.

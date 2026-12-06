@@ -117,6 +117,21 @@
   .st-line { font-size: 14px !important; }
   .st-hide-short { display: none !important; }
 }
+/* Telefon yatay: üst sıra HUD, alt köşeler dokunma kontrolleri; sahne kartı ortada kahramanı
+   örtüyordu. Kat notlarının yuvasına iner (floor-ui.css): joystick ile düğme yayı arasında, altta;
+   sağda etkileşim düğmesi (~73vh) de açıkta kalır, kart ona dokunmayı yutmasın. */
+@media (max-height: 499px) and (orientation: landscape) {
+  .st-banner {
+    top: auto; bottom: max(8px, env(safe-area-inset-bottom));
+    left: max(45vh, env(safe-area-inset-left)); right: calc(max(8px, env(safe-area-inset-right)) + 75vh);
+    width: auto; max-width: 440px; margin: 0 auto; transform: none;
+  }
+  .st-banner-card { width: 100%; gap: 2px; }
+  .st-fall-name { font-size: 22px; }
+  .st-line { font-size: 13.5px !important; line-height: 1.35; }
+}
+/* Yere düşme şeridi de o boşlukta: kart bir basamak yukarı (kat notları gibi). */
+html:has(.gh-downed[data-layout='landscape']) .st-banner { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 44px); }
 
 /* Boss girişi kısa ekranda (yatay telefon): portre solda, metin sağda, sıkı satırlar. */
 @media (max-height: 520px) {

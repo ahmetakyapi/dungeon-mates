@@ -2007,18 +2007,23 @@ export class GameRenderer {
       this.ctx.drawImage(this.offscreen, 0, 0, this.canvas.width, this.canvas.height);
     }
     this.ps(11);
-    // Words last, at the visible canvas's own density (WorldText).
-    this.worldText.flush(
-      this.ctx,
-      this.canvas.width / this.logicalWidth,
-      this.canvas.height / this.logicalHeight,
-      this.canvasDpr,
-    );
+    // Words last, at the visible canvas's own density (WorldText). With the
+    // hero overlay the flush waits for it: its name tags join the same queue,
+    // so the layout lifts combat words clear of them on every tier.
+    if (!heroOverlay) {
+      this.worldText.flush(
+        this.ctx,
+        this.canvas.width / this.logicalWidth,
+        this.canvas.height / this.logicalHeight,
+        this.canvasDpr,
+      );
+    }
     this.ps(12);
 
     // Hero overlay pass (see heroOverlay above): same transform as the frame,
     // in screen pixels. Heroes then sit above the frame's late layers
-    // (particles, damage numbers, vignette) — an acceptable trade on the tier
+    // (particles, vignette; the words still go over them, flushed after this
+    // pass) — an acceptable trade on the tier
     // that needs it; allies the local player cannot see are left out, as the
     // fog would have hidden them.
     if (heroOverlay) {
@@ -2034,9 +2039,9 @@ export class GameRenderer {
       }
       setHeroDensity(Math.min(devSX, devSY) * this.camera.densityZoom); // [camera-guide]
       this.heroOverlayPass = true;
-      // The words this pass queues (name tags, the Son nefes countdown) were
-      // pushed after the frame's text flush and lost: give them their own.
-      this.worldText.begin(zoom, this.logicalWidth / 2, this.logicalHeight / 2);
+      // The words this pass queues (name tags, the Son nefes countdown) go into
+      // the frame's queue, flushed once below: one layout for all of them.
+      this.worldText.worldSpace(zoom, this.logicalWidth / 2, this.logicalHeight / 2);
       this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt);
       this.heroOverlayPass = false;
       // [boss-layer] Heroes sit on top in this pass: the ring goes over them here.

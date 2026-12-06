@@ -343,6 +343,8 @@ export class GameRoom {
   /** Development aid (DM_BOSS_ROOM=1): rest of a boss floor counts as cleared, party starts just outside the boss door. */
   private readonly devBossRoom: boolean;
   private readonly devGodName: string;
+  /** Development aid (DM_BOSS_HP=0.05): floor bosses spawn at this share of their health (1: full). */
+  private readonly devBossHp: number;
   /** Development aid: monsters forced by DM_SPAWN, placed around the start point. */
   private readonly devSpawn: { type: MonsterType; hp: number }[] = [];
   /** Development aid: layout forced by DM_LAYOUT, for looking at one archetype. */
@@ -477,6 +479,8 @@ export class GameRoom {
     this.devGod = dev && !!process.env.DM_GOD;
     this.devBossRoom = dev && process.env.DM_BOSS_ROOM === '1';
     this.devGodName = this.devGod && process.env.DM_GOD !== '1' ? process.env.DM_GOD ?? '' : '';
+    const devBossHp = Number(process.env.DM_BOSS_HP);
+    this.devBossHp = dev && devBossHp > 0 && devBossHp < 1 ? Math.max(0.01, devBossHp) : 1;
     // DM_SPAWN=minotaur,boss_hag@0.4 — put these next to the start point on every
     // floor (optionally at a fraction of their health, to look at a boss phase).
     if (dev && process.env.DM_SPAWN) {
@@ -2464,6 +2468,8 @@ export class GameRoom {
           boss.state.maxHp = Math.floor(boss.state.maxHp * MINIBOSS_AS_MAIN_HP_MULT);
           boss.state.hp = boss.state.maxHp;
         }
+        // DM_BOSS_HP: a real fight that ends quickly (fall beat, stairs, victory).
+        if (this.devBossHp < 1) boss.state.hp = Math.max(1, Math.floor(boss.state.maxHp * this.devBossHp));
         this.monsters.set(boss.state.id, boss);
         room.monsterIds.push(boss.state.id);
 

@@ -34,6 +34,7 @@ check('production always ranked', runsAreRanked({ NODE_ENV: 'production', DM_GOD
 check('dev with no aids ranked', runsAreRanked({ NODE_ENV: 'development' }));
 check('dev with DM_GOD unranked', !runsAreRanked({ NODE_ENV: 'development', DM_GOD: '1' }));
 check('dev with DM_START_FLOOR unranked', !runsAreRanked({ NODE_ENV: 'development', DM_START_FLOOR: '4' }));
+check('dev with DM_BOSS_HP unranked', !runsAreRanked({ NODE_ENV: 'development', DM_BOSS_HP: '0.05' }));
 check('dev aid set to 0 ignored', runsAreRanked({ NODE_ENV: 'development', DM_WEAPON_DROPS: '0' }));
 check('DM_RANK_DEV overrides in dev', runsAreRanked({ NODE_ENV: 'development', DM_SPAWN: 'minotaur', DM_RANK_DEV: '1' }));
 
