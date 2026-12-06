@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef, useEffect, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { ClassPortrait } from '@/components/landing/ClassPortrait';
 import { formatStat } from '@/lib/format';
 import { loadCosmetic, saveCosmetic } from '@/lib/cosmetic-store';
@@ -27,6 +27,13 @@ import { Bar, Button, Chip, KeyHint, Panel, Icon, Screen, SkillIcon, CLASS_ICON,
 import { classSkillIcon, type SkillIconName } from '@/game/ui/skillIcons';
 
 const COUNTDOWN_SECONDS = 15;
+/**
+ * Hover intent (ms): the detail panel follows the pointer only after it rests
+ * on a card this long, and goes back to the pick this long after it leaves.
+ * Sweeping across the roster used to swap the whole panel on every card.
+ * Click and keyboard focus switch at once.
+ */
+const HOVER_INTENT_MS = 180;
 
 // The roster, its order and every skill text come from shared/classes.ts — a
 // new class shows up here by being added there, not by editing this file.
@@ -53,30 +60,131 @@ const STAT_MAX = Object.fromEntries(
   STAT_ROWS.map(({ key }) => [key, Math.max(...Object.values(CLASS_STATS).map((c) => c[key]))]),
 ) as Record<(typeof STAT_ROWS)[number]['key'], number>;
 
-/** Stat row: label, a segmented bar against the best class, the number. */
-function StatRow({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+/**
+ * One stat in the band: label and number on top, a segmented bar against the
+ * best class below. While another class is previewed over the picked one, the
+ * difference to the pick sits beside the number. The bar stays mounted across
+ * classes, so its fill slides from the old value to the new one.
+ */
+function StatCell({ label, value, max, color, delta }: { label: string; value: number; max: number; color: string; delta: number | null }) {
   return (
-    <div className="grid grid-cols-[76px_minmax(0,1fr)_44px] items-center gap-2">
-      <span className="text-[14px] text-[color:var(--gu-dim)]">{label}</span>
-      <Bar value={value} max={max} color={color} height={12} ticks label={label} />
-      <span className="gu-num text-right text-[14.5px] font-semibold">{formatStat(value)}</span>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[14px] text-[color:var(--gu-dim)]">{label}</span>
+        <span className="flex items-baseline gap-1.5">
+          {delta !== null && delta !== 0 && (
+            <span className="gu-num text-[13px] font-semibold" style={{ color: delta > 0 ? 'var(--gu-good)' : 'var(--gu-danger-hi)' }}>
+              {delta > 0 ? '+' : '−'}{formatStat(Math.abs(Math.round(delta * 10) / 10))}
+            </span>
+          )}
+          <span className="gu-num text-[15px] font-semibold">{formatStat(value)}</span>
+        </span>
+      </div>
+      <Bar value={value} max={max} color={color} height={10} ticks label={label} />
     </div>
   );
 }
 
-function SkillRow({ icon, skill, keyLabel, tag, name, color, children }: { icon?: IconName; /** Vector skill icon, as on the ability bar. */ skill?: SkillIconName; keyLabel?: string; /** For a skill with no key (the passive). */ tag?: string; name: string; color: string; children: ReactNode }) {
+/**
+ * Desktop: the skill grid gets what is left of the panel's height. Each row's
+ * description is clamped to the lines that row has room for (`--lines`); a
+ * clamped row is focusable and shows its whole text in a card over its
+ * neighbours on hover / focus (CSS, `[data-clip]`). Measured with every clamp
+ * lifted first, so a taller window gives the lines back. Below lg the CSS
+ * clamp does not apply and nothing is marked clipped.
+ */
+function useSkillClamp(ref: RefObject<HTMLUListElement>) {
+  useEffect(() => {
+    const list = ref.current;
+    if (!list || typeof ResizeObserver === 'undefined') return;
+    const fit = () => {
+      const rows = Array.from(list.children) as HTMLElement[];
+      const texts = rows.map((r) => r.querySelector<HTMLElement>('[data-clamp]'));
+      for (const t of texts) t?.style.setProperty('--lines', '99');
+      // Room for the text: from its top to the bottom of its row (fractional
+      // rects; integer clientHeight rounding used to drop a line).
+      const room = rows.map((r, i) => {
+        const t = texts[i];
+        return t ? r.getBoundingClientRect().bottom - t.getBoundingClientRect().top : 0;
+      });
+      const lines = room.map(() => 1);
+      let lh = 21;
+      rows.forEach((_, i) => {
+        const text = texts[i];
+        if (!text) return;
+        lh = parseFloat(getComputedStyle(text).lineHeight) || 21;
+        lines[i] = Math.max(1, Math.floor((room[i] + 2) / lh));
+        text.style.setProperty('--lines', String(lines[i]));
+      });
+      // Clamped rows shrink to their lines, which can leave room at the bottom:
+      // hand it back a line at a time to a grid row that is still clipped.
+      const isClipped = (t: HTMLElement | null) => !!t && t.scrollHeight > t.clientHeight + 1;
+      const fits = () => {
+        const last = rows[rows.length - 1];
+        return !last || last.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 0.5;
+      };
+      for (let pass = 0; pass < 8; pass++) {
+        const i = texts.findIndex(isClipped);
+        if (i < 0 || list.getBoundingClientRect().bottom - rows[rows.length - 1].getBoundingClientRect().bottom < lh - 1) break;
+        // Both cells of that grid row (same top), so the row grows once.
+        const top = rows[i].offsetTop;
+        const pair = rows.flatMap((r, k) => (r.offsetTop === top && isClipped(texts[k]) ? [k] : []));
+        for (const k of pair) texts[k]?.style.setProperty('--lines', String(++lines[k]));
+        if (!fits()) {
+          for (const k of pair) texts[k]?.style.setProperty('--lines', String(--lines[k]));
+          break;
+        }
+      }
+      rows.forEach((row, i) => {
+        const text = texts[i];
+        const clipped = !!text && text.scrollHeight > text.clientHeight + 1;
+        row.toggleAttribute('data-clip', clipped);
+        if (clipped) row.setAttribute('tabindex', '0');
+        else row.removeAttribute('tabindex');
+      });
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(list);
+    return () => ro.disconnect();
+  }, [ref]);
+}
+
+/** The class's skills (remounted per class, so it measures afresh). */
+function SkillList({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLUListElement>(null);
+  useSkillClamp(ref);
+  return <ul ref={ref} className="gu-cs-swap gu-cs-skills">{children}</ul>;
+}
+
+/** One skill: icon, name (+ key or tag), description (see `useSkillClamp`). */
+function SkillRow({ icon, skill, keyLabel, tag, name, color, up, children }: { icon?: IconName; /** Vector skill icon, as on the ability bar. */ skill?: SkillIconName; keyLabel?: string; /** For a skill with no key (the passive). */ tag?: string; name: string; color: string; /** Last row: the full-text card opens upwards. */ up?: boolean; children: ReactNode }) {
+  const head = (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[15px] font-semibold leading-tight" style={{ color }}>
+      {name}
+      {keyLabel && <KeyHint>{keyLabel}</KeyHint>}
+      {tag && <span className="text-[13px] font-medium text-[color:var(--gu-mute)]">{tag}</span>}
+    </p>
+  );
+  const avatar = (
+    <span className="gu-avatar gu-cs-skill-icon" style={{ ['--c' as string]: color } as CSSProperties}>
+      {skill ? <SkillIcon name={skill} size={26} /> : <Icon name={icon ?? 'spark'} size={20} />}
+    </span>
+  );
   return (
-    <li className="flex gap-3">
-      <span className="gu-avatar" style={{ ['--c' as string]: color, width: 42, height: 42 } as CSSProperties}>
-        {skill ? <SkillIcon name={skill} size={30} /> : <Icon name={icon ?? 'spark'} size={22} />}
-      </span>
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-2 text-[15px] font-semibold" style={{ color }}>
-          {name}
-          {keyLabel && <KeyHint>{keyLabel}</KeyHint>}
-          {tag && <span className="text-[13px] font-medium text-[color:var(--gu-mute)]">{tag}</span>}
-        </p>
-        <p className="gu-text mt-0.5">{children}</p>
+    <li className="gu-cs-skill" data-up={up ? '' : undefined}>
+      {avatar}
+      <div className="min-w-0 flex-1">
+        {head}
+        <p className="gu-cs-skill-text" data-clamp="">{children}</p>
+      </div>
+      {/* The whole text, for a clamped row (shown by CSS on hover / focus). */}
+      <div className="gu-cs-skill-full" aria-hidden>
+        {avatar}
+        <div className="min-w-0 flex-1">
+          {head}
+          <p className="gu-cs-skill-text">{children}</p>
+        </div>
       </div>
     </li>
   );
@@ -159,7 +267,8 @@ type ClassTileProps = {
   /** Look index in the class (portrait). */
   skin: number;
   onSelect: (cls: PlayerClass) => void;
-  onHover: (cls: PlayerClass | null) => void;
+  /** `now`: keyboard focus previews at once; the pointer waits (hover intent). */
+  onHover: (cls: PlayerClass | null, now?: boolean) => void;
 };
 
 /** One class in the roster: portrait, name, role. The detail lives beside it. */
@@ -168,7 +277,7 @@ function ClassTile({ cls, isSelected, isShown, locked, takenBy, skin, onSelect, 
   return (
     <button
       type="button"
-      className="gu-panel gu-card items-center px-2 pb-2.5 pt-3 text-center"
+      className="gu-panel gu-card gu-cs-tile items-center px-2 pb-2.5 pt-3 text-center"
       data-tone="class"
       data-flat={isSelected ? undefined : ''}
       style={{
@@ -178,7 +287,7 @@ function ClassTile({ cls, isSelected, isShown, locked, takenBy, skin, onSelect, 
       onClick={() => onSelect(cls)}
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHover(cls); }}
       onPointerLeave={() => onHover(null)}
-      onFocus={() => onHover(cls)}
+      onFocus={() => onHover(cls, true)}
       onBlur={() => onHover(null)}
       disabled={locked && !isSelected}
       aria-pressed={isSelected}
@@ -224,7 +333,22 @@ export function ClassSelect({
 }: ClassSelectProps) {
   const [selected, setSelected] = useState<PlayerClass | null>(null);
   const [isReady, setIsReady] = useState(false);
+  /** Class previewed in the detail panel (pointer after hover intent, or focus). */
   const [hoveredClass, setHoveredClass] = useState<PlayerClass | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewClass = useCallback((cls: PlayerClass | null, now = false) => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = null;
+    if (now) setHoveredClass(cls);
+    else hoverTimer.current = setTimeout(() => setHoveredClass(cls), HOVER_INTENT_MS);
+  }, []);
+  useEffect(() => () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); }, []);
+  // The pointer moving from a card into the detail panel (to pick one of that
+  // class's looks) keeps the preview; leaving the panel goes back to the pick.
+  const holdPreview = useCallback(() => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = null;
+  }, []);
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // The ready bar is sticky. Its fade is drawn only while it is actually stuck
@@ -289,9 +413,10 @@ export function ClassSelect({
     (cls: PlayerClass) => {
       if (isReady) return;
       setSelected(cls);
+      previewClass(cls, true);
       onSelectClass(cls, lookOf(cls));
     },
-    [isReady, onSelectClass, lookOf],
+    [isReady, onSelectClass, lookOf, previewClass],
   );
 
   const handlePickLook = useCallback(
@@ -347,7 +472,11 @@ export function ClassSelect({
 
   return (
     <Screen className="gu-cs" density={selected ? 0.55 : 0.3}>
-      <div className="flex w-full max-w-[1180px] flex-col gap-4 sm:gap-5">
+      {/* Desktop (lg): one screen, no page scroll — header, then the roster
+          column (cards + ready button) beside the detail panel, both filling
+          the height that is left. Phones stack and scroll, the ready bar
+          riding along the bottom. */}
+      <div className="gu-cs-frame flex w-full flex-col gap-4 sm:gap-5 lg:gap-4">
         <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <h1 className="gu-title gu-title--lg">Sınıfını Seç</h1>
@@ -375,92 +504,6 @@ export function ClassSelect({
           </div>
         </header>
 
-        <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)]">
-          {/* Roster */}
-          <div className="grid grid-cols-3 gap-3 sm:gap-4" role="group" aria-label="Sınıflar">
-            {CLASSES.map((cls) => (
-              <ClassTile
-                key={cls}
-                cls={cls}
-                isSelected={selected === cls}
-                // Only the pointer / focus lights a tile up besides the pick: the
-                // beginner preview in the detail panel used to colour the
-                // Savaşçı tile as if it were chosen while the button still
-                // said "Bir Sınıf Seç".
-                isShown={hoveredClass === cls}
-                locked={isReady}
-                takenBy={takenBy[cls] ?? EMPTY}
-                skin={cosmeticIndex(cls, previewLook !== null && cls === shown && COSMETICS[previewLook].cls === cls ? previewLook : lookOf(cls))}
-                onSelect={handleSelect}
-                onHover={setHoveredClass}
-              />
-            ))}
-          </div>
-
-          {/* Detail of the class under the cursor, or the one picked */}
-          <Panel size="lg" tone="class" color={stats.color} className="flex flex-col gap-4 p-4 sm:p-6" aria-live="polite">
-            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-              <div className="min-w-0">
-                <h2 className="gu-title gu-title--md flex items-center gap-2.5" style={{ color: stats.color }}>
-                  {stats.label}
-                </h2>
-                <p className="mt-1 text-[15px] font-semibold text-[color:var(--gu-parch)]">
-                  {CLASS_ROLES[shown]}
-                  {CLASS_LORE[shown] && <span className="font-[family-name:var(--font-serif)] font-normal italic text-[color:var(--gu-gold)]"> · {CLASS_LORE[shown].epithet}</span>}
-                </p>
-              </div>
-              {shown === BEGINNER_CLASS && <Chip color="var(--gu-gold)"><Icon name="star" size={16} />Yeni Başlayana Uygun</Chip>}
-            </div>
-            <p className="gu-lede text-[15.5px]">{skills.tagline}</p>
-            {CLASS_LORE[shown] && <p className="-mt-2 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-[color:var(--gu-dim)]">{CLASS_LORE[shown].line}</p>}
-
-            <LookPicker
-              cls={shown}
-              value={lookOf(shown)}
-              preview={previewLook !== null && COSMETICS[previewLook].cls === shown ? previewLook : null}
-              progress={progress}
-              disabled={isReady}
-              onPick={(id) => handlePickLook(shown, id)}
-              onPreview={setPreviewLook}
-            />
-
-            {/* Stats in two columns, then the skills at full width: with five
-                skills a side-by-side column wrapped every description to four lines. */}
-            <div className="flex flex-col gap-4">
-              <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-                {STAT_ROWS.map(({ label, key, color }) => (
-                  <StatRow key={key} label={label} value={stats[key]} max={STAT_MAX[key]} color={color} />
-                ))}
-                {compare && (
-                  <p className="gu-label sm:col-span-2">
-                    Seçtiğin {compare.label} ile fark:{' '}
-                    {STAT_ROWS.slice(0, 4).map(({ label, key }, i) => {
-                      const d = stats[key] - compare[key];
-                      return (
-                        <span key={key} className="gu-num" style={{ color: d > 0 ? 'var(--gu-good)' : d < 0 ? 'var(--gu-danger-hi)' : undefined }}>
-                          {i > 0 ? ' · ' : ''}{label} {d > 0 ? '+' : d < 0 ? '−' : '±'}{formatStat(Math.abs(Math.round(d * 10) / 10))}
-                        </span>
-                      );
-                    })}
-                  </p>
-                )}
-              </div>
-              <ul className="flex flex-col gap-2.5">
-                <SkillRow skill={classSkillIcon(shown, 'attack')} name="Temel Saldırı" tag="Üç Vuruşluk Zincir" color="var(--gu-parch)">
-                  {skills.attack}. <strong className="text-[color:var(--gu-parch)]">{finisherFor(shown).name}</strong>: {finisherFor(shown).text}
-                </SkillRow>
-                <SkillRow skill={classSkillIcon(shown, 'ability')} keyLabel="E" name={skills.ability.name} color={stats.color}>{skills.ability.description}</SkillRow>
-                <SkillRow skill={classSkillIcon(shown, 'secondary')} keyLabel="C / Sağ Tık" name={skills.secondary.name} color="#7fb4ff">{skills.secondary.description}</SkillRow>
-                <SkillRow skill={classSkillIcon(shown, 'ultimate')} keyLabel="F" name={skills.ultimate.name} color="var(--gu-gold)">
-                  {skills.ultimate.description} {ULTIMATE_LEVEL}. seviyede açılır.
-                </SkillRow>
-                <SkillRow icon={iconForEmoji(skills.passive.icon, 'shield')} tag="Pasif" name={skills.passive.name} color="var(--gu-dim)">{skills.passive.description}</SkillRow>
-                <SkillRow icon="spark" tag="Bağ" name={CLASS_LINKS[shown].name} color="var(--gu-torch)">{CLASS_LINKS[shown].text}</SkillRow>
-              </ul>
-            </div>
-          </Panel>
-        </div>
-
         {/* Team: who picked what */}
         {!isSolo && (otherPlayers.length > 0 || teamHint) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -479,21 +522,112 @@ export function ClassSelect({
           </div>
         )}
 
-        {/* Ready bar: rides along the bottom of the screen when the page scrolls. */}
-        <div className="gu-cs-ready" data-stuck={readyStuck ? '' : undefined}>
-          <p className="gu-text min-w-0 flex-1 text-[15px]" aria-live="polite">
-            {isReady
-              ? (isSolo ? 'Zindan hazırlanıyor.' : 'Hazırsın. Diğerleri de seçince başlıyoruz.')
-              : selected
-                ? <>Seçimin: <strong style={{ color: CLASS_STATS[selected].color }}>{CLASS_STATS[selected].label}</strong></>
-                : 'Devam etmek için bir sınıf seç.'}
-          </p>
-          <Button variant="ember" size="lg" onClick={handleReady} disabled={!selected || isReady}>
-            {isReady ? (isSolo ? 'Hazır' : 'Diğerleri Bekleniyor') : selected ? 'Hazırım' : 'Bir Sınıf Seç'}
-          </Button>
+        <div className="gu-cs-main">
+          {/* Roster column: on phones its children join the page flow
+              (display: contents) so the ready bar can come after the detail. */}
+          <div className="gu-cs-side">
+            <div className="gu-cs-roster" role="group" aria-label="Sınıflar">
+              {CLASSES.map((cls) => (
+                <ClassTile
+                  key={cls}
+                  cls={cls}
+                  isSelected={selected === cls}
+                  // Only the pointer / focus lights a tile up besides the pick: the
+                  // beginner preview in the detail panel used to colour the
+                  // Savaşçı tile as if it were chosen while the button still
+                  // said "Bir Sınıf Seç".
+                  isShown={hoveredClass === cls}
+                  locked={isReady}
+                  takenBy={takenBy[cls] ?? EMPTY}
+                  skin={cosmeticIndex(cls, previewLook !== null && cls === shown && COSMETICS[previewLook].cls === cls ? previewLook : lookOf(cls))}
+                  onSelect={handleSelect}
+                  onHover={previewClass}
+                />
+              ))}
+            </div>
+
+            {/* Ready: under the roster on desktop; on phones it rides along the
+                bottom of the screen when the page scrolls. */}
+            <div className="gu-cs-ready" data-stuck={readyStuck ? '' : undefined}>
+              <p className="gu-text min-w-0 flex-1 text-[15px]" aria-live="polite">
+                {isReady
+                  ? (isSolo ? 'Zindan hazırlanıyor.' : 'Hazırsın. Diğerleri de seçince başlıyoruz.')
+                  : selected
+                    ? <>Seçimin: <strong style={{ color: CLASS_STATS[selected].color }}>{CLASS_STATS[selected].label}</strong></>
+                    : 'Devam etmek için bir sınıf seç.'}
+              </p>
+              <Button variant="ember" size="lg" onClick={handleReady} disabled={!selected || isReady}>
+                {isReady ? (isSolo ? 'Hazır' : 'Diğerleri Bekleniyor') : selected ? 'Hazırım' : 'Bir Sınıf Seç'}
+              </Button>
+            </div>
+            {/* Where the ready bar would sit unstuck; out of view means it is stuck. */}
+            <div ref={readyEndRef} aria-hidden className="gu-cs-ready-end h-0 w-px" />
+          </div>
+
+          {/* Detail of the class under the cursor, or the one picked. Wide
+              rather than tall: who they are beside their looks, the stats in
+              one band, the skills in two columns. */}
+          <Panel
+            size="lg"
+            tone="class"
+            color={stats.color}
+            className="gu-cs-detail flex flex-col gap-3.5 p-4 sm:p-5"
+            aria-live="polite"
+            onPointerEnter={holdPreview}
+            onPointerLeave={(e: ReactPointerEvent) => { if (e.pointerType === 'mouse' && hoveredClass) previewClass(null); }}
+          >
+            <div key={`head-${shown}`} className="gu-cs-swap gu-cs-head">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <h2 className="gu-title gu-title--md" style={{ color: stats.color }}>{stats.label}</h2>
+                  {shown === BEGINNER_CLASS && <Chip color="var(--gu-gold)"><Icon name="star" size={16} />Yeni Başlayana Uygun</Chip>}
+                </div>
+                <p className="mt-1 text-[15px] font-semibold text-[color:var(--gu-parch)]">
+                  {CLASS_ROLES[shown]}
+                  {CLASS_LORE[shown] && <span className="font-[family-name:var(--font-serif)] font-normal italic text-[color:var(--gu-gold)]"> · {CLASS_LORE[shown].epithet}</span>}
+                </p>
+                <p className="gu-lede mt-2 text-[16px] leading-snug">{skills.tagline}</p>
+                {CLASS_LORE[shown] && <p className="mt-1.5 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-[color:var(--gu-dim)]">{CLASS_LORE[shown].line}</p>}
+              </div>
+              <LookPicker
+                cls={shown}
+                value={lookOf(shown)}
+                preview={previewLook !== null && COSMETICS[previewLook].cls === shown ? previewLook : null}
+                progress={progress}
+                disabled={isReady}
+                onPick={(id) => handlePickLook(shown, id)}
+                onPreview={setPreviewLook}
+              />
+            </div>
+
+            {/* Stats in one band. The bars stay mounted, so moving between
+                classes slides each fill to its new value. */}
+            <div className="gu-cs-stats">
+              <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] text-[color:var(--gu-mute)]">
+                <span className="font-semibold text-[color:var(--gu-dim)]">Güç Değerleri</span>
+                <span>{compare ? <>Seçtiğin <span style={{ color: compare.color }}>{compare.label}</span> ile fark</> : 'Çubuklar en güçlü sınıfa göre'}</span>
+              </p>
+              <div className="gu-cs-stat-grid">
+                {STAT_ROWS.map(({ label, key, color }) => (
+                  <StatCell key={key} label={label} value={stats[key]} max={STAT_MAX[key]} color={color} delta={compare ? stats[key] - compare[key] : null} />
+                ))}
+              </div>
+            </div>
+
+            <SkillList key={`skills-${shown}`}>
+              <SkillRow skill={classSkillIcon(shown, 'attack')} name="Temel Saldırı" tag="Üç Vuruşluk Zincir" color="var(--gu-parch)">
+                {skills.attack}. <strong className="text-[color:var(--gu-parch)]">{finisherFor(shown).name}</strong>: {finisherFor(shown).text}
+              </SkillRow>
+              <SkillRow skill={classSkillIcon(shown, 'ability')} keyLabel="E" name={skills.ability.name} color={stats.color}>{skills.ability.description}</SkillRow>
+              <SkillRow skill={classSkillIcon(shown, 'secondary')} keyLabel="C / Sağ Tık" name={skills.secondary.name} color="#7fb4ff">{skills.secondary.description}</SkillRow>
+              <SkillRow skill={classSkillIcon(shown, 'ultimate')} keyLabel="F" name={skills.ultimate.name} color="var(--gu-gold)">
+                {skills.ultimate.description} {ULTIMATE_LEVEL}. seviyede açılır.
+              </SkillRow>
+              <SkillRow up icon={iconForEmoji(skills.passive.icon, 'shield')} tag="Pasif" name={skills.passive.name} color="var(--gu-dim)">{skills.passive.description}</SkillRow>
+              <SkillRow up icon="spark" tag="Bağ" name={CLASS_LINKS[shown].name} color="var(--gu-torch)">{CLASS_LINKS[shown].text}</SkillRow>
+            </SkillList>
+          </Panel>
         </div>
-        {/* Where the ready bar would sit unstuck; out of view means it is stuck. */}
-        <div ref={readyEndRef} aria-hidden className="h-0 w-px" />
       </div>
     </Screen>
   );
