@@ -22,7 +22,7 @@ import { Camera, type CameraBeat } from './Camera';
 import { GameGuide } from './GameGuide'; // [camera-guide]
 import { QualityGovernor, estimateTier } from './Quality';
 import { installCanvasShims } from '../compat';
-import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y } from './SpriteRenderer';
+import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y, monsterArtHeight } from './SpriteRenderer';
 import { WorldText, TextKind } from './WorldText';
 import { drawShrineAltar, drawArenaBrazier } from './ContentSprites';
 import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE } from '../../../shared/types';
@@ -38,7 +38,7 @@ import { renderFloorGround, renderFloorObjects } from './FloorFx';
 import { VISION_RADIUS, VISION_RADIUS_DARKNESS } from '../minimap/sight';
 import { DecalSystem, DECAL_BLOOD, DECAL_SCORCH, DECAL_FROST, DECAL_CRATER } from './DecalSystem';
 import { CombatFx, SMEAR_ARC, SMEAR_THRUST } from './CombatFx';
-import { resetArtPose, monsterArtKey, artAspect, setArtDensity, motionFamily, deathStyle, FAM_HEAVY, DEATH_SHATTER, DEATH_DISSOLVE } from './EntityArt'; // [anim]
+import { resetArtPose, monsterArtKey, artAspect, setArtDensity, motionFamily, deathStyle, FAM_HEAVY, DEATH_SHATTER, DEATH_DISSOLVE, captureSolved, drawCapturedRing } from './EntityArt'; // [anim]
 import { SoundManager } from '../audio/SoundManager'; // [anim] kill confirm
 import { WEAPON_FAMILY } from './HeroWeapons';
 import { resolveWeapon } from '../../../shared/types';
@@ -196,9 +196,25 @@ const LIGHT_MARGIN = 48;
 // Pulled down a step (was #9a9cc0 / #908cb8 / #b08a84 / #a08e9e) now that
 // torches, candles, crystals and lava all add real light: the pools read as
 // pools, while every hero still carries a bright radius of their own.
-const AMBIENT_BY_ACT: readonly string[] = ['#8a8db4', '#7f7cae', '#a07e78'];
-const AMBIENT_BOSS = '#958392';
-const AMBIENT_DARKNESS = '#5a5c7c';
+// [world-visual] Lifted a step (was #8a8db4 / #7f7cae / #a07e78, boss #958392,
+// darkness #5a5c7c): the floors read as lit stone, not night, on phones too.
+const AMBIENT_BY_ACT: readonly string[] = ['#9c9fc4', '#918ebd', '#b39089'];
+const AMBIENT_BOSS = '#a89aa6';
+const AMBIENT_DARKNESS = '#62658a';
+/** Above this many mob telegraphs on screen, only the soonest stay strong. */
+const TELEGRAPH_CROWD = 2;
+/** Mob telegraphs within this much wind-up of the soonest one stay strong. */
+const TELEGRAPH_LEAD_BAND = 0.14;
+/** Ground item names show within this many tiles of the local hero (rare weapons always). */
+const LOOT_LABEL_NEAR = 2.5;
+/** ...and are fully opaque inside this distance. */
+const LOOT_LABEL_FULL = 1.4;
+/** Allies closer than this (tiles) to the local hero are drawn see-through. */
+const ALLY_OVERLAP = 0.9;
+/** Boss silhouette ring opacity: at rest, during an open window, with a hero in front of it. */
+const BOSS_RING_ALPHA = 0.3;
+const BOSS_RING_ALPHA_EXPOSED = 0.5;
+const BOSS_RING_ALPHA_COVERED = 0.52;
 function actOfFloor(floor: number): number {
   return floor >= 8 ? 2 : floor >= 5 ? 1 : 0;
 }
@@ -731,6 +747,19 @@ export class GameRenderer {
     }
   }
 
+  // [readability] Local hero (tiles) for ground-label distance; boss layer state.
+  private lootRefOn = false;
+  private lootRefX = 0;
+  private lootRefY = 0;
+  private readonly goldChips = new Map<number, string>();
+  /** Foot of the first visible boss in tiles (NaN: none) — heroes above it draw behind it. */
+  private bossFootY = NaN;
+  /** Bosses drawn this frame whose pose was captured for the silhouette ring pass. */
+  private bossRingN = 0;
+  /** Screen rect (x, y, w, h) per captured boss, for the hero-overlap test. */
+  private readonly bossRingRect = new Float32Array(16);
+  private readonly bossRingTile = new Int32Array(8);
+  private readonly bossRingExposed = new Uint8Array(4);
   /** `?perf=1` only: accumulated ms per render section, see PERF_SECTIONS. */
   private perf: { sections: Float64Array; names: readonly string[]; frames: number; renderMs: number[] } | null = null;
   private perfT = 0;
@@ -1382,7 +1411,14 @@ export class GameRenderer {
         }
       }
       if (!roomSet) { this.camera.setRoom(-2, 0, 0, 0, 0); this.camera.setArena(0, 0, 0, 0); }
-      if (bossM) this.camera.setBossPoint(bossM.position.x + 0.5, bossM.position.y + 0.5);
+      if (bossM) {
+        // Centre of its box, and the top of its painted body (bosses stand > 4 tiles tall).
+        const bs = MONSTER_STATS[bossM.type].size;
+        const topT = bossM.type.startsWith('boss_')
+          ? bossM.position.y + bs - monsterArtHeight(true, Math.floor(TILE_SIZE * bs)) / TILE_SIZE
+          : bossM.position.y;
+        this.camera.setBossPoint(bossM.position.x + bs / 2, bossM.position.y + bs / 2, topT);
+      }
       this.camera.setThreat(this.threatNear);
       if (this.firstRender) {
         this.camera.requestSnap();
@@ -1634,7 +1670,12 @@ export class GameRenderer {
     // 4e. Kat keşfi: çatlaklar, kor bacaları, kayıp sayfalar, sarkıt / püskürme telegrafları.
     renderFloorGround(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame, this.highContrastTelegraph);
 
-    // 5. Render loot
+    // 5. Render loot (labels read the local hero's drawn position)
+    {
+      const lp = localPlayer && localPlayer.alive ? this.prevEntityPositions.get(localPlayerId) ?? localPlayer.position : null;
+      this.lootRefOn = lp !== null;
+      if (lp) { this.lootRefX = lp.x; this.lootRefY = lp.y; }
+    }
     this.renderLoot(ctx, lootArr, camX, camY);
     // 5a. Güç Küreleri on the ground (shared/powerups.ts).
     renderPowerOrbs(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
@@ -1645,7 +1686,16 @@ export class GameRenderer {
     this.ps(3);
     // 6. Render monsters (painted art picks its pre-halved level from the frame's density)
     setArtDensity(this.renderScale * this.camera.zoom);
-    this.renderMonsters(ctx, monstersArr, camX, camY, dt);
+    // [boss-layer] Bosses are drawn later, above the mobs (see below).
+    this.bossRingN = 0;
+    this.bossFootY = NaN;
+    for (let i = 0; i < monstersArr.length; i++) {
+      const m = monstersArr[i];
+      if (!m.alive || m.hidden || !m.type.startsWith('boss_')) continue;
+      this.bossFootY = m.position.y + MONSTER_STATS[m.type].size;
+      break;
+    }
+    this.renderMonsters(ctx, monstersArr, camX, camY, dt, false);
     // 6b. Puzzle room objects that stand up: blocks, braziers, mirrors, flame wheel, boulders, turret.
     renderPuzzleObjects(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
     // 6c. Kat keşfi: lahitler, kristaller, Gezgin Ruh.
@@ -1663,7 +1713,21 @@ export class GameRenderer {
     const devSX = this.canvas.width / this.logicalWidth;
     const devSY = this.canvas.height / this.logicalHeight;
     const heroOverlay = Math.min(devSX, devSY) >= this.renderScale * 1.5;
-    if (!heroOverlay) this.renderPlayers(ctx, playersArr, state, camX, camY, localPlayerId, dt);
+    // [boss-layer] Boss above every mob and effect under it; heroes standing
+    // behind it (feet higher up the screen) first, the rest and always the local
+    // hero after it, so the boss is never buried and the player never lost.
+    const hasBoss = this.bossFootY === this.bossFootY;
+    if (!heroOverlay) {
+      if (hasBoss) {
+        this.renderPlayers(ctx, playersArr, state, camX, camY, localPlayerId, dt, 1);
+        this.renderMonsters(ctx, monstersArr, camX, camY, dt, true);
+        this.renderPlayers(ctx, playersArr, state, camX, camY, localPlayerId, dt, 2);
+      } else {
+        this.renderPlayers(ctx, playersArr, state, camX, camY, localPlayerId, dt, 0);
+      }
+    } else if (hasBoss) {
+      this.renderMonsters(ctx, monstersArr, camX, camY, dt, true);
+    }
     renderRelicFx(ctx, playersArr, this.prevEntityPositions, camX, camY, this.animFrame); // wisps + evolved weapon (shared/relics.ts)
     renderPowerAuras(ctx, playersArr, camX, camY, this.animFrame); // Güç Küreleri: rings, Rüzgâr trail
     // Second-skill marks on top of entities (ward shell, roots, blindness…).
@@ -1710,6 +1774,9 @@ export class GameRenderer {
     this.ps(8);
     // 9b. Dying entity squash+spin animations (on top of particles)
     this.updateAndRenderDyingEntities(ctx, camX, camY, dt);
+    // 9b'. [boss-layer] The boss's light silhouette ring over heroes, particles and
+    // effects: its shape reads through the effect cloud and through a hero in front.
+    if (this.bossRingN > 0) this.renderBossRings(ctx, playersArr, camX, camY);
 
     // 9c. Readability: the edges of every incoming attack and arming danger
     // zone are drawn again over the effects. However much is exploding, the
@@ -2655,27 +2722,49 @@ export class GameRenderer {
     camY: number,
     edgesOnly = false,
   ): void {
+    // [readability] In a crowd, a dozen rings stacked on one spot turned into a
+    // red smear. Only the attacks that land soonest stay strong; the rest are
+    // drawn thin and faint, their fills barely stack, and the over-effects edge
+    // pass redraws only the strong ones. Boss telegraphs are always strong and
+    // in their own colour and weight, never mistaken for a mob's.
+    let mobN = 0;
+    let maxP = 0;
+    for (let i = 0; i < monsters.length; i++) {
+      const m = monsters[i];
+      if (!m.alive || m.hidden || m.telegraphKind === TELEGRAPH_NONE || m.type.startsWith('boss_')) continue;
+      if (!this.camera.isVisible(m.position.x * TILE_SIZE, m.position.y * TILE_SIZE, 128, 128)) continue;
+      mobN++;
+      if (m.attackProgress > maxP) maxP = m.attackProgress;
+    }
+    const crowded = mobN > TELEGRAPH_CROWD;
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i];
       if (!m.alive || m.hidden || m.telegraphKind === TELEGRAPH_NONE) continue;
       if (!this.camera.isVisible(m.position.x * TILE_SIZE, m.position.y * TILE_SIZE, 128, 128)) continue;
 
+      const isBoss = m.type.startsWith('boss_');
+      const p = Math.max(0, Math.min(1, m.attackProgress));
+      const strong = isBoss || !crowded || p >= maxP - TELEGRAPH_LEAD_BAND;
+      if (edgesOnly && !strong) continue;
       const sx = Math.round(m.position.x * TILE_SIZE - camX);
       const sy = Math.round(m.position.y * TILE_SIZE - camY);
       const r = m.telegraphRadius * TILE_SIZE;
-      const p = Math.max(0, Math.min(1, m.attackProgress));
       // Ramp hard at the end so the last ~20% reads as "now".
       const imminent = p > 0.8;
+      const weak = strong ? 1 : 0.42;
       // Edge pass: no fill at all, so drawing it twice never darkens the floor.
-      const fillAlpha = edgesOnly ? 0 : 0.10 + p * 0.22;
-      const edgeAlpha = imminent ? 0.95 : 0.45 + p * 0.35;
+      const fillAlpha = edgesOnly ? 0 : (0.10 + p * 0.22) * (strong ? 1 : 0.35);
+      const edgeAlpha = (imminent ? 0.95 : 0.45 + p * 0.35) * weak;
       // Red on dark stone is the hardest pairing for red-green colour blindness,
       // and this is the one colour in the game the player must read to survive.
       // The alternative is a blue/amber pair, which stays separable on every
       // common type of colour vision deficiency.
-      const color = this.highContrastTelegraph
-        ? (imminent ? '#fde047' : '#38bdf8')
-        : (imminent ? '#fca5a5' : '#ef4444');
+      const color = isBoss
+        ? (this.highContrastTelegraph ? (imminent ? '#fde047' : '#c084fc') : (imminent ? '#ffd7a8' : '#ff7a1f'))
+        : this.highContrastTelegraph
+          ? (imminent ? '#fde047' : '#38bdf8')
+          : (imminent ? '#fca5a5' : '#ef4444');
+      const lw = isBoss ? 1.6 : strong ? 1 : 0.6;
 
       ctx.save();
       if (m.telegraphKind === TELEGRAPH_CONE) {
@@ -2689,7 +2778,7 @@ export class GameRenderer {
         ctx.fill();
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = lw;
         ctx.stroke();
       } else if (m.telegraphKind === TELEGRAPH_LINE) {
         const angle = Math.atan2(m.telegraphDirY, m.telegraphDirX);
@@ -2701,7 +2790,7 @@ export class GameRenderer {
         ctx.fillRect(0, -halfW, r, halfW * 2);
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = lw;
         ctx.strokeRect(0, -halfW, r, halfW * 2);
       } else {
         // Circle — the ring fills inward as the windup completes.
@@ -2711,7 +2800,7 @@ export class GameRenderer {
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fill();
         // Inner disc grows to meet the outline at the moment of impact.
-        if (!edgesOnly) {
+        if (!edgesOnly && strong) {
           ctx.globalAlpha = fillAlpha + 0.18;
           ctx.beginPath();
           ctx.arc(sx, sy, r * p, 0, Math.PI * 2);
@@ -2719,10 +2808,18 @@ export class GameRenderer {
         }
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = lw;
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.stroke();
+        // Boss: a second, inner edge — a double line no mob ring has.
+        if (isBoss && r > 6) {
+          ctx.globalAlpha = edgeAlpha * 0.55;
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.arc(sx, sy, r - 2.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
       ctx.restore();
       ctx.globalAlpha = 1;
@@ -2813,7 +2910,10 @@ export class GameRenderer {
         drawGroundWeapon(ctx, wx - camX, wy - camY, def, this.animFrame);
         const rarityColor = WEAPON_RARITY[def.rarity].color;
         if (this.isTileLit(loot.position.x, loot.position.y)) {
-          this.worldText.push(TextKind.Item, wx - camX + TILE_SIZE / 2, wy - camY - 17, 4, def.name, rarityColor);
+          // Rare and better always name themselves (they are worth a detour); common
+          // ones only near the hero, like every other pickup.
+          const la = def.rarity === 'common' ? this.lootLabelAlpha(loot.position.x, loot.position.y) : 1;
+          if (la > 0) this.worldText.push(TextKind.Item, wx - camX + TILE_SIZE / 2, wy - camY - 17, 4, def.name, rarityColor, '#05060b', la);
         }
         if (preset.particles && this.animFrame % 6 === i % 6) {
           this.particles.emitLootGlow(wx + TILE_SIZE / 2, wy, rarityColor);
@@ -2843,13 +2943,18 @@ export class GameRenderer {
         drawSparkle(ctx, wx - camX + 8 + Math.cos(ang) * 5, wy - camY + 4 + Math.sin(ang) * 4, 2.6 * a + 0.6, '#fff7d6', a * 0.95);
       }
 
-      // Floating label above loot for clarity
-      if (lootInfo) {
-        const labelX = Math.floor(wx - camX + TILE_SIZE / 2);
-        const labelY = Math.floor(wy - camY - 4);
-        const bobY = Math.sin(this.animFrame * 0.15 + i * 1.5) * 1.5;
-        if (this.isTileLit(loot.position.x, loot.position.y)) {
-          this.worldText.push(TextKind.Item, labelX, labelY + bobY - 3, 4, lootInfo.label, lootInfo.color);
+      // [readability] Names only near the local hero (they covered the fight),
+      // fading in with distance; gold is a tiny amount chip instead of a word.
+      if (lootInfo && this.isTileLit(loot.position.x, loot.position.y)) {
+        const la = this.lootLabelAlpha(loot.position.x, loot.position.y);
+        if (la > 0) {
+          const labelX = Math.floor(wx - camX + TILE_SIZE / 2);
+          const labelY = Math.floor(wy - camY - 4);
+          if (loot.type === 'gold') {
+            this.worldText.push(TextKind.Hits, labelX, labelY - 1, 3, this.goldChip(loot.value), lootInfo.color, '#05060b', la);
+          } else {
+            this.worldText.push(TextKind.Item, labelX, labelY - 3, 3.5, lootInfo.label, lootInfo.color, '#05060b', la);
+          }
         }
       }
 
@@ -2859,6 +2964,27 @@ export class GameRenderer {
         this.particles.emitLootGlow(wx + TILE_SIZE / 2, wy, lootColor);
       }
     }
+  }
+
+  /** 0..1 opacity of a ground label at tile (x, y), by distance to the local hero. */
+  private lootLabelAlpha(x: number, y: number): number {
+    if (!this.lootRefOn) return 0;
+    const dx = x - this.lootRefX, dy = y - this.lootRefY;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= LOOT_LABEL_NEAR * LOOT_LABEL_NEAR) return 0;
+    const d = Math.sqrt(d2);
+    return d <= LOOT_LABEL_FULL ? 1 : 1 - (d - LOOT_LABEL_FULL) / (LOOT_LABEL_NEAR - LOOT_LABEL_FULL);
+  }
+
+  /** "+12" for a gold pile, built once per amount. */
+  private goldChip(v: number): string {
+    let t = this.goldChips.get(v);
+    if (t === undefined) {
+      if (this.goldChips.size > 64) this.goldChips.clear();
+      t = `+${Math.round(v)}`;
+      this.goldChips.set(v, t);
+    }
+    return t;
   }
 
   /**
@@ -2926,12 +3052,14 @@ export class GameRenderer {
     camX: number,
     camY: number,
     dt: number,
+    bossPass: boolean,
   ): void {
     const isFrozen = this.freezeFrameMs > 0;
     const preset = QUALITY_PRESETS[this.quality];
     for (let i = 0; i < monsters.length; i++) {
       const monster: MonsterState = monsters[i];
       if (!monster.alive) continue;
+      if (monster.type.startsWith('boss_') !== bossPass) continue; // [boss-layer]
       // Burrowed or in the air: nothing to draw; forget the old spot so it does
       // not glide across the room when it surfaces.
       if (monster.hidden) { this.prevEntityPositions.delete(monster.id); continue; }
@@ -3147,6 +3275,19 @@ export class GameRenderer {
         isEntityMoving(monster.velocity),
       );
       this.sprites.setMonsterPose(null);
+      // [boss-layer] Keep the solved pose for the silhouette ring pass.
+      if (bossPass && this.bossRingN < 4 && captureSolved(this.bossRingN)) {
+        const k = this.bossRingN++;
+        const artH = monsterArtHeight(true, Math.floor(renderSize));
+        const artW = artH * artAspect(monsterArtKey(monster.type));
+        this.bossRingRect[k * 4] = sx + renderSize / 2 - artW / 2;
+        this.bossRingRect[k * 4 + 1] = sy + renderSize - artH;
+        this.bossRingRect[k * 4 + 2] = artW;
+        this.bossRingRect[k * 4 + 3] = artH;
+        this.bossRingTile[k * 2] = Math.floor(monster.position.x + stats.size / 2);
+        this.bossRingTile[k * 2 + 1] = Math.floor(monster.position.y + stats.size / 2);
+        this.bossRingExposed[k] = monster.exposed ? 1 : 0;
+      }
       // [anim] Heavy footfalls: dust at the feet, and for bosses a little weight in the camera.
       if (pose.outStep !== react.step) {
         if (pose.fam === FAM_HEAVY && isEntityMoving(monster.velocity) && !isFrozen) {
@@ -3200,6 +3341,27 @@ export class GameRenderer {
       if (monster.hp < monster.maxHp && !monster.type.startsWith('boss_')) {
         this.drawHealthBar(ctx, sx, sy - 3, Math.floor(renderSize), monster.hp, monster.maxHp, monster.id);
       }
+    }
+  }
+
+  /** Silhouette rings of the bosses captured this frame (see renderMonsters' boss pass). */
+  private renderBossRings(ctx: CanvasRenderingContext2D, players: PlayerState[], camX: number, camY: number): void {
+    for (let k = 0; k < this.bossRingN; k++) {
+      // Hidden by the fog: no ring through walls.
+      if (this.fogGrid[this.bossRingTile[k * 2 + 1]]?.[this.bossRingTile[k * 2]] !== 2) continue;
+      const rx = this.bossRingRect[k * 4], ry = this.bossRingRect[k * 4 + 1];
+      const rw = this.bossRingRect[k * 4 + 2], rh = this.bossRingRect[k * 4 + 3];
+      let covered = false;
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        if (!p.alive) continue;
+        const pp = this.prevEntityPositions.get(p.id) ?? p.position;
+        const hx = pp.x * TILE_SIZE - camX + TILE_SIZE / 2;
+        const hy = pp.y * TILE_SIZE - camY;
+        if (hx > rx - 6 && hx < rx + rw + 6 && hy > ry - 8 && hy < ry + rh) { covered = true; break; }
+      }
+      const base = this.bossRingExposed[k] ? BOSS_RING_ALPHA_EXPOSED : BOSS_RING_ALPHA;
+      drawCapturedRing(ctx, k, covered ? BOSS_RING_ALPHA_COVERED : base);
     }
   }
 
@@ -3414,12 +3576,32 @@ export class GameRenderer {
     camY: number,
     localPlayerId: string,
     dt: number,
+    part: 0 | 1 | 2 = 0,
   ): void {
     const isFrozen = this.freezeFrameMs > 0;
     const nowMs = this.nowMs;
-    this.tagCount = 0;
+    // part 0: every hero · 1: heroes behind the boss · 2: the rest (local hero always here).
+    if (part !== 2) this.tagCount = 0;
+    // [camera-guide] Where the local hero is drawn (last frame's interpolated spot):
+    // allies standing on it are drawn see-through, and it is drawn last of all.
+    const localNow = this.prevEntityPositions.get(localPlayerId);
+    const localAlive = !!localNow && !!state.players[localPlayerId]?.alive;
+    let localCrowded = false;
+    if (localAlive && localNow) {
+      for (let i = 0; i < players.length; i++) {
+        const o = players[i];
+        if (o.id === localPlayerId || !o.alive) continue;
+        const op = this.prevEntityPositions.get(o.id) ?? o.position;
+        const dx = op.x - localNow.x, dy = op.y - localNow.y;
+        if (dx * dx + dy * dy < ALLY_OVERLAP * ALLY_OVERLAP) { localCrowded = true; break; }
+      }
+    }
+    for (let pass = 0; pass < 2; pass++)
     for (let i = 0; i < players.length; i++) {
       const player: PlayerState = players[i];
+      const isLocal = player.id === localPlayerId;
+      if (isLocal !== (pass === 1)) continue;
+      if (part !== 0 && (isLocal ? part === 1 : (player.position.y + 1 <= this.bossFootY) !== (part === 1))) continue;
       // Every hero frame drawn for this player (body, flash, afterimages) uses its look.
       setHeroSkin(cosmeticIndex(player.class, player.cosmetic));
       // Overlay pass (drawn above the fog): only allies the party can see.
@@ -3647,6 +3829,15 @@ export class GameRenderer {
       }
       // Local player pulsing ground indicator (bright golden circle)
       if (player.id === localPlayerId) {
+        if (localCrowded) {
+          // Allies on the same spot: a crisp gold ring, drawn over their feet.
+          ctx.globalAlpha = 0.95;
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.ellipse(sx + TILE_SIZE / 2, sy + TILE_SIZE - 1, 10, 4.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         const indicatorPulse = 0.15 + Math.sin(this.animFrame * 0.2) * 0.06;
         ctx.globalAlpha = indicatorPulse;
         ctx.beginPath();
@@ -3799,6 +3990,13 @@ export class GameRenderer {
         : nowMs - anim.moveAt < BURST_MS && !this.reducedMotion ? TRAIL_BURST
           : player.sprinting || player.speedBoosted ? TRAIL_FAST : TRAIL_WALK);
 
+      // An ally standing on the local hero goes see-through, so yours stays readable.
+      const fadeBase = ctx.globalAlpha;
+      if (localAlive && localNow && !isLocal) {
+        const dx = plrRenderX - localNow.x, dy = plrRenderY - localNow.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < ALLY_OVERLAP * ALLY_OVERLAP) ctx.globalAlpha = fadeBase * (0.42 + 0.58 * (Math.sqrt(d2) / ALLY_OVERLAP));
+      }
       const applyPSquash = scX !== 1 || scY !== 1 || offX !== 0 || offY !== 0 || rot !== 0;
       if (applyPSquash) {
         const pcx = sx + TILE_SIZE / 2;
@@ -3839,6 +4037,7 @@ export class GameRenderer {
         ctx.globalAlpha = pa;
       }
       if (applyPSquash) ctx.restore();
+      ctx.globalAlpha = fadeBase;
 
       if (player.dodging) {
         ctx.globalAlpha = 1;
@@ -3897,7 +4096,7 @@ export class GameRenderer {
     }
     setHeroSkin(0);
     setHeroTrail(TRAIL_WALK);
-    this.drawNameTags(ctx, localPlayerId);
+    if (part !== 1) this.drawNameTags(ctx, localPlayerId);
   }
 
   /**
@@ -4815,7 +5014,7 @@ export class GameRenderer {
     const dx = r ? r.hitDX : 0;
     const dy = r ? r.hitDY : 0;
     const ghost = GHOST_DEATH.has(type);
-    const artH = (isBoss ? renderSize * 2 : Math.max(26, renderSize * 1.9)) * (isElite ? 1.15 : 1);
+    const artH = monsterArtHeight(isBoss, renderSize) * (isElite ? 1.15 : 1);
     const cols = isBoss ? 5 : isElite ? 4 : 3;
     const rows = isBoss ? 6 : isElite ? 5 : 4;
     const key = monsterArtKey(type);

@@ -20,6 +20,9 @@ type Token = {
    */
   bodyMips: HTMLCanvasElement[];
   flashMips: HTMLCanvasElement[];
+  /** Light silhouette ring outside the dark outline (bosses), baked on first use; `ringPad` = extra px per side. */
+  ring: HTMLCanvasElement | null;
+  ringPad: number;
 };
 
 /** Device px per logical px of the frame the art is drawn into (renderer: renderScale x zoom). */
@@ -63,8 +66,17 @@ let started = false;
 
 /** Dark rim drawn round every painting so it reads on the dark floors. */
 const OUTLINE_COLOR = 'rgba(10,7,6,0.92)';
-/** Contrast lift: the paintings are soft and several (rats, wraiths) sit close to the floor tone. */
-const ART_FILTER = 'brightness(1.05) contrast(1.12) saturate(1.1)';
+/**
+ * Contrast lift: the paintings are soft and several (rats, wraiths) sit close to the floor tone.
+ * [world-visual] A little brighter and more saturated than the source, so the painted
+ * monsters sit in the same world as the bright vector heroes.
+ */
+const ART_FILTER = 'brightness(1.1) contrast(1.12) saturate(1.24)';
+/** Baked rim light on the upper-left edge (the heroes' key light comes from there too). */
+const RIM_COLOR = '#ffe8c8';
+const RIM_ALPHA = 0.42;
+/** Boss readability ring: parchment-light, outside the dark outline. */
+const RING_COLOR = '#f6e7c8';
 const OUTLINE_DIRS = 12;
 
 /**
@@ -103,6 +115,27 @@ function bakeBody(img: HTMLImageElement, pad: number): HTMLCanvasElement | null 
   if ('filter' in g) g.filter = ART_FILTER;
   g.drawImage(img, pad, pad);
   if ('filter' in g) g.filter = 'none';
+  // [world-visual] Rim light: the silhouette minus itself shifted down-right leaves a
+  // thin band on the upper-left edge, laid over the body in a warm light colour.
+  // Baked once: costs nothing per frame.
+  const rim = document.createElement('canvas');
+  rim.width = iw;
+  rim.height = ih;
+  const rg = rim.getContext('2d');
+  if (rg) {
+    const d = Math.max(1, Math.round(ih * 0.016));
+    rg.drawImage(img, 0, 0);
+    rg.globalCompositeOperation = 'source-in';
+    rg.fillStyle = RIM_COLOR;
+    rg.fillRect(0, 0, iw, ih);
+    rg.globalCompositeOperation = 'destination-out';
+    rg.drawImage(img, d, d);
+    g.globalCompositeOperation = 'source-atop';
+    g.globalAlpha = RIM_ALPHA;
+    g.drawImage(rim, pad, pad);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+  }
   // Curved bottom fade: an ellipse of erasing, strongest at the centre bottom.
   g.globalCompositeOperation = 'destination-out';
   const fadeTop = pad + ih * 0.74;
@@ -134,7 +167,7 @@ function bakeFlash(body: HTMLCanvasElement): HTMLCanvasElement | null {
 
 function load(key: string): void {
   const img = new Image();
-  const token: Token = { body: null, flash: null, ready: false, aspect: 1, padX: 0, padY: 0, tints: new Map(), bodyMips: [], flashMips: [] };
+  const token: Token = { body: null, flash: null, ready: false, aspect: 1, padX: 0, padY: 0, tints: new Map(), bodyMips: [], flashMips: [], ring: null, ringPad: 0 };
   tokens.set(key, token);
   img.onload = () => {
     const iw = Math.max(1, img.naturalWidth);
@@ -788,6 +821,86 @@ function overlay(ctx: CanvasRenderingContext2D, token: Token, color: string, a: 
   if (!c) return;
   ctx.globalAlpha = a;
   drawBody(ctx, c);
+}
+
+/** Bake the light ring that hugs the outlined body (bosses only, on first use). */
+function ringOf(token: Token): HTMLCanvasElement | null {
+  if (token.ring) return token.ring;
+  // Built from a halved level: the ring is a soft band, it does not need 320 px.
+  const src = token.bodyMips.length > 1 ? token.bodyMips[1] : token.body;
+  if (!src || !token.body) return null;
+  const r = Math.max(2, Math.round(src.height * 0.022));
+  const c = document.createElement('canvas');
+  c.width = src.width + r * 2;
+  c.height = src.height + r * 2;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const sil = document.createElement('canvas');
+  sil.width = src.width;
+  sil.height = src.height;
+  const sg = sil.getContext('2d');
+  if (!sg) return null;
+  sg.drawImage(src, 0, 0);
+  sg.globalCompositeOperation = 'source-in';
+  sg.fillStyle = RING_COLOR;
+  sg.fillRect(0, 0, sil.width, sil.height);
+  for (let i = 0; i < OUTLINE_DIRS; i++) {
+    const a = (i / OUTLINE_DIRS) * Math.PI * 2;
+    g.drawImage(sil, r + Math.cos(a) * r, r + Math.sin(a) * r);
+  }
+  g.globalCompositeOperation = 'destination-out';
+  g.drawImage(src, r, r);
+  token.ring = c;
+  // In units of the full-size body canvas, which is what the draw rect maps.
+  token.ringPad = r * (token.body.width / src.width);
+  return c;
+}
+
+type Captured = {
+  token: Token | null; x: number; y: number; sx: number; sy: number; rot: number; dir: number;
+  bx: number; by: number; bw: number; bh: number; alpha: number;
+};
+const MAX_CAPTURED = 4;
+const CAPTURED: Captured[] = [];
+for (let i = 0; i < MAX_CAPTURED; i++) {
+  CAPTURED.push({ token: null, x: 0, y: 0, sx: 1, sy: 1, rot: 0, dir: 1, bx: 0, by: 0, bw: 0, bh: 0, alpha: 1 });
+}
+
+/**
+ * Keep the transform of the last solved pose in `slot` (0-3), so a later pass
+ * of the same frame can draw the boss's silhouette ring over heroes and effects.
+ * Returns false when the last solve did not produce a painting.
+ */
+export function captureSolved(slot: number): boolean {
+  if (slot < 0 || slot >= MAX_CAPTURED || !S.ok || !S.token) return false;
+  const c = CAPTURED[slot];
+  c.token = S.token; c.x = S.x; c.y = S.y; c.sx = S.sx; c.sy = S.sy; c.rot = S.rot; c.dir = S.dir;
+  c.bx = S.bx; c.by = S.by; c.bw = S.bw; c.bh = S.bh; c.alpha = S.alpha;
+  return true;
+}
+
+/** Draw the light silhouette ring of a captured pose (same camera transform as when captured). */
+export function drawCapturedRing(ctx: CanvasRenderingContext2D, slot: number, alpha: number): void {
+  if (slot < 0 || slot >= MAX_CAPTURED || alpha <= 0.01) return;
+  const c = CAPTURED[slot];
+  const token = c.token;
+  if (!token || !token.body) return;
+  const ring = ringOf(token);
+  if (!ring) return;
+  const k = c.bw / token.body.width;
+  const rp = token.ringPad * k;
+  const smooth = ctx.imageSmoothingEnabled;
+  const prevAlpha = ctx.globalAlpha;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.translate(c.x, c.y);
+  ctx.rotate(c.rot);
+  ctx.scale(c.dir * c.sx, c.sy);
+  ctx.globalAlpha = alpha * c.alpha;
+  ctx.drawImage(ring, c.bx - rp, c.by - rp, c.bw + rp * 2, c.bh + rp * 2);
+  ctx.restore();
+  ctx.globalAlpha = prevAlpha;
+  ctx.imageSmoothingEnabled = smooth;
 }
 
 /** Outline padding of the baked painting (fraction of width / height), for whole-body death draws. */

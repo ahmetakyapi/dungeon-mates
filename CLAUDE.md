@@ -68,7 +68,8 @@ merkez etrafında): hız öngörüsü + nişan eğilimi, 6×5 px ölü bölge, t
 15 karoya kadar normal taban, 30 karoya kadar `FRAME_RANGE_WIDE` — takım dağılınca yakınlık taban yakınlığın
 %60'ına kadar yavaşça açılır, grup sığıyorsa ortası çerçevelenir, sığmıyorsa yerel kahraman önce; daha uzaktakine
 kenar oku), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.86), oda girişinde yumuşak geçiş
-(`setRoom`), arena/boss çerçevesi (`setArena`, `setBossPoint`), harita kenarında sınırlı taşma,
+(`setRoom`), arena/boss çerçevesi (`setArena`, `setBossPoint(x, y, tepe)` — boss kutusunun ortası ve boyanmış
+gövdenin tepesi; uzun boss başıyla birlikte takıma sığdırılır), harita kenarında sınırlı taşma,
 sarsıntı bütçesi (`SHAKE_BUDGET`; azaltılmış harekette sarsıntı/itme/vuruş yok). Sahne vuruşu:
 `renderer.cameraBeat(kind)` → `camera.beat('phase'|'slam'|'reveal'|'victory'|'wide')` (kısa yakınlaşma
 zarfı; boss girişi `reveal`, faz `phase`, zafer `victory`). Kahraman pişirme yoğunluğu
@@ -87,6 +88,17 @@ hafif kontrast ve alt kenarda eğrisel solma pişirir (tuval dolgusu `padX/padY`
 (`bodyMips`) hazırlar; çizim karenin yoğunluğuna (`setArtDensity`, renderer: `renderScale × zoom`) göre
 uygun kopyayı seçer (tek adımda büyük küçültme bloklaşıyordu). Takım arkadaşlarının ayağında parti renginde
 halka (`PARTY_RING_COLORS`), ad etiketinin kenarı aynı renkte; yerel kahraman altın.
+Pişirmede sol üstten sıcak kenar ışığı (`RIM_COLOR`) ve biraz daha parlak/doygun filtre (`ART_FILTER`): boyama
+canavarlar parlak vektör kahramanlarla aynı dünyada durur; ortam ışığı (`AMBIENT_BY_ACT` / `_BOSS`) bir kademe açık.
+**Boss katmanı** (`[boss-layer]`): boss'lar `monsterArtHeight` ile büyük çizilir (kutunun 2,35 katı, en az 64 px),
+sıradan canavarlardan sonra ayrı geçişte; ayağı boss'un gerisinde kalan kahramanlar önce, gerisi ve **yerel
+kahraman her zaman** sonra. Pozu `captureSolved` ile saklanır, parçacık ve efektlerden sonra açık bir siluet halkası
+(`drawCapturedRing`, sisle gizliyse yok) çizilir — bir kahraman önündeyse daha belirgin. Kahramanlar arasında yerel
+kahraman en son çizilir; üstüne binen müttefik yarı saydam (`ALLY_OVERLAP`), yerelin altında net altın halka.
+**Telegraf kalabalığı**: ekranda 2'den çok canavar telegrafı varken yalnız en yakında inenler (`TELEGRAPH_LEAD_BAND`)
+güçlü, gerisi ince/soluk ve efekt üstü kenar geçişinde yeniden çizilmez; boss telegrafı turuncu, kalın, çift kenarlı.
+**Yerdeki eşya adları** yalnız yerel kahramana ~2,5 karo yakınken, uzaklıkla solarak (`LOOT_LABEL_NEAR`); altın küçük
+"+N" çipi; ender ve üstü silah adı her zaman.
 
 **Vuruş hissi** (istemci, durum farkından türetilir): varlık başına tepki saati
 (`EntityReact`: vuruş anı/yönü, dönüş, saldırı, doğuş, son yerel vuruş) →

@@ -186,6 +186,13 @@ const CONTENT_MONSTERS: ReadonlySet<string> = new Set([
 ]);
 /** Painted width of bosses whose art is wider than their hit box. */
 const WIDE_BOSS_ART: Readonly<Partial<Record<MonsterType, number>>> = { boss_flame_knight: 40, boss_demon: 40 };
+/** Painted boss height: × hit box, and a floor in logical px (heroes are ~40 px tall). */
+const BOSS_ART_SCALE = 2.35;
+const BOSS_ART_MIN_H = 64;
+/** Height in logical px a painted monster is drawn at (death draws use the same). */
+export function monsterArtHeight(isBoss: boolean, renderSize: number): number {
+  return isBoss ? Math.max(BOSS_ART_MIN_H, renderSize * BOSS_ART_SCALE) : Math.max(26, renderSize * 1.9);
+}
 const spriteCache = new Map<CacheKey, HTMLCanvasElement>();
 
 // Tile cache moved to SpriteRenderer instance to avoid HMR stale cache issues
@@ -630,7 +637,9 @@ export class SpriteRenderer {
     }
 
     const isBossArt = type.startsWith('boss_');
-    const artH = isBossArt ? renderSize * 2 : Math.max(26, renderSize * 1.9);
+    // [world-visual] Bosses stand well above the heroes (≥ 4 tiles tall): the fight's
+    // focus has to read at a glance, even with four heroes in front of it.
+    const artH = monsterArtHeight(isBossArt, renderSize);
     const pose = this.monsterPose;
     const artCx = x + renderSize / 2;
     const artFoot = y + renderSize + 1;

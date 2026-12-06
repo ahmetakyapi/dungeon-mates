@@ -42,7 +42,7 @@ const CLAMP: ReadonlyArray<readonly [number, number]> = [
   [18, 34], // Crit
   [13, 24], // Label
   [10.5, 14], // Hits
-  [11.5, 14.5], // Item
+  [10.5, 13], // Item (small: names only show near the hero)
   [12, 15.5], // Prompt
   [11, 14], // Key
 ];

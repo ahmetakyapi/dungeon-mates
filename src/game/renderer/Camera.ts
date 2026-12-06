@@ -138,6 +138,7 @@ export class Camera {
   private frameN = 0;
   private bossX = 0;
   private bossY = 0;
+  private bossTop = 0;
   private bossOn = false;
   // Arena / room rects (world px)
   private arenaOn = false;
@@ -265,10 +266,15 @@ export class Camera {
     this.frameN++;
   }
 
-  /** The boss's position (tile coords) during a boss fight. */
-  setBossPoint(tx: number, ty: number): void {
+  /**
+   * The boss's position (tile coords) during a boss fight. `topTy`: the top of
+   * its painted body (tiles), so a tall boss is framed head and all, not just
+   * its feet; defaults to the point itself.
+   */
+  setBossPoint(tx: number, ty: number, topTy = ty): void {
     this.bossX = tx * T;
     this.bossY = ty * T;
+    this.bossTop = Math.min(ty, topTy) * T;
     this.bossOn = true;
   }
 
@@ -395,7 +401,7 @@ export class Camera {
       if (dx * dx + dy * dy < FRAME_RANGE * FRAME_RANGE * 1.4) {
         bossNear = true;
         if (this.bossX < minX) minX = this.bossX; if (this.bossX > maxX) maxX = this.bossX;
-        if (this.bossY < minY) minY = this.bossY; if (this.bossY > maxY) maxY = this.bossY;
+        if (this.bossTop < minY) minY = this.bossTop; if (this.bossY > maxY) maxY = this.bossY;
       }
     }
 
