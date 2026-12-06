@@ -987,28 +987,63 @@ export class TouchControls {
     this.attackBtnX = this.canvasWidth - ATTACK_BTN_RADIUS - rightPad;
     this.attackBtnY = this.canvasHeight - ATTACK_BTN_RADIUS - bottomPad;
 
-    // One thumb arc round the attack button (its centre is the pivot): the
-    // skills sit on an inner ring from the left round to straight up — E, C,
-    // dodge — spaced so their discs never touch; the ultimate sits on an outer
-    // ring between E and C, the contextual interact button on the outer ring
-    // to the left. Same skill size for E, C and F, dodge a touch smaller.
-    const ring = ATTACK_BTN_RADIUS + SKILL_BTN_RADIUS + (this.isLandscape ? 26 : 30);
-    // Edge to edge, counting the ready halo on both discs.
-    const minGap = this.isLandscape ? 18 : 22;
-    const step = 2 * Math.asin(Math.min(0.95, (SKILL_BTN_RADIUS + minGap / 2) / ring));
-    const up = -Math.PI / 2;
-    const place = (angle: number, radius: number): [number, number] => [
-      this.attackBtnX + Math.cos(angle) * radius,
-      this.attackBtnY + Math.sin(angle) * radius,
-    ];
-    [this.dodgeBtnX, this.dodgeBtnY] = place(up, ATTACK_BTN_RADIUS + DODGE_BTN_RADIUS + (this.isLandscape ? 20 : 24));
-    [this.skill2BtnX, this.skill2BtnY] = place(up - step, ring);
-    [this.skillBtnX, this.skillBtnY] = place(up - 2 * step, ring);
-    const outer = ring + 2 * SKILL_BTN_RADIUS + minGap;
-    [this.ultimateBtnX, this.ultimateBtnY] = place(up - 1.5 * step, outer);
-    [this.interactBtnX, this.interactBtnY] = place(Math.PI, outer);
-    // Never below the attack button's line (the screen edge is there).
-    if (this.skillBtnY > this.attackBtnY) this.skillBtnY = this.attackBtnY;
+    // One thumb arc round the attack button, with ONE gap everywhere: every
+    // neighbouring pair of discs (attack–E, attack–C, attack–dodge, E–C,
+    // C–dodge, ulti–E, ulti–C, interact–E, interact–ulti) is exactly GAP apart
+    // edge to edge, halo included. Inner ring: dodge straight up, then C, then
+    // E round to the left; the ultimate rests in the notch between E and C,
+    // the contextual interact button in the next notch out.
+    const GAP = this.isLandscape ? 14 : 16;
+    const A = ATTACK_BTN_RADIUS;
+    const rS = SKILL_BTN_RADIUS;
+    const rD = DODGE_BTN_RADIUS;
+    // Dodge leans a little toward the screen edge, which lifts E level with
+    // the attack button instead of dipping below it.
+    const up = -Math.PI / 2 + 0.26;
+    const rDodge = A + rD + GAP;
+    const rSkill = A + rS + GAP;
+    // Angle between two discs on rings r1, r2 round the attack centre whose
+    // centres sit d apart (law of cosines).
+    const apart = (r1: number, r2: number, d: number): number =>
+      Math.acos(Math.max(-1, Math.min(1, (r1 * r1 + r2 * r2 - d * d) / (2 * r1 * r2))));
+    const aDodge = up;
+    const aSkill2 = aDodge - apart(rDodge, rSkill, rD + rS + GAP);
+    const aSkill = aSkill2 - apart(rSkill, rSkill, 2 * rS + GAP);
+    const ax = this.attackBtnX;
+    const ay = this.attackBtnY;
+    this.dodgeBtnX = ax + Math.cos(aDodge) * rDodge;
+    this.dodgeBtnY = ay + Math.sin(aDodge) * rDodge;
+    this.skill2BtnX = ax + Math.cos(aSkill2) * rSkill;
+    this.skill2BtnY = ay + Math.sin(aSkill2) * rSkill;
+    this.skillBtnX = ax + Math.cos(aSkill) * rSkill;
+    this.skillBtnY = ay + Math.sin(aSkill) * rSkill;
+    // A disc resting on two others: d1/d2 from their centres, on the side away
+    // from the attack button.
+    const nest = (x1: number, y1: number, d1: number, x2: number, y2: number, d2: number): [number, number] => {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const d = Math.hypot(dx, dy) || 1;
+      const a = (d1 * d1 - d2 * d2 + d * d) / (2 * d);
+      const h = Math.sqrt(Math.max(0, d1 * d1 - a * a));
+      const mx = x1 + (dx * a) / d;
+      const my = y1 + (dy * a) / d;
+      const px = mx - (dy * h) / d;
+      const py = my + (dx * h) / d;
+      const qx = mx + (dy * h) / d;
+      const qy = my - (dx * h) / d;
+      return Math.hypot(px - ax, py - ay) > Math.hypot(qx - ax, qy - ay) ? [px, py] : [qx, qy];
+    };
+    const rU = ULTIMATE_BTN_RADIUS;
+    const rI = INTERACT_BTN_RADIUS;
+    [this.ultimateBtnX, this.ultimateBtnY] = nest(
+      this.skillBtnX, this.skillBtnY, rS + rU + GAP,
+      this.skill2BtnX, this.skill2BtnY, rS + rU + GAP,
+    );
+    // Upright, the notch left of E is the joystick's: interact rests on C and
+    // the ultimate above instead.
+    [this.interactBtnX, this.interactBtnY] = this.isLandscape
+      ? nest(this.skillBtnX, this.skillBtnY, rS + rI + GAP, this.ultimateBtnX, this.ultimateBtnY, rU + rI + GAP)
+      : nest(this.ultimateBtnX, this.ultimateBtnY, rU + rI + GAP, this.skill2BtnX, this.skill2BtnY, rS + rI + GAP);
 
     // Joystick base: bottom-left — centered in left thumb zone
     this.joystickBaseX = safeLeft + JOYSTICK_OUTER_RADIUS + 22;
