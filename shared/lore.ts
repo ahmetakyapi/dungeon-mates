@@ -15,9 +15,9 @@
 // onları senin için çekmiş (Kayıp Sayfalar'ın gizemi; cevabı epilogda: tüccar
 // Arin, sürgüleri altı yüz yıl önce çeken kapı bekçisi).
 // Bedel: taşıyıcısı tükenen ateş ya söner ya da yukarı taşar.
-// Her boss krala ve Ateş'e bağlı bir insan: zinciri döken usta (Tunga), kapıları
-// mühürleyen kraliçe (Selvira), kaçanları taşa çeviren bahçıvan (Bengü),
-// ateşi babasından almaya kalkan oğul (Kor Tegin). Kralın reddettiği tek şey
+// Her boss krala ve Ateş'e bağlı bir insan: zinciri döken usta (Dorvan), kapıları
+// mühürleyen kraliçe (Selvira), kaçanları taşa çeviren bahçıvan (Miran),
+// ateşi babasından almaya kalkan oğul (Kael). Kralın reddettiği tek şey
 // yükü paylaşmaktı; takımın yaptığı da tam olarak bu (epilog).
 //
 // Ateş-i Kadim sönüyordu; Karanmir onu kendine bağladı ve hâlâ yanıyor olmasının
@@ -94,7 +94,7 @@ export const FLOOR_LORE: Readonly<Record<number, FloorLore>> = {
   3: {
     name: 'Demircinin Ocağı',
     lore: 'Dökümhaneler soğumuş. Çekiç sesleri kesileli çok olmuş, ama ocak hâlâ sıcak.',
-    reveal: 'Son döküm bir silah değildi. Bir zincirdi ve kralın kendi bileğine göre ölçülmüştü. Usta Tunga onu kimse kırmasın diye hâlâ bekliyor.',
+    reveal: 'Son döküm bir silah değildi. Bir zincirdi ve kralın kendi bileğine göre ölçülmüştü. Dorvan onu kimse kırmasın diye hâlâ bekliyor.',
     icon: '🔨',
   },
   4: {
@@ -156,7 +156,7 @@ export type BossLore = {
 
 export const BOSS_LORE: Readonly<Record<string, BossLore>> = {
   boss_forge_guardian: {
-    name: 'Usta Tunga', title: 'Zinciri Döken Usta', floor: 3,
+    name: 'Dorvan', title: 'Zinciri Döken Usta', floor: 3,
     intro: [
       'Soğumuş ocak bir kez daha kızarıyor. Örsün başında dev bir gölge doğruluyor.',
       '"Kralımın zincirini ben döktüm. Kırmaya gelen, önce beni kırar."',
@@ -174,7 +174,7 @@ export const BOSS_LORE: Readonly<Record<string, BossLore>> = {
     note: 'Karanmir\'in eşi, şehrin baş mimarı. Ateş yayılınca yedi kapıyı içeriden mühürledi ve kimse kalmadığı hâlde hâlâ açmıyor.',
   },
   boss_stone_warden: {
-    name: 'Bengü', title: 'Taş Bahçenin Muhafızı', floor: 7,
+    name: 'Miran', title: 'Taş Bahçenin Muhafızı', floor: 7,
     intro: [
       'Heykellerden biri başını çeviriyor. Bahçe nefes alıyor.',
       '"Kaçanları taşa ben çevirdim, ateş onlarla yukarı çıkmasın diye. Sen de kaçacak mısın?"',
@@ -183,7 +183,7 @@ export const BOSS_LORE: Readonly<Record<string, BossLore>> = {
     note: 'Saray bahçelerinin bekçisi. Ateşi taşıyarak kaçanları merhametle taşa çevirdi; o günden beri bahçeden ayrılmadı.',
   },
   boss_flame_knight: {
-    name: 'Kor Tegin', title: 'Kralın Oğlu, Boş Zırh', floor: 8,
+    name: 'Kael', title: 'Kralın Oğlu, Boş Zırh', floor: 8,
     intro: [
       'Lav yarılıyor. İçinden kızıl bir zırh yükseliyor; miğferin ardında yüz yok.',
       '"Ateşi babamdan ben alacaktım. Aldım da. Bak, benden geriye ne kaldı."',
@@ -221,7 +221,7 @@ export const MINI_BOSS_LORE: Readonly<Record<string, BossLore>> = {
     note: 'Şehir düştüğünde vergi memuruydu. Hâlâ topluyor, artık kimden topladığını bilmeden.',
   },
   boss_hag: {
-    name: 'Kara Ebe', title: 'Pazarın Son Falcısı', floor: 4,
+    name: 'Morvena', title: 'Pazarın Son Falcısı', floor: 4,
     intro: [
       'Devrik tezgâhların arasında tek bir kazan hâlâ kaynıyor.',
       '"Ateşin söneceğini krala ben söyledim. Sana da söyleyeyim mi, aşağıda ne göreceğini?"',
@@ -230,7 +230,7 @@ export const MINI_BOSS_LORE: Readonly<Record<string, BossLore>> = {
     note: 'Ateş-i Kadim\'in söneceğini ilk o gördü ve krala söyledi. Kral ona inandı; felaket de oradan başladı.',
   },
   boss_spriggan: {
-    name: 'Kâtip Çınar', title: 'Sayfaları Saran Kök', floor: 6,
+    name: 'Veylin', title: 'Sayfaları Saran Kök', floor: 6,
     intro: [
       'Raflar kıpırdıyor. Kitapların arasından yeşil bir alev sızıyor.',
       '"Kral bir kitap ödünç aldı ve geri getirmedi. O gelene kadar kimse bir sayfa daha almayacak."',
@@ -239,12 +239,12 @@ export const MINI_BOSS_LORE: Readonly<Record<string, BossLore>> = {
     note: 'Kütüphanenin kâtibiydi; ateşin sızıntısında iç bahçenin fidanıyla birleşti. Kralın götürdüğü kitabı hâlâ bekliyor.',
   },
   boss_cinder_dragon: {
-    name: 'Evren', title: 'Kül Ejderi', floor: 9,
+    name: 'Vorag', title: 'Kül Ejderi', floor: 9,
     intro: [
       'Tapınağın kubbesi çatlıyor. Küllerin içinde bir çift göz yanıyor.',
       '"Rahipler ateşi paylaşmak için yalvardı. Kral duymadı. Ben duydum."',
     ],
-    fall: 'Evren\'in nefesi sönüyor. Külleri altı yüz yıllık duaların üstüne yağıyor.',
+    fall: 'Vorag\'ın nefesi sönüyor. Külleri altı yüz yıllık duaların üstüne yağıyor.',
     note: 'Ateşi kralla bölüşmek isteyen yedi rahibin reddedilen duasından doğdu. Tapınağı yakan o değil, onu ayakta tutan o.',
   },
 };
@@ -348,7 +348,7 @@ export const CLASS_LORE: Readonly<Record<PlayerClass, { epithet: string; line: s
   archer: { epithet: 'Karanlık Gözü', line: 'Zephara\'nın haritasını çıkaran izcilerin torunu; karanlıkta yolu o görür.' },
   healer: { epithet: 'Ak Ocak', line: 'Rahiplerin bölüşmek istediği ateşi yanında taşır: ısıtır, yakmaz.' },
   rogue: { epithet: 'Gölge Adım', line: 'Sürgülerin ardından geçmeyi bilen tek soyun son ferdi.' },
-  alchemist: { epithet: 'Kazan Ustası', line: 'Kara Ebe\'nin kazanını bilen, külden ilaç, korkudan barut yapan usta.' },
+  alchemist: { epithet: 'Kazan Ustası', line: 'Morvena\'nın kazanını bilen, külden ilaç, korkudan barut yapan usta.' },
 };
 
 /**
@@ -600,8 +600,8 @@ export const BOSS_LAST_STAND_LINES: Readonly<Record<string, string>> = {
  */
 export const ABYSS_FLOOR_LORE: Readonly<Record<number, FloorLore>> = {
   16: { name: 'Kök Mağarası', lore: 'Karanmir\'in tahtının altında bir kapı vardı. Açıldı.', reveal: 'Duvarlar sıcak; taşın içinde bir nabız atıyor.', icon: '🕳️' },
-  17: { name: 'Mühürlü Bahçe', lore: 'Bengü\'nün bahçesinin aslı. Heykeller burada daha eski.', reveal: 'Mühürler kırılmış: biri ya da bir şey buradan çıkmış.', icon: '🗿' },
-  18: { name: 'Kor Damarı', lore: 'Ateş-i Kadim\'in yeryüzüne çıkmadan önce aktığı yatak.', reveal: 'Kor Tegin\'in zırhı buradan dövülmüş.', icon: '🔥' },
-  19: { name: 'Küllerin Sessizliği', lore: 'Burada ses yanıyor. Konuşulan her söz kor olup düşüyor.', reveal: 'Evren\'in küllerinin geldiği yer burası.', icon: '🌫️' },
+  17: { name: 'Mühürlü Bahçe', lore: 'Miran\'ın bahçesinin aslı. Heykeller burada daha eski.', reveal: 'Mühürler kırılmış: biri ya da bir şey buradan çıkmış.', icon: '🗿' },
+  18: { name: 'Kor Damarı', lore: 'Ateş-i Kadim\'in yeryüzüne çıkmadan önce aktığı yatak.', reveal: 'Kael\'in zırhı buradan dövülmüş.', icon: '🔥' },
+  19: { name: 'Küllerin Sessizliği', lore: 'Burada ses yanıyor. Konuşulan her söz kor olup düşüyor.', reveal: 'Vorag\'ın küllerinin geldiği yer burası.', icon: '🌫️' },
   20: { name: 'Ateş-i Kadim\'in Kalbi', lore: 'Ateş\'in kendisi. Karanmir onu taşıdı, şimdi o seni tartıyor.', reveal: 'Söndürmek mi, taşımak mı? Önce dayanman lazım.', icon: '❤️‍🔥' },
 };

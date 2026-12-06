@@ -170,7 +170,7 @@ export const ATTACK_PROFILES: Record<MonsterType, AttackProfile> = {
   ember_elemental: { ...STANDARD, windupTicks: t(0.45), range: 1.5, poise: 20 },
   // Bekçiler
   boss_goblin_king: { ...BOSS_MELEE, windupTicks: t(0.45), range: 1.9 },
-  // Kara Ebe — menzilli: lanet oku atar.
+  // Morvena — menzilli: lanet oku atar.
   boss_hag: {
     windupTicks: t(0.6), activeTicks: t(0.1), recoveryTicks: t(0.45),
     cooldownTicks: t(1.5), range: 7, telegraph: TELEGRAPH_LINE, arc: 0.45,

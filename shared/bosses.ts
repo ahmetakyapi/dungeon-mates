@@ -198,7 +198,7 @@ export const SOLO_BOSS_TUNING = {
 
 // --- Mekanik ayarları ---
 export const BOSS_TUNING = {
-  // Usta Tunga
+  // Dorvan
   forge: {
     /** Faz 1 — Kıvılcım Yağmuru: her oyuncunun ayağına bir kıvılcım. */
     sparkCooldown: 130,
@@ -229,7 +229,7 @@ export const BOSS_TUNING = {
     leapDamageMult: 1.4,
     leapBroodCount: 1,
   },
-  // Bengü
+  // Miran
   warden: {
     /** Faz 1 — Göçük: tavandan taş düşer; biri her oyuncunun tam üstüne. */
     rockCooldown: 140,
@@ -247,7 +247,7 @@ export const BOSS_TUNING = {
     crackDamageMult: 1.3,
     crackArms: 4,
   },
-  // Kor Tegin
+  // Kael
   knight: {
     /** Hücum artık telegraflı: şerit bu kadar dolar, sonra koşar. */
     chargeWindupTicks: 14,
@@ -291,7 +291,7 @@ export const BOSS_TUNING = {
     spinRadius: 2.3,
     spinDamageMult: 1.1,
   },
-  // Kara Ebe
+  // Morvena
   hag: {
     poolCooldown: 100,
     poolRadius: 1.7,
@@ -319,7 +319,7 @@ export const BOSS_TUNING = {
     ringDamageMult: 1.3,
     puppetCount: 2,
   },
-  // Kâtip Çınar
+  // Veylin
   spriggan: {
     rootCooldown: 100,
     rootLength: 8,
@@ -342,7 +342,7 @@ export const BOSS_TUNING = {
     rootFan: 3,
     rootFanSpread: 0.38,
   },
-  // Evren, Kül Ejderi
+  // Vorag, Kül Ejderi
   dragon: {
     breathCooldown: 130,
     breathRadius: 5,
@@ -367,10 +367,10 @@ export const BOSS_TUNING = {
   lingerTickInterval: 10,
 
   // --- Üçüncü tur: imza hamleleri ve Çaresizlik ---
-  /** Usta Tunga: her ezişten sonra dışa yürüyen iki halka (Örs Dalgası). */
+  /** Dorvan: her ezişten sonra dışa yürüyen iki halka (Örs Dalgası). */
   forgeWaveRings: 2,
   forgeWaveDamageMult: 0.65,
-  /** Usta Tunga faz 2+: dönen döküm şeridi (saat yelkovanı gibi). */
+  /** Dorvan faz 2+: dönen döküm şeridi (saat yelkovanı gibi). */
   forgeSweepCooldown: 220,
   forgeSweepArms: 8,
   forgeSweepStepTicks: 5,
@@ -381,19 +381,19 @@ export const BOSS_TUNING = {
   /** Selvira Çaresizlik: dönen zehir şeritleri. */
   queenVenomCooldown: 150,
   queenVenomArms: 6,
-  /** Bengü faz 1+: Mühür Taşları yaşadıkça kalkanı kalkmaz. */
+  /** Miran faz 1+: Mühür Taşları yaşadıkça kalkanı kalkmaz. */
   wardenSealCount: 2,
   wardenSealHpMult: 0.55,
   wardenSealReplantTicks: 600,
-  /** Bengü faz 2+: Toprak Dalgası. */
+  /** Miran faz 2+: Toprak Dalgası. */
   wardenWaveCooldown: 210,
   wardenWaveRings: 3,
-  /** Kor Tegin faz 1+: Kor Mührü (oyuncunun peşinden yürüyen damga). */
+  /** Kael faz 1+: Kor Mührü (oyuncunun peşinden yürüyen damga). */
   knightBrandCooldown: 260,
   knightBrandRadius: 2.2,
   knightBrandArmTicks: 54,
   knightBrandLockTicks: 14,
-  /** Kor Tegin faz 2+: Kor Kasırgası — dönen üç kol. */
+  /** Kael faz 2+: Kor Kasırgası — dönen üç kol. */
   knightCycloneCooldown: 240,
   knightCycloneArms: 3,
   knightCycloneSteps: 6,

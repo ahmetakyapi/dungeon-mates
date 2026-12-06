@@ -29,6 +29,8 @@ tılsım/silah/mod adları kendi `shared/` tablolarında.
 
 - Kral **Karanmir**, enerji **Ateş-i Kadim**, şehir **Zephara**, örümcek kraliçe **Selvira**, tüccar **Arin**.
   Eski "Mor'Khan" ve "İlk Ateş" adları kaldırıldı; yazma.
+- Boss ve karakter adları akıcı ve fantastik (Selvira, Karanmir, Dorvan, Morvena); eski Türkçe ünvanlı adlar (Tegin, Ebe gibi)
+  yok. Bot yol arkadaşları modern Türkçe adlar (`shared/bots.ts`).
 - Oyuncuya sefer içi build **Tılsım**, kalıcı meta **Kadim Kalıntılar**; ara boss **Bekçi**.
 - Başka oyunların, sitelerin ya da referans alınan kaynakların adı metne, yoruma, commit mesajına yazılmaz.
 
@@ -37,7 +39,7 @@ tılsım/silah/mod adları kendi `shared/` tablolarında.
 - Kısa, somut, sakin cümleler; bir imge ve bir ima. Açıklama değil, iz: "Evler boş, sofralar kurulu."
 - Anlatı ikinci tekil ("Sen kapıları mühürleyenlerin soyundansın."); boss replikleri tırnak içinde, karakterin kendi sesiyle.
 - Trajedi yorumsuz: kötü adam yok, bedel ve seçim var (perde soruları: "Bu şehre ne oldu?" → "Kral canavar mı, yoksa kilit mi?").
-- Ünlem ve büyük harf yalnız boss'un son faz çığlığında. Mizah yalnız Gorbak, Kara Ebe gibi karakterlerin ağzında, hafif.
+- Ünlem ve büyük harf yalnız boss'un son faz çığlığında. Mizah yalnız Gorbak, Morvena gibi karakterlerin ağzında, hafif.
 - Sayılar anlatıda yazıyla ("altı yüz yıl"), arayüzde rakamla.
 
 ## Arayüz metni

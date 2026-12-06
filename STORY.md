@@ -71,10 +71,10 @@ Her boss krala ve Ateş-i Kadim'e bağlı bir insan; hiçbiri kötü değil, hep
 
 | Kat | Ad | Unvan | Kim, ne istiyor |
 |---|---|---|---|
-| 3 | **Usta Tunga** | Zinciri Döken Usta | Ateşi krala bağlayan zinciri döktü. Kimse bir anahtar dökmesin diye ocağın başında. |
+| 3 | **Dorvan** | Zinciri Döken Usta | Ateşi krala bağlayan zinciri döktü. Kimse bir anahtar dökmesin diye ocağın başında. |
 | 5 | **Selvira** | Kraliçe, Yedi Kapının Dokuyucusu | Karanmir'in eşi, baş mimar. Yedi kapıyı mühürledi; kimse kalmadığı hâlde açmıyor. "Ona söyleyin: ben bekledim." |
-| 7 | **Bengü** | Taş Bahçenin Muhafızı | Ateşi taşıyarak kaçanları merhametle taşa çeviren bahçıvan. |
-| 8 | **Kor Tegin** | Kralın Oğlu, Boş Zırh | Babasını kurtarmak için ateşi kendine çekti; ateş onu içinden yaktı. "Babama iyi bak." |
+| 7 | **Miran** | Taş Bahçenin Muhafızı | Ateşi taşıyarak kaçanları merhametle taşa çeviren bahçıvan. |
+| 8 | **Kael** | Kralın Oğlu, Boş Zırh | Babasını kurtarmak için ateşi kendine çekti; ateş onu içinden yaktı. "Babama iyi bak." |
 | 10 | **Karanmir** | Zephara'nın Son Kralı | Ateşi sönmesin diye kendi canına bağladı. Seni sınar: onu benden iyi taşıyabilir misin? |
 
 ### Bekçiler (ara boss)
@@ -82,9 +82,9 @@ Her boss krala ve Ateş-i Kadim'e bağlı bir insan; hiçbiri kötü değil, hep
 | Kat | Ad | Unvan | Kim |
 |---|---|---|---|
 | 2 | **Gorbak Reis** | Sessiz Sokakların Haraççısı | Eski vergi memuru; hâlâ topluyor, kimden olduğunu bilmeden. |
-| 4 | **Kara Ebe** | Pazarın Son Falcısı | Ateşin söneceğini krala ilk o söyledi. Kral ona inandı; felaket oradan başladı. |
-| 6 | **Kâtip Çınar** | Sayfaları Saran Kök | Kütüphane kâtibi; iç bahçenin fidanıyla birleşti. Kralın götürdüğü kitabı bekliyor ("Ödünç süresi: sonsuz"). |
-| 9 | **Evren** | Kül Ejderi | Ateşi kralla bölüşmek isteyen yedi rahibin reddedilen duasından doğdu. |
+| 4 | **Morvena** | Pazarın Son Falcısı | Ateşin söneceğini krala ilk o söyledi. Kral ona inandı; felaket oradan başladı. |
+| 6 | **Veylin** | Sayfaları Saran Kök | Kütüphane kâtibi; iç bahçenin fidanıyla birleşti. Kralın götürdüğü kitabı bekliyor ("Ödünç süresi: sonsuz"). |
+| 9 | **Vorag** | Kül Ejderi | Ateşi kralla bölüşmek isteyen yedi rahibin reddedilen duasından doğdu. |
 
 ### Ötekiler
 - **Arin**, tüccar: her perdede biraz daha çok şey bilir; epilogda kapı bekçisi olduğu açılır.
@@ -92,8 +92,8 @@ Her boss krala ve Ateş-i Kadim'e bağlı bir insan; hiçbiri kötü değil, hep
   Sınıfların Zephara'daki adları (`CLASS_LORE`, sınıf seçiminde): Savaşçı *Kapı Eri*,
   Büyücü *Ayaz Bilgesi*, Okçu *Karanlık Gözü*, Şifacı *Ak Ocak*, Haydut *Gölge Adım*,
   Simyacı *Kazan Ustası*.
-- **Yol arkadaşları** (botlar, `shared/bots.ts`): Alpagu, Tomris, Bahadır, Aybüke, Korkut,
-  Umay, Çağrı, Asena, Timur, Almıla, Kürşad, Börte.
+- **Yol arkadaşları** (botlar, `shared/bots.ts`): Arda, Ece, Deniz, Mert, Defne, Kaan,
+  Elif, Ozan, Zeynep, Emir, Lara, Can.
 
 ---
 
@@ -134,6 +134,6 @@ bekçileri. Bütün adlar `shared/monster-names.ts`.
 ## Derin Zindan ve Sonsuz Derinlik
 
 Karanmir düştükten sonra tahtın altındaki kapı açılır (16–20. katlar, `ABYSS_FLOOR_LORE`):
-Kök Mağarası, Mühürlü Bahçe (Bengü'nün bahçesinin aslı), Kor Damarı (Kor Tegin'in
-zırhının döküldüğü yer), Küllerin Sessizliği (Evren'in külleri), Ateş-i Kadim'in
+Kök Mağarası, Mühürlü Bahçe (Miran'ın bahçesinin aslı), Kor Damarı (Kael'in
+zırhının döküldüğü yer), Küllerin Sessizliği (Vorag'ın külleri), Ateş-i Kadim'in
 Kalbi. Sonsuz Derinlik aynı katları daha derinde "Yankı" olarak yeniden kurar.

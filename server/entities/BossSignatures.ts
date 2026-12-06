@@ -208,7 +208,7 @@ export function bossSignature(
   const y = m.state.position.y;
 
   switch (type) {
-    // --- Usta Tunga --------------------------------------------------
+    // --- Dorvan --------------------------------------------------
     // I: Örs Dalgası — after the slam the ground ripples outward; stand in the
     //    gap between the rings. II: the casting line sweeps the room like a
     //    clock hand. Son Döküm: both, faster, and the sweep leaves molten metal.
@@ -250,7 +250,7 @@ export function bossSignature(
       break;
     }
 
-    // --- Bengü --------------------------------------------------------
+    // --- Miran --------------------------------------------------------
     // Mühür Taşları: crystal seals rise around the garden; while any of them
     // stands the warden's shield does not drop. The party has to split up.
     // II+: Toprak Dalgası rings. Bahçe Çöküyor (last): rock rain on top.
@@ -278,7 +278,7 @@ export function bossSignature(
       break;
     }
 
-    // --- Kor Tegin -----------------------------------------------------
+    // --- Kael -----------------------------------------------------
     // I+: Kor Mührü — a brand walks with a player and locks a moment before it
     //    bursts: the marked one leaves the group. II+: Kor Kasırgası.
     //    Söndürülemez (last): brands on more players, the storm comes faster.

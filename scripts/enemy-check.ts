@@ -361,11 +361,11 @@ section('Bosses');
     }
     return false;
   };
-  check('Usta Tunga: Örs Dalgası rings', signature('boss_forge_guardian', 1, 400, (m) => m.dangerRequests.some((d) => d.shape === DANGER_RING)));
+  check('Dorvan: Örs Dalgası rings', signature('boss_forge_guardian', 1, 400, (m) => m.dangerRequests.some((d) => d.shape === DANGER_RING)));
   check('Selvira: brood sacs (bound Derin Döl)', signature('boss_spider_queen', 1, 500, (m) => m.summonRequests.some((r) => r.type === 'deep_spawner' && r.bound)));
-  check('Bengü: Mühür Taşları raise the shield', signature('boss_stone_warden', 1, 300,
+  check('Miran: Mühür Taşları raise the shield', signature('boss_stone_warden', 1, 300,
     (m) => { const s = m.summonRequests.some((r) => r.type === 'crystal_golem' && r.bound); if (s) m.raisedAlive = 2; return m.raisedAlive > 0 && m.shieldActive; }));
-  check('Kor Tegin: Kor Mührü brand follows a player', signature('boss_flame_knight', 1, 400, (m) => m.dangerRequests.some((d) => d.kind === 'brand' && !!d.followId)));
+  check('Kael: Kor Mührü brand follows a player', signature('boss_flame_knight', 1, 400, (m) => m.dangerRequests.some((d) => d.kind === 'brand' && !!d.followId)));
   check('Karanmir: Kadim Halkalar', signature('boss_demon', 3, 400, (m) => m.dangerRequests.some((d) => d.shape === DANGER_RING)));
   check('Karanmir: Son Nefes rains on the party', signature('boss_demon', 4, 300, (m) => m.dangerRequests.filter((d) => d.kind === 'fire' && d.shape === DANGER_CIRCLE).length >= 2));
   check('Gorbak Reis: barrels roll down lanes', signature('boss_goblin_king', 1, 400, (m) => m.dangerRequests.some((d) => d.kind === 'blast' && d.shape === 1)));
@@ -511,7 +511,7 @@ section('Derin Zindan');
   check('the pool mixes the abyss extras in, once each', ABYSS_POOL_EXTRA.every((e) => pool.some((w) => w.type === e.type))
     && new Set(pool.map((w) => w.type)).size === pool.length && monsterPoolFor(6, true) === pool);
   check('pool extras can be elites where expected', pool.some((w) => canBeElite(w.type)));
-  // A run: starts on 16 at level 10, the boss of floor 17 is the remixed Bengü.
+  // A run: starts on 16 at level 10, the boss of floor 17 is the remixed Miran.
   const room = new GameRoom(io, 'ABYS', () => {});
   room.isSolo = true;
   room.addPlayer(socket('s'), 'Tek');
@@ -524,7 +524,7 @@ section('Derin Zindan');
   room['currentFloor'] = 17;
   room['generateFloor'](17);
   const boss = [...room['monsters'].values()].find((m) => m.state.type.startsWith('boss_') && room['rooms'].find((r) => r.id === m.roomId)?.isBossRoom);
-  check('floor 17: the remixed Bengü', boss?.state.type === STORY_BOSS_BY_FLOOR[7] && boss?.abyssal === true);
+  check('floor 17: the remixed Miran', boss?.state.type === STORY_BOSS_BY_FLOOR[7] && boss?.abyssal === true);
   if (boss) {
     const players = [target(boss.state.position.x + 3, boss.state.position.y)];
     const tiles = room['tiles'];

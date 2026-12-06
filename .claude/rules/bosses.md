@@ -12,11 +12,12 @@ paths:
 
 Ekleme adımları `add-boss`, süre/güç ayarı `balance-change` skill'i; bantlar `.claude/rules/build-relics.md`.
 
-**Bosslar**: kat 3 Usta Tunga, 5 Selvira (Örümcek Kraliçe), 7 Bengü,
-8 Kor Tegin, 10 Karanmir (final). **Bekçiler** (ara boss, boss'suz katların şampiyon
-odasında `MINIBOSS_CHANCE` ile): kat 2 Gorbak Reis, 4 Kara Ebe, 6 Kâtip Çınar, 9 Evren.
-Adlar `lore.ts` ile `monster-names.ts`'te aynı (`check:content` denetler); eski adlar (Demirci Koruyucu, Taş Muhafız,
-Alev Şövalyesi, Morga Ana, Kirli Filiz, Azhar) kaldırıldı, yeniden yazılmaz.
+**Bosslar**: kat 3 Dorvan, 5 Selvira (Örümcek Kraliçe), 7 Miran,
+8 Kael, 10 Karanmir (final). **Bekçiler** (ara boss, boss'suz katların şampiyon
+odasında `MINIBOSS_CHANCE` ile): kat 2 Gorbak Reis, 4 Morvena, 6 Veylin, 9 Vorag.
+Adlar `lore.ts` ile `monster-names.ts`'te aynı (`check:content` denetler). Ad dili Selvira/Karanmir çizgisinde, akıcı ve
+fantastik; eski Türkçe ünvanlı adlar (Kor Tegin, Kara Ebe gibi) kullanılmaz. Kaldırılan adlar: Demirci Koruyucu, Taş Muhafız,
+Alev Şövalyesi, Morga Ana, Kirli Filiz, Azhar, Usta Tunga, Bengü, Kor Tegin, Kara Ebe, Kâtip Çınar, Evren.
 
 **Sahneleme** (`src/styles/story-ui.css`, yalnız transform/opacity): `BossIntro` solo'da tam ekran, co-op'ta kısa
 bant; `StoryBeats` → `ActCard` (perde geçişi) ve `BossFallBeat` (sunucu boss ölünce `game:boss_dialogue` faz 99

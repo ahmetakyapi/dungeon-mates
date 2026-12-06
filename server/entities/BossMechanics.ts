@@ -311,7 +311,7 @@ export function updateBossGoblinKing(
   return tryAttack(m, nearest, m.scaledAttack);
 }
 
-// --- Kara Ebe (hag): a caster who keeps moving the safe spot ------------
+// --- Morvena (hag): a caster who keeps moving the safe spot ------------
 // She never closes. Phase 0 puts hex puddles under you; phase 1 she blinks away
 // when cornered and lays three circles in a row along your line; phase 2 calls
 // her puppets and throws a ring around herself whose safe side alternates —
@@ -421,7 +421,7 @@ export function updateBossHag(
   return updateRangedCaster(m, nearest, tiles);
 }
 
-// --- Kâtip Çınar (spriggan): roots, and the garden that feeds it ---------
+// --- Veylin (spriggan): roots, and the garden that feeds it ---------
 // Phase 0 is lanes — roots shoot along the floor toward each player and pin
 // whoever stays in one. In phase 1 it plants saplings that heal it for as long
 // as they stand, so the party has to peel off the boss to prune. Phase 2 adds
@@ -488,7 +488,7 @@ export function updateBossSpriggan(
   return tryAttack(m, nearest, m.scaledAttack);
 }
 
-// --- Evren (cinder dragon): breath, gust, rain ---------------------------
+// --- Vorag (cinder dragon): breath, gust, rain ---------------------------
 // The breath is a wide cone that leaves its centre line burning. At 70% it
 // adds a wing gust that shoves the party away and drops a cinder on each of
 // them as they land. At 35% the sky comes down on a clock and the breath leaves

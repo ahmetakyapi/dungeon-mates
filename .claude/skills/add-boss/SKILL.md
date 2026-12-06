@@ -5,14 +5,14 @@ description: Yeni bir hikâye boss'u ya da Bekçi (ara boss) eklerken, bir boss'
 
 # Yeni boss / Bekçi ekle
 
-Arka plan: `.claude/rules/bosses.md` (fazlar, durana ceza, kapı eşiği, açık pencereleri). Örnek: **Kara Ebe**
+Arka plan: `.claude/rules/bosses.md` (fazlar, durana ceza, kapı eşiği, açık pencereleri). Örnek: **Morvena**
 (`boss_hag`, 4. kat Bekçisi) — her tabloda onun satırını kopyala. Hikâye boss'u örneği `boss_forge_guardian` (3. kat).
 
 ## 1. Canavar olarak tanımla (add-monster'ın veri kısmı)
 
 `MonsterType` (`'boss_<ad>'`, ön ek zorunlu — `isBossMonster` buna bakar), `MONSTER_STATS`
 (`boss_hag: { hp: 2600, attack: 34, defense: 8, speed: 1.5, xp: 90, color: '#a855f7', size: 1.5 }`),
-`ATTACK_PROFILES` (`shared/combat.ts`), `MONSTER_ROLE`, `monster-names.ts` (`{ name: 'Kara Ebe', emoji: '🧙' }`),
+`ATTACK_PROFILES` (`shared/combat.ts`), `MONSTER_ROLE`, `monster-names.ts` (`{ name: 'Morvena', emoji: '🧙' }`),
 `EntityArt.ts` → `motionFamily` (`FAM_CASTER`), görsel `public/art/tokens/mon_boss_<ad>.webp` + `CREDITS.md`.
 Boss'lar `MONSTER_POOL_BY_FLOOR`'a ve `MONSTER_FAMILIES`'e girmez.
 
