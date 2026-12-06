@@ -69,9 +69,22 @@ hafif kontrast ve alt kenarda eğrisel solma pişirir (tuval dolgusu `padX/padY`
 uygun kopyayı seçer (tek adımda büyük küçültme bloklaşıyordu). Takım arkadaşlarının ayağında parti renginde
 halka (`PARTY_RING_COLORS`), ad etiketinin kenarı aynı renkte; yerel kahraman altın.
 Pişirmede sol üstten sıcak kenar ışığı (`RIM_COLOR`) ve biraz daha parlak/doygun filtre (`ART_FILTER`): boyama
-canavarlar parlak vektör kahramanlarla aynı dünyada durur; ortam ışığı (`AMBIENT_BY_ACT` / `_BOSS`) bir kademe açık.
+canavarlar parlak vektör kahramanlarla aynı dünyada durur; ortam ışığı (`AMBIENT_BY_ACT` / `_BOSS` / `_DARKNESS`) iki kademe
+açık, kahramanın taşıdığı ışık `HERO_LIGHT_R` (102 px; Karanlık'ta 62) — yatay telefonda yalnız küçük bir aydınlık daire
+kalıyordu, meşale havuzları yine seçilir.
 
-**Boss katmanı** (`[boss-layer]`): boss'lar `monsterArtHeight` ile büyük çizilir (kutunun 2,35 katı, en az 64 px),
+**Ekran çözünürlüğünde gövdeler** (`[hi-res]`): kare ekrandan çok kaba olunca (`heroOverlay`: orta/düşük kademe, telefonlar,
+HiDPI masaüstü) kahramanlarla birlikte görülen canavarların ve boss'ların boyama gövdesi de üst geçişte çizilir. `renderMonsters`
+karede gölgeyi, ayak halkalarını, durum farkını ve pozu yine çözer; gövde `EntityArt.deferArt` ile sabit havuza (`MAX_DEFER` 64)
+ertelenir (elit büyümesi `setArtPreScale`, saydamlık kayıtta), üstündekiler (can çubuğu, işaretler, taç, kırağı) de onunla
+ertelenir (`BODY_MAX`). Üst geçiş sırası karedekiyle aynı: canavarlar → boss'un gerisindeki kahramanlar → boss → `CombatFx` ve
+parçacıklar (gövdenin üstünde kalsınlar diye kareden buraya taşınır) → telegraf/tehlike kenarları yeniden → nişan çerçevesi ve
+"!" → kalan kahramanlar ve yerel kahraman → boss siluet halkası. Mip seçimi gerçek ekran yoğunluğuyla (`setArtDensity(min(devS) ×
+zoom)`). Sisteki (görüş karosu 2 olmayan) canavar karede kalır, sisin altında. Ölüm animasyonu karede (kısa). Bedeli: bu
+geçişteki efektlere kare bloom'u ve renk derecelendirmesi uygulanmaz.
+
+**Boss katmanı** (`[boss-layer]`): boss'lar `monsterArtHeight` ile büyük çizilir (kutunun 3 katı, en az 84 px — kahramanın ~2
+katı; kamera `setBossPoint` ile başı da sığdırır),
 sıradan canavarlardan sonra ayrı geçişte; ayağı boss'un gerisinde kalan kahramanlar önce, gerisi ve **yerel
 kahraman her zaman** sonra. Pozu `captureSolved` ile saklanır, parçacık, efekt ve yeniden çizilen telegraf/tehlike
 kenarlarından sonra pişmiş çift bantlı (koyu dış + açık iç) siluet halkası (`drawCapturedRing`, sisle gizliyse yok)
@@ -80,8 +93,10 @@ kahraman en son çizilir; üstüne binen müttefik yarı saydam (`ALLY_OVERLAP`)
 
 **Telegraf kalabalığı**: ekranda 2'den çok canavar telegrafı varken yalnız en yakında inenler (`TELEGRAPH_LEAD_BAND`)
 güçlü, gerisi ince/soluk ve efekt üstü kenar geçişinde yeniden çizilmez; boss telegrafı turuncu, kalın, çift kenarlı.
-Lav perdesinde (tema katı ≥8, `HOT_THEME_FLOOR`) her telegraf ve tehlike kenarının altına koyu çizgi (`ContentFx.strokeEdge`,
-`setHotGround`), boss kenarı soluk altın. Keşfedilmemiş alan opak ama zifiri değil: duvar zeminden bir ton açık (`FOG_WALL_*`),
+Lav perdesinde (tema katı ≥8, `HOT_THEME_FLOOR`) her telegraf ve tehlike kenarı üç çizgi (`ContentFx.strokeEdge`,
+`setHotGround`): koyu geniş dış bant, kenar rengi, ince açık çekirdek; boss telegrafı soğuk buz mavisi (`#7dd3fc`, inerken
+beyaz), kurulan sıcak renkli tehlikeler (blast, fire, brand, burrow) kurulurken camgöbeği (`HOT_ARM`) — kırmızı/turuncu lavda
+kayboluyordu; yerde kalan alan kendi renginde. Keşfedilmemiş alan opak ama zifiri değil: duvar zeminden bir ton açık (`FOG_WALL_*`),
 haritanın silueti seçilir, içindekiler görünmez.
 
 **Dünya yazısı yerleşimi** (`WorldText.layout`, çizimden önce): ad etiketleri önce yerleşir, sonra yerdeki eşya adları (üst
@@ -146,7 +161,7 @@ seviye/dirilişte önbellekli `glowSprite` halesi. Haydut atılma hayaletleri oy
 görünümü ve silahıyla çizilir. Sayfa: `node scripts/hero-sheet.mjs <dizin>` (`poses_*`,
 `skins_*`, `game_1x/2x` oyun boyu, `expr` yüzler, `trail` kovalar).
 Kahraman vuruş parlaması yarım güçte ve sıcak tonda (tam beyaz siluet "beyaz bulut" gibi görünüyordu);
-ölüm/ayak tozu orta taş tonlarında, küçük ve kısa. Kare ekrandan çok kaba olunca (düşük kademenin 1×'i, `heroOverlay`)
-kahramanlar ekran çözünürlüğünde ayrı geçişle çizilir; o geçişin yazıları (ad etiketleri, kanama sayacı) aynı kuyruğa girer
+ölüm/ayak tozu orta taş tonlarında, küçük ve kısa. Kare ekrandan çok kaba olunca (`heroOverlay`: ekran yoğunluğu ≥ kare
+yoğunluğunun 1,5 katı) kahramanlar (ve görülen canavar gövdeleri, yukarıda `[hi-res]`) ekran çözünürlüğünde ayrı geçişle çizilir; o geçişin yazıları (ad etiketleri, kanama sayacı) aynı kuyruğa girer
 (`worldText.worldSpace`, yeni `begin` yok) ve kuyruk geçişten sonra tek `flush` ile çizilir: savaş sözleri her kademede ad
 etiketlerinin üstüne kayar (eskiden düşük kademede ayrı iki `flush` vardı, sözler etiketlerin üstüne biniyordu).
