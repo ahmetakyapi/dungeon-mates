@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useId, useRef, useState, type ReactNode }
 import type { GameState } from '../../../../shared/types';
 import { CLASS_STATS, floorLore } from '../../../../shared/types';
 import { floorHeading } from '@/lib/floor-label';
+import { useHudWindow } from '@/lib/hud-windows';
 import { MinimapModel, MinimapView, MAP_COLORS } from '@/game/minimap/MinimapModel';
 import { GLYPHS } from '@/game/minimap/glyphs';
 import { MAP_ICONS, glyphFor, iconColor, iconLabel, roomMark } from '@/game/minimap/icons';
@@ -94,6 +95,8 @@ type MinimapProps = {
  */
 export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 168, scale = 3, colorSafe = false, compact = false, className = '', onPing }: MinimapProps) {
   const [open, setOpen] = useState(false);
+  // The open full map is a window: the card strip folds under it (hud-windows).
+  useHudWindow('map', open);
   const [legend, setLegend] = useState<Legend | null>(null);
   const [visited, setVisited] = useState(0);
   const [guideOn, setGuideOn] = useState(true);

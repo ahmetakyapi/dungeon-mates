@@ -400,6 +400,15 @@ io.on('connection', (socket) => {
     room.handlePickCard(socket.id, cardId);
   });
 
+  // [loot] Envanterden silah kuşan; yük ve kural GameRoom → LootDirector'da doğrulanır.
+  socket.on('player:equip_weapon', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handleEquipWeapon(socket.id, data);
+  });
+
   socket.on('player:pause', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;

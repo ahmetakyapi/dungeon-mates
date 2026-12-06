@@ -33,13 +33,13 @@ export function WeaponShopCard({ item, playerClass, playerWeapon, canAfford, pur
     ? 'Kuşanıldı'
     : wrongClass
       ? `Yalnız ${CLASS_STATS[def.class].label} kuşanabilir`
-      : 'Elindeki silahın yerini alır';
+      : 'Ele geçer, eskisi envantere';
 
   return (
     <section>
       <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3">
         <h3 className="gu-h">Tezgâhtaki Silah</h3>
-        <p className="gu-label">Elindekinin yerini alır, yalnız kendi sınıfı kuşanır.</p>
+        <p className="gu-label">Ele geçer, eskisi envantere gider; yalnız kendi sınıfı kuşanır.</p>
       </div>
       <button
         type="button"

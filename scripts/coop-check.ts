@@ -374,9 +374,9 @@ section('Ganimet');
   check('aynı sınıftan iki kişi: zar açılır', !!roll && Object.keys(roll.choices).length === 2);
   const lootId = roll?.lootId as string;
   place(a, 25, 10);
-  input(room, 'h0').interact = true;
-  tick(room);
-  check('zar sürerken silah alınamaz', lootOf(room).has(lootId) && a.getWeapon().id !== bow.id);
+  tick(room, 15);
+  check('zar sürerken silah alınamaz (üstünde dursa da)', lootOf(room).has(lootId) && a.getWeapon().id !== bow.id);
+  place(a, 20, 4); // the winner walks up later (standing on it, the claim would equip at once)
   room.handleCoopAction('h0', { t: 'roll', id: roll?.id as number, need: true });
   room.handleCoopAction('h1', { t: 'roll', id: roll?.id as number, need: false });
   tick(room);
@@ -384,15 +384,14 @@ section('Ganimet');
   check('ihtiyaç diyen kazanır', after?.winner === 'h0' && (after?.roll ?? 0) > 0, `${after?.winner} ${after?.roll}`);
   place(b, 25, 10);
   place(a, 20, 4);
-  input(room, 'h1').interact = true;
-  tick(room);
-  check('kazanana ayrılan silahı başkası alamaz', lootOf(room).has(lootId));
+  tick(room, 15);
+  check('kazanana ayrılan silahı başkası alamaz (kendiliğinden de)', lootOf(room).has(lootId) && b.getWeapon().id !== bow.id);
   place(a, 25, 10);
   place(b, 30, 10);
   room['tick'] = nowTick(room) + 20;
-  input(room, 'h0').interact = true;
   tick(room);
-  check('kazanan silahı alır', a.getWeapon().id === bow.id, a.getWeapon().id);
+  check('kazanan yanına yürüyünce silahı kendiliğinden kuşanır, eskisi envantere', a.getWeapon().id === bow.id
+    && (a.state.weaponBag ?? []).includes('archer_bow'), `${a.getWeapon().id} / ${(a.state.weaponBag ?? []).join()}`);
   // Warrior weapon: a single heir → reserved.
   const blade = WEAPONS.find((w) => w.class === 'warrior' && w.rarity !== 'common') as (typeof WEAPONS)[number];
   room['spawnWeaponLoot'](blade.id, { x: 22, y: 14 });

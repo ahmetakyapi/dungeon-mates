@@ -16,6 +16,7 @@ import { applyCodexRun, noteCodexProgress } from '@/lib/codex-store';
 import { StartBoonToggle } from '@/components/game/floors/StartBoonToggle';
 import { setStartBoonPref, startBoonPref } from '@/lib/hints';
 import { loadChallenges } from '@/lib/challenge-store';
+import { useHudWindowOpen } from '@/lib/hud-windows';
 import { PlayerTitle } from '@/components/game/challenges/PlayerTitle';
 import { ClassSelect } from '@/components/game/ClassSelect';
 import { LoadingScreen } from '@/components/game/LoadingScreen';
@@ -45,7 +46,7 @@ import { CoopDock, CoopGoalSide, CoopStrip } from '@/components/game/coop/CoopSt
 import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
 import type { PlayerInput, GamePhase, PlayerState } from '../../../shared/types';
-import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, WEAPON_BY_ID, WEAPON_PICKUP_RADIUS, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
+import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
 import type { CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
@@ -161,6 +162,7 @@ function GamePage() {
     floorModifiers,
     bossDialogue,
     pickCard,
+    equipWeapon,
     setPaused,
     rerollCards,
     buyItem,
@@ -563,8 +565,10 @@ function GamePage() {
     return false;
   }, [gameState, localPlayer]);
 
+  // HUD windows (M full map, I inventory) count too: the strip folds under them and returns.
+  const hudWindowOpen = useHudWindowOpen();
   const otherOverlay = showPauseMenu || showPrologue || showBossIntro || showTutorial || showFloorTransition
-    || showLoading || shopOpenEvent !== null || blessingOffer !== null || showBuildSheet;
+    || showLoading || shopOpenEvent !== null || blessingOffer !== null || showBuildSheet || hudWindowOpen;
   // Shown: requested, nothing else on screen, the hero standing, and calm (or opened by hand).
   const buildStripShown = buildPickOpen && localPlayer !== undefined && localPlayer.alive && !otherOverlay
     && !gameOverStats && (!threatNear || buildPickManual);
@@ -706,16 +710,6 @@ function GamePage() {
       for (let dx = -1; dx <= 1; dx++) {
         const t = tiles[py + dy]?.[px + dx];
         if (t === 'chest' || t === 'stairs') { near = true; break; }
-      }
-    }
-    // …or next to a weapon this class can equip.
-    if (!near) {
-      for (const item of Object.values(gameState.loot)) {
-        if (item.type !== 'weapon' || !item.weaponId) continue;
-        if (WEAPON_BY_ID[item.weaponId]?.class !== localPlayer.class) continue;
-        const wdx = item.position.x - localPlayer.position.x;
-        const wdy = item.position.y - localPlayer.position.y;
-        if (wdx * wdx + wdy * wdy <= WEAPON_PICKUP_RADIUS * WEAPON_PICKUP_RADIUS) { near = true; break; }
       }
     }
     // …or (co-op) beside a downed teammate: holding the button is the revive
@@ -1584,6 +1578,7 @@ function GamePage() {
               </AnimatePresence>
             </>
           ) : undefined}
+          onEquipWeapon={equipWeapon}
           sideExtra={gameState.coop && phase === 'boss' && isTouchDevice ? <CoopGoalSide gameState={gameState} /> : undefined}
           topRightExtra={coopLive && isTouchDevice ? <PingButton onOpen={openPingWheel} small /> : undefined}
           onMapPing={gameState.coop ? handleMapPing : undefined}

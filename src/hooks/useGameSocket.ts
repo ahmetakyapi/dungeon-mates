@@ -126,6 +126,8 @@ type UseGameSocketReturn = {
   ultimateActivatedEvents: Array<{ playerId: string; playerClass: string; kind: string; _ts: number }>;
   /** Take a build card (level-up or relic reward) — the offer lives in GameState.buildOffers. */
   pickCard: (cardId: string) => void;
+  /** [loot] Envanterdeki silahı kuşan. */
+  equipWeapon: (weaponId: string) => void;
   setPaused: (paused: boolean) => void;
   rerollCards: () => void;
   buyItem: (itemId: string) => void;
@@ -776,6 +778,10 @@ export function useGameSocket(): UseGameSocketReturn {
     socketRef.current?.emit('player:pick_card', { cardId });
   }, []);
 
+  const equipWeapon = useCallback((weaponId: string) => {
+    socketRef.current?.emit('player:equip_weapon', { weaponId });
+  }, []);
+
   const setPaused = useCallback((paused: boolean) => {
     socketRef.current?.emit('player:pause', { paused });
   }, []);
@@ -898,6 +904,7 @@ export function useGameSocket(): UseGameSocketReturn {
     bossPhaseEvent,
     ultimateActivatedEvents,
     pickCard,
+    equipWeapon,
     setPaused,
     rerollCards,
     buyItem,

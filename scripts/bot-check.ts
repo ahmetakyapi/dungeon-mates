@@ -973,7 +973,8 @@ section('Loot manners');
   arena(room);
   const me = playersOf(room).get(HUMAN)!;
   const bots = [...botsOf(room).values()];
-  place(me, 10.5, 10.5);
+  // Out of the human's loot magnet (LOOT_MAGNET.radius 2.4): this is about what the bots do.
+  place(me, 9.0, 10.5);
   place(bots[0].player, 12.5, 10.5);
   place(bots[1].player, 12.5, 12.5);
   const human = new Human(room);

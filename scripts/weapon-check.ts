@@ -8,8 +8,8 @@
  *   - the weapon table is complete (three per class, a neutral default first)
  *   - every weapon's damage, cooldown and range multiplier changes the outcome
  *   - every special does what its text says
- *   - a run starts with the default weapon; pickup, swap-back and the class
- *     restriction work; drops and the shop only offer what the party can use
+ *   - a run starts with the default weapon; walking up to a weapon equips it (old one to the
+ *     inventory), inventory switch, magnet pickup and the class restriction work; drops and the shop only offer what the party can use
  */
 import type { Server, Socket } from 'socket.io';
 import { GameRoom } from '../server/GameRoom';
@@ -24,6 +24,10 @@ import {
   WEAPON_BY_ID,
   WEAPON_RARITY,
   WEAPON_SWAP_COOLDOWN_TICKS,
+  WEAPON_AUTO_EQUIP,
+  LOOT_MAGNET,
+  isWeaponUpgrade,
+  lootWanted,
   WEAPON_TUNING,
   PASSIVE_TUNING,
   resolveWeapon,
@@ -596,31 +600,77 @@ section('Pickup, Swap, Class Restriction');
   const spawn = (id: string, pos: Vec2): void => { a.room['spawnWeaponLoot'](id, pos); };
   const ground = (): string[] => [...a.loot.values()].filter((l) => l.type === 'weapon').map((l) => l.weaponId ?? '');
 
+  const bag = (p: Player): string[] => p.state.weaponBag ?? [];
+  const ageIn = (): void => settle(a, WEAPON_AUTO_EQUIP.minAgeTicks + 2);
+
+  // Auto-equip: walking next to a better weapon of your class takes it; the old one goes to the bag.
   clearField(a);
-  spawn('warrior_axe', { x: ORIGIN.x, y: ORIGIN.y });
-  settle(a, 10);
-  check('walking over a weapon does not pick it up', ground().join() === 'warrior_axe' && warrior.state.weapon === 'warrior_sword');
-
-  tick(a, -1, 1);
-  check('another class cannot take it', mage.state.weapon === DEFAULT_WEAPON.mage && ground().join() === 'warrior_axe', `${mage.state.weapon}`);
-
+  spawn('warrior_axe', { x: ORIGIN.x + 0.6, y: ORIGIN.y });
+  tick(a);
+  check('a fresh drop waits a moment on the ground', ground().join() === 'warrior_axe' && warrior.state.weapon === 'warrior_sword');
   broadcasts.length = 0;
-  tick(a, -1, 0);
-  check('interact equips it', warrior.state.weapon === 'warrior_axe', `${warrior.state.weapon}`);
-  check('the old weapon is left on the ground', ground().join() === 'warrior_sword', ground().join());
-  const state = broadcasts.filter((b) => b.event === 'game:state').pop()?.data as { players: Record<string, { weapon?: string }> } | undefined;
-  check('the equipped weapon is in the broadcast state', state?.players[a.ids[0]]?.weapon === 'warrior_axe');
+  ageIn();
+  check('another class never takes it', mage.state.weapon === DEFAULT_WEAPON.mage && bag(mage).length === 0);
+  check('walking up to a better weapon equips it (no button)', warrior.state.weapon === 'warrior_axe', `${warrior.state.weapon}`);
+  check('the old weapon goes to the inventory, nothing on the ground', bag(warrior).join() === 'warrior_sword' && ground().length === 0,
+    `${bag(warrior).join()} / ${ground().join()}`);
+  const state = broadcasts.filter((b) => b.event === 'game:state').pop()?.data as { players: Record<string, { weapon?: string; weaponBag?: string[] }> } | undefined;
+  check('weapon and inventory are in the broadcast state',
+    state?.players[a.ids[0]]?.weapon === 'warrior_axe' && state?.players[a.ids[0]]?.weaponBag?.join() === 'warrior_sword');
 
-  tick(a, -1, 0);
-  check('a doubled press does not swap straight back', warrior.state.weapon === 'warrior_axe' && ground().join() === 'warrior_sword');
-  settle(a, WEAPON_SWAP_COOLDOWN_TICKS);
-  tick(a, -1, 0);
-  check('interact again swaps back', warrior.state.weapon === 'warrior_sword' && ground().join() === 'warrior_axe', `${warrior.state.weapon} / ${ground().join()}`);
-
+  // A weaker find goes straight to the bag (rare vs rare: lower damage per second).
+  check('isWeaponUpgrade: rarity first, then damage per second',
+    isWeaponUpgrade(WEAPON_BY_ID.warrior_axe, WEAPON_BY_ID.warrior_sword)
+    && !isWeaponUpgrade(WEAPON_BY_ID.warrior_sword, WEAPON_BY_ID.warrior_axe)
+    && isWeaponUpgrade(WEAPON_BY_ID.warrior_axe, WEAPON_BY_ID.warrior_spear) === (1.45 / 1.5 > 0.9));
   clearField(a);
   spawn('warrior_spear', { x: ORIGIN.x + 4, y: ORIGIN.y });
-  tick(a, -1, 0);
-  check('out of reach: nothing happens', warrior.state.weapon === 'warrior_sword' && ground().join() === 'warrior_spear');
+  ageIn();
+  check('out of reach: nothing happens', warrior.state.weapon === 'warrior_axe' && ground().join() === 'warrior_spear');
+  warrior.state.position = { x: ORIGIN.x + 3.2, y: ORIGIN.y };
+  ageIn();
+  warrior.state.position = { x: ORIGIN.x, y: ORIGIN.y };
+  check('a weaker find goes to the inventory, the hand keeps the better one',
+    warrior.state.weapon === 'warrior_axe' && bag(warrior).join() === 'warrior_sword,warrior_spear' && ground().length === 0,
+    `${warrior.state.weapon} / ${bag(warrior).join()}`);
+  check('drops skip what sits in an inventory', rollWeaponDrop(['warrior'], a.room['weaponsInPlay']() as Set<string>, realRandom) === null);
+
+  // Inventory switch: the server event, the cooldown, validation.
+  settle(a, WEAPON_SWAP_COOLDOWN_TICKS);
+  check('equip from the bag swaps in place', a.room.handleEquipWeapon(a.ids[0], { weaponId: 'warrior_spear' })
+    && warrior.state.weapon === 'warrior_spear' && bag(warrior).join() === 'warrior_sword,warrior_axe', `${warrior.state.weapon} / ${bag(warrior).join()}`);
+  check('a doubled press does not swap straight back', !a.room.handleEquipWeapon(a.ids[0], { weaponId: 'warrior_axe' }) && warrior.state.weapon === 'warrior_spear');
+  settle(a, WEAPON_SWAP_COOLDOWN_TICKS);
+  check('a weapon not in the bag is refused', !a.room.handleEquipWeapon(a.ids[0], { weaponId: 'warrior_spear' })
+    && !a.room.handleEquipWeapon(a.ids[0], { weaponId: 'mage_storm_tome' }) && !a.room.handleEquipWeapon(a.ids[0], 'warrior_axe')
+    && !a.room.handleEquipWeapon(a.ids[1], { weaponId: 'warrior_axe' }) && warrior.state.weapon === 'warrior_spear');
+  check('equip back', a.room.handleEquipWeapon(a.ids[0], { weaponId: 'warrior_sword' }) && warrior.state.weapon === 'warrior_sword');
+  settle(a, WEAPON_SWAP_COOLDOWN_TICKS);
+  a.room.handleEquipWeapon(a.ids[0], { weaponId: 'warrior_axe' });
+  // Leave the arena as the old checks expect: default in hand, empty bag.
+  warrior.state.weapon = 'warrior_sword';
+  warrior.state.weaponBag = [];
+
+  // Gold and potions: pulled in from LOOT_MAGNET.radius, a potion stays while its bar is full.
+  clearField(a);
+  a.room['spawnLoot']('gold', { x: ORIGIN.x + 2, y: ORIGIN.y + 0.8 }, 10);
+  const goldBefore = warrior.state.gold;
+  const firstPos = [...a.loot.values()][0]?.position.x ?? 0;
+  tick(a);
+  const pulled = [...a.loot.values()][0];
+  check('gold inside the magnet slides toward the hero', !!pulled && pulled.position.x < firstPos, `${pulled?.position.x}`);
+  settle(a, 20);
+  check('…and is collected without a button', a.loot.size === 0 && warrior.state.gold > goldBefore, `${a.loot.size} ${warrior.state.gold}`);
+  a.room['spawnLoot']('gold', { x: ORIGIN.x + LOOT_MAGNET.radius + 1.5, y: ORIGIN.y + 0.8 }, 10);
+  settle(a, 20);
+  check('gold out of the magnet stays put', a.loot.size === 1);
+  clearField(a);
+  a.room['spawnLoot']('health_potion', { x: ORIGIN.x + 0.2, y: ORIGIN.y + 0.4 }, 20);
+  settle(a, 10);
+  check('a health potion stays on the ground at full health', a.loot.size === 1);
+  check('lootWanted: potions only when the bar is not full', !lootWanted('health_potion', { hp: 10, maxHp: 10, mana: 0, maxMana: 10 })
+    && lootWanted('health_potion', { hp: 9, maxHp: 10, mana: 0, maxMana: 10 }) && lootWanted('gold', { hp: 10, maxHp: 10, mana: 10, maxMana: 10 }));
+  clearField(a);
 
   check('equipWeapon refuses a foreign weapon', warrior.equipWeapon('mage_storm_tome') === null && warrior.state.weapon === 'warrior_sword');
   check('equipWeapon refuses an unknown id', warrior.equipWeapon('nope') === null);
@@ -681,14 +731,16 @@ section('Pickup, Swap, Class Restriction');
     check('shop: not without the gold', owner.state.weapon !== def.id);
     owner.state.gold = offer.cost + 5;
     a.room.handleBuyItem(a.ids[ownerIdx], offer.id);
-    check('shop: buying equips it and takes the gold', owner.state.weapon === def.id && owner.state.gold === 5, `${owner.state.weapon} ${owner.state.gold}`);
+    check('shop: buying equips it, takes the gold, old one to the inventory', owner.state.weapon === def.id && owner.state.gold === 5
+      && (owner.state.weaponBag ?? []).length === 1, `${owner.state.weapon} ${owner.state.gold}`);
     check('shop: sold once', !(a.room['shopStock'] as ShopItem[]).some((i) => i.id === offer.id));
     a.room['phase'] = 'playing';
   }
 
   // --- a new run starts clean ---
+  warrior.state.weaponBag = ['warrior_axe'];
   warrior.selectClass('warrior');
-  check('choosing a class resets the weapon', warrior.state.weapon === DEFAULT_WEAPON.warrior);
+  check('choosing a class resets the weapon and the inventory', warrior.state.weapon === DEFAULT_WEAPON.warrior && (warrior.state.weaponBag ?? []).length === 0);
   for (const arena of [a, ...arenas.values()]) arena.room.destroy();
 }
 

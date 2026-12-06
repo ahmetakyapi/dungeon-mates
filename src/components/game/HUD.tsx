@@ -10,6 +10,7 @@ import { ModeTag } from './ModeTag';
 import { RoomStatus } from './hud/RoomStatus';
 import { Minimap } from './hud/Minimap';
 import { WeaponHud, WeaponIcon } from './hud/WeaponHud';
+import { WeaponInventory } from './hud/WeaponInventory';
 import { MoveHud } from './hud/MoveHud';
 import { FloorHeader } from './hud/FloorHeader';
 import { ModeHud } from './hud/ModeHud';
@@ -205,6 +206,8 @@ type HUDProps = {
   dockExtra?: ReactNode;
   /** [boss-fold] Sağ sütunda mücadele izleyicisinin altında (telefonda boss fazında Takım Hedefi). */
   sideExtra?: ReactNode;
+  /** [loot] Envanterdeki silahı kuşan (`player:equip_weapon`). */
+  onEquipWeapon?: (weaponId: string) => void;
   /** [coop] Sağ üst kümede duraklat düğmesinin yanındaki düğme (işaret çarkı). */
   topRightExtra?: ReactNode;
   /** [coop] Büyük haritaya tıklayınca takım işareti. */
@@ -215,7 +218,7 @@ export function HUD({
   player, gameState, fps, showFps = false, attackCooldownPct = 0, dodgeCooldownPct = 0, colorSafe = false,
   abilityCooldownPct = 0, abilityActive = false, playerClass, monsterKillEvents, lootPickupEvents,
   isTouchDevice = false, bossDialogue, floorModifiers = [], difficulty = DEFAULT_DIFFICULTY, blessings,
-  onPause, extraSlots, headerExtra, trackerSlot, coopExtra, dockExtra, sideExtra, topRightExtra, onMapPing,
+  onPause, extraSlots, headerExtra, trackerSlot, coopExtra, dockExtra, sideExtra, onEquipWeapon, topRightExtra, onMapPing,
 }: HUDProps) {
   const { toasts, addToast } = useToasts();
   const layout = useHudLayout();
@@ -528,6 +531,9 @@ export function HUD({
         {/* Challenge tracker, docked here so it never covers the map or the toasts */}
         <div ref={trackerSlot} className="gu-hud-tracker gu-hud-tap" />
 
+        {/* [loot] Silah envanteri: çip (I) ve açılınca panel; envanter boşken hiçbir şey. */}
+        {onEquipWeapon && <WeaponInventory player={player} isTouchDevice={isTouchDevice} onEquip={onEquipWeapon} />}
+
         {/* [boss-fold] Phone: chips that must stay out of the play field (Takım Hedefi in the
             boss phase), then the Güç Küreleri — a fixed 96px row used to sit on the boss
             bar's numbers; the left column runs down into the joystick. */}
@@ -578,7 +584,7 @@ export function HUD({
         </div>
       )}
 
-      <WeaponHud player={player} loot={gameState.loot} isTouchDevice={isTouchDevice} />
+      <WeaponHud player={player} loot={gameState.loot} coop={gameState.coop} tick={gameState.tick} players={gameState.players} isTouchDevice={isTouchDevice} />
       {/* Güç Küreleri: active powers, above the action bar */}
       {!isTouchDevice && <div className="gh-pow-wrap"><PowerHud player={player} /></div>}
 

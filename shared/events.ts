@@ -100,6 +100,8 @@ export type ClientEvents = {
   'player:pick_card': (data: { cardId: string }) => void;
   /** Tek insanlı odada menü / kart / Yapı açıkken dünyayı durdur (botlar da bekler). */
   'player:pause': (data: { paused: boolean }) => void;
+  /** Envanterdeki silahı kuşan (`PlayerState.weaponBag`); elindeki onun yuvasına geçer. */
+  'player:equip_weapon': (data: { weaponId: string }) => void;
   /** Kat arası dükkânda bir sonraki katın yoluna oy (shared/floors.ts). */
   'player:pick_path': (data: { path: FloorPathId }) => void;
   /** Spend a reroll on the active build offer. */

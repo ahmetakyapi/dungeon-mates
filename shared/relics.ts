@@ -1009,6 +1009,8 @@ export type CardView = {
   rank?: number;
   upgrade?: boolean;
   talent?: TalentDef;
+  /** Tılsımın nadirliği (kart çerçevesinin parlaklığı); ustalık ve lütufta yok. */
+  rarity?: RelicRarity;
   /** Bu kartla açılacak set eşiği / evrim. */
   setHint?: string;
   evolutionHint?: string;
@@ -1066,7 +1068,7 @@ export function describeCard(
       id: cardId, kind, name: def.name, text: def.describe(rank), icon: def.icon,
       color: RELIC_RARITY[def.rarity].color,
       badge: have > 0 ? `Yükseltme · Derece ${rank}` : `${RELIC_RARITY[def.rarity].label} Tılsım`,
-      tags: def.tags, rank, upgrade: have > 0, setHint, evolutionHint,
+      tags: def.tags, rank, upgrade: have > 0, setHint, evolutionHint, rarity: def.rarity,
     };
   }
   return null;
