@@ -273,6 +273,9 @@ const WATER_SLOW_TICKS = 6;
 /** How close a player must be to be credited for a lava kill. */
 const LAVA_CREDIT_RADIUS = 9;
 
+/** A solo pause lifts itself after this long (a forgotten tab does not hold the room forever). */
+const PAUSE_MAX_MS = 15 * 60 * 1000;
+
 export class GameRoom {
   public readonly roomCode: string;
   public isSolo: boolean;
@@ -284,6 +287,9 @@ export class GameRoom {
   /** Reused per tick: who is currently being revived. Avoids a per-tick Set. */
   private readonly _reviveTargets: Set<string> = new Set();
   private gameLoopTimer: ReturnType<typeof setInterval> | null;
+  /** Solo pause (handlePause): the socket that paused, and when. */
+  private pausedBy: string | null = null;
+  private pausedAt = 0;
 
   private players: Map<string, Player>;
   private monsters: Map<string, Monster>;
@@ -1777,6 +1783,27 @@ export class GameRoom {
   }
 
   /** Spend one of the player's rerolls on the active build offer. */
+  /**
+   * Solo pause: with one person in the room (bots do not count) an open menu,
+   * card pick or build sheet stops the world. Never in co-op; it lifts itself
+   * when that player leaves, someone joins, or after PAUSE_MAX_MS.
+   */
+  handlePause(socketId: string, paused: boolean): void {
+    if (!paused || this.humanCount() !== 1 || !this.players.has(socketId)) { this.pausedBy = null; return; }
+    if (this.phase !== 'playing' && this.phase !== 'boss') return;
+    this.pausedBy = socketId;
+    this.pausedAt = Date.now();
+  }
+
+  private isPaused(): boolean {
+    if (this.pausedBy === null) return false;
+    if (!this.players.has(this.pausedBy) || this.humanCount() !== 1 || Date.now() - this.pausedAt > PAUSE_MAX_MS) {
+      this.pausedBy = null;
+      return false;
+    }
+    return true;
+  }
+
   handleRerollCards(socketId: string): boolean {
     const player = this.players.get(socketId);
     if (!player) return false;
@@ -2564,6 +2591,7 @@ export class GameRoom {
     // With every human dropped the run holds its breath: bots do not play on
     // alone, and the room closes when the reconnect window runs out.
     if (this.bots.size > 0 && !this.hasPresentHuman()) return;
+    if (this.isPaused()) return;
 
     this.tick += 1;
     this.floorAdvancedThisTick = false;
@@ -3537,7 +3565,8 @@ export class GameRoom {
     this.coop.onPlayerDown(); // [coop] "Kimse Düşmesin" bozulur
     // Co-op ölüm cezası: %20 altın kaybı
     if (!this.isSolo && player.state.gold > 0) {
-      const goldLoss = Math.max(5, Math.floor(player.state.gold * 0.2));
+      // Never more than the purse holds: a 1-4 gold death used to go negative and mint coins on the floor.
+      const goldLoss = Math.min(player.state.gold, Math.max(5, Math.floor(player.state.gold * 0.2)));
       player.state.gold -= goldLoss;
       // Kaybedilen altını yere düşür
       const lootItem: LootState = {

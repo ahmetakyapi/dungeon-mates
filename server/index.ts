@@ -389,6 +389,14 @@ io.on('connection', (socket) => {
     room.handlePickCard(socket.id, cardId);
   });
 
+  socket.on('player:pause', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    const room = rooms.get(currentRoomCode);
+    if (!room) return;
+    room.handlePause(socket.id, data?.paused === true);
+  });
+
   socket.on('player:reroll_cards', () => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;

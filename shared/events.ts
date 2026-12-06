@@ -98,6 +98,8 @@ export type ClientEvents = {
   'player:select_talent': (data: { talentId: TalentId }) => void;
   /** Take one card of the active build offer (`t:` talent, `r:` relic, `b:` boon). */
   'player:pick_card': (data: { cardId: string }) => void;
+  /** Tek insanlı odada menü / kart / Yapı açıkken dünyayı durdur (botlar da bekler). */
+  'player:pause': (data: { paused: boolean }) => void;
   /** Kat arası dükkânda bir sonraki katın yoluna oy (shared/floors.ts). */
   'player:pick_path': (data: { path: FloorPathId }) => void;
   /** Spend a reroll on the active build offer. */

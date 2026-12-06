@@ -153,6 +153,7 @@ function GamePage() {
     floorModifiers,
     bossDialogue,
     pickCard,
+    setPaused,
     rerollCards,
     buyItem,
     shopDone,
@@ -277,6 +278,15 @@ function GamePage() {
     showFloorTransition || showLoading || buildPickOpen || shopOpenEvent !== null ||
     showBuildSheet || blessingOffer !== null;
 
+  // Solo pause: with one person in the room, an open menu, card pick, build
+  // sheet, blessing or story beat stops the world on the server (bots wait too).
+  const humans = gameState ? Object.values(gameState.players).filter((p) => !p.isBot).length : 0;
+  const wantPause = humans === 1 && (phase === 'playing' || phase === 'boss') &&
+    (showPauseMenu || showPrologue || showTutorial || buildPickOpen || showBuildSheet || blessingOffer !== null);
+  useEffect(() => {
+    setPaused(wantPause);
+  }, [wantPause, setPaused]);
+
   // Read by the Tab handler without re-binding it on every overlay change.
   const overlayOpenRef = useRef(false);
   overlayOpenRef.current = showPauseMenu || buildPickOpen || shopOpenEvent !== null || blessingOffer !== null;
@@ -348,8 +358,13 @@ function GamePage() {
 
     // Show prologue cinematic when first entering playing phase
     if (prevPhase === 'class_select' && phase === 'playing') {
-      if (!storyShownRef.current) {
+      // Once per device: the prologue used to replay on every run (and in co-op
+      // the player watching it stood still while the run went on).
+      let prologueSeen = storyShownRef.current;
+      try { prologueSeen ||= localStorage.getItem('dungeon-mates-prologue-seen') === '1'; } catch { /* private mode */ }
+      if (!prologueSeen) {
         storyShownRef.current = true;
+        try { localStorage.setItem('dungeon-mates-prologue-seen', '1'); } catch { /* private mode */ }
         setShowPrologue(true);
         return;
       }
@@ -816,12 +831,16 @@ function GamePage() {
         ? Math.max(...allPlayers.map((p) => p.score))
         : 0;
       const playerIsMVP = allPlayers.length > 1 && (localPlayer?.score ?? 0) >= maxScore;
+      // Kills and downs come from the server's run counters: `score` also holds
+      // gold shares and bonuses, and `alive` only says how the run ended.
+      const rowOf = (id: string) => runSummary?.players.find((r) => r.playerId === id);
+      const myRow = rowOf(playerId);
 
       // Build party stats
       const partyStats = allPlayers.map((p) => ({
         name: p.name,
         playerClass: p.class,
-        kills: p.score,
+        kills: rowOf(p.id)?.kills ?? p.score,
         damage: p.totalDamageDealt,
         gold: p.goldCollected,
       }));
@@ -844,13 +863,13 @@ function GamePage() {
 
       setGameOverStats({
         phase: phase === 'victory' ? 'victory' : 'defeat',
-        kills: localPlayer?.score ?? 0,
+        kills: myRow?.kills ?? localPlayer?.score ?? 0,
         damage: localPlayer?.totalDamageDealt ?? 0,
         gold: localPlayer?.goldCollected ?? 0,
         floors: gameState?.dungeon.currentFloor ?? 1,
         time: runSeconds,
         level: localPlayer?.level ?? 1,
-        deaths: localPlayer?.alive === false ? 1 : 0,
+        deaths: myRow?.deaths ?? (localPlayer?.alive === false ? 1 : 0),
         isMVP: playerIsMVP,
         floorHistory: floorHistoryRef.current.slice(),
         partyStats,
@@ -865,7 +884,7 @@ function GamePage() {
         outcome,
         playerClass: (localPlayer?.class ?? 'warrior') as PlayerClass,
         floors: gameState?.dungeon.currentFloor ?? 1,
-        kills: localPlayer?.score ?? 0,
+        kills: myRow?.kills ?? localPlayer?.score ?? 0,
         damage: localPlayer?.totalDamageDealt ?? 0,
         gold: localPlayer?.goldCollected ?? 0,
         level: localPlayer?.level ?? 1,
@@ -885,6 +904,15 @@ function GamePage() {
   // Kodeks: yalnız sunucunun sefer sayaçlarından (ara sayaçlar birleşir, bitiş bir kez işlenir).
   useEffect(() => { if (runProgress) noteCodexProgress(runProgress); }, [runProgress]);
   useEffect(() => { if (runSummary) applyCodexRun(runSummary); }, [runSummary]);
+  // A summary that lands after the game-over snapshot still corrects kills and downs.
+  useEffect(() => {
+    if (!runSummary) return;
+    const mine = runSummary.players.find((r) => r.playerId === playerId);
+    if (!mine) return;
+    setGameOverStats((prev) => (prev && (prev.kills !== mine.kills || prev.deaths !== mine.deaths)
+      ? { ...prev, kills: mine.kills, deaths: mine.deaths }
+      : prev));
+  }, [runSummary, playerId]);
 
   // Hand the player's persistent bonuses to the server when the run starts.
   // Başlangıç Lütfu: rütbe ve tercih cihazda (anahtar yalnız rütbe yetince görünür);
