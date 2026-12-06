@@ -516,8 +516,14 @@ function GamePage() {
     lastActRef.current = act;
     setPendingAct(act);
   }, [phase, storyFloor, runMode]);
+  // A boss down (server: boss_dialogue phase 99 = its fall line).
+  const [fallBeat, setFallBeat] = useState<{ bossType: string; line: string; key: number } | null>(null);
+  useEffect(() => {
+    if (bossDialogue?.phase === 99) setFallBeat({ bossType: bossDialogue.bossType, line: bossDialogue.dialogue, key: Date.now() });
+  }, [bossDialogue]);
+  const closeFallBeat = useCallback(() => setFallBeat(null), []);
   const storyBeatBlocked = showFloorTransition || showLoading || showPrologue || showTutorial || showPauseMenu
-    || (showBossIntro && !bossIntroCompact) || (phase !== 'playing' && phase !== 'boss');
+    || (showBossIntro && !bossIntroCompact) || phase !== 'playing' || fallBeat !== null;
   useEffect(() => {
     if (pendingAct === null || storyBeatBlocked) return;
     // After the curtain lifts and the floor's own notes (path, objective) have faded:
@@ -526,13 +532,6 @@ function GamePage() {
     return () => window.clearTimeout(t);
   }, [pendingAct, storyBeatBlocked]);
   const closeActCard = useCallback(() => setActCard(null), []);
-
-  // A boss down (server: boss_dialogue phase 99 = its fall line).
-  const [fallBeat, setFallBeat] = useState<{ bossType: string; line: string; key: number } | null>(null);
-  useEffect(() => {
-    if (bossDialogue?.phase === 99) setFallBeat({ bossType: bossDialogue.bossType, line: bossDialogue.dialogue, key: Date.now() });
-  }, [bossDialogue]);
-  const closeFallBeat = useCallback(() => setFallBeat(null), []);
 
   const localPlayer = gameState?.players[playerId];
   // The boss on this floor, for the intro card (not tied to the floor number in every mode).

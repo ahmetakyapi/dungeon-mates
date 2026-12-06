@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties, type RefObject } from 'react';
+import { hudBand, writeHudColumn } from '@/game/renderer/hudBand';
 import { ACTS, MONSTER_STATS, bossLore, isMiniBoss, type ActId, type MonsterType } from '../../../shared/types';
 
 /**
@@ -14,16 +15,52 @@ import { ACTS, MONSTER_STATS, bossLore, isMiniBoss, type ActId, type MonsterType
 const ACT_MS = 4800;
 const FALL_MS = 5200;
 
+/**
+ * While a beat hangs from the top band, its bottom edge goes to `<html>` as `--story-beat-end`:
+ * toasts that share the slot under the HUD band (challenge "Hedefe ulaşıldı")
+ * step below the card instead of covering it. [camera-safe] The card also goes to
+ * `hudBand.card` (as the coach card does), so the camera eases the local hero below it.
+ */
+function useBeatSlot(ref: RefObject<HTMLDivElement>): void {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const write = () => {
+      const r = el.getBoundingClientRect();
+      // Only a card hanging from the top band moves them (on a landscape phone it sits at the bottom).
+      const top = r.top < window.innerHeight * 0.4;
+      if (top) root.style.setProperty('--story-beat-end', `${Math.round(r.bottom)}px`);
+      else root.style.removeProperty('--story-beat-end');
+      writeHudColumn(hudBand.card, top ? el : null);
+      hudBand.version++;
+    };
+    write();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(write) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', write);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', write);
+      root.style.removeProperty('--story-beat-end');
+      writeHudColumn(hudBand.card, null);
+      hudBand.version++;
+    };
+  }, [ref]);
+}
+
 /** "Perde II · Derinlikler" — the act's name, its question, the line that turns it. */
 export function ActCard({ act, onDone }: { act: ActId; onDone: () => void }) {
   const def = ACTS[act - 1];
+  const ref = useRef<HTMLDivElement>(null);
+  useBeatSlot(ref);
   useEffect(() => {
     const t = window.setTimeout(onDone, ACT_MS);
     return () => window.clearTimeout(t);
   }, [onDone]);
   if (!def) return null;
   return (
-    <div className="st-banner st-act" role="status" aria-live="polite" style={{ '--out': `${ACT_MS - 650}ms` } as CSSProperties}>
+    <div ref={ref} className="st-banner st-act" role="status" aria-live="polite" style={{ '--out': `${ACT_MS - 650}ms` } as CSSProperties}>
       <button type="button" className="st-banner-card pointer-events-auto cursor-pointer" onClick={onDone} aria-label={`${def.roman}: ${def.name}. Kapat`}>
         <span className="st-kicker st-fade" style={{ '--d': '120ms' } as CSSProperties}>{def.roman}</span>
         <span className="st-act-rule st-rule" style={{ '--d': '220ms' } as CSSProperties} aria-hidden />
@@ -40,6 +77,8 @@ export function ActCard({ act, onDone }: { act: ActId; onDone: () => void }) {
 /** A boss down: the name struck through, "Düştü", and its last words. */
 export function BossFallBeat({ bossType, line, onDone }: { bossType: string; line: string; onDone: () => void }) {
   const lore = bossLore(bossType);
+  const ref = useRef<HTMLDivElement>(null);
+  useBeatSlot(ref);
   useEffect(() => {
     const t = window.setTimeout(onDone, FALL_MS);
     return () => window.clearTimeout(t);
@@ -48,7 +87,7 @@ export function BossFallBeat({ bossType, line, onDone }: { bossType: string; lin
   const color = bossType in MONSTER_STATS ? MONSTER_STATS[bossType as MonsterType].color : 'var(--gu-danger)';
   const mini = isMiniBoss(bossType as MonsterType);
   return (
-    <div className="st-banner" role="status" aria-live="polite" style={{ '--boss': color, '--out': `${FALL_MS - 650}ms` } as CSSProperties}>
+    <div ref={ref} className="st-banner" role="status" aria-live="polite" style={{ '--boss': color, '--out': `${FALL_MS - 650}ms` } as CSSProperties}>
       <button type="button" className="st-banner-card pointer-events-auto cursor-pointer" onClick={onDone} aria-label={`${lore.name} düştü. Kapat`}>
         <span className="st-kicker st-fade">{mini ? 'Bekçi' : 'Boss'} · {lore.title}</span>
         <span className="flex items-center gap-3">

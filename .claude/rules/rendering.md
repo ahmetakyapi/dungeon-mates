@@ -28,7 +28,9 @@ karolar değişince yeniden dökülür; yumuşak sis tamponu pencere/sis değiş
 seti başına çeyrek çözünürlüklü dünya katmanına pişer (tek kopya); meşale havuzları görüş dışında çizilmez. Kare
 kopyalanmaz: offscreen tuval görünür tuvalin altına sayfaya konur ve CSS ile gerilir (`attachFrameLayer`; 1×'te
 `pixelated`), görünür tuval saydamdır ve yalnız yazıları ve kahraman üst geçişini taşır (her karede `clearRect`). Ölçüm:
-`npm run build:bench` + `npm run bench` (`?perf=1` → `window.__dmPerf` bölüm süreleri).
+`npm run build:bench` + `npm run bench` (`?perf=1` → `window.__dmPerf` bölüm süreleri). Kademeyi sabitlemek (geliştirmede ya da
+`?perf=1` ile): konsolda `window.__dmRenderer.lockQuality('low' | 'medium' | 'high')`, otomatiğe dönüş `lockQuality(null)`
+(oyuncu tarafı: duraklatma menüsündeki kalite seçimi aynı kilidi kullanır).
 
 ## Kamera
 
@@ -144,5 +146,7 @@ seviye/dirilişte önbellekli `glowSprite` halesi. Haydut atılma hayaletleri oy
 görünümü ve silahıyla çizilir. Sayfa: `node scripts/hero-sheet.mjs <dizin>` (`poses_*`,
 `skins_*`, `game_1x/2x` oyun boyu, `expr` yüzler, `trail` kovalar).
 Kahraman vuruş parlaması yarım güçte ve sıcak tonda (tam beyaz siluet "beyaz bulut" gibi görünüyordu);
-ölüm/ayak tozu orta taş tonlarında, küçük ve kısa. Yüksek kalitede kahramanlar ekran çözünürlüğünde ayrı
-geçişle çizildiği için o geçişin yazıları (ad etiketleri, kanama sayacı) ayrıca `worldText.flush` edilir.
+ölüm/ayak tozu orta taş tonlarında, küçük ve kısa. Kare ekrandan çok kaba olunca (düşük kademenin 1×'i, `heroOverlay`)
+kahramanlar ekran çözünürlüğünde ayrı geçişle çizilir; o geçişin yazıları (ad etiketleri, kanama sayacı) aynı kuyruğa girer
+(`worldText.worldSpace`, yeni `begin` yok) ve kuyruk geçişten sonra tek `flush` ile çizilir: savaş sözleri her kademede ad
+etiketlerinin üstüne kayar (eskiden düşük kademede ayrı iki `flush` vardı, sözler etiketlerin üstüne biniyordu).
