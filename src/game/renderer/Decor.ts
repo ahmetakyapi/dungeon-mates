@@ -575,8 +575,9 @@ function drawSigil(g: CanvasRenderingContext2D, cx: number, cy: number, r: numbe
   g.strokeStyle = color;
   g.shadowColor = color;
   g.shadowBlur = 3;
-  g.globalAlpha = 0.42;
-  g.lineWidth = 1.4;
+  // [boss-sigil] Ground paint, not a ring to dodge: softer than the telegraphs.
+  g.globalAlpha = 0.3;
+  g.lineWidth = 1.2;
   g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke();
   g.lineWidth = 0.7;
   g.beginPath(); g.arc(0, 0, r - 4, 0, Math.PI * 2); g.stroke();
@@ -647,7 +648,7 @@ function drawSigil(g: CanvasRenderingContext2D, cx: number, cy: number, r: numbe
     g.beginPath(); g.arc(0, 0, r * 0.3, 0, Math.PI * 2); g.stroke();
   }
   // Rune ring between the outer circles.
-  g.globalAlpha = 0.45;
+  g.globalAlpha = 0.32;
   g.lineWidth = 0.6;
   const runes = Math.max(10, Math.floor((Math.PI * 2 * r) / 9));
   for (let i = 0; i < runes; i++) {
