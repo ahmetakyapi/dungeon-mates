@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef } from 'react';
-import { useInView, useReducedMotion } from 'framer-motion';
+import { useInView } from 'framer-motion';
+import { useReducedMotionSafe } from './useReducedMotionSafe';
 
 /**
  * A figure whose digits roll into place the first time it is seen.
@@ -14,7 +15,7 @@ import { useInView, useReducedMotion } from 'framer-motion';
 export function Rolling({ value, className }: { value: string | number; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const seen = useInView(ref, { once: true, amount: 0.6 });
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const on = reduce || seen;
   const text = String(value);
   let d = 0;

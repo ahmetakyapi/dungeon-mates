@@ -39,28 +39,32 @@ export function Finale({ play }: { play: PlayState }) {
     <section id="basla" className="lp-finale" aria-labelledby="basla-title">
       <PixelFire className="lp-finale-fire" stoke={stoke} height={0.3} />
       <span aria-hidden className="lp-finale-glow" />
-      <div className="lp-wrap lp-finale-grid">
-        <div className="lp-finale-main">
+      <div className="lp-wrap">
+        <header className="lp-head lp-head--center lp-finale-head">
           <Lines id="basla-title" className="lp-serif lp-h1" text="Ekibini Topla, Aşağıda Buluşalım" />
           <Reveal as="p" className="lp-lead" delay={0.15}>
             Bir oda kur ve kodu gruba at. Kimse yoksa tek başına da inebilirsin.
           </Reveal>
-          <Reveal delay={0.25}>
+        </header>
+        <div className="lp-finale-grid">
+          <Reveal className="lp-finale-play" delay={0.2}>
             <PlayPanel state={play} idPrefix="final" onStoke={setStoke} />
-            <HeroMenu label="Oyun menüsü, sayfa sonu" />
+          </Reveal>
+          <Reveal className="lp-controls" delay={0.25}>
+            <h3>{touch ? 'Dokunmatik Kontroller' : 'Kontroller'}</h3>
+            <ul>
+              {controls.map(([caps, does]) => (
+                <li key={does}>
+                  <span>{caps.map((c) => <kbd key={c}>{c}</kbd>)}</span>
+                  {does}
+                </li>
+              ))}
+            </ul>
+            <p>Chrome, Safari ve Edge&apos;de; masaüstü, tablet ve telefonda çalışır.</p>
           </Reveal>
         </div>
-        <Reveal className="lp-controls" delay={0.2}>
-          <h3>{touch ? 'Dokunmatik Kontroller' : 'Kontroller'}</h3>
-          <ul>
-            {controls.map(([caps, does]) => (
-              <li key={does}>
-                <span>{caps.map((c) => <kbd key={c}>{c}</kbd>)}</span>
-                {does}
-              </li>
-            ))}
-          </ul>
-          <p>Chrome, Safari ve Edge&apos;de; masaüstü, tablet ve telefonda çalışır.</p>
+        <Reveal className="lp-finale-menu" delay={0.3}>
+          <HeroMenu label="Oyun menüsü, sayfa sonu" />
         </Reveal>
       </div>
 

@@ -1,9 +1,10 @@
 'use client';
 
 import {
-  motion, useInView, useReducedMotion, useScroll, useTransform,
+  motion, useInView, useScroll, useTransform,
   type MotionValue,
 } from 'framer-motion';
+import { useReducedMotionSafe } from './useReducedMotionSafe';
 import { scrollToY } from './SmoothScroll';
 import {
   Fragment, createElement, useEffect, useRef, useState,
@@ -50,7 +51,7 @@ export function Reveal({
   as?: 'div' | 'li' | 'p' | 'section' | 'header' | 'figure' | 'ul' | 'ol';
   style?: CSSProperties;
 }) {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const Tag = motion[as];
   return (
     <Tag
@@ -81,7 +82,7 @@ export function Lines({
   delay?: number;
   stagger?: number;
 }) {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const ref = useRef<HTMLElement>(null);
   const seen = useInView(ref, VIEW);
   const on = reduce || seen;
@@ -159,7 +160,7 @@ export function useScene(ref: RefObject<HTMLElement>, offset: SceneOffset = PIN_
  * over.
  */
 export function useSettle(ref: RefObject<HTMLElement>, p: MotionValue<number>, windows: ReadonlyArray<readonly [number, number]>) {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   useEffect(() => {
     if (reduce || windows.length === 0) return;
     let timer = 0;

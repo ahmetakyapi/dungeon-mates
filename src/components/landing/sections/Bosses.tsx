@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef, type CSSProperties } from 'react';
-import { motion, useReducedMotion, useTransform, type MotionValue } from 'framer-motion';
+import { motion, useTransform, type MotionValue } from 'framer-motion';
+import { useReducedMotionSafe } from '../motion/useReducedMotionSafe';
 import { Lines, Reveal, useScene, useSettle } from '../motion/Reveal';
 import {
   BOSS_LORE, FINAL_BOSS, MINI_BOSS_LORE, STORY_BOSSES, WARDENS, bossLore, floorTheme, monsterTokenUrl, spokenLines,
@@ -37,7 +38,7 @@ function Line({ p, i, text }: { p: MotionValue<number>; i: number; text: string 
 
 function King() {
   const ref = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const p = useScene(ref);
   useSettle(ref, p, WINDOWS);
   // He is already a shape in the dark as the stage arrives, and his title

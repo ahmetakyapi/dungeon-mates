@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { motion, useMotionValueEvent, useReducedMotion, useTransform, type MotionValue } from 'framer-motion';
+import { motion, useMotionValueEvent, useTransform, type MotionValue } from 'framer-motion';
+import { useReducedMotionSafe } from '../motion/useReducedMotionSafe';
 import { Lines, Reveal, useScene, useSettle } from '../motion/Reveal';
 import {
   ACTS, ACT_ROCK, ACT_WALL, BOSS_BY_FLOOR, BOSS_LORE, FINAL_BOSS, FLOOR_LORE, LAVA_TEXTURE, METERS_PER_FLOOR, STORY_FLOORS,
@@ -370,7 +371,7 @@ function DescentScene() {
 }
 
 export function Descent() {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   return (
     <section id="katlar" className="lp-descent" aria-labelledby="katlar-title">
       <div className="lp-wrap">

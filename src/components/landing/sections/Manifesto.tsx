@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef } from 'react';
-import { motion, useReducedMotion, useTransform, type MotionValue } from 'framer-motion';
+import { motion, useTransform, type MotionValue } from 'framer-motion';
+import { useReducedMotionSafe } from '../motion/useReducedMotionSafe';
 import { useScene } from '../motion/Reveal';
 import { COUNTS, lowerWord } from '../landing-data';
 
@@ -34,7 +35,7 @@ const OFFSET: ['start 0.5', 'end end'] = ['start 0.5', 'end end'];
 
 export function Manifesto() {
   const ref = useRef<HTMLElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const p = useScene(ref, OFFSET);
   const words = TEXT.split(' ');
   return (

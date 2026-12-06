@@ -553,13 +553,6 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
   .lp-menu-item { padding: 16px 16px 16px 14px; column-gap: 12px; }
   .lp-menu-mark { width: 40px; height: 40px; border-radius: 12px; }
 }
-.lp-finale .lp-menu-list { margin-top: 20px; max-width: 640px; }
-.lp-finale .lp-menu-list ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.lp-finale .lp-menu-list li:nth-child(3)::before { display: none; }
-.lp-finale .lp-menu-list li:nth-child(n + 3) { box-shadow: inset 0 1px 0 var(--line); }
-@media (max-width: 639px) {
-  .lp-finale .lp-menu-list ul { grid-template-columns: minmax(0, 1fr); }
-}
 
 /* ── Manifesto ─────────────────────────────────────────── */
 
@@ -1135,7 +1128,12 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
 
 /* ── Progress ──────────────────────────────────────────── */
 
-.lp-progress-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 24px; align-items: start; }
+.lp-progress-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
+/* Both panels end on the same line: equal columns, equal height, the button pinned to the bottom. */
+.lp-progress-grid > * { display: flex; }
+.lp-progress-grid .lp-panel { flex: 1; display: flex; flex-direction: column; }
+.lp-progress-grid .lp-panel > .lp-btn { margin-top: auto; }
+.lp-progress-grid .lp-goals { flex: 1; align-content: start; }
 .lp-panel { display: grid; gap: 24px; padding: clamp(24px, 3vw, 36px); border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .lp-panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
 .lp-panel-head h3 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
@@ -1183,30 +1181,54 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
   position: absolute; left: 0; right: 0; bottom: 0; height: 70%; z-index: -2; pointer-events: none;
   background: radial-gradient(ellipse 70% 60% at 50% 100%, rgba(255, 138, 61, 0.14), transparent 70%);
 }
-.lp-finale-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: clamp(48px, 7vw, 112px); align-items: start; }
-.lp-finale-main .lp-h1 { max-width: 11em; }
-.lp-finale .lp-play { margin-top: 36px; }
-.lp-controls { padding-top: 12px; }
+.lp-finale-head { margin-bottom: clamp(40px, 5vw, 64px); }
+.lp-finale-head .lp-h1 { max-width: 14em; }
+/* Two equal halves that end on one line: the play card and the controls card, then the menu under both. */
+.lp-finale-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
+.lp-finale-grid > * { display: flex; min-width: 0; }
+.lp-finale-grid .lp-play { flex: 1; margin: 0; max-width: none; }
+.lp-controls {
+  flex: 1; flex-direction: column;
+  padding: clamp(24px, 3vw, 32px); border-radius: var(--r-xl);
+  background: rgba(19, 17, 20, 0.9); box-shadow: inset 0 0 0 1px var(--line);
+}
 .lp-controls h3 { font-size: 20px; font-weight: 600; }
-.lp-controls ul { display: grid; gap: 12px; margin-top: 20px; }
-.lp-controls li { display: flex; align-items: center; gap: 14px; font-size: 16px; color: var(--text-2); }
-.lp-controls li span { display: flex; gap: 6px; min-width: 150px; }
-.lp-controls p { margin-top: 24px; font-size: 14.5px; color: var(--text-3); }
+.lp-controls ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin-top: 20px; }
+.lp-controls li { display: flex; align-items: center; gap: 12px; font-size: 16px; color: var(--text-2); min-width: 0; }
+.lp-controls li span { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.lp-controls p { margin-top: auto; padding-top: 24px; font-size: 14.5px; color: var(--text-3); }
+.lp-finale-menu { margin-top: 24px; }
+@media (max-width: 1180px) {
+  .lp-controls ul { grid-template-columns: minmax(0, 1fr); }
+  .lp-controls li span { flex: none; width: 150px; }
+}
 
 .lp-footer {
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 28px;
-  margin-top: clamp(120px, 14vw, 220px); padding-top: 26px; padding-bottom: max(30px, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  font-size: 14px; color: var(--text-3);
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px 28px;
+  margin-top: clamp(120px, 14vw, 220px); padding-top: 22px; padding-bottom: max(26px, env(safe-area-inset-bottom));
+  font-size: 14px; color: var(--text-2);
 }
-.lp-footer-brand { font-weight: 600; color: var(--text-2); }
-.lp-footer-links { display: flex; gap: 22px; }
+/* The fire burns behind the footer: a dark band under the text keeps it readable, edges fade into the page. */
+.lp-footer::before {
+  content: ''; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw);
+  background: linear-gradient(to bottom, rgba(10, 9, 11, 0.55), rgba(10, 9, 11, 0.82) 40%, rgba(10, 9, 11, 0.82));
+  border-top: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.lp-footer > :nth-child(2) { text-align: center; }
+.lp-footer-brand { font-weight: 600; color: var(--text); justify-self: start; }
+.lp-footer-links { display: flex; gap: 22px; justify-self: end; }
+@media (max-width: 900px) {
+  .lp-footer { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+  .lp-footer-brand, .lp-footer-links { justify-self: center; }
+}
 .lp-footer a, .lp-footer button {
   border: 0; background: none; padding: 6px 0; cursor: pointer;
-  font: inherit; color: var(--text-2); text-decoration: none;
+  font: inherit; color: var(--text); text-decoration: none;
   transition: color 150ms var(--ease);
 }
-.lp-footer a:hover, .lp-footer button:hover { color: var(--text); }
+.lp-footer a:hover, .lp-footer button:hover { color: var(--ember); }
 
 @media (max-width: 1023px) {
   .lp-finale-grid { grid-template-columns: minmax(0, 1fr); }
@@ -1224,7 +1246,7 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
   .lp-btn { padding: 0 18px; }
   .lp-play-actions { gap: 10px; }
   .lp-code i { width: 46px; height: 58px; font-size: 26px; }
-  .lp-controls li span { min-width: 128px; }
+  .lp-controls li span { width: 132px; }
   .lp-manifesto { height: 140vh; }
 }
 

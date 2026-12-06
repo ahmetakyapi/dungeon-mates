@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef } from 'react';
-import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import { motion, useScroll, useTransform } from 'framer-motion';
+import { useReducedMotionSafe } from '../motion/useReducedMotionSafe';
 import { HeroScene } from '../HeroScene';
 import { HeroMenu } from '../HeroMenu';
 import { PlayPanel, type PlayState } from '../PlayPanel';
@@ -23,7 +24,7 @@ import { COUNTS, FLOOR_LORE, lowerWord } from '../landing-data';
  */
 export function HeroSection({ play }: { play: PlayState }) {
   const ref = useRef<HTMLElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
   const drift = useTransform(scrollYProgress, [0, 1], [0, -70]);
   const dim = useTransform(scrollYProgress, [0, 0.8], [1, 0.25]);

@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef } from 'react';
-import { motion, useReducedMotion, useTransform, type MotionValue } from 'framer-motion';
+import { motion, useTransform, type MotionValue } from 'framer-motion';
+import { useReducedMotionSafe } from '../motion/useReducedMotionSafe';
 import { Lines, Near, useScene, useSettle } from '../motion/Reveal';
 import { SpriteCanvas } from '../SpriteCanvas';
 import { CLASSES, CLASS_ROLES, CLASS_SKILLS, CLASS_STATS, word, type PlayerClass } from '../landing-data';
@@ -144,7 +145,7 @@ function PartyStatic() {
 
 export function Party() {
   const ref = useRef<HTMLElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const p = useScene(ref);
   useSettle(ref, p, WINDOWS);
   if (reduce) return <PartyStatic />;

@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef } from 'react';
-import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import { motion, useScroll, useTransform } from 'framer-motion';
+import { useReducedMotionSafe } from '../motion/useReducedMotionSafe';
 import { EVOLUTIONS, EVOLUTION_IDS, SET_BONUSES, type RelicTag } from '../../../../shared/relics';
 import { WEAPON_BY_ID } from '../../../../shared/weapons';
 import { PixelIcon, ICON_NAMES, type IconName } from '@/components/game/ui/PixelIcon';
@@ -49,7 +50,7 @@ function Card({ id, picked }: { id: RelicId; picked: boolean }) {
 
 export function Build() {
   const ref = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionSafe();
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'center 0.55'] });
   const fan = useTransform(scrollYProgress, [0.15, 1], [0, 1], { clamp: true });
   const lift = useTransform(scrollYProgress, [0, 1], [80, 0]);
