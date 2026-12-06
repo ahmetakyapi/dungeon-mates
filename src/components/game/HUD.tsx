@@ -94,14 +94,14 @@ function useSeen<T extends object>(list: readonly T[] | undefined): WeakSet<T> {
 
 // --- Layout ---
 
-type HudLayout = 'wide' | 'portrait' | 'landscape';
+export type HudLayout = 'wide' | 'portrait' | 'landscape';
 
 /**
  * Which arrangement the screen can hold. `portrait` is a phone held upright:
  * the floor header drops under the player frame. `landscape` is a short, wide
  * phone: everything stays in the top row and the map shrinks.
  */
-function useHudLayout(): HudLayout {
+export function useHudLayout(): HudLayout {
   const [layout, setLayout] = useState<HudLayout>('wide');
   useEffect(() => {
     const read = () => {
@@ -673,10 +673,11 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
   // Son Direniş: the whole team is down; a downed hero can lift the one beside them.
   const standing = !isSolo && (standSecs ?? 0) > 0;
   if (standing && !ghost) {
+    line = 'Bütün takım yerde: biri kalkarsa sefer sürer';
     short = touch ? 'yanındakini etkileşimle kaldır' : 'yanındakini R ile kaldır';
     hint = touch
-      ? 'Yerdeki arkadaşına sürün ve etkileşim düğmesini basılı tut: biri kalkarsa sefer sürer'
-      : 'Yerdeki arkadaşına sürün ve R tuşunu basılı tut: biri kalkarsa sefer sürer';
+      ? 'Yerdeki arkadaşına sürün ve etkileşim düğmesini basılı tut'
+      : 'Yerdeki arkadaşına sürün ve R tuşunu basılı tut';
   }
   const strip = touch || layout !== 'wide';
   const R = 15;
@@ -684,7 +685,8 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
 
   return (
     <div className="gh-downed" data-strip={strip ? '' : undefined} data-layout={layout} data-ghost={ghost ? '' : undefined} data-urgent={urgent ? '' : undefined} role="status" aria-live="polite">
-      {standing && (
+      {/* Wide screens: a chip over the card. Phones fold it into the card's one line (the bottom slot is shared). */}
+      {standing && !strip && (
         <p className="gh-stand" data-layout={layout}>
           <Icon name="skull" size={16} />
           <b>Son Direniş</b>
@@ -701,11 +703,19 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
           {secs > 0 ? <b className="gu-num">{secs}</b> : <Icon name={ghost ? 'heart' : 'skull'} size={14} color={ghost ? '#a5d8ff' : 'var(--gu-danger-hi)'} />}
         </span>
         {strip ? (
-          <p className="gh-downed-line">
-            <b>{title}</b>
-            {secs > 0 && <span className="gu-num"> · {secs} sn</span>}
-            <span> · {short}</span>
-          </p>
+          standing ? (
+            <p className="gh-downed-line" data-stand="">
+              <b>Son Direniş</b>
+              <span className="gu-num"> · {standSecs} sn</span>
+              <span> · {ghost ? 'yerdekiler birbirini kaldırabilir' : short}</span>
+            </p>
+          ) : (
+            <p className="gh-downed-line">
+              <b>{title}</b>
+              {secs > 0 && <span className="gu-num"> · {secs} sn</span>}
+              <span> · {short}</span>
+            </p>
+          )
         ) : (
           <div className="gh-downed-text">
             <p className="gh-downed-title"><b>{title}</b>{lastKiller && <span> · Seni {lastKiller} indirdi</span>}</p>

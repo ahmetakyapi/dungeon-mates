@@ -63,7 +63,7 @@ bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectile
   pencere boyunca bekler, yerdekiler kanar ve sürünür, botlar kaldırır, yerde kanayan insan da yanındaki yerdekini R'yi tutarak
   yarı hızla kaldırabilir (`downedReviveMult`); biri kalkarsa sefer sürer, kimse kalkmazsa ya da kanayan kalmazsa yenilgi. Kalan
   saniye `CoopState.lastStand`; HUD'da yere düşme kartının üstünde kırmızı çip "Son Direniş · N sn · Birbirinizi Kaldırın"
-  (telefonda yalnız ad + saniye, kartın satırı ne yapılacağını yazar). Dokunmatikte etkileşim düğmesi yerdeki arkadaşın yanında
+  (telefonda kartın tek satırına katlanır: "Son Direniş · N sn · yanındakini … kaldır"). Dokunmatikte etkileşim düğmesi yerdeki arkadaşın yanında
   da çıkar (tutmak kanaldır). Sunucu tutulan R'yi (`interactHeld`) her girdide günceller (eskiden yalnız ilk girdide
   kopyalanıyor, insanın basılı tutması kanala ulaşmıyordu). Denetim `check:revive`. Botlar kaldırmaya devam eder;
   solo kuralları değişmedi (bekleme süreli yeniden doğuş). Görünüm (`GameRenderer.renderDownedMarker` / `renderGhost`,

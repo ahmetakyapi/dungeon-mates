@@ -245,7 +245,9 @@ export class Camera {
   }
 
   /** The transient card under the HUD (coach hint), shares of the view; bottom 0 = none. */
-  setHudCard(left: number, right: number, bottom: number): void {
+  private cardHard = false;
+  setHudCard(left: number, right: number, bottom: number, hard = false): void {
+    this.cardHard = hard;
     const h = this.hudCols;
     h[9] = left; h[10] = right; h[11] = Math.max(0, Math.min(0.6, bottom));
   }
@@ -576,7 +578,7 @@ export class Camera {
     this.clamp();
     // [camera-safe] Hard limit on the eased centre too (after the map clamp:
     // near the map's top edge a little dark beats a hidden hero).
-    this.safeRange(this.cx, zoom, false);
+    this.safeRange(this.cx, zoom, this.cardHard);
     if (this.cy > this.safeHi) { this.cy = this.safeHi; if (this.ay > this.cy) this.ay = this.cy; }
     else if (this.cy < this.safeLo) { this.cy = this.safeLo; if (this.ay < this.cy) this.ay = this.cy; }
     this.shakeSpent = Math.max(0, this.shakeSpent - dt * SHAKE_DRAIN);

@@ -7,7 +7,7 @@ import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useGameLoop } from '@/hooks/useGameLoop';
 import { useSound } from '@/hooks/useSound';
-import { HUD } from '@/components/game/HUD';
+import { HUD, useHudLayout } from '@/components/game/HUD';
 import { ChallengeRuntime } from '@/components/game/challenges/ChallengeRuntime';
 import { ChallengesButton } from '@/components/game/challenges/ChallengesButton';
 import { CodexButton } from '@/components/game/codex/CodexButton';
@@ -271,12 +271,15 @@ function GamePage() {
   // killed — behind the prologue, boss intro, tutorial and floor transition screens.
   // A shrine's offer waits on the server until this player picks.
   const blessingOffer = (playerId && gameState?.blessingOffers?.[playerId]) || null;
-  // Level-up / relic cards wait in the state too (shared/relics.ts). The picker
-  // opens by itself only when no monster is close; otherwise a HUD chip waits
-  // (B or a click), and Esc puts an open picker away for later.
+  // Level-up / relic cards wait in the state too (shared/relics.ts). The card
+  // strip (BuildPick) opens by itself only when no monster is close and folds
+  // back into the HUD chip when one comes near (unless opened by hand: B or the
+  // chip); Esc puts it away for later. It never blocks movement.
   const buildOffer = (playerId && (phase === 'playing' || phase === 'boss') && gameState?.buildOffers?.[playerId]) || null;
   const [buildPickSeq, setBuildPickSeq] = useState<number | null>(null);
   const [deferredBuildSeq, setDeferredBuildSeq] = useState<number | null>(null);
+  const [buildPickManual, setBuildPickManual] = useState(false);
+  const hudLayout = useHudLayout();
   const buildChainRef = useRef(false);
   const buildPickOpen = buildOffer !== null && buildPickSeq === buildOffer.seq;
 
@@ -285,22 +288,9 @@ function GamePage() {
   const bossIntroCompact = humans > 1;
   const inputBlocked =
     showPauseMenu || showPrologue || (showBossIntro && !bossIntroCompact) || showTutorial ||
-    showFloorTransition || showLoading || buildPickOpen || shopOpenEvent !== null ||
+    showFloorTransition || showLoading || shopOpenEvent !== null ||
     showBuildSheet || blessingOffer !== null;
 
-  // Solo pause: with one person in the room, an open menu, card pick, build
-  // sheet, blessing or story beat stops the world on the server (bots wait too).
-  const wantPause = humans === 1 && (phase === 'playing' || phase === 'boss') &&
-    (showPauseMenu || showPrologue || showBossIntro || showTutorial || buildPickOpen || showBuildSheet || blessingOffer !== null);
-  useEffect(() => {
-    setPaused(wantPause);
-    // Heartbeat: a dropped pause/unpause event (rate limit, reconnect = new
-    // socket id) must not leave the world frozen behind a closed menu or
-    // running behind an open one. Re-assert the wish every few seconds.
-    if (humans !== 1 || (phase !== 'playing' && phase !== 'boss')) return;
-    const t = window.setInterval(() => setPaused(wantPause), PAUSE_HEARTBEAT_MS);
-    return () => window.clearInterval(t);
-  }, [wantPause, setPaused, humans, phase]);
   // Read by the phase effects: in co-op the world never waits for one player.
   const humansRef = useRef(humans);
   humansRef.current = humans;
@@ -330,7 +320,7 @@ function GamePage() {
 
   // Read by the Tab handler without re-binding it on every overlay change.
   const overlayOpenRef = useRef(false);
-  overlayOpenRef.current = showPauseMenu || buildPickOpen || shopOpenEvent !== null || blessingOffer !== null;
+  overlayOpenRef.current = showPauseMenu || shopOpenEvent !== null || blessingOffer !== null;
 
   const handleInput = useCallback(
     (input: PlayerInput) => {
@@ -562,8 +552,15 @@ function GamePage() {
 
   const otherOverlay = showPauseMenu || showPrologue || showBossIntro || showTutorial || showFloorTransition
     || showLoading || shopOpenEvent !== null || blessingOffer !== null || showBuildSheet;
+  // Shown: requested, nothing else on screen, the hero standing, and calm (or opened by hand).
+  const buildStripShown = buildPickOpen && localPlayer !== undefined && localPlayer.alive && !otherOverlay
+    && !gameOverStats && (!threatNear || buildPickManual);
   useEffect(() => {
-    if (!buildOffer) { if (buildPickSeq !== null) setBuildPickSeq(null); return; }
+    if (!buildOffer) {
+      if (buildPickSeq !== null) setBuildPickSeq(null);
+      if (buildPickManual) setBuildPickManual(false);
+      return;
+    }
     if (buildPickSeq === buildOffer.seq || otherOverlay) return;
     // The next card in a queue follows straight on from the last pick.
     if (buildChainRef.current || (!threatNear && deferredBuildSeq !== buildOffer.seq)) {
@@ -578,16 +575,34 @@ function GamePage() {
   }, [buildOffer, pickCard]);
   const deferBuildPick = useCallback(() => {
     buildChainRef.current = false;
+    setBuildPickManual(false);
     setDeferredBuildSeq(buildOffer?.seq ?? null);
     setBuildPickSeq(null);
   }, [buildOffer]);
   const openBuildPick = useCallback(() => {
-    if (buildOffer) setBuildPickSeq(buildOffer.seq);
+    if (!buildOffer) return;
+    setBuildPickManual(true);
+    setBuildPickSeq(buildOffer.seq);
   }, [buildOffer]);
 
-  // B opens a waiting picker.
+  // Solo pause: with one person in the room, an open menu, the card strip, build
+  // sheet, blessing or story beat stops the world on the server (bots wait too).
+  // Co-op never pauses: the strip is small and the hero keeps moving.
+  const wantPause = humans === 1 && (phase === 'playing' || phase === 'boss') &&
+    (showPauseMenu || showPrologue || showBossIntro || showTutorial || buildStripShown || showBuildSheet || blessingOffer !== null);
   useEffect(() => {
-    if (!buildOffer || buildPickOpen) return;
+    setPaused(wantPause);
+    // Heartbeat: a dropped pause/unpause event (rate limit, reconnect = new
+    // socket id) must not leave the world frozen behind a closed menu or
+    // running behind an open one. Re-assert the wish every few seconds.
+    if (humans !== 1 || (phase !== 'playing' && phase !== 'boss')) return;
+    const t = window.setInterval(() => setPaused(wantPause), PAUSE_HEARTBEAT_MS);
+    return () => window.clearInterval(t);
+  }, [wantPause, setPaused, humans, phase]);
+
+  // B opens a waiting strip (also in a fight: by hand it stays up).
+  useEffect(() => {
+    if (!buildOffer || buildStripShown) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'KeyB' || e.repeat) return;
       const el = e.target as HTMLElement | null;
@@ -595,11 +610,12 @@ function GamePage() {
       if (overlayOpenRef.current) return;
       e.preventDefault();
       setShowBuildSheet(false);
+      setBuildPickManual(true);
       setBuildPickSeq(buildOffer.seq);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [buildOffer, buildPickOpen]);
+  }, [buildOffer, buildStripShown]);
 
   const abilityCooldownPct = useMemo(() => {
     if (!localPlayer || localPlayer.abilityCooldownTicks <= 0) return 0;
@@ -1489,11 +1505,11 @@ function GamePage() {
           coopExtra={gameState.coop ? (
             <CoopStrip gameState={gameState} localId={playerId} compact={isTouchDevice} onAction={handleCoopAction} />
           ) : undefined}
-          dockExtra={(gameState.coop || (buildOffer && localPlayer && !buildPickOpen && !otherOverlay && !gameOverStats)) ? (
+          dockExtra={(gameState.coop || (buildOffer && localPlayer && !buildStripShown && !otherOverlay && !gameOverStats)) ? (
             <>
               {gameState.coop && <CoopDock gameState={gameState} localId={playerId} compact={isTouchDevice} onAction={handleCoopAction} />}
               {/* Waiting card pick: in the side column with the other pending decisions, never over the heroes. */}
-              {buildOffer && localPlayer && !buildPickOpen && !otherOverlay && !gameOverStats && (
+              {buildOffer && localPlayer && !buildStripShown && !otherOverlay && !gameOverStats && (
                 <div className="gu gu-hud-tap"><BuildPickChip offer={buildOffer} onOpen={openBuildPick} /></div>
               )}
             </>
@@ -1709,13 +1725,15 @@ function GamePage() {
       </AnimatePresence>
 
       {/* Güç seçimi: seviye kartları ve kalıntı ödülleri */}
-      {buildOffer && localPlayer && buildPickOpen && (
+      {buildOffer && localPlayer && buildStripShown && (
         <BuildPick
           offer={buildOffer}
           player={localPlayer}
           onPick={handlePickCard}
           onReroll={rerollCards}
           onDefer={deferBuildPick}
+          layout={hudLayout}
+          touch={isTouchDevice}
         />
       )}
 

@@ -2629,7 +2629,25 @@ export class GameRenderer {
       r.left / vw, r.right / vw, r.bottom / vh,
     );
     const k = hudBand.card;
-    this.camera.setHudCard(k.left / vw, k.right / vw, k.bottom / vh);
+    this.camera.setHudCard(k.left / vw, k.right / vw, k.bottom / vh, hudBand.cardHard);
+    this.applyBottomBar();
+  }
+
+  /**
+   * [camera-safe] The desktop ability bar, raised to a card standing on the
+   * bottom edge while one is up (the card strip, hudBand.foot).
+   */
+  private baseBarH = 0;
+  private baseBarHalfW = 0;
+  private applyBottomBar(): void {
+    let h = this.baseBarH;
+    let half = this.baseBarHalfW;
+    const f = hudBand.foot, vw = hudBand.vw, vh = hudBand.vh;
+    if (f.top > 0 && vw > 0 && vh > 0) {
+      h = Math.max(h, (vh - f.top) / vh + 0.02);
+      half = Math.max(half, Math.max(Math.abs(f.left - vw / 2), Math.abs(f.right - vw / 2)) / vw + 0.02);
+    }
+    this.camera.setBottomBar(h, half);
   }
 
   private resizeCanvas(): void {
@@ -2648,7 +2666,9 @@ export class GameRenderer {
     const sideways = this.isMobile && w > h && h < 500;
     this.camera.setControlInsets(sideways ? 0.14 : 0, sideways ? 0.12 : 0);
     // [camera-safe] Desktop: the ability bar (~90 px tall, ~390 px wide) at the bottom centre.
-    this.camera.setBottomBar(this.isMobile ? 0 : 96 / Math.max(1, h), this.isMobile ? 0 : 210 / Math.max(1, w) + 0.03);
+    this.baseBarH = this.isMobile ? 0 : 96 / Math.max(1, h);
+    this.baseBarHalfW = this.isMobile ? 0 : 210 / Math.max(1, w) + 0.03;
+    this.applyBottomBar();
     // [camera-guide] Resting (exploration) zoom per device. The camera pulls
     // back from it in fights (×0.93 / ×0.88), boss arenas (×0.86) and to keep
     // teammates in shot; see Camera.ts and CLAUDE.md for the numbers.
