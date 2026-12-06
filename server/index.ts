@@ -4,6 +4,8 @@ import type { ClientEvents, ServerEvents } from '../shared/types';
 import { ROOM_CODE_LENGTH, isPlayerClass, isDifficultyId, isBlessingId, isGameModeId, isTitleId, MAX_BOTS, isBotId } from '../shared/types';
 import { GameRoom } from './GameRoom';
 import { StateStream } from './StateStream';
+import { getArchivedRun } from './RunArchive'; // [leaderboard]
+import { isRunId } from '../shared/types'; // [leaderboard]
 
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -11,6 +13,15 @@ const httpServer = createServer((req, res) => {
   if (req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ status: 'ok', uptime: process.uptime() }));
+    return;
+  }
+  // [leaderboard] Biten seferin özeti, Next'in /api/runs yolu için (sunucudan sunucuya).
+  const runMatch = req.method === 'GET' && req.url ? /^\/runs\/([^/?#]+)$/.exec(req.url) : null;
+  if (runMatch) {
+    const runId = runMatch[1];
+    const summary = isRunId(runId) ? getArchivedRun(runId) : undefined;
+    res.writeHead(summary ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(summary ?? { error: 'not_found' }));
     return;
   }
   res.writeHead(200, { 'Content-Type': 'text/plain' });
@@ -307,13 +318,13 @@ io.on('connection', (socket) => {
     room.handleSelectBlessing(socket.id, data.blessingId);
   });
 
-  socket.on('player:class_select', ({ playerClass, meta, cosmetic }) => {
+  socket.on('player:class_select', ({ playerClass, meta, cosmetic, profileId }) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     if (!isPlayerClass(playerClass)) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
-    room.handleClassSelect(socket.id, playerClass, meta, cosmetic);
+    room.handleClassSelect(socket.id, playerClass, meta, cosmetic, profileId); // [leaderboard] profileId
   });
 
   socket.on('player:ready', () => {

@@ -38,6 +38,7 @@ export * from './horde';
 export * from './time-rush';
 export * from './curses';
 export * from './run-events';
+export * from './leaderboard';
 export * from './puzzles';
 export * from './cosmetics';
 export * from './coop';

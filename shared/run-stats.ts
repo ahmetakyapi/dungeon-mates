@@ -35,6 +35,10 @@ export type PlayerRunStats = {
   blessings: BlessingId[];
   /** İkinci yetenek (C / sağ tık) kaç kez kullanıldı. */
   secondaryUses: number;
+  /** Cihaz profil kimliği (liderlik tablosu; shared/leaderboard.ts). Eski istemcide yok. */
+  profileId?: string;
+  /** Bot yoldaş: liderlik tablosuna satır yazılmaz. */
+  isBot?: boolean;
 };
 
 /** Yenilen bir boss: türü, dövüşün süresi ve o sırada kimsenin düşüp düşmediği. */
@@ -113,13 +117,15 @@ export type RunSummary = {
   modeResult?: ModeResult;
   /** Takım özeti: takım ödülleri, uyumlar, hedefler (yalnız 2+ kişide; shared/coop.ts). */
   coop?: CoopRunSummary;
+  /** Sıralamaya girer mi: geliştirme yardımcısı açıkken sunucu `false` yazar (shared/leaderboard.ts). */
+  ranked?: boolean;
 };
 
 /**
  * Sefer sürerken gönderilen ara özet (`game:run_progress`): aynı sayaçlar, sonuç
  * ve ödül yok. Oyun içi mücadele izleyicisi bunu okur.
  */
-export type RunProgress = Omit<RunSummary, 'outcome' | 'awards' | 'coop'>;
+export type RunProgress = Omit<RunSummary, 'outcome' | 'awards' | 'coop' | 'ranked'>;
 
 const fmt = (n: number): string => Math.round(n).toLocaleString('tr-TR');
 

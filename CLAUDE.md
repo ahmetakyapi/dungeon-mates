@@ -34,7 +34,7 @@ npm run build          # Next production build
 npm run build:server   # tsc -p tsconfig.server.json → dist/server
 npm run start:server   # node dist/server/index.js
 npx tsc --noEmit       # tip kontrolü — her değişiklikten sonra
-npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes · content · maps · modes · weapons · challenges · bots · power · events · puzzles · coopsys · floors · combo · enemies
+npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes · content · maps · modes · weapons · challenges · bots · power · events · puzzles · coopsys · floors · combo · enemies · leaderboard
 ```
 
 `check:*` betikleri `scripts/` altında, sunucusuz çalışır; `check:smoke` ayrıca
@@ -357,6 +357,19 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   telefonda hiç (sayı haritanın "girilen oda" sayısı). Takım arkadaşı duyurusu ("X düştü!") solda parti
   çerçevelerinin altında; kat notları altta (yatay telefonda iki kontrol arasında). Yatay telefonda yere düşme
   kartı kısa şerit. Önsöz / hikâye / boss girişi Enter'ı yakalama aşamasında tüketir (sohbet açılmaz).
+- **Liderlik ve profil** (Neon Postgres, `DATABASE_URL` yalnız Vercel ortamında / yerelde `.env.local`): kurallar saf
+  `shared/leaderboard.ts` (kimlik biçimleri, `rankable`, `summaryToRows`, `playerScore`, tablolar `BOARDS`). Cihaz profili
+  `src/lib/profile.ts` (nanoid, localStorage) `player:class_select` → `profileId` ile gider, sunucu doğrular
+  (`GameRoom.profileIds`, `[leaderboard]` kancaları) → `PlayerRunStats.profileId` / `isBot`; geliştirme yardımcısı açıksa
+  `RunSummary.ranked = false` (`server/RunArchive.ts` → `runsAreRanked`; deneme için üretim dışında `DM_RANK_DEV=1`).
+  **Hile koruması**: biten özet sunucu belleğinde ~2 sa durur, `GET /runs/:runId` (`server/index.ts`); oyun sonu
+  (`components/records/RunLeaderboardResult.tsx`) yalnız `{ runId, profileId }` POST eder, `/api/runs` özeti oyun
+  sunucusundan okuyup idempotent yazar (`src/lib/leaderboard-store.ts`, ON CONFLICT DO NOTHING; ulaşılamazsa 202, istemci
+  bir kez yeniden dener). Botlar ve profilsizler satır almaz, kat geçilmemiş sefer sayılmaz. Tablolar `runs` +
+  `run_players` ilk kullanımda kurulur (`src/lib/db.ts`). Sayfalar `/liderlik` (tablo/mod/zorluk/zaman süzgeci, okumalar
+  `src/lib/leaderboard-cache.ts` ile 60 sn önbellek) ve `/profil/[id]` (`/profil` yerel profile yönlendirir); stiller
+  `styles/records.css`, girişler `RecordsLinks` (landing oyna paneli, lobi, oyun sonu). Oyun sonu tablosu
+  (`RunSummaryPanel`) herkesin satırını sunucu sayaçlarıyla gösterir. Değişiklikten sonra `npm run check:leaderboard`.
 - **Davet bağlantısı** `/game?room=KOD` (isim yok) → `JoinPrompt` isim sorar. Oyuncu adı
   `src/lib/player-name.ts`'te saklanır; solo, "Tekrar Oyna" ve landing formu oradan okur.
 

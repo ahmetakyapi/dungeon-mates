@@ -11,6 +11,7 @@ import { HUD } from '@/components/game/HUD';
 import { ChallengeRuntime } from '@/components/game/challenges/ChallengeRuntime';
 import { ChallengesButton } from '@/components/game/challenges/ChallengesButton';
 import { CodexButton } from '@/components/game/codex/CodexButton';
+import { RecordsLinks } from '@/components/records/RecordsLinks'; // [leaderboard]
 import { applyCodexRun, noteCodexProgress } from '@/lib/codex-store';
 import { StartBoonToggle } from '@/components/game/floors/StartBoonToggle';
 import { setStartBoonPref, startBoonPref } from '@/lib/hints';
@@ -1290,7 +1291,7 @@ function GamePage() {
           onDifficultyChange={setDifficulty}
           difficultyLocked={!!modeDef(mode).fixedDifficulty}
           rulesExtra={<ModePicker value={mode} canEdit={hostId === playerId} onChange={setMode} curses={curses} onCursesChange={setCurses} />}
-          headerExtra={<><ChallengesButton /><CodexButton /></>}
+          headerExtra={<><ChallengesButton /><CodexButton /><RecordsLinks newTab /></>} // [leaderboard] RecordsLinks
           playersExtra={playerId ? <BotControls players={players} canEdit={hostId === playerId} onAdd={addBot} onRemove={removeBot} /> : undefined}
           minPlayers={MIN_PLAYERS_TO_START}
           onStart={startRoom}

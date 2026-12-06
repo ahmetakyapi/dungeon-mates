@@ -1,5 +1,6 @@
 'use client';
 
+import { getProfileId } from '@/lib/profile'; // [leaderboard]
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type {
@@ -690,7 +691,7 @@ export function useGameSocket(): UseGameSocketReturn {
   );
 
   const selectClass = useCallback((playerClass: PlayerClass, meta?: MetaBonusPayload, cosmetic?: CosmeticId) => {
-    socketRef.current?.emit('player:class_select', { playerClass, meta, cosmetic });
+    socketRef.current?.emit('player:class_select', { playerClass, meta, cosmetic, profileId: getProfileId() }); // [leaderboard]
   }, []);
 
   const ready = useCallback(() => {

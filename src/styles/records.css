@@ -1,0 +1,140 @@
+/*
+ * Liderlik tablosu, profil ve oyun sonu sıralama bloğu.
+ * Oyunun menü dili (game-ui.css): sıcak siyah, parşömen metin, tek vurgu kor,
+ * altın ince çizgi. Cam/bulanıklık yok; etiketler ≥12.5px, gövde ≥16px.
+ */
+
+/* ── Sayfa odası ───────────────────────────────────────── */
+
+.rec {
+  position: relative; min-height: 100dvh; overflow-x: hidden;
+  padding: clamp(18px, 4vh, 40px) clamp(14px, 4vw, 48px) clamp(32px, 6vh, 64px);
+  background:
+    radial-gradient(ellipse 70% 40% at 50% 0%, rgba(255, 150, 70, 0.07), transparent 70%),
+    var(--gu-ink);
+}
+.rec-body { position: relative; z-index: 1; width: 100%; max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.rec-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rec-nav-end { display: flex; gap: 8px; flex-wrap: wrap; }
+.rec-head { padding-top: 6px; }
+.rec-head--profile { display: flex; align-items: center; gap: 18px; }
+.rec-profile-name { overflow-wrap: anywhere; }
+.rec-badge {
+  flex: none; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 16px;
+  background: linear-gradient(180deg, var(--gu-panel-hi), var(--gu-panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent), 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.rec-owner { margin-top: 8px; font-size: 14px; color: var(--gu-torch); }
+
+/* ── Bağlantı çifti (Profilim / Liderlik Tablosu) ──────── */
+
+.rec-links { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.rec-links--nav { display: flex; }
+.rec-links--block { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.rec-links--center { display: flex; justify-content: center; }
+.rec-links a { text-decoration: none; }
+
+/* ── Tablo seçimi ──────────────────────────────────────── */
+
+.rec-tabs {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  padding: 4px; border-radius: 12px; background: var(--gu-well); box-shadow: inset 0 0 0 1px var(--gu-line);
+}
+.rec-tabs::-webkit-scrollbar { display: none; }
+.rec-tab {
+  flex: 1 0 auto; text-align: center; padding: 10px 14px; border-radius: 9px; white-space: nowrap;
+  font: 600 15px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); text-decoration: none;
+  transition: color 150ms var(--gu-ease), background 150ms var(--gu-ease);
+}
+.rec-tab:hover { color: var(--gu-parch); background: rgba(239, 230, 214, 0.05); }
+.rec-tab[aria-current='page'] { color: #1d0b02; background: var(--gu-ember); }
+
+.rec-filters { display: flex; flex-direction: column; gap: 10px; }
+.rec-filter { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: start; gap: 10px; }
+.rec-filter-label { padding-top: 8px; font-size: 13.5px; font-weight: 500; color: var(--gu-mute); }
+.rec-filter-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.rec-opt {
+  padding: 7px 12px; border-radius: 999px; font-size: 14px; line-height: 1.2; color: var(--gu-dim); text-decoration: none;
+  box-shadow: inset 0 0 0 1px var(--gu-line-2); transition: color 150ms var(--gu-ease), box-shadow 150ms var(--gu-ease);
+}
+.rec-opt:hover { color: var(--gu-parch); box-shadow: inset 0 0 0 1px rgba(233, 193, 114, 0.4); }
+.rec-opt[aria-current='true'] { color: var(--gu-parch); background: rgba(255, 138, 61, 0.14); box-shadow: inset 0 0 0 1px var(--gu-ember); }
+
+/* ── Tablo ─────────────────────────────────────────────── */
+
+.rec-board { padding: clamp(16px, 2.4vw, 24px); }
+.rec-board-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.rec-list, .rec-runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rec-row, .rec-run {
+  display: grid; grid-template-columns: 40px 34px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 11px 8px; border-top: 1px solid var(--gu-line); border-radius: 8px;
+}
+.rec-run { grid-template-columns: 34px minmax(0, 1fr) auto; }
+.rec-row:first-child, .rec-run:first-child { border-top: 0; }
+.rec-row[data-me] { background: rgba(255, 184, 92, 0.08); box-shadow: inset 3px 0 0 var(--gu-torch); }
+.rec-rank { font-size: 17px; font-weight: 600; color: var(--gu-mute); text-align: center; }
+.rec-row[data-podium='1'] .rec-rank { color: var(--gu-gold); }
+.rec-row[data-podium='2'] .rec-rank { color: #d2d6dc; }
+.rec-row[data-podium='3'] .rec-rank { color: #d4955c; }
+.rec-cls { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--gu-well); box-shadow: inset 0 0 0 1px var(--gu-line); }
+.rec-who { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rec-name { font-weight: 600; font-size: 16px; color: var(--gu-parch); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-name:hover { color: var(--gu-torch); }
+.rec-meta { font-size: 13.5px; color: var(--gu-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-val { font-size: 18px; font-weight: 600; color: var(--gu-parch); text-align: right; white-space: nowrap; }
+.rec-row[data-podium='1'] .rec-val { color: var(--gu-gold); }
+.rec-empty { padding: 28px 8px; }
+.rec-foot { text-align: center; }
+
+.rec-run-title { font-size: 16px; color: var(--gu-parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-outcome { font-weight: 600; color: var(--gu-danger-hi); }
+.rec-run[data-outcome='victory'] .rec-outcome { color: var(--gu-gold); }
+.rec-run-nums { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13.5px; color: var(--gu-mute); white-space: nowrap; }
+.rec-run-nums b { font-size: 15px; color: var(--gu-parch); font-weight: 600; }
+
+/* ── Profil ızgarası ───────────────────────────────────── */
+
+.rec-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.rec-side { display: flex; flex-direction: column; gap: 18px; }
+.rec-card { padding: clamp(16px, 2.2vw, 22px); }
+.rec-stats { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+.rec-ranks, .rec-classes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rec-rank-link { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 8px; padding: 8px 6px; border-radius: 8px; color: var(--gu-parch); text-decoration: none; font-size: 15px; }
+.rec-rank-link:hover { background: rgba(239, 230, 214, 0.04); }
+.rec-rank-n { font-size: 22px; font-weight: 600; color: var(--gu-gold); }
+.rec-classes li { display: grid; grid-template-columns: 110px minmax(0, 1fr) 28px; align-items: center; gap: 10px; padding: 6px 0; font-size: 15px; }
+.rec-classes .gu-num { text-align: right; color: var(--gu-dim); }
+.rec-bar { height: 6px; border-radius: 99px; background: var(--gu-well); overflow: hidden; }
+.rec-bar > span { display: block; height: 100%; border-radius: inherit; opacity: 0.85; }
+
+/* ── Oyun sonu sıralama bloğu ──────────────────────────── */
+
+.rec-result { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 18px; }
+.rec-result-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rec-result-rank { font-size: 17px; font-weight: 600; color: var(--gu-parch); }
+.rec-result-rank b { color: var(--gu-gold); font-family: var(--gu-mono); }
+
+/* ── Telefon ───────────────────────────────────────────── */
+
+@media (max-width: 760px) {
+  .rec-grid { grid-template-columns: minmax(0, 1fr); }
+  .rec-stats { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .rec-filter { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .rec-filter-label { padding-top: 0; }
+  .rec-filter-opts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -14px; padding-right: 14px; }
+  .rec-filter-opts::-webkit-scrollbar { display: none; }
+  .rec-opt { flex: none; }
+  .rec-tab { flex: none; padding: 10px 12px; }
+  .rec-row { grid-template-columns: 28px 30px minmax(0, 1fr) auto; gap: 9px; padding: 11px 4px; }
+  .rec-cls { width: 30px; height: 30px; }
+  .rec-val { font-size: 16.5px; }
+  .rec-date { display: none; }
+  .rec-run { grid-template-columns: 30px minmax(0, 1fr); }
+  .rec-run-nums { grid-column: 2; flex-direction: row; justify-content: flex-start; gap: 14px; }
+  .rec-meta { white-space: normal; }
+  .rec-head--profile { gap: 14px; }
+  .rec-badge { width: 60px; height: 60px; }
+  .rec-nav .gu-btn { padding-left: 10px; padding-right: 10px; }
+}

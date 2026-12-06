@@ -13,6 +13,7 @@ import { ModeTag } from './ModeTag';
 import { ModeResultPanel } from './ModeResultPanel';
 import { CoopSummary } from './coop/CoopSummary';
 import { RunHooks } from './floors/RunHooks';
+import { RunLeaderboardResult } from '@/components/records/RunLeaderboardResult'; // [leaderboard]
 import { Bar, Button, Chip, Panel, Icon, type IconName } from './ui';
 
 type PartyMemberStat = {
@@ -207,6 +208,7 @@ export function GameOverScreen({
           <>
             <RunSummaryPanel summary={runSummary} localPlayerId={localPlayerId} />
             {runSummary.coop && <CoopSummary coop={runSummary.coop} localPlayerId={localPlayerId} />}
+            <RunLeaderboardResult summary={runSummary} /> {/* [leaderboard] */}
           </>
         ) : (
           // No summary from the server (a dropped connection): the client's own totals.

@@ -86,7 +86,7 @@ export type ClientEvents = {
   /** Take one of the blessings a shrine is offering this player. */
   'player:select_blessing': (data: { blessingId: BlessingId }) => void;
   /** `cosmetic`: seçilen görünüm (`shared/cosmetics.ts`); sunucu sınıfa ait olduğunu denetler. */
-  'player:class_select': (data: { playerClass: PlayerClass; meta?: MetaBonusPayload; cosmetic?: CosmeticId }) => void;
+  'player:class_select': (data: { playerClass: PlayerClass; meta?: MetaBonusPayload; cosmetic?: CosmeticId; profileId?: string }) => void;
   'player:ready': () => void;
   'player:input': (data: PlayerInput) => void;
   'player:attack': () => void;

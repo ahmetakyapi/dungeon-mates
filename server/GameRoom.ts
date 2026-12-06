@@ -173,6 +173,8 @@ import { CoopDirector } from './CoopDirector';
 import { FloorDirector } from './FloorDirector';
 import { isPuzzleKind, type PuzzleKind } from '../shared/puzzles';
 import { CLASS_COSMETICS, isCosmeticFor } from '../shared/cosmetics';
+import { archiveRun, runsAreRanked } from './RunArchive'; // [leaderboard]
+import { isProfileId } from '../shared/leaderboard'; // [leaderboard]
 
 type ReadyState = {
   classSelected: boolean;
@@ -350,6 +352,8 @@ export class GameRoom {
   /** Socket id of the player who may change room settings. */
   private hostId = '';
   private readonly runData: Map<Player, RunData> = new Map();
+  /** [leaderboard] Cihaz profil kimliği (sınıf seçiminde gelir); yeniden bağlanmada oyuncu nesnesiyle kalır. */
+  private readonly profileIds: WeakMap<Player, string> = new WeakMap();
   private runSummarySent = false;
   /** ISO week the weekly run was seeded with ('' outside Haftalık Sefer). */
   private weeklyKey = '';
@@ -1648,7 +1652,7 @@ export class GameRoom {
     }
   }
 
-  handleClassSelect(socketId: string, playerClass: PlayerClass, meta?: MetaBonusPayload, cosmetic?: unknown): void {
+  handleClassSelect(socketId: string, playerClass: PlayerClass, meta?: MetaBonusPayload, cosmetic?: unknown, profileId?: unknown): void {
     const player = this.players.get(socketId);
     const readyState = this.readyStates.get(socketId);
     if (!player || !readyState) return;
@@ -1663,6 +1667,7 @@ export class GameRoom {
     // Look only: any id of this class is accepted (unlocks are local for now);
     // anything else falls back to the class default.
     player.state.cosmetic = isCosmeticFor(cosmetic, playerClass) ? cosmetic : undefined;
+    if (isProfileId(profileId)) this.profileIds.set(player, profileId); // [leaderboard]
     // Apply persistent between-run bonuses. Values are clamped because they arrive
     // from client storage, which the player can edit.
     if (meta) {
@@ -4178,6 +4183,8 @@ export class GameRoom {
         deaths: player.totalDeaths,
         blessings: data.blessings.slice(),
         secondaryUses: data.secondaryUses,
+        profileId: this.profileIds.get(player), // [leaderboard]
+        isBot: player.state.isBot || undefined, // [leaderboard]
       });
     }
     return out;
@@ -4193,7 +4200,9 @@ export class GameRoom {
       outcome,
       awards: computeRunAwards(players),
       coop: this.coop.summary(players), // [coop] takım ödülleri
+      ranked: runsAreRanked(), // [leaderboard]
     };
+    archiveRun(summary); // [leaderboard] GET /runs/:runId
     this.io.to(this.roomCode).emit('game:run_summary', summary);
   }
 
