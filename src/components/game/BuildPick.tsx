@@ -273,7 +273,7 @@ function StripCard({
         </span>
         <span className="bp-mini-body">
           <span className="bp-mini-badge" style={{ color }}>
-            {badge}
+            <span className="bp-mini-badge-text">{badge}</span>
             {view.kind === 'relic' && view.rank !== undefined && (
               <span className="gu-rank" aria-label={`Derece ${view.rank} / ${RELIC_MAX_RANK}`}>
                 {Array.from({ length: RELIC_MAX_RANK }, (_, r) => <i key={r} data-on={r < view.rank! ? '' : undefined} />)}

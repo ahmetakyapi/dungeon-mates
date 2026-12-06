@@ -1106,6 +1106,8 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 }
 .bp-mini-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .bp-mini-badge { display: flex; align-items: center; gap: 6px; min-width: 0; font: 600 12.5px/1.2 var(--font-body), system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bp-mini-badge-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bp-mini-badge .gu-rank { flex: none; }
 .bp-mini-badge .gu-rank > i { width: 9px; height: 4px; }
 .bp-mini-name {
   font-family: var(--font-serif, Georgia), Georgia, 'Times New Roman', serif; font-weight: 500; font-variation-settings: 'SOFT' 60;
@@ -1149,7 +1151,8 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .bp-strip[data-layout='landscape'] .bp-mini, .bp-strip[data-layout='portrait'] .bp-mini { min-height: 0; gap: 7px; padding: 7px 8px; align-items: center; }
 .bp-strip[data-layout='landscape'] .bp-mini-avatar, .bp-strip[data-layout='portrait'] .bp-mini-avatar { width: 32px; height: 32px; border-radius: 8px; }
 .bp-strip[data-layout='landscape'] .bp-mini-name, .bp-strip[data-layout='portrait'] .bp-mini-name { font-size: 15.5px; }
-.bp-strip[data-layout='portrait'] .bp-mini-avatar { display: none; }
+/* The cards are ~150 px between the two thumb controls: the icon would cut the name ("Berser…"). */
+.bp-strip[data-layout='landscape'] .bp-mini-avatar, .bp-strip[data-layout='portrait'] .bp-mini-avatar { display: none; }
 .bp-strip[data-layout='portrait'] .bp-mini { align-items: flex-start; padding: 7px 8px 8px; }
 .bp-strip[data-layout='portrait'] .bp-mini-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .bp-strip[data-layout='landscape'] .bp-detail, .bp-strip[data-layout='portrait'] .bp-detail { width: min(320px, calc(100vw - 24px)); }
