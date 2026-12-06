@@ -1240,10 +1240,26 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
 .gh-downed[data-strip][data-layout='landscape'] { bottom: var(--sb); max-width: calc(100vw - 2 * 170px); }
 .gh-downed[data-strip][data-layout='portrait'] { bottom: auto; top: calc(var(--st) + 150px); }
 .gh-downed[data-strip][data-layout='wide'] { bottom: calc(var(--sb) + 8px); max-width: calc(100vw - 2 * 260px); }
+/* Son Direniş (shared/coop.ts LAST_STAND_TUNING): the whole team is down, the run
+   waits a few seconds. One HUD chip (danger accent) above the downed card. */
+.gh-downed:has(.gh-stand) { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.gh-stand {
+  display: inline-flex; align-items: center; gap: 7px; height: var(--chip-h); padding: 0 var(--chip-px) 0 10px;
+  border-radius: 999px; font: var(--chip-font); color: var(--gu-parch); white-space: nowrap; max-width: 100%;
+  background: color-mix(in srgb, var(--gu-danger-hi) 18%, #0e0c0f);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gu-danger-hi) 60%, transparent), 0 6px 18px rgba(0, 0, 0, 0.45);
+  animation: gh-downed-in 0.22s var(--gu-ease, ease-out) both, gh-stand-pulse 1.2s ease-in-out 0.22s infinite;
+}
+.gh-stand > svg { color: var(--gu-danger-hi); flex: none; }
+.gh-stand > b { font-weight: 700; color: #fff; }
+.gh-stand > .gu-num { font: var(--chip-num); color: var(--gu-danger-hi); }
+.gh-stand-tail { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--gu-parch); }
+.gh-stand[data-layout='landscape'] .gh-stand-tail, .gh-stand[data-layout='portrait'] .gh-stand-tail { display: none; }
+@keyframes gh-stand-pulse { 50% { box-shadow: 0 0 0 1px var(--gu-danger-hi), 0 0 16px color-mix(in srgb, var(--gu-danger-hi) 45%, transparent); } }
 @keyframes gh-downed-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes gh-downed-pulse { 50% { transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) {
-  .gh-downed-card, .gh-downed[data-urgent] .gh-downed-ring { animation: none; }
+  .gh-downed-card, .gh-downed[data-urgent] .gh-downed-ring, .gh-stand { animation: none; }
   .gh-downed-fill { transition: none; }
 }
 

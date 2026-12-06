@@ -45,7 +45,7 @@ import { CoopDock, CoopStrip } from '@/components/game/coop/CoopStrip';
 import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
 import type { PlayerInput, GamePhase, PlayerState } from '../../../shared/types';
-import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay, resolveWeapon, WEAPON_BY_ID, WEAPON_PICKUP_RADIUS, comboTierOf } from '../../../shared/types';
+import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay, resolveWeapon, WEAPON_BY_ID, WEAPON_PICKUP_RADIUS, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
 import type { CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
@@ -684,8 +684,21 @@ function GamePage() {
         if (wdx * wdx + wdy * wdy <= WEAPON_PICKUP_RADIUS * WEAPON_PICKUP_RADIUS) { near = true; break; }
       }
     }
+    // …or (co-op) beside a downed teammate: holding the button is the revive
+    // channel. A downed hero can lift too during Son Direniş (LAST_STAND_TUNING).
+    const coop = gameState.coop;
+    if (!near && coop && (localPlayer.alive || (!localPlayer.ghost && (coop.lastStand ?? 0) > 0))) {
+      const r2 = REVIVE_TUNING.radius * REVIVE_TUNING.radius;
+      for (const id in gameState.players) {
+        const mate = gameState.players[id];
+        if (mate.id === localPlayer.id || mate.alive || mate.ghost) continue;
+        const mdx = mate.position.x - localPlayer.position.x;
+        const mdy = mate.position.y - localPlayer.position.y;
+        if (mdx * mdx + mdy * mdy <= r2) { near = true; break; }
+      }
+    }
     setTouchInteractVisible(near);
-  }, [isTouchDevice, localPlayer?.position.x, localPlayer?.position.y, localPlayer?.class, gameState?.dungeon.tiles, gameState?.loot, setTouchInteractVisible]);
+  }, [isTouchDevice, localPlayer?.position.x, localPlayer?.position.y, localPlayer?.class, localPlayer?.alive, localPlayer?.ghost, gameState?.dungeon.tiles, gameState?.loot, gameState?.players, gameState?.coop, setTouchInteractVisible]);
 
   useEffect(() => {
     if (!isTouchDevice || !localPlayer) return;

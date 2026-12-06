@@ -22,6 +22,7 @@ import {
   HORDE_WAVE_TICKS, hordeBossFor, hordeWaveCount, TIMERUSH_FLOORS, TIMERUSH_START_SEC, TIMERUSH_ROOM_BONUS_SEC,
   TIMERUSH_FINAL_BOSS, TICK_RATE, heatOf, curseShards, factsFor, dailyChallenges, DAILY_POOL, WEEKLY_POOL,
   challengeGain, type ChallengeInstance, type HordeState, type RunEventPayload, type TimeRushState,
+  LAST_STAND_TICKS,
 } from '../shared/types';
 
 import { check, section, finish } from './lib/check';
@@ -261,7 +262,7 @@ section('Sonsuz Derinlik (endless)');
   leaveShop(room);
   for (const p of (room['players'] as Map<string, Player>).values()) { p.state.alive = false; p.state.hp = 0; p.totalDeaths = 99; p['respawnTimer'] = 9999; }
   broadcasts.length = 0;
-  tick(room, 2);
+  for (let i = 0; i <= LAST_STAND_TICKS + 2 && room.getPhase() !== 'defeat'; i++) tick(room); // Son Direniş penceresi
   const summary = eventsOf<RunSummary>('game:run_summary').pop();
   check('the run ends in defeat with the depth as its score', room.getPhase() === 'defeat' && summary?.mode === 'endless' && summary.floor === 33, `${room.getPhase()} ${summary?.floor}`);
   room.destroy();
@@ -436,7 +437,7 @@ section('Kuşatma (horde)');
   for (let i = 0; i < HORDE_WAVE_TICKS + 5; i++) { sustain(room); tick(room, 1); }
   check('an unfinished wave gets the next one on top', hordeOf().wave === 2 && hordeOf().remaining > hordeWaveCount(2, 1), `wave ${hordeOf().wave} remaining ${hordeOf().remaining}`);
   for (const p of (room['players'] as Map<string, Player>).values()) { p.state.alive = false; p.state.hp = 0; p.totalDeaths = 99; p['respawnTimer'] = 9999; }
-  tick(room, 2);
+  for (let i = 0; i <= LAST_STAND_TICKS + 2 && room.getPhase() !== 'defeat'; i++) tick(room); // Son Direniş penceresi
   const summary = eventsOf<RunSummary>('game:run_summary').pop();
   check('a wipe ends the siege with the waves held as the score', room.getPhase() === 'defeat' && summary?.modeResult?.kind === 'horde'
     && summary.modeResult.wavesCleared === 0 && summary.modeResult.timeSec > 30, JSON.stringify(summary?.modeResult));
@@ -525,7 +526,7 @@ section('Lanetli Sefer (cursed)');
   const st = eventsOf<GameState>('game:state').pop();
   check('the state carries the loadout', st?.curses?.thick_hide === 3);
   for (const p of (room['players'] as Map<string, Player>).values()) { p.state.alive = false; p.state.hp = 0; p['respawnTimer'] = 9999; }
-  tick(room, 2);
+  for (let i = 0; i <= LAST_STAND_TICKS + 2 && room.getPhase() !== 'defeat'; i++) tick(room); // Son Direniş penceresi
   const summary = eventsOf<RunSummary>('game:run_summary').pop()!;
   check('the summary carries the heat', summary.modeResult?.kind === 'cursed' && summary.modeResult.heat === 7 && summary.party.heat === 7);
   const facts = factsFor(summary, 'a')!;

@@ -7,7 +7,7 @@ import type { Server, Socket } from 'socket.io';
 import { Player } from '../server/entities/Player';
 import { GameRoom } from '../server/GameRoom';
 import type { CoopDirector } from '../server/CoopDirector';
-import { TICK_RATE, DOWN_TUNING, GHOST_TUNING, DIFFICULTY_ORDER, bleedTicksFor, type DungeonRoom, type PlayerInput } from '../shared/types';
+import { TICK_RATE, DOWN_TUNING, GHOST_TUNING, DIFFICULTY_ORDER, LAST_STAND_TICKS, LAST_STAND_TUNING, bleedTicksFor, type DungeonRoom, type PlayerInput } from '../shared/types';
 
 import { check, finish } from './lib/check';
 
@@ -177,12 +177,84 @@ const idle = (p: Player): void => { p.processInput(STILL, [], 0); };
   check('room clear brings the ghost back beside a living teammate', b.state.alive && Math.hypot(b.state.position.x - a.state.position.x, b.state.position.y - a.state.position.y) < 3,
     `${b.state.alive} ${b.state.position.x.toFixed(1)},${b.state.position.y.toFixed(1)}`);
   check('…at low HP, spending a return', b.state.hp <= Math.ceil(b.state.maxHp * GHOST_TUNING.returnHp) && coop.getGhostReturnsLeft() === DOWN_TUNING.hard.roomReturns - 1);
-  // Everyone down at once → defeat (after the return immunity wears off).
+  // Everyone down at once → Son Direniş, not an instant defeat (after the return immunity wears off).
   for (let i = 0; i <= GHOST_TUNING.returnImmunityTicks; i++) idle(b);
   a.takeDamage(1e7);
   b.takeDamage(1e7);
   room['checkGameEnd']();
-  check('everyone down with nobody to help: defeat', room.getPhase() === 'defeat', room.getPhase());
+  check('last human down: no instant defeat, the last stand opens', room.getPhase() !== 'defeat' && coop.getLastStandTicks() > 0,
+    `${room.getPhase()} · ${coop.getLastStandTicks()} tick`);
+  check('…and the HUD gets its seconds', coop.getState()?.lastStand === LAST_STAND_TUNING.windowSec, String(coop.getState()?.lastStand));
+  check('…window is 5-8 s', LAST_STAND_TUNING.windowSec >= 5 && LAST_STAND_TUNING.windowSec <= 8);
+  // B crawls next to A and holds R: a downed teammate lifts A inside the window.
+  b.state.position = { x: a.state.position.x + 0.8, y: a.state.position.y };
+  const inputs = room['playerInputs'] as Map<string, PlayerInput>;
+  inputs.get('b')!.interactHeld = true;
+  let liftedAt = -1;
+  for (let i = 0; i < LAST_STAND_TICKS && room.getPhase() !== 'defeat'; i++) {
+    idle(a); idle(b);
+    coop.updateRevives();
+    room['checkGameEnd']();
+    if (a.state.alive && liftedAt < 0) liftedAt = i;
+  }
+  inputs.get('b')!.interactHeld = false;
+  check('revive inside the window saves the run', a.state.alive && room.getPhase() !== 'defeat' && liftedAt >= 0 && liftedAt < LAST_STAND_TICKS,
+    `${room.getPhase()} · lifted at ${(liftedAt / TICK_RATE).toFixed(1)} s`);
+  check('…a downed lifter is slower than a standing one', liftedAt >= 30 / LAST_STAND_TUNING.downedReviveMult - 2, `${liftedAt} tick`);
+  check('…and the window closes once someone stands', coop.getLastStandTicks() === 0 && coop.getState()?.lastStand === undefined);
+  // A second wipe on the same floor: the window was spent (perFloor 1), defeat at once.
+  for (let i = 0; i <= TICK_RATE; i++) idle(a);
+  a.takeDamage(1e7);
+  room['checkGameEnd']();
+  check('second wipe on the floor: defeat at once', LAST_STAND_TUNING.perFloor === 1 && room.getPhase() === 'defeat', room.getPhase());
+  room.destroy();
+}
+
+// --- Son Direniş: nobody gets up → defeat when the window runs out ---
+{
+  const io: Server = Object.assign(Object.create(null), { to: () => ({ emit: () => {} }) });
+  const sock = (id: string): Socket => Object.assign(Object.create(null), { id, emit: () => {}, join: () => {} });
+  const room = new GameRoom(io, 'REVL', () => {});
+  room.addPlayer(sock('a'), 'A');
+  room.addPlayer(sock('b'), 'B');
+  room.startClassSelect('a');
+  room.handleClassSelect('a', 'warrior'); room.handleReady('a');
+  room.handleClassSelect('b', 'mage'); room.handleReady('b');
+  const players = room['players'] as Map<string, Player>;
+  const coop = room['coop'] as CoopDirector;
+  const a = players.get('a')!;
+  const b = players.get('b')!;
+  // A held R from the client reaches the revive channel (it used to be copied only once).
+  room.handleInput('b', { dx: 0, dy: 0, attack: false, ability: false, interactHeld: true } as PlayerInput);
+  const held = (room['playerInputs'] as Map<string, PlayerInput>).get('b')?.interactHeld === true;
+  room.handleInput('b', { dx: 0, dy: 0, attack: false, ability: false, interactHeld: false } as PlayerInput);
+  check('a held interact key reaches the server input', held && (room['playerInputs'] as Map<string, PlayerInput>).get('b')?.interactHeld === false);
+  b.state.position = { x: a.state.position.x + 6, y: a.state.position.y };
+  a.takeDamage(1e7);
+  room['checkGameEnd']();
+  check('one of two down: the run goes on, no last stand yet', room.getPhase() !== 'defeat' && coop.getLastStandTicks() === 0);
+  b.takeDamage(1e7);
+  let endedAt = -1;
+  for (let i = 0; i <= LAST_STAND_TICKS + 2 && endedAt < 0; i++) {
+    room['checkGameEnd']();
+    if (room.getPhase() === 'defeat') endedAt = i;
+    idle(a); idle(b);
+    coop.updateRevives();
+  }
+  check('no revive: defeat right when the window ends', endedAt >= LAST_STAND_TICKS - 1 && endedAt <= LAST_STAND_TICKS + 1,
+    `${(endedAt / TICK_RATE).toFixed(2)} s (window ${LAST_STAND_TUNING.windowSec} s)`);
+  room.destroy();
+}
+
+// --- solo keeps its rules: no last stand ---
+{
+  const io: Server = Object.assign(Object.create(null), { to: () => ({ emit: () => {} }) });
+  const sock = (id: string): Socket => Object.assign(Object.create(null), { id, emit: () => {}, join: () => {} });
+  const room = new GameRoom(io, 'REVS', () => {});
+  room.isSolo = true;
+  room.addPlayer(sock('s'), 'S');
+  const coop = room['coop'] as CoopDirector;
+  check('solo: the last stand never opens', coop.holdLastStand(true) === false && coop.getLastStandTicks() === 0);
   room.destroy();
 }
 
