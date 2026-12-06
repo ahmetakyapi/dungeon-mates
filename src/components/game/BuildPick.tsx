@@ -9,6 +9,7 @@ import {
 } from '../../../shared/types';
 import { KeyHint, Icon, type IconName } from './ui';
 import { writeHudFoot } from '@/game/renderer/hudBand';
+import { useSound } from '@/hooks/useSound';
 
 export type BuildPickLayout = 'wide' | 'landscape' | 'portrait';
 
@@ -69,6 +70,13 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
   const owned = useMemo(() => decodeRelics(player.relics), [player.relics]);
   const counts = useMemo(() => computeBuild(owned).tagCounts, [owned]);
   const offerKey = `${offer.seq}|${offer.cards.join(',')}`;
+  const sound = useSound();
+
+  // Arrival cue: once per offer (not per reroll), so a new pick is heard even mid-run.
+  useEffect(() => {
+    sound.playMenuOpen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offer.seq]);
 
   // A new offer (next in the queue, or a reroll) unlocks the hand.
   useEffect(() => {
@@ -88,8 +96,9 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
     if (pickedRef.current) return;
     pickedRef.current = true;
     setChosen(id);
+    sound.playButtonClick();
     onPick(id);
-  }, [onPick]);
+  }, [onPick, sound]);
 
   // A pick the server never acknowledged (dropped event): send it again, then free the hand.
   const unlockHand = useCallback(() => { pickedRef.current = false; setChosen(null); }, []);
@@ -200,12 +209,13 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
       )}
       <div className="bp-strip-head">
         <span className="bp-strip-title">
-          <Icon name={isLevel ? 'up' : offer.source === 'boss' ? 'crown' : 'chest'} size={16} />
+          <Icon name={isLevel ? 'up' : offer.source === 'boss' ? 'crown' : 'chest'} size={compact ? 16 : 20} />
           <span className="bp-strip-source">{source}</span>
           <b>{title}</b>
           {offer.queued > 0 && <span className="bp-strip-queue"><span className="gu-num">+{offer.queued}</span> sırada</span>}
         </span>
         {branchPick && !compact && <span className="bp-strip-lede">Seferin sonuna kadar geçerli</span>}
+        {!branchPick && !touch && <span className="bp-strip-lede">Birini seç · <KeyHint>1</KeyHint><KeyHint>2</KeyHint><KeyHint>3</KeyHint></span>}
         <span className="bp-strip-actions">
           {offer.rerollable && (
             <button type="button" className="bp-strip-btn" onClick={onReroll} disabled={!canReroll}
@@ -224,7 +234,7 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
         </span>
       </div>
 
-      <div className="bp-strip-cards" onPointerLeave={(e) => { if (e.pointerType === 'mouse') setPeek(null); }}>
+      <div key={offer.seq} className="bp-strip-cards" onPointerLeave={(e) => { if (e.pointerType === 'mouse') setPeek(null); }}>
         {views.map((v, i) => (
           <StripCard
             key={v.id}
@@ -269,6 +279,8 @@ function StripCard({
   const color = branchPick && view.talent ? BRANCH_COLOR[view.talent.branch] : view.color;
   const badge = branchPick && branchInfo ? `${branchInfo.name} Dalı` : view.badge;
   const name = branchPick && branchInfo ? branchInfo.name : view.name;
+  // Frame glow by rarity: relics carry theirs; a talent reads as rare, a boon as common.
+  const tier = view.rarity ?? (view.kind === 'talent' ? 'rare' : 'common');
 
   // Touch: a tap picks, a long press opens the details (release closes them, no pick).
   const pressTimer = useRef<number | null>(null);
@@ -283,7 +295,8 @@ function StripCard({
         className="bp-mini"
         disabled={disabled}
         data-chosen={selected ? '' : undefined}
-        style={{ ['--c' as string]: color } as CSSProperties}
+        data-tier={tier}
+        style={{ ['--c' as string]: color, ['--i' as string]: index } as CSSProperties}
         aria-describedby={`bp-detail-${index}`}
         onMouseDown={(e) => e.preventDefault()}
         onPointerEnter={(e) => { if (e.pointerType === 'mouse') onPeek(index); }}
@@ -317,10 +330,14 @@ function StripCard({
           </span>
           <span className="bp-mini-name">{name}</span>
           {!compact && <span className="bp-mini-text">{branchPick && branchInfo ? branchInfo.description : view.text}</span>}
-          {!compact && view.tags.length > 0 && (
+          {view.tags.length > 0 && (
             <span className="bp-mini-tags">
-              {view.tags.map((t) => <TagCount key={t} tag={t} counts={counts} upgrade={!!view.upgrade} />)}
-              {(view.setHint || view.evolutionHint) && <Icon name="spark" size={14} color="var(--gu-gold)" />}
+              {view.tags.slice(0, compact ? 2 : 3).map((t) => <TagCount key={t} tag={t} counts={counts} upgrade={!!view.upgrade} named={!compact} />)}
+              {(view.setHint || view.evolutionHint) && (
+                <span className="bp-mini-spark" title={view.setHint ? `Set: ${view.setHint}` : view.evolutionHint}>
+                  <Icon name="spark" size={14} color="var(--gu-gold)" />{!compact && (view.setHint ? 'Set Açar' : 'Evrim')}
+                </span>
+              )}
             </span>
           )}
         </span>
@@ -351,11 +368,15 @@ function StripCard({
 function TagCount({ tag, counts, upgrade, named = false }: { tag: RelicTag; counts: Record<RelicTag, number>; upgrade: boolean; named?: boolean }) {
   const info = RELIC_TAG_INFO[tag];
   const after = upgrade ? counts[tag] : counts[tag] + 1;
+  const shown = Math.min(after, SET_MAX);
+  // This card reaches a set threshold (2 or 3 relics of the tag): the badge lights up.
+  const reaches = !upgrade && (after === 2 || after === SET_MAX);
   return (
-    <span className="bp-tag" style={{ ['--c' as string]: info.color } as CSSProperties} title={`${info.name} seti ${Math.min(after, SET_MAX)}/${SET_MAX}`}>
+    <span className="bp-tag" data-set={reaches ? '' : undefined} style={{ ['--c' as string]: info.color } as CSSProperties}
+      title={`${info.name} seti ${shown}/${SET_MAX}`}>
       <Icon name={info.icon as IconName} size={14} />
       {named && info.name}
-      <span className="gu-num">{Math.min(after, SET_MAX)}/{SET_MAX}</span>
+      <span className="gu-num">{shown}/{SET_MAX}</span>
     </span>
   );
 }

@@ -1071,13 +1071,23 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .bp-strip {
   --sl: max(14px, env(safe-area-inset-left)); --sr: max(14px, env(safe-area-inset-right)); --sb: max(14px, env(safe-area-inset-bottom));
   position: fixed; z-index: 55; left: 50%; bottom: calc(var(--sb) + 100px); transform: translateX(-50%);
-  width: min(780px, calc(100vw - 2 * 260px)); display: flex; flex-direction: column; gap: 6px; pointer-events: none;
-  animation: bp-strip-in 0.2s var(--gu-ease, ease-out) both;
+  width: min(940px, calc(100vw - 2 * 230px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  animation: bp-strip-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+/* Presence without a wall: a soft dark pool behind the strip (desktop), so the cards read over a busy floor. */
+.bp-strip:not([data-touch])::before {
+  content: ''; position: absolute; z-index: -1; inset: -36px -80px -24px; pointer-events: none;
+  background: radial-gradient(ellipse 60% 70% at 50% 62%, rgba(5, 4, 8, 0.62), rgba(5, 4, 8, 0.3) 55%, transparent 78%);
 }
 .bp-strip > * { pointer-events: auto; }
 .bp-strip[data-layout='landscape'] { --sb: max(8px, env(safe-area-inset-bottom)); bottom: var(--sb); width: auto; left: calc(var(--sl) + 140px); right: calc(var(--sr) + 192px); transform: none; gap: 4px; }
 .bp-strip[data-layout='portrait'] { top: auto; bottom: calc(var(--touch-arc-h, 200px) + 6px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; transform: none; gap: 4px; }
-@keyframes bp-strip-in { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+@keyframes bp-strip-in { from { opacity: 0; translate: 0 22px; } to { opacity: 1; translate: 0 0; } }
+/* Each card deals in after the strip (staggered by --i); individual translate/scale so the hover transform stays free. */
+@keyframes bp-card-in { from { opacity: 0; translate: 0 18px; scale: 0.9; } 70% { opacity: 1; scale: 1.03; } to { opacity: 1; translate: 0 0; scale: 1; } }
+/* The rarity glow flares once on arrival, then rests. */
+@keyframes bp-glow-in { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: var(--glow-rest, 0.45); } }
+@keyframes bp-set-pulse { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 70%, transparent), 0 0 0 color-mix(in srgb, var(--c) 0%, transparent); } 50% { box-shadow: 0 0 0 1px var(--c), 0 0 12px color-mix(in srgb, var(--c) 60%, transparent); } }
 
 /* Solo, opened by hand: the world waits. Said plainly on the strip, above its head (a movement key folds it). */
 .bp-strip-paused {
@@ -1096,6 +1106,13 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   background: color-mix(in srgb, var(--gu-gold) 16%, #0e0c0f); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gu-gold) 55%, transparent);
 }
 .bp-strip-title > svg { color: var(--gu-gold); flex: none; }
+.bp-strip:not([data-touch]) .bp-strip-title {
+  height: 36px; padding: 0 16px 0 12px; gap: 9px; font-size: 15px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gu-gold) 26%, #14100c), color-mix(in srgb, var(--gu-gold) 12%, #0e0c0f));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gu-gold) 75%, transparent), 0 0 22px color-mix(in srgb, var(--gu-gold) 30%, transparent);
+}
+.bp-strip:not([data-touch]) .bp-strip-title > b { font-family: var(--font-serif, Georgia), Georgia, serif; font-weight: 600; font-size: 19px; letter-spacing: 0.005em; }
+.bp-strip-lede .gu-key { margin: 0 0 0 3px; }
 .bp-strip-title > b { font-weight: 700; color: #fff; }
 .bp-strip-source { color: var(--gu-gold); }
 .bp-strip-queue { color: var(--gu-dim); }
@@ -1113,21 +1130,37 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .bp-strip-btn .gu-key { margin: 0; }
 .bp-strip[data-touch] .bp-strip-btn { padding: 0 10px; }
 
-.bp-strip-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bp-strip-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .bp-slot { position: relative; min-width: 0; }
 .bp-mini {
   --c: var(--gu-gold);
-  position: relative; display: flex; align-items: flex-start; gap: 10px; width: 100%; height: 100%; min-height: 64px; padding: 9px 10px 10px 9px;
+  position: relative; display: flex; align-items: flex-start; gap: 11px; width: 100%; height: 100%; min-height: 88px; padding: 12px 12px 12px 11px;
   text-align: left; border: 0; border-radius: var(--gh-r); cursor: pointer; color: var(--gu-parch);
   background: linear-gradient(180deg, rgba(30, 25, 23, 0.95), rgba(14, 12, 15, 0.94) 46%);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 45%, rgba(201, 164, 104, 0.25)), var(--gh-bevel), 0 8px 22px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, rgba(201, 164, 104, 0.25)), var(--gh-bevel), 0 8px 22px rgba(0, 0, 0, 0.5);
   transition: transform 140ms var(--gu-ease), box-shadow 140ms var(--gu-ease);
+  animation: bp-card-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; animation-delay: calc(var(--i, 0) * 80ms + 90ms);
 }
+/* Rarity frame: a coloured top edge and a glow behind the card (stronger for rarer cards). */
+.bp-mini::before {
+  content: ''; position: absolute; left: 10px; right: 10px; top: 0; height: 3px; border-radius: 0 0 3px 3px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--c) 18%, var(--c) 82%, transparent);
+}
+.bp-mini::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  box-shadow: 0 0 var(--glow-r, 14px) color-mix(in srgb, var(--c) var(--glow-a, 30%), transparent), inset 0 0 18px color-mix(in srgb, var(--c) 12%, transparent);
+  animation: bp-glow-in 1.1s var(--gu-ease) forwards; animation-delay: calc(var(--i, 0) * 80ms + 160ms);
+}
+.bp-mini[data-tier='common'] { --glow-r: 10px; --glow-a: 18%; --glow-rest: 0.25; }
+.bp-mini[data-tier='rare'] { --glow-r: 16px; --glow-a: 34%; --glow-rest: 0.45; }
+.bp-mini[data-tier='epic'] { --glow-r: 22px; --glow-a: 45%; --glow-rest: 0.6; }
+.bp-mini[data-tier='legendary'] { --glow-r: 28px; --glow-a: 55%; --glow-rest: 0.8; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 14%, rgba(30, 25, 23, 0.96)), rgba(14, 12, 15, 0.95) 52%); }
+.bp-strip:not([data-touch]) .bp-mini:hover:not(:disabled) { transform: translateY(-3px); }
 .bp-slot[data-open] .bp-mini, .bp-mini:focus-visible { box-shadow: 0 0 0 2px var(--c), var(--gh-bevel), 0 10px 26px rgba(0, 0, 0, 0.55); outline: 0; transform: translateY(-2px); }
 .bp-mini[data-chosen] { box-shadow: 0 0 0 2px var(--gu-gold), 0 0 18px color-mix(in srgb, var(--gu-gold) 45%, transparent); }
 .bp-mini:disabled { opacity: 0.4; cursor: default; }
 .bp-mini-avatar {
-  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9px; color: var(--c);
+  flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 10px; color: var(--c);
   background: color-mix(in srgb, var(--c) 16%, #0e0c0f); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, transparent);
 }
 .bp-mini-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
@@ -1137,15 +1170,20 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .bp-mini-badge .gu-rank > i { width: 9px; height: 4px; }
 .bp-mini-name {
   font-family: var(--font-serif, Georgia), Georgia, 'Times New Roman', serif; font-weight: 500; font-variation-settings: 'SOFT' 60;
-  font-size: 18px; line-height: 1.15; color: var(--gu-parch); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 19px; line-height: 1.15; color: var(--gu-parch); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .bp-mini-text {
   font: 500 14px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-dim);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .bp-mini-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; }
-.bp-mini-key { position: absolute; top: 6px; right: 6px; margin: 0 !important; }
-.bp-mini:has(.bp-mini-key) .bp-mini-badge { padding-right: 26px; }
+.bp-mini-key {
+  position: absolute; top: 7px; right: 7px; margin: 0 !important; min-width: 24px; height: 24px; justify-content: center;
+  font: 700 13.5px/1 var(--gu-mono) !important; color: #fff !important; border-color: color-mix(in srgb, var(--c) 70%, transparent) !important;
+  background: color-mix(in srgb, var(--c) 22%, #0e0c0f) !important; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+.bp-mini-spark { display: inline-flex; align-items: center; gap: 3px; font: 700 12.5px/1 var(--font-body), system-ui, sans-serif; color: var(--gu-gold); }
+.bp-mini:has(.bp-mini-key) .bp-mini-badge { padding-right: 32px; }
 .bp-tag {
   --c: var(--gu-dim);
   display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 999px;
@@ -1153,6 +1191,8 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   background: color-mix(in srgb, var(--c) 12%, #0e0c0f); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 42%, transparent);
 }
 .bp-tag .gu-num { font: 600 12.5px/1 var(--gu-mono); }
+/* The card reaches a set threshold (2/3 or 3/3): the badge lights up and breathes. */
+.bp-tag[data-set] { color: #fff; background: color-mix(in srgb, var(--c) 30%, #0e0c0f); animation: bp-set-pulse 1.6s ease-in-out infinite; }
 
 .bp-detail {
   --gh-edge: color-mix(in srgb, var(--c) 60%, transparent); --gh-fill: rgba(12, 10, 13, 0.97); --gh-fill-hi: rgba(30, 25, 23, 0.97);
@@ -1177,6 +1217,9 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .bp-strip[data-layout='landscape'] .bp-mini, .bp-strip[data-layout='portrait'] .bp-mini { min-height: 0; gap: 7px; padding: 7px 8px; align-items: center; }
 .bp-strip[data-layout='landscape'] .bp-mini-avatar, .bp-strip[data-layout='portrait'] .bp-mini-avatar { width: 32px; height: 32px; border-radius: 8px; }
 .bp-strip[data-layout='landscape'] .bp-mini-name, .bp-strip[data-layout='portrait'] .bp-mini-name { font-size: 15.5px; }
+.bp-strip[data-layout='landscape'] .bp-mini-tags, .bp-strip[data-layout='portrait'] .bp-mini-tags { gap: 3px; margin-top: 1px; }
+.bp-strip[data-layout='landscape'] .bp-tag, .bp-strip[data-layout='portrait'] .bp-tag { height: 19px; padding: 0 5px; gap: 3px; }
+.bp-strip[data-layout='landscape'] .bp-mini::before, .bp-strip[data-layout='portrait'] .bp-mini::before { left: 6px; right: 6px; height: 2px; }
 /* The cards are ~150 px between the two thumb controls: the icon would cut the name ("Berser…"). */
 .bp-strip[data-layout='landscape'] .bp-mini-avatar, .bp-strip[data-layout='portrait'] .bp-mini-avatar { display: none; }
 .bp-strip[data-layout='portrait'] .bp-mini { align-items: flex-start; padding: 7px 8px 8px; }
@@ -1193,7 +1236,8 @@ html[data-dm-pick] .gh-pow-wrap:not([data-touch]) { bottom: calc(var(--sb, 14px)
 html[data-dm-pick] .fl-coach { opacity: 0; visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
-  .bp-strip, .bp-mini, .bp-detail { animation: none; transition: none; }
+  .bp-strip, .bp-mini, .bp-detail, .bp-tag[data-set] { animation: none; transition: none; }
+  .bp-mini::after { animation: none; opacity: var(--glow-rest, 0.45); }
   .bp-slot[data-open] .bp-mini { transform: none; }
 }
 
@@ -1505,4 +1549,136 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
 @media (pointer: coarse) { .gu-keyonly { display: none !important; } }
 @media (max-height: 520px) and (orientation: landscape) {
   .go-tile > span:first-child { font-size: 13px; gap: 6px; }
+}
+
+/* ── Silah karşılaştırması (hud/WeaponHud.tsx → WeaponCompareCard) ──
+   İki sütun: "Şu an" (elindeki) ve yeni / envanterdeki. Üstte tek satır hüküm,
+   satırlarda mutlak değerler, yeni tarafta oyuncunun gözünden ▲ yeşil / ▼ kırmızı. */
+.gh-wcmp {
+  --c: var(--gu-gold); --g: var(--gu-gold);
+  width: min(25rem, calc(100vw - 1.5rem)); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 11px;
+  border-radius: var(--gh-r, 10px); color: var(--gu-parch);
+  background: linear-gradient(180deg, rgba(24, 20, 20, 0.97), rgba(11, 10, 13, 0.97) 50%);
+  box-shadow: 0 0 0 1.5px var(--c), 0 0 0 3px #05060a, 0 0 22px color-mix(in srgb, var(--g) 40%, transparent), 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+.gh-wcmp-verdict {
+  display: block; margin: 0; padding: 5px 9px; border-radius: 8px;
+  font: 600 13.5px/1.25 var(--font-body), system-ui, sans-serif; color: var(--gu-danger-hi);
+  background: color-mix(in srgb, var(--gu-danger-hi) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gu-danger-hi) 35%, transparent);
+}
+.gh-wcmp-verdict[data-up] { color: var(--gu-good); background: color-mix(in srgb, var(--gu-good) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gu-good) 40%, transparent); }
+.gh-wcmp-verdict > b { font-weight: 700; color: #fff; margin: 0 6px 0 5px; }
+.gh-wcmp-detail { color: var(--gu-parch); font-weight: 500; }
+.gh-wcmp-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; row-gap: 4px; align-items: center; }
+.gh-wcmp-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.gh-wcmp-head[data-new] { padding-left: 8px; border-left: 2px solid var(--c); }
+.gh-wcmp-tag { font: 600 12.5px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
+.gh-wcmp-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gh-wcmp-name > b { font: 700 15px/1.15 var(--font-body), system-ui, sans-serif; color: var(--c); min-width: 0; }
+.gh-wcmp-rarity { font: 600 12.5px/1.2 var(--font-body), system-ui, sans-serif; color: var(--c); opacity: 0.85; }
+.gh-wcmp-effect { font: 500 12.5px/1.3 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); align-self: start; }
+.gh-wcmp-label { font: 600 12.5px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); white-space: nowrap; }
+.gh-wcmp[data-compact] .gh-wcmp-label { white-space: normal; max-width: 4.6rem; }
+.gh-wcmp[data-compact] .gh-wcmp-grid { column-gap: 7px; }
+.gh-wcmp-val { font: 600 13.5px/1.2 var(--gu-mono); color: var(--gu-parch); white-space: nowrap; }
+.gh-wcmp-val[data-dir] { padding-left: 10px; }
+.gh-wcmp-val[data-dir='1'] { color: var(--gu-good); }
+.gh-wcmp-val[data-dir='-1'] { color: var(--gu-danger-hi); }
+.gh-wcmp-val > i { font-style: normal; margin-left: 4px; font-size: 11px; }
+.gh-wcmp-status { margin: 0; text-align: center; font: 700 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-gold); }
+.gh-wcmp[data-compact] { width: min(21rem, calc(100vw - 1rem)); gap: 5px; padding: 7px 9px 8px; }
+.gh-wcmp[data-compact] .gh-wcmp-verdict { padding: 3px 7px; font-size: 12.5px; }
+.gh-wcmp[data-compact] .gh-wcmp-name > b { font-size: 13.5px; }
+.gh-wcmp[data-compact] .gh-wcmp-grid { row-gap: 2px; }
+.gh-wcmp[data-compact] .gh-wcmp-val { font-size: 12.5px; }
+.gh-wcmp-label > small { font: inherit; font-weight: 500; }
+/* Compact: the value columns may wrap their (long) names and specials, never overflow the card. */
+.gh-wcmp[data-compact] .gh-wcmp-val { white-space: normal; overflow-wrap: anywhere; }
+.gh-wcmp[data-compact] .gh-wcmp-val[data-dir] { padding-left: 8px; }
+.gh-wcmp[data-compact] .gh-wcmp-name { flex-direction: column; align-items: flex-start; gap: 2px; }
+.gh-wcmp[data-compact] .gh-wcmp-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Another class's weapon: one line, no comparison. */
+.gh-wcmp-foreign {
+  display: inline-flex; align-items: center; gap: 7px; height: var(--chip-h); padding: 0 var(--chip-px) 0 8px; border-radius: 999px;
+  font: var(--chip-font); color: var(--gu-dim); background: rgba(11, 10, 13, 0.94); box-shadow: 0 0 0 1px var(--c);
+}
+.gh-wcmp-foreign > b { color: var(--c); font-weight: 700; }
+
+/* Kuşanma / envanter tostu */
+.gh-wtoast {
+  --c: var(--gu-gold);
+  pointer-events: none; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 1.5rem); padding: 6px 14px 6px 8px;
+  border-radius: 999px; font: 600 14px/1.25 var(--font-body), system-ui, sans-serif; color: var(--gu-parch);
+  background: rgba(11, 10, 13, 0.95); box-shadow: 0 0 0 1.5px var(--c), 0 0 20px color-mix(in srgb, var(--c) 35%, transparent);
+}
+.gh-wtoast b { color: var(--c); font-weight: 700; }
+.gh-wtoast em { font-style: normal; font-family: var(--gu-mono); color: var(--gu-danger-hi); }
+.gh-wtoast em[data-up] { color: var(--gu-good); }
+.gh-wtoast-dim { color: var(--gu-dim); }
+@media (max-height: 520px) { .gh-wtoast { font-size: 13px; padding: 4px 12px 4px 6px; } }
+
+/* ── Silah envanteri (hud/WeaponInventory.tsx): sağ sütunda çip, altında panel ── */
+.gh-inv-wrap { position: relative; display: flex; flex-direction: column; align-items: flex-end; }
+.gu-hud[data-layout='landscape'] .gh-inv-wrap { grid-column: 2; }
+.gh-inv-chip { cursor: pointer; border: 0; }
+.gh-inv-chip[data-open] { box-shadow: 0 0 0 1.5px var(--c), 0 0 14px color-mix(in srgb, var(--c) 35%, transparent); }
+.gh-inv-chip .gu-key { margin: 0; }
+.gh-inv-panel {
+  --gh-edge: rgba(201, 164, 104, 0.45); --gh-fill: rgba(12, 10, 13, 0.97); --gh-fill-hi: rgba(30, 25, 23, 0.97);
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: min(27rem, calc(100vw - 2rem));
+  display: flex; flex-direction: column; gap: 8px; padding: 10px;
+}
+.gh-inv-wrap[data-touch] .gh-inv-panel {
+  position: fixed; right: auto; left: 50%; translate: -50% 0; top: calc(var(--hud-band-end, 18%) + 6px); width: min(23rem, calc(100vw - 1rem));
+  max-height: calc(100vh - var(--hud-band-end, 18%) - 12px); overflow-y: auto; gap: 6px; padding: 8px;
+}
+.gh-inv-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gh-inv-head > b { font: 700 15px/1.2 var(--font-body), system-ui, sans-serif; color: #fff; white-space: nowrap; }
+.gh-inv-sub { font: 500 12.5px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.gh-inv-close {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 6px 0 8px; border: 0; border-radius: 999px; cursor: pointer;
+  color: var(--gu-parch); background: rgba(14, 12, 15, 0.9); box-shadow: 0 0 0 1px rgba(201, 164, 104, 0.4);
+}
+.gh-inv-close .gu-key { margin: 0; }
+.gh-inv-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.gh-inv-slot {
+  --c: var(--gu-gold);
+  position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 48px; padding: 6px 8px; border: 0; border-radius: 9px;
+  text-align: left; color: var(--gu-parch); background: rgba(20, 17, 18, 0.95); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent);
+}
+button.gh-inv-slot { cursor: pointer; transition: box-shadow 120ms var(--gu-ease), transform 120ms var(--gu-ease); }
+button.gh-inv-slot:hover, .gh-inv-slot[data-focus] { box-shadow: 0 0 0 2px var(--c), 0 0 14px color-mix(in srgb, var(--c) 35%, transparent); transform: translateY(-1px); }
+.gh-inv-slot[data-busy] { opacity: 0.6; }
+.gh-inv-slot[data-hand] { background: color-mix(in srgb, var(--c) 12%, #0e0c0f); }
+.gh-inv-slot[data-empty] { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); background: transparent; justify-content: center; }
+.gh-inv-slot-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.gh-inv-slot-text > b { font: 700 13.5px/1.15 var(--font-body), system-ui, sans-serif; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gh-inv-slot-text > span { font: 600 12.5px/1.15 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gh-inv-slot-text > span[data-up] { color: var(--gu-good); }
+.gh-inv-slot-text > span:not([data-up]):not(:only-child) { color: var(--gu-danger-hi); }
+.gh-inv-slot[data-hand] .gh-inv-slot-text > span { color: var(--gu-gold); }
+.gh-inv-key { position: absolute; top: 4px; right: 4px; margin: 0 !important; }
+.gh-inv-panel .gh-wcmp { width: 100%; box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent); }
+.gh-inv-equip {
+  height: 40px; border: 0; border-radius: 10px; cursor: pointer; font: 700 14.5px/1 var(--font-body), system-ui, sans-serif; color: #1c1206;
+  background: linear-gradient(180deg, #f4d99c, #d4ad68); box-shadow: 0 0 0 1px #05060a;
+}
+.gh-inv-equip:disabled { opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) { button.gh-inv-slot, button.gh-inv-slot:hover { transition: none; transform: none; } }
+/* A weapon card while the card strip is up (desktop): it stands above the strip, never on it. */
+html[data-dm-pick] [data-weapon-prompt-slot]:not([data-touch]) { bottom: calc(var(--bp-top, 300px) + 10px); }
+/* Touch: the panel stands over the touch canvas (it would take the taps) and over the top band. */
+.gh-inv-wrap[data-touch] .gh-inv-panel { z-index: 56; }
+/* Sideways phone: between the two thumb controls, slots in a column on the left, the comparison on the right. */
+@media (max-height: 520px) {
+  .gh-inv-wrap[data-touch] .gh-inv-panel {
+    top: max(6px, env(safe-area-inset-top)); left: var(--touch-joy-w, 170px); right: var(--touch-arc-w, 230px); translate: none;
+    width: auto; max-height: calc(100vh - 12px); display: grid; grid-template-columns: minmax(0, 0.68fr) minmax(0, 1.32fr);
+    grid-template-areas: 'head head' 'slots cmp' 'eq cmp'; align-items: start; column-gap: 8px;
+  }
+  .gh-inv-wrap[data-touch] .gh-inv-head { grid-area: head; }
+  .gh-inv-wrap[data-touch] .gh-inv-slots { grid-area: slots; grid-template-columns: minmax(0, 1fr) !important; }
+  .gh-inv-wrap[data-touch] .gh-inv-panel .gh-wcmp { grid-area: cmp; width: 100%; }
+  .gh-inv-wrap[data-touch] .gh-inv-equip { grid-area: eq; height: 36px; font-size: 13.5px; }
+  .gh-inv-wrap[data-touch] .gh-inv-slot { min-height: 40px; padding: 4px 7px; }
 }

@@ -78,11 +78,34 @@ eskiden R'ydi), Esc yakalama aşamasında şeridi kapatır (duraklatma menüsü 
 ilerlemesi n/3, set ve evrim ipucu) üstüne gelince / odakta ya da dokunmatikte basılı tutunca (380 ms; bırakınca kapanır,
 seçmez) kartın üstünde açılır. Yakında canavar yoksa kendiliğinden açılır, dövüş
 yaklaşınca çipe katlanır (B ya da çiple elle açılan şerit dövüşte de kalır); yerdeyken ve başka bir pencere açıkken
-görünmez. **Duraklatma**: kendiliğinden açılan şerit dünyayı hiç durdurmaz (eskiden soloda sessizce donduruyordu, WASD
+görünmez. HUD'un kendi pencereleri de sayılır: M ile büyük harita ve I ile silah envanteri açıkken şerit katlanır, kapanınca
+geri gelir (`lib/hud-windows.ts` → `useHudWindow`, `GameClient` `otherOverlay`; eskiden "Seviye 2 · Yolunu Seç" açık haritanın
+üstüne biniyordu). Yeni bir HUD penceresi `useHudWindow('<ad>', open)` ile kaydolur. **Duraklatma**: kendiliğinden açılan şerit dünyayı hiç durdurmaz (eskiden soloda sessizce donduruyordu, WASD
 bozuk sanılıyordu). Solo (tek insan, botlar sayılmaz) B ya da çiple elle açılan şerit durdurur ve bunu şeridin üstünde
 söyler ("Oyun Durdu · Kartını Seç", "Yürü ve devam et" / dokunmatikte "Oyuna dokun ve devam et"); herhangi bir hareket
 tuşu (WASD, oklar) ya da dokunmatikte şeridin dışına basmak şeridi çipe katlar ve dünya sürer (`BuildPick` `paused`,
 `GameClient` `stripPauses`). 1/2/3/4/Esc aynı. İki insanlı odada hiç durmaz.
+
+**Kart şeridinin görünüşü**: masaüstünde daha geniş (en çok 940 px) ve büyük kartlar, arkasında yumuşak koyu havuz (oyun
+alanını kapatmaz), başlık serif ve altın parıltılı, "Birini seç · 1 2 3" ipucu; şerit aşağıdan kayar, kartlar sırayla dağıtılır
+(`--i`, `bp-card-in`), nadirlik rengi kartın üst kenarında ve arkasında bir kez parlayıp dinlenen bir haleyle (`data-tier`:
+Sıradan < Ender/ustalık < Destansı < Efsane, `CardView.rarity`). Tuş rozetleri (1/2/3) kart renginde tuş kapağı. Set rozetleri
+telefonda da görünür (ikon + n/3, en çok iki); kart bir set eşiğine (2/3 ya da 3/3) ulaştırıyorsa rozet parlar ve nefes alır
+(`data-set`), set/evrim açan kartta "Set Açar" / "Evrim". Teklif gelince `playMenuOpen`, seçince `playButtonClick` (teklif başına bir
+kez, yeniden çekişte değil). Azaltılmış harekette animasyon yok, hale dinlenme parlaklığında.
+
+**Silah envanteri ve karşılaştırma** (`hud/WeaponInventory.tsx`, `hud/WeaponHud.tsx`, kural `.claude/rules/classes-weapons.md`):
+silah kendiliğinden alındığı için "[R] Kuşan" istemi yok; R ve dokunmatik etkileşim düğmesi silah için çıkmaz. Envanter boşken
+hiçbir şey; doluyken sağ sütunda mücadele izleyicisinin altında çip ("Envanter n", `I`; yatay telefonda harita yanındaki sütunda).
+Çip ya da `I` paneli açar: elindeki + envanterdeki yuvalar (yuvada ▲/▼ saniyede hasar farkı), altında iki sütunlu karşılaştırma
+("Şu an" | "Envanterde", dokunmatikte "Seçili"; sıkı kartta birim etikette: "Bekleme (sn)"; üstte hüküm "Daha Güçlü · Saniyede Hasar +%N" / "Daha Zayıf", özel etki değişiyorsa önce o). Masaüstünde
+üstüne gelince karşılaştırır, tık ya da 1/2/3 (kart şeridi açık değilken) kuşanır; dokunmatikte ilk dokunuş seçer, "Kuşan: X"
+düğmesi kuşanır. Panel hareketi kesmez, dünyayı durdurmaz; `I`, Esc (yakalama aşamasında, duraklatma menüsünden önce) ya da ✕
+kapatır. Dokunmatikte panel dokunma tuvalinin üstünde (z 56); dikte üst bandın altında ortada, yatayda iki kontrolün arasında
+(`--touch-joy-w` / `--touch-arc-w`), solda yuvalar, sağda karşılaştırma. Alınamayan silah (başka sınıfın: tek satır "Yalnız X
+Kuşanabilir"; co-op zarı / ayrılmış: tam karşılaştırma + neden satırı) masaüstünde aksiyon çubuğunun üstünde, kart şeridi açıkken
+şeridin üstünde (`--bp-top`); telefonda üst bandın altında, sahne kartı açıkken bekler. Kuşanma tostu ("Kuşanıldı: X ▲ +%N SH ·
+Envanterde: Y", "Envantere Eklendi: X ▼ … · I ile seç") durum farkından, masaüstünde aynı alt yuvada, telefonda üst bandın altında.
 
 **Son Direniş** (`HUD.tsx` → `DownedCard`, `CoopState.lastStand`): bütün takım yerdeyken yere düşme kartının üstünde
 kırmızı çip "Son Direniş · N sn · Birbirinizi Kaldırın" (ruh: "Yerdekiler Birbirini Kaldırabilir"); telefonda ayrı çip yok,
