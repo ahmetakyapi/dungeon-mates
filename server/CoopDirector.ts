@@ -30,6 +30,8 @@ import {
   type TeamVoteState, type TileType, type Vec2, type WeaponRarity,
 } from '../shared/types';
 
+
+const DEV_TEAM_VOTE = process.env.NODE_ENV !== 'production' && !!process.env.DM_TEAM_VOTE;
 /** GameRoom'un takım yönetmenine açtığı dar yüzey. */
 export interface CoopHost {
   readonly players: Map<string, Player>;
@@ -202,6 +204,7 @@ export class CoopDirector {
       rolls: this.rolls,
       claims: this.claims,
       rooms: this.rooms,
+      ghostReturns: this.ghostReturnsLeft,
     };
   }
 
@@ -352,6 +355,8 @@ export class CoopDirector {
     if (tick % 40 === 0 && this.infused.size > 0) {
       for (const id of this.infused.keys()) if (!this.host.projectiles.has(id)) this.infused.delete(id);
     }
+    // Geliştirme yardımcısı: DM_TEAM_VOTE=1 — katın Takım Hedefi seferin 30. saniyesinin katlarında tamamlanır (oylama arayüzünü denemek için).
+    if (DEV_TEAM_VOTE && this.goal && this.goal.status === GOAL_ACTIVE && tick % (30 * TICK_RATE) === 0) this.completeGoal();
     this.crawl();
     this.updateRooms(tick);
     if (tick % 5 === 0) this.scanLoot(tick);

@@ -40,7 +40,7 @@ import { Button, Chip, Panel, Icon, Screen, CLASS_ICON } from '@/components/game
 import { GameErrorBoundary } from '@/components/game/ErrorBoundary';
 import { JoinPrompt } from '@/components/game/JoinPrompt';
 import { useTransitionRouter } from '@/components/fx/PageTransition';
-import { CoopStrip } from '@/components/game/coop/CoopStrip';
+import { CoopDock, CoopStrip } from '@/components/game/coop/CoopStrip';
 import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
 import type { PlayerInput, GamePhase, PlayerState } from '../../../shared/types';
@@ -88,6 +88,9 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 const EXIT_TO_MENU = { label: 'Yüzeye çıkılıyor', direction: 'up' } as const;
 
 
+
+/** Solo duraklatma isteğinin yeniden bildirilme aralığı (düşen olay kalıcı olmasın). */
+const PAUSE_HEARTBEAT_MS = 2500;
 
 export default function GamePageWrapper() {
   return (
@@ -288,7 +291,13 @@ function GamePage() {
     (showPauseMenu || showPrologue || showBossIntro || showTutorial || buildPickOpen || showBuildSheet || blessingOffer !== null);
   useEffect(() => {
     setPaused(wantPause);
-  }, [wantPause, setPaused]);
+    // Heartbeat: a dropped pause/unpause event (rate limit, reconnect = new
+    // socket id) must not leave the world frozen behind a closed menu or
+    // running behind an open one. Re-assert the wish every few seconds.
+    if (humans !== 1 || (phase !== 'playing' && phase !== 'boss')) return;
+    const t = window.setInterval(() => setPaused(wantPause), PAUSE_HEARTBEAT_MS);
+    return () => window.clearInterval(t);
+  }, [wantPause, setPaused, humans, phase]);
   // Read by the phase effects: in co-op the world never waits for one player.
   const humansRef = useRef(humans);
   humansRef.current = humans;
@@ -1402,6 +1411,15 @@ function GamePage() {
           coopExtra={gameState.coop ? (
             <CoopStrip gameState={gameState} localId={playerId} compact={isTouchDevice} onAction={handleCoopAction} />
           ) : undefined}
+          dockExtra={(gameState.coop || (buildOffer && localPlayer && !buildPickOpen && !otherOverlay && !gameOverStats)) ? (
+            <>
+              {gameState.coop && <CoopDock gameState={gameState} localId={playerId} compact={isTouchDevice} onAction={handleCoopAction} />}
+              {/* Waiting card pick: in the side column with the other pending decisions, never over the heroes. */}
+              {buildOffer && localPlayer && !buildPickOpen && !otherOverlay && !gameOverStats && (
+                <div className="gu gu-hud-tap"><BuildPickChip offer={buildOffer} onOpen={openBuildPick} /></div>
+              )}
+            </>
+          ) : undefined}
           topRightExtra={coopLive && isTouchDevice ? <PingButton onOpen={openPingWheel} small /> : undefined}
           onMapPing={gameState.coop ? handleMapPing : undefined}
         />
@@ -1615,11 +1633,6 @@ function GamePage() {
           onReroll={rerollCards}
           onDefer={deferBuildPick}
         />
-      )}
-      {buildOffer && localPlayer && !buildPickOpen && !otherOverlay && !gameOverStats && (
-        <div className="gu pointer-events-none absolute left-1/2 top-[max(112px,14vh)] z-20 -translate-x-1/2">
-          <BuildPickChip offer={buildOffer} onOpen={openBuildPick} />
-        </div>
       )}
 
       {/* Sunak kutsaması */}

@@ -164,6 +164,7 @@ import { DOWN_TUNING, objectivesBlockedBy } from '../shared/coop'; // [coop] son
 import { Player } from './entities/Player';
 import { Monster } from './entities/Monster';
 import { MonsterNav } from './entities/MonsterNav'; // [nav]
+import { separatePlayers } from './PlayerSpacing'; // [spacing]
 import { Projectile } from './entities/Projectile';
 import { SkillEffects, type SkillHitOptions, type SkillHost } from './SkillEffects';
 // --- Hamleler (shared/moves.ts) ---
@@ -390,6 +391,8 @@ export class GameRoom {
   private readonly _activeRoomIds = new Set<number>();
   private readonly _monsterTargetsBuf: Array<{ position: { x: number; y: number }; alive: boolean }> = [];
   private readonly _alivePlayersBuf: Array<{ id: string; position: Vec2; alive: boolean }> = [];
+  /** [spacing] Takım ayrışması tamponu. */
+  private readonly _spacingBuf: Player[] = [];
 
   // Damage event batch buffer — accumulated per tick, flushed at end
   private readonly _damageBatch: DamageEventMeta[] = [];
@@ -1506,8 +1509,11 @@ export class GameRoom {
     for (const room of this.rooms) {
       if (!room.cleared && !room.isStartRoom) allCleared = false;
       if (room.id < 0 || room.id >= w.roomBlocked.length) continue;
-      w.roomBlocked[room.id] = !room.cleared && !room.isStartRoom && room.monsterIds.length > 0
-        && !this.humanRooms.has(room.id) ? 1 : 0;
+      // A sealed boss room is nobody's fight yet: bots must not trade shots
+      // through its door (the threshold answer would only wear them down).
+      const sealedBoss = room.isBossRoom && !this.bossRoomOpened;
+      w.roomBlocked[room.id] = sealedBoss || (!room.cleared && !room.isStartRoom && room.monsterIds.length > 0
+        && !this.humanRooms.has(room.id)) ? 1 : 0;
     }
     // A puzzle in progress is the humans' to solve: bots keep out (pressure plates excepted).
     if (w.puzzleBlocked) this.puzzles.markBotBlocked(w.puzzleBlocked);
@@ -2916,6 +2922,9 @@ export class GameRoom {
       input.skill2 = false;
     }
 
+    // [spacing] Kahramanlar aynı karoya yığılmasın: yumuşak, bütçeli itme.
+    separatePlayers(this.players.values(), this.tiles, this._spacingBuf);
+
     // Puzzle rooms read where everyone just moved (and push them off blocks).
     this.puzzles.update(this.tick);
     // [coop] işaret/söz ömrü, sürünme, takım odaları, zar ve oylama.
@@ -3006,6 +3015,7 @@ export class GameRoom {
     }
     this.nav.beginTick(this.tick, this.tiles, alivePlayers, this.monsters); // [nav] akış alanı, ayrışma, kuşatma
 
+    const sealedBossId = this.bossRoomOpened ? -1 : (this.rooms.find((r) => r.isBossRoom)?.id ?? -1);
     for (const [monsterId, monster] of this.monsters) {
       if (!monster.state.alive) continue;
       // Kaçan Hazine Cücesi'ni EventDirector yürütür.
@@ -3014,6 +3024,10 @@ export class GameRoom {
       // Room-only activation froze any monster that chased a player into a corridor
       // (corridors belong to no room), which made corridor-kiting strictly dominant.
       // [threshold] A monster a player has just hit stays awake however far away they stand.
+      // A sealed boss room sleeps until the rest of the floor is cleared: its
+      // guests neither fight through the door nor take damage from outside it.
+      monster.sealed = sealedBossId >= 0 && monster.roomId === sealedBossId;
+      if (monster.sealed) { monster.state.targetPlayerId = null; continue; }
       if (!activeRoomIds.has(monster.roomId) && !this.isMonsterNearAnyPlayer(monster) && monster.provokedTicks <= 0) continue;
 
       const attackResult = monster.update(alivePlayers, this.tiles);

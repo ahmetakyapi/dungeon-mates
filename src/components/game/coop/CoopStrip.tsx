@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   COOP_ROOM_DONE,
@@ -103,16 +104,16 @@ function RollCard({ roll, gs, localId, onAction }: { roll: LootRollState; gs: Ga
   );
 }
 
-function VoteCard({ vote, gs, localId, onAction }: { vote: TeamVoteState; gs: GameState; localId: string; onAction: CoopStripProps['onAction'] }) {
+function VoteCard({ vote, gs, localId, onAction, keyHint }: { vote: TeamVoteState; gs: GameState; localId: string; onAction: CoopStripProps['onAction']; keyHint?: boolean }) {
   const mine = vote.votes[localId];
   const done = vote.result >= 0;
   const tally = vote.options.map((_, i) => Object.values(vote.votes).filter((v) => v === i).length);
   const left = Math.max(0, vote.until - gs.tick);
   return (
-    <Panel hud tone="good" className={`${s.card} gu-hud-tap`}>
+    <Panel hud tone="good" className={`${s.card} ${s.vote} gu-hud-tap`}>
       <div className={s.cardHead}>
         <span className={s.cardTitle}>{done ? 'Takım Ödülü' : 'Ödülü Oylayın'}</span>
-        <Icon name="trophy" size={16} color="var(--gu-gold)" />
+        {keyHint && !done ? <span className={s.keyHint}><kbd>V</kbd> seçeneği değiştirir</span> : <Icon name="trophy" size={16} color="var(--gu-gold)" />}
       </div>
       <div className={s.row} role="group" aria-label="Takım ödülü oylaması">
         {vote.options.map((id, i) => {
@@ -130,7 +131,7 @@ function VoteCard({ vote, gs, localId, onAction }: { vote: TeamVoteState; gs: Ga
               onClick={() => onAction({ t: 'vote', id: vote.id, option: i })}
               className={s.option}
             >
-              <span className={s.optionName} style={{ color: won ? undefined : info.color }}>{info.name}</span>
+              <span className={s.optionName} style={{ color: won || picked ? undefined : info.color }}>{info.name}</span>
               <span className={s.optionVotes}>{tally[i]} oy</span>
             </Button>
           );
@@ -184,8 +185,6 @@ export function CoopStrip({ gameState: gs, localId, compact = false, onAction }:
   let fx: CoopFxState | undefined;
   for (const f of coop.fx) if (tick - f.tick < CALLOUT_TICKS && (!fx || f.seq > fx.seq)) fx = f;
 
-  const roll = coop.rolls.find((r) => localId in r.choices && (r.until > tick || tick - r.until < RESULT_TICKS));
-  const vote = coop.vote && (coop.vote.result < 0 || coop.vote.until > tick) ? coop.vote : undefined;
 
   let room: CoopRoomState | undefined;
   if (me) {
@@ -216,9 +215,71 @@ export function CoopStrip({ gameState: gs, localId, compact = false, onAction }:
         </div>
       )}
       <AnimatePresence>{fx && <Callout key={fx.seq} fx={fx} gs={gs} />}</AnimatePresence>
-      {vote && <VoteCard vote={vote} gs={gs} localId={localId} onAction={onAction} />}
-      {!vote && roll && <RollCard roll={roll} gs={gs} localId={localId} onAction={onAction} />}
-      {!vote && !roll && room && <RoomCard room={room} gs={gs} localId={localId} />}
+      {room && <RoomCard room={room} gs={gs} localId={localId} />}
+    </div>
+  );
+}
+
+function activeVote(gs: GameState): TeamVoteState | undefined {
+  const v = gs.coop?.vote;
+  return v && (v.result < 0 || v.until > gs.tick) ? v : undefined;
+}
+
+function activeRoll(gs: GameState, localId: string): LootRollState | undefined {
+  return gs.coop?.rolls.find((r) => localId in r.choices && (r.until > gs.tick || gs.tick - r.until < RESULT_TICKS));
+}
+
+/**
+ * Takım kararları (ödül oylaması, silah zarı): oyun alanının ortasında değil,
+ * HUD'un yanında. Masaüstünde sol sütunda parti çerçevelerinin altında,
+ * telefonda başlığın altında ince bir şerit. Dövüşte (`html[data-dm-combat]`)
+ * tek satırlık bir çipe katlanır; çipe dokununca / tıklayınca açılır. Klavyede
+ * V oylamadaki seçeneği sırayla değiştirir (oy değiştirilebilir, sunucu son
+ * oyu sayar); düğmeler Tab ile de seçilir.
+ */
+export function CoopDock({ gameState: gs, localId, compact = false, onAction }: CoopStripProps) {
+  const vote = activeVote(gs);
+  const roll = vote ? undefined : activeRoll(gs, localId);
+  const voteId = vote?.id ?? -1;
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [voteId, roll?.id]);
+
+  const live = vote && vote.result < 0 ? vote : undefined;
+  const mine = live ? live.votes[localId] : undefined;
+  useEffect(() => {
+    if (!live) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyV' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      e.preventDefault();
+      const next = mine === undefined || mine < 0 ? 0 : (mine + 1) % live.options.length;
+      onAction({ t: 'vote', id: live.id, option: next });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [live, mine, onAction]);
+
+  if (!vote && !roll) return null;
+  const pending = vote ? vote.result < 0 && (mine === undefined || mine < 0) : !!roll && roll.choices[localId] === 0 && roll.winner === '' && roll.until > gs.tick;
+  const label = vote ? (vote.result >= 0 ? 'Takım Ödülü' : 'Ödül Oylaması') : 'Silah Zarı';
+  return (
+    <div className={`${s.dock} ${compact ? s.compact : ''}`} data-open={open ? '' : undefined}>
+      <button
+        type="button"
+        className={`${s.dockChip} gu-hud-tap`}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        data-pending={pending ? '' : undefined}
+      >
+        <Icon name="trophy" size={14} color="var(--gu-gold)" />
+        <span>{label}</span>
+        {pending && <span className={s.dockDot} aria-label="Seçim bekliyor" />}
+      </button>
+      <div className={s.dockBody}>
+        {vote && <VoteCard vote={vote} gs={gs} localId={localId} onAction={onAction} keyHint={!compact} />}
+        {roll && <RollCard roll={roll} gs={gs} localId={localId} onAction={onAction} />}
+      </div>
     </div>
   );
 }

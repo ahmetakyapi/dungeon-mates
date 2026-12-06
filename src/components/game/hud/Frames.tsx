@@ -2,7 +2,7 @@
 
 import { memo, useState, type CSSProperties } from 'react';
 import type { GameState, MonsterState, PlayerState } from '../../../../shared/types';
-import { CLASS_STATS, isMiniBoss, monsterDisplay, totalXpForLevel, xpForLevel } from '../../../../shared/types';
+import { CLASS_STATS, TICK_RATE, isMiniBoss, monsterDisplay, totalXpForLevel, xpForLevel } from '../../../../shared/types';
 import { Icon } from '../ui';
 import { HudBar } from './HudBar';
 import { HudPortrait } from './HudPortrait';
@@ -68,7 +68,7 @@ export const PartyFrames = memo(function PartyFrames({ mates, compact = false }:
             className={`gh-mate gh-frame ${compact ? '' : 'gu-hud-tap'}`}
             data-down={mate.alive ? undefined : ''}
             tabIndex={compact ? undefined : 0}
-            title={compact ? `${mate.name} · ${mate.alive ? `${Math.ceil(mate.hp)} / ${mate.maxHp}` : 'Yerde'}` : undefined}
+            title={compact ? `${mate.name} · ${mate.alive ? `${Math.ceil(mate.hp)} / ${mate.maxHp}` : mate.ghost ? 'Ruh' : 'Yerde'}` : undefined}
             onMouseEnter={() => setHovered(mate.id)}
             onMouseLeave={() => setHovered(null)}
             onFocus={() => setHovered(mate.id)}
@@ -91,7 +91,7 @@ export const PartyFrames = memo(function PartyFrames({ mates, compact = false }:
             <div className="gh-mate-info min-w-0">
               <div className="gh-mate-row">
                 <span className="gh-mate-name">{mate.name}</span>
-                {!mate.alive && <span className="gh-mate-state">{reviving ? 'Kaldırılıyor' : 'Yerde'}</span>}
+                {!mate.alive && <span className="gh-mate-state">{mate.ghost ? 'Ruh' : reviving ? 'Kaldırılıyor' : (mate.downTicks ?? 0) > 0 ? `Yerde · ${Math.ceil((mate.downTicks ?? 0) / TICK_RATE)} sn` : 'Yerde'}</span>}
               </div>
               {mate.alive ? (
                 <HudBar value={mate.hp} max={mate.maxHp} height={6} barrier={mate.barrierHp ?? 0} label={`${mate.name} canı`} />

@@ -44,7 +44,7 @@ export function PlayerHoverCard({ player, isVisible }: PlayerHoverCardProps) {
       </dl>
 
       {!player.alive && (
-        <p className="mt-2 text-[13px] font-semibold text-[color:var(--gu-danger-hi)]">Yerde, diriltilmeyi bekliyor</p>
+        <p className="mt-2 text-[13px] font-semibold text-[color:var(--gu-danger-hi)]">{player.ghost ? 'Ruh: oda temizlenince ya da sakinlikte döner' : 'Yerde, kaldırılmayı bekliyor'}</p>
       )}
     </Panel>
   );

@@ -28,7 +28,7 @@ import { Projectile } from '../server/entities/Projectile';
 import type { CoopDirector } from '../server/CoopDirector';
 import type { BotController } from '../server/BotController';
 import {
-  COOP_ROOM_DONE, COOP_ROOM_READY, FOOT_DX, FOOT_DY, GOAL_DONE, GOAL_FAILED, PING_TUNING, REVIVE_TUNING,
+  COOP_ROOM_DONE, COOP_ROOM_READY, FOOT_DX, FOOT_DY, GOAL_DONE, GOAL_FAILED, PING_TUNING, PLAYER_SPACING, REVIVE_TUNING,
   TEAM_REWARD_IDS, TICK_RATE, WEAPONS, computeTeamAwards, createRng, jointMoveFor,
   type CoopPlayerStats, type CoopState, type DungeonRoom, type GameState, type GroundZoneState, type LootState,
   type MonsterType, type PlayerClass, type PlayerInput, type TileType,
@@ -496,6 +496,45 @@ section('Sefer sonu ve tek kişi');
   check('tek kişide takım durumu gönderilmez', coopOf(solo).getState() === undefined);
   check('tek kişide işaret reddedilir', !solo.handleCoopAction('h0', { t: 'ping', kind: 'here', x: 5, y: 5 }));
   solo.destroy();
+}
+
+// =============================================================================
+section('Takım ayrışması (aynı karoya yığılma yok)');
+// =============================================================================
+{
+  reseed(11);
+  const room = startRun(['warrior', 'archer', 'mage']);
+  arena(room);
+  const ids = ['h0', 'h1', 'h2'];
+  for (const id of ids) { stand(p(room, id), 8, 10); heal(p(room, id)); input(room, id); }
+  const minGap = (): number => {
+    let m = Infinity;
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const a = p(room, ids[i]).state.position; const b = p(room, ids[j]).state.position;
+      m = Math.min(m, Math.hypot(a.x - b.x, a.y - b.y));
+    }
+    return m;
+  };
+  const before = { ...p(room, 'h0').state.position };
+  tick(room, 1);
+  const step = Math.hypot(p(room, 'h0').state.position.x - before.x, p(room, 'h0').state.position.y - before.y);
+  check('itme tick başına küçük (bütçeli)', step <= PLAYER_SPACING.maxPush + 1e-6, step.toFixed(3));
+  tick(room, 60);
+  check('üst üste duran üç kahraman ayrışır', minGap() >= PLAYER_SPACING.minDist * 0.9, minGap().toFixed(2));
+  // Wall: two heroes stacked against the left wall never end up inside it.
+  for (const id of ids) heal(p(room, id));
+  place(p(room, 'h0'), 1.45, 5); place(p(room, 'h1'), 1.45, 5); place(p(room, 'h2'), 1.5, 5.05);
+  tick(room, 60);
+  let inWall = false;
+  for (const id of ids) if (p(room, id).state.position.x < 1.39) inWall = true;
+  check('duvara itilmez', !inWall, ids.map((id) => p(room, id).state.position.x.toFixed(2)).join(','));
+  // Downed players are left where they fell (the reviver stands on them).
+  place(p(room, 'h0'), 8, 10); place(p(room, 'h1'), 8, 10);
+  downed(p(room, 'h1'));
+  const fell = { ...p(room, 'h1').state.position };
+  tick(room, 20);
+  check('yerdeki oyuncu itilmez', Math.hypot(p(room, 'h1').state.position.x - fell.x, p(room, 'h1').state.position.y - fell.y) < 1e-6);
+  room.destroy();
 }
 
 // =============================================================================

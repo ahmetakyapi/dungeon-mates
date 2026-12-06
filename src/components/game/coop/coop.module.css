@@ -91,3 +91,34 @@
 @media (prefers-reduced-motion: reduce) {
   .slice, .pingBtn { transition: none; }
 }
+
+/* Takım kararları (ödül oylaması, silah zarı): HUD'un yanında, oyun alanının ortasında değil.
+   Dövüşte (html[data-dm-combat]) tek satırlık çipe katlanır; çip açar/kapatır. */
+.dock { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: min(300px, calc(100vw - 32px)); pointer-events: none; }
+.dockChip {
+  display: none; align-items: center; gap: 7px; min-height: 30px; padding: 4px 12px 4px 9px; border: 0; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(180deg, var(--gu-panel-hi), var(--gu-panel)); box-shadow: 0 0 0 1px rgba(108, 196, 122, 0.55), var(--gu-bevel);
+  font: 600 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-parch); pointer-events: auto;
+}
+.dockChip:focus-visible { outline: 2px solid var(--gu-focus); outline-offset: 2px; }
+.dockDot { width: 7px; height: 7px; border-radius: 50%; background: var(--gu-torch); box-shadow: 0 0 8px var(--gu-torch); }
+.dockBody { width: 100%; }
+:global(html[data-dm-combat]) .dock .dockChip { display: inline-flex; }
+:global(html[data-dm-combat]) .dock:not([data-open]) .dockBody { display: none; }
+.keyHint { font: 500 12.5px/1 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); white-space: nowrap; }
+.keyHint kbd { display: inline-block; min-width: 18px; padding: 2px 5px; margin-right: 3px; border-radius: 4px; background: var(--gu-well); box-shadow: 0 0 0 1px var(--gu-line-2); font: 600 12.5px/1 var(--gu-mono); color: var(--gu-parch); text-align: center; }
+/* Telefon: sol sütunda tek satır (kupa + üç düğme), joystick'e inmez; süre çizgisi altta. */
+.dock.compact { width: min(232px, calc(100vw - 32px)); }
+.dock.compact .vote { position: relative; display: flex; align-items: center; gap: 6px; padding: 4px 5px 6px; }
+.dock.compact .vote .cardHead { flex: none; }
+.dock.compact .vote .cardTitle, .dock.compact .keyHint { display: none; }
+.dock.compact .card { padding: 5px 8px 6px; }
+.vote { min-width: 0; }
+.dock.compact .row { flex: 1; margin-top: 0; gap: 4px; }
+.dock.compact .option { padding: 3px 2px; min-height: 34px; }
+.dock.compact .optionName { font-size: 12.5px; line-height: 1.1; }
+.dock.compact .optionVotes { display: none; }
+.dock.compact .timer { position: absolute; left: 8px; right: 8px; bottom: 2px; height: 2px; margin: 0; }
+.dock.compact .cardText { display: none; }
+.dock.compact .option { white-space: normal; }
+.dock.compact .optionName { white-space: normal; overflow-wrap: anywhere; }

@@ -358,6 +358,8 @@ export class Monster implements MonsterContext {
   private abyssCd = 120;
   /** [threshold] Ticks left awake after a player's hit, and who hit it last. */
   public provokedTicks = 0;
+  /** In a boss room that has not opened yet: asleep and untouchable. */
+  public sealed = false;
   public provokerId: string | null = null;
 
   // --- Elite traits (Erimiş, Göz Kırpan, Öfkeli) ---
@@ -1536,8 +1538,8 @@ export class Monster implements MonsterContext {
     this.lastAbsorbed = false;
     if (!this.state.alive) return 0;
 
-    // Wraith is invulnerable while phased
-    if (this.isPhased()) return 0;
+    // Wraith is invulnerable while phased; a sealed boss room cannot be hit from outside.
+    if (this.isPhased() || this.sealed) return 0;
 
     // Boss phase change: a roar, not a free burst window.
     if (this.phaseShiftTicks > 0) damage = Math.floor(damage * BOSS_PHASE_SHIFT_DAMAGE_TAKEN);

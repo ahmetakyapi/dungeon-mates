@@ -73,6 +73,11 @@ import type { Projectile } from './entities/Projectile';
 const BOT_SPACING = 1.4;
 /** In a fight the push is smaller: a bot that keeps stepping aside loses its swing and the healer's range. */
 const BOT_SPACING_FIGHT = 1;
+/**
+ * [spacing] Bir insandan dövüşte de biraz daha açık durur: insanın kahramanı
+ * botun ardında kaybolmasın (sunucunun yumuşak ayrışması bunun altında kalır).
+ */
+const BOT_SPACING_HUMAN_FIGHT = 1.25;
 
 export type BotWorld = {
   tiles: TileType[][];
@@ -1636,9 +1641,10 @@ export class BotController {
         const d2 = dx * dx + dy * dy;
         // Heroes are drawn about 1.3 tiles wide: keep that much apart so the
         // party reads as four figures, not one pile with stacked name tags.
-        if (d2 >= spacing * spacing || d2 < 0.0001) continue;
+        const sp = !p.state.isBot && this.threatCount > 0 ? BOT_SPACING_HUMAN_FIGHT : spacing;
+        if (d2 >= sp * sp || d2 < 0.0001) continue;
         const d = Math.sqrt(d2);
-        const push = ((spacing - d) / spacing) * 0.9;
+        const push = ((sp - d) / sp) * 0.9;
         mx += (dx / d) * push;
         my += (dy / d) * push;
       }

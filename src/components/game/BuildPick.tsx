@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { usePickRetry } from './usePickRetry';
 import type { BuildOfferState, PlayerState, RelicTag, TalentBranch } from '../../../shared/types';
 import {
   OFFER_SOURCE_LABEL, RELIC_MAX_RANK, RELIC_TAGS, RELIC_TAG_INFO, TALENT_BRANCH_NAMES,
@@ -59,6 +60,10 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer }: BuildPic
     setChosen(id);
     onPick(id);
   }, [onPick]);
+
+  // A pick the server never acknowledged (dropped event): send it again, then free the hand.
+  const unlockHand = useCallback(() => { pickedRef.current = false; setChosen(null); }, []);
+  usePickRetry(offerKey, chosen, onPick, unlockHand);
 
   const canReroll = offer.rerollable && offer.rerolls > 0 && chosen === null;
 

@@ -37,7 +37,7 @@ export function getArchivedRun(runId: string): RunSummary | undefined {
 /** Ortam değişkenleriyle açılan geliştirme yardımcıları (yalnız üretim dışında çalışırlar). */
 const DEV_AID_VARS = [
   'DM_START_FLOOR', 'DM_MODE', 'DM_LAYOUT', 'DM_WEAPON_DROPS', 'DM_SPAWN', 'DM_GOD', 'DM_RELICS',
-  'DM_BUILD_OFFER', 'DM_ROOM', 'DM_PATH', 'DM_LEVEL', 'DM_HORDE_WAVE',
+  'DM_BUILD_OFFER', 'DM_ROOM', 'DM_PATH', 'DM_LEVEL', 'DM_HORDE_WAVE', 'DM_TEAM_VOTE',
 ] as const;
 
 /**

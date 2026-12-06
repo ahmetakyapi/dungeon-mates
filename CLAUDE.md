@@ -398,7 +398,7 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   `DM_SPAWN=minotaur,boss_hag@0.4` (başlangıç odasına bu türler; `@` can oranı), `DM_GOD=1`
   (takım her tick tam can; `DM_GOD=<ad>` yalnız o adlı oyuncu — co-op düşüş/ruh denemesi için), `DM_RELICS=kor_tasi:3,ruh_feneri` (başta bu tılsımlar),
   `DM_BUILD_OFFER=treasure` (başta bir tılsım teklifi) `DM_ROOM=<bulmaca türü>` (her katta başlangıca en yakın sığan
-  odaya o bulmaca), `DM_PATH=whisper|blood|steady` (oylama yoksa her katın yolu), `DM_LEVEL=n` (herkes n. seviyeden başlar) sunucu ortam değişkenleri.
+  odaya o bulmaca), `DM_PATH=whisper|blood|steady` (oylama yoksa her katın yolu), `DM_LEVEL=n` (herkes n. seviyeden başlar), `DM_TEAM_VOTE=1` (katın Takım Hedefi her 30 sn'de tamamlanır; oylama arayüzü denemesi) sunucu ortam değişkenleri.
 - **Anlatının tek kaynağı `shared/lore.ts`**: perdeler (Yüzey 1-4, Derinlikler 5-7,
   Ateşin Kalbi 8-10), kat adları, boss replikleri, prolog/epilog, tüccar. Kat adı,
   boss adı ya da hikâye metni bileşene elle yazılmaz, oradan okunur. Kralın adı
@@ -430,7 +430,8 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   (`PlayerState.ghost`, `downTicks`): kaldırılamaz, yavaş süzülür; savaş odası temizlenince ya da 6 sn
   sakinlikte (8 karoda canavar yok) %30 canla en yakın canlı oyuncunun yanına döner (`GHOST_TUNING`,
   kat başına dönüş hakkı: Kolay sınırsız · Normal 4 · Zor 2 · Kâbus 1), Diriliş Totemi de kaldırır;
-  sonraki katta herkes %50 canla döner. Yenilgi: hiçbir insan ayakta değilse ve (canlı biri yoksa ya da
+  sonraki katta herkes %50 canla döner; kalan hak `CoopState.ghostReturns` ile istemciye gider (ruh kartı gerçek kuralı yazar:
+  kaldırılamaz, oda temizlenince / sakinlikte ya da sonraki katta / Diriliş Totemi'yle döner). Yenilgi: hiçbir insan ayakta değilse ve (canlı biri yoksa ya da
   ne kanayan insan ne dönüş hakkı kaldıysa) — `GameRoom.checkGameEnd`. Botlar kaldırmaya devam eder;
   solo kuralları değişmedi (bekleme süreli yeniden doğuş). Görünüm (`GameRenderer.renderDownedMarker` / `renderGhost`,
   `heroTransitions`): kanayan kahramanın başının üstünde herkesin gördüğü geri sayım halkası + saniye (kanal sürerken
@@ -439,6 +440,12 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   oylanır (`TEAM_REWARD_INFO`). Aynı anlama gelen kat hedefiyle birlikte çıkmaz (`GOAL_OVERLAP` →
   `objectivesBlockedBy`: "Kimse Düşmesin" varken kat hedefi "Kırılmayan Zincir" olmaz; `FloorDirector.rollObjective`
   aynı zarla sıradakine kayar, tohumlu modlar tohumlu kalır).
+  **Takım ayrışması** (`server/PlayerSpacing.ts`, sayılar `PLAYER_SPACING`, GameRoom'da `[spacing]` kancası): ayaktaki
+  kahramanlar `minDist` altında yumuşakça itilir (tick başına ≤`maxPush`, bot insana yol verir, duvar/lav/kilitli kapıya
+  girmez; takla, yerde, ruh, `away` hariç); botlar dövüşte insandan biraz daha açık durur (`BOT_SPACING_HUMAN_FIGHT`).
+  **Takım kararları** (`CoopDock`: ödül oyu, silah zarı) oyun alanında değil sol sütunda parti çerçevelerinin altında
+  (dik telefonda başlığın altında), telefonda tek satır; dövüşte çipe katlanır, çip açar; V oyu sırayla değiştirir.
+  Bekleyen kart seçimi çipi (`BuildPickChip`) de aynı sütunda.
   **Ganimet**: altın paylaşılır, iki kişinin kullanabildiği silah İhtiyaç/Pas zarına girer, tek sahipliyse ona
   ayrılır; "Altın Ver". **Takım odaları** (İkiz Mühür, Eş Kollar) temizlenen sıradan odanın üstüne kurulur, merdiveni
   kilitlemez; botlar diğer taşa/kola geçer (`CoopDirector.botDuty`). Sefer sonu ödülleri `RunSummary.coop`
@@ -453,7 +460,11 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   bir not olarak çıkmaz: izleyicideki hedef çipi kısa süre parlar (`data-fresh`). Bağlam koçu masaüstünde altta.
   Kat girişi başlığı yatay telefonda tek satır, küçük, kurallar çipsiz ve daha erken (3,6 sn, yükleme perdesi dahil) katlanır. Yüksek kalitede
   kahramanlar ekran çözünürlüğünde ayrı geçişle çizildiği için o geçişin yazıları (ad etiketleri, kanama sayacı)
-  ayrıca `worldText.flush` edilir. Yatay telefonda yere düşme kartı kısa şerit. **İlk eğitim** ("Temel
+  ayrıca `worldText.flush` edilir. Yere düşme / ruh (`HUD.tsx` → `DownedCard`): geri sayım halkalı küçük kart; masaüstünde aksiyon çubuğunun üstünde,
+  telefonda tek satır (yatayda iki kontrol arasında altta, dikte üst sıranın altında) — oyun ortasını ve haritayı örtmez.
+  Yatay telefonda orta sütun oyuncu çerçevesi ile harita grubunun arasındadır (haritanın altına kaymaz), hedef çipi yalnız adı.
+  Solo duraklatma: istemci isteği 2,5 sn'de bir yeniden bildirir (düşen olay kalıcı olmaz), kart/kutsama seçimi onaylanmazsa
+  `usePickRetry` yeniden gönderir, sonra eli açar. **İlk eğitim** ("Temel
   Kontroller", `TutorialOverlay`) seferden önce açılır: co-op'ta lobide (sınıf seçiminde saat var), soloda sınıf
   seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıksa kapanır. Kısa ekranda (≤520px yükseklik)
   üç sütun, sıkı satırlar, kayan gövde altta solma + "Devamı aşağıda" düğmesi. Kahraman vuruş parlaması yarım güçte

@@ -17,7 +17,7 @@ import { PowerHud } from './hud/PowerHud';
 import { BossPhaseCard } from './hud/BossPhaseCard';
 import { AbilityBar, type AbilitySlot } from './hud/AbilityBar';
 import { BossBar, PartyFrames, PlayerFrame, findBoss, findMiniBoss } from './hud/Frames';
-import { Panel, Icon, SkillIcon, type IconName } from './ui';
+import { Icon, SkillIcon, type IconName } from './ui';
 import { classSkillIcon } from '@/game/ui/skillIcons';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -141,6 +141,8 @@ type HUDProps = {
   trackerSlot?: (el: HTMLDivElement | null) => void;
   /** [coop] Takım şeridi (hedef, uyum duyurusu, zar, oy, takım odası) — başlık sütununda, oda durumunun altında. */
   coopExtra?: ReactNode;
+  /** [coop] Takım kararları (ödül oyu, silah zarı): sol sütunda parti çerçevelerinin altında (dik telefonda başlığın altında). */
+  dockExtra?: ReactNode;
   /** [coop] Sağ üst kümede duraklat düğmesinin yanındaki düğme (işaret çarkı). */
   topRightExtra?: ReactNode;
   /** [coop] Büyük haritaya tıklayınca takım işareti. */
@@ -151,7 +153,7 @@ export function HUD({
   player, gameState, fps, showFps = false, attackCooldownPct = 0, dodgeCooldownPct = 0, colorSafe = false,
   abilityCooldownPct = 0, abilityActive = false, playerClass, monsterKillEvents, lootPickupEvents,
   isTouchDevice = false, bossDialogue, floorModifiers = [], difficulty = DEFAULT_DIFFICULTY, blessings,
-  onPause, extraSlots, headerExtra, trackerSlot, coopExtra, topRightExtra, onMapPing,
+  onPause, extraSlots, headerExtra, trackerSlot, coopExtra, dockExtra, topRightExtra, onMapPing,
 }: HUDProps) {
   const { toasts, addToast } = useToasts();
   const layout = useHudLayout();
@@ -378,6 +380,7 @@ export function HUD({
       {boss && <BossBar boss={boss} dialogue={bossDialogue?.dialogue} />}
       <RoomStatus gameState={gameState} player={player} blessings={blessings} isTouchDevice={isTouchDevice} />
       {coopExtra}
+      {layout === 'portrait' && dockExtra}
     </>
   );
 
@@ -408,6 +411,7 @@ export function HUD({
         <PlayerFrame player={player} compact={layout !== 'wide'} />
         {layout === 'portrait' && <div className="gu-hud-inline">{header}</div>}
         <PartyFrames mates={mates} compact={isTouchDevice || layout !== 'wide'} />
+        {layout !== 'portrait' && dockExtra}
         {isTouchDevice && <MoveHud player={player} compact />}
       </div>
 
@@ -529,61 +533,97 @@ export function HUD({
       </AnimatePresence>
 
       {/* Downed */}
-      {!player.alive && <DownedCard lastKiller={lastKiller} respawnCountdown={gameState.isSolo ? respawnCountdown : Math.ceil((player.downTicks ?? 0) / TICK_RATE)} isSolo={gameState.isSolo} lastStand={!!gameState.coop} ghost={!!player.ghost} touch={isTouchDevice} />}
+      {!player.alive && <DownedCard lastKiller={lastKiller} respawnCountdown={gameState.isSolo && !gameState.coop ? respawnCountdown : Math.ceil((player.downTicks ?? 0) / TICK_RATE)} isSolo={gameState.isSolo && !gameState.coop} lastStand={!!gameState.coop} ghost={!!player.ghost} touch={isTouchDevice} layout={layout} ghostReturns={gameState.coop?.ghostReturns} />}
     </div>
   );
 }
 
-/** The downed card: who dropped you and when you get back up. */
-export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = false, ghost = false, touch = false }: {
+/**
+ * The downed strip: never over the play centre or the map. Desktop: a modest
+ * card in the upper third; phones: one line (landscape at the bottom between
+ * the two touch controls, upright under the top row). Ghost text follows the
+ * real rule (shared/coop.ts GHOST_TUNING, DOWN_TUNING.roomReturns): a ghost
+ * cannot be lifted; it returns when the team clears a room or it has been calm
+ * for a while, while the floor's returns last; else on the next floor or at a
+ * Diriliş Totemi.
+ */
+export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = false, ghost = false, touch = false, layout = 'wide', ghostReturns }: {
   lastKiller?: string | null; respawnCountdown: number; isSolo: boolean;
-  /** [coop] Kanama bitti: ruh — oda temizlenince ya da sonraki katta döner. */
+  /** [coop] Kanama bitti: ruh. Kaldırılamaz; oda temizlenince / sakinlikte ya da sonraki katta döner. */
   ghost?: boolean;
-  /** [coop] Son nefes: yerdeki oyuncu sürünür ve işaret koyar — kart kahramanı örtmesin diye yukarıda ve küçük. */
+  /** [coop] Son nefes: yerdeki oyuncu sürünür ve işaret koyar. */
   lastStand?: boolean;
   touch?: boolean;
+  layout?: HudLayout;
+  /** [coop] Bu katta kalan ruh dönüş hakkı (sunucudan). */
+  ghostReturns?: number;
 }) {
+  // The ring drains from the first countdown seen (the server knows the bleed total).
+  const totalRef = useRef(0);
+  if (ghost) totalRef.current = 0;
+  else if (respawnCountdown > totalRef.current) totalRef.current = respawnCountdown;
+  const total = Math.max(1, totalRef.current);
+  const pct = ghost ? 1 : Math.max(0, Math.min(1, respawnCountdown / total));
+  const urgent = !ghost && !isSolo && pct <= 0.3;
+  const returnsLeft = ghostReturns ?? 0;
+  const unlimited = returnsLeft >= 50;
+  const secs = ghost ? 0 : respawnCountdown;
+
+  let title: string;
+  let line: string;
+  let short: string;
+  let hint: string | null = null;
+  if (ghost) {
+    title = 'Ruh Oldun';
+    if (returnsLeft > 0) {
+      line = 'Ruh kaldırılamaz: takım bir odayı temizleyince ya da ortalık bir süre sakin kalınca az canla dönersin';
+      short = 'oda temizlenince ya da sakinlikte dönersin';
+      hint = unlimited ? 'Diriliş Totemi de seni hemen döndürür.' : `Bu katta takımın ${returnsLeft} dönüş hakkı kaldı · Diriliş Totemi de döndürür.`;
+    } else {
+      line = 'Bu katın dönüş hakları bitti: sonraki katta yarı canla dönersin';
+      short = 'sonraki katta ya da totemle dönersin';
+      hint = 'Takımın bir Diriliş Totemi bulursa hemen dönersin.';
+    }
+  } else if (isSolo) {
+    title = 'Yere Düştün';
+    line = secs > 0 ? `Yeniden doğmana ${secs} sn` : 'Yeniden doğuyorsun';
+    short = 'yeniden doğuyorsun';
+  } else {
+    title = 'Yere Düştün';
+    line = 'Yanına gelen bir arkadaşın seni kaldırabilir';
+    short = 'arkadaşın kaldırabilir';
+    hint = lastStand
+      ? (touch ? 'Arkadaşına doğru sürün · işaret düğmesiyle yardım iste' : 'Arkadaşına doğru sürün · G ya da orta tıkla yardım iste · iki kişi daha hızlı kaldırır')
+      : 'Arkadaşın yanına gelip R tuşunu basılı tutarak seni kaldırabilir';
+  }
+  const strip = touch || layout !== 'wide';
+  const R = 15;
+  const C = 2 * Math.PI * R;
+
   return (
-    <div
-      className={`pointer-events-none absolute inset-0 z-40 flex justify-center px-4 ${lastStand ? (touch ? 'items-start pt-[13vh]' : 'items-start pt-[22vh]') : 'items-center'}`}
-      style={{ background: lastStand
-        ? 'radial-gradient(ellipse 80% 70% at 50% 50%, rgba(60, 8, 10, 0.12), rgba(10, 2, 4, 0.5))'
-        : 'radial-gradient(ellipse 70% 60% at 50% 50%, rgba(60, 8, 10, 0.35), rgba(10, 2, 4, 0.62))' }}
-      role="status"
-    >
-      {/* On a phone the card is a compact strip: the playfield (and the
-          teammates coming to lift you) must stay visible around it. */}
-      <Panel tone="danger" className={`gu-pop flex w-full flex-col items-center text-center ${lastStand ? (touch ? 'max-w-[300px] gap-1 px-4 pb-2 pt-2' : 'max-w-[360px] gap-1.5 px-5 pb-3 pt-3') : 'max-w-[400px] gap-2.5 px-6 pb-5 pt-5'}`}>
-        {!(lastStand && touch) && <Icon name="skull" size={34} color="var(--gu-danger-hi)" />}
-        <p className="gu-title gu-title--md">{ghost ? 'Ruh Oldun' : 'Yere Düştün'}</p>
-        {lastKiller && <p className="gu-text -mt-1">Seni {lastKiller} indirdi.</p>}
-        {ghost ? (
-          <p className="gu-text text-[color:var(--gu-parch)]">Takımın bir odayı temizleyince az canla dönersin; haklar bittiyse sonraki katta.</p>
-        ) : !isSolo ? (
-          <p className="gu-text flex items-baseline gap-2 text-[color:var(--gu-parch)]">
-            Kaldırılmazsan ruh olmana
-            <span className="gu-figure text-[30px] leading-none text-[color:var(--gu-torch)]">{respawnCountdown}</span>
-            saniye
-          </p>
-        ) : respawnCountdown > 0 ? (
-          <p className="gu-text flex items-baseline gap-2 text-[color:var(--gu-parch)]">
-            Yeniden doğmana
-            <span className="gu-figure text-[30px] leading-none text-[color:var(--gu-torch)]">{respawnCountdown}</span>
-            saniye
+    <div className="gh-downed" data-strip={strip ? '' : undefined} data-layout={layout} data-ghost={ghost ? '' : undefined} data-urgent={urgent ? '' : undefined} role="status" aria-live="polite">
+      <div className="gh-downed-card gh-frame">
+        <span className="gh-downed-ring" aria-hidden>
+          <svg viewBox="0 0 36 36" width="100%" height="100%">
+            <circle cx="18" cy="18" r={R} className="gh-downed-track" />
+            <circle cx="18" cy="18" r={R} className="gh-downed-fill" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} transform="rotate(-90 18 18)" />
+          </svg>
+          {secs > 0 ? <b className="gu-num">{secs}</b> : <Icon name={ghost ? 'heart' : 'skull'} size={14} color={ghost ? '#a5d8ff' : 'var(--gu-danger-hi)'} />}
+        </span>
+        {strip ? (
+          <p className="gh-downed-line">
+            <b>{title}</b>
+            {secs > 0 && <span className="gu-num"> · {secs} sn</span>}
+            <span> · {short}</span>
           </p>
         ) : (
-          <p className="gu-text gu-blink text-[color:var(--gu-parch)]">Yeniden doğuyorsun</p>
+          <div className="gh-downed-text">
+            <p className="gh-downed-title"><b>{title}</b>{lastKiller && <span> · Seni {lastKiller} indirdi</span>}</p>
+            <p className="gh-downed-sub">{line}{!ghost && !isSolo && secs > 0 && <> · ruh olmana <b className="gu-num">{secs}</b> sn</>}</p>
+            {hint && <p className="gh-downed-hint">{hint}</p>}
+          </div>
         )}
-        {!isSolo && !lastStand && !ghost && (
-          <p className="gu-label border-t border-[color:var(--gu-line)] pt-2.5">Yanına gelen bir arkadaşın R tuşuna basılı tutarak seni kaldırabilir.</p>
-        )}
-        {lastStand && !touch && !ghost && (
-          <p className="gu-label border-t border-[color:var(--gu-line)] pt-2">
-            Son Nefes: arkadaşına doğru sürün, G ya da orta tıkla yardım iste. İki arkadaş birlikte daha hızlı kaldırır.
-          </p>
-        )}
-        {lastStand && touch && <p className="gu-label">Arkadaşına sürün, işaret düğmesiyle yardım iste</p>}
-      </Panel>
+      </div>
     </div>
   );
 }

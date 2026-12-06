@@ -511,6 +511,31 @@ export class Player {
     return PLAYER_RADIUS;
   }
 
+  /** Takla sürüyor mu (takım ayrışması taklayı itmez). */
+  isDodging(): boolean {
+    return this.dodging;
+  }
+
+  /**
+   * [spacing] Takım arkadaşından küçük itme: eksen eksen, duvara / lava / kilitli
+   * kapıya asla girmez. Niyet değil, dürtme — hız alanına dokunmaz.
+   */
+  nudge(dx: number, dy: number, tiles: TileType[][]): void {
+    const nx = this.state.position.x + dx;
+    if (dx !== 0 && !this.collidesWithWall(nx, this.state.position.y, tiles) && !this.nudgeBlocked(nx, this.state.position.y, tiles)) {
+      this.state.position.x = nx;
+    }
+    const ny = this.state.position.y + dy;
+    if (dy !== 0 && !this.collidesWithWall(this.state.position.x, ny, tiles) && !this.nudgeBlocked(this.state.position.x, ny, tiles)) {
+      this.state.position.y = ny;
+    }
+  }
+
+  private nudgeBlocked(x: number, y: number, tiles: TileType[][]): boolean {
+    const t = tiles[Math.floor(y)]?.[Math.floor(x)];
+    return t === undefined || t === 'lava' || t === 'door_locked';
+  }
+
   /**
    * Whether a stun/root may land right now. Boss crowd control is applied by writing
    * `stunTicks` directly rather than going through takeDamage, so without this check

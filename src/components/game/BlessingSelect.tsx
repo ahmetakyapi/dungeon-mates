@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { BLESSINGS } from '../../../shared/types';
 import type { BlessingId } from '../../../shared/types';
 import { Chip, KeyHint, Modal, Icon, iconForEmoji } from './ui';
+import { usePickRetry } from './usePickRetry';
 
 type BlessingSelectProps = {
   /** The three blessings this shrine offers the player. */
@@ -36,6 +37,11 @@ export function BlessingSelect({ offer, onSelect }: BlessingSelectProps) {
     setSelectedId(id);
     onSelect(id);
   }, [onSelect]);
+
+  // A pick the server never acknowledged (dropped event): send it again, then free the hand.
+  const unlockHand = useCallback(() => { pickedRef.current = false; setSelectedId(null); }, []);
+  const resend = useCallback((id: string) => onSelect(id as BlessingId), [onSelect]);
+  usePickRetry(offerKey, selectedId, resend, unlockHand);
 
   // 1 / 2 / 3 pick a card, like the shop.
   useEffect(() => {

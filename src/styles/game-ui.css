@@ -1177,3 +1177,66 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
 @media (max-height: 520px) and (max-width: 639px) {
   .tut-grid { grid-template-columns: minmax(0, 1fr) !important; }
 }
+
+/* ── Downed / ghost strip (HUD.tsx DownedCard) ──
+   Never over the play centre (the hero is there) or the minimap. Desktop: a
+   modest card above the action bar; landscape phone: one line at the bottom
+   between the joystick and the buttons; upright phone: under the top row. */
+.gh-downed {
+  position: absolute; left: 50%; bottom: calc(var(--sb) + 150px); transform: translateX(-50%);
+  z-index: 40; pointer-events: none; width: max-content; max-width: min(560px, calc(100vw - 2 * 300px));
+}
+.gh-downed-card {
+  display: flex; align-items: center; gap: 12px; padding: 9px 16px 10px 10px;
+  --gh-edge: rgba(229, 72, 77, 0.55);
+  animation: gh-downed-in 0.22s var(--gu-ease, ease-out) both;
+}
+.gh-downed[data-ghost] .gh-downed-card { --gh-edge: rgba(147, 197, 253, 0.55); }
+.gh-downed-ring { position: relative; flex: none; display: grid; place-items: center; width: 42px; height: 42px; }
+.gh-downed-ring > svg { position: absolute; inset: 0; }
+.gh-downed-ring > b { position: relative; font: 700 15px/1 var(--gu-mono); color: var(--gu-torch); font-variant-numeric: tabular-nums; }
+.gh-downed-ring > svg + * { position: relative; }
+.gh-downed-track { fill: rgba(10, 8, 10, 0.7); stroke: rgba(255, 255, 255, 0.1); stroke-width: 3; }
+.gh-downed-fill { fill: none; stroke: var(--gu-torch); stroke-width: 3; stroke-linecap: round; transition: stroke-dashoffset 0.9s linear; }
+.gh-downed[data-urgent] .gh-downed-fill { stroke: var(--gu-danger-hi); }
+.gh-downed[data-urgent] .gh-downed-ring > b { color: var(--gu-danger-hi); }
+.gh-downed[data-urgent] .gh-downed-ring { animation: gh-downed-pulse 0.9s ease-in-out infinite; }
+.gh-downed[data-ghost] .gh-downed-fill { stroke: #93c5fd; opacity: 0.7; }
+.gh-downed-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.gh-downed-title { font: 600 14px/1.25 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
+.gh-downed-title > b { font: 400 21px/1 var(--gu-display); color: var(--gu-parch); }
+.gh-downed-sub { font: 500 14px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-parch); }
+.gh-downed-sub > b { color: var(--gu-torch); }
+.gh-downed-hint { font: 500 12.5px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
+/* Phones: one line. */
+.gh-downed[data-strip] { max-width: calc(100vw - 2 * 16px); }
+.gh-downed[data-strip] .gh-downed-card { gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; }
+.gh-downed[data-strip] .gh-downed-ring { width: 30px; height: 30px; }
+.gh-downed[data-strip] .gh-downed-ring > b { font-size: 12.5px; }
+.gh-downed-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
+.gh-downed-line > b { font-weight: 700; color: var(--gu-parch); }
+.gh-downed-line > .gu-num { color: var(--gu-torch); font-weight: 700; }
+.gh-downed[data-strip][data-layout='landscape'] { bottom: var(--sb); max-width: calc(100vw - 2 * 170px); }
+.gh-downed[data-strip][data-layout='portrait'] { bottom: auto; top: calc(var(--st) + 150px); }
+.gh-downed[data-strip][data-layout='wide'] { bottom: calc(var(--sb) + 8px); max-width: calc(100vw - 2 * 260px); }
+@keyframes gh-downed-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes gh-downed-pulse { 50% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .gh-downed-card, .gh-downed[data-urgent] .gh-downed-ring { animation: none; }
+  .gh-downed-fill { transition: none; }
+}
+
+/* Short landscape phone: the centre column lives between the player frame and
+   the map + resource group (not symmetric around the screen centre), so the
+   floor pill never slides under the minimap. Long names ellipsize. */
+.gu-hud[data-layout='landscape'] .gu-hud-tc {
+  left: calc(var(--sl) + 226px); right: calc(var(--sr) + 318px); transform: none;
+  width: auto; max-width: none; gap: 6px;
+}
+.gu-hud[data-layout='landscape'] .gu-hud-tc > * { max-width: 100%; }
+/* …and the right group stays narrow: the floor-goal chip keeps its name only
+   (detail on tap / in the map), so the map never pushes into the centre. */
+.gu-hud[data-layout='landscape'] .gu-hud-tracker { max-width: 200px; }
+.gu-hud[data-layout='landscape'] .fl-objective-text small { display: none; }
+/* Downed strip and floor notes share the bottom gap on a landscape phone: notes step up. */
+html:has(.gh-downed[data-layout='landscape']) .fl-notes { bottom: calc(4% + 44px); }

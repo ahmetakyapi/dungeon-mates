@@ -292,6 +292,21 @@ export const GHOST_TUNING = {
   calmReturnTicks: 6 * TICK_RATE,
 } as const;
 
+/**
+ * Takım ayrışması (sunucu, `server/PlayerSpacing.ts`): ayaktaki kahramanlar aynı
+ * karoya yığılmasın diye birbirinden yumuşakça itilir. Tick başına küçük bütçe
+ * (yürüyüşün ~%25'i), duvara/lava girmez; taklada, yerde, ruhta ve canlandırırken
+ * işlemez. Kahraman ~1,3 karo geniş çizilir; `minDist` altında itme başlar.
+ */
+export const PLAYER_SPACING = {
+  /** Bu mesafenin altında iki kahraman birbirini iter (karo). */
+  minDist: 1.15,
+  /** Örtüşmenin bu oranı bir tick'te düzeltilir. */
+  strength: 0.3,
+  /** Tick başına en çok itme (karo). */
+  maxPush: 0.045,
+} as const;
+
 /** Bu kattaki `downsThisFloor`. düşüşün kanama süresi (tick). */
 export function bleedTicksFor(t: DownTuning, downsThisFloor: number): number {
   const sec = Math.max(t.bleedMinSec, t.bleedSec - t.bleedStepSec * Math.max(0, downsThisFloor - 1));
@@ -482,6 +497,8 @@ export type CoopState = {
   rolls: LootRollState[];
   claims: LootClaimState[];
   rooms: CoopRoomState[];
+  /** Bu katta kalan ruh dönüş hakkı (takımın ortak hakkı; `DOWN_TUNING.roomReturns`). */
+  ghostReturns: number;
   /** Yerdeki oyuncuların "son nefes" bayrağı yok: `alive: false` + sürünme yeter. */
 };
 
