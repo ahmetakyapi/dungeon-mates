@@ -52,6 +52,23 @@ const Slot = memo(function Slot({ slot, setRef }: { slot: AbilitySlot; setRef: (
   const state = slot.locked ? 'locked' : slot.active ? 'active' : slot.cooldown > 0.001 ? 'cooldown' : slot.starved ? 'starved' : 'ready';
   // A one-shot flash the moment a cooldown ends (the key restarts the animation).
   const readyFlash = useReadyFlash(state === 'ready');
+  // A level gate opened (the locked slot's "Sv 5" went away): a bigger moment.
+  const unlocked = useUnlocked(!!slot.locked);
+  const bezelRef = useRef<HTMLDivElement>(null);
+  // Ready-pop: the bezel springs out and back (Web Animations: no React render).
+  useEffect(() => {
+    if (readyFlash === 0 && unlocked === 0) return;
+    const el = bezelRef.current;
+    if (!el || typeof el.animate !== 'function') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const big = unlocked > 0 && readyFlash <= unlocked;
+    el.animate(
+      big
+        ? [{ transform: 'scale(1)' }, { transform: 'scale(1.28) rotate(-4deg)', offset: 0.3 }, { transform: 'scale(0.94)', offset: 0.62 }, { transform: 'scale(1)' }]
+        : [{ transform: 'scale(1)' }, { transform: 'scale(1.16)', offset: 0.35 }, { transform: 'scale(0.97)', offset: 0.7 }, { transform: 'scale(1)' }],
+      { duration: big ? 720 : 380, easing: 'ease-out' },
+    );
+  }, [readyFlash, unlocked]);
   const iconSize = slot.primary ? 40 : slot.small ? 24 : 34;
   const [head, ...rest] = (slot.title ?? slot.label).split(': ');
   return (
@@ -64,7 +81,7 @@ const Slot = memo(function Slot({ slot, setRef }: { slot: AbilitySlot; setRef: (
       role="img"
       aria-label={`${slot.title ?? slot.label}${slot.locked ? `, ${slot.locked}` : ''}${state === 'starved' && slot.starved ? `, ${slot.starved}` : ''}`}
     >
-      <div className="gh-skill-bezel">
+      <div ref={bezelRef} className="gh-skill-bezel">
         <div className="gh-skill-well">
           <span className="gh-skill-icon">
             {slot.iconNode ?? (slot.skill ? <SkillIcon name={slot.skill} size={iconSize} /> : <Icon name={slot.icon ?? 'spark'} size={24} color={slot.color} />)}
@@ -78,7 +95,8 @@ const Slot = memo(function Slot({ slot, setRef }: { slot: AbilitySlot; setRef: (
           {state === 'locked' && <span className="gh-skill-lock" aria-hidden><SkillIcon name="lock" size={slot.small ? 16 : 20} /></span>}
         </div>
       </div>
-      {readyFlash > 0 && <span key={readyFlash} className="gh-skill-flash" aria-hidden />}
+      {readyFlash > 0 && <span key={readyFlash} className="gh-skill-flash" aria-hidden><span className="gh-skill-sheen" /></span>}
+      {unlocked > 0 && <span key={`u${unlocked}`} className="gh-skill-unlock" aria-hidden><span className="gh-skill-rays" /><span className="gh-skill-new">Yeni</span></span>}
       {state === 'locked' && slot.locked && <span className="gh-skill-badge" aria-hidden>{slot.locked}</span>}
       {state === 'starved' && slot.starved && <span className="gh-skill-badge" data-tone="mana" aria-hidden>{slot.starved}</span>}
       <span className="gh-skill-key" data-wide={slot.wide ? '' : undefined} aria-hidden>{slot.keyLabel}</span>
@@ -98,6 +116,17 @@ function useReadyFlash(ready: boolean): number {
     if (ready && !was.current) setN((v) => v + 1);
     was.current = ready;
   }, [ready]);
+  return n;
+}
+
+/** Counts the times the slot's lock came off (0 until the first; never on mount). */
+function useUnlocked(locked: boolean): number {
+  const [n, setN] = useState(0);
+  const was = useRef(locked);
+  useEffect(() => {
+    if (!locked && was.current) setN((v) => v + 1);
+    was.current = locked;
+  }, [locked]);
   return n;
 }
 

@@ -117,3 +117,8 @@ izleyicisi, Takım Hedefi, karar çipi, kat notları ve tostlar aynı boyda; kat
 (sonra ad + sayı, ayrıntı ipucunda), Takım Hedefi ikonu `link` (kupa mücadelelerin). Öldürme akışı yalnız elit/şampiyon/boss;
 altın tostu yok (sayaç yeter). Geçici HUD süreleri ref'te değil, temizlediği duruma bağlı efektte (dev'de React çift bağlama
 ref zamanlayıcısını öldürüyordu). Socket olay listeleri son 10'la sınırlı: yeni olay uzunlukla değil kimlikle (`WeakSet`) bulunur.
+
+**Aksiyon çubuğu vurgusu** (`hud/AbilityBar.tsx`): bekleme bitince halka parlaması + kuyudan geçen ışık (`.gh-skill-sheen`)
+ve çerçeve yaylanması (Web Animations, React render'ı yok). Kilit kalkınca (Sv 5 ulti) büyük yaylanma, altın ışınlar
+(`.gh-skill-rays`) ve üstünde "Yeni" çipi; HUD bir kez "Yeni Yetenek: <ad>" tostu verir (ad `shared/classes.ts` →
+`CLASS_SKILLS`; bağlanırken / yüklenirken çıkmaz). Azaltılmış harekette yaylanma ve ışınlar yok.

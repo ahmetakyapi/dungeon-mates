@@ -691,6 +691,31 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gh-skill[data-size='lg'] .gh-skill-secs { font-size: 19px; }
 .gh-skill-flash { position: absolute; inset: -2px; z-index: 4; border-radius: 13px; pointer-events: none; box-shadow: 0 0 0 2px var(--c), 0 0 22px var(--c); animation: gh-flash 520ms ease-out forwards; }
 @keyframes gh-flash { 0% { opacity: 1; transform: scale(0.96); } 100% { opacity: 0; transform: scale(1.12); } }
+/* Ready-pop: a light sweep crosses the well as the ring flashes out. */
+.gh-skill-sheen {
+  position: absolute; inset: 2px; border-radius: 10px; overflow: hidden;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 250, 235, 0.85) 48%, transparent 66%) no-repeat;
+  background-size: 250% 100%; animation: gh-sheen 460ms ease-out forwards;
+}
+@keyframes gh-sheen { 0% { background-position: 130% 0; } 100% { background-position: -40% 0; } }
+/* Unlock (a level gate opened): gold rays turn out from the slot, "Yeni" rises over it. */
+.gh-skill-unlock { position: absolute; inset: -18px; z-index: 6; pointer-events: none; display: grid; place-items: center; }
+.gh-skill-rays {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 214, 120, 0.85) 0 8deg, transparent 8deg 30deg);
+  -webkit-mask: radial-gradient(circle, transparent 34%, #000 36%, #000 52%, transparent 70%);
+  mask: radial-gradient(circle, transparent 34%, #000 36%, #000 52%, transparent 70%);
+  animation: gh-rays 1400ms cubic-bezier(.2, .7, .3, 1) forwards;
+}
+@keyframes gh-rays { 0% { opacity: 0; transform: scale(0.5) rotate(0deg); } 20% { opacity: 1; } 100% { opacity: 0; transform: scale(1.5) rotate(50deg); } }
+.gh-skill-new {
+  position: relative; top: -34px; padding: 2px 7px; border-radius: 6px; white-space: nowrap;
+  font: 700 12.5px/1.2 var(--font-body), system-ui, sans-serif; color: #2a1a06;
+  background: linear-gradient(180deg, #ffe9a8, #f5c04a); box-shadow: 0 0 0 1px #050407, 0 0 14px rgba(245, 192, 74, 0.8);
+  animation: gh-new 2200ms ease-out forwards;
+}
+@keyframes gh-new { 0% { opacity: 0; transform: translateY(8px) scale(0.7); } 12% { opacity: 1; transform: translateY(0) scale(1.08); } 20% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .gh-skill-sheen, .gh-skill-rays { animation: none; opacity: 0; } .gh-skill-new { animation-duration: 1ms; animation-delay: 0s; opacity: 0; } }
 .gh-skill-key {
   position: absolute; right: -5px; bottom: -6px; z-index: 5; min-width: 19px; height: 18px; padding: 0 5px; border-radius: 5px;
   display: grid; place-items: center; font: 600 12.5px/1 var(--gu-mono); color: var(--gh-text);
