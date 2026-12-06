@@ -15,7 +15,7 @@
 // ==========================================
 
 import { glowSprite, softDot, drawSparkle } from './WorldFx';
-import { artBody } from './EntityArt';
+import { artBody, artPad, DEATH_CRUMPLE, DEATH_SPLAT, DEATH_DROP, DEATH_DISSOLVE } from './EntityArt';
 
 const RINGS = 32;
 const GLINTS = 16;
@@ -23,6 +23,8 @@ const SMEARS = 16;
 const PILLARS = 6;
 const SHARDS = 144;
 const BADGES = 4;
+/** [anim] Whole-body death sequences (crumple, splat, drop, dissolve). */
+const CORPSES = 24;
 
 /** Rozet bitmap'inin çözünürlüğü (mantıksal pikselin katı) ve mantıksal boyu. */
 const BADGE_RES = 4;
@@ -151,6 +153,24 @@ export class CombatFx {
   private readonly kTri = new Uint8Array(SHARDS);
   private readonly kKey: string[] = new Array<string>(SHARDS).fill('');
   private kNext = 0;
+
+  // --- [anim] Bütün gövde ölüm dizileri ---
+  private readonly cX = new Float32Array(CORPSES);
+  private readonly cY = new Float32Array(CORPSES);
+  private readonly cH = new Float32Array(CORPSES);
+  private readonly cAspect = new Float32Array(CORPSES);
+  private readonly cLift = new Float32Array(CORPSES);
+  private readonly cVY = new Float32Array(CORPSES);
+  private readonly cDX = new Float32Array(CORPSES);
+  private readonly cLife = new Float32Array(CORPSES);
+  private readonly cMax = new Float32Array(CORPSES);
+  private readonly cStyle = new Uint8Array(CORPSES);
+  private readonly cFlip = new Uint8Array(CORPSES);
+  /** 1 once the body has hit the floor (dust ring fired). */
+  private readonly cLanded = new Uint8Array(CORPSES);
+  private readonly cKey: string[] = new Array<string>(CORPSES).fill('');
+  private readonly cColor: string[] = new Array<string>(CORPSES).fill('#a8a29e');
+  private cNext = 0;
 
   // --- Seviye rozetleri ---
   private readonly bX = new Float32Array(BADGES);
@@ -284,6 +304,34 @@ export class CombatFx {
     return true;
   }
 
+  /**
+   * [anim] Whole-body death: the painting itself acts the death out instead of
+   * breaking into shards. CRUMPLE tips over toward the blow and sinks (dust as
+   * it lands), SPLAT flattens wide, DROP falls out of the air with a spin and a
+   * bounce, DISSOLVE stretches upward and burns away to light. (cx, footY) is
+   * the ground point, `lift` how high it was floating, (dx) the killing blow's
+   * horizontal direction. Returns false when the painting is not loaded.
+   */
+  corpse(
+    key: string, cx: number, footY: number, h: number, aspect: number, faceLeft: boolean,
+    style: number, dx: number, lift: number, dust: string,
+  ): boolean {
+    if (!artBody(key)) return false;
+    const i = this.cNext;
+    this.cNext = (i + 1) % CORPSES;
+    this.cX[i] = cx; this.cY[i] = footY; this.cH[i] = h; this.cAspect[i] = aspect;
+    this.cLift[i] = style === DEATH_DROP ? Math.max(lift, h * 0.12) : 0;
+    this.cVY[i] = style === DEATH_DROP ? -20 : 0;
+    // Tip away from the blow; a blow from straight above tips the way it faced.
+    this.cDX[i] = dx > 0.15 ? 1 : dx < -0.15 ? -1 : faceLeft ? 1 : -1;
+    const life = style === DEATH_SPLAT ? 0.65 : style === DEATH_DROP ? 0.85 : style === DEATH_DISSOLVE ? 0.8 : 0.75;
+    this.cLife[i] = life; this.cMax[i] = life;
+    this.cStyle[i] = style; this.cFlip[i] = faceLeft ? 1 : 0; this.cLanded[i] = 0;
+    this.cKey[i] = key; this.cColor[i] = dust;
+    this.live = 1;
+    return true;
+  }
+
   update(dt: number): void {
     if (this.live === 0) return;
     let any = 0;
@@ -292,6 +340,28 @@ export class CombatFx {
     for (let i = 0; i < SMEARS; i++) if (this.sLife[i] > 0) { this.sLife[i] -= dt; any = 1; }
     for (let i = 0; i < PILLARS; i++) if (this.pLife[i] > 0) { this.pLife[i] -= dt; any = 1; }
     for (let i = 0; i < BADGES; i++) if (this.bLife[i] > 0) { this.bLife[i] -= dt; any = 1; }
+    for (let i = 0; i < CORPSES; i++) {
+      if (this.cLife[i] <= 0) continue;
+      any = 1;
+      this.cLife[i] -= dt;
+      const t = 1 - this.cLife[i] / this.cMax[i];
+      const st = this.cStyle[i];
+      if (st === DEATH_DROP && this.cLanded[i] < 2) {
+        this.cVY[i] += 420 * dt;
+        this.cLift[i] -= this.cVY[i] * dt;
+        if (this.cLift[i] <= 0) {
+          this.cLift[i] = 0;
+          if (this.cLanded[i] === 0) {
+            this.cLanded[i] = 1;
+            this.cVY[i] = -this.cVY[i] * 0.3;
+            this.ring(this.cX[i], this.cY[i], 2, this.cH[i] * 0.45, 0.3, this.cColor[i], 1, 0.4);
+          } else { this.cLanded[i] = 2; this.cVY[i] = 0; }
+        }
+      } else if (st === DEATH_CRUMPLE && this.cLanded[i] === 0 && t > 0.42) {
+        this.cLanded[i] = 1;
+        this.ring(this.cX[i] + this.cDX[i] * this.cH[i] * 0.3, this.cY[i], 2, this.cH[i] * 0.55, 0.35, this.cColor[i], 1, 0.4);
+      }
+    }
     for (let i = 0; i < SHARDS; i++) {
       if (this.kLife[i] <= 0) continue;
       any = 1;
@@ -490,6 +560,7 @@ export class CombatFx {
   renderShards(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
     if (this.live === 0) return;
     const prevAlpha = ctx.globalAlpha;
+    this.renderCorpses(ctx, camX, camY);
     // Kırık parçalar
     for (let i = 0; i < SHARDS; i++) {
       const life = this.kLife[i];
@@ -533,7 +604,85 @@ export class CombatFx {
     ctx.globalAlpha = prevAlpha;
   }
 
+  /** [anim] Whole-body death sequences (ground layer, under the living). */
+  private renderCorpses(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
+    for (let i = 0; i < CORPSES; i++) {
+      const life = this.cLife[i];
+      if (life <= 0) continue;
+      const key = this.cKey[i];
+      const body = artBody(key);
+      if (!body) continue;
+      const t = 1 - life / this.cMax[i];
+      const h = this.cH[i];
+      const w = h * this.cAspect[i];
+      const bw = w * (1 + 2 * artPad(key, 0));
+      const bh = h * (1 + 2 * artPad(key, 1));
+      const by = -h - h * artPad(key, 1);
+      const tip = this.cDX[i];
+      let sx = 1; let sy = 1; let rot = 0; let ox = 0; let oy = 0; let a = 1; let white = t < 0.14 ? 1 - t / 0.14 : 0;
+      switch (this.cStyle[i]) {
+        case DEATH_SPLAT: {
+          // A wobbling bulge, then the body gives way and spreads into a puddle.
+          if (t < 0.12) {
+            const u = t / 0.12;
+            sx = 1 - 0.1 * u; sy = 1 + 0.16 * u;
+          } else {
+            const k = Math.min(1, (t - 0.12) / 0.45);
+            const e = 1 - (1 - k) * (1 - k) * (1 - k);
+            sx = 0.9 + 0.8 * e + Math.sin(t * 40) * 0.03 * (1 - k);
+            sy = Math.max(0.24, 1.16 - 0.92 * e);
+          }
+          a = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+          break;
+        }
+        case DEATH_DROP: {
+          oy = -this.cLift[i];
+          rot = tip * t * 2.2;
+          const land = this.cLanded[i] > 0 ? 1 : 0;
+          sy = 1 - land * 0.25; sx = 1 + land * 0.15;
+          a = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+          break;
+        }
+        case DEATH_DISSOLVE: {
+          oy = -t * h * 0.28;
+          sx = 1 - 0.45 * t; sy = 1 + 0.35 * t;
+          white = Math.max(white, Math.min(0.85, t * 1.4));
+          a = 1 - t * t;
+          break;
+        }
+        default: { // DEATH_CRUMPLE
+          // Buckle (knees go), tip over toward the floor, settle, sink.
+          const k = Math.min(1, t / 0.42);
+          const e = k * k * (3 - 2 * k);
+          rot = tip * e * 1.25;
+          ox = tip * e * h * 0.12;
+          sy = 1 - 0.18 * e - (t > 0.42 ? (t - 0.42) * 0.5 : 0);
+          sx = 1 + 0.08 * e;
+          if (t < 0.12) { sy -= 0.12 * (t / 0.12); sx += 0.06 * (t / 0.12); }
+          a = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+          break;
+        }
+      }
+      if (a <= 0) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.translate(this.cX[i] - camX + ox, this.cY[i] - camY + oy);
+      ctx.rotate(rot);
+      ctx.scale(this.cFlip[i] === 1 ? -sx : sx, sy);
+      ctx.drawImage(body, -bw / 2, by, bw, bh);
+      if (white > 0.01) {
+        const fl = artBody(key, true);
+        if (fl) {
+          ctx.globalAlpha = Math.max(0, a) * white;
+          ctx.drawImage(fl, -bw / 2, by, bw, bh);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
   clear(): void {
+    this.cLife.fill(0);
     this.rLife.fill(0); this.gLife.fill(0); this.sLife.fill(0); this.pLife.fill(0); this.kLife.fill(0); this.bLife.fill(0);
     this.live = 0;
   }

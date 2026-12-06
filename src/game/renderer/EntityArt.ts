@@ -229,6 +229,67 @@ function tintOf(token: Token, color: string): HTMLCanvasElement | null {
 }
 
 /**
+ * Motion families. A painting has no frames, so each family acts its body out
+ * differently: slimes hop and jiggle, skeletons step in jerky poses and rattle,
+ * fliers hover, bob and bank, spirits drift with a trailing top, heavies stomp
+ * (the renderer adds dust and weight on each footfall), casters hover and
+ * pulse, quadrupeds lope with a pitching gallop, bipeds hop-walk.
+ */
+export const FAM_BIPED = 0;
+export const FAM_SLIME = 1;
+export const FAM_SKELETAL = 2;
+export const FAM_FLYER = 3;
+export const FAM_GHOST = 4;
+export const FAM_HEAVY = 5;
+export const FAM_CASTER = 6;
+export const FAM_QUAD = 7;
+
+/** Death styles (CombatFx): shards, tip over, splat, fall from the air, rise as light. */
+export const DEATH_SHATTER = 0;
+export const DEATH_CRUMPLE = 1;
+export const DEATH_SPLAT = 2;
+export const DEATH_DROP = 3;
+export const DEATH_DISSOLVE = 4;
+
+const FAMILY: Record<MonsterType, number> = {
+  skeleton: FAM_SKELETAL, slime: FAM_SLIME, bat: FAM_FLYER, goblin: FAM_BIPED, rat: FAM_QUAD,
+  spider: FAM_QUAD, wraith: FAM_GHOST, mushroom: FAM_SLIME, gargoyle: FAM_FLYER, dark_knight: FAM_HEAVY,
+  phantom: FAM_GHOST, lava_slime: FAM_SLIME, bomber: FAM_BIPED, bone_mage: FAM_CASTER, shield_bearer: FAM_HEAVY,
+  frost_spirit: FAM_GHOST, fire_imp: FAM_FLYER,
+  plague_zombie: FAM_SKELETAL, ghoul: FAM_SKELETAL, cursed_skull: FAM_FLYER, mimic: FAM_SLIME,
+  minotaur: FAM_HEAVY, deep_ranger: FAM_BIPED, naga: FAM_CASTER, cultist: FAM_CASTER,
+  evoker: FAM_CASTER, void_leech: FAM_GHOST, chaos_spawn: FAM_SLIME, chaos_mite: FAM_QUAD,
+  grave_hound: FAM_QUAD, dark_nun: FAM_CASTER, chain_jailer: FAM_HEAVY, goblin_bombardier: FAM_BIPED,
+  deep_spawner: FAM_SLIME, rift_assassin: FAM_BIPED, crystal_golem: FAM_HEAVY, heresiarch: FAM_CASTER,
+  ember_elemental: FAM_CASTER,
+  boss_goblin_king: FAM_HEAVY, boss_hag: FAM_CASTER, boss_spriggan: FAM_CASTER, boss_cinder_dragon: FAM_HEAVY,
+  boss_spider_queen: FAM_QUAD, boss_demon: FAM_HEAVY, boss_forge_guardian: FAM_HEAVY,
+  boss_stone_warden: FAM_HEAVY, boss_flame_knight: FAM_HEAVY,
+};
+
+/** Family default death, with the types whose material says otherwise. */
+const FAMILY_DEATH: readonly number[] = [
+  DEATH_CRUMPLE, DEATH_SPLAT, DEATH_SHATTER, DEATH_DROP, DEATH_DISSOLVE, DEATH_CRUMPLE, DEATH_DISSOLVE, DEATH_CRUMPLE,
+];
+const DEATH_OVERRIDE: Partial<Record<MonsterType, number>> = {
+  gargoyle: DEATH_SHATTER, cursed_skull: DEATH_SHATTER, crystal_golem: DEATH_SHATTER, mimic: DEATH_CRUMPLE,
+  plague_zombie: DEATH_CRUMPLE, mushroom: DEATH_CRUMPLE, ember_elemental: DEATH_DISSOLVE, bomber: DEATH_SHATTER,
+  shield_bearer: DEATH_CRUMPLE, naga: DEATH_CRUMPLE,
+};
+
+/** Gait speed (rad/s at the monster's own top speed) per family. */
+const FAMILY_FREQ: readonly number[] = [7.2, 4.6, 6.4, 9, 2.4, 4.2, 2.2, 10.5];
+
+export function motionFamily(type: MonsterType): number {
+  return FAMILY[type] ?? FAM_BIPED;
+}
+
+export function deathStyle(type: MonsterType): number {
+  if (type.startsWith('boss_')) return DEATH_SHATTER;
+  return DEATH_OVERRIDE[type] ?? FAMILY_DEATH[motionFamily(type)];
+}
+
+/**
  * Everything the game screen knows about a painted monster this frame. The
  * renderer fills one shared instance and hands it over via
  * `SpriteRenderer.setMonsterPose`; with no pose the plain stop-motion
@@ -239,8 +300,14 @@ function tintOf(token: Token, color: string): HTMLCanvasElement | null {
  */
 export type ArtPose = {
   time: number;
+  /** Motion family (FAM_*). */
+  fam: number;
+  /** Ground speed relative to the type's top speed (0..~1.5): gait rate. */
+  speed: number;
   /** 0..1, decays from the moment of a hit: squash. */
   hit: number;
+  /** Horizontal direction of the last blow (-1..1): the top whips that way. */
+  hitDX: number;
   /** 0..1 white-flash strength (full for the first beat of a hit). */
   flash: number;
   /** Extra offset in logical px (knockback recoil, hitstop jitter). */
@@ -252,12 +319,20 @@ export type ArtPose = {
   windup: number;
   /** 0..1, decays from the strike: lunge forward and stretch. */
   strike: number;
-  /** 0..1, decays from a facing change: a quick horizontal pinch. */
+  /** 0..1 left of the recovery phase: follow-through settling back. */
+  recover: number;
+  /** -1..1 knockback slide (sign = horizontal push direction). */
+  knock: number;
+  /** 0..1, decays from a facing change: turn through the narrow profile. */
   flip: number;
   /** 0..1 spawn-in progress, 1 = fully there. */
   spawn: number;
   /** Overall opacity (phasing, dying). */
   alpha: number;
+  /** Casting a channel (prayer, summon): pulse harder. */
+  casting: number;
+  /** Boss open window: 0 none, 1 exhausted (sags, pants), 2 poise broken (reels). */
+  exposed: number;
   /** Wind-up glow colour. */
   glow: string;
   burn: number;
@@ -267,19 +342,25 @@ export type ArtPose = {
   /** Elite aura colour and strength (0 = none). */
   aura: string;
   auraAlpha: number;
+  /** Out: how high the body floats / hops this frame (logical px), for the shadow. */
+  outLift: number;
+  /** Out: footfall counter (whole strides); the renderer puts dust on heavy steps. */
+  outStep: number;
 };
 
 export const ART_POSE: ArtPose = {
-  time: 0, hit: 0, flash: 0, offX: 0, offY: 0, rot: 0, windup: 0, strike: 0, flip: 0, spawn: 1, alpha: 1,
-  glow: '#ff5a3c', burn: 0, freeze: 0, poison: 0, enrage: 0, aura: '#fbbf24', auraAlpha: 0,
+  time: 0, fam: FAM_BIPED, speed: 1, hit: 0, hitDX: 0, flash: 0, offX: 0, offY: 0, rot: 0, windup: 0, strike: 0,
+  recover: 0, knock: 0, flip: 0, spawn: 1, alpha: 1, casting: 0, exposed: 0,
+  glow: '#ff5a3c', burn: 0, freeze: 0, poison: 0, enrage: 0, aura: '#fbbf24', auraAlpha: 0, outLift: 0, outStep: 0,
 };
 
 /** Reset the shared pose to neutral; the renderer then sets what applies. */
 export function resetArtPose(time: number): ArtPose {
   const p = ART_POSE;
-  p.time = time; p.hit = 0; p.flash = 0; p.offX = 0; p.offY = 0; p.rot = 0; p.windup = 0; p.strike = 0;
-  p.flip = 0; p.spawn = 1; p.alpha = 1; p.burn = 0; p.freeze = 0; p.poison = 0; p.enrage = 0;
-  p.auraAlpha = 0;
+  p.time = time; p.fam = FAM_BIPED; p.speed = 1; p.hit = 0; p.hitDX = 0; p.flash = 0; p.offX = 0; p.offY = 0; p.rot = 0;
+  p.windup = 0; p.strike = 0; p.recover = 0; p.knock = 0;
+  p.flip = 0; p.spawn = 1; p.alpha = 1; p.casting = 0; p.exposed = 0; p.burn = 0; p.freeze = 0; p.poison = 0; p.enrage = 0;
+  p.auraAlpha = 0; p.outLift = 0; p.outStep = 0;
   return p;
 }
 
@@ -287,6 +368,8 @@ const TINT_BURN = '#ff7a1a';
 const TINT_FREEZE = '#a5e4ff';
 const TINT_POISON = '#9b7bff';
 const TINT_ENRAGE = '#ff3b3b';
+const TINT_EXPOSED = '#fde68a';
+const TINT_BROKEN = '#fdba74';
 
 function backOut(t: number): number {
   const c = 1.9;
@@ -295,79 +378,290 @@ function backOut(t: number): number {
 }
 
 /**
- * Posed draw of a painted monster: the same footing as drawEntityArt, plus hit
- * squash and flash, recoil, wind-up coil with glow, strike lunge, a pinch on
- * turning round, spawn-in, status tints and the elite aura. Returns false when
- * there is no image (yet).
+ * The solved transform of the last `solveArtPose` call. One shared record:
+ * the renderer solves, draws the shadow from `lift`, then draws the body.
  */
-export function drawEntityArtPosed(
-  ctx: CanvasRenderingContext2D, key: string, cx: number, footY: number, height: number,
+const S = {
+  token: null as Token | null, ok: false,
+  x: 0, y: 0, sx: 1, sy: 1, rot: 0, dir: 1, bend: 0, alpha: 1, h: 0,
+  bx: 0, by: 0, bw: 0, bh: 0, wu: 0,
+};
+
+/** Horizontal bands for the body-bend illusion: top edge (fraction of the baked height) and sway weight. */
+const BAND_TOP: readonly number[] = [0, 0.3, 0.52, 0.74];
+const BAND_W: readonly number[] = [1, 0.62, 0.3, 0];
+/** Below this bend (logical px) the painting is drawn whole. */
+const BEND_MIN = 0.22;
+
+/**
+ * Work out the posed transform of a painted monster standing on (cx, footY),
+ * `height` logical px tall. Returns false when there is no image (yet). Sets
+ * `P.outLift` / `P.outStep`. Draw with `drawSolvedArt`.
+ */
+export function solveArtPose(
+  key: string, cx: number, footY: number, height: number,
   moving: boolean, attacking: boolean, faceLeft: boolean, seed: number, P: ArtPose,
 ): boolean {
+  S.ok = false;
   if (!enabled) return false;
   const token = tokens.get(key);
   if (!token || !token.ready || !token.body) return false;
 
-  const dir = faceLeft ? -1 : 1;
+  let dir = faceLeft ? -1 : 1;
   const t = P.time + seed * 0.125;
   const h = height;
   const w = h * token.aspect;
-  // The baked canvas carries the outline padding round the painting.
-  const bw = w * (1 + 2 * token.padX);
-  const bh = h * (1 + 2 * token.padY);
-  const bx = -bw / 2;
-  const by = -h - h * token.padY;
+  const fam = P.fam;
+  const f = FAMILY_FREQ[fam] * (0.75 + 0.45 * Math.min(1.5, P.speed));
 
-  // Locomotion: a springy hop with squash at the landing, a breath at rest.
-  let hop = 0;
+  let hop = 0;   // feet off the ground (shadow shrinks)
+  let lift = 0;  // hovering (shadow shrinks, softer)
   let sx = 1;
   let sy = 1;
   let rot = 0;
   let ox = 0;
-  if (moving) {
-    const ph = Math.sin(t * 7.2);
-    hop = Math.abs(ph) * h * 0.07;
-    // Near the ground (|ph| small) the body squashes; at the top it stretches.
-    const ground = 1 - Math.abs(ph);
-    sx += ground * ground * 0.07 - Math.abs(ph) * 0.02;
-    sy += Math.abs(ph) * 0.04 - ground * ground * 0.07;
-    rot += Math.sin(t * 7.2) * 0.05 * dir;
-  } else {
-    const b = Math.sin(t * 2) * 0.022;
-    sx -= b;
-    sy += b;
+  let bend = 0;
+  let step = 0;
+
+  // --- Locomotion and idle, per family ---
+  switch (fam) {
+    case FAM_SLIME: {
+      if (moving) {
+        // Compress, spring up, stretch in the air, splat on landing.
+        const cyc = (t * f) / (Math.PI * 2);
+        const u = cyc - Math.floor(cyc);
+        step = Math.floor(cyc);
+        if (u < 0.3) {
+          const k = Math.sin((u / 0.3) * Math.PI);
+          sx += 0.17 * k; sy -= 0.17 * k;
+        } else {
+          const a = Math.sin(((u - 0.3) / 0.7) * Math.PI);
+          hop = a * h * 0.13;
+          sy += 0.08 * a; sx -= 0.05 * a;
+          bend = -dir * h * 0.045 * a;
+        }
+      } else {
+        const j = Math.sin(t * 5.5) * 0.035 + Math.sin(t * 9.1) * 0.012;
+        sx += j; sy -= j;
+        bend = Math.sin(t * 3.1) * h * 0.022;
+      }
+      break;
+    }
+    case FAM_SKELETAL: {
+      if (moving) {
+        // Four held poses per stride: the gait clicks instead of flowing.
+        const q = Math.floor((t * f * 2) / Math.PI);
+        step = q >> 1;
+        const odd = q & 1;
+        rot += (odd ? 0.075 : -0.06) * dir;
+        hop = odd ? h * 0.035 : 0;
+        bend = (odd ? 1 : -1) * h * 0.022 * dir;
+        ox += Math.sin(t * 61 + seed) * 0.35;
+        sy += odd ? 0.02 : -0.03;
+      } else {
+        const b = Math.sin(t * 1.6) * 0.015;
+        sx -= b; sy += b;
+        // Now and then a rattle: bones settle with a shiver.
+        const c = t * 0.43;
+        const tw = c - Math.floor(c);
+        if (tw < 0.09) {
+          ox += Math.sin(t * 80) * 0.7;
+          rot += Math.sin(t * 47) * 0.035;
+        }
+      }
+      break;
+    }
+    case FAM_FLYER: {
+      lift = h * 0.15 + Math.sin(t * f * 0.45) * h * 0.045;
+      const flap = Math.sin(t * f * 1.6);
+      sy += flap * 0.05; sx -= flap * 0.03;
+      rot += moving ? dir * 0.14 : Math.sin(t * 1.3) * 0.05;
+      bend = Math.sin(t * f * 1.6 + 1) * h * 0.015 + (moving ? -dir * h * 0.02 : 0);
+      step = Math.floor((t * f * 0.45) / Math.PI);
+      break;
+    }
+    case FAM_GHOST: {
+      lift = h * 0.08 + Math.sin(t * 1.6) * h * 0.04;
+      rot += Math.sin(t * 1.1) * 0.05 + (moving ? dir * 0.08 : 0);
+      bend = moving ? -dir * h * 0.06 + Math.sin(t * 3) * h * 0.012 : Math.sin(t * 1.4) * h * 0.03;
+      sx += Math.sin(t * 2.2) * 0.02;
+      sy -= Math.sin(t * 2.2) * 0.012;
+      break;
+    }
+    case FAM_HEAVY: {
+      if (moving) {
+        const ph = Math.sin(t * f);
+        step = Math.floor((t * f) / Math.PI);
+        hop = Math.abs(ph) * h * 0.028;
+        // Each footfall lands: the body drops into it.
+        const g = 1 - Math.abs(ph);
+        const g4 = g * g * g * g;
+        sy -= 0.065 * g4; sx += 0.05 * g4;
+        rot += ph * 0.06;
+        bend = ph * h * 0.016;
+      } else {
+        // Slow, heavy breathing: shoulders heave.
+        const b = Math.sin(t * 1.3);
+        sy += b * 0.025; sx -= b * 0.012;
+        bend = Math.sin(t * 1.3 + 0.8) * h * 0.008;
+      }
+      break;
+    }
+    case FAM_CASTER: {
+      lift = h * 0.03 + Math.sin(t * 1.8) * h * 0.025;
+      if (moving) {
+        rot += dir * 0.06;
+        bend = -dir * h * 0.03 + Math.sin(t * 2.6) * h * 0.01;
+      } else {
+        bend = Math.sin(t * 1.5) * h * 0.016;
+      }
+      const pulse = P.casting > 0 ? Math.sin(t * 9) * 0.05 + 0.03 : Math.sin(t * 2.4) * 0.018;
+      sx += pulse; sy += pulse;
+      break;
+    }
+    case FAM_QUAD: {
+      if (moving) {
+        const ph = t * f;
+        step = Math.floor(ph / Math.PI);
+        rot += Math.sin(ph) * 0.09 * dir;
+        hop = Math.max(0, Math.sin(ph)) * h * 0.06;
+        const c = Math.cos(ph);
+        sx += c * 0.05; sy -= c * 0.03;
+        bend = Math.sin(ph + 1) * h * 0.02 * dir;
+      } else {
+        const b = Math.sin(t * 6) * 0.014;
+        sx -= b; sy += b;
+      }
+      break;
+    }
+    default: {
+      if (moving) {
+        const ph = Math.sin(t * f);
+        step = Math.floor((t * f) / Math.PI);
+        hop = Math.abs(ph) * h * 0.07;
+        const ground = 1 - Math.abs(ph);
+        sx += ground * ground * 0.07 - Math.abs(ph) * 0.02;
+        sy += Math.abs(ph) * 0.04 - ground * ground * 0.07;
+        rot += ph * 0.05 * dir;
+        bend = dir * h * 0.018;
+      } else {
+        const b = Math.sin(t * 2) * 0.022;
+        sx -= b; sy += b;
+      }
+      break;
+    }
   }
 
-  // Wind-up: rear back, coil down, lean away from the target.
+  // --- Boss open window: exhaustion sags and pants, a broken guard reels ---
+  if (P.exposed > 0) {
+    const broken = P.exposed >= 2;
+    const k = broken ? 1 : 0.6;
+    sy -= 0.08 * k; sx += 0.05 * k;
+    rot += Math.sin(P.time * (broken ? 4.5 : 3.2)) * 0.11 * k;
+    bend += Math.sin(P.time * 4.5 + 1) * h * 0.04 * k;
+    const pant = Math.sin(P.time * 7) * 0.015;
+    sy += pant; sx -= pant;
+    if (broken) ox += Math.sin(P.time * 23) * 0.5;
+  }
+
+  // --- Attack: anticipation → strike → follow-through, shaped per family ---
   const wu = P.windup;
+  const st = P.strike;
   if (wu > 0) {
     const e = wu * wu * (3 - 2 * wu);
-    rot -= 0.2 * e * dir;
-    ox -= h * 0.06 * e * dir;
-    sx += 0.09 * e;
-    sy -= 0.1 * e;
-    // The last stretch trembles: "it is coming now".
-    if (wu > 0.75) ox += Math.sin(P.time * 70) * 0.6;
+    switch (fam) {
+      case FAM_SLIME:
+        sx += 0.2 * e; sy -= 0.24 * e; ox -= h * 0.03 * e * dir;
+        break;
+      case FAM_HEAVY:
+        // Rear up and back: the weight is lifted before it comes down.
+        sy += 0.08 * e; sx -= 0.04 * e; rot -= 0.15 * e * dir; hop += h * 0.035 * e; ox -= h * 0.04 * e * dir;
+        bend -= dir * h * 0.05 * e;
+        break;
+      case FAM_FLYER:
+        lift += h * 0.09 * e; rot -= 0.26 * e * dir; ox -= h * 0.05 * e * dir;
+        break;
+      case FAM_QUAD:
+        sy -= 0.15 * e; sx += 0.1 * e; rot -= 0.1 * e * dir; ox -= h * 0.08 * e * dir;
+        bend -= dir * h * 0.03 * e;
+        break;
+      case FAM_CASTER:
+      case FAM_GHOST:
+        lift += h * 0.05 * e; sx += 0.06 * e; sy += 0.07 * e; rot -= 0.08 * e * dir;
+        bend -= dir * h * 0.025 * e;
+        break;
+      default:
+        rot -= 0.2 * e * dir; ox -= h * 0.06 * e * dir; sx += 0.09 * e; sy -= 0.1 * e;
+        bend -= dir * h * 0.035 * e;
+        break;
+    }
+    // The last stretch trembles: "it is coming now". Skeletons click instead.
+    if (wu > 0.75) ox += fam === FAM_SKELETAL ? (Math.floor(P.time * 30) & 1 ? 0.7 : -0.7) : Math.sin(P.time * 70) * 0.6;
   }
-  // Strike: snap forward and stretch along the lunge.
-  const st = P.strike;
   if (st > 0) {
-    rot += 0.2 * st * dir;
-    ox += h * 0.16 * st * dir;
-    sx += 0.12 * st;
-    sy -= 0.08 * st;
-  } else if (attacking && wu <= 0) {
-    rot += 0.1 * dir;
-    ox += h * 0.06 * dir;
+    const arc = Math.sin(st * Math.PI);
+    switch (fam) {
+      case FAM_SLIME:
+        hop += arc * h * 0.16; ox += h * 0.2 * st * dir; sy += 0.12 * st; sx -= 0.06 * st;
+        bend += dir * h * 0.05 * st;
+        break;
+      case FAM_HEAVY:
+        // Slam: down and through.
+        sy -= 0.17 * st; sx += 0.17 * st; rot += 0.16 * st * dir; ox += h * 0.09 * st * dir;
+        bend += dir * h * 0.06 * st;
+        break;
+      case FAM_FLYER:
+        lift -= h * 0.13 * st; ox += h * 0.22 * st * dir; rot += 0.3 * st * dir;
+        break;
+      case FAM_QUAD:
+        ox += h * 0.24 * st * dir; hop += arc * h * 0.1; sx += 0.14 * st; sy -= 0.06 * st;
+        bend += dir * h * 0.05 * st;
+        break;
+      case FAM_CASTER:
+      case FAM_GHOST:
+        // The spell leaves: a recoil back and a flare.
+        ox -= h * 0.06 * st * dir; sx += 0.1 * st; sy -= 0.04 * st; rot += 0.06 * st * dir;
+        break;
+      default:
+        rot += 0.2 * st * dir; ox += h * 0.16 * st * dir; sx += 0.12 * st; sy -= 0.08 * st;
+        bend += dir * h * 0.05 * st;
+        break;
+    }
   }
-  // Hit: squash wide and short, tilt with the recoil.
+  if (P.recover > 0) {
+    // Follow-through: overextended, then settling back into the stance.
+    const rc = P.recover * P.recover;
+    const reach = fam === FAM_CASTER || fam === FAM_GHOST ? -0.02 : fam === FAM_HEAVY ? 0.07 : 0.05;
+    ox += h * reach * rc * dir;
+    rot += 0.08 * rc * dir;
+    sy -= 0.03 * rc;
+    bend += dir * h * 0.025 * rc;
+  } else if (attacking && wu <= 0 && st <= 0) {
+    rot += 0.06 * dir;
+    ox += h * 0.04 * dir;
+  }
+
+  // --- Hit: squash, the top whips with the blow; knockback slide leans in ---
   const hit = P.hit;
   if (hit > 0) {
     sx += 0.2 * hit;
     sy -= 0.18 * hit;
+    bend += P.hitDX * hit * h * 0.08;
   }
-  // Turning round: a quick pinch sells the flip instead of a one-frame mirror.
-  if (P.flip > 0) sx *= 1 - 0.38 * P.flip;
+  if (P.knock !== 0) {
+    bend += P.knock * h * 0.05;
+    sx += Math.abs(P.knock) * 0.06;
+    sy -= Math.abs(P.knock) * 0.04;
+  }
+
+  // --- Turning round: narrow to the profile, swap, widen out, with a tiny hop ---
+  if (P.flip > 0) {
+    const k = Math.abs(2 * P.flip - 1);
+    if (P.flip > 0.5) dir = -dir;
+    sx *= 0.12 + 0.88 * k;
+    hop += Math.sin(P.flip * Math.PI) * h * 0.025;
+  }
+
   // Spawn-in: grow out of the floor with an overshoot.
   let alpha = P.alpha;
   if (P.spawn < 1) {
@@ -378,15 +672,64 @@ export function drawEntityArtPosed(
     alpha *= Math.min(1, k * 2.5);
   }
 
+  if (lift < 0) lift = 0;
+  P.outLift = hop + lift;
+  P.outStep = step;
+
+  S.token = token;
+  S.ok = true;
+  S.x = cx + ox + P.offX;
+  S.y = footY - hop - lift + P.offY;
+  S.sx = sx; S.sy = sy; S.rot = rot + P.rot; S.dir = dir;
+  S.bend = bend; S.alpha = alpha; S.h = h; S.wu = wu;
+  S.bw = w * (1 + 2 * token.padX);
+  S.bh = h * (1 + 2 * token.padY);
+  S.bx = -S.bw / 2;
+  S.by = -h - h * token.padY;
+  return true;
+}
+
+/** Draw `img` (body, flash or a tint — all the baked size) in bands offset by the bend. */
+function drawBody(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement): void {
+  const bend = S.bend;
+  if (bend < BEND_MIN && bend > -BEND_MIN) {
+    ctx.drawImage(img, S.bx, S.by, S.bw, S.bh);
+    return;
+  }
+  // Offsets are given on screen; undo the mirror and the width scale.
+  const k = (bend * S.dir) / Math.max(0.2, S.sx);
+  const iw = img.width;
+  const ih = img.height;
+  for (let i = 0; i < BAND_TOP.length; i++) {
+    const t0 = BAND_TOP[i];
+    const t1 = i + 1 < BAND_TOP.length ? BAND_TOP[i + 1] : 1;
+    // Each band overlaps the next by a source pixel so no seam opens.
+    const syp = t0 * ih;
+    const shp = Math.min(ih - syp, (t1 - t0) * ih + 1);
+    if (shp <= 0) continue;
+    const dy = S.by + t0 * S.bh;
+    const dh = (shp / ih) * S.bh;
+    ctx.drawImage(img, 0, syp, iw, shp, S.bx + k * BAND_W[i], dy, S.bw, dh);
+  }
+}
+
+/** Draw the transform solved by the last successful `solveArtPose`. */
+export function drawSolvedArt(ctx: CanvasRenderingContext2D, P: ArtPose): void {
+  const token = S.token;
+  if (!S.ok || !token) return;
+  const { bx, by, bw, bh, h, sx, sy } = S;
+  const alpha = S.alpha;
+  const wu = S.wu;
+
   const smooth = ctx.imageSmoothingEnabled;
   const prevAlpha = ctx.globalAlpha;
   const devH = bh * artDensity * Math.max(sx, sy);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.translate(cx + ox + P.offX, footY - hop + P.offY);
-  ctx.rotate(rot + P.rot);
-  ctx.scale(dir * sx, sy);
+  ctx.translate(S.x, S.y);
+  ctx.rotate(S.rot);
+  ctx.scale(S.dir * sx, sy);
 
   // Elite aura: the creature's own silhouette, larger, in the affix colour.
   if (P.auraAlpha > 0) {
@@ -399,37 +742,61 @@ export function drawEntityArtPosed(
   }
 
   ctx.globalAlpha = alpha * prevAlpha;
-  ctx.drawImage(pickMip(token.bodyMips, devH), bx, by, bw, bh);
+  drawBody(ctx, pickMip(token.bodyMips, devH));
 
   if (wu > 0.05) {
     const glow = tintOf(token, P.glow);
     if (glow) {
       const pulse = wu > 0.75 ? 0.75 + Math.sin(P.time * 40) * 0.25 : 1;
       ctx.globalAlpha = alpha * wu * wu * 0.6 * pulse;
-      ctx.drawImage(glow, bx, by, bw, bh);
+      drawBody(ctx, glow);
     }
   }
-  if (P.burn > 0) overlay(ctx, token, TINT_BURN, alpha * P.burn * (0.24 + Math.sin(P.time * 9) * 0.06), bx, by, bw, bh);
-  if (P.poison > 0) overlay(ctx, token, TINT_POISON, alpha * P.poison * (0.22 + Math.sin(P.time * 5) * 0.05), bx, by, bw, bh);
-  if (P.freeze > 0) overlay(ctx, token, TINT_FREEZE, alpha * P.freeze * 0.5, bx, by, bw, bh);
-  if (P.enrage > 0) overlay(ctx, token, TINT_ENRAGE, alpha * P.enrage * (0.16 + Math.sin(P.time * 8) * 0.06), bx, by, bw, bh);
+  if (P.burn > 0) overlay(ctx, token, TINT_BURN, alpha * P.burn * (0.24 + Math.sin(P.time * 9) * 0.06));
+  if (P.poison > 0) overlay(ctx, token, TINT_POISON, alpha * P.poison * (0.22 + Math.sin(P.time * 5) * 0.05));
+  if (P.freeze > 0) overlay(ctx, token, TINT_FREEZE, alpha * P.freeze * 0.5);
+  if (P.enrage > 0) overlay(ctx, token, TINT_ENRAGE, alpha * P.enrage * (0.16 + Math.sin(P.time * 8) * 0.06));
+  // Open window: a warm pulse over the whole body — readable in a crowd, from across the room.
+  if (P.exposed > 0) {
+    overlay(ctx, token, P.exposed >= 2 ? TINT_BROKEN : TINT_EXPOSED, alpha * (0.2 + Math.sin(P.time * 9) * 0.12));
+  }
   if (P.flash > 0.01 && token.flashMips.length) {
     ctx.globalAlpha = alpha * Math.min(1, P.flash);
-    ctx.drawImage(pickMip(token.flashMips, devH), bx, by, bw, bh);
+    drawBody(ctx, pickMip(token.flashMips, devH));
   }
   ctx.restore();
   ctx.globalAlpha = prevAlpha;
   ctx.imageSmoothingEnabled = smooth;
+}
+
+/**
+ * Posed draw of a painted monster: solve + draw in one call (no shadow).
+ * Returns false when there is no image (yet).
+ */
+export function drawEntityArtPosed(
+  ctx: CanvasRenderingContext2D, key: string, cx: number, footY: number, height: number,
+  moving: boolean, attacking: boolean, faceLeft: boolean, seed: number, P: ArtPose,
+): boolean {
+  if (!solveArtPose(key, cx, footY, height, moving, attacking, faceLeft, seed, P)) return false;
+  drawSolvedArt(ctx, P);
   return true;
 }
 
-function overlay(ctx: CanvasRenderingContext2D, token: Token, color: string, a: number, bx: number, by: number, bw: number, bh: number): void {
+function overlay(ctx: CanvasRenderingContext2D, token: Token, color: string, a: number): void {
   if (a <= 0.01) return;
   const c = tintOf(token, color);
   if (!c) return;
   ctx.globalAlpha = a;
-  ctx.drawImage(c, bx, by, bw, bh);
+  drawBody(ctx, c);
 }
+
+/** Outline padding of the baked painting (fraction of width / height), for whole-body death draws. */
+export function artPad(key: string, axis: 0 | 1): number {
+  const t = tokens.get(key);
+  if (!t) return 0;
+  return axis === 0 ? t.padX : t.padY;
+}
+
 
 /** The baked painting for death shards, or null before it has loaded. */
 export function artBody(key: string, flash = false): HTMLCanvasElement | null {

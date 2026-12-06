@@ -100,6 +100,17 @@ vuruşunda (`sourceId`); boss vuruş flaşı seyrek ve soluk; azaltılmış hare
 (`reducedMotion` ya da sistem tercihi) sarsıntı/itme/flaşı kapatır. Telegraf ve
 kurulan tehlike kenarları efektlerin üstüne yeniden çizilir. Hasar olayları
 `seq` ile işlenir (dizi kırpıldığı için indeks kullanılmaz).
+**Canavar animasyonu** (`EntityArt`, GameRenderer'da `[anim]` kancaları): her tür bir hareket ailesinde
+(`motionFamily`: biped, slime zıplar/titrer, iskelet kesik adım + takırtı, uçan süzülür/eğilir, ruh sürüklenir,
+ağır basar — adımda toz, boss'ta hafif sarsıntı —, büyücü süzülür/nabız atar, dört ayaklı dörtnala). `solveArtPose`
+→ gölge (`outLift` ile küçülür) → `drawSolvedArt`; resim 4 yatay şeritte kaydırılarak eğilir (`bend`). Saldırı
+aileye göre hazırlık → vuruş → toparlanma (`recover`, sunucu `attackPhase/attackProgress`), vuruşta tepe darbe
+yönüne savrulur, itilmede eğilir, dönüş daralıp ters yüze geçer, boss açığında sendeler + sıcak ton. Ölüm
+`deathStyle`: kemik/taş parçalanır, gövde darbe yönüne yığılır, slime yayılır, uçan düşüp seker, ruh ışığa
+dönüşür (`CombatFx.corpse`, sabit havuz). Kalabalıkta: yerel vuruşun halkası/parlaması büyük, başkalarınınki
+ince; sayılar hedef başına birikir (`DMG_MERGE_WINDOW`), başkalarının sayısı küçük/soluk ve ekran doluyken
+(`DMG_CROWDED`) eklenmez; yerel öldürmede beyaz pop + `playKillConfirm`; denge kırılınca hitstop + `slam`
+vuruşu + "Denge Kırıldı!". Kare sayfası: `MONSTER_SHEET_URL=http://localhost:3002 node scripts/monster-sheet.mjs <dizin>`.
 
 **Kahraman pozları ve görünümleri**: `HERO_ACTION` idle · walk · attack (faz 0-2 aşağı inen
 yay, 4-6 ters yay) · cast · dodge · downed · wave · hurt · cheer · levelup · revive · settle
@@ -338,7 +349,10 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   `engine/kit.ts` enstrümanlar ve davullar (her ses 0'dan açılır, -80 dB'ye kapanır — tık yok).
   SFX `SoundManager.begin()`'den geçer: bekleme, müziği bastırma (`DUCK_DEPTH`), dünya konumuna göre
   pan/uzaklık, sabit ses bütçesi. Oyun sayfası her durumda `sound.syncWithState(phase, state, id)`
-  çağırır; ses için ayrı socket olayı yok. Değişiklikten sonra `npm run check:audio`.
+  çağırır; ses için ayrı socket olayı yok. Oynanış ipuçları `audio/cues.ts` (`CueWatcher`, saf: durum farkından
+  canavar işaretleri, tehlike inişleri, güç küreleri, boss yorgunluğu/kırılması/faz kartı, kanama kalbi, ruh,
+  kaldırma); aynı sesten en çok `MAX_SAME` ses çalar (sürü yığılmaz). Liderlik sırası `playRankSting`.
+  Değişiklikten sonra `npm run check:audio`.
 - **Geliştirme yardımcıları** (yalnız üretim dışı): `DM_START_FLOOR=n`, `DM_MODE=<mod>`,
   `DM_LAYOUT=<düzen>`, `DM_WEAPON_DROPS=1` (her katın başında bir silah),
   `DM_SPAWN=minotaur,boss_hag@0.4` (başlangıç odasına bu türler; `@` can oranı), `DM_GOD=1`

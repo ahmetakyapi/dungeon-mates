@@ -8,6 +8,7 @@ import { formatCount } from '@/lib/format';
 import { Panel } from '@/components/game/ui';
 import { RecordsLinks } from './RecordsLinks';
 import { difficultyName, modeName } from './records-format';
+import { SoundManager } from '@/game/audio/SoundManager';
 import '@/styles/records.css';
 
 type RankInfo = { rank: number; total: number; mode: string; difficulty: string };
@@ -27,6 +28,8 @@ type State =
 const submissions = new Map<string, Promise<State>>();
 
 const RETRY_MS = 8000;
+/** Sıra sesi her sefer için bir kez (ekran yeniden kurulsa da). */
+const stung = new Set<string>();
 
 async function post(runId: string, profileId: string): Promise<{ status: number; body: Record<string, unknown> }> {
   const res = await fetch('/api/runs', {
@@ -87,7 +90,14 @@ export function RunLeaderboardResult({ summary, className = '' }: { summary: Run
     }
     let cancelled = false;
     setState({ kind: 'sending' });
-    void job.then((s) => { if (!cancelled) setState(s); });
+    void job.then((s) => {
+      if (cancelled) return;
+      setState(s);
+      if (s.kind === 'done' && !stung.has(runId)) {
+        stung.add(runId);
+        SoundManager.getInstance().playRankSting(s.rank ? s.rank.rank : 0);
+      }
+    });
     return () => { cancelled = true; };
   }, [summary, runId]);
 

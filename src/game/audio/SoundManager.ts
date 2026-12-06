@@ -24,6 +24,7 @@ import { Mixer } from './engine/mixer';
 import { MusicEngine } from './engine/MusicEngine';
 import { fm, noise, noiseSwell, swell, tone, transient } from './engine/sfx';
 import { directMusic, smoothIntensity, TelegraphWatcher, type MusicDirection } from './music/director';
+import { CueWatcher, IMPACT_KINDS, type Cue } from './cues';
 import { actThemeFor, bossThemeFor, type StingerId, type ThemeId } from './music/themes';
 import type { GamePhase, GameState } from '../../../shared/types';
 import { COOP_ROOM_DONE } from '../../../shared/coop';
@@ -56,17 +57,42 @@ const DUCK_DEPTH: Record<string, number> = {
   groundSlam: 0.32,
   lootEpic: 0.35,
   roomCleared: 0.25,
+  // State cues: the big moments push the score down, the swarm tells barely do.
+  poiseBreak: 0.5,
+  phaseCard: 0.45,
+  bossExhaust: 0.2,
+  dangerImpact: 0.14,
+  rankSting: 0.5,
+  ghostReturn: 0.3,
+  reviveDone: 0.3,
+  killConfirm: 0.06,
+  bleedBeat: 0,
+  allyBeat: 0,
+  ghostAmb: 0,
+  reviveTick: 0,
+  orbSpawn: 0.04,
+};
+/**
+ * How many voices of one sound may ring at once. In a swarm the same cue
+ * fires many times within its cooldown window across ids (hits on different
+ * targets); past this many the newcomer is dropped instead of stealing a slot.
+ */
+const MAX_SAME_DEFAULT = 3;
+const MAX_SAME: Record<string, number> = {
+  hit: 4, monsterHurt: 3, killConfirm: 2, houndLeap: 2, brood: 2, crystalRing: 2, dangerImpact: 3,
+  orbSpawn: 1, orbExpire: 1, orbTaken: 1, emberPulse: 2, telegraph: 3,
 };
 const DUCK_DEPTH_DEFAULT = 0.1;
 /** Seconds for the score to come back up after a duck. */
 const DUCK_RELEASE_S = 0.45;
 
 type SfxOpts = { x?: number; y?: number; vol?: number; variation?: number };
-type Slot = { g: GainNode | null; start: number; end: number };
+type Slot = { g: GainNode | null; start: number; end: number; id: string };
 type Voice = { t: number; out: GainNode; p: number; rr: number; k: AudioKit; slot: Slot };
 
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+const midiToHz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 
 export class SoundManager {
   private static instance: SoundManager;
@@ -104,6 +130,9 @@ export class SoundManager {
   private lastPhase: GamePhase | null = null;
   private manualTheme: { theme: ThemeId | null; variant: number } | null = null;
   private telegraphs = new TelegraphWatcher();
+  /** Gameplay cues read off state differences (cues.ts). */
+  private cueWatch = new CueWatcher();
+  private cueTick = 0;
   private wasDodging = false;
   /** Co-op cues already played (state diff): last ping id, synergy seq, emote seq, vote / roll / room. */
   private coopPing = 0;
@@ -167,7 +196,7 @@ export class SoundManager {
       this.kit = new AudioKit(ctx);
       this.music = new MusicEngine(this.kit, this.mixer.musicIn, this.mixer.musicVerbIn, { voiceCap: coarse ? 24 : 44, lookahead: coarse ? 0.45 : 0.3 });
       const cap = coarse ? 16 : 24;
-      for (let i = 0; i < cap; i++) this.slots.push({ g: null, start: 0, end: 0 });
+      for (let i = 0; i < cap; i++) this.slots.push({ g: null, start: 0, end: 0, id: '' });
       this.applyVolumes(true);
       this.music.start();
       this.installLifecycle();
@@ -305,6 +334,12 @@ export class SoundManager {
   private begin(id: string, cooldownMs: number, opts: SfxOpts = {}): Voice | null {
     const ctx = this.getContext();
     if (!ctx || !this.mixer || !this.kit || this.hidden) return null;
+    // Same-sound cap: a swarm must not stack a dozen identical voices.
+    const now0 = ctx.currentTime;
+    const cap = MAX_SAME[id] ?? MAX_SAME_DEFAULT;
+    let same = 0;
+    for (let i = 0; i < this.slots.length; i++) if (this.slots[i].id === id && this.slots[i].end > now0) same++;
+    if (same >= cap) return null;
     if (!this.canPlay(id, cooldownMs)) return null;
     let gain = opts.vol ?? 1;
     let pan = 0;
@@ -332,6 +367,7 @@ export class SoundManager {
     slot.g = out;
     slot.start = t;
     slot.end = t + 0.5;
+    slot.id = id;
     const variation = opts.variation ?? 0.06;
     return { t, out, p: 1 + (Math.random() * 2 - 1) * variation, rr: this.rr++ % 3, k: this.kit, slot };
   }
@@ -398,6 +434,11 @@ export class SoundManager {
       this.playTelegraph(c.lead, c.x, c.y, c.boss);
     }
     if (state.coop) this.syncCoop(state);
+    // Gameplay cues from state differences (monster tells, dangers, orbs, bosses, bleeding, ghosts, revives).
+    if (state.tick < this.cueTick) this.cueWatch.reset();
+    this.cueTick = state.tick;
+    const nc = this.cueWatch.update(state, localId as string, nowMs);
+    for (let i = 0; i < nc; i++) this.playCue(this.cueWatch.cues[i]);
     if (me.dodging && !this.wasDodging && me.alive) this.playDodge();
     this.wasDodging = me.dodging;
     // Hamleler: Kusursuz Kaçış / Savuşturma light up focus; a finisher is the
@@ -1332,6 +1373,402 @@ export class SoundManager {
     const vol = 0.18 + severity * 0.2;
     tone(k, out, t, 'sine', 62, 42, 0.12, vol);
     this.done(v, tone(k, out, t + 0.17, 'sine', 56, 40, 0.14, vol * 0.75));
+  }
+
+  // ===========================================================================
+  // Gameplay cues read off state (cues.ts)
+  // ===========================================================================
+
+  private playCue(c: Cue): void {
+    const x = Number.isNaN(c.x) ? undefined : c.x;
+    const y = Number.isNaN(c.y) ? undefined : c.y;
+    switch (c.id) {
+      case 'houndLeap': this.playHoundLeap(x, y); break;
+      case 'nunPrayer': this.playNunPrayer(x, y); break;
+      case 'prayerBroken': this.playPrayerBroken(x, y); break;
+      case 'chainThrow': this.playChainThrow(x, y); break;
+      case 'chainDrag': this.playChainDrag(x, y); break;
+      case 'mortarWhistle': this.playMortarWhistle(c.a, x, y); break;
+      case 'brood': this.playBrood(x, y); break;
+      case 'vanish': this.playVanish(c.a === 1, x, y); break;
+      case 'appear': this.playAppear(c.a === 1, x, y); break;
+      case 'crystalRing': this.playCrystalRing(x, y); break;
+      case 'brandMark': this.playBrandMark(c.a === 1, x, y); break;
+      case 'brandLock': this.playBrandLock(c.a === 1, x, y); break;
+      case 'emberPulse': this.playEmberPulse(x, y); break;
+      case 'dangerImpact': this.playDangerImpact(c.a, x, y); break;
+      case 'orbSpawn': this.playOrbSpawn(x, y); break;
+      case 'orbTaken': this.playOrbTaken(x, y); break;
+      case 'orbExpire': this.playOrbExpire(x, y); break;
+      case 'bossExhaust': this.playBossExhaust(x, y); break;
+      case 'poiseBreak': this.playPoiseBreak(x, y); break;
+      case 'phaseCard': this.playPhaseCard(c.a === 1); break;
+      case 'bleedBeat': this.playBleedBeat(c.a); break;
+      case 'allyBeat': this.playAllyBeat(x, y); break;
+      case 'ghostAmb': this.playGhostAmbience(); break;
+      case 'ghostReturn': this.playGhostReturn(c.a === 1, x, y); break;
+      case 'reviveTick': this.playReviveTick(c.a, x, y); break;
+      case 'reviveDone': this.playReviveDone(c.a === 1, x, y); break;
+    }
+  }
+
+  /** Mezar Kurdu atılışı: kısa hırıltı + hava yarılması. */
+  playHoundLeap(x?: number, y?: number): void {
+    const v = this.begin('houndLeap', 90, { x, y, variation: 0.1 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    const bp = k.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 520; bp.Q.value = 2.5;
+    bp.connect(out);
+    tone(k, bp, t, 'sawtooth', 150 * p, 85 * p, 0.16, 0.12);
+    this.done(v, noise(k, out, t + 0.03, 0.16, 0.1, 'bandpass', 900, 1.2, 2600));
+  }
+
+  /** Kara Rahibe duası: kısık, tondaki koro + nefes — "kes beni". */
+  playNunPrayer(x?: number, y?: number): void {
+    const v = this.begin('nunPrayer', 600, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    let end = t;
+    const steps = [0, 2, 4];
+    for (let i = 0; i < steps.length; i++) end = Math.max(end, playInstrument(k, 'choir', out, t + i * 0.05, this.keyNote(steps[i], -1), 0.7, 0.22));
+    end = Math.max(end, noiseSwell(k, out, t, 0.6, 0.03, 'bandpass', 900, 2200, 1.2));
+    this.done(v, end);
+  }
+
+  /** Dua kesildi: cam çatlaması, inen ton. */
+  playPrayerBroken(x?: number, y?: number): void {
+    const v = this.begin('prayerBroken', 200, { x, y, variation: 0.04 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    transient(k, out, t, 0.18, 3800);
+    fm(k, out, t, 1400 * p, 2.76, 3, 0.28, 0.08);
+    this.done(v, tone(k, out, t + 0.02, 'triangle', 700 * p, 180 * p, 0.3, 0.08));
+  }
+
+  /** Zincir atışı: metal şakırtısı + savrulma. */
+  playChainThrow(x?: number, y?: number): void {
+    const v = this.begin('chainThrow', 250, { x, y, variation: 0.05 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    let end = noise(k, out, t, 0.22, 0.09, 'bandpass', 700, 1, 2400);
+    for (let i = 0; i < 5; i++) end = Math.max(end, fm(k, out, t + 0.02 + i * 0.032, (1900 + i * 140) * p, 3.5, 2, 0.07, 0.05 - i * 0.006));
+    this.done(v, end);
+  }
+
+  /** Zincir çekişi: taşta sürtünme + ağır halkalar. */
+  playChainDrag(x?: number, y?: number): void {
+    const v = this.begin('chainDrag', 300, { x, y, variation: 0.05 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    let end = noise(k, out, t, 0.42, 0.08, 'lowpass', 1600, 1.4, 500, 0.03);
+    for (let i = 0; i < 4; i++) end = Math.max(end, fm(k, out, t + i * 0.09, 1100 * p, 3.5, 1.6, 0.09, 0.045));
+    this.done(v, end);
+  }
+
+  /** Goblin Topçu havanı: inen ıslık, inişin tam anında biter (patlama dangerImpact'te). */
+  playMortarWhistle(lead: number, x?: number, y?: number): void {
+    const v = this.begin('mortarWhistle', 120, { x, y, variation: 0.04 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    const L = clamp(lead, 0.25, 2);
+    const o = k.ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(2300 * p, t);
+    o.frequency.exponentialRampToValueAtTime(650 * p, t + L);
+    const g = k.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.035, t + 0.08);
+    g.gain.linearRampToValueAtTime(0.06, t + L * 0.9);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + L + 0.03);
+    o.connect(g); g.connect(out);
+    o.start(t); o.stop(t + L + 0.06);
+    this.done(v, t + L + 0.03);
+  }
+
+  /** Derin Döl yavrusu: ıslak şapırtı. */
+  playBrood(x?: number, y?: number): void {
+    const v = this.begin('brood', 120, { x, y, variation: 0.12 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    noise(k, out, t, 0.12, 0.12, 'bandpass', 620 * p, 4, 300);
+    tone(k, out, t, 'sine', 320 * p, 110 * p, 0.12, 0.14);
+    this.done(v, tone(k, out, t + 0.07, 'sine', 240 * p, 90 * p, 0.1, 0.09));
+  }
+
+  /** Gölge Suikastçı kayboluyor (ya da Gulyabani toprağa giriyor). */
+  playVanish(burrow: boolean, x?: number, y?: number): void {
+    const v = this.begin('vanish', 150, { x, y, variation: 0.05 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    if (burrow) {
+      noise(k, out, t, 0.3, 0.12, 'lowpass', 900, 0.9, 200, 0.02);
+      this.done(v, tone(k, out, t, 'sine', 140 * p, 50, 0.28, 0.18));
+      return;
+    }
+    noiseSwell(k, out, t, 0.2, 0.06, 'highpass', 2200, 6500);
+    this.done(v, tone(k, out, t, 'sine', 950 * p, 180 * p, 0.24, 0.07));
+  }
+
+  /** …ve arkanda beliriyor: keskin ön vuruş + yükselen çınlama. */
+  playAppear(burrow: boolean, x?: number, y?: number): void {
+    const v = this.begin('appear', 150, { x, y, variation: 0.05 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    if (burrow) {
+      transient(k, out, t, 0.14, 1400);
+      noise(k, out, t, 0.25, 0.16, 'lowpass', 1400, 0.9, 300);
+      this.done(v, tone(k, out, t, 'sine', 90 * p, 40, 0.25, 0.25));
+      return;
+    }
+    transient(k, out, t, 0.2, 3600);
+    tone(k, out, t, 'triangle', 220 * p, 980 * p, 0.12, 0.08);
+    this.done(v, noise(k, out, t, 0.1, 0.08, 'bandpass', 3200, 1.5));
+  }
+
+  /** Kristal Dev halkaları: dışarı yürüyen cam çanlar. */
+  playCrystalRing(x?: number, y?: number): void {
+    const v = this.begin('crystalRing', 160, { x, y, variation: 0.02 });
+    if (!v) return;
+    const { k, out, t } = v;
+    let end = t;
+    for (let i = 0; i < 3; i++) end = Math.max(end, fm(k, out, t + i * 0.11, 1760 * (1 + i * 0.335), 1.41, 1.6, 0.55, 0.05));
+    this.done(v, end);
+  }
+
+  /** Sapkın damgası: alçak, uğursuz çan (hedef sensen daha yakın ve yüksek). */
+  playBrandMark(mine: boolean, x?: number, y?: number): void {
+    const v = this.begin('brandMark', 300, mine ? { variation: 0 } : { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    fm(k, out, t, 110, 1.5, 3, 0.8, mine ? 0.16 : 0.1);
+    this.done(v, playInstrument(k, 'bell', out, t + 0.05, this.keyNote(1, -1), 0.4, mine ? 0.45 : 0.3));
+  }
+
+  /** Damga kilitlendi: iki tonlu alarm — "şimdi kaç". */
+  playBrandLock(mine: boolean, x?: number, y?: number): void {
+    const v = this.begin('brandLock', 250, mine ? { variation: 0 } : { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const vol = mine ? 0.09 : 0.055;
+    fm(k, out, t, 880, 3.5, 2.4, 0.18, vol);
+    this.done(v, fm(k, out, t + 0.14, 660, 3.5, 2.4, 0.26, vol));
+  }
+
+  /** Kor Elementali nabzı: emen nefes + itici gümleme + çıtırtı. */
+  playEmberPulse(x?: number, y?: number): void {
+    const v = this.begin('emberPulse', 250, { x, y, variation: 0.06 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    noiseSwell(k, out, t, 0.14, 0.08, 'lowpass', 300, 1800);
+    tone(k, out, t + 0.14, 'sine', 120 * p, 48, 0.28, 0.3);
+    this.done(v, noise(k, out, t + 0.14, 0.3, 0.07, 'highpass', 3200, 0.7, 1800));
+  }
+
+  /** Bir tehlike alanı vurdu: türüne göre gövde. */
+  playDangerImpact(kindIdx: number, x?: number, y?: number): void {
+    const v = this.begin('dangerImpact', 70, { x, y, variation: 0.08 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    const kind = IMPACT_KINDS[kindIdx] ?? 'rock';
+    let end: number;
+    switch (kind) {
+      case 'blast':
+      case 'brand':
+      case 'void':
+        transient(k, out, t, 0.3, 1800);
+        tone(k, out, t, 'sine', 85 * p, 32, 0.4, 0.4);
+        end = noise(k, out, t, 0.42, 0.24, 'lowpass', 1300, 0.8, 180);
+        if (kind !== 'blast') end = Math.max(end, fm(k, out, t, kind === 'void' ? 70 : 140, 1.5, 4, 0.5, 0.08));
+        break;
+      case 'fire':
+        end = noise(k, out, t, 0.38, 0.16, 'bandpass', 700, 0.9, 1800, 0.02);
+        end = Math.max(end, tone(k, out, t, 'sine', 110 * p, 55, 0.25, 0.18));
+        break;
+      case 'venom':
+      case 'plague':
+        noise(k, out, t, 0.22, 0.13, 'lowpass', 1600, 1.2, 400);
+        end = tone(k, out, t, 'sine', 260 * p, 90 * p, 0.18, 0.12);
+        break;
+      case 'crystal':
+        transient(k, out, t, 0.14, 5000);
+        end = fm(k, out, t, 2600 * p, 2.76, 2.5, 0.32, 0.06);
+        end = Math.max(end, noise(k, out, t, 0.2, 0.06, 'highpass', 5200, 0.7));
+        break;
+      case 'web':
+      case 'root':
+        end = noise(k, out, t, 0.2, 0.1, 'bandpass', 500, 2, 250);
+        break;
+      default:
+        transient(k, out, t, 0.2, 1200);
+        tone(k, out, t, 'sine', 72 * p, 34, 0.32, 0.36);
+        end = noise(k, out, t, 0.32, 0.2, 'lowpass', 520, 0.9, 160);
+        break;
+    }
+    this.done(v, end);
+  }
+
+  /** Güç Küresi düştü: yumuşak parıltı. */
+  playOrbSpawn(x?: number, y?: number): void {
+    const v = this.begin('orbSpawn', 300, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    playInstrument(k, 'bell', out, t, this.keyNote(4, 1), 0.3, 0.32);
+    this.done(v, noiseSwell(k, out, t, 0.3, 0.03, 'highpass', 5000, 9000));
+  }
+
+  /** Bir takım arkadaşı küreyi aldı (senin alışın playPowerUp). */
+  playOrbTaken(x?: number, y?: number): void {
+    const v = this.begin('orbTaken', 200, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    playInstrument(k, 'marimba', out, t, this.keyNote(5, 1), 0.1, 0.3);
+    this.done(v, playInstrument(k, 'marimba', out, t + 0.06, this.keyNote(7, 1), 0.15, 0.32));
+  }
+
+  /** Küre söndü: inen küçük fısıltı. */
+  playOrbExpire(x?: number, y?: number): void {
+    const v = this.begin('orbExpire', 200, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    fm(k, out, t, 1200, 2, 1.2, 0.25, 0.04);
+    this.done(v, tone(k, out, t, 'sine', 1200, 380, 0.3, 0.05));
+  }
+
+  /** Boss yoruldu: inen soluk + alçak gövde — "şimdi vur". */
+  playBossExhaust(x?: number, y?: number): void {
+    const v = this.begin('bossExhaust', 600, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const bp = k.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 380; bp.Q.value = 2;
+    bp.connect(out);
+    tone(k, bp, t, 'sawtooth', 210, 95, 0.6, 0.12);
+    tone(k, out, t, 'sine', 90, 48, 0.5, 0.22);
+    this.done(v, playInstrument(k, 'bell', out, t + 0.12, this.keyNote(4, 0), 0.4, 0.35));
+  }
+
+  /** Denge kırıldı: büyük çatırtı, alçak gümleme, parlak ödül çanı. */
+  playPoiseBreak(x?: number, y?: number): void {
+    const v = this.begin('poiseBreak', 600, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    transient(k, out, t, 0.32, 2200);
+    fm(k, out, t, 300, 1.41, 6, 0.5, 0.14);
+    tone(k, out, t, 'sine', 62, 30, 0.7, 0.42);
+    noise(k, out, t, 0.55, 0.22, 'lowpass', 3000, 0.8, 200);
+    let end = t + 0.7;
+    const steps = [0, 4, 7];
+    for (let i = 0; i < steps.length; i++) end = Math.max(end, playInstrument(k, 'bell', out, t + 0.1 + i * 0.06, this.keyNote(steps[i], 1), 0.35, 0.4));
+    this.done(v, end);
+  }
+
+  /** Faz kartı: davul gümlemesi + yükselen zil (kükreme ayrı, playBossRoar). */
+  playPhaseCard(desperate = false): void {
+    const v = this.begin('phaseCard', 900, { variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    noiseSwell(k, out, t, 0.35, 0.06, 'highpass', 2500, 8000);
+    tone(k, out, t + 0.35, 'sine', desperate ? 62 : 55, 28, 1.0, 0.42);
+    const end = noise(k, out, t + 0.35, 0.8, 0.07, 'highpass', 4200, 0.7, 2000, 0.01);
+    this.done(v, Math.max(end, t + 1.35));
+  }
+
+  /** Kanarken kalp atışı: boğuk, sona yaklaştıkça sert. */
+  private playBleedBeat(urgency: number): void {
+    const v = this.begin('bleedBeat', 300, { variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const lp = k.ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 240 + urgency * 200; lp.Q.value = 0.7;
+    lp.connect(out);
+    const vol = 0.3 + urgency * 0.22;
+    tone(k, lp, t, 'triangle', 66, 42, 0.13, vol);
+    this.done(v, tone(k, lp, t + 0.19, 'triangle', 58, 40, 0.15, vol * 0.75));
+  }
+
+  /** Yerdeki takım arkadaşının kalbi: daha yumuşak, onun yönünden. */
+  private playAllyBeat(x?: number, y?: number): void {
+    const v = this.begin('allyBeat', 600, { x, y, variation: 0, vol: 0.6 });
+    if (!v) return;
+    const { k, out, t } = v;
+    tone(k, out, t, 'sine', 64, 44, 0.12, 0.2);
+    this.done(v, tone(k, out, t + 0.18, 'sine', 56, 42, 0.13, 0.15));
+  }
+
+  /** Ruh hâli: uzak rüzgâr ve alçak, boş bir ton. */
+  private playGhostAmbience(): void {
+    const v = this.begin('ghostAmb', 1500, { variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    noiseSwell(k, out, t, 1.4, 0.035, 'bandpass', 500, 1500, 1.4);
+    const f = midiToHz(this.keyNote(0, -1));
+    this.done(v, swell(k, out, t + 0.3, 'sine', f, f * 1.01, 1.2, 0.04));
+  }
+
+  /** Ruh döndü: yükselen çan arpeji. */
+  playGhostReturn(mine: boolean, x?: number, y?: number): void {
+    const v = this.begin('ghostReturn', 400, mine ? { variation: 0 } : { x, y, variation: 0, vol: 0.7 });
+    if (!v) return;
+    const { k, out, t } = v;
+    let end = noiseSwell(k, out, t, 0.3, 0.04, 'highpass', 3000, 9000);
+    const steps = [0, 2, 4, 7];
+    for (let i = 0; i < steps.length; i++) end = Math.max(end, playInstrument(k, 'bell', out, t + 0.2 + i * 0.07, this.keyNote(steps[i], 1), 0.35, 0.42));
+    this.done(v, end);
+  }
+
+  /** Kaldırma ilerliyor: dörtte birde bir, basamak basamak yükselen tıngırtı. */
+  playReviveTick(step: number, x?: number, y?: number): void {
+    const v = this.begin('reviveTick', 80, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    this.done(v, playInstrument(k, 'pluck', out, t, this.keyNote(step * 2, 1), 0.12, 0.35));
+  }
+
+  /** Kaldırıldı: parlak akor. */
+  playReviveDone(mine: boolean, x?: number, y?: number): void {
+    const v = this.begin('reviveDone', 400, mine ? { variation: 0 } : { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    let end = t;
+    const steps = [0, 4, 7, 9];
+    for (let i = 0; i < steps.length; i++) end = Math.max(end, playInstrument(k, 'bell', out, t + i * 0.035, this.keyNote(steps[i], 1), 0.4, 0.36));
+    this.done(v, end);
+  }
+
+  /** Senin vuruşunla ölen canavar: kuru, parlak bir tık ve tondaki küçük nota (elitte çan). */
+  playKillConfirm(big = false, x?: number, y?: number): void {
+    const v = this.begin('killConfirm', 45, { x, y, variation: 0.03 });
+    if (!v) return;
+    const { k, out, t, rr } = v;
+    transient(k, out, t, 0.12, 5200);
+    let end = playInstrument(k, 'pluck', out, t + 0.01, this.keyNote(7 + rr, 1), 0.08, 0.3);
+    if (big) end = Math.max(end, playInstrument(k, 'bell', out, t + 0.05, this.keyNote(9, 1), 0.3, 0.4));
+    this.done(v, end);
+  }
+
+  /**
+   * Liderlik sonucu (oyun sonu): birincilik fanfar, ilk on üç notalı çan,
+   * gerisi iki yumuşak nota. `rank` 0 = sıralanmadı.
+   */
+  playRankSting(rank: number): void {
+    const v = this.begin('rankSting', 1500, { variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    let end = t;
+    if (rank === 1) {
+      const steps = [0, 2, 4, 7, 9];
+      for (let i = 0; i < steps.length; i++) end = Math.max(end, playInstrument(k, 'bell', out, t + i * 0.08, this.keyNote(steps[i], 1), 0.35, 0.45));
+      for (const s of [0, 2, 4]) end = Math.max(end, playInstrument(k, 'strings', out, t + 0.4, this.keyNote(s, 0), 0.8, 0.5));
+      end = Math.max(end, noiseSwell(k, out, t, 0.4, 0.04, 'highpass', 3000, 9000));
+    } else if (rank > 0 && rank <= 10) {
+      const steps = [0, 2, 4];
+      for (let i = 0; i < steps.length; i++) end = Math.max(end, playInstrument(k, 'bell', out, t + i * 0.09, this.keyNote(steps[i], 1), 0.3, 0.42));
+    } else {
+      end = Math.max(end, playInstrument(k, 'marimba', out, t, this.keyNote(2, 1), 0.12, 0.45));
+      end = Math.max(end, playInstrument(k, 'marimba', out, t + 0.1, this.keyNote(rank > 0 ? 4 : 1, 1), 0.2, 0.45));
+    }
+    this.done(v, end);
   }
 
   // ===========================================================================

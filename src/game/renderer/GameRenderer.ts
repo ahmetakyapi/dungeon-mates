@@ -38,7 +38,8 @@ import { renderFloorGround, renderFloorObjects } from './FloorFx';
 import { VISION_RADIUS, VISION_RADIUS_DARKNESS } from '../minimap/sight';
 import { DecalSystem, DECAL_BLOOD, DECAL_SCORCH, DECAL_FROST, DECAL_CRATER } from './DecalSystem';
 import { CombatFx, SMEAR_ARC, SMEAR_THRUST } from './CombatFx';
-import { resetArtPose, monsterArtKey, artAspect, setArtDensity } from './EntityArt';
+import { resetArtPose, monsterArtKey, artAspect, setArtDensity, motionFamily, deathStyle, FAM_HEAVY, DEATH_SHATTER, DEATH_DISSOLVE } from './EntityArt'; // [anim]
+import { SoundManager } from '../audio/SoundManager'; // [anim] kill confirm
 import { WEAPON_FAMILY } from './HeroWeapons';
 import { resolveWeapon } from '../../../shared/types';
 import { renderDangerEdges } from './ContentFx';
@@ -110,13 +111,17 @@ type DamageNumber = {
   scale: number;
   shake: number; // small x-wobble for crit
   mergeBumpTimer: number; // brief 0..1 bump when merged
+  /** [anim] 1 = the local player's (full size, full colour), 0 = someone else's (smaller, dimmer). */
+  prio: number;
 };
 
 const DAMAGE_NUMBER_DURATION = 0.8;
 const MAX_DAMAGE_NUMBERS = 16;
 // Merge window: same entity (or <8px when unknown) within 350ms → add to existing
 const DMG_MERGE_RADIUS = 8;
-const DMG_MERGE_WINDOW = 0.35;
+const DMG_MERGE_WINDOW = 0.45; // [anim] a flurry folds into one rising total
+/** [anim] Above this many live numbers, other players' plain hits stop adding new ones. */
+const DMG_CROWDED = 9;
 /** Arc gravity for floating numbers (logical px/s²). */
 const DMG_GRAVITY = 150;
 /** The first beat after a number appears (or grows) it is one glyph size bigger. */
@@ -260,11 +265,19 @@ type EntityReact = {
   /** When the local player last damaged it — kill credit. */
   localHitAt: number;
   dead: boolean;
+  /** [anim] Last hit came from the local player (longer, brighter flash). */
+  hitLocal: boolean;
+  /** [anim] Footfall counter seen last frame (heavy steps raise dust). */
+  step: number;
+  /** [anim] Boss open window seen last frame: 0 none, 1 exhaust, 2 break. */
+  exposed: number;
+  /** [anim] Body lift last frame (death drop starts there). */
+  lift: number;
 };
 
 /** Hit flash and squash length (ms). */
 const HIT_REACT_MS = 170;
-const FLIP_MS = 110;
+const FLIP_MS = 170; // [anim] narrow → swap → widen
 const SPAWN_MS = 420;
 const STRIKE_MS = 200;
 /** How long after your last hit a death still counts as your kill. */
@@ -945,7 +958,7 @@ export class GameRenderer {
   /** Add a floating damage number */
   addDamageNumber(
     x: number, y: number, amount: number, isHealing: boolean, kind?: DamageNumberKind,
-    targetId = '', dirX = 0,
+    targetId = '', dirX = 0, prio = 1,
   ): void {
     // Always round to integer for clean display
     const rounded = Math.round(amount);
@@ -967,6 +980,7 @@ export class GameRenderer {
       if (same) {
         dn.rawValue += rounded;
         dn.hits++;
+        if (prio > dn.prio) dn.prio = prio; // [anim]
         dn.text = `${palette.prefix}${dn.rawValue}${palette.suffix}`;
         dn.life = DAMAGE_NUMBER_DURATION; // refresh
         dn.mergeBumpTimer = 1;            // trigger bump
@@ -987,6 +1001,9 @@ export class GameRenderer {
     }
 
     const isCrit = resolvedKind === 'critical';
+    // [anim] Crowd declutter: when the screen is already busy, someone else's
+    // plain hit adds no number (its flash and ring still show).
+    if (prio === 0 && !isCrit && this.damageNumbers.length >= DMG_CROWDED) return;
     const dn = this.dnPool.pop() ?? this.makeDamageNumber();
     dn.x = x + (Math.random() - 0.5) * 4;
     dn.y = y;
@@ -1006,6 +1023,7 @@ export class GameRenderer {
     dn.scale = isCrit ? 2 : 1;
     dn.shake = isCrit ? 1.4 : 0;
     dn.mergeBumpTimer = 0;
+    dn.prio = prio;
     this.damageNumbers.push(dn);
   }
 
@@ -1014,7 +1032,7 @@ export class GameRenderer {
   private makeDamageNumber(): DamageNumber {
     return {
       x: 0, y: 0, vx: 0, vy: 0, targetId: '', hits: 0, group: 0, text: '', rawValue: 0,
-      color: '#fff', glow: '#fff', life: 0, maxLife: 1, kind: 'damage', scale: 1, shake: 0, mergeBumpTimer: 0,
+      color: '#fff', glow: '#fff', life: 0, maxLife: 1, kind: 'damage', scale: 1, shake: 0, mergeBumpTimer: 0, prio: 1,
     };
   }
 
@@ -1062,7 +1080,7 @@ export class GameRenderer {
     dn.targetId = targetId; dn.hits = 1; dn.group = group;
     dn.text = text; dn.rawValue = 0; dn.color = color; dn.glow = color;
     dn.life = COMBAT_LABEL_DURATION; dn.maxLife = COMBAT_LABEL_DURATION;
-    dn.kind = 'label'; dn.scale = big ? 2 : 1; dn.shake = 0; dn.mergeBumpTimer = 1;
+    dn.kind = 'label'; dn.scale = big ? 2 : 1; dn.shake = 0; dn.mergeBumpTimer = 1; dn.prio = 1;
     this.damageNumbers.push(dn);
   }
 
@@ -2958,7 +2976,7 @@ export class GameRenderer {
       }
       if (monster.attackPhase === 'active' && react.phase !== 'active') react.strikeAt = nowMs;
       react.phase = monster.attackPhase;
-      if (monster.staggerTicks > 0 && react.stagger <= 0) {
+      if (monster.staggerTicks > 0 && react.stagger <= 0 && !monster.exposed) { // [anim] open windows have their own beat
         // Interrupted wind-up: the reward moment. Bosses get a real beat.
         const isBossM = monster.type.startsWith('boss_');
         this.fx.ring(wx + renderSize / 2, wy + renderSize * 0.4, 3, renderSize + 10, 0.4, '#ffffff', 2);
@@ -2972,8 +2990,12 @@ export class GameRenderer {
 
       const sinceHit = nowMs - react.hitAt;
       const hitK = decay01(sinceHit, HIT_REACT_MS);
-      // Full white for the first ~45 ms, then gone by 110 ms.
-      const flashK = sinceHit < 45 ? 1 : decay01(sinceHit - 45, 65);
+      // Full white for the first ~45 ms, then gone by 110 ms. [anim] Your own
+      // hits hold the white longer; a teammate's flash is shorter and softer,
+      // so in a swarm the body you are hitting is the one that lights up.
+      const flashK = react.hitLocal
+        ? (sinceHit < 70 ? 1 : decay01(sinceHit - 70, 80))
+        : (sinceHit < 30 ? 0.7 : decay01(sinceHit - 30, 50) * 0.7);
       const flashWhite = flashK > 0.5;
 
       // Attack pose comes from authoritative server state.
@@ -3002,6 +3024,24 @@ export class GameRenderer {
       pose.freeze = (monster.freezeTicks ?? 0) > 0 ? 1 : 0;
       pose.poison = (monster.poisonTicks ?? 0) > 0 ? 1 : 0;
       pose.enrage = monster.enraged ? 1 : 0;
+      // [anim] Family motion, follow-through, knockback slide, open window.
+      pose.fam = motionFamily(monster.type);
+      {
+        const vx = monster.velocity.x;
+        const vy = monster.velocity.y;
+        pose.speed = Math.sqrt(vx * vx + vy * vy) / Math.max(0.3, MONSTER_STATS[monster.type].speed);
+      }
+      pose.hitDX = react.hitDX;
+      pose.recover = monster.attackPhase === 'recovery' ? Math.max(0, 1 - monster.attackProgress) * motion : 0;
+      pose.knock = monster.knockbackTicks > 0
+        ? Math.max(-1, Math.min(1, monster.knockbackVx * 2)) * motion : 0;
+      pose.casting = monster.casting ? 1 : 0;
+      const exposedNow = monster.exposed === 'break' ? 2 : monster.exposed === 'exhaust' ? 1 : 0;
+      pose.exposed = exposedNow;
+      if (exposedNow !== react.exposed) {
+        if (exposedNow > 0) this.onBossExposed(monster.id, wx + renderSize / 2, wy + renderSize, renderSize, exposedNow === 2);
+        react.exposed = exposedNow;
+      }
 
       // Elite aura: the creature's own silhouette in the affix colour, so the
       // threat is identifiable before it acts. Motes rise off it.
@@ -3089,6 +3129,20 @@ export class GameRenderer {
         isEntityMoving(monster.velocity),
       );
       this.sprites.setMonsterPose(null);
+      // [anim] Heavy footfalls: dust at the feet, and for bosses a little weight in the camera.
+      if (pose.outStep !== react.step) {
+        if (pose.fam === FAM_HEAVY && isEntityMoving(monster.velocity) && !isFrozen) {
+          const fx = wx + renderSize / 2;
+          const fy = wy + renderSize;
+          if (preset.particles) {
+            this.particles.burst(fx, fy, monster.type.startsWith('boss_') ? 5 : 3, DUST, 12, 30, 1, 2, 0.25, 0.45, 20, 0.9, -Math.PI / 2, Math.PI * 1.3, 'square', 1);
+          }
+          if (renderSize >= 19) this.fx.ring(fx, fy, 1, renderSize * 0.55, 0.22, '#a8a29e', 1, 0.4);
+          if (monster.type.startsWith('boss_') && !this.reducedMotion && this.shakeScale > 0) this.camera.shake(0.7, 70);
+        }
+        react.step = pose.outStep;
+      }
+      react.lift = pose.outLift;
 
       // Chilled (ice hit it, not frozen yet): rime flecks — the cue that a
       // physical hit will shatter.
@@ -3878,10 +3932,12 @@ export class GameRenderer {
       const pop = age < DMG_POP || dn.mergeBumpTimer > 0.6 ? 1 : 0;
       // A long merged chain grows on its own (5+ hits).
       const chain = !isLabel && dn.hits >= 5 && !isCrit ? 1 : 0;
-      const size = (isCrit ? 9 : isLabel ? (dn.scale > 1 ? 7.5 : 5.6) : 6) + pop * 1.6 + chain * 1.2;
+      // [anim] The local player's numbers stand out; others are smaller and dimmer.
+      const prioK = isLabel ? 1 : dn.prio === 1 ? 1.08 : 0.8;
+      const size = ((isCrit ? 9 : isLabel ? (dn.scale > 1 ? 7.5 : 5.6) : 6) + pop * 1.6 + chain * 1.2) * prioK;
 
       // Alpha: fade out in last 30%
-      const alpha = progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3);
+      const alpha = (progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3)) * (isLabel || dn.prio === 1 ? 1 : 0.72);
 
       // Crit trembles for its first moments.
       const wobble = dn.shake > 0 && progress < 0.35 ? Math.sin(age * 90) * dn.shake : 0;
@@ -4555,7 +4611,7 @@ export class GameRenderer {
       r = {
         hitAt: -1e9, hitDX: 0, hitDY: 0, hitPow: 0, hitCrit: false,
         facing, flipAt: -1e9, spawnAt: -1e9, strikeAt: -1e9, phase: 'idle', stagger: 0,
-        localHitAt: -1e9, dead: false,
+        localHitAt: -1e9, dead: false, hitLocal: false, step: 0, exposed: 0, lift: 0,
       };
       this.reacts.set(id, r);
     }
@@ -4580,7 +4636,7 @@ export class GameRenderer {
    */
   private spawnImpact(
     x: number, y: number, dx: number, dy: number, dType: DamageType | undefined,
-    crit: boolean, pow: number, particlesOn: boolean,
+    crit: boolean, pow: number, particlesOn: boolean, local = false,
   ): void {
     const ang = Math.atan2(dy, dx);
     const type = dType ?? 'physical';
@@ -4611,11 +4667,14 @@ export class GameRenderer {
           break;
       }
     }
-    this.fx.ring(x, y, 1.5, crit ? 15 : 6 + pow * 6, crit ? 0.3 : 0.18,
-      crit ? '#fde047' : RING_COLOR[type] ?? '#fef3c7', crit ? 2 : 1);
+    // [anim] Your own hits get the big ring; teammates' a thin, short one, so
+    // in a swarm your blows stay readable.
+    const ringK = local ? 1.45 : 0.75;
+    this.fx.ring(x, y, 1.5, (crit ? 15 : 6 + pow * 6) * ringK, (crit ? 0.3 : 0.18) * (local ? 1.15 : 0.8),
+      crit ? '#fde047' : RING_COLOR[type] ?? '#fef3c7', crit || local ? 2 : 1);
     if (crit) {
-      this.fx.glint(x, y - 2, 13, 0.3, '#fde047');
-      this.fx.ring(x, y, 4, 22, 0.4, '#ffffff', 1);
+      this.fx.glint(x, y - 2, local ? 16 : 10, 0.3, '#fde047');
+      this.fx.ring(x, y, 4, local ? 26 : 18, 0.4, '#ffffff', 1);
     }
   }
 
@@ -4650,10 +4709,23 @@ export class GameRenderer {
     const cols = isBoss ? 5 : isElite ? 4 : 3;
     const rows = isBoss ? 6 : isElite ? 5 : 4;
     const key = monsterArtKey(type);
-    const shattered = this.fx.shatter(
-      key, cx, footY, artH, artAspect(key), facing === 'left', cols, rows, dx, dy,
-      isBoss ? 1.3 : ghost ? 0.6 : 1, ghost,
-    );
+    // [anim] Each family dies its own way: bone and stone shatter, bodies
+    // crumple toward the blow, slimes splat, fliers drop, spirits burn to light.
+    const style = deathStyle(type);
+    let shattered = false;
+    if (style !== DEATH_SHATTER) {
+      shattered = this.fx.corpse(key, cx, footY, artH, artAspect(key), facing === 'left', style, dx, r ? r.lift : 0, color);
+      // Spirits shed a few motes of themselves as they go.
+      if (shattered && style === DEATH_DISSOLVE) {
+        this.fx.shatter(key, cx, footY, artH, artAspect(key), facing === 'left', 2, 3, dx, dy, 0.5, true);
+      }
+    }
+    if (!shattered) {
+      shattered = this.fx.shatter(
+        key, cx, footY, artH, artAspect(key), facing === 'left', cols, rows, dx, dy,
+        isBoss ? 1.3 : ghost ? 0.6 : 1, ghost,
+      );
+    }
     if (!shattered) {
       // No painting (yet): the sprite collapse.
       this.dyingEntities.push({
@@ -4688,7 +4760,37 @@ export class GameRenderer {
       this.camera.shake(isElite ? 3 : 2, isElite ? 170 : 110);
       this.hitstop(isElite ? 90 : 50);
     }
-    if (localKill) this.registerKill(isElite || isBoss);
+    if (localKill) {
+      // [anim] Kill confirmation: a crisp white pop on the body and its own tick,
+      // so "that one was mine" reads even inside a swarm.
+      this.fx.ring(cx, midY, 1, isElite ? 18 : 12, 0.16, '#ffffff', 2);
+      this.fx.glint(cx, midY - 2, isElite ? 12 : 9, 0.22, '#ffffff');
+      SoundManager.getInstance().playKillConfirm(isElite || isBoss, cx / TILE_SIZE, footY / TILE_SIZE);
+      this.registerKill(isElite || isBoss);
+    }
+  }
+
+  /**
+   * [anim] A boss opens up: exhaustion after a big move, or its guard broken by
+   * a pile of heavy hits. Break is the reward beat — hitstop, a slam beat, a
+   * burst and a word; exhaustion is a softer cue that says "now".
+   */
+  private onBossExposed(id: string, cx: number, footY: number, size: number, broken: boolean): void {
+    const top = footY - size * 2;
+    if (broken) {
+      this.hitstop(120);
+      this.camera.beat('slam');
+      if (this.shakeScale > 0) this.camera.shake(3.5 * this.shakeScale, 220);
+      this.triggerScreenFlash('#fdba74', 0.14);
+      this.fx.ring(cx, footY - size * 0.8, 4, size * 2.2 + 20, 0.55, '#fdba74', 3);
+      this.fx.ring(cx, footY - 1, 3, size * 1.6, 0.5, '#ffffff', 2, 0.42);
+      this.fx.glint(cx, top + 4, 18, 0.4, '#fde68a');
+      this.addCombatLabel(id, 'Denge Kırıldı!', '#fdba74', true, 3);
+    } else {
+      this.fx.ring(cx, footY - 1, 3, size * 1.3, 0.45, '#fde68a', 2, 0.42);
+      this.fx.glint(cx, top + 4, 12, 0.3, '#fef3c7');
+      this.addCombatLabel(id, 'Yoruldu!', '#fde68a', true, 4);
+    }
   }
 
   /** Death, revive and level-up edges for a hero, with their flourishes. */
@@ -4995,14 +5097,15 @@ export class GameRenderer {
           r.hitPow = pow;
           r.hitCrit = isCrit;
           if (local) r.localHitAt = this.nowMs;
+          r.hitLocal = local; // [anim]
 
-          this.addDamageNumber(wx, wy, diff, false, kind, m.id, dx);
+          this.addDamageNumber(wx, wy, diff, false, kind, m.id, dx, local ? 1 : 0);
           // Impact point: the body's middle, nudged toward the attacker.
           const size = TILE_SIZE * MONSTER_STATS[m.type].size;
           this.spawnImpact(
             m.position.x * TILE_SIZE + size / 2 - dx * 3,
             m.position.y * TILE_SIZE + size * 0.35 - dy * 2,
-            dx, dy, dType, isCrit, pow, preset.particles,
+            dx, dy, dType, isCrit, pow, preset.particles, local,
           );
 
           if (local) {

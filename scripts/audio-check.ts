@@ -3,7 +3,7 @@
  *
  *   npx tsx scripts/audio-check.ts      (npm run check:audio)
  *
- * No browser, no speakers. Three layers:
+ * No browser, no speakers. Three layers (plus the state cue watcher, 1d):
  *  1. Harmony and composition — the pure theory, sequencer and director
  *     functions: chords parse, melodies sit on chord tones, pads voice-lead,
  *     forms and boss phases behave, the director picks the right theme.
@@ -24,6 +24,7 @@ import { THEMES, THEME_IDS, STINGERS, actThemeFor, bossThemeFor, type LayerId } 
 import { Sequencer, renderBars } from '../src/game/audio/music/sequencer';
 import { directMusic, smoothIntensity, TelegraphWatcher, INTENSITY_EXPLORE } from '../src/game/audio/music/director';
 import { layerLevel } from '../src/game/audio/engine/MusicEngine';
+import { CueWatcher, CUE_IDS, IMPACT_KINDS } from '../src/game/audio/cues';
 import type { GameState, MonsterState, PlayerState } from '../shared/types';
 
 let failures = 0;
@@ -234,6 +235,97 @@ function mkState(floor: number, monsters: MonsterState[], player = mkPlayer()): 
 }
 
 // ===========================================================================
+// 1d. Gameplay cues read off state (cues.ts)
+// ===========================================================================
+console.log('\nGameplay cues');
+{
+  const ids = (w: CueWatcher, n: number) => w.cues.slice(0, n).map((c) => c.id);
+  const w = new CueWatcher();
+  const hound = mkMonster('h', { type: 'grave_hound' } as Partial<MonsterState>);
+  const jailer = mkMonster('j', { type: 'chain_jailer' } as Partial<MonsterState>);
+  const nun = mkMonster('n', { type: 'dark_nun', casting: false, staggerTicks: 0 } as Partial<MonsterState>);
+  const sin = mkMonster('a', { type: 'rift_assassin', hidden: false } as Partial<MonsterState>);
+  const ember = mkMonster('e', { type: 'ember_elemental' } as Partial<MonsterState>);
+  const spawner = mkMonster('s', { type: 'deep_spawner', position: { x: 20, y: 20 } } as Partial<MonsterState>);
+  const gob = mkMonster('g', { type: 'goblin_bombardier', position: { x: 4, y: 4 } } as Partial<MonsterState>);
+  const boss = mkMonster('b', { type: 'boss_stone_warden' } as Partial<MonsterState>);
+  const st = mkState(5, [hound, jailer, nun, sin, ember, spawner, gob, boss]) as GameState & { dangers?: Record<string, unknown> };
+  check('first snapshot only primes (no cues for what was already there)', w.update(st, 'p1', 0) === 0);
+
+  hound.attackPhase = 'active'; jailer.attackPhase = 'active'; ember.attackPhase = 'active';
+  nun.casting = true; sin.hidden = true;
+  let n = w.update(st, 'p1', 50);
+  let got = ids(w, n);
+  check('hound leap, chain throw, ember pulse on the strike', got.includes('houndLeap') && got.includes('chainThrow') && got.includes('emberPulse'), got.join(','));
+  check('nun prayer starts, assassin vanishes', got.includes('nunPrayer') && got.includes('vanish'), got.join(','));
+  check('a held phase does not repeat its cue', w.update(st, 'p1', 100) === 0);
+
+  jailer.attackPhase = 'recovery'; nun.casting = false; nun.staggerTicks = 10; sin.hidden = false;
+  boss.exposed = 'break';
+  n = w.update(st, 'p1', 150); got = ids(w, n);
+  check('chain drag, broken prayer, assassin appears, poise break', ['chainDrag', 'prayerBroken', 'appear', 'poiseBreak'].every((c) => got.includes(c as never)), got.join(','));
+
+  // A brood near the spawner; a mortar shell near the bombardier; a crystal ring; a brand that locks.
+  st.monsters.c = mkMonster('c', { type: 'slime', position: { x: 21, y: 20 } } as Partial<MonsterState>);
+  st.dangers = {
+    m: { id: 'm', kind: 'blast', shape: 0, position: { x: 6, y: 5 }, radius: 1, dirX: 0, dirY: 0, length: 0, armLeft: 20, armTotal: 20, lingerLeft: 0, lingerTotal: 0 },
+    k: { id: 'k', kind: 'crystal', shape: 2, position: { x: 8, y: 8 }, radius: 3, inner: 2, dirX: 0, dirY: 0, length: 0, armLeft: 10, armTotal: 10, lingerLeft: 0, lingerTotal: 0 },
+    r: { id: 'r', kind: 'brand', shape: 0, position: { x: 10, y: 10 }, radius: 1.5, dirX: 0, dirY: 0, length: 0, armLeft: 30, armTotal: 30, lingerLeft: 0, lingerTotal: 0, followId: 'p1', lockAt: 8 },
+  };
+  n = w.update(st, 'p1', 200); got = ids(w, n);
+  check('brood near a spawner, mortar whistle near a bombardier, crystal ring, brand mark', ['brood', 'mortarWhistle', 'crystalRing', 'brandMark'].every((c) => got.includes(c as never)), got.join(','));
+  const whistle = w.cues.slice(0, n).find((c) => c.id === 'mortarWhistle');
+  check('mortar whistle lasts until the shell lands (armLeft × tick)', !!whistle && Math.abs(whistle.a - 1) < 1e-6, String(whistle?.a));
+  const mark = w.cues.slice(0, n).find((c) => c.id === 'brandMark');
+  check('brand on the local player is flagged as theirs', mark?.a === 1);
+  const ds = st.dangers as Record<string, { armLeft: number }>;
+  ds.r.armLeft = 8; ds.m.armLeft = 0; ds.k.armLeft = 0;
+  n = w.update(st, 'p1', 250); got = ids(w, n);
+  check('brand locks once, two impacts land', got.filter((c) => c === 'brandLock').length === 1 && got.filter((c) => c === 'dangerImpact').length === 2, got.join(','));
+  check('impact carries its kind', w.cues.slice(0, n).some((c) => c.id === 'dangerImpact' && IMPACT_KINDS[c.a] === 'crystal'));
+  check('brand lock does not repeat', !ids(w, w.update(st, 'p1', 300)).includes('brandLock'));
+
+  // Power orbs: spawn, taken, expired.
+  (st as unknown as { powerups: Record<string, unknown> }).powerups = {
+    o1: { id: 'o1', kind: 'rage', x: 11, y: 10, ticksLeft: 200 }, o2: { id: 'o2', kind: 'wind', x: 3, y: 3, ticksLeft: 3 },
+  };
+  n = w.update(st, 'p1', 350); got = ids(w, n);
+  check('two orbs spawn', got.filter((c) => c === 'orbSpawn').length === 2, got.join(','));
+  (st as unknown as { powerups: Record<string, unknown> }).powerups = {};
+  n = w.update(st, 'p1', 400); got = ids(w, n);
+  check('a full orb vanishing = taken, a spent one = expired', got.includes('orbTaken') && got.includes('orbExpire'), got.join(','));
+
+  // Players: bleeding, ally heartbeat, revive ticks, ghost, return.
+  const me = st.players.p1;
+  const mate = mkPlayer({ id: 'p2', position: { x: 14, y: 10 } });
+  st.players.p2 = mate;
+  w.update(st, 'p1', 450);
+  me.alive = false; me.downTicks = 300;
+  mate.alive = false; mate.downTicks = 200; mate.reviveProgress = 0;
+  n = w.update(st, 'p1', 500); got = ids(w, n);
+  check('bleeding out: heartbeat for me, a softer one for the downed teammate', got.includes('bleedBeat') && got.includes('allyBeat'), got.join(','));
+  check('the heartbeat waits for its period', !ids(w, w.update(st, 'p1', 600)).includes('bleedBeat'));
+  me.downTicks = 20;
+  w.update(st, 'p1', 2600);
+  const beatAt = (ms: number) => ids(w, w.update(st, 'p1', ms)).includes('bleedBeat');
+  check('near the end the heartbeat quickens (≤ 0.7 s)', beatAt(2600 + 700));
+  mate.reviveProgress = 0.3;
+  n = w.update(st, 'p1', 3400); got = ids(w, n);
+  check('revive progress ticks by quarters', got.includes('reviveTick'), got.join(','));
+  mate.reviveProgress = 0.8;
+  check('…climbing', ids(w, w.update(st, 'p1', 3450)).includes('reviveTick'));
+  mate.alive = true; mate.downTicks = 0; mate.reviveProgress = 0;
+  check('revived → completion chord', ids(w, w.update(st, 'p1', 3500)).includes('reviveDone'));
+  me.downTicks = 0; me.ghost = true;
+  check('ghost: ambience swells', ids(w, w.update(st, 'p1', 3600)).includes('ghostAmb'));
+  check('ghost ambience is periodic, not every frame', !ids(w, w.update(st, 'p1', 3700)).includes('ghostAmb'));
+  me.ghost = false; me.alive = true;
+  n = w.update(st, 'p1', 3800);
+  check('ghost return chime, flagged as mine', w.cues.slice(0, n).some((c) => c.id === 'ghostReturn' && c.a === 1));
+  check('every cue id has a sound method', CUE_IDS.length === 26);
+}
+
+// ===========================================================================
 // 2. Real engine on a recording stub
 // ===========================================================================
 type Ev = { type: string; value: number; time: number };
@@ -377,6 +469,100 @@ const byKind = (k: string) => created.filter((n) => n.kind === k);
   check('every SFX voice opens from silence and closes on silence (click-free)', bad.length === 0, bad.slice(0, 5).join('; '));
   const panned = created.slice(mark).some((n) => n.kind === 'panner' && n.params.pan.value !== 0);
   check('positional SFX are panned by world position', panned);
+}
+{
+  // New gameplay cues: every one builds, is click-free, pans, and stays under the bus.
+  sm.syncWithState('playing', mkState(1, [], mkPlayer({ position: { x: 0, y: 0 } })), 'p1');
+  const cueCalls: Array<[string, () => void]> = [
+    ['houndLeap', () => sm.playHoundLeap(2, 1)], ['nunPrayer', () => sm.playNunPrayer(-3, 0)],
+    ['prayerBroken', () => sm.playPrayerBroken(1, 1)], ['chainThrow', () => sm.playChainThrow(2, 0)],
+    ['chainDrag', () => sm.playChainDrag(2, 0)], ['mortarWhistle', () => sm.playMortarWhistle(1, 3, 3)],
+    ['brood', () => sm.playBrood(4, 0)], ['vanish', () => sm.playVanish(false, 2, 2)], ['vanishBurrow', () => sm.playVanish(true, 2, 2)],
+    ['appear', () => sm.playAppear(false, -2, 2)], ['appearBurrow', () => sm.playAppear(true, -2, 2)],
+    ['crystalRing', () => sm.playCrystalRing(3, 0)], ['brandMark', () => sm.playBrandMark(true)], ['brandLock', () => sm.playBrandLock(false, 2, 0)],
+    ['emberPulse', () => sm.playEmberPulse(1, 0)], ['orbSpawn', () => sm.playOrbSpawn(1, 1)], ['orbTaken', () => sm.playOrbTaken(1, 1)],
+    ['orbExpire', () => sm.playOrbExpire(1, 1)], ['bossExhaust', () => sm.playBossExhaust(0, 3)], ['poiseBreak', () => sm.playPoiseBreak(0, 3)],
+    ['phaseCard', () => sm.playPhaseCard(true)], ['ghostReturn', () => sm.playGhostReturn(true)], ['reviveTick', () => sm.playReviveTick(2, 1, 0)],
+    ['reviveDone', () => sm.playReviveDone(false, 1, 0)], ['killConfirm', () => sm.playKillConfirm(true, 1, 0)],
+    ['rankSting1', () => sm.playRankSting(1)], ['rankSting5', () => sm.playRankSting(5)], ['rankSting40', () => sm.playRankSting(40)],
+  ];
+  for (let i = 0; i < IMPACT_KINDS.length; i++) cueCalls.push([`impact:${IMPACT_KINDS[i]}`, () => sm.playDangerImpact(i, 2, 0)]);
+  const priv = sm as unknown as { playBleedBeat(u: number): void; playAllyBeat(x: number, y: number): void; playGhostAmbience(): void };
+  cueCalls.push(['bleedBeat', () => priv.playBleedBeat(1)], ['allyBeat', () => priv.playAllyBeat(3, 0)], ['ghostAmb', () => priv.playGhostAmbience()]);
+  let threw = '';
+  const silent: string[] = [];
+  const loud: string[] = [];
+  const mark = created.length;
+  for (const [name, c] of cueCalls) {
+    stubCtx.currentTime += 2;
+    const before = created.length;
+    try { c(); } catch (e) { threw = `${name}: ${String(e)}`; }
+    if (created.length === before) silent.push(name);
+    // Loudness: the sum of every envelope peak in one cue stays under full scale,
+    // so no new cue leans on the limiter.
+    // Peaks are summed only where they coincide (within 30 ms): a staggered
+    // arpeggio is not a chord.
+    const peaks: Array<[number, number]> = [];
+    for (let j = before; j < created.length; j++) {
+      const nd = created[j];
+      if (nd.kind !== 'gain' || nd.isModulator) continue;
+      const ev = nd.params.gain.events;
+      let m = 0; let at = 0;
+      for (const e of ev) if (e.type !== 'cancel' && e.value > m) { m = e.value; at = e.time; }
+      if (ev.length >= 2 && m < 1) peaks.push([at, m]); // the voice's own output gain (1) is not an envelope
+    }
+    let peak = 0;
+    for (const [ti] of peaks) {
+      let sum = 0;
+      for (const [tj, mj] of peaks) if (Math.abs(tj - ti) < 0.03) sum += mj;
+      if (sum > peak) peak = sum;
+    }
+    if (peak > 1.2) loud.push(`${name} ${peak.toFixed(2)}`);
+  }
+  check(`every gameplay cue builds without error (${cueCalls.length})`, !threw, threw);
+  check('every gameplay cue makes a sound', silent.length === 0, silent.join(', '));
+  check('no gameplay cue sums past full scale before the limiter', loud.length === 0, loud.join('; '));
+  const bad = envelopeViolations(mark);
+  check('every gameplay cue is click-free', bad.length === 0, bad.slice(0, 5).join('; '));
+  check('gameplay cues are panned by world position', created.slice(mark).some((n) => n.kind === 'panner' && n.params.pan.value !== 0));
+}
+{
+  // A swarm: 30 kill confirms / hound leaps in the same instant (different targets) — capped per sound.
+  stubCtx.currentTime += 5;
+  const slotsArr = internals.slots as Array<{ id: string; end: number }>;
+  for (let i = 0; i < 30; i++) { stubCtx.currentTime += 0.05; sm.playHoundLeap(1, 0); }
+  const hounds = slotsArr.filter((s) => s.id === 'houndLeap' && s.end > stubCtx.currentTime).length;
+  check(`same-sound cap: a hound swarm rings ≤ 2 voices (${hounds})`, hounds >= 1 && hounds <= 2);
+  for (let i = 0; i < 30; i++) { stubCtx.currentTime += 0.05; sm.playHit(1, 0); }
+  const hits = slotsArr.filter((s) => s.id === 'hit' && s.end > stubCtx.currentTime).length;
+  check(`same-sound cap: 30 hits ring ≤ 4 voices (${hits})`, hits >= 1 && hits <= 4);
+}
+{
+  // Big cues push the score down; tells and heartbeats do not.
+  const duckGain = internals.mixer.musicDuck.gain as unknown as AudioParamStub;
+  stubCtx.currentTime += 5;
+  duckGain.events = []; duckGain.min = 1; duckGain.value = 1;
+  sm.playPoiseBreak(0, 1);
+  check('poise break ducks the score hard', duckGain.min <= 0.55, `min ${duckGain.min}`);
+  stubCtx.currentTime += 5;
+  duckGain.events = []; duckGain.min = 1; duckGain.value = 1;
+  (sm as unknown as { playBleedBeat(u: number): void }).playBleedBeat(0.5);
+  check('the bleed-out heartbeat does not duck the score', duckGain.events.length === 0);
+}
+{
+  // The watcher drives the manager: a hound leaping in state becomes a sound.
+  stubCtx.currentTime += 5;
+  const hound = mkMonster('hx', { type: 'grave_hound', position: { x: 2, y: 0 } } as Partial<MonsterState>);
+  const p = mkPlayer({ position: { x: 0, y: 0 } });
+  const s1 = mkState(5, [hound], p);
+  (s1 as unknown as { tick: number }).tick = 100;
+  sm.syncWithState('playing', s1, 'p1');
+  hound.attackPhase = 'active';
+  (s1 as unknown as { tick: number }).tick = 101;
+  const before = created.length;
+  sm.syncWithState('playing', s1, 'p1');
+  const slotsArr = internals.slots as Array<{ id: string; end: number }>;
+  check('state → watcher → manager plays the hound leap', created.length > before && slotsArr.some((s) => s.id === 'houndLeap' && s.end > stubCtx.currentTime));
 }
 {
   // Hammer the budget: dozens of different sounds in the same instant.

@@ -7,7 +7,7 @@ import type { Direction, PlayerClass, MonsterType, TileType, LootType, Projectil
 import { CLASS_STATS, MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
 import type { FloorTheme } from '../../../shared/types';
 import { drawSparkBolt } from './WeaponFx';
-import { drawEntityArt, drawEntityArtPosed, monsterArtKey, type ArtPose } from './EntityArt';
+import { drawEntityArt, solveArtPose, drawSolvedArt, monsterArtKey, type ArtPose } from './EntityArt';
 import { drawFallbackMonster, drawSniperBolt } from './ContentFx';
 import { HD, drawPainted, loadPaintedWorld, paintedAct, paintedVersion } from './PaintedWorld';
 import { HERO_ACTION, HERO_HEAD_ROOM, drawHero, getHeroFrame, heroDensity, heroIdlePhase, type HeroAction } from './HeroSprites';
@@ -380,9 +380,12 @@ export class SpriteRenderer {
     width: number,
     height: number,
     lightSource?: { dx: number; dy: number; strength: number }, // dx/dy: entity→light vec; strength 0..1
+    /** [anim] 0..1: the body is off the ground — the shadow shrinks and fades. */
+    airborne = 0,
   ): void {
-    const baseW = Math.max(4, Math.floor(width * 0.7));
-    const baseH = Math.max(2, Math.floor(height * 0.15));
+    const air = airborne > 0 ? 1 - Math.min(0.55, airborne) : 1;
+    const baseW = Math.max(3, Math.floor(width * 0.7 * air));
+    const baseH = Math.max(1, Math.floor(height * 0.15 * air));
     const cx = x + Math.floor(width / 2);
     const cy = y + height - 1;
 
@@ -406,6 +409,7 @@ export class SpriteRenderer {
         alpha = 0.18 + lightSource.strength * 0.12;
       }
     }
+    if (airborne > 0) { shadowW = Math.floor(shadowW * air); alpha *= 0.55 + 0.45 * air; }
 
     // Contact shadow: a soft penumbra (cached radial sprite) with a tighter,
     // darker core right under the feet, instead of one flat ellipse.
@@ -620,9 +624,6 @@ export class SpriteRenderer {
       ctx.translate(-cx, -cy);
     }
 
-    // Elliptical shadow beneath (dynamic if light source set)
-    this.drawEntityShadow(ctx, x, y, renderSize, renderSize, this.currentLightSource ?? undefined);
-
     // Phased monsters (wraith) — ghostly transparency
     if (phased) {
       ctx.globalAlpha = 0.3 + Math.sin(frame * 0.4) * 0.15;
@@ -631,16 +632,27 @@ export class SpriteRenderer {
     const isBossArt = type.startsWith('boss_');
     const artH = isBossArt ? renderSize * 2 : Math.max(26, renderSize * 1.9);
     const pose = this.monsterPose;
-    if (pose
-      ? drawEntityArtPosed(
-        ctx, monsterArtKey(type), x + renderSize / 2, y + renderSize + 1,
-        artH, moving, attacking, facing === 'left', type.length * 3, pose,
-      )
-      : drawEntityArt(
-        ctx, monsterArtKey(type), x + renderSize / 2, y + renderSize + 1,
-        artH, frame, moving, attacking, flashWhite,
-        facing === 'left', type.length * 3,
-      )) {
+    const artCx = x + renderSize / 2;
+    const artFoot = y + renderSize + 1;
+    const posedOk = pose !== null
+      && solveArtPose(monsterArtKey(type), artCx, artFoot, artH, moving, attacking, facing === 'left', type.length * 3, pose);
+    // [anim] Shadow under the solved pose: it shrinks as the body hops or hovers.
+    const phasedAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = 1;
+    this.drawEntityShadow(ctx, x, y, renderSize, renderSize, this.currentLightSource ?? undefined,
+      posedOk && pose ? pose.outLift / Math.max(1, artH * 0.32) : 0);
+    ctx.globalAlpha = phasedAlpha;
+    if (posedOk && pose) {
+      drawSolvedArt(ctx, pose);
+      ctx.globalAlpha = 1;
+      if (isElite && !flashWhite) ctx.restore();
+      return;
+    }
+    if (!pose && drawEntityArt(
+      ctx, monsterArtKey(type), artCx, artFoot,
+      artH, frame, moving, attacking, flashWhite,
+      facing === 'left', type.length * 3,
+    )) {
       ctx.globalAlpha = 1;
       if (isElite && !flashWhite) ctx.restore();
       return;
