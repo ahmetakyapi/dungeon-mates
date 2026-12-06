@@ -73,6 +73,7 @@ function keyGroups(coop: boolean, chat: boolean): Group<KeyRow>[] {
     { keys: ['M'], label: 'Harita' },
     { keys: ['Tab'], label: 'Karakter Sayfası', note: 'Tılsımlar ve setler' },
     { keys: ['B'], label: 'Güç Kartları', note: 'Bekleyen seçimi açar' },
+    { keys: ['I'], label: 'Silah Envanteri', note: 'Yan yana karşılaştır, kuşan' },
   ];
   if (coop) {
     ui.push({ keys: ['G'], label: 'İşaret', note: 'Basılı tut, çarktan seç' });
@@ -109,6 +110,7 @@ function touchGroups(coop: boolean): Group<TouchRow>[] {
   const ui: TouchRow[] = [
     { icon: 'map', label: 'Harita', note: 'Sağ üstteki harita' },
     { icon: 'up', label: 'Güç Kartları', note: 'Soldaki bekleyen çip' },
+    { icon: 'sword', label: 'Silah Envanteri', note: 'Sağdaki Envanter çipi' },
     { icon: 'gear', label: 'Bu Menü', note: 'Sağ üstteki çark' },
   ];
   if (coop) ui.splice(2, 0, { icon: 'target', label: 'İşaret', note: 'Sağ üstteki düğme' });
