@@ -121,8 +121,8 @@ export function Landing() {
 
         <header className="lp-nav" data-solid={solid || menuOpen ? 'true' : undefined} data-tucked={tucked && !menuOpen ? 'true' : undefined}>
           <a href="#top" className="lp-logo" onClick={(e) => { e.preventDefault(); setMenuOpen(false); scrollToTarget(0); }}>
-            <BrandMark size={30} className="lp-logo-mark" />
-            Dungeon Mates
+            <span className="lp-logo-badge" aria-hidden><BrandMark size={26} className="lp-logo-mark" /></span>
+            <span className="lp-logo-word">Dungeon Mates</span>
           </a>
           <nav className="lp-navlinks" aria-label="Sayfa bölümleri">
             {NAV.map(([id, label]) => (

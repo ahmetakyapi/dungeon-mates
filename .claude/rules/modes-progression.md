@@ -28,7 +28,7 @@ paths:
   - "scripts/leaderboard-check.ts"
 ---
 
-# Modlar, ilerleme, mücadeleler, Kodeks, liderlik
+# Modlar, ilerleme, mücadeleler, Keşif Defteri (Kodeks), liderlik
 
 Ekleme adımları `add-mode` skill'i.
 
@@ -53,11 +53,11 @@ Durum `GameState.horde` / `.rush` / `.curses`, sonuç `RunSummary.modeResult`. �
 
 **Sefer istatistikleri ve ödüller** `shared/run-stats.ts` (`game:run_summary`).
 
-**Kodeks** (`shared/codex.ts` saf, kayıt `src/lib/codex-store.ts`, anahtar `dungeon-mates-codex-v1`): görülen /
+**Keşif Defteri** (kod adı Kodeks: dosya ve tanımlayıcılar `codex`; oyuncuya görünen ad her yerde "Keşif Defteri", "Kodeks" yazılmaz) (`shared/codex.ts` saf, kayıt `src/lib/codex-store.ts`, anahtar `dungeon-mates-codex-v1`): görülen /
 öldürülen canavarlar (boss anlatısı ilk zaferde açılır), tılsımlar, silahlar, Kayıp Sayfalar. Yalnız sunucu
 sayaçlarından (`run_progress` kümeleri birleştirir, `run_summary` bir kez işlenir, `runId`). Panel
-`game/codex/CodexButton` (landing oyna paneli, lobi, oyun sonu). Oyun sonu "Bir Sefer Daha"
-(`floors/RunHooks.tsx`): Kodeks'e yeni girenler, kıl payı, sıradaki rütbe ödülü. Nişanlar (kozmetik kancası):
+`game/codex/CodexPanel`; düğmesi `CodexButton` (lobi, oyun sonu), landing'de `landing/HeroMenu` açar. Oyun sonu "Bir Sefer Daha"
+(`floors/RunHooks.tsx`): Keşif Defterine yeni girenler, kıl payı, sıradaki rütbe ödülü. Nişanlar (kozmetik kancası):
 kimlikler `shared/marks.ts`, koşullar `progression.ts` → `MARK_UNLOCKS` / `unlockedMarks`.
 
 **Mücadeleler** (`shared/challenges.ts`): her UTC günü 3 günlük (`DAILY_POOL`), her ISO haftası
@@ -80,7 +80,7 @@ ilk açılışta eski meta kayıttan kurulur, şard meta kaydına **eklenir**, h
 bonus: `MetaBonusPayload` alanı + `GameRoom.handleClassSelect`'te `clampMeta` + `Player`.
 
 **Mücadele arayüzü** `src/components/game/challenges/` (kendi CSS modülü): `ChallengesButton`
-(düğme + panel; landing oyna paneli, lobi, oyun sonu), `ChallengeRuntime` (oyun sayfasındaki
+(düğme + panel; lobi, oyun sonu; landing'de `HeroMenu` paneli doğrudan açar), `ChallengeRuntime` (oyun sayfasındaki
 tek bağlantı: oyun içi izleyici, bildirim, özeti işleme, unvanı bildirme), `ChallengeResults`
 (oyun sonu bloğu), `PlayerTitle`. Değişiklikten sonra `npm run check:challenges`.
 
@@ -95,5 +95,5 @@ sunucusundan okuyup idempotent yazar (`src/lib/leaderboard-store.ts`, ON CONFLIC
 bir kez yeniden dener). Botlar ve profilsizler satır almaz, kat geçilmemiş sefer sayılmaz. Tablolar `runs` +
 `run_players` ilk kullanımda kurulur (`src/lib/db.ts`). Sayfalar `/liderlik` (tablo/mod/zorluk/zaman süzgeci, okumalar
 `src/lib/leaderboard-cache.ts` ile 60 sn önbellek) ve `/profil/[id]` (`/profil` yerel profile yönlendirir); stiller
-`styles/records.css`, girişler `RecordsLinks` (landing oyna paneli, lobi, oyun sonu). Oyun sonu tablosu
+`styles/records.css`, girişler `RecordsLinks` (lobi, oyun sonu) ve landing `HeroMenu`. Oyun sonu tablosu
 (`RunSummaryPanel`) herkesin satırını sunucu sayaçlarıyla gösterir. Değişiklikten sonra `npm run check:leaderboard`.

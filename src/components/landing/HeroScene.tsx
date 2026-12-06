@@ -27,7 +27,9 @@ import {
  * The canvas is the viewport at a whole CSS scale (three on a desktop, two on
  * a phone: the heroes are 36 pixels tall and the monsters are paintings, so
  * the room needs air around them), backed at the device's own density. A
- * camera crops the room around the fight.
+ * camera crops the room around the fight. `framed` (the landing hero) fills
+ * its own window instead of the viewport: the whole fight centred, at the
+ * largest whole scale that fits.
  */
 
 const COLS = 40;
@@ -112,7 +114,11 @@ const my = (type: MonsterType, tileY: number) => Math.round(tileY * TILE_SIZE + 
 
 const laneX = (local: number) => lerp(30.5, 22.8, clamp01(local / LANE_WALK));
 
-export function HeroScene({ className = '' }: { className?: string }) {
+export function HeroScene({ className = '', framed = false }: {
+  className?: string;
+  /** The room is a window of its own (the hero's frame): the whole fight, centred, at the largest whole scale that fits. */
+  framed?: boolean;
+}) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -158,30 +164,45 @@ export function HeroScene({ className = '' }: { className?: string }) {
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
       if (!w || !h) return;
-      // Stacked layouts (under 1024px) show the fight above the copy, where
-      // it has less height: two CSS pixels per sprite pixel, or two and a
-      // half where that is still a whole number of device pixels.
-      const wide = w >= 1024;
       const dense = (window.devicePixelRatio || 1) >= 2;
       const step = dense ? 2 : 1;
       const cover = Math.ceil(Math.max(w / ROOM_W, h / ROOM_H) * step) / step;
-      scale = Math.max(cover, wide ? 3 : w >= 640 && dense ? 2.5 : 2);
+      let fx: number;
+      let fy: number;
+      if (framed) {
+        // A window of its own: the whole fight (about 12 tiles across, 10
+        // down) fits inside at the largest whole scale, centred. On a dense
+        // phone screen one and a half CSS pixels per sprite pixel is still
+        // three device pixels, so a small window keeps the whole party.
+        const whole = Math.floor(Math.min(w / (12.5 * TILE_SIZE), h / (10 * TILE_SIZE)) * step) / step;
+        scale = Math.max(cover, whole, dense ? 1.5 : 2);
+        fx = 0.5;
+        fy = 0.5;
+      } else {
+        // Stacked layouts (under 1024px) show the fight above the copy, where
+        // it has less height: two CSS pixels per sprite pixel, or two and a
+        // half where that is still a whole number of device pixels.
+        const wide = w >= 1024;
+        scale = Math.max(cover, wide ? 3 : w >= 640 && dense ? 2.5 : 2);
+        // Wide screens keep the fight right of the copy; narrow ones centre it.
+        fx = wide ? (w >= 1360 ? 0.7 : w >= 1180 ? 0.74 : 0.76) : 0.5;
+        fy = wide ? 0.52 : 0.4;
+      }
       viewW = Math.min(ROOM_W, Math.ceil(w / scale));
       viewH = Math.min(ROOM_H, Math.ceil(h / scale));
       dens = densityFor(scale, viewW, viewH, BACKING_BUDGET, canvasDprCap());
-      fadeAt = wrap.clientHeight * 0.72;
+      // A framed window stops when it leaves the screen (watchScreen); a
+      // full-bleed room stops once the dusk veil has covered it.
+      fadeAt = framed ? Infinity : wrap.clientHeight * 0.72;
       canvas.width = Math.round(viewW * dens);
       canvas.height = Math.round(viewH * dens);
       canvas.style.width = `${viewW * scale}px`;
       canvas.style.height = `${viewH * scale}px`;
-      // Wide screens keep the fight right of the copy; narrow ones centre it
-      // in the part of the room the panel does not cover.
-      // The copy sits beside the scene from 1024px up (landing.css), and the
-      // narrower that is, the further right the fight has to stand to clear it.
-      const fx = wide ? (w >= 1360 ? 0.7 : w >= 1180 ? 0.74 : 0.76) : 0.5;
-      const fy = wide ? 0.52 : 0.4;
       camX = Math.round(Math.min(ROOM_W - viewW, Math.max(0, FOCUS.x * TILE_SIZE - fx * viewW)));
-      camY = Math.round(Math.min(ROOM_H - viewH, Math.max(0, FOCUS.y * TILE_SIZE - fy * viewH)));
+      // In a frame the party's heads (the archer stands highest) need the
+      // room above them more than the floor below the slimes.
+      const focusY = framed ? FOCUS.y - 0.5 : FOCUS.y;
+      camY = Math.round(Math.min(ROOM_H - viewH, Math.max(0, focusY * TILE_SIZE - fy * viewH)));
       if (reduced) paint(HOLD_AT, 0, 0);
     };
 
@@ -526,7 +547,7 @@ export function HeroScene({ className = '' }: { className?: string }) {
       window.removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
     };
-  }, []);
+  }, [framed]);
 
   return (
     <div ref={wrapRef} className={className} aria-hidden>

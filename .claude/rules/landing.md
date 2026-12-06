@@ -13,13 +13,26 @@ paths:
   ışık kaynağı olarak (meşale, ateş). Metafor metre: kat başına 24 m (`METERS_PER_FLOOR`),
   sağdaki cetvel içindekiler (`motion/DepthRail.tsx`, ≥1360px) derinliği yazar. Kök
   `landing/Landing.tsx` (menü, bölümler, kalıntı modalı); `app/page.tsx` yalnız sunucu kabuğu.
-- Bölümler `landing/sections/` sırasıyla: Hero (`HeroScene` + parallax + oyna paneli),
+- Bölümler `landing/sections/` sırasıyla: Hero (oyna paneli + çerçeveli canlı oda + menü; aşağıda),
   Manifesto (yapışkan metin, kelimeler kaydırdıkça yanar), Together (üç adım + sayaçlar),
   Party (sabitlenen sahne: sınıflar tek tek sahneye çıkar), Combat (telegraph sahnesi +
   orantılı zaman çizgisi), Descent (sabitlenen 10 kat: perde dokusu geçişi, kat ve boss sırayla,
   derinlik göstergesi; final boss saklanır), Bosses (Karanmir sabitlenen sahne + boss/bekçi
   galerisi), Bestiary, Build (tılsım eli yelpazesi, set, evrim), Modes, Progress (mücadeleler,
   rütbe, Kadim Kalıntılar), Finale (`PixelFire`, oyna paneli, kontroller, `/kunye`).
+- **Hero = karşılama ve ana menü** (`sections/HeroSection.tsx`): masaüstünde solda başlık, giriş metni,
+  `PlayPanel` (isim → Oda Kur [kor, tek birincil] / Tek Oyna; çizginin altında kodla katılma), sağda
+  **çerçeveli pencere** (`HeroScene framed`: oda çerçeveye kırpılır, dövüşün tamamı ortada, en büyük tam
+  ölçekte; ışık yalnız pencereden taşar), ikisinin altında **`HeroMenu`**: Mücadeleler, Keşif Defteri,
+  Profilim, Liderlik Tablosu; her biri işaret + ad + ne olduğunu söyleyen tek satır + okurun kendi durumu
+  (kalan günlük hedef, defterin doluluk ölçeri, seviye / rütbe ve en derin kat; yerel kayıtlardan, montajdan
+  sonra). Sprite hiçbir metnin üstünden geçmez: tam ekran sahne + perde düzenine dönülmez. Oyna paneli
+  yalnız oynamaya başlatır; ikincil yerler panele düğme olarak eklenmez, `HeroMenu`'ye hücre olarak girer
+  (Finale de aynı menüyü 2×2 gösterir). Dizilim: ≥1280 dört hücre tek şerit, 640-1279 2×2, <640 liste.
+  <1024 alt alta: önce başlık + panel, sonra küçük pencere (16:10, telefonda 5:4), sonra menü; yatay
+  telefonda (700-1023, yükseklik ≤600) yine yan yana, pencere ekran yüksekliğinde. Giriş hareketi: metin
+  satır satır, pencere yerine oturur, menü hücreleri ardından (yalnız transform/opacity, perdeye bağlı CSS).
+  Kodeks oyuncuya "Keşif Defteri" adıyla görünür (her yerde; kod adı `codex` kalır).
 - Sabitlenen sahneler `.lp-pin` (uzun iz) + `.lp-pin-stage` (100svh sticky); ilerleme
   `useScene` → `useScroll`, geçişler sıralı (biri çıkmadan öteki girmez, üst üste metin yok).
   Hareket araçları `motion/Reveal.tsx` (`Reveal`, `Lines` kelime maskesi, `Near` tembel kurulum),
@@ -46,6 +59,7 @@ paths:
   `Near` ile ekrana yaklaşınca kurulur, ekran dışında / gizli sekmede durur, reduced-motion'da
   tek durağan kare. Tuval araçları `landing/scene/kit.ts`. Lenis (`motion/SmoothScroll.tsx`)
   yalnız landing'de. Özel imleç yok.
+- Menüdeki marka: `BrandMark` kor ışıklı küçük koyu karo içinde + Fraunces ad (`.lp-logo-badge`).
 - Telefon ayrı tasarlanır: menüde yalnız logo + menü düğmesi (tam ekran menü), sabitlenen
   sahneler dar ekranda yeniden dizilir; 1440 ve 390'da taşma yok.
 - Kaydırmaya bağlı efektler yalnız transform/opacity; her karede `clip-path` ve kaydırmada

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Lines, Reveal } from '../motion/Reveal';
 import { PixelFire } from '../motion/PixelFire';
 import { PlayPanel, type PlayState } from '../PlayPanel';
+import { HeroMenu } from '../HeroMenu';
 import { scrollToTarget } from '../motion/SmoothScroll';
 
 /**
@@ -46,6 +47,7 @@ export function Finale({ play }: { play: PlayState }) {
           </Reveal>
           <Reveal delay={0.25}>
             <PlayPanel state={play} idPrefix="final" onStoke={setStoke} />
+            <HeroMenu label="Oyun menüsü, sayfa sonu" />
           </Reveal>
         </div>
         <Reveal className="lp-controls" delay={0.2}>

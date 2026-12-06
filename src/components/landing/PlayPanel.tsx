@@ -2,9 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { useTransitionRouter } from '@/components/fx/PageTransition';
-import { ChallengesButton } from '@/components/game/challenges/ChallengesButton';
-import { CodexButton } from '@/components/game/codex/CodexButton';
-import { RecordsLinks } from '@/components/records/RecordsLinks';
 import {
   PLAYER_NAME_MAX, cleanPlayerName, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl,
 } from '@/lib/player-name';
@@ -32,7 +29,8 @@ type Problem = { field: 'name' | 'code'; text: string } | null;
 
 /**
  * Everything needed to start playing, in one block: a name, "Oda Kur",
- * "Tek Oyna" and joining by room code.
+ * "Tek Oyna" and, under a rule, joining by room code. The rest of the game
+ * (challenges, the discovery book, profile, leaderboard) is `HeroMenu`.
  *
  * Solo never asks for a name (the game falls back to the remembered one, then
  * to "Kahraman"); creating or joining a room does, and says so next to the
@@ -117,7 +115,7 @@ export function PlayPanel({ state, idPrefix, onStoke }: {
       </div>
 
       <div className="lp-field lp-play-join">
-        <label htmlFor={codeId}>Arkadaşın Oda Kurduysa Kodunu Yaz</label>
+        <label htmlFor={codeId}>Arkadaşın Oda Kurduysa, Kodunu Yaz</label>
         <div className="lp-play-code">
           <input
             ref={codeRef} id={codeId} className="lp-input lp-input--code" value={code} maxLength={ROOM_CODE_LENGTH}
@@ -132,10 +130,6 @@ export function PlayPanel({ state, idPrefix, onStoke }: {
           <button type="button" className="lp-btn lp-btn--ghost" onClick={joinRoom}>Katıl</button>
         </div>
       </div>
-
-      <ChallengesButton className="lp-btn lp-btn--quiet lp-btn--block lp-ch-btn" />
-      <CodexButton className="lp-btn lp-btn--quiet lp-btn--block lp-ch-btn" />
-      <RecordsLinks className="lp-btn lp-btn--quiet lp-btn--block" wrapClassName="rec-links rec-links--block" />
 
       <p id={errId} role="alert" className="lp-play-error" data-on={problem ? 'true' : undefined}>
         {problem?.text}

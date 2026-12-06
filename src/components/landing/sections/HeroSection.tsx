@@ -3,36 +3,36 @@
 import { useRef } from 'react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { HeroScene } from '../HeroScene';
+import { HeroMenu } from '../HeroMenu';
 import { PlayPanel, type PlayState } from '../PlayPanel';
-import { COUNTS, lowerWord } from '../landing-data';
+import { COUNTS, FLOOR_LORE, lowerWord } from '../landing-data';
 
 /**
- * First screen: the room, the promise and the way in.
+ * First screen: the promise, the way in, and a window into the dungeon.
  *
- * The lit room is the game's own renderer running live; the copy and the play
- * panel sit on the dark side of it. Scrolling away, the room drifts slower than
- * the page and sinks into shadow, so the next part reads as a step further
- * down rather than a new slide. Not wrapped in any reveal: it is the LCP, and
- * its entrance is the intro's curtain (CSS, keyed on html[data-dm-intro]).
+ * Copy and the play panel stand on quiet black on the left; the game's own
+ * renderer runs live in a framed, torch-lit window on the right, so no sprite
+ * ever walks across a line of text. Under both, the rest of the game as a
+ * menu that says what each place is (HeroMenu). Phones stack it: copy and
+ * panel first, then a smaller window, then the menu.
+ *
+ * Scrolling away, the window dims and the block drifts up a little, so the
+ * next part reads as a step further down. Not wrapped in any reveal: the
+ * title is the LCP, and the entrance is the intro's curtain (CSS, keyed on
+ * html[data-dm-intro]).
  */
 export function HeroSection({ play }: { play: PlayState }) {
   const ref = useRef<HTMLElement>(null);
   const reduce = useReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
-  const sceneY = useTransform(scrollYProgress, [0, 1], [0, 160]);
-  const sceneScale = useTransform(scrollYProgress, [0, 1], [1, 1.06]);
-  const shade = useTransform(scrollYProgress, [0, 0.85], [0, 1]);
-  const copyY = useTransform(scrollYProgress, [0, 1], [0, -60]);
+  const drift = useTransform(scrollYProgress, [0, 1], [0, -70]);
+  const dim = useTransform(scrollYProgress, [0, 0.8], [1, 0.25]);
+  const floorOne = FLOOR_LORE[1];
 
   return (
     <section id="giris" ref={ref} className="lp-hero" aria-labelledby="hero-title">
-      <motion.div className="lp-hero-scene" style={reduce ? undefined : { y: sceneY, scale: sceneScale }}>
-        <HeroScene className="lp-hero-canvas" />
-      </motion.div>
-      <span aria-hidden className="lp-hero-veil" />
-      <motion.span aria-hidden className="lp-hero-dusk" style={reduce ? { opacity: 0 } : { opacity: shade }} />
-
-      <motion.div className="lp-wrap lp-hero-inner" style={reduce ? undefined : { y: copyY }}>
+      <span aria-hidden className="lp-hero-light" />
+      <motion.div className="lp-wrap lp-hero-grid" style={reduce ? undefined : { y: drift }}>
         <div className="lp-hero-copy">
           <h1 id="hero-title" className="lp-serif lp-hero-title">
             <span>Arkadaşlarınla</span> <span>Zindana İn</span>
@@ -44,6 +44,19 @@ export function HeroSection({ play }: { play: PlayState }) {
           <PlayPanel state={play} idPrefix="hero" />
           <p className="lp-hero-note">Kurulum yok, hesap yok. Telefonda da oynanır.</p>
         </div>
+
+        <motion.figure className="lp-hero-window" style={reduce ? undefined : { opacity: dim }}>
+          <div className="lp-hero-frame">
+            <HeroScene framed className="lp-hero-canvas" />
+            <span aria-hidden className="lp-hero-vignette" />
+          </div>
+          <figcaption className="lp-hero-caption">
+            <span>1. Kat, {floorOne.name}</span>
+            <span>Oyunun kendi çizimiyle, canlı</span>
+          </figcaption>
+        </motion.figure>
+
+        <HeroMenu className="lp-hero-menu" />
       </motion.div>
 
       <span aria-hidden className="lp-hero-cue"><i /></span>
