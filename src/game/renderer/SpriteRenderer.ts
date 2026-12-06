@@ -570,7 +570,7 @@ export class SpriteRenderer {
       if (g) {
         g.drawImage(src, 0, 0);
         g.globalCompositeOperation = 'source-atop';
-        g.fillStyle = tint === 0 ? 'rgba(103, 232, 249, 0.82)' : tint === 1 ? '#fffaf2' : '#ff3048';
+        g.fillStyle = tint === 0 ? 'rgba(103, 232, 249, 0.82)' : tint === 1 ? '#ffe2cc' : '#ff3048';
         g.fillRect(0, 0, out.width, out.height);
       }
       cache.set(src, out);

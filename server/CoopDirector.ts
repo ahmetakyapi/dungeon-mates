@@ -264,6 +264,11 @@ export class CoopDirector {
     this.goalsTotal += 1;
   }
 
+  /** Bu katın Takım Hedefi (kat hedefi onunla çakışmasın diye). */
+  currentGoalId(): TeamGoalId | null {
+    return this.goal && this.goal.floor === this.host.getFloor() ? this.goal.id : null;
+  }
+
   /** Bir hedefi zorla seç (denetim betiği). */
   forceGoal(id: TeamGoalId, target = 1): void {
     this.goal = { id, prog: 0, target, status: GOAL_ACTIVE, floor: this.host.getFloor() };

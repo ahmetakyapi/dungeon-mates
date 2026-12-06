@@ -289,6 +289,20 @@ function GamePage() {
   useEffect(() => {
     setPaused(wantPause);
   }, [wantPause, setPaused]);
+  // Read by the phase effects: in co-op the world never waits for one player.
+  const humansRef = useRef(humans);
+  humansRef.current = humans;
+
+  // First-run tutorial opens before the run: in co-op it used to pop up mid-run
+  // while monsters kept coming. Co-op shows it in the lobby (no clock there;
+  // class select has a countdown), solo on its class select (no clock).
+  useEffect(() => {
+    const before = isSolo ? phase === 'class_select' : phase === 'lobby' && !!playerId;
+    if (!before) return;
+    let seen = false;
+    try { seen = localStorage.getItem('dungeon-mates-tutorial-seen') === '1'; } catch { /* private mode */ }
+    if (!seen) setShowTutorial(true);
+  }, [phase, isSolo, playerId]);
 
   // Read by the Tab handler without re-binding it on every overlay change.
   const overlayOpenRef = useRef(false);
@@ -360,6 +374,16 @@ function GamePage() {
     }
 
     // Show prologue cinematic when first entering playing phase
+    // Co-op: a tutorial still open when the lobby moves on (class select has a
+    // clock) or the run starts goes away; it was shown before the run and the
+    // world does not wait. Solo pauses, so there it may stay.
+    if ((prevPhase === 'lobby' && phase === 'class_select' && !isSolo)
+      || (prevPhase === 'class_select' && phase === 'playing' && humansRef.current > 1)) {
+      setShowTutorial((open) => {
+        if (open) { try { localStorage.setItem('dungeon-mates-tutorial-seen', '1'); } catch { /* private mode */ } }
+        return false;
+      });
+    }
     if (prevPhase === 'class_select' && phase === 'playing') {
       // Once per device: the prologue used to replay on every run (and in co-op
       // the player watching it stood still while the run went on).
@@ -371,9 +395,9 @@ function GamePage() {
         setShowPrologue(true);
         return;
       }
-      // Fallback: show tutorial if story already shown
+      // Fallback (solo only, the world pauses): tutorial if it was never seen.
       const tutorialSeen = localStorage.getItem('dungeon-mates-tutorial-seen');
-      if (!tutorialSeen) {
+      if (!tutorialSeen && humansRef.current <= 1) {
         setShowTutorial(true);
         return;
       }
@@ -397,7 +421,7 @@ function GamePage() {
       const timer = setTimeout(() => setShowLoading(false), 2000);
       return () => clearTimeout(timer);
     }
-  }, [phase]);
+  }, [phase, isSolo]);
 
   // Track monster kills per floor
   useEffect(() => {
@@ -791,7 +815,7 @@ function GamePage() {
     setShowPrologue(false);
     // Show tutorial after prologue if not seen
     const tutorialSeen = localStorage.getItem('dungeon-mates-tutorial-seen');
-    if (!tutorialSeen) {
+    if (!tutorialSeen && humansRef.current <= 1) {
       setShowTutorial(true);
     }
   }, []);
@@ -800,7 +824,7 @@ function GamePage() {
     setShowStoryIntro(false);
     // Show tutorial after story if not seen
     const tutorialSeen = localStorage.getItem('dungeon-mates-tutorial-seen');
-    if (!tutorialSeen) {
+    if (!tutorialSeen && humansRef.current <= 1) {
       setShowTutorial(true);
     }
   }, []);
@@ -1304,6 +1328,8 @@ function GamePage() {
           onSendChat={sendChat}
         />
         <ChallengeRuntime playerId={playerId} phase={phase} runSummary={runSummary} runProgress={runProgress} onTitle={setTitle} />
+        {/* Co-op first-run tutorial: before the run, while friends gather. */}
+        {showTutorial && <TutorialOverlay onComplete={handleTutorialComplete} beforeRun />}
       </MotionConfig>
     );
   }
@@ -1334,6 +1360,8 @@ function GamePage() {
           )}
         />
         <ChallengeRuntime playerId={playerId} phase={phase} runSummary={runSummary} runProgress={runProgress} onTitle={setTitle} />
+        {/* First-run tutorial, before the run starts (nothing is waiting on it here). */}
+        {showTutorial && <TutorialOverlay onComplete={handleTutorialComplete} beforeRun />}
       </MotionConfig>
     );
   }

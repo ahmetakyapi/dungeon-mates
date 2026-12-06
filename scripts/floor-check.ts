@@ -17,7 +17,7 @@ import {
   ACTS, ACHIEVEMENTS, MARK_IDS, MARK_UNLOCKS, FLOOR_PATHS, FLOOR_PATH_ORDER, LAYOUT_INFO, LORE_PAGES, LORE_PAGE_BY_ID,
   RANK_REWARDS, START_BOON_RANK, applyRunToCodex, codexProgress, createRng, emptyChallengeState, emptyCodex,
   emptyFloorFacts, floorStatsAfterRun, isMarkId, lorePagesForFloor, nearestCodexSection, nextRankReward,
-  normalizeCodex, pathsAllowed, rankLevelForXp, resolvePathVote, startBoonUnlocked, totalXpForRankLevel,
+  normalizeCodex, objectivesBlockedBy, pathsAllowed, rankLevelForXp, resolvePathVote, startBoonUnlocked, totalXpForRankLevel,
   unlockedMarks, type DungeonRoom, type FloorNotePayload, type FloorRunFacts, type LayoutId, type MetaBonusPayload,
   type PathOfferPayload, type PlayerClass, type RunSummary, type TileType,
 } from '../shared/types';
@@ -288,6 +288,29 @@ section('Rütbe, başarım, nişan');
   check('rütbe ödülleri sıralı ve sıradaki ödül bulunur', RANK_REWARDS.every((r, i) => i === 0 || RANK_REWARDS[i - 1].level <= r.level) && nextRankReward(0)?.level === RANK_REWARDS[0].level);
   check('Başlangıç Lütfu rütbe ödülü listesinde', RANK_REWARDS.some((r) => r.kind === 'start_boon' && r.level === START_BOON_RANK));
   check('nişan ödülleri geçerli kimlik', RANK_REWARDS.every((r) => r.kind !== 'mark' || isMarkId(r.id)));
+}
+
+section('Kat hedefi ile Takım Hedefi çakışmaz');
+{
+  check('"Kimse Düşmesin" ile "Kırılmayan Zincir" çakışma tablosunda', objectivesBlockedBy('flawless').includes('unbroken') && objectivesBlockedBy(null).length === 0);
+  // Direct draw: with "unbroken" blocked, no seed lands on it.
+  const fd = floorsOf(startRun([['a', 'warrior'], ['b', 'healer']]));
+  let blockedHit = 0; let rolled = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    fd['rollObjective'](createRng(seed), ['unbroken']);
+    const o = fd['objective'];
+    if (o) { rolled++; if (o.kind === 'unbroken') blockedHit++; }
+  }
+  check('engellenen kat hedefi hiç çekilmez (200 tohum)', rolled === 200 && blockedHit === 0, `${blockedHit}/${rolled}`);
+  // Through the room: whenever the team goal is "flawless", the floor goal is not "unbroken".
+  let pairs = 0; let clashes = 0;
+  for (let i = 0; i < 40; i++) {
+    const room = startRun([['a', 'warrior'], ['b', 'archer']]);
+    const goal = room['coop'].currentGoalId();
+    const obj = floorsOf(room)['objective'];
+    if (goal === 'flawless' && obj) { pairs++; if (obj.kind === 'unbroken') clashes++; }
+  }
+  check('odada "Kimse Düşmesin" çıkınca kat hedefi "Kırılmayan Zincir" olmaz', clashes === 0, `${clashes}/${pairs}`);
 }
 
 console.log(failures === 0 ? '\nAll floor checks passed.' : `\n${failures} floor check(s) FAILED.`);

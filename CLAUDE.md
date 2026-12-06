@@ -356,7 +356,7 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
 - **Geliştirme yardımcıları** (yalnız üretim dışı): `DM_START_FLOOR=n`, `DM_MODE=<mod>`,
   `DM_LAYOUT=<düzen>`, `DM_WEAPON_DROPS=1` (her katın başında bir silah),
   `DM_SPAWN=minotaur,boss_hag@0.4` (başlangıç odasına bu türler; `@` can oranı), `DM_GOD=1`
-  (takım her tick tam can), `DM_RELICS=kor_tasi:3,ruh_feneri` (başta bu tılsımlar),
+  (takım her tick tam can; `DM_GOD=<ad>` yalnız o adlı oyuncu — co-op düşüş/ruh denemesi için), `DM_RELICS=kor_tasi:3,ruh_feneri` (başta bu tılsımlar),
   `DM_BUILD_OFFER=treasure` (başta bir tılsım teklifi) `DM_ROOM=<bulmaca türü>` (her katta başlangıca en yakın sığan
   odaya o bulmaca), `DM_PATH=whisper|blood|steady` (oylama yoksa her katın yolu), `DM_LEVEL=n` (herkes n. seviyeden başlar) sunucu ortam değişkenleri.
 - **Anlatının tek kaynağı `shared/lore.ts`**: perdeler (Yüzey 1-4, Derinlikler 5-7,
@@ -392,7 +392,13 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   kat başına dönüş hakkı: Kolay sınırsız · Normal 4 · Zor 2 · Kâbus 1), Diriliş Totemi de kaldırır;
   sonraki katta herkes %50 canla döner. Yenilgi: hiçbir insan ayakta değilse ve (canlı biri yoksa ya da
   ne kanayan insan ne dönüş hakkı kaldıysa) — `GameRoom.checkGameEnd`. Botlar kaldırmaya devam eder;
-  solo kuralları değişmedi (bekleme süreli yeniden doğuş). **Takım Hedefi** kat başına; tamamlanınca ödül oylanır (`TEAM_REWARD_INFO`).
+  solo kuralları değişmedi (bekleme süreli yeniden doğuş). Görünüm (`GameRenderer.renderDownedMarker` / `renderGhost`,
+  `heroTransitions`): kanayan kahramanın başının üstünde herkesin gördüğü geri sayım halkası + saniye (kanal sürerken
+  amber, son %30'da kırmızı nabız); ruh yarı saydam, soğuk tonlu, süzülüp salınan, arkasında yumuşak hale, yerde
+  soluk gölge; ruha dönüşte mavi motlar, dönüşte mavi ışık sütunu. **Takım Hedefi** kat başına; tamamlanınca ödül
+  oylanır (`TEAM_REWARD_INFO`). Aynı anlama gelen kat hedefiyle birlikte çıkmaz (`GOAL_OVERLAP` →
+  `objectivesBlockedBy`: "Kimse Düşmesin" varken kat hedefi "Kırılmayan Zincir" olmaz; `FloorDirector.rollObjective`
+  aynı zarla sıradakine kayar, tohumlu modlar tohumlu kalır).
   **Ganimet**: altın paylaşılır, iki kişinin kullanabildiği silah İhtiyaç/Pas zarına girer, tek sahipliyse ona
   ayrılır; "Altın Ver". **Takım odaları** (İkiz Mühür, Eş Kollar) temizlenen sıradan odanın üstüne kurulur, merdiveni
   kilitlemez; botlar diğer taşa/kola geçer (`CoopDirector.botDuty`). Sefer sonu ödülleri `RunSummary.coop`
@@ -402,8 +408,16 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   `html[data-dm-combat]` koyar: mücadele listesi ve kat hedefinin ayrıntısı çipe katlanır, koç ipucu gizlenir
   (`game-ui.css`). "Oda N/M" yalnız yerel kahramanın o kattaki ilk girişinde, küçük ve üstte, boss'ta ve
   telefonda hiç (sayı haritanın "girilen oda" sayısı). Takım arkadaşı duyurusu ("X düştü!") solda parti
-  çerçevelerinin altında; kat notları altta (yatay telefonda iki kontrol arasında). Yatay telefonda yere düşme
-  kartı kısa şerit. Önsöz / hikâye / boss girişi Enter'ı yakalama aşamasında tüketir (sohbet açılmaz).
+  çerçevelerinin altında; kat notları masaüstünde kat başlığının hemen altında, küçük çip, ~3 sn'de solar, en çok
+  iki tane, dövüşte daha soluk (merkez oyun alanına girmez; yatay telefonda iki kontrol arasında, koç ise kat başlığının altında). Kat hedefi ayrı
+  bir not olarak çıkmaz: izleyicideki hedef çipi kısa süre parlar (`data-fresh`). Bağlam koçu masaüstünde altta.
+  Kat girişi başlığı yatay telefonda tek satır, küçük, kurallar çipsiz ve daha erken (3,6 sn, yükleme perdesi dahil) katlanır. Yüksek kalitede
+  kahramanlar ekran çözünürlüğünde ayrı geçişle çizildiği için o geçişin yazıları (ad etiketleri, kanama sayacı)
+  ayrıca `worldText.flush` edilir. Yatay telefonda yere düşme kartı kısa şerit. **İlk eğitim** ("Temel
+  Kontroller", `TutorialOverlay`) seferden önce açılır: co-op'ta lobide (sınıf seçiminde saat var), soloda sınıf
+  seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıksa kapanır. Kısa ekranda (≤520px yükseklik)
+  üç sütun, sıkı satırlar, kayan gövde altta solma + "Devamı aşağıda" düğmesi. Kahraman vuruş parlaması yarım güçte
+  ve sıcak tonda (tam beyaz siluet "beyaz bulut" gibi görünüyordu); ölüm/ayak tozu orta taş tonlarında, küçük ve kısa. Önsöz / hikâye / boss girişi Enter'ı yakalama aşamasında tüketir (sohbet açılmaz).
 - **Liderlik ve profil** (Neon Postgres, `DATABASE_URL` yalnız Vercel ortamında / yerelde `.env.local`): kurallar saf
   `shared/leaderboard.ts` (kimlik biçimleri, `rankable`, `summaryToRows`, `playerScore`, tablolar `BOARDS`). Cihaz profili
   `src/lib/profile.ts` (nanoid, localStorage) `player:class_select` → `profileId` ile gider, sunucu doğrular

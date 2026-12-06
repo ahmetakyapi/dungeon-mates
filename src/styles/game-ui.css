@@ -792,6 +792,11 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 }
 @media (max-height: 499px) and (orientation: landscape) {
   .gu-hud-tc { max-width: calc(100vw - 2 * 236px); }
+  /* Floor-entry title: one compact line, no rule chips under it (they stay a tap away). */
+  .gh-floor-intro { grid-auto-flow: column; align-items: baseline; gap: 8px; }
+  .gh-floor-intro b { font-size: 21px; text-shadow: 0 2px 0 #1a0e06; }
+  .gh-floor[data-intro] .gh-floor-intro { max-height: 34px; }
+  .gh-floor[data-intro] .gh-floor-extra { max-height: 0; opacity: 0; overflow: hidden; }
   .gh-floor-pill { gap: 8px; padding: 4px 12px 5px; }
   .gh-floor-name { font-size: 13.5px; }
   .gh-boss { gap: 3px; }
@@ -1133,3 +1138,42 @@ html[data-dm-combat] .fl-objective { padding-top: 4px; padding-bottom: 4px; }
 html[data-dm-combat] .fl-objective-text small { display: none; }
 .fl-coach { transition: opacity 0.25s var(--gu-ease); }
 html[data-dm-combat] .fl-coach { opacity: 0; }
+
+/* ── Eğitim (TutorialOverlay) ─────────────────────────────
+   Masaüstü: iki sütun, sayfa en az 300px. Kısa ekranda (yatay telefon) üç
+   sütun, sıkı satırlar, tek satırlık başlık ve alt çubuk; sığmayan kısım
+   kayar, altta solma + "Devamı aşağıda" düğmesi bunu söyler. */
+.tut-icon { width: 40px; height: 40px; }
+.tut-more {
+  position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 1;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px;
+  border: 0; border-radius: 999px; background: rgba(14, 12, 15, 0.92); color: var(--gu-gold);
+  box-shadow: 0 0 0 1px rgba(233, 193, 114, 0.35);
+  font: 600 13px/1 var(--font-body), system-ui, sans-serif; cursor: pointer;
+}
+.tut-more:focus-visible { outline: 2px solid var(--gu-focus); outline-offset: 2px; }
+.tut-body-wrap[data-more] .tut-body {
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent);
+}
+@media (min-height: 640px) and (min-width: 768px) { .tut-body { min-height: 300px; } }
+@media (max-height: 520px) {
+  .gu-scrim:has(.tut) { padding-top: 8px; padding-bottom: 8px; }
+  .tut-panel { max-height: calc(100dvh - 16px) !important; }
+  .tut-head { flex-wrap: nowrap; align-items: center; padding: 10px 16px 8px !important; }
+  .tut-title { font-size: 22px !important; }
+  .tut-lede { display: none; }
+  .tut-body { padding: 2px 16px 12px !important; }
+  .tut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 10px 16px !important; }
+  .tut-row { gap: 9px; }
+  .tut-icon { width: 30px; height: 30px; border-radius: 8px; }
+  .tut-icon svg, .tut-icon canvas, .tut-icon img { width: 18px; height: 18px; }
+  .tut-row-title { font-size: 14px !important; line-height: 1.25; }
+  .tut-row-text { font-size: 12.5px; line-height: 1.38; }
+  .tut-row-text span { font-size: 12.5px !important; }
+  .tut-foot { padding: 7px 16px !important; }
+  .tut-foot .gu-btn { min-height: 38px; }
+}
+@media (max-height: 520px) and (max-width: 639px) {
+  .tut-grid { grid-template-columns: minmax(0, 1fr) !important; }
+}

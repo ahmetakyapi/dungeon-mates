@@ -22,7 +22,8 @@ type FloorNotesProps = {
 };
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const NOTE_MS = 3600;
+const NOTE_MS = 3200;
+const OBJ_FRESH_MS = 3200;
 const LORE_MS = 9000;
 const COACH_MS = 6500;
 const PROMPT_RADIUS = 1.7;
@@ -74,6 +75,8 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
   const nearHinted = useRef<number>(-1);
   const coachTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loreTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [objFresh, setObjFresh] = useState(false);
+  const freshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showCoach = (id: string, text: string): void => {
     if (hintSeen(id)) return;
@@ -96,15 +99,24 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
         showCoach('lore_first', 'Kayıp Sayfalar Kodeks\'e yazılır; ana sayfadan, lobiden ya da oyun sonundan okuyabilirsin.');
         continue;
       }
+      // The objective already sits in the HUD (tracker column or its float): flash it there
+      // instead of a second banner over the playfield.
+      if (n.kind === 'objective') {
+        setObjFresh(true);
+        if (freshTimer.current) clearTimeout(freshTimer.current);
+        freshTimer.current = setTimeout(() => setObjFresh(false), OBJ_FRESH_MS);
+        continue;
+      }
       if (n.kind === 'setpiece_enter') showCoach('setpiece_first', 'Perde odası her perdede başka: Yüzey\'de lahitler, Derinlikler\'de kristaller, Ateşin Kalbi\'nde kor bacaları.');
       const chip = noteChip(n, gameState.players, player.id);
       if (!chip) continue;
-      setChips((prev) => [...prev.slice(-2), chip]);
+      setChips((prev) => [...prev.slice(-1), chip]);
       setTimeout(() => setChips((prev) => prev.filter((c) => c.id !== chip.id)), NOTE_MS);
     }
   }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => {
+    if (freshTimer.current) clearTimeout(freshTimer.current);
     if (coachTimer.current) clearTimeout(coachTimer.current);
     if (loreTimer.current) clearTimeout(loreTimer.current);
   }, []);
@@ -159,6 +171,7 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
       hud
       className="gu fl-objective"
       data-status={obj.status}
+      data-fresh={objFresh ? '' : undefined}
       style={{ ['--c' as string]: obj.status === 'done' ? 'var(--gu-good)' : obj.status === 'failed' ? 'var(--gu-mute)' : 'var(--gu-torch)' } as CSSProperties}
       data-floor-objective
     >

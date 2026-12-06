@@ -155,7 +155,7 @@ import {
   type CoopAction,
   type RunEventPayload,
 } from '../shared/types';
-import { DOWN_TUNING } from '../shared/coop'; // [coop] son nefes
+import { DOWN_TUNING, objectivesBlockedBy } from '../shared/coop'; // [coop] son nefes, hedef çakışması
 import { Player } from './entities/Player';
 import { Monster } from './entities/Monster';
 import { MonsterNav } from './entities/MonsterNav'; // [nav]
@@ -329,8 +329,9 @@ export class GameRoom {
   private currentBossType: MonsterType = 'boss_demon';
   /** Development aid: floor forced by DM_START_FLOOR, or 0. */
   private readonly devStartFloor: number;
-  /** Development aid: DM_GOD=1 keeps the party at full health. */
+  /** Development aid: DM_GOD=1 keeps the party at full health; DM_GOD=<name> only that player. */
   private readonly devGod: boolean;
+  private readonly devGodName: string;
   /** Development aid: monsters forced by DM_SPAWN, placed around the start point. */
   private readonly devSpawn: { type: MonsterType; hp: number }[] = [];
   /** Development aid: layout forced by DM_LAYOUT, for looking at one archetype. */
@@ -456,7 +457,8 @@ export class GameRoom {
     const devLayout = process.env.DM_LAYOUT;
     this.devWeaponDrops = dev && process.env.DM_WEAPON_DROPS === '1';
     this.devLayout = dev && devLayout !== undefined && devLayout in LAYOUT_INFO ? (devLayout as LayoutId) : undefined;
-    this.devGod = dev && process.env.DM_GOD === '1';
+    this.devGod = dev && !!process.env.DM_GOD;
+    this.devGodName = this.devGod && process.env.DM_GOD !== '1' ? process.env.DM_GOD ?? '' : '';
     // DM_SPAWN=minotaur,boss_hag@0.4 — put these next to the start point on every
     // floor (optionally at a fraction of their health, to look at a boss phase).
     if (dev && process.env.DM_SPAWN) {
@@ -2308,7 +2310,7 @@ export class GameRoom {
     this.modes.onFloorGenerated();
     this.events.onFloorGenerated(floor);
     this.coop.onFloorGenerated(); // [coop] takım odaları ve Takım Hedefi
-    this.floors.onFloorGenerated(floor); // Kat keşfi: kasa, perde odası, sayfa, hedef
+    this.floors.onFloorGenerated(floor, objectivesBlockedBy(this.coop.currentGoalId())); // Kat keşfi: kasa, perde odası, sayfa, hedef (Takım Hedefiyle çakışmadan)
   }
 
   private spawnMonstersInRooms(): void {
@@ -2618,7 +2620,9 @@ export class GameRoom {
 
     // DM_GOD: the party is topped up every tick, so a fight can be watched.
     if (this.devGod) {
-      for (const p of this.players.values()) if (p.state.alive) p.state.hp = p.state.maxHp;
+      for (const p of this.players.values()) {
+        if (p.state.alive && (!this.devGodName || p.state.name === this.devGodName)) p.state.hp = p.state.maxHp;
+      }
     }
 
     // Co-op aura computation (every 5 ticks, 4x/sec — cheap but not per-frame)
@@ -3618,7 +3622,7 @@ export class GameRoom {
     this.skills.onMonsterKilled(monster);
     // Plague cloud, chaos split, mimic hoard.
     this.content.onMonsterKilled(monster);
-    this.coop.onMonsterKilled(monster); // [coop] Seçkin Avı
+    this.coop.onMonsterKilled(monster); // [coop] Elit Avı
     // Relics: kill explosions, poison spread, temporary wisps, ally heals.
     this.relics.onKill(monster, killerId);
     // Bosses and Bekçiler pay out a relic pick for everyone; a boss also a reroll.

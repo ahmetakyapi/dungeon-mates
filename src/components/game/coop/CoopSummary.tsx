@@ -26,9 +26,9 @@ export function CoopSummary({ coop, localPlayerId }: { coop: CoopRunSummary; loc
   if (coop.awards.length === 0) return null;
   const top = coop.topSynergy ? SYNERGY_INFO[coop.topSynergy] : undefined;
   return (
-    <Panel tone="stone" className={`${s.summary} px-3 py-2.5`}>
+    <Panel tone="stone" className={`${s.summary} p-4 sm:p-5`}>
       <div className={s.summaryHead}>
-        <span className={s.summaryTitle}>Takım Ödülleri</span>
+        <h3 className={`gu-h ${s.summaryTitle}`}>Takım Ödülleri</h3>
         <span className={s.summaryFacts}>
           <span><span className={s.num}>{coop.synergies}</span> uyum</span>
           {coop.goalsTotal > 0 && <span><span className={s.num}>{coop.goalsDone}/{coop.goalsTotal}</span> takım hedefi</span>}

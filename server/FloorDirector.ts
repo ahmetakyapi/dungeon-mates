@@ -207,7 +207,7 @@ export class FloorDirector {
 
   // ---------- Kat başı ----------
 
-  onFloorGenerated(floor: number): void {
+  onFloorGenerated(floor: number, blockedObjectives: readonly FloorObjectiveKind[] = []): void {
     this.clearFloor();
     // Yol: dükkân oylaması kapanır. Oy yoksa yol yok (kat olduğu gibi).
     if (this.offerOpen && Object.keys(this.votes).length > 0) {
@@ -263,7 +263,7 @@ export class FloorDirector {
     if (def?.guaranteedWisp || loreRng() < WISP_ROAM.chance) this.wispAt = this.host.getTick() + WISP_ROAM.delayTicks;
 
     // Kat hedefi.
-    if (floor >= OBJECTIVE_TUNING.minFloor) this.rollObjective(loreRng);
+    if (floor >= OBJECTIVE_TUNING.minFloor) this.rollObjective(loreRng, blockedObjectives);
   }
 
   private placeSetPiece(floor: number, rng: () => number): void {
@@ -294,11 +294,16 @@ export class FloorDirector {
     }
   }
 
-  private rollObjective(rng: () => number): void {
+  private rollObjective(rng: () => number, blocked: readonly FloorObjectiveKind[] = []): void {
     const kinds: FloorObjectiveKind[] = ['swift', 'unbroken'];
     if (this.props.some((p) => p.kind === 'crack')) kinds.push('seeker', 'seeker');
     if (this.setPiece) kinds.push('setpiece', 'setpiece');
-    const kind = kinds[Math.floor(rng() * kinds.length)];
+    // Same draw as before (seeded modes stay seeded); a kind that means the same
+    // as the Takım Hedefi (GOAL_OVERLAP) slides to the next allowed one.
+    const start = Math.floor(rng() * kinds.length);
+    let kind = kinds[start];
+    for (let i = 0; i < kinds.length && blocked.includes(kind); i++) kind = kinds[(start + i + 1) % kinds.length];
+    if (blocked.includes(kind)) return;
     const obj: FloorObjectiveState = { kind, status: 'active' };
     if (kind === 'swift') {
       let combat = 0;

@@ -25,7 +25,7 @@ import { installCanvasShims } from '../compat';
 import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y } from './SpriteRenderer';
 import { WorldText, TextKind } from './WorldText';
 import { drawShrineAltar, drawArenaBrazier } from './ContentSprites';
-import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS } from '../../../shared/types';
+import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE } from '../../../shared/types';
 import { ParticleSystem } from './ParticleSystem';
 import { ClassFx } from './ClassFx';
 import { renderDangers, renderMonsterLinks, drawMonsterMarks } from './ContentFx';
@@ -242,6 +242,8 @@ type HeroAnim = {
   dodgeAt: number; wasDodging: boolean;
   /** Dodge afterimages: ring buffer of tile-corner world positions + phase. */
   trail: Float32Array; trailHead: number; trailN: number; trailAt: number;
+  /** [coop] Son nefes: the longest bleed seen this time down (countdown ring), ruh edges. */
+  bleedMax: number; wasGhost: boolean; ghostAt: number; ghostX: number; ghostY: number;
 };
 
 /**
@@ -299,7 +301,13 @@ const SPARK_FIRE: readonly string[] = ['#fff7ed', '#fdba74', '#fb923c', '#ea580c
 const SPARK_ICE: readonly string[] = ['#ffffff', '#e0f2fe', '#7dd3fc', '#38bdf8'];
 const SPARK_POISON: readonly string[] = ['#ecfccb', '#a3e635', '#a78bfa', '#7c3aed'];
 const SPARK_HOLY: readonly string[] = ['#ffffff', '#fef9c3', '#fde68a', '#facc15'];
-const DUST: readonly string[] = ['#a8a29e', '#78716c', '#d6d3d1'];
+// Footstep / death dust: mid stone tones only. A light grey picked up the soft
+// dot's hot centre and halo and read as white puffs in a fight.
+const DUST: readonly string[] = ['#8f877e', '#6f6760', '#7d746b'];
+const HIT_FLASH_MAX = 0.45;
+const GHOST_MOTES: readonly string[] = ['#bfdbfe', '#93c5fd', '#dbeafe'];
+/** "0".."60": countdown digits without building a string per frame. */
+const SECONDS_TEXT: readonly string[] = Array.from({ length: 61 }, (_, i) => String(i));
 const SPAWN_MOTES: readonly string[] = ['#c4b5fd', '#a78bfa', '#e9d5ff', '#ffffff'];
 const LEVEL_MOTES: readonly string[] = ['#fef08a', '#fde047', '#ffffff', '#fbbf24'];
 const REVIVE_MOTES: readonly string[] = ['#bbf7d0', '#86efac', '#ffffff', '#fef9c3'];
@@ -1854,9 +1862,19 @@ export class GameRenderer {
       }
       setHeroDensity(Math.min(devSX, devSY) * this.camera.densityZoom); // [camera-guide]
       this.heroOverlayPass = true;
+      // The words this pass queues (name tags, the Son nefes countdown) were
+      // pushed after the frame's text flush and lost: give them their own.
+      this.worldText.begin(zoom, this.logicalWidth / 2, this.logicalHeight / 2);
       this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt);
       this.heroOverlayPass = false;
       g.restore();
+      this.worldText.screenSpace();
+      this.worldText.flush(
+        this.ctx,
+        this.canvas.width / this.logicalWidth,
+        this.canvas.height / this.logicalHeight,
+        this.canvasDpr,
+      );
     }
     this.ps(11);
     if (this.perf) {
@@ -3239,7 +3257,7 @@ export class GameRenderer {
    * the whole party can read whether the rescue is actually happening.
    */
   private renderDownedMarker(
-    ctx: CanvasRenderingContext2D, player: PlayerState, camX: number, camY: number, sinceDeath = 1e9,
+    ctx: CanvasRenderingContext2D, player: PlayerState, camX: number, camY: number, sinceDeath = 1e9, bleedMax = 0,
   ): void {
     const wx = player.position.x * TILE_SIZE;
     const wy = player.position.y * TILE_SIZE;
@@ -3292,11 +3310,100 @@ export class GameRenderer {
       ctx.arc(cx, cy, 10, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
       ctx.stroke();
     }
+
+    // [coop] Son nefes countdown above the body, for everyone: a ring that
+    // empties as the bleed runs out, the seconds inside it. It turns amber
+    // and stops while someone is channelling (the server pauses the bleed).
+    const down = player.downTicks ?? 0;
+    if (down > 0 && bleedMax > 0) {
+      const left = Math.min(1, down / bleedMax);
+      const by = cy - 24;
+      const urgent = left < 0.3;
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = 'rgba(10, 6, 8, 0.82)';
+      ctx.beginPath();
+      ctx.arc(cx, by, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = '#7f1d1d';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, by, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = urgent && progress <= 0 ? 0.65 + 0.35 * Math.sin(this.nowMs * 0.02) : 1;
+      ctx.strokeStyle = progress > 0 ? '#fbbf24' : urgent ? '#f87171' : '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, by, 6, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
     ctx.globalAlpha = 1;
 
-    // Centred by hand — the font helper draws from the left edge.
-    this.worldText.push(TextKind.Item, cx, cy - 20, 4, player.name, '#fca5a5');
+    if (down > 0 && bleedMax > 0) {
+      const sec = Math.min(SECONDS_TEXT.length - 1, Math.ceil(down / TICK_RATE));
+      this.worldText.push(TextKind.Item, cx, cy - 24, 4, SECONDS_TEXT[sec], progress > 0 ? '#fde68a' : '#fecaca');
+      this.worldText.push(TextKind.Item, cx, cy - 36, 4, player.name, '#fca5a5');
+    } else {
+      // Centred by hand — the font helper draws from the left edge.
+      this.worldText.push(TextKind.Item, cx, cy - 20, 4, player.name, '#fca5a5');
+    }
+  }
+
+  /**
+   * [coop] Ruh: the bleed ran out. The hero floats where the server moves it,
+   * translucent and washed cold, bobbing over a soft glow, with a faint shadow
+   * to anchor it. Cannot be revived, so no ring; it returns on its own.
+   */
+  private renderGhost(
+    ctx: CanvasRenderingContext2D, player: PlayerState, anim: HeroAnim,
+    camX: number, camY: number, dt: number, nowMs: number,
+  ): void {
+    // The ghost drifts slowly; ease toward the server position between snapshots.
+    const k = 1 - Math.pow(0.3, dt * 60);
+    anim.ghostX += (player.position.x - anim.ghostX) * k;
+    anim.ghostY += (player.position.y - anim.ghostY) * k;
+    const wx = anim.ghostX * TILE_SIZE;
+    const wy = anim.ghostY * TILE_SIZE;
+    if (!this.camera.isVisible(wx - TILE_SIZE * 1.5, wy - TILE_SIZE * 2.5, TILE_SIZE * 4, TILE_SIZE * 4)) return;
+    const sx = Math.floor(wx - camX);
+    const sy = Math.floor(wy - camY);
+    const motion = this.reducedMotion ? 0 : 1;
+    const bob = Math.sin(nowMs * 0.0032) * 2 * motion - 4;
+    // Fades in over the first 600 ms as a ruh.
+    const appear = Math.min(1, (nowMs - anim.ghostAt) / 600);
+    const pa = ctx.globalAlpha;
+
+    // Faint shadow on the floor where the ghost hovers.
+    ctx.globalAlpha = pa * 0.18 * appear;
+    ctx.fillStyle = '#0b1220';
+    ctx.beginPath();
+    ctx.ellipse(sx + TILE_SIZE / 2, sy + TILE_SIZE - 1, 5, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft cold glow behind the body.
+    const glow = glowSprite('#93c5fd');
+    if (glow) {
+      const op = ctx.globalCompositeOperation;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = pa * (0.32 + 0.08 * Math.sin(nowMs * 0.004)) * appear;
+      const r = TILE_SIZE * 0.95;
+      ctx.drawImage(glow, sx + TILE_SIZE / 2 - r, sy + bob + TILE_SIZE * 0.25 - r * 1.15, r * 2, r * 2.3);
+      ctx.globalCompositeOperation = op;
+    }
+
+    // Body: the hero's idle frame, faint, under a cold wash (desaturated, see-through).
+    this.sprites.setCurrentLightSource(null);
+    ctx.globalAlpha = pa * 0.16 * appear;
+    this.sprites.drawPlayer(
+      ctx, sx, sy + bob, player.class, player.facing, false, this.animFrame,
+      false, false, false, false, false, 0, false, player.weapon, HERO_ACTION.idle, 0,
+    );
+    ctx.globalAlpha = pa * 0.4 * appear;
+    this.sprites.drawHeroTinted(ctx, sx, sy + bob, player.class, player.facing, HERO_ACTION.idle, 0, this.animFrame, player.weapon, 0);
+    ctx.globalAlpha = pa;
+
+    this.worldText.push(TextKind.Item, sx + TILE_SIZE / 2, sy + bob - 18, 4, player.name, '#bfdbfe', '#05060b', 0.85 * appear);
   }
 
   private renderPlayers(
@@ -3326,6 +3433,7 @@ export class GameRenderer {
           smeared: true, deathAt: -1e9, reviveAt: -1e9, popAt: -1e9, level: player.level, levelAt: -1e9, stopAt: -1e9, moveAt: -1e9,
           wasAlive: player.alive, seen: false, prevWalk: -1, prevMoving: false, dodgeAt: -1e9, wasDodging: false,
           trail: new Float32Array(TRAIL_LEN * 3), trailHead: 0, trailN: 0, trailAt: 0,
+          bleedMax: 0, wasGhost: !!player.ghost, ghostAt: -1e9, ghostX: player.position.x, ghostY: player.position.y,
         };
         this.heroAnim.set(player.id, anim);
       }
@@ -3334,7 +3442,8 @@ export class GameRenderer {
         // A downed ally is still worth drawing something for: without a marker
         // there is nothing on screen to walk towards, and no way to tell that
         // holding interact is doing anything.
-        this.renderDownedMarker(ctx, player, camX, camY, nowMs - anim.deathAt);
+        if (player.ghost) this.renderGhost(ctx, player, anim, camX, camY, dt, nowMs);
+        else this.renderDownedMarker(ctx, player, camX, camY, nowMs - anim.deathAt, anim.bleedMax);
         continue;
       }
 
@@ -3435,9 +3544,10 @@ export class GameRenderer {
       const sx = Math.floor(wx - camX);
       const sy = Math.floor(wy - camY);
 
-      // White hit flash: full for 40 ms, gone by 100 ms, then a red tint that
-      // fades out by 300 ms (both drawn as overlays of the same frame).
-      const heroFlash = sinceHit < 40 ? 1 : decay01(sinceHit - 40, 60);
+      // Warm hit flash: a half-strength wash for 40 ms, gone by 100 ms, then a
+      // red tint that fades out by 300 ms (both overlays of the same frame).
+      // A full-white silhouette read as a white blob in a crowded fight.
+      const heroFlash = sinceHit < 40 ? HIT_FLASH_MAX : HIT_FLASH_MAX * decay01(sinceHit - 40, 60);
       const heroRed = sinceHit < 60 ? 0 : 0.5 * decay01(sinceHit - 60, HIT_RED_MS - 60);
       const hitK = decay01(sinceHit, HIT_REACT_MS + 40);
       const motion = this.reducedMotion ? 0.5 : 1;
@@ -4737,7 +4847,7 @@ export class GameRenderer {
 
     if (particlesOn) {
       this.particles.emitDeathSoul(cx, midY, color);
-      this.particles.burst(cx, footY - 1, isBoss ? 14 : 7, DUST, 20, 55, 1, 2.5, 0.3, 0.6, 30, 0.9, -Math.PI / 2, Math.PI * 1.4, 'square', 1);
+      this.particles.burst(cx, footY - 1, isBoss ? 10 : 5, DUST, 16, 42, 1, 1.6, 0.2, 0.4, 30, 0.88, -Math.PI / 2, Math.PI * 1.4, 'square', 1);
       if (type === 'bomber' || type === 'fire_imp' || type === 'lava_slime') this.particles.emitFireTrail(cx, midY);
       else if (type === 'frost_spirit') this.particles.emitIceStorm(cx, midY);
       else if (type === 'bone_mage') this.particles.emitMagicBurst(cx, midY);
@@ -4803,9 +4913,34 @@ export class GameRenderer {
       anim.level = player.level;
       return;
     }
+    // [coop] Son nefes: remember how long this bleed started at (the ring's full
+    // circle); it resets when the hero is back up.
+    if (player.alive) anim.bleedMax = 0;
+    else if (!player.ghost) anim.bleedMax = Math.max(anim.bleedMax, player.downTicks ?? 0);
+    const ghost = !!player.ghost;
+    if (ghost && !anim.wasGhost) {
+      // Bled out: the soul lifts off the body.
+      anim.ghostAt = nowMs;
+      anim.ghostX = player.position.x;
+      anim.ghostY = player.position.y;
+      this.fx.ring(cx, footY - 1, 3, 18, 0.5, '#93c5fd', 1, 0.45);
+      if (QUALITY_PRESETS[this.quality].particles) {
+        this.particles.burst(cx, footY - 8, 10, GHOST_MOTES, 8, 26, 1, 2, 0.6, 1.1, -40, 0.95, -Math.PI / 2, 1.2, 'square', 1);
+      }
+    }
+    const returning = anim.wasGhost && !ghost && player.alive;
+    if (returning) {
+      // Ghost return: a cold-to-warm column where the hero reappears.
+      this.fx.pillar(cx, footY, 8, 52, 0.85, '#bfdbfe');
+      this.fx.ring(cx, footY - 1, 3, 26, 0.6, '#93c5fd', 2, 0.45);
+    }
+    anim.wasGhost = ghost;
     if (anim.wasAlive && !player.alive) {
       anim.deathAt = nowMs;
       this.fx.ring(cx, footY - 1, 3, 20, 0.5, '#ef4444', 2, 0.45);
+    } else if (!anim.wasAlive && player.alive && returning) {
+      anim.reviveAt = nowMs;
+      anim.popAt = nowMs;
     } else if (!anim.wasAlive && player.alive) {
       anim.reviveAt = nowMs;
       anim.popAt = nowMs;

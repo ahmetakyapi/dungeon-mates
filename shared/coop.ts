@@ -30,6 +30,7 @@
 import { CLASS_ORDER, type PlayerClass } from './classes';
 import { TICK_RATE } from './constants';
 import type { DifficultyId } from './difficulty';
+import type { FloorObjectiveKind } from './floors';
 
 // --- Genel ---
 /** En az bu kadar kişi (botlar dahil) varken takım sistemleri açılır. */
@@ -321,6 +322,20 @@ export const TEAM_GOAL_TUNING = {
   /** Ağırlıklar (uygun olmayan hedef çekilmez). */
   weights: { flawless: 3, elite_hunt: 2, together: 3, synergy: 3, coop_room: 2 } as Record<TeamGoalId, number>,
 } as const;
+
+/**
+ * Aynı anlama gelen hedef çiftleri: Takım Hedefi çekildikten sonra kat hedefi
+ * (`shared/floors.ts`) bu türlerden birine düşerse sıradakine kayar
+ * ("Kimse Düşmesin" ile "Kırılmayan Zincir" aynı katta çıkmaz).
+ */
+export const GOAL_OVERLAP: Partial<Record<TeamGoalId, readonly FloorObjectiveKind[]>> = {
+  flawless: ['unbroken'],
+};
+
+/** Bu Takım Hedefiyle birlikte çekilmemesi gereken kat hedefleri. */
+export function objectivesBlockedBy(goal: TeamGoalId | null | undefined): readonly FloorObjectiveKind[] {
+  return (goal && GOAL_OVERLAP[goal]) || [];
+}
 
 export const GOAL_ACTIVE = 0;
 export const GOAL_DONE = 1;

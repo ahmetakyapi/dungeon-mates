@@ -245,10 +245,10 @@ export class ParticleSystem {
     this.emit({
       x, y,
       count: 2 + Math.floor(Math.random() * 2),
-      color: '#ffffff',
+      color: '#fff3dc',
       speedMin: 10, speedMax: 30,
-      sizeMin: 2, sizeMax: 3,
-      lifeMin: 0.06, lifeMax: 0.12,
+      sizeMin: 1.5, sizeMax: 2,
+      lifeMin: 0.05, lifeMax: 0.1,
       gravity: 0,
       fadeOut: true,
       shrink: true,
@@ -623,10 +623,11 @@ export class ParticleSystem {
     this.emit({
       x, y,
       count: 15 + Math.floor(Math.random() * 6),
-      color: [color, darkenHex(color, 0.3), lightenHex(color, 0.3), '#ffffff'],
+      // Body colours only: a white member read as a white puff in a fight.
+      color: [color, darkenHex(color, 0.3), lightenHex(color, 0.3), darkenHex(color, 0.15)],
       speedMin: 30, speedMax: 100,
-      sizeMin: 1, sizeMax: 4,
-      lifeMin: 0.3, lifeMax: 1.0,
+      sizeMin: 1, sizeMax: 3,
+      lifeMin: 0.25, lifeMax: 0.7,
       gravity: 40,
       friction: 0.97,
       shrink: true,
@@ -1083,10 +1084,10 @@ export class ParticleSystem {
     this.emit({
       x, y,
       count: 8,
-      color: ['#d6d3d1', '#e7e5e4'],
+      color: ['#8f877e', '#7d746b'],
       speedMin: 15, speedMax: 40,
-      sizeMin: 3, sizeMax: 5,
-      lifeMin: 0.5, lifeMax: 1.0,
+      sizeMin: 2, sizeMax: 3,
+      lifeMin: 0.3, lifeMax: 0.6,
       gravity: 0,
       friction: 0.92,
       fadeOut: true,
@@ -1179,11 +1180,11 @@ export class ParticleSystem {
       angleMax: -Math.PI * 0.25,
       priority: 2,
     });
-    // Inner white core burst
+    // Small light core in the body's own colour (was white).
     this.emit({
       x, y,
-      count: 4,
-      color: ['#ffffff', '#fef3c7'],
+      count: 2,
+      color: [lightenHex(color, 0.5), lightenHex(color, 0.35)],
       speedMin: 15, speedMax: 30,
       sizeMin: 1, sizeMax: 2,
       lifeMin: 0.3, lifeMax: 0.6,

@@ -29,6 +29,8 @@ type Bot = {
   stuckTicks: number;
   shake: number;
   shakeDir: { x: number; y: number };
+  /** The leader waits at a room's doorway for the others; this caps the wait. */
+  waitTicks: number;
 };
 
 const facts = {
@@ -85,16 +87,30 @@ function bfsStep(state: GameState, from: { x: number; y: number }, goals: { x: n
   const nx = node % w, ny = (node - nx) / w;
   const dx = nx + 0.5 - from.x, dy = ny + 0.5 - from.y;
   const mag = Math.hypot(dx, dy) || 1;
-  return { x: dx / mag, y: dy / mag };
+  // Path length in tiles, for "is it close enough to bother".
+  let len = 1;
+  for (let n = found; prev[n] !== -1 && prev[n] !== sy * w + sx; n = prev[n]) len++;
+  return { x: dx / mag, y: dy / mag, tx: nx, ty: ny, len };
 }
+
+function roomAt(state: GameState, x: number, y: number) {
+  for (const r of state.dungeon.rooms) {
+    if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) return r;
+  }
+  return undefined;
+}
+
+/** All bots of the test, the leader (Ada) first: the party moves as one. */
+const team: Bot[] = [];
 
 function makeBot(name: string, classIdx: number): Bot {
   const socket = io(SERVER, { transports: ['polling', 'websocket'], reconnection: false });
   const bot: Bot = {
     name, socket, id: '', ticks: 0, phases: new Set(), last: null, errors: [],
     joinedEvents: 0, leftEvents: 0, active: true,
-    stuckAt: { x: 0, y: 0 }, stuckTicks: 0, shake: 0, shakeDir: { x: 0, y: 0 },
+    stuckAt: { x: 0, y: 0 }, stuckTicks: 0, shake: 0, shakeDir: { x: 0, y: 0 }, waitTicks: 0,
   };
+  team.push(bot);
   socket.on('room:created', (d: { roomCode: string; playerId: string }) => { bot.id = d.playerId; facts.roomCode = d.roomCode; });
   socket.on('room:joined', (d: { playerId: string }) => { bot.id = d.playerId; bot.joinedEvents += 1; });
   socket.on('room:error', (d: { message: string }) => { bot.errors.push(d.message); });
@@ -144,16 +160,21 @@ function makeBot(name: string, classIdx: number): Bot {
       if (!p.alive && p.hp <= 0) facts.downedSeen = true;
     }
 
-    // Help a downed friend first, otherwise hunt the nearest monster the bot
-    // can actually walk to. The bots stay together: nobody runs ahead of the
-    // host by more than a few tiles, which is how a real party survives.
+    // Help a downed friend first, otherwise hunt a monster the bot can walk to.
+    // The party moves as one, the way friends survive (and the way a sealed
+    // combat room works: the first one in shuts the doors): the leader waits
+    // at the doorway of a fresh fight room until the others are close, the
+    // others hunt near the leader and otherwise follow it.
+    const leader = team[0];
+    const isLeader = leader === bot;
+    const lead = leader.active ? state.players[leader.id] : undefined;
     const goals: { x: number; y: number }[] = [];
     for (const id in state.players) {
       const p = state.players[id];
       // A ghost (Son nefes ran out) cannot be channelled; it returns on a room clear.
       if (id !== bot.id && !p.alive && !p.ghost) goals.push(p.position);
     }
-    let step = goals.length ? bfsStep(state, me.position, goals) : null;
+    let step: { x: number; y: number; tx?: number; ty?: number; len?: number } | null = goals.length ? bfsStep(state, me.position, goals) : null;
     // A friend who bled out behind a shut door cannot be reached: hunt instead
     // of standing still until the bleed runs out.
     let onGoal = goals.some((g) => Math.hypot(g.x - me.position.x, g.y - me.position.y) < 1.5);
@@ -161,10 +182,38 @@ function makeBot(name: string, classIdx: number): Bot {
       goals.length = 0;
       for (const id in state.monsters) {
         const m = state.monsters[id];
-        if (m.alive) goals.push(m.position);
+        if (!m.alive) continue;
+        // Followers only take fights the leader is part of (or that come to them).
+        if (!isLeader && lead && lead.alive
+          && Math.hypot(m.position.x - lead.position.x, m.position.y - lead.position.y) > 7
+          && Math.hypot(m.position.x - me.position.x, m.position.y - me.position.y) > 4) continue;
+        goals.push(m.position);
       }
       step = goals.length ? bfsStep(state, me.position, goals) : null;
       onGoal = goals.some((g) => Math.hypot(g.x - me.position.x, g.y - me.position.y) < 1.5);
+      if (!step && !onGoal && !isLeader && lead) {
+        // Nothing to hunt nearby: keep up with the leader.
+        const far = Math.hypot(lead.position.x - me.position.x, lead.position.y - me.position.y) > 2;
+        step = far ? bfsStep(state, me.position, [lead.position]) : null;
+        onGoal = !far;
+      }
+    }
+    // The leader holds at the threshold of an unsealed fight room until the
+    // party is within a few tiles (at most ~4 s, so nobody waits forever).
+    if (isLeader && step && step.tx !== undefined && step.ty !== undefined) {
+      const here = roomAt(state, me.position.x, me.position.y);
+      const next = roomAt(state, step.tx, step.ty);
+      if (next && next !== here && !next.cleared && !next.locked && !next.isStartRoom && next.monsterIds.length > 0) {
+        let together = true;
+        for (const b of team) {
+          if (b === bot || !b.active) continue;
+          const p = state.players[b.id];
+          if (p && p.alive && Math.hypot(p.position.x - me.position.x, p.position.y - me.position.y) > 3) together = false;
+        }
+        if (!together && bot.waitTicks < 80) { bot.waitTicks += 1; step = null; onGoal = true; }
+      } else {
+        bot.waitTicks = 0;
+      }
     }
     // Nothing reachable at all (a shut combat door): wander until something is.
     // Pillars and rubble can pin a bot that steers by tile centres. If it has
@@ -219,7 +268,10 @@ async function main() {
     }
   }
 
-  for (let i = 0; i < 18; i++) {
+  // Fight for at least 18 s and until the party has kills from more than one
+  // hand (up to 45 s): a small or slow first room no longer fails the check.
+  for (let i = 0; i < 45; i++) {
+    if (i >= 18 && facts.kills > 0 && facts.damageByPlayer.size >= 2) break;
     await wait(1000);
     if (process.env.DM_DEBUG) {
       const st = ada.last;

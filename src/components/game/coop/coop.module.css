@@ -67,7 +67,8 @@
 /* Sefer sonu */
 .summary { margin-top: 12px; }
 .summaryHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.summaryTitle { font-family: var(--gu-display); font-size: 24px; line-height: 1; color: var(--gu-parch); }
+/* Same face as the other game-over section headings (.gu-h): no display/pixel face here. */
+.summaryTitle { margin: 0; }
 .summaryFacts { display: flex; gap: 10px; flex-wrap: wrap; font: 500 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
 .awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
 .award { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 10px; background: var(--gu-well); box-shadow: 0 0 0 1px var(--gu-line-2); }

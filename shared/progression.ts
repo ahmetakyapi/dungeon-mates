@@ -311,7 +311,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     value: (s) => s.stats.kills, reward: { shards: 25, xp: 200 },
   },
   {
-    id: 'elites_100', title: 'Seçkin Avcısı', target: 100,
+    id: 'elites_100', title: 'Elit Avcısı', target: 100,
     description: 'Takımlarınla toplam 100 elit canavar öldür',
     value: (s) => s.stats.eliteKills, reward: { shards: 25, xp: 200 },
   },

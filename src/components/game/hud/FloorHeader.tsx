@@ -22,6 +22,8 @@ const MODIFIER_ICON: Record<string, SkillIconName> = {
 
 /** How long the floor's name holds the stage after you arrive, ms. */
 const INTRO_MS = 4800;
+const INTRO_SHORT_MS = 3600;
+const SHORT_LANDSCAPE = '(max-height: 499px) and (orientation: landscape)';
 
 /**
  * A chip with a real tooltip: shown on hover and on keyboard / tap focus.
@@ -89,7 +91,9 @@ export const FloorHeader = memo(function FloorHeader({
   const [intro, setIntro] = useState(true);
   useEffect(() => {
     setIntro(true);
-    const t = setTimeout(() => setIntro(false), INTRO_MS);
+    // Phone held sideways: the playfield is short, so the title folds sooner.
+    const short = typeof window !== 'undefined' && window.matchMedia?.(SHORT_LANDSCAPE).matches;
+    const t = setTimeout(() => setIntro(false), short ? INTRO_SHORT_MS : INTRO_MS);
     return () => clearTimeout(t);
   }, [floor]);
 

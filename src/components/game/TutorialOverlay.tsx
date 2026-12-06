@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useId, type CSSProperties, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { CLASS_ORDER, CLASS_ROLES, CLASS_SKILLS, CLASS_STATS, STORY_BOSS_FLOORS, STORY_FLOORS } from '../../../shared/types';
 import { Button, KeyHint, Modal, Panel, Icon, CLASS_ICON, type IconName } from './ui';
 
@@ -10,17 +10,19 @@ const BOSS_FLOORS_TEXT = `${STORY_BOSS_FLOORS.slice(0, -1).join(', ')} ve ${STOR
 
 type TutorialOverlayProps = {
   onComplete: () => void;
+  /** Shown on the class-select screen, before the run: the last button reads "Tamam" and nothing auto-closes it. */
+  beforeRun?: boolean;
 };
 
 function Row({ icon, color = 'var(--gu-torch)', title, children }: { icon: IconName; color?: string; title: ReactNode; children: ReactNode }) {
   return (
-    <li className="flex gap-3">
-      <span className="gu-avatar" style={{ ['--c' as string]: color, width: 40, height: 40 } as CSSProperties}>
+    <li className="tut-row flex gap-3">
+      <span className="gu-avatar tut-icon" style={{ ['--c' as string]: color } as CSSProperties}>
         <Icon name={icon} size={24} />
       </span>
       <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-x-1 text-[15.5px] font-semibold">{title}</p>
-        <p className="gu-text">{children}</p>
+        <p className="tut-row-title flex flex-wrap items-center gap-x-1 text-[15.5px] font-semibold">{title}</p>
+        <p className="gu-text tut-row-text">{children}</p>
       </div>
     </li>
   );
@@ -29,7 +31,7 @@ function Row({ icon, color = 'var(--gu-torch)', title, children }: { icon: IconN
 function SlideControls({ touch }: { touch: boolean }) {
   if (touch) {
     return (
-      <ul className="grid gap-4 sm:grid-cols-2">
+      <ul className="tut-grid grid gap-4 sm:grid-cols-2">
         <Row icon="boot" title="Yürü">Ekranın sol yarısına dokun ve sürükle; çubuk parmağının altında belirir.</Row>
         <Row icon="sword" color="var(--gu-danger-hi)" title="Saldır">Sağ alttaki büyük düğme. Basılı tutup sürüklersen nişanı sen alırsın. Üçüncü vuruş sınıfının Bitiriş'idir; ara vermeden vurdukça Ritim hasarı artırır.</Row>
         <Row icon="spark" color="var(--gu-ember)" title="Yetenek">Sınıfına özel güç. Bekleme süresi düğmenin üstünde döner.</Row>
@@ -42,7 +44,7 @@ function SlideControls({ touch }: { touch: boolean }) {
     );
   }
   return (
-    <ul className="grid gap-4 sm:grid-cols-2">
+    <ul className="tut-grid grid gap-4 sm:grid-cols-2">
       <Row icon="boot" title={<>Yürü <KeyHint>W</KeyHint><KeyHint>A</KeyHint><KeyHint>S</KeyHint><KeyHint>D</KeyHint></>}>Koşmak için <strong>Shift</strong> tuşunu basılı tut.</Row>
       <Row icon="sword" color="var(--gu-danger-hi)" title={<>Saldır <KeyHint>Boşluk</KeyHint></>}>Sol tık da olur. Fareyle nişan alırsın; almazsan en yakın düşmana vurur. Üçüncü vuruş sınıfının Bitiriş'idir; ara vermeden vurdukça Ritim hasarı artırır.</Row>
       <Row icon="spark" color="var(--gu-ember)" title={<>Yetenek <KeyHint>E</KeyHint></>}>Sınıfına özel güç; bekleme süresi alttaki çubukta görünür.</Row>
@@ -57,7 +59,7 @@ function SlideControls({ touch }: { touch: boolean }) {
 
 function SlideDungeon() {
   return (
-    <ul className="grid gap-4 sm:grid-cols-2">
+    <ul className="tut-grid grid gap-4 sm:grid-cols-2">
       <Row icon="skull" color="var(--gu-danger-hi)" title="Odayı Temizle">Bir odaya girince kapılar mühürlenir; canavarlar bitince açılır.</Row>
       <Row icon="stairs" color="#9fe0ff" title="Merdiveni Bul">Odalar temizlenince merdiven açılır. {STORY_FLOORS} kat aşağıda Kral Karanmir bekliyor.</Row>
       <Row icon="map" title="Haritaya Bak">Harita gezdikçe açılır. Turuncu yanıp sönen yerler, henüz girmediğin geçitlerdir.</Row>
@@ -70,7 +72,7 @@ function SlideDungeon() {
 
 function SlideClasses() {
   return (
-    <ul className="grid gap-3 sm:grid-cols-2">
+    <ul className="tut-grid grid gap-3 sm:grid-cols-2">
       {CLASS_ORDER.map((key) => {
         const stats = CLASS_STATS[key];
         return (
@@ -94,15 +96,31 @@ const SLIDES = [
 ] as const;
 
 /** First-run tutorial: three short pages, skippable at any point. */
-export function TutorialOverlay({ onComplete }: TutorialOverlayProps) {
+export function TutorialOverlay({ onComplete, beforeRun = false }: TutorialOverlayProps) {
   const [index, setIndex] = useState(0);
   const [touch, setTouch] = useState(false);
   const titleId = useId();
   const last = index === SLIDES.length - 1;
+  // Short screens (phone held sideways) scroll the page body: a fade and a
+  // "Devamı aşağıda" cue say that more is below until the end is reached.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const measure = useCallback(() => {
+    const el = bodyRef.current;
+    if (el) setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 6);
+  }, []);
 
   useEffect(() => {
     setTouch(window.matchMedia?.('(pointer: coarse)').matches ?? false);
   }, []);
+
+  useEffect(() => {
+    measure();
+    // The page pops in (gu-pop); measure again once it has its final size.
+    const t = window.setTimeout(measure, 260);
+    window.addEventListener('resize', measure);
+    return () => { window.clearTimeout(t); window.removeEventListener('resize', measure); };
+  }, [index, touch, measure]);
 
   const goNext = useCallback(() => {
     setIndex((i) => {
@@ -121,39 +139,52 @@ export function TutorialOverlay({ onComplete }: TutorialOverlayProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [goNext, goPrev]);
 
-  // Nobody is held on this screen: it closes itself if left alone.
+  // Nobody is held on this screen during a run: it closes itself if left alone.
+  // Before the run (class select) nothing is waiting on it, so it stays.
   useEffect(() => {
+    if (beforeRun) return;
     const timer = setTimeout(onComplete, AUTO_SKIP_MS);
     return () => clearTimeout(timer);
-  }, [onComplete]);
+  }, [onComplete, beforeRun]);
 
   const slide = SLIDES[index];
 
   return (
-    <Modal open onClose={onComplete} labelledBy={titleId} width={860} z={85}>
-      <Panel size="lg" className="flex max-h-[calc(100dvh-32px)] flex-col">
-        <header className="flex flex-none flex-wrap items-end justify-between gap-3 p-4 pb-3 sm:p-6 sm:pb-4">
+    <Modal open onClose={onComplete} labelledBy={titleId} width={860} z={85} className="tut">
+      <Panel size="lg" className="tut-panel flex max-h-[calc(100dvh-32px)] flex-col">
+        <header className="tut-head flex flex-none flex-wrap items-end justify-between gap-3 p-4 pb-3 sm:p-6 sm:pb-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="gu-title gu-title--md">{slide.title}</h2>
-            <p className="gu-lede mt-1 text-[15.5px]">{index === 0 && touch ? 'Sol başparmak yürütür, sağ başparmak dövüşür.' : slide.lede}</p>
+            <h2 id={titleId} className="gu-title gu-title--md tut-title">{slide.title}</h2>
+            <p className="gu-lede tut-lede mt-1 text-[15.5px]">{index === 0 && touch ? 'Sol başparmak yürütür, sağ başparmak dövüşür.' : slide.lede}</p>
           </div>
           <Button variant="quiet" size="sm" onClick={onComplete}>Geç</Button>
         </header>
 
-        <div key={index} className="gu-pop min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-1 sm:px-6 md:min-h-[300px]">
-          {index === 0 && <SlideControls touch={touch} />}
-          {index === 1 && <SlideDungeon />}
-          {index === 2 && <SlideClasses />}
+        <div className="tut-body-wrap relative flex min-h-0 flex-1 flex-col" data-more={more ? '' : undefined}>
+          <div key={index} ref={bodyRef} onScroll={measure} className="tut-body gu-pop min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-1 sm:px-6">
+            {index === 0 && <SlideControls touch={touch} />}
+            {index === 1 && <SlideDungeon />}
+            {index === 2 && <SlideClasses />}
+          </div>
+          {more && (
+            <button
+              type="button"
+              className="tut-more"
+              onClick={() => { const el = bodyRef.current; el?.scrollBy({ top: el.clientHeight * 0.8, behavior: 'smooth' }); }}
+            >
+              <Icon name="down" size={14} /> Devamı aşağıda
+            </button>
+          )}
         </div>
 
-        <footer className="flex flex-none items-center justify-between gap-3 border-t border-[color:var(--gu-line)] p-4 sm:px-6">
+        <footer className="tut-foot flex flex-none items-center justify-between gap-3 border-t border-[color:var(--gu-line)] p-4 sm:px-6">
           <Button variant="stone" onClick={goPrev} disabled={index === 0}>Geri</Button>
           <div className="gu-pips" role="img" aria-label={`${SLIDES.length} sayfadan ${index + 1}.`}>
             {SLIDES.map((s, i) => (
               <span key={s.title} className="gu-pip" data-s={i === index ? 'here' : i < index ? 'done' : undefined} />
             ))}
           </div>
-          <Button variant="ember" onClick={goNext}>{last ? 'Zindana Gir' : 'İleri'}</Button>
+          <Button variant="ember" onClick={goNext}>{last ? (beforeRun ? 'Tamam' : 'Zindana Gir') : 'İleri'}</Button>
         </footer>
       </Panel>
     </Modal>

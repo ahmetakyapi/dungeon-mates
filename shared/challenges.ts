@@ -90,7 +90,7 @@ export const DAILY_POOL: readonly ChallengeDef[] = [
   { id: 'd_kills', scope: 'daily', group: 'kills', metric: 'kills', agg: 'sum', target: 60,
     title: 'Zindan Temizliği', description: 'Takımca 60 canavar öldür', reward: D(5, 40) },
   { id: 'd_elites', scope: 'daily', group: 'elite', metric: 'eliteKills', agg: 'sum', target: 5,
-    title: 'Seçkin Avı', description: 'Takımca 5 elit canavar öldür', reward: D(6, 45) },
+    title: 'Elit Avı', description: 'Takımca 5 elit canavar öldür', reward: D(6, 45) },
   { id: 'd_flawless', scope: 'daily', group: 'floor', metric: 'flawlessFloors', agg: 'sum', target: 1,
     title: 'Kimse Düşmeden', description: 'Bir katı kimse yere düşmeden tamamla', reward: D(6, 50) },
   { id: 'd_hard_floors', scope: 'daily', group: 'floor', metric: 'floorsCleared', agg: 'sum', target: 3,
