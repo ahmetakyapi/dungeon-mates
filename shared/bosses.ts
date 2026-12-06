@@ -18,7 +18,7 @@
 
 import type { MonsterType } from './monsters';
 import { BOSS_RUSH_FLOORS, STORY_FLOORS } from './modes';
-import { BOSS_LAST_STAND_LINES } from './lore';
+import { BOSS_FIGHT_LINES, BOSS_LAST_STAND_LINES } from './lore';
 
 /** Can oranı bu eşiklerin altına indikçe bossPhase 1, 2, 3… olur. */
 export const BOSS_PHASES: Partial<Record<MonsterType, readonly number[]>> = {
@@ -198,7 +198,7 @@ export const SOLO_BOSS_TUNING = {
 
 // --- Mekanik ayarları ---
 export const BOSS_TUNING = {
-  // Demirci Koruyucu
+  // Usta Tunga
   forge: {
     /** Faz 1 — Kıvılcım Yağmuru: her oyuncunun ayağına bir kıvılcım. */
     sparkCooldown: 130,
@@ -229,7 +229,7 @@ export const BOSS_TUNING = {
     leapDamageMult: 1.4,
     leapBroodCount: 1,
   },
-  // Taş Muhafız
+  // Bengü
   warden: {
     /** Faz 1 — Göçük: tavandan taş düşer; biri her oyuncunun tam üstüne. */
     rockCooldown: 140,
@@ -247,7 +247,7 @@ export const BOSS_TUNING = {
     crackDamageMult: 1.3,
     crackArms: 4,
   },
-  // Alev Şövalyesi
+  // Kor Tegin
   knight: {
     /** Hücum artık telegraflı: şerit bu kadar dolar, sonra koşar. */
     chargeWindupTicks: 14,
@@ -291,7 +291,7 @@ export const BOSS_TUNING = {
     spinRadius: 2.3,
     spinDamageMult: 1.1,
   },
-  // Morga Ana
+  // Kara Ebe
   hag: {
     poolCooldown: 100,
     poolRadius: 1.7,
@@ -319,7 +319,7 @@ export const BOSS_TUNING = {
     ringDamageMult: 1.3,
     puppetCount: 2,
   },
-  // Kirli Filiz
+  // Kâtip Çınar
   spriggan: {
     rootCooldown: 100,
     rootLength: 8,
@@ -342,7 +342,7 @@ export const BOSS_TUNING = {
     rootFan: 3,
     rootFanSpread: 0.38,
   },
-  // Azhar, Kül Ejderi
+  // Evren, Kül Ejderi
   dragon: {
     breathCooldown: 130,
     breathRadius: 5,
@@ -367,10 +367,10 @@ export const BOSS_TUNING = {
   lingerTickInterval: 10,
 
   // --- Üçüncü tur: imza hamleleri ve Çaresizlik ---
-  /** Demirci Koruyucu: her ezişten sonra dışa yürüyen iki halka (Örs Dalgası). */
+  /** Usta Tunga: her ezişten sonra dışa yürüyen iki halka (Örs Dalgası). */
   forgeWaveRings: 2,
   forgeWaveDamageMult: 0.65,
-  /** Demirci Koruyucu faz 2+: dönen döküm şeridi (saat yelkovanı gibi). */
+  /** Usta Tunga faz 2+: dönen döküm şeridi (saat yelkovanı gibi). */
   forgeSweepCooldown: 220,
   forgeSweepArms: 8,
   forgeSweepStepTicks: 5,
@@ -381,19 +381,19 @@ export const BOSS_TUNING = {
   /** Selvira Çaresizlik: dönen zehir şeritleri. */
   queenVenomCooldown: 150,
   queenVenomArms: 6,
-  /** Taş Muhafız faz 1+: Mühür Taşları yaşadıkça kalkanı kalkmaz. */
+  /** Bengü faz 1+: Mühür Taşları yaşadıkça kalkanı kalkmaz. */
   wardenSealCount: 2,
   wardenSealHpMult: 0.55,
   wardenSealReplantTicks: 600,
-  /** Taş Muhafız faz 2+: Toprak Dalgası. */
+  /** Bengü faz 2+: Toprak Dalgası. */
   wardenWaveCooldown: 210,
   wardenWaveRings: 3,
-  /** Alev Şövalyesi faz 1+: Kor Mührü (oyuncunun peşinden yürüyen damga). */
+  /** Kor Tegin faz 1+: Kor Mührü (oyuncunun peşinden yürüyen damga). */
   knightBrandCooldown: 260,
   knightBrandRadius: 2.2,
   knightBrandArmTicks: 54,
   knightBrandLockTicks: 14,
-  /** Alev Şövalyesi faz 2+: Kor Kasırgası — dönen üç kol. */
+  /** Kor Tegin faz 2+: Kor Kasırgası — dönen üç kol. */
   knightCycloneCooldown: 240,
   knightCycloneArms: 3,
   knightCycloneSteps: 6,
@@ -522,51 +522,11 @@ export const BOSS_MINION: Partial<Record<MonsterType, MonsterType>> = {
   boss_cinder_dragon: 'fire_imp',
 };
 
-/** Faz geçişinde boss'un söylediği tek satır (faz numarasına göre). */
-const BASE_PHASE_LINES: Partial<Record<MonsterType, Readonly<Record<number, string>>>> = {
-  boss_demon: {
-    1: 'Acı... her yeri sarıyor...',
-    2: 'Ateş! Daha fazla ateş!',
-    3: 'DURDURUN BENİ!',
-  },
-  boss_spider_queen: {
-    1: 'Ağlarım... her yere yayılacak!',
-    2: 'Karantina bozulmayacak. Ben düşmeden olmaz.',
-  },
-  boss_forge_guardian: {
-    1: 'Ocak kızışıyor!',
-    2: 'Son döküm... bütün ocak yansın!',
-  },
-  boss_stone_warden: {
-    1: 'Bahçe üstünüze çöksün.',
-    2: 'Taş çatlar. Ben çatlamam.',
-  },
-  boss_flame_knight: {
-    1: 'Bastığım yer yanar.',
-    2: 'Dur diyemiyorum. Kaç!',
-  },
-  boss_goblin_king: {
-    1: 'Çocuklar! Yağma var!',
-  },
-  boss_hag: {
-    1: 'Kıpırdamayanın falına ben bakarım.',
-    2: 'Kuklalarım, pazar açıldı!',
-  },
-  boss_spriggan: {
-    1: 'Kök salıyorum. Sayfalar benim.',
-    2: 'Solmam. Sen solarsın.',
-  },
-  boss_cinder_dragon: {
-    1: 'Dualar kül oldu. Sıra sizde.',
-    2: 'Gök yanıyor!',
-  },
-};
-
-/** Faz satırları; son faz (Çaresizlik) satırı shared/lore.ts'ten gelir. */
+/** Faz satırları (shared/lore.ts → BOSS_FIGHT_LINES); son faz (Çaresizlik) satırı BOSS_LAST_STAND_LINES. */
 export const BOSS_PHASE_LINES: Partial<Record<MonsterType, Readonly<Record<number, string>>>> = (() => {
   const out: Partial<Record<MonsterType, Record<number, string>>> = {};
   for (const type of Object.keys(BOSS_PHASES) as MonsterType[]) {
-    const lines: Record<number, string> = { ...(BASE_PHASE_LINES[type] ?? {}) };
+    const lines: Record<number, string> = { ...(BOSS_FIGHT_LINES[type] ?? {}) };
     const last = BOSS_LAST_STAND_LINES[type];
     if (last) lines[bossPhaseCount(type) - 1] = last;
     out[type] = lines;

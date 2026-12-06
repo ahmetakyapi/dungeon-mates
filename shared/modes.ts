@@ -23,7 +23,7 @@
 //   cursed   Lanetli Sefer    : on kat, seferden önce lanet seçilir; ısı ödülü
 //                               büyütür (shared/curses.ts).
 //   abyss    Derin Zindan     : Karanmir yenilince açılır. 16-20. katlar (tema 6-10
-//                               döner), üç boss (Taş Muhafız, Alev Şövalyesi,
+//                               döner), üç boss (Bengü, Kor Tegin,
 //                               Karanmir) "hiçlik" düzeninde: ilk fazı atlar, hiçlik
 //                               çatlakları açar, fazları hızlıdır. Seviye 10 ile başla.
 // ==========================================
@@ -75,7 +75,7 @@ export const BOSS_RUSH_STAGE_GOLD = 110;
 /** Derin Zindan'ın katları: tema katı `themeFloorOf` ile 6-10'a döner. */
 export const ABYSS_FIRST_FLOOR = 16;
 export const ABYSS_LAST_FLOOR = 20;
-/** Boss katları: tema 7 (Taş Muhafız), 8 (Alev Şövalyesi), 10 (Karanmir, final). */
+/** Boss katları: tema 7 (Bengü), 8 (Kor Tegin), 10 (Karanmir, final). */
 export const ABYSS_BOSS_FLOORS: readonly number[] = [17, 18, 20];
 export const ABYSS_START_LEVEL = 10;
 export const ABYSS_START_GOLD = 220;

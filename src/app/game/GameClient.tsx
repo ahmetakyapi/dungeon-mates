@@ -28,7 +28,8 @@ import { ChatBox } from '@/components/game/ChatBox';
 import { Lobby } from '@/components/game/Lobby';
 import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
-import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked } from '../../../shared/types';
+import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, type ActId } from '../../../shared/types';
+import { ActCard, BossFallBeat } from '@/components/game/StoryBeats';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
 import { BotControls } from '@/components/game/BotControls';
 import { ModePicker, ModeBadge } from '@/components/game/ModePicker';
@@ -279,14 +280,16 @@ function GamePage() {
   const buildChainRef = useRef(false);
   const buildPickOpen = buildOffer !== null && buildPickSeq === buildOffer.seq;
 
+  // Co-op: the boss intro is a short band over the running world, not a wall.
+  const humans = gameState ? Object.values(gameState.players).filter((p) => !p.isBot).length : 0;
+  const bossIntroCompact = humans > 1;
   const inputBlocked =
-    showPauseMenu || showPrologue || showBossIntro || showTutorial ||
+    showPauseMenu || showPrologue || (showBossIntro && !bossIntroCompact) || showTutorial ||
     showFloorTransition || showLoading || buildPickOpen || shopOpenEvent !== null ||
     showBuildSheet || blessingOffer !== null;
 
   // Solo pause: with one person in the room, an open menu, card pick, build
   // sheet, blessing or story beat stops the world on the server (bots wait too).
-  const humans = gameState ? Object.values(gameState.players).filter((p) => !p.isBot).length : 0;
   const wantPause = humans === 1 && (phase === 'playing' || phase === 'boss') &&
     (showPauseMenu || showPrologue || showBossIntro || showTutorial || buildPickOpen || showBuildSheet || blessingOffer !== null);
   useEffect(() => {
@@ -496,6 +499,40 @@ function GamePage() {
     }
     previousFloorRef.current = currentFloor;
   }, [gameState?.dungeon.currentFloor, gameState]);
+
+  // Act card: the first floor of a new act (Yüzey → Derinlikler → Ateşin Kalbi)
+  // gets a short card once the floor transition and loading curtain are gone.
+  // Modes without the story's floors (Boss Koşusu, Kuşatma) skip it.
+  const lastActRef = useRef<ActId | 0>(0);
+  const [pendingAct, setPendingAct] = useState<ActId | null>(null);
+  const [actCard, setActCard] = useState<ActId | null>(null);
+  const storyFloor = gameState?.dungeon.currentFloor;
+  const runMode = gameState?.mode ?? mode;
+  useEffect(() => {
+    if (phase === 'lobby' || phase === 'class_select') { lastActRef.current = 0; setPendingAct(null); setActCard(null); return; }
+    if (phase !== 'playing' || !storyFloor || runMode === 'bossrush' || runMode === 'horde') return;
+    const act = actForFloor(storyFloor).id;
+    if (act === lastActRef.current) return;
+    lastActRef.current = act;
+    setPendingAct(act);
+  }, [phase, storyFloor, runMode]);
+  const storyBeatBlocked = showFloorTransition || showLoading || showPrologue || showTutorial || showPauseMenu
+    || (showBossIntro && !bossIntroCompact) || (phase !== 'playing' && phase !== 'boss');
+  useEffect(() => {
+    if (pendingAct === null || storyBeatBlocked) return;
+    // After the curtain lifts and the floor's own notes (path, objective) have faded:
+    // the act card gets the band to itself.
+    const t = window.setTimeout(() => { setActCard(pendingAct); setPendingAct(null); }, 3400);
+    return () => window.clearTimeout(t);
+  }, [pendingAct, storyBeatBlocked]);
+  const closeActCard = useCallback(() => setActCard(null), []);
+
+  // A boss down (server: boss_dialogue phase 99 = its fall line).
+  const [fallBeat, setFallBeat] = useState<{ bossType: string; line: string; key: number } | null>(null);
+  useEffect(() => {
+    if (bossDialogue?.phase === 99) setFallBeat({ bossType: bossDialogue.bossType, line: bossDialogue.dialogue, key: Date.now() });
+  }, [bossDialogue]);
+  const closeFallBeat = useCallback(() => setFallBeat(null), []);
 
   const localPlayer = gameState?.players[playerId];
   // The boss on this floor, for the intro card (not tied to the floor number in every mode).
@@ -1631,9 +1668,15 @@ function GamePage() {
         {showStoryIntro && <StoryIntro onComplete={handleStoryIntroComplete} />}
       </AnimatePresence>
 
+      {/* Story beats over the running world: act card, a boss falls (never pause, never take keys). */}
+      {actCard !== null && (phase === 'playing' || phase === 'boss') && !fallBeat && <ActCard key={actCard} act={actCard} onDone={closeActCard} />}
+      {fallBeat && (phase === 'playing' || phase === 'boss' || phase === 'shopping') && (
+        <BossFallBeat key={fallBeat.key} bossType={fallBeat.bossType} line={fallBeat.line} onDone={closeFallBeat} />
+      )}
+
       {/* Boss intro */}
       <AnimatePresence>
-        {showBossIntro && <BossIntro onComplete={handleBossIntroComplete} floor={gameState?.dungeon.currentFloor} bossType={activeBossType} mode={gameState?.mode ?? mode} />}
+        {showBossIntro && <BossIntro onComplete={handleBossIntroComplete} floor={gameState?.dungeon.currentFloor} bossType={activeBossType} mode={gameState?.mode ?? mode} compact={bossIntroCompact} />}
       </AnimatePresence>
 
       {/* Tutorial */}

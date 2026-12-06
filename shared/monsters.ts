@@ -61,9 +61,9 @@ export const MONSTER_STATS: Record<MonsterType, {
   minotaur: { hp: 175, attack: 33, defense: 12, speed: 1.6, xp: 30, color: '#b45309', size: 1.3 },
   // Derin Nişancı: uzun nişan, ağır ok.
   deep_ranger: { hp: 64, attack: 38, defense: 3, speed: 1.7, xp: 24, color: '#93c5fd', size: 0.95 },
-  // Zehir Nagası: yere yavaşlatan zehir gölleri tükürür.
+  // Şahmeran Kızı: yere yavaşlatan zehir gölleri tükürür.
   naga: { hp: 96, attack: 22, defense: 6, speed: 1.5, xp: 22, color: '#65a30d', size: 1.05 },
-  // Karanlık Çırak: bir canavara koruma bağı kurar.
+  // Kül Çırağı: bir canavara koruma bağı kurar.
   cultist: { hp: 74, attack: 18, defense: 4, speed: 1.7, xp: 22, color: '#7c3aed', size: 0.9 },
   // Ateşin Kalbi (iblisler, elementaller)
   // Ejder Çağırıcı: oyuncuların ayağının altında alev sütunu açar.

@@ -218,24 +218,24 @@ for (const b of ALL_BOSSES) {
 console.log('\nNew boss mechanics');
 {
   const knight = watch('boss_flame_knight', 0.9, 1, 900, 1, true);
-  check('Alev Şövalyesi telegraphs its charge with a lane', knight.lineTelegraph);
+  check('Kor Tegin telegraphs its charge with a lane', knight.lineTelegraph);
   const knightLate = watch('boss_flame_knight', 0.2, 1, 900, 1, true);
   check('…and leaves a burning trail later on', knightLate.kinds.has('fire'), [...knightLate.kinds].join());
   const queen = watch('boss_spider_queen', 0.2, 1, 1200);
   check('Selvira leaves the floor and drops back down', queen.hidden && queen.kinds.has('burrow'), [...queen.kinds].join());
   check('Selvira spins web fields from her second phase', watch('boss_spider_queen', 0.5, 1, 900).kinds.has('web'));
-  check('Taş Muhafız brings the ceiling down', watch('boss_stone_warden', 0.5, 1, 900).kinds.has('rock'));
-  check('Demirci Koruyucu throws sparks from the forge', watch('boss_forge_guardian', 0.5, 1, 900).kinds.has('fire'));
+  check('Bengü brings the ceiling down', watch('boss_stone_warden', 0.5, 1, 900).kinds.has('rock'));
+  check('Usta Tunga throws sparks from the forge', watch('boss_forge_guardian', 0.5, 1, 900).kinds.has('fire'));
   const demon = watch('boss_demon', 0.4, 1, 1200);
   check('Karanmir raises fire pillars and sweeps lanes', demon.kinds.has('fire') && demon.dangers > 4, `${demon.dangers}`);
   check('Gorbak Reis lobs bombs and calls his gang', watch('boss_goblin_king', 0.9, 1, 900).kinds.has('blast')
     && watch('boss_goblin_king', 0.3, 1, 900).summoned > 0);
   const hag = watch('boss_hag', 0.2, 1, 1200);
-  check('Morga Ana hexes the ground and raises puppets', hag.kinds.has('hex') && hag.summoned > 0, `${[...hag.kinds].join()} s=${hag.summoned}`);
+  check('Kara Ebe hexes the ground and raises puppets', hag.kinds.has('hex') && hag.summoned > 0, `${[...hag.kinds].join()} s=${hag.summoned}`);
   const sprig = watch('boss_spriggan', 0.5, 1, 1200);
-  check('Kirli Filiz roots lanes and grows saplings', sprig.kinds.has('root') && sprig.summoned > 0, `${[...sprig.kinds].join()} s=${sprig.summoned}`);
+  check('Kâtip Çınar roots lanes and grows saplings', sprig.kinds.has('root') && sprig.summoned > 0, `${[...sprig.kinds].join()} s=${sprig.summoned}`);
   const dragon = watch('boss_cinder_dragon', 0.2, 1, 1200);
-  check('Azhar breathes a telegraphed cone and rains cinders', dragon.anyTell && dragon.kinds.has('fire') && dragon.dangers > 6, `${dragon.dangers}`);
+  check('Evren breathes a telegraphed cone and rains cinders', dragon.anyTell && dragon.kinds.has('fire') && dragon.dangers > 6, `${dragon.dangers}`);
 }
 
 console.log('\nParty scaling');

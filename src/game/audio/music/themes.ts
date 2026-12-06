@@ -265,7 +265,7 @@ const INFERNO: ThemeDef = {
 };
 
 // ---------------------------------------------------------------------------
-// Boss · Demir ve Taş — Demirci Koruyucu, Taş Muhafız, Gorbak Reis.
+// Boss · Demir ve Taş — Usta Tunga, Bengü, Gorbak Reis.
 // D minor, heavy and square: brass melody, anvil on the off-beats.
 // ---------------------------------------------------------------------------
 const BOSS_IRON: ThemeDef = {
@@ -305,7 +305,7 @@ const BOSS_IRON: ThemeDef = {
 };
 
 // ---------------------------------------------------------------------------
-// Boss · Vahşi Dokuma — Selvira, Morga Ana, Kirli Filiz. B harmonic minor in
+// Boss · Vahşi Dokuma — Selvira, Kara Ebe, Kâtip Çınar. B harmonic minor in
 // 12/8: a witch's dance, choir and bells over triplet shakers.
 // ---------------------------------------------------------------------------
 const BOSS_WILD: ThemeDef = {
@@ -345,7 +345,7 @@ const BOSS_WILD: ThemeDef = {
 };
 
 // ---------------------------------------------------------------------------
-// Boss · Alev Yemini — Alev Şövalyesi, Azhar. E phrygian dominant, fast:
+// Boss · Alev Yemini — Kor Tegin, Evren. E phrygian dominant, fast:
 // galloping saw bass, sawtooth lead, brass hits.
 // ---------------------------------------------------------------------------
 const BOSS_FLAME: ThemeDef = {

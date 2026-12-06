@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ACTS, DEFAULT_MODE, floorLabel, floorLore, floorProgress, themeFloorOf } from '../../../shared/types';
+import { ACTS, BOSS_LORE, DEFAULT_MODE, floorLabel, floorLore, floorProgress, themeFloorOf } from '../../../shared/types';
 import type { GameModeId } from '../../../shared/types';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { Chip, Panel, Icon } from './ui';
@@ -17,7 +17,7 @@ type LoadingScreenProps = {
 const GAME_TIPS: Record<number, readonly string[]> = {
   0: [
     'Zephara bir zamanlar yerin altındaki en görkemli şehirdi.',
-    'Kral Karanmir halkını korumak istedi, ama bedeli çok ağır oldu.',
+    'Kral Karanmir ateşi sönmesin diye kendi canına bağladı. Bedelini şehir ödedi.',
     'Canavarlar bir zamanlar Zephara\'nın vatandaşlarıydı.',
     'Kapılar ancak odadaki bütün düşmanlar ölünce açılır; şehrin eski mühürleri hâlâ çalışıyor.',
     'Takımdan kopma, yalnız kalanı Zephara yutar.',
@@ -41,7 +41,7 @@ const GAME_TIPS: Record<number, readonly string[]> = {
     'Demircinin Ocağı: Çekiç sesleri kesileli çok olmuş, ama ocak hâlâ sıcak.',
     'Goblinler, şehrin işçilerinin yozlaşmış torunları.',
     'Mantarlar zehir saçar, yanlarına fazla yaklaşma.',
-    'Demirci Koruyucu bekliyor. Yer sarsıntısı vurmadan önce zeminde belirir.',
+    `${BOSS_LORE.boss_forge_guardian.name} bekliyor. Yer sarsıntısı vurmadan önce zeminde belirir.`,
   ],
   4: [
     'Terk Edilmiş Pazar: Şehrin eski çarşısı. Tezgâhlar devrilmiş.',
@@ -64,11 +64,11 @@ const GAME_TIPS: Record<number, readonly string[]> = {
   7: [
     'Taş Bahçeler: Taşa dönmüş bitkiler ve gargoyle\'lar.',
     'Gargoyller taş gibi dayanıklı, Savaşçı önde gitsin.',
-    'Fantomlar bir anda görünmez olabilir, gözünü dört aç.',
+    'Yitik ruhlar bir anda görünmez olabilir, gözünü dört aç.',
     'Zephara\'nın bahçeleri bir zamanlar şehrin gururuydu.',
   ],
   8: [
-    'Lav Nehirleri: Magmanın arasından geç, lav balçıklarına dikkat et.',
+    'Lav Nehirleri: Magmanın arasından geç; yolun ucunda kralın oğlu nöbette.',
     'Lav balçıkları patlayınca çevresini yakar, uzak dur.',
     'Kara Şövalyeler katın en güçlü düşmanları, birlikte saldırın.',
     'Sıcaklık arttıkça Karanmir\'in gücü de artıyor.',

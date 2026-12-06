@@ -7,6 +7,7 @@ import './globals.css';
 import '@/styles/game-ui.css';
 import '@/styles/mode-ui.css';
 import '@/styles/floor-ui.css';
+import '@/styles/story-ui.css';
 
 // Body face. Space Grotesk has a slightly mechanical, drawn quality that sits
 // next to pixel type without fighting it — Inter read as a neutral default and

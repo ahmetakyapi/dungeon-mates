@@ -1,13 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+
+/** Modes that end at Karanmir: the win closes the story (shared/lore.ts epilogue). */
+const STORY_ENDINGS: readonly GameModeId[] = ['story', 'daily', 'weekly', 'cursed'];
 import { motion } from 'framer-motion';
 import { ChallengeResults } from './challenges/ChallengeResults';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { RunSummaryPanel } from '@/components/game/RunSummaryPanel';
 import { formatCount, formatDuration } from '@/lib/format';
 import type { GameModeId, RunSummary } from '../../../shared/types';
-import { DEFAULT_MODE, DIFFICULTIES, HORDE_WAVES, floorLore, floorProgress } from '../../../shared/types';
+import { DEFAULT_MODE, DIFFICULTIES, HORDE_WAVES, defeatLine, epilogueFor, floorLore, floorProgress } from '../../../shared/types';
 import { floorHeading } from '@/lib/floor-label';
 import { ModeTag } from './ModeTag';
 import { ModeResultPanel } from './ModeResultPanel';
@@ -115,6 +118,7 @@ export function GameOverScreen({
   const progress = floorProgress(mode, floor);
   const hordeResult = runSummary?.modeResult?.kind === 'horde' ? runSummary.modeResult : null;
   const story = mode === 'story' || mode === 'daily';
+  const storyEnding = STORY_ENDINGS.includes(mode);
   const deepest = Math.max(bestFloor, stats.floorsCleared);
   // bestFloor is the story record; the other modes keep their own (shown in the mode picker).
   const newRecord = story && !isVictory && bestFloor > 0 && stats.floorsCleared >= bestFloor && stats.floorsCleared > 1;
@@ -154,11 +158,20 @@ export function GameOverScreen({
               ))}
             </div>
           )}
-          <p className="go-lede gu-lede max-w-[60ch]">
-            {isVictory
-              ? 'Karanmir’in laneti kırıldı. Altı yüz yıl sonra Ateş-i Kadim yeniden ılık yanıyor; Zephara artık bir mezar değil.'
-              : 'Zephara bu sefer seni yuttu. Karanmir hâlâ aşağıda bekliyor; kapıyı bir kez açan yine açar.'}
-          </p>
+          {isVictory && storyEnding ? (
+            // The epilogue: line by line, the last one in gold (story-ui.css; still under reduced motion).
+            <div className="st-epilogue st-serif text-[17px] italic leading-snug text-[color:var(--gu-parch)] sm:text-[19px]">
+              {epilogueFor(isSolo).map((line, i) => (
+                <p key={line} style={{ '--i': i } as CSSProperties}>{line}</p>
+              ))}
+            </div>
+          ) : (
+            <p className="go-lede gu-lede max-w-[60ch]">
+              {isVictory
+                ? 'Zafer senin. Zephara\'nın derinlikleri bu sefer boyun eğdi.'
+                : storyEnding ? defeatLine(floor) : 'Zephara bu sefer seni yuttu. Kapıyı bir kez açan yine açar.'}
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-1">
             {tier && <Chip color={tier.color}>Zorluk: {tier.name}</Chip>}
             <ModeTag mode={mode} dailySeed={runSummary?.dailySeed} />

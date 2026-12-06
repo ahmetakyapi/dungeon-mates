@@ -1602,7 +1602,7 @@ export class Monster implements MonsterContext {
       damage = Math.floor(damage * (1 - STONE_SHIELD_DR));
     }
 
-    // Warded by a Karanlık Çırak: most of the hit is wasted until the ward is cut.
+    // Warded by a Kül Çırağı: most of the hit is wasted until the ward is cut.
     if (this.wardTicks > 0) {
       damage = Math.floor(damage * MONSTER_BEHAVIOR.cultist.wardDamageMult);
       this.lastBlocked = true;

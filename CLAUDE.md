@@ -313,9 +313,10 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
 - **Elit özellikleri** `shared/elites.ts` (11; yeni: Erimiş, Göz Kırpan, Öfkeli), **durum komboları** (Kırılma, Patlama)
   `shared/status-combos.ts`, **sefer istatistikleri ve ödüller** `shared/run-stats.ts`
   (`game:run_summary`).
-- **Bosslar**: kat 3 Demirci Koruyucu, 5 Selvira (Örümcek Kraliçe), 7 Taş Muhafız,
-  8 Alev Şövalyesi, 10 Karanmir (final). **Bekçiler** (ara boss, boss'suz katların şampiyon
-  odasında `MINIBOSS_CHANCE` ile): kat 2 Gorbak Reis, 4 Morga Ana, 6 Kirli Filiz, 9 Azhar.
+- **Bosslar**: kat 3 Usta Tunga, 5 Selvira (Örümcek Kraliçe), 7 Bengü,
+  8 Kor Tegin, 10 Karanmir (final). **Bekçiler** (ara boss, boss'suz katların şampiyon
+  odasında `MINIBOSS_CHANCE` ile): kat 2 Gorbak Reis, 4 Kara Ebe, 6 Kâtip Çınar, 9 Evren.
+  (Eski adlar: Demirci Koruyucu, Taş Muhafız, Alev Şövalyesi, Morga Ana, Kirli Filiz, Azhar; tür kimlikleri aynı.)
   Hepsi `shared/bosses.ts`'te: faz eşikleri (`BOSS_PHASES`), yumuşak öfke sayacı, takım ölçeği
   (`partyExtra`), ayarlar (`BOSS_TUNING`), kat eşlemesi (`STORY_BOSS_BY_FLOOR`,
   `MINI_BOSS_BY_FLOOR`), Boss Koşusu / Sonsuz Derinlik havuzları (`BOSS_RUSH_POOL`,
@@ -441,7 +442,15 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   Ateşin Kalbi 8-10), kat adları, boss replikleri, prolog/epilog, tüccar. Kat adı,
   boss adı ya da hikâye metni bileşene elle yazılmaz, oradan okunur. Kralın adı
   **Karanmir**, enerjinin adı **Ateş-i Kadim** (eski "Mor'Khan" / "İlk Ateş" adları
-  kaldırıldı). Evrenin uzun anlatımı `STORY.md`.
+  kaldırıldı). Evrenin uzun anlatımı `STORY.md`. Boss adı `lore.ts` ile `monster-names.ts`'te aynı
+  (`check:content`). Hikâye kancası, gizem (sürgüleri kim açtı → tüccar Arin) ve tema (yükü paylaşmak)
+  `STORY.md`'de. Dövüş sözleri `BOSS_FIGHT_LINES` + `BOSS_LAST_STAND_LINES`, epilog `epilogueFor(solo)`,
+  yenilgi `defeatLine(kat)`, önsöz sahneleri `PROLOGUE_SCENES`, sınıf adları `CLASS_LORE`.
+  **Sahneleme** (`styles/story-ui.css`, yalnız transform/opacity, azaltılmış harekette durağan): `BossIntro`
+  tek kişide tam ekran (portre siluetten renge, ad harf harf; Enter/Boşluk/Esc/dokunma geçer), co-op'ta üst
+  bantta kısa şerit (girdi almaz, dünya durmaz); `StoryBeats.tsx` → perde kartı (`ActCard`, yeni perdenin ilk
+  katında) ve boss düştü vuruşu (`BossFallBeat`, sunucu boss ölünce `game:boss_dialogue` faz 99 ile son sözü
+  yollar) — ikisi de oyunu durdurmaz, tuş almaz.
 - **Oda akışı**: çok oyunculu lobi `room:start` ile sınıf seçimine geçer (odadaki herkes
   basabilir, en az `MIN_PLAYERS_TO_START` = 2 kişi; `GameRoom.startClassSelect`). Sınıf
   seçimi sırasında katılan oyuncuya faz ayrıca gönderilir. Solo'da lobi ve geri sayım yok.

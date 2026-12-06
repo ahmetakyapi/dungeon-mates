@@ -3695,6 +3695,14 @@ export class GameRoom {
       // A Bekçi pays out like the mini-boss it is.
       this.dropTreasure(monster.state.position, 4, true);
       for (let i = 0; i < 2; i++) this.dropLoot(monster.state.position);
+    } else if (isBossMonster(monster.state.type)) {
+      // A floor boss falls: its last words (phase 99), the client's "düştü" beat.
+      const lore = bossLore(monster.state.type);
+      if (lore) {
+        this.io.to(this.roomCode).emit('game:boss_dialogue', {
+          monsterId: monster.state.id, bossType: monster.state.type, dialogue: lore.fall, phase: 99,
+        });
+      }
     }
 
     // Volatile elites detonate on death — the corpse is still a threat, so the

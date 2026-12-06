@@ -138,9 +138,9 @@ export const ATTACK_PROFILES: Record<MonsterType, AttackProfile> = {
   minotaur: { ...HEAVY, windupTicks: t(0.6), range: 1.9, poise: 36 },
   // Derin Nişancı — `range` nişan aldığı mesafe; nişan süresi MONSTER_BEHAVIOR.deep_ranger.
   deep_ranger: { ...CASTER, windupTicks: t(1.5), cooldownTicks: t(2.7), range: 10, arc: 0.28, poise: 12 },
-  // Zehir Nagası — yakına gireni ısırır; tükürüğü MONSTER_BEHAVIOR.naga.
+  // Şahmeran Kızı — yakına gireni ısırır; tükürüğü MONSTER_BEHAVIOR.naga.
   naga: { ...STANDARD, windupTicks: t(0.45), range: 1.5, poise: 16 },
-  // Karanlık Çırak — bağ kuracak kimse kalmayınca ruh oku atar.
+  // Kül Çırağı — bağ kuracak kimse kalmayınca ruh oku atar.
   cultist: { ...CASTER, windupTicks: t(0.6), cooldownTicks: t(2.0), range: 6, poise: 8 },
   // Ejder Çağırıcı — kor oku; alev sütunu MONSTER_BEHAVIOR.evoker.
   evoker: { ...CASTER, windupTicks: t(0.55), cooldownTicks: t(1.7), range: 6.5, poise: 12 },
@@ -170,7 +170,7 @@ export const ATTACK_PROFILES: Record<MonsterType, AttackProfile> = {
   ember_elemental: { ...STANDARD, windupTicks: t(0.45), range: 1.5, poise: 20 },
   // Bekçiler
   boss_goblin_king: { ...BOSS_MELEE, windupTicks: t(0.45), range: 1.9 },
-  // Morga Ana — menzilli: lanet oku atar.
+  // Kara Ebe — menzilli: lanet oku atar.
   boss_hag: {
     windupTicks: t(0.6), activeTicks: t(0.1), recoveryTicks: t(0.45),
     cooldownTicks: t(1.5), range: 7, telegraph: TELEGRAPH_LINE, arc: 0.45,

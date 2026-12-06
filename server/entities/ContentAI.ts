@@ -429,7 +429,7 @@ export function updateDeepRanger(
   return null;
 }
 
-// --- Naga (Zehir Nagası): takes the floor away ---------------------------
+// --- Naga (Şahmeran Kızı): takes the floor away ---------------------------
 // It spits where you are standing. The puddle swells for a moment — that is
 // the dodge — then stays: slow and poison for anyone who fights inside it.
 // Left alone, a naga turns a room into a few safe islands.
@@ -487,7 +487,7 @@ export function updateNaga(
   return tryAttack(m, nearest, m.scaledAttack);
 }
 
-// --- Cultist (Karanlık Çırak): the ward ----------------------------------
+// --- Cultist (Kül Çırağı): the ward ----------------------------------
 // It picks the biggest thing in the room and ties a ward to it: while the
 // thread holds, three quarters of the damage to that monster is wasted. The
 // thread is visible, the cultist is frail, and a solid hit on it snaps the

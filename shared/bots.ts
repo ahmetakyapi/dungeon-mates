@@ -24,7 +24,7 @@ export const isBotId = (id: string): boolean => id.startsWith(BOT_ID_PREFIX);
 /** Zephara'ya inen yol arkadaşlarının adları. */
 export const BOT_NAMES: readonly string[] = [
   'Alpagu', 'Tomris', 'Bahadır', 'Aybüke', 'Korkut', 'Umay',
-  'Çağrı', 'Asena', 'Timur', 'Selcen', 'Kürşad', 'Banu',
+  'Çağrı', 'Asena', 'Timur', 'Almıla', 'Kürşad', 'Börte',
 ] as const;
 
 /**

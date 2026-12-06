@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useCoarsePointer, skipHint } from './useCoarsePointer';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Button } from './ui';
 import { HERO_ACTION, drawHero, heroIdlePhase, setHeroDensity } from '@/game/renderer/HeroSprites';
 import type { PlayerClass } from '../../../shared/types';
+import { PROLOGUE_SCENES, type PrologueSceneId } from '../../../shared/types';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -13,7 +14,7 @@ type PrologueCinematicProps = {
   onComplete: () => void;
 };
 
-type Scene = 'darkness' | 'king' | 'ritual' | 'catastrophe' | 'corruption' | 'present';
+type Scene = PrologueSceneId;
 
 // ── Pixel art drawing helpers ──
 const px = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) => {
@@ -21,35 +22,15 @@ const px = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   ctx.fillRect(Math.floor(x), Math.floor(y), w, h);
 };
 
-// ── Dialogue per scene ──
+// ── Dialogue per scene: the words live in shared/lore.ts ──
 const SCENE_DIALOGUE: Record<Scene, readonly string[]> = {
   darkness: [],
-  king: [
-    'Ateş sönüyor. Hesaplarım doğru. İki yüz yıl içinde Zephara karanlığa gömülecek.',
-    'Kimse dinlemiyor. Ama ben görüyorum: her gün biraz daha soğuk, biraz daha karanlık.',
-    'Başka yol yok. Bedenimi yakıt olarak sunacağım. Halkım için... her şey halkım için.',
-  ],
-  ritual: [
-    'Ateş yanıt veriyor... Çekirdek titriyor...',
-    'Bağlantı kuruldu! Enerji akıyor... Evet! EVET!',
-  ],
-  catastrophe: [
-    '...Hayır.',
-    'Bu olmamalıydı. Ateş... kontrol edemiyorum!',
-    'Halkım... ne yaptım size... NE YAPTIM?!',
-  ],
-  corruption: [
-    'Zephara\'nın halkı uyandığında insan değildi artık.',
-    'Kral Karanmir tahtında kaldı: ne tam diri, ne tam ölü.',
-    'Altı yüz yıl boyunca... her saniyesini hatırlayarak, acı çekerek.',
-  ],
-  present: [
-    'Altı yüz yıl geçti.',
-    'Zephara bir mezara döndü. Halkı canavar, kralı lanet.',
-    'Ama bugün, kapılar yeniden açılıyor.',
-    'Ve ilk adımı... sen atıyorsun.',
-  ],
-} as const;
+  king: PROLOGUE_SCENES.king.lines,
+  ritual: PROLOGUE_SCENES.ritual.lines,
+  catastrophe: PROLOGUE_SCENES.catastrophe.lines,
+  corruption: PROLOGUE_SCENES.corruption.lines,
+  present: PROLOGUE_SCENES.present.lines,
+};
 
 // ── Line timing per scene ──
 const LINE_DELAYS: Partial<Record<Scene, { first: number; rest: number }>> = {
@@ -775,12 +756,12 @@ const BG_CLASS: Record<Scene, string> = {
 };
 
 const SCENE_LABELS: Record<Scene, string> = {
-  darkness: 'Altı Yüz Yıl Önce',
-  king: 'Taht Salonu · Zephara',
-  ritual: 'Ateş-i Kadim\'in Çekirdeği',
-  catastrophe: 'Ritüelin Gecesi',
-  corruption: 'Felaketin Ardından',
-  present: '',
+  darkness: PROLOGUE_SCENES.darkness.label,
+  king: PROLOGUE_SCENES.king.label,
+  ritual: PROLOGUE_SCENES.ritual.label,
+  catastrophe: PROLOGUE_SCENES.catastrophe.label,
+  corruption: PROLOGUE_SCENES.corruption.label,
+  present: PROLOGUE_SCENES.present.label,
 };
 
 const PARTICLE_COLORS: Record<Scene, string[]> = {
@@ -816,9 +797,10 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
   // Keyboard handler
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
         // Capture phase + stop: the same Enter must not also open the chat
-        // (ChatBox listens on window too) once the prologue is gone.
+        // (ChatBox listens on window too) once the prologue is gone; the same
+        // Esc must not open the pause menu.
         e.preventDefault();
         e.stopImmediatePropagation();
         handleSkip();
@@ -896,7 +878,8 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
   }, []);
 
   const currentDialogue = SCENE_DIALOGUE[scene];
-  const isNarration = scene === 'corruption' || scene === 'present';
+  const isNarration = PROLOGUE_SCENES[scene].speaker === 'narration';
+  const reduced = useReducedMotion() ?? false;
 
   const particles = useMemo(
     () => generateParticles(25, PARTICLE_COLORS[scene]),
@@ -936,7 +919,7 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-50 h-[8%] bg-black" />
 
       {/* Catastrophe screenshake + flashes */}
-      {scene === 'catastrophe' && (
+      {scene === 'catastrophe' && !reduced && (
         <>
           <motion.div
             className="pointer-events-none absolute inset-0"
@@ -959,8 +942,8 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
         </>
       )}
 
-      {/* Particles */}
-      {particles.map((p) => (
+      {/* Particles (none with reduced motion: the scene reads the same without them) */}
+      {!reduced && particles.map((p) => (
         <motion.div
           key={`${scene}-${p.id}`}
           className="absolute rounded-full"
@@ -988,7 +971,7 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
       <AnimatePresence mode="wait">
         <motion.div
           key={scene}
-          className="relative z-10 flex flex-col items-center gap-4 px-6 text-center"
+          className="pro-content relative z-10 flex flex-col items-center gap-4 px-6 text-center"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
@@ -1011,7 +994,7 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.6, delay: 0.2, ease: EASE }}
-            className="relative"
+            className="pro-art relative"
           >
             <div
               className="pointer-events-none absolute inset-0 -m-10 rounded-full"
@@ -1039,7 +1022,7 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 2, duration: 1, ease: EASE }}
             >
-              Ateş-i Kadim sönüyordu. Zephara&apos;nın güneşi, yavaşça, karanlığa teslim oluyordu.
+              {PROLOGUE_SCENES.darkness.lines[0]}
             </motion.p>
           )}
 

@@ -25,7 +25,7 @@ import {
   STATUS_COMBOS, COMBAT_LABELS, SHATTER_CHILLED_MULT,
   computeRunAwards,
   SUMMON_ONLY_MONSTERS, MONSTER_ROLE, composePack, TELEGRAPH_LINE, dangerContains, DANGER_CIRCLE, DANGER_LINE,
-  MINI_BOSS_BY_FLOOR, isMiniBoss, bossLore,
+  MINI_BOSS_BY_FLOOR, isMiniBoss, bossLore, BOSS_LAST_STAND_LINES,
   type MonsterType, type TileType, type DungeonRoom, type PlayerRunStats, type RunSummary, type RoomCategory,
 } from '../shared/types';
 
@@ -57,6 +57,13 @@ section('Monster catalogue');
     if (RANGED_MONSTERS.has(type) && !MONSTER_PROJECTILES[type]) problems.push('no projectile');
     check(`${type} is complete`, problems.length === 0, problems.join(', '));
   }
+  // One name per boss: the health bar (monster-names) and the story (lore) agree.
+  const misnamed = ALL_TYPES.filter((t) => isBossMonster(t) && (!bossLore(t) || bossLore(t)?.name !== MONSTER_NAMES[t].name));
+  check('every boss has lore and the same name in lore and on the bar', misnamed.length === 0, misnamed.join(', '));
+  check('every boss has an intro, a fall line and a last stand', ALL_TYPES.filter(isBossMonster).every((t) => {
+    const l = bossLore(t);
+    return !!l && l.intro.length > 0 && l.fall.length > 0 && !!BOSS_LAST_STAND_LINES[t];
+  }));
   check('five new monster types exist', NEW_TYPES.every((t) => ALL_TYPES.includes(t)));
   const acts = NEW_TYPES.map((t) => {
     const f = firstSpawnFloor(t);
@@ -818,7 +825,7 @@ section('Content pack 2 — behaviour');
   check('the aim locks before release, so a late dodge works', cfg.lockTicks >= 6);
 }
 {
-  // Zehir Nagası and the Çağırıcı put their threat on the ground, with time to leave.
+  // Şahmeran Kızı and the Çağırıcı put their threat on the ground, with time to leave.
   const tiles = openFloor();
   const naga = new Monster('naga', { x: 10.5, y: 10.5 }, 0);
   naga.abilityCd = 0;
@@ -898,7 +905,7 @@ section('Content pack 2 — behaviour');
   check('a ghoul already in melee does not burrow', !dived);
 }
 {
-  // Karanlık Çırak: wards its biggest ally; cut the ward by hitting the cultist.
+  // Kül Çırağı: wards its biggest ally; cut the ward by hitting the cultist.
   const cfg = MONSTER_BEHAVIOR.cultist;
   const tiles = openFloor();
   const cultist = new Monster('cultist', { x: 10.5, y: 10.5 }, 0);
@@ -1004,7 +1011,7 @@ section('Content pack 2 — the room (dangers, deaths, summons)');
   tick(room, MONSTER_BEHAVIOR.cursed_skull.empowerTicks + 8);
   check('killing the skull ends the buff', grunt.empowerTicks === 0);
 
-  // Karanlık Çırak picks the biggest non-boss ally by itself.
+  // Kül Çırağı picks the biggest non-boss ally by itself.
   const cultist = spawn('cultist', -1);
   cultist.abilityCd = 0;
   const brute = spawn('minotaur', -2);

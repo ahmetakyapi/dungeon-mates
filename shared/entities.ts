@@ -201,11 +201,11 @@ export type MonsterState = {
   // --- İkinci içerik paketi: yalnızca ilgili tiplerde gönderilir ---
   /** Yerin altında / havada: çizilmez, vurulamaz (Gulyabani, Selvira'nın inişi). */
   hidden?: boolean;
-  /** Bağ kurduğu hedefin id'si (Karanlık Çırak → canavar, Hiçlik Sülüğü → oyuncu). */
+  /** Bağ kurduğu hedefin id'si (Kül Çırağı → canavar, Hiçlik Sülüğü → oyuncu). */
   tetherId?: string;
   /** Güçlendirme halkasının yarıçapı (Lanetli Kafatası). */
   auraRadius?: number;
-  /** Bir Karanlık Çırak tarafından korunuyor — hasarın çoğu geçmez. */
+  /** Bir Kül Çırağı tarafından korunuyor — hasarın çoğu geçmez. */
   warded?: boolean;
   /** Bir Lanetli Kafatası'nın halkasında — daha hızlı, daha sert. */
   empowered?: boolean;

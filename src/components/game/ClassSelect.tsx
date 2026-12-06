@@ -9,6 +9,7 @@ import {
   CLASS_LINKS,
   CLASS_ORDER,
   CLASS_ROLES,
+  CLASS_LORE,
   CLASS_SKILLS,
   CLASS_STATS,
   finisherFor,
@@ -399,11 +400,15 @@ export function ClassSelect({
                 <h2 className="gu-title gu-title--md flex items-center gap-2.5" style={{ color: stats.color }}>
                   {stats.label}
                 </h2>
-                <p className="mt-1 text-[15px] font-semibold text-[color:var(--gu-parch)]">{CLASS_ROLES[shown]}</p>
+                <p className="mt-1 text-[15px] font-semibold text-[color:var(--gu-parch)]">
+                  {CLASS_ROLES[shown]}
+                  {CLASS_LORE[shown] && <span className="font-[family-name:var(--font-serif)] font-normal italic text-[color:var(--gu-gold)]"> · {CLASS_LORE[shown].epithet}</span>}
+                </p>
               </div>
               {shown === BEGINNER_CLASS && <Chip color="var(--gu-gold)"><Icon name="star" size={16} />Yeni Başlayana Uygun</Chip>}
             </div>
             <p className="gu-lede text-[15.5px]">{skills.tagline}</p>
+            {CLASS_LORE[shown] && <p className="-mt-2 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-[color:var(--gu-dim)]">{CLASS_LORE[shown].line}</p>}
 
             <LookPicker
               cls={shown}

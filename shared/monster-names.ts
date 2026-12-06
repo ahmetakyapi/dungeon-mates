@@ -3,6 +3,8 @@
 // Tek kaynak: kill feed, boss barı, ölüm özeti ve run raporu buradan okur.
 // Önceden üç ayrı tablo vardı (XP→isim, HP→isim tahmini, boss tipi→isim) ve
 // üçü de birbirinden bağımsız drift ediyordu.
+// Boss adları shared/lore.ts (BOSS_LORE / MINI_BOSS_LORE) ile aynı olmalı;
+// scripts/content-check.ts bunu denetler.
 // ==========================================
 
 import type { MonsterType } from './monsters';
@@ -20,7 +22,7 @@ export const MONSTER_NAMES: Record<MonsterType, MonsterDisplay> = {
   wraith: { name: 'Hayalet', emoji: '👻' },
   lava_slime: { name: 'Lav Balçığı', emoji: '🔥' },
   gargoyle: { name: 'Gargoyl', emoji: '🗿' },
-  phantom: { name: 'Fantom', emoji: '🌫️' },
+  phantom: { name: 'Yitik Ruh', emoji: '🌫️' },
   dark_knight: { name: 'Kara Şövalye', emoji: '⚔️' },
   bomber: { name: 'Fitilci', emoji: '💣' },
   bone_mage: { name: 'Kemik Büyücüsü', emoji: '🦴' },
@@ -33,8 +35,8 @@ export const MONSTER_NAMES: Record<MonsterType, MonsterDisplay> = {
   mimic: { name: 'Yutan', emoji: '🧰' },
   minotaur: { name: 'Minotor', emoji: '🐂' },
   deep_ranger: { name: 'Derin Nişancı', emoji: '🏹' },
-  naga: { name: 'Zehir Nagası', emoji: '🐍' },
-  cultist: { name: 'Karanlık Çırak', emoji: '🔮' },
+  naga: { name: 'Şahmeran Kızı', emoji: '🐍' },
+  cultist: { name: 'Kül Çırağı', emoji: '🔮' },
   evoker: { name: 'Ejder Çağırıcı', emoji: '🐲' },
   void_leech: { name: 'Hiçlik Sülüğü', emoji: '🌀' },
   chaos_spawn: { name: 'Kaos Dölü', emoji: '🐙' },
@@ -49,13 +51,13 @@ export const MONSTER_NAMES: Record<MonsterType, MonsterDisplay> = {
   heresiarch: { name: 'Sapkın Başrahip', emoji: '📛' },
   ember_elemental: { name: 'Kor Elementali', emoji: '🔥' },
   boss_goblin_king: { name: 'Gorbak Reis', emoji: '👑' },
-  boss_hag: { name: 'Morga Ana', emoji: '🧙' },
-  boss_spriggan: { name: 'Kirli Filiz', emoji: '🌿' },
-  boss_cinder_dragon: { name: 'Azhar', emoji: '🐉' },
-  boss_forge_guardian: { name: 'Demirci Koruyucu', emoji: '🔨' },
+  boss_hag: { name: 'Kara Ebe', emoji: '🧙' },
+  boss_spriggan: { name: 'Kâtip Çınar', emoji: '🌿' },
+  boss_cinder_dragon: { name: 'Evren', emoji: '🐉' },
+  boss_forge_guardian: { name: 'Usta Tunga', emoji: '🔨' },
   boss_spider_queen: { name: 'Selvira', emoji: '🕸️' },
-  boss_stone_warden: { name: 'Taş Muhafız', emoji: '🗿' },
-  boss_flame_knight: { name: 'Alev Şövalyesi', emoji: '🔥' },
+  boss_stone_warden: { name: 'Bengü', emoji: '🗿' },
+  boss_flame_knight: { name: 'Kor Tegin', emoji: '🔥' },
   boss_demon: { name: 'Karanmir', emoji: '👹' },
 } as const;
 

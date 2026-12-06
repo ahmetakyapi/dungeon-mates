@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useCoarsePointer, skipHint } from './useCoarsePointer';
 import { motion, AnimatePresence } from 'framer-motion';
-import { floorLore } from '../../../shared/types';
+import { floorLore, PROLOGUE } from '../../../shared/types';
 import { Button } from './ui';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -27,13 +27,8 @@ type Particle = {
   color: string;
 };
 
-const STORY_LINES = [
-  'Yerin yedi kat altında, güneşin ulaşamadığı bir şehir vardı.',
-  'Zephara: Ateş-i Kadim\'in ışığıyla parlayan bir medeniyet.',
-  'Kral Karanmir, sönen ateşi kurtarmak için bedenini yakıt olarak sundu.',
-  'Ritüel başarısız oldu. Ateş yenilendi ama dönüştü. Halk canavar oldu. Kral... başka bir şeye.',
-  'Altı yüz yıl sonra kapılar tekrar açılıyor. İlk adımı atan sensin.',
-] as const;
+/** The short retelling; the words live in shared/lore.ts. */
+const STORY_LINES = PROLOGUE;
 
 
 function generateParticles(): Particle[] {
@@ -71,7 +66,7 @@ export function StoryIntro({ onComplete, floor }: StoryIntroProps) {
   // Keyboard skip handler
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
         handleSkip();

@@ -87,7 +87,7 @@ etiketleri ve yetenek metinleri de `shared/classes.ts` → `CLASS_SKILLS` içind
 - **Elitler** sekiz özellikten birini taşır (Zırhlı, Kan Emici, Barutlu, Hızlı, Çağırıcı, Ayazlı, Bölünen, Kalkanlı); boss'suz katlarda iki özellikli, adlı bir **şampiyon** çıkabilir.
 - **Oda türleri**: hazine, dinlenme, tuzak, **Sunak** (üç kutsamadan birini seç, sefer boyunca kalır), **Meydan** (isteğe bağlı üç dalgalık arena, garantili ödül), **Şampiyon** odası.
 - **Durum komboları**: üşümüş ya da donmuş hedefe fiziksel vuruş **Kırılma**, zehirli hedefe ateş **Patlama** yaratır — hangi sınıf tetiklerse tetiklesin.
-- **9 boss**: Demirci Koruyucu (kat 3), Selvira — Örümcek Kraliçe (5), Taş Muhafız (7), Alev Şövalyesi (8), Karanmir (10, final); boss'suz katlarda dört **Bekçi** çıkabilir — Gorbak Reis (2), Morga Ana (4), Kirli Filiz (6), Azhar (9). Her boss can eşiklerinde faz değiştirir, takım büyüdükçe mekanikleri çoğalır, dövüş uzarsa öfkelenir. Boss Koşusu her durakta iki adaydan birini, Sonsuz Derinlik dokuzundan birini çıkarır.
+- **9 boss**: Usta Tunga (kat 3), Selvira — Örümcek Kraliçe (5), Bengü (7), Kor Tegin (8), Karanmir (10, final); boss'suz katlarda dört **Bekçi** çıkabilir — Gorbak Reis (2), Kara Ebe (4), Kâtip Çınar (6), Evren (9). Her boss can eşiklerinde faz değiştirir, takım büyüdükçe mekanikleri çoğalır, dövüş uzarsa öfkelenir. Boss Koşusu her durakta iki adaydan birini, Sonsuz Derinlik dokuzundan birini çıkarır.
 - Düşman saldırıları üç aşamalıdır — hazırlık, vuruş, toparlanma. Vurulacak alan hazırlık sırasında zeminde görünür; alandan zamanında çıkan hasar almaz.
 
 ### Oyuncu Sayısına Göre Ölçek
