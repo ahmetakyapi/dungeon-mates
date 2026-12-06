@@ -49,12 +49,147 @@ section('Takım dövüşünde kamera ([camera-party])');
   check('iki kişi tek kişiyle dört kişinin arasında', two.zoom < solo.zoom - 0.02 && two.zoom > four.zoom + 0.05, two.zoom.toFixed(3));
   const knot = settle({ mates: [[61, 60], [60, 61], [61, 61]], threat: 3 });
   check('sıkı yumak dağınık takımdan az açılır', knot.zoom > four.zoom + 0.02, `${knot.zoom.toFixed(3)} > ${four.zoom.toFixed(3)}`);
-  const boss = settle({ mates: party, threat: 3, boss: [60, 55], arena: true });
+  const boss = settle({ mates: party, threat: 3, boss: [60, 55] });
   check('dört kişi boss dövüşünde ~0,75', near(boss.zoom, 0.75, 0.03), boss.zoom.toFixed(3));
+  const arena = settle({ mates: party, threat: 3, boss: [60, 55], arena: true });
+  check('sığan arenada boss dövüşü arenayı çerçeveler (takım açısından yakın, tabandan uzak)', arena.zoom > boss.zoom + 0.03 && arena.zoom <= BASE + 0.001, arena.zoom.toFixed(3));
   const phone = settle({ mates: party, threat: 3, phone: true });
   check('yatay telefonda dört kişi dövüşte ~0,86 (yarım açılma)', near(phone.zoom, 0.86, 0.03), phone.zoom.toFixed(3));
   const explore = settle({ mates: party, threat: 0 });
   check('keşifte takım yakınlığı değişmez', near(explore.zoom, BASE, 0.01) && explore.partyFight === 0, explore.zoom.toFixed(3));
+}
+
+// ---------------------------------------------------------------------------
+section('Telefonda güvenli bant: üst HUD ile dokunma kontrolleri arası ([camera-safe])');
+{
+  const T = 16;
+  type Opts = {
+    w: number; h: number; base: number; mates: Pt[]; threat: number;
+    cols: number[]; touch?: [number, number, number, number]; tagPad?: number;
+    boss?: Pt; arena?: [number, number, number, number]; bar?: [number, number]; party?: number;
+  };
+  const run = (o: Opts): Camera => {
+    const cam = new Camera(o.w, o.h);
+    cam.setBaseZoom(o.base);
+    if (o.party !== undefined) cam.setPartyStrength(o.party);
+    cam.setBounds(120, 120);
+    const c = o.cols;
+    cam.setHudColumns(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]);
+    if (o.touch) cam.setTouchZone(o.touch[0], o.touch[1], o.touch[2], o.touch[3]);
+    if (o.tagPad) cam.setTagPad(o.tagPad);
+    if (o.bar) cam.setBottomBar(o.bar[0], o.bar[1]);
+    for (let i = 0; i < 400; i++) {
+      cam.clearFrame();
+      cam.follow({ x: 60, y: 60 }, 'down');
+      for (const [x, y] of o.mates) cam.addFramePoint(x, y);
+      if (o.boss) cam.setBossPoint(o.boss[0], o.boss[1], o.boss[1] - 3);
+      if (o.arena) cam.setArena(o.arena[0], o.arena[1], o.arena[2], o.arena[3]); else cam.setArena(0, 0, 0, 0);
+      cam.setThreat(o.threat);
+      cam.update(1 / 60);
+    }
+    return cam;
+  };
+  // Screen share (0..1 of the view height) of a world y in tiles.
+  const sy = (cam: Camera, h: number, ty: number): number => cam.screenY(ty * T) / h;
+  // The local hero's drawn top (name pill) and feet, as screen shares.
+  const heroTop = (cam: Camera, h: number, pad: number): number => sy(cam, h, 60 - 2.3) - pad;
+  const heroFeet = (cam: Camera, h: number): number => sy(cam, h, 60 + 1.4);
+
+  // iPhone 13 upright: 390×664 CSS → 240×409 logical. HUD left column to 30 %, right to 28 %;
+  // joystick right edge 38 %, top 75 %; the arc from 52 %, top 69 %.
+  const PW = 240, PH = 409;
+  const pCols = [0, 0.57, 0.3, 0, 0, 0, 0.58, 1, 0.28];
+  const pTouch: [number, number, number, number] = [0.38, 0.75, 0.52, 0.69];
+  const pPad = 14 / 664;
+  const pParty: Pt[] = [[59, 61], [61, 62], [60, 63]];
+  const port = run({ w: PW, h: PH, base: 1.1, party: 0.55, mates: pParty, threat: 3, cols: pCols, touch: pTouch, tagPad: pPad });
+  const pTop = heroTop(port, PH, pPad), pFeet = heroFeet(port, PH);
+  check('dikte yerel kahramanın ad etiketi üst HUD bandının altında', pTop >= 0.3 - 0.005, `${pTop.toFixed(3)} ≥ 0.30`);
+  check('dikte yerel kahraman düğme yayının üstünde', pFeet <= 0.69 + 0.005, `${pFeet.toFixed(3)} ≤ 0.69`);
+  let pLow = 0;
+  for (const [, y] of pParty) pLow = Math.max(pLow, sy(port, PH, y + 1.4));
+  check('dikte takımın ayakları dokunma kontrollerinin üstünde', pLow <= 0.69 + 0.01, `${pLow.toFixed(3)} ≤ 0.69`);
+
+  // iPhone 13 sideways: 844×390 CSS → 519×240 logical. Centre column (floor title + team chip) to 27 %;
+  // joystick to 20 % / top 52 %, arc from 72 % / top 36 %.
+  const LW = 519, LH = 240;
+  const lCols = [0, 0.3, 0.5, 0.31, 0.57, 0.27, 0.64, 1, 0.34];
+  const lTouch: [number, number, number, number] = [0.2, 0.52, 0.72, 0.36];
+  const lPad = 14 / 390;
+  const land = run({ w: LW, h: LH, base: 1.06, party: 0.55, mates: [[57, 59], [63, 59], [60, 63]], threat: 3, cols: lCols, touch: lTouch, tagPad: lPad });
+  const lTop = heroTop(land, LH, lPad);
+  check('yatayda yerel kahramanın ad etiketi orta sütunun (takım çipi dahil) altında', lTop >= 0.27 - 0.005, `${lTop.toFixed(3)} ≥ 0.27`);
+  check('yatayda yerel kahramanın ayağı ekranın içinde', heroFeet(land, LH) <= 0.97, heroFeet(land, LH).toFixed(3));
+  // Party above the hero, near the top: the hero still wins (never under the band).
+  const landUp = run({ w: LW, h: LH, base: 1.06, party: 0.55, mates: [[60, 55], [61, 55]], threat: 3, cols: lCols, touch: lTouch, tagPad: lPad });
+  const luTop = heroTop(landUp, LH, lPad);
+  check('yatayda takım yukarıdayken de yerel kahraman bandın altında', luTop >= 0.27 - 0.005, luTop.toFixed(3));
+}
+
+// ---------------------------------------------------------------------------
+section('Boss fazında arena çerçevesi ([camera-arena])');
+{
+  const T = 16;
+  // Desktop 432×270, Dorvan-sized arena (11×10 tiles), boss bar + phase card to 22 %, ability bar 11 %.
+  const cam = new Camera(W, H);
+  cam.setBaseZoom(BASE);
+  cam.setBounds(120, 120);
+  cam.setHudColumns(0, 0.22, 0.3, 0.28, 0.72, 0.22, 0.86, 1, 0.14);
+  cam.setBottomBar(0.107, 0.18);
+  const ax = 55, ay = 54, aw = 11, ah = 10;
+  for (let i = 0; i < 400; i++) {
+    cam.clearFrame();
+    cam.follow({ x: 58, y: 61 }, 'down');
+    for (const [x, y] of [[59, 61], [61, 62], [63, 61]] as Pt[]) cam.addFramePoint(x, y);
+    cam.setBossPoint(60.5, 57.5, 54);
+    cam.setArena(ax, ay, aw, ah);
+    cam.setThreat(3);
+    cam.update(1 / 60);
+  }
+  const l = cam.screenX(ax * T) / W, r = cam.screenX((ax + aw) * T) / W;
+  const t = cam.screenY(ay * T) / H, b = cam.screenY((ay + ah) * T) / H;
+  check('arena duvarları ekranda (sol/sağ)', l >= 0 && r <= 1, `${l.toFixed(2)}..${r.toFixed(2)}`);
+  check('arena üst bant ile aksiyon çubuğu arasında', t >= 0.2 && b <= 0.9, `${t.toFixed(2)}..${b.toFixed(2)}`);
+  const mid = (l + r) / 2;
+  check('arena yatayda ortada (koridor yarım ekranı kaplamaz)', Math.abs(mid - 0.5) < 0.03, mid.toFixed(3));
+  check('arena serbest bandın yüksekliğini doldurur (eskiden ~0,75 yakınlıkta küçük kalıyordu)', b - t > 0.5, (b - t).toFixed(2));
+  // A big arena that does not fit keeps the party framing (no zoom-in beyond it).
+  const big = new Camera(W, H);
+  big.setBaseZoom(BASE);
+  big.setBounds(120, 120);
+  big.setBottomBar(0.107, 0.18);
+  for (let i = 0; i < 400; i++) {
+    big.clearFrame();
+    big.follow({ x: 60, y: 60 }, 'down');
+    for (const [x, y] of party) big.addFramePoint(x, y);
+    big.setBossPoint(60, 55, 52);
+    big.setArena(40, 40, 40, 36);
+    big.setThreat(3);
+    big.update(1 / 60);
+  }
+  check('büyük arenada takım çerçevesi kalır (~0,75)', near(big.zoom, 0.75, 0.04), big.zoom.toFixed(3));
+
+  // The hero steps out of the arena into the doorway / corridor beside it during the boss phase:
+  // the arena stays framed (the renderer sends it only while the hero is inside).
+  const door = (bossPhase: boolean): number => {
+    const c = new Camera(W, H);
+    c.setBaseZoom(BASE);
+    c.setBounds(120, 120);
+    c.setBottomBar(0.107, 0.18);
+    if (bossPhase) c.enterBossRoom();
+    for (let i = 0; i < 400; i++) {
+      const inside = i < 200;
+      c.clearFrame();
+      c.follow(inside ? { x: 56, y: 58 } : { x: 53, y: 58 }, 'left');
+      c.setBossPoint(60.5, 57.5, 54);
+      if (inside) c.setArena(ax, ay, aw, ah); else c.setArena(0, 0, 0, 0);
+      c.setThreat(3);
+      c.update(1 / 60);
+    }
+    return c.screenX((ax + aw / 2) * T) / W;
+  };
+  const kept = door(true), lost = door(false);
+  check('boss fazında kapıya çıkınca arena çerçevede kalır (koridora kaymaz)', kept < lost - 0.05 && kept < 0.7, `${kept.toFixed(2)} < ${lost.toFixed(2)}`);
 }
 
 // ---------------------------------------------------------------------------

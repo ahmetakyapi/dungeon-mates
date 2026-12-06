@@ -31,7 +31,20 @@ export const hudBand = {
   foot: { left: 0, right: 0, top: 0 },
   /** Bumped on every write, so readers can skip unchanged frames. */
   version: 0,
+  /**
+   * [camera-safe] The touch controls (TouchControls.publishArc), CSS px of the
+   * viewport `vw × vh` (0 = no touch controls): the joystick's right edge and top,
+   * the button arc's left edge and top, gaps included. Its own `version`, read by
+   * the camera directly (the controls change only on resize / rotation).
+   */
+  touch: { vw: 0, vh: 0, joyR: 0, joyTop: 0, arcL: 0, arcTop: 0, version: 0 },
 };
+
+export function writeHudTouch(vw: number, vh: number, joyR: number, joyTop: number, arcL: number, arcTop: number): void {
+  const t = hudBand.touch;
+  t.vw = vw; t.vh = vh; t.joyR = joyR; t.joyTop = joyTop; t.arcL = arcL; t.arcTop = arcTop;
+  t.version++;
+}
 
 export function writeHudColumn(col: HudColumn, el: HTMLElement | null): void {
   if (!el) { col.left = 0; col.right = 0; col.bottom = 0; return; }

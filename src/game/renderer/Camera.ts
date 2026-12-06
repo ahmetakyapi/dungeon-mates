@@ -33,6 +33,7 @@
 
 import type { Vec2, Direction } from '../../../shared/types';
 import { TILE_SIZE, DUNGEON_WIDTH, DUNGEON_HEIGHT } from '../../../shared/types';
+import { hudBand } from './hudBand';
 
 /** Short framing moments another system can ask for. */
 export type CameraBeat =
@@ -257,6 +258,90 @@ export class Camera {
   }
 
   /**
+   * [camera-safe] The touch controls as shares of the view (TouchControls →
+   * hudBand.touch, read in update): the joystick's right edge and top, the
+   * button arc's left edge and top. While set, they replace the fixed
+   * `setControlInsets` / `setVerticalBias` guesses: the local hero is framed in
+   * the free band between the top HUD and the controls, and kept out from under
+   * them. `joyR <= 0` clears it.
+   */
+  private touchOn = false;
+  private joyR = 0;
+  private joyTop = 1;
+  private arcL = 1;
+  private arcTop = 1;
+  setTouchZone(joyR: number, joyTop: number, arcL: number, arcTop: number): void {
+    this.touchOn = joyR > 0 && arcL > joyR;
+    this.joyR = joyR; this.joyTop = joyTop; this.arcL = arcL; this.arcTop = arcTop;
+  }
+
+  /**
+   * Room kept above the hero's head for its name pill, as a share of the view
+   * height: the pill has a fixed CSS size (WorldText clamps it), so on a short
+   * phone screen it reaches higher above the head than in world units.
+   */
+  private tagPad = 0;
+  setTagPad(share: number): void {
+    this.tagPad = Math.max(0, Math.min(0.1, share));
+  }
+
+  private touchVersion = -1;
+  private bandVh = 0;
+  private readHudBand(): void {
+    const t = hudBand.touch;
+    if (t.version !== this.touchVersion) {
+      this.touchVersion = t.version;
+      if (t.vw > 0 && t.vh > 0) this.setTouchZone(t.joyR / t.vw, t.joyTop / t.vh, t.arcL / t.vw, t.arcTop / t.vh);
+      else this.setTouchZone(0, 1, 1, 1);
+    }
+    const vh = hudBand.vh || t.vh;
+    if (vh > 0 && vh !== this.bandVh) {
+      this.bandVh = vh;
+      // Half a name pill (~12 CSS px, WorldText clamp) + a breath.
+      this.setTagPad(TAG_PAD_CSS / vh);
+    }
+  }
+
+  /**
+   * Share of the view height the touch controls cover at the bottom, at screen
+   * x share `sx` (±`half`). Upright the gap between the joystick and the arc is
+   * too narrow to stand in, so the whole bottom counts as covered.
+   */
+  private touchCover(sx: number, half: number): number {
+    if (!this.touchOn) return 0;
+    const joy = 1 - this.joyTop, arc = 1 - this.arcTop;
+    if (this.arcL - this.joyR < TOUCH_GAP_MIN) return Math.max(joy, arc);
+    let c = TOUCH_MID_COVER;
+    if (sx - half < this.joyR && joy > c) c = joy;
+    if (sx + half > this.arcL && arc > c) c = arc;
+    return c;
+  }
+
+  /**
+   * The free band of the screen (shares of the view height) between the top
+   * HUD over the middle of the screen and what covers the bottom (touch
+   * controls, desktop ability bar): written to `bandTop/bandBot`.
+   */
+  private bandTop = 0;
+  private bandBot = 1;
+  private freeBand(): void {
+    let top = this.hudTopAt(0.5, 0.2, false);
+    let bot = 0;
+    if (this.touchOn) {
+      // Sideways the open middle reaches down between the controls; the party
+      // is fitted above their mid-height. Upright the controls cover it all.
+      const joy = 1 - this.joyTop, arc = 1 - this.arcTop;
+      bot = this.arcL - this.joyR < TOUCH_GAP_MIN ? Math.max(joy, arc) : Math.max(joy, arc) * 0.45;
+    }
+    // A card strip standing on the bottom edge (BuildPick → setBottomBar) raises the floor too.
+    if (this.barH > bot) bot = this.barH;
+    if (top > 0.6) top = 0.6;
+    if (1 - bot - top < 0.25) bot = Math.max(0, 0.75 - top);
+    this.bandTop = top;
+    this.bandBot = 1 - bot;
+  }
+
+  /**
    * The HUD's top row (shares of the view, see `hudCols`). Written each frame
    * from renderer/hudBand.ts; numbers only, no allocation.
    */
@@ -311,12 +396,14 @@ export class Camera {
     const top = this.hudTopAt(sx, (HERO_HALF_W * zoom) / viewW + 0.04, withCard);
     // Touch buttons sit in the bottom corners; in the open middle the hero may go lower.
     const side = this.insetSide > 0 && (sx < this.insetSide * 1.6 || sx > 1 - this.insetSide * 1.6);
-    let bottom = this.insetBottom > 0 ? (side ? this.insetBottom * 1.6 : this.insetBottom * 0.5) : 0;
+    let bottom = this.touchOn
+      ? this.touchCover(sx, (HERO_HALF_W * zoom) / viewW)
+      : this.insetBottom > 0 ? (side ? this.insetBottom * 1.6 : this.insetBottom * 0.5) : 0;
     // Desktop: the ability bar sits bottom-centre.
     if (this.barH > 0 && Math.abs(sx - 0.5) < this.barHalfW && this.barH > bottom) bottom = this.barH;
     // Hero screen y: (fy - cy) * zoom + viewH / 2.
     // Head (and name label) below the top band:  fy - HERO_ABOVE >= cy - halfH + top * viewH / zoom
-    const hiY = this.fy - HERO_ABOVE + viewH / (2 * zoom) - (top * viewH) / zoom;
+    const hiY = this.fy - HERO_ABOVE + viewH / (2 * zoom) - ((top + this.tagPad) * viewH) / zoom;
     // Feet above the controls: fy + HERO_BELOW <= cy + halfH - bottom * viewH / zoom
     const loY = this.fy + HERO_BELOW - viewH / (2 * zoom) + (bottom * viewH) / zoom;
     this.safeHi = hiY;
@@ -388,11 +475,29 @@ export class Camera {
     this.bossOn = true;
   }
 
-  /** Boss arena rect in tiles, or a zero width for none. */
+  /**
+   * Boss arena rect in tiles, or a zero width for none. [camera-arena] In the
+   * boss phase the last arena stays framed while the local hero stands just
+   * outside it (the doorway, the corridor beside it): the renderer only sends
+   * the arena while the hero is inside, and the view swung to the corridor.
+   * Call after `follow`.
+   */
   setArena(x: number, y: number, w: number, h: number): void {
-    this.arenaOn = w > 0 && h > 0;
-    this.arX = x * T; this.arY = y * T; this.arW = w * T; this.arH = h * T;
+    if (w > 0 && h > 0) {
+      this.arenaOn = true;
+      this.arX = x * T; this.arY = y * T; this.arW = w * T; this.arH = h * T;
+      this.arenaKept = this._inBossRoom;
+      return;
+    }
+    // Keep the last arena while the boss phase lasts and the hero is near its walls.
+    if (this.arenaKept && this._inBossRoom && this.arW > 0) {
+      const dx = Math.max(this.arX - this.fx, 0, this.fx - (this.arX + this.arW));
+      const dy = Math.max(this.arY - this.fy, 0, this.fy - (this.arY + this.arH));
+      if (dx <= ARENA_STICK && dy <= ARENA_STICK) { this.arenaOn = true; return; }
+    }
+    this.arenaOn = false;
   }
+  private arenaKept = false;
 
   /** The room the hero is in (tiles); `key` changes when the room does. w = 0: corridor. */
   setRoom(key: number, x: number, y: number, w: number, h: number): void {
@@ -448,6 +553,7 @@ export class Camera {
 
   leaveBossRoom(): void {
     this._inBossRoom = false;
+    this.arenaKept = false;
   }
 
   // ===== update =====
@@ -466,6 +572,8 @@ export class Camera {
   update(dt: number): void {
     const viewW = this.viewWidth;
     const viewH = this.viewHeight;
+    this.readHudBand();
+    this.freeBand();
 
     // --- hero velocity → lookahead ---
     if (this.hasFocus) {
@@ -537,17 +645,34 @@ export class Camera {
     // Group extent with a margin of ~3 tiles around it (heads, telegraphs).
     const spanX = maxX - minX + 6 * T;
     const spanY = maxY - minY + 6.5 * T;
-    const fit = Math.min(
-      (viewW * (1 - this.insetSide)) / spanX,
-      (viewH * (1 - this.verticalBias - this.insetBottom - this.hudCols[5] * 0.6)) / spanY,
-    );
+    const fit = this.touchOn
+      // The party's margin may run a little under the top HUD (as before), the controls are hard.
+      ? Math.min(viewW / spanX, (viewH * (this.bandBot - this.bandTop * 0.6)) / spanY)
+      : Math.min(
+        (viewW * (1 - this.insetSide)) / spanX,
+        (viewH * (1 - this.verticalBias - this.insetBottom - this.hudCols[5] * 0.6)) / spanY,
+      );
     if (fit < want) want = fit;
+    // [camera-arena] Boss phase in an arena that fits the free band: frame the
+    // arena itself (walls, boss head and all) instead of pulling back to the
+    // party zoom and showing the corridor beside it. Never closer than the rest zoom.
+    let arenaFrame = false;
+    if (this.arenaOn) {
+      const top = this.bossOn && this.bossTop < this.arY ? this.bossTop : this.arY;
+      const aw = this.arW + ARENA_MARGIN_X;
+      const ah = this.arY + this.arH - top + ARENA_MARGIN_Y;
+      const za = Math.min(viewW / aw, (viewH * (this.bandBot - this.bandTop)) / ah);
+      if (za >= want - 0.001) {
+        arenaFrame = true;
+        want = Math.min(za, this.baseZoom * this.userZoom);
+      }
+    }
     const rest = this.baseZoom * this.userZoom;
     let zMin = spread
       ? Math.min(ZOOM_MIN, Math.max(PARTY_ZOOM_ABS, rest * PARTY_ZOOM_SHARE))
       : Math.min(ZOOM_MIN, rest);
     if (partyK > 0) zMin = Math.min(zMin, ZOOM_MIN + (ZOOM_MIN_PARTY - ZOOM_MIN) * partyK);
-    want = Math.max(zMin, Math.min(ZOOM_MAX, want));
+    want = arenaFrame ? Math.min(ZOOM_MAX, want) : Math.max(zMin, Math.min(ZOOM_MAX, want));
     if (this.beatDef) {
       this.beatT += dt;
       const d = this.beatDef;
@@ -579,17 +704,30 @@ export class Camera {
     // so a small room sits composed in the frame instead of hugging one edge.
     const rx = this.arenaOn ? this.arX : this.rmX, ry = this.arenaOn ? this.arY : this.rmY;
     const rw = this.arenaOn ? this.arW : this.rmW, rh = this.arenaOn ? this.arH : this.rmH;
-    if (this.roomOn || this.arenaOn) {
+    if (arenaFrame) {
+      const top = this.bossOn && this.bossTop < this.arY ? this.bossTop : this.arY;
+      tx = this.arX + this.arW / 2;
+      ty = (top + this.arY + this.arH) / 2;
+    } else if (this.roomOn || this.arenaOn) {
+      // A boss arena bigger than the view still pulls harder than a room:
+      // the fight is in there, not in the corridor beside it.
+      const bigX = this.arenaOn ? ARENA_LEAN : 0.12, bigY = this.arenaOn ? ARENA_LEAN : 0.1;
       if (rw + 2 * T <= halfW * 2) tx += (rx + rw / 2 - tx) * 0.45;
-      else if (rw > 0) tx += (rx + rw / 2 - tx) * 0.12;
+      else if (rw > 0) tx += (rx + rw / 2 - tx) * bigX;
       if (rh + 2 * T <= halfH * 2) ty += (ry + rh / 2 - ty) * 0.4;
-      else if (rh > 0) ty += (ry + rh / 2 - ty) * 0.1;
+      else if (rh > 0) ty += (ry + rh / 2 - ty) * bigY;
     }
-    // Upright phone: the hero sits below centre (the HUD covers the top).
-    ty -= halfH * 2 * this.verticalBias;
-    // Landscape phone: the touch buttons cover the bottom corners, so the hero
-    // sits a little above centre, in the open middle of the screen.
-    ty += halfH * this.insetBottom;
+    if (this.touchOn || arenaFrame) {
+      // [camera-safe] What is framed sits in the middle of the free band
+      // between the top HUD and the controls (phone) / the ability bar (arena).
+      ty += (0.5 - (this.bandTop + this.bandBot) / 2) * halfH * 2;
+    } else {
+      // Upright phone: the hero sits below centre (the HUD covers the top).
+      ty -= halfH * 2 * this.verticalBias;
+      // Landscape phone: the touch buttons cover the bottom corners, so the hero
+      // sits a little above centre, in the open middle of the screen.
+      ty += halfH * this.insetBottom;
+    }
     // [camera-safe] Team framing never pushes the local hero under the HUD's
     // top row or the touch buttons: the local hero comes first.
     this.safeRange(tx, zoom, true);
@@ -759,6 +897,19 @@ const OVERSCROLL = 0.42;
  * The local hero's drawn extent from its position (top-left of its tile, world
  * px): head + name label above, feet + shadow below, half width around its centre.
  */
-const HERO_ABOVE = 2.1 * T;
+const HERO_ABOVE = 2.3 * T;
 const HERO_BELOW = 1.4 * T;
 const HERO_HALF_W = 0.7 * T;
+/** Extra room over the head for the name pill, CSS px (half its clamped height + a gap). */
+const TAG_PAD_CSS = 14;
+/** Narrower than this (share of the width) the gap between joystick and arc is no place to stand. */
+const TOUCH_GAP_MIN = 0.3;
+/** Bottom share kept clear even in the open middle between the controls (sideways). */
+const TOUCH_MID_COVER = 0.04;
+/** Arena framing margin round the walls (world px): a tile each side, more below for feet and bars. */
+const ARENA_MARGIN_X = 2 * T;
+const ARENA_MARGIN_Y = 2.5 * T;
+/** Share of the way a big arena (larger than the view) pulls the view toward its centre. */
+const ARENA_LEAN = 0.3;
+/** The boss arena stays framed while the hero is this close outside its walls (world px). */
+const ARENA_STICK = 5 * T;
