@@ -1045,16 +1045,127 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 
 .gu .gu-dialog:focus, .gu .gu-dialog:focus-visible, .gu-dialog:focus-visible { outline: 0; }
 
-/* Build pick on short screens (phone landscape): the three cards must fit
-   without scrolling, so trim the lede, padding and type. */
-@media (max-height: 520px) {
-  .bp-root { gap: 10px; padding-top: 4px; padding-bottom: 4px; }
-  .bp-lede { display: none; }
-  .bp-root .gu-title--lg { font-size: 26px; }
-  .bp-card { padding: 10px 12px !important; gap: 6px !important; }
-  .bp-avatar { width: 36px !important; height: 36px !important; }
-  .bp-name { font-size: 18px !important; margin-top: 0 !important; }
-  .bp-text { font-size: 13px !important; line-height: 1.4 !important; }
+/* ── Card strip (BuildPick.tsx) ──
+   Level-up and relic picks: three compact cards, never a wall. Desktop: above
+   the action bar (the active-power row and the coach step up/aside while it is
+   up, html[data-dm-pick]); sideways phone: at the bottom between the joystick
+   and the buttons; upright phone: under the top row (the camera eases the hero
+   below it, hudBand.card). A card opens its details on hover, focus or a long
+   press: above the card, below it on an upright phone. */
+.bp-strip {
+  --sl: max(14px, env(safe-area-inset-left)); --sr: max(14px, env(safe-area-inset-right)); --sb: max(14px, env(safe-area-inset-bottom));
+  position: fixed; z-index: 55; left: 50%; bottom: calc(var(--sb) + 100px); transform: translateX(-50%);
+  width: min(780px, calc(100vw - 2 * 260px)); display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+  animation: bp-strip-in 0.2s var(--gu-ease, ease-out) both;
+}
+.bp-strip > * { pointer-events: auto; }
+.bp-strip[data-layout='landscape'] { --sb: max(8px, env(safe-area-inset-bottom)); bottom: var(--sb); width: auto; left: calc(var(--sl) + 140px); right: calc(var(--sr) + 192px); transform: none; gap: 4px; }
+.bp-strip[data-layout='portrait'] { top: calc(var(--hud-band-end, 200px) + 8px); bottom: auto; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; transform: none; gap: 4px; }
+@keyframes bp-strip-in { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+
+.bp-strip-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bp-strip-title {
+  display: inline-flex; align-items: center; gap: 7px; height: var(--chip-h); padding: 0 var(--chip-px) 0 10px; border-radius: 999px; min-width: 0;
+  font: var(--chip-font); color: var(--gu-parch); white-space: nowrap;
+  background: color-mix(in srgb, var(--gu-gold) 16%, #0e0c0f); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gu-gold) 55%, transparent);
+}
+.bp-strip-title > svg { color: var(--gu-gold); flex: none; }
+.bp-strip-title > b { font-weight: 700; color: #fff; }
+.bp-strip-source { color: var(--gu-gold); }
+.bp-strip-queue { color: var(--gu-dim); }
+.bp-strip-queue > .gu-num { font: var(--chip-num); color: var(--gu-gold); }
+.bp-strip-lede { font: 500 12.5px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bp-strip-actions { margin-left: auto; display: inline-flex; gap: 6px; flex: none; }
+.bp-strip-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: var(--chip-h); padding: 0 6px 0 10px; border: 0; border-radius: 999px; cursor: pointer;
+  font: var(--chip-font); color: var(--gu-parch); background: rgba(14, 12, 15, 0.88); box-shadow: 0 0 0 1px rgba(201, 164, 104, 0.4);
+  transition: background-color 150ms var(--gu-ease), box-shadow 150ms var(--gu-ease);
+}
+.bp-strip-btn:hover:not(:disabled) { background: rgba(40, 33, 28, 0.95); box-shadow: 0 0 0 1px rgba(233, 193, 114, 0.75); }
+.bp-strip-btn:disabled { opacity: 0.45; cursor: default; }
+.bp-strip-btn .gu-num { font: var(--chip-num); color: var(--gu-gold); }
+.bp-strip-btn .gu-key { margin: 0; }
+.bp-strip[data-touch] .bp-strip-btn { padding: 0 10px; }
+
+.bp-strip-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bp-slot { position: relative; min-width: 0; }
+.bp-mini {
+  --c: var(--gu-gold);
+  position: relative; display: flex; align-items: flex-start; gap: 10px; width: 100%; height: 100%; min-height: 64px; padding: 9px 10px 10px 9px;
+  text-align: left; border: 0; border-radius: var(--gh-r); cursor: pointer; color: var(--gu-parch);
+  background: linear-gradient(180deg, rgba(30, 25, 23, 0.95), rgba(14, 12, 15, 0.94) 46%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 45%, rgba(201, 164, 104, 0.25)), var(--gh-bevel), 0 8px 22px rgba(0, 0, 0, 0.5);
+  transition: transform 140ms var(--gu-ease), box-shadow 140ms var(--gu-ease);
+}
+.bp-slot[data-open] .bp-mini, .bp-mini:focus-visible { box-shadow: 0 0 0 2px var(--c), var(--gh-bevel), 0 10px 26px rgba(0, 0, 0, 0.55); outline: 0; transform: translateY(-2px); }
+.bp-mini[data-chosen] { box-shadow: 0 0 0 2px var(--gu-gold), 0 0 18px color-mix(in srgb, var(--gu-gold) 45%, transparent); }
+.bp-mini:disabled { opacity: 0.4; cursor: default; }
+.bp-mini-avatar {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9px; color: var(--c);
+  background: color-mix(in srgb, var(--c) 16%, #0e0c0f); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, transparent);
+}
+.bp-mini-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.bp-mini-badge { display: flex; align-items: center; gap: 6px; min-width: 0; font: 600 12.5px/1.2 var(--font-body), system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bp-mini-badge .gu-rank > i { width: 9px; height: 4px; }
+.bp-mini-name {
+  font-family: var(--font-serif, Georgia), Georgia, 'Times New Roman', serif; font-weight: 500; font-variation-settings: 'SOFT' 60;
+  font-size: 18px; line-height: 1.15; color: var(--gu-parch); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bp-mini-text {
+  font: 500 14px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-dim);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.bp-mini-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; }
+.bp-mini-key { position: absolute; top: 6px; right: 6px; margin: 0 !important; }
+.bp-mini:has(.bp-mini-key) .bp-mini-badge { padding-right: 26px; }
+.bp-tag {
+  --c: var(--gu-dim);
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 999px;
+  font: 600 12.5px/1 var(--font-body), system-ui, sans-serif; color: color-mix(in srgb, var(--c) 82%, #fff);
+  background: color-mix(in srgb, var(--c) 12%, #0e0c0f); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 42%, transparent);
+}
+.bp-tag .gu-num { font: 600 12.5px/1 var(--gu-mono); }
+
+.bp-detail {
+  --gh-edge: color-mix(in srgb, var(--c) 60%, transparent); --gh-fill: rgba(12, 10, 13, 0.97); --gh-fill-hi: rgba(30, 25, 23, 0.97);
+  position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 2; width: max(100%, 300px); max-width: calc(100vw - 24px);
+  display: flex; flex-direction: column; gap: 6px; padding: 11px 13px 12px; pointer-events: none;
+  opacity: 0; visibility: hidden; translate: -50% 6px; transition: opacity 120ms var(--gu-ease), translate 120ms var(--gu-ease), visibility 0s linear 120ms;
+}
+.bp-detail[data-down] { bottom: auto; top: calc(100% + 8px); translate: -50% -6px; }
+.bp-slot:first-child .bp-detail { left: 0; translate: 0 6px; }
+.bp-slot:last-child .bp-detail { left: auto; right: 0; translate: 0 6px; }
+.bp-slot[data-open] .bp-detail { opacity: 1; visibility: visible; translate: -50% 0; transition: opacity 120ms var(--gu-ease), translate 120ms var(--gu-ease); }
+.bp-slot[data-open]:first-child .bp-detail, .bp-slot[data-open]:last-child .bp-detail { translate: 0 0; }
+.bp-detail-name { font-family: var(--font-serif, Georgia), Georgia, 'Times New Roman', serif; font-weight: 500; font-size: 21px; line-height: 1.1; color: var(--gu-parch); }
+.bp-detail-text { font: 500 15px/1.45 var(--font-body), system-ui, sans-serif; color: var(--gu-parch); }
+.bp-detail-note { font: 500 12.5px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
+.bp-detail-hint { border-radius: 8px; padding: 6px 9px; font: 600 13px/1.35 var(--font-body), system-ui, sans-serif; background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.bp-detail-hint[data-tone='set'] { color: var(--gu-good); }
+.bp-detail-hint[data-tone='evo'] { color: var(--gu-gold); }
+
+/* Phones: a tighter card (icon, badge, name); the text lives in the details. */
+.bp-strip[data-layout='landscape'] .bp-strip-cards, .bp-strip[data-layout='portrait'] .bp-strip-cards { gap: 6px; }
+.bp-strip[data-layout='landscape'] .bp-mini, .bp-strip[data-layout='portrait'] .bp-mini { min-height: 0; gap: 7px; padding: 7px 8px; align-items: center; }
+.bp-strip[data-layout='landscape'] .bp-mini-avatar, .bp-strip[data-layout='portrait'] .bp-mini-avatar { width: 32px; height: 32px; border-radius: 8px; }
+.bp-strip[data-layout='landscape'] .bp-mini-name, .bp-strip[data-layout='portrait'] .bp-mini-name { font-size: 15.5px; }
+.bp-strip[data-layout='portrait'] .bp-mini-avatar { display: none; }
+.bp-strip[data-layout='portrait'] .bp-mini { align-items: flex-start; padding: 7px 8px 8px; }
+.bp-strip[data-layout='portrait'] .bp-mini-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.bp-strip[data-layout='landscape'] .bp-detail, .bp-strip[data-layout='portrait'] .bp-detail { width: min(320px, calc(100vw - 24px)); }
+/* Upright phone: the details drop under the whole strip, centred (the cards are narrow). */
+.bp-strip[data-layout='portrait'] .bp-strip-cards { position: relative; }
+.bp-strip[data-layout='portrait'] .bp-slot { position: static; }
+.bp-strip[data-layout='portrait'] .bp-slot .bp-detail { left: 50%; right: auto; top: calc(100% + 8px); bottom: auto; translate: -50% -6px; }
+.bp-strip[data-layout='portrait'] .bp-slot[data-open] .bp-detail { translate: -50% 0; }
+
+/* While the strip is up: the active powers step above it, the coach steps aside. */
+html[data-dm-pick] .gh-pow-wrap:not([data-touch]) { bottom: calc(var(--sb, 14px) + 100px + 140px); }
+html[data-dm-pick] .fl-coach { opacity: 0; visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bp-strip, .bp-mini, .bp-detail { animation: none; transition: none; }
+  .bp-slot[data-open] .bp-mini { transform: none; }
 }
 
 /* ── Level-up toast: gold medal with the number (mono), serif title, light sweep ── */
@@ -1242,10 +1353,28 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
 .gh-downed[data-strip][data-layout='landscape'] { bottom: var(--sb); max-width: calc(100vw - 2 * 170px); }
 .gh-downed[data-strip][data-layout='portrait'] { bottom: auto; top: calc(var(--st) + 150px); }
 .gh-downed[data-strip][data-layout='wide'] { bottom: calc(var(--sb) + 8px); max-width: calc(100vw - 2 * 260px); }
+/* Son Direniş (shared/coop.ts LAST_STAND_TUNING): the whole team is down, the run
+   waits a few seconds. One HUD chip (danger accent) above the downed card. */
+.gh-downed:has(.gh-stand) { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.gh-stand {
+  display: inline-flex; align-items: center; gap: 7px; height: var(--chip-h); padding: 0 var(--chip-px) 0 10px;
+  border-radius: 999px; font: var(--chip-font); color: var(--gu-parch); white-space: nowrap; max-width: 100%;
+  background: color-mix(in srgb, var(--gu-danger-hi) 18%, #0e0c0f);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gu-danger-hi) 60%, transparent), 0 6px 18px rgba(0, 0, 0, 0.45);
+  animation: gh-downed-in 0.22s var(--gu-ease, ease-out) both, gh-stand-pulse 1.2s ease-in-out 0.22s infinite;
+}
+.gh-stand > svg { color: var(--gu-danger-hi); flex: none; }
+.gh-stand > b { font-weight: 700; color: #fff; }
+.gh-stand > .gu-num { font: var(--chip-num); color: var(--gu-danger-hi); }
+.gh-stand-tail { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--gu-parch); }
+.gh-downed-line[data-stand] > b { color: var(--gu-danger-hi); }
+.gh-downed-line[data-stand] > .gu-num { color: var(--gu-danger-hi); }
+.gh-downed:has([data-stand]) .gh-downed-card { --gh-edge: var(--gu-danger-hi); }
+@keyframes gh-stand-pulse { 50% { box-shadow: 0 0 0 1px var(--gu-danger-hi), 0 0 16px color-mix(in srgb, var(--gu-danger-hi) 45%, transparent); } }
 @keyframes gh-downed-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes gh-downed-pulse { 50% { transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) {
-  .gh-downed-card, .gh-downed[data-urgent] .gh-downed-ring { animation: none; }
+  .gh-downed-card, .gh-downed[data-urgent] .gh-downed-ring, .gh-stand { animation: none; }
   .gh-downed-fill { transition: none; }
 }
 

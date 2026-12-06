@@ -25,6 +25,7 @@ import {
   totalXpForRankLevel, weeklyChallenges, weeklyMutators, weeklySeed, xpToNext,
   type ChallengeState, type FloorModifierId, type GameModeId, type MonsterType, type PlayerClass,
   type PlayerRunStats, type RunPartyFacts, type RunProgress, type RunSummary, type ShopItem, type TileType,
+  LAST_STAND_TICKS,
 } from '../shared/types';
 import { META_UPGRADES, buyUpgrade, grantShards, metaBonuses, recordRun, upgradeCost, type MetaState, type MetaUpgradeId } from '../src/lib/meta-progression';
 
@@ -754,7 +755,7 @@ section('Server counters behind the objectives');
 
   broadcasts.length = 0;
   for (const p of playersOf(room).values()) { p.state.alive = false; p.state.hp = 0; p.totalDeaths = 99; p['respawnTimer'] = 9999; }
-  tick(room, 3);
+  for (let i = 0; i <= LAST_STAND_TICKS + 2 && room.getPhase() !== 'defeat'; i++) tick(room); // Son Direniş penceresi
   const sum = eventsOf<RunSummary>('game:run_summary').pop();
   check('the run summary carries the id, the party facts and per-player second-skill counts',
     sum !== undefined && sum.runId === first.runId && sum.party.bossKills.length === 1 && sum.players.every((p) => typeof p.secondaryUses === 'number'));

@@ -15,6 +15,7 @@ import {
   GOBLIN_LIFETIME_TICKS, TRIAL_TICKS, ambushCount, trialCount, formatRushTime, formatRushDelta,
   type GameModeId, type GameState, type PlayerClass, type RunEventPayload, type RunSummary, type MerchantOutcome,
   type DungeonRoom, type LootState, type RunPropState, type FloorEventId,
+  LAST_STAND_TICKS,
 } from '../shared/types';
 
 import { check, section, finish } from './lib/check';
@@ -192,7 +193,7 @@ section('Lanetli Sandık');
   check('clearing it pays out', prop.status === 'done' && runEvents('chest_reward').length === 1 && loot(room).size > lootBefore + 3,
     `${lootBefore} → ${loot(room).size}`);
   for (const pl of players(room).values()) { pl.state.alive = false; pl.state.hp = 0; pl['respawnTimer'] = 9999; }
-  tick(room, 2);
+  for (let i = 0; i <= LAST_STAND_TICKS + 2 && room.getPhase() !== 'defeat'; i++) tick(room); // Son Direniş penceresi
   const summary = eventsOf<RunSummary>('game:run_summary').pop();
   check('it counts as a completed event', (summary?.party.eventsCompleted ?? 0) === 1);
   room.destroy();
@@ -254,6 +255,8 @@ section('Diriliş Totemi');
   check('a wipe is caught once by the totem', room.getPhase() === 'playing' && [...players(room).values()].every((pl) => pl.state.alive) && totem.status === 'done');
   for (const pl of players(room).values()) { pl.state.alive = false; pl.state.hp = 0; pl['respawnTimer'] = 9999; }
   tick(room, 1);
+  check('…the second wipe opens Son Direniş, not an instant defeat', room.getPhase() !== 'defeat');
+  for (let i = 0; i <= LAST_STAND_TICKS + 2 && room.getPhase() !== 'defeat'; i++) tick(room); // Son Direniş penceresi
   check('…the second wipe ends the run', room.getPhase() === 'defeat');
   room.destroy();
 }

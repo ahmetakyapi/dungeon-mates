@@ -19,7 +19,7 @@ import type { SkillHost } from './SkillEffects';
 import {
   COOP_MIN_PARTY, SYNERGY_INFO, SYNERGY_TUNING, ZONE_SYNERGY, jointMoveFor,
   PING_TUNING, isPingKind, isEmoteId, EMOTE_TUNING, TICK_RATE,
-  REVIVE_TUNING, GHOST_TUNING, TEAM_GOAL_INFO, TEAM_GOAL_TUNING, GOAL_ACTIVE, GOAL_DONE, GOAL_FAILED,
+  REVIVE_TUNING, GHOST_TUNING, LAST_STAND_TUNING, LAST_STAND_TICKS, TEAM_GOAL_INFO, TEAM_GOAL_TUNING, GOAL_ACTIVE, GOAL_DONE, GOAL_FAILED,
   TEAM_REWARD_IDS, TEAM_REWARD_INFO, TEAM_REWARD_TUNING, LOOT_TUNING,
   COOP_ROOM_INFO, COOP_ROOM_TUNING, COOP_ROOM_KINDS, COOP_ROOM_DORMANT, COOP_ROOM_READY, COOP_ROOM_DONE,
   computeTeamAwards, isBossMonster, footTileX, footTileY, FOOT_DX, FOOT_DY, WEAPON_BY_ID,
@@ -104,9 +104,14 @@ export class CoopDirector {
   private readonly reviveCount = new Map<string, number>();
   private readonly reviveFirst = new Map<string, Player>();
   private readonly reviveSecond = new Map<string, Player>();
+  /** Bu tick'te ayaktaki bir kurtarıcının tuttuğu yerdekiler (yoksa Son Direniş hızı). */
+  private readonly reviveLiveHeld = new Set<string>();
   /** Bu katta takımın kalan oda-temizliği ruh dönüş hakkı (DOWN_TUNING.roomReturns). */
   private ghostReturnsLeft = 0;
   private calmTicks = 0;
+  /** Son Direniş: kalan tick (0 = pencere yok) ve bu katta açılan pencere sayısı. */
+  private lastStandTicks = 0;
+  private lastStandsThisFloor = 0;
 
   // --- hedef ve oylama ---
   private goal: TeamGoalState | undefined;
@@ -156,6 +161,8 @@ export class CoopDirector {
     this.reviveAcc.clear();
     this.ghostReturnsLeft = 0;
     this.calmTicks = 0;
+    this.lastStandTicks = 0;
+    this.lastStandsThisFloor = 0;
     this.goal = undefined;
     this.goalsDone = 0;
     this.goalsTotal = 0;
@@ -205,6 +212,7 @@ export class CoopDirector {
       claims: this.claims,
       rooms: this.rooms,
       ghostReturns: this.ghostReturnsLeft,
+      ...(this.lastStandTicks > 0 ? { lastStand: Math.ceil(this.lastStandTicks / TICK_RATE) } : {}),
     };
   }
 
@@ -737,6 +745,45 @@ export class CoopDirector {
       if (!p.state.alive) p.returnFromGhost(p.state.position, GHOST_TUNING.floorReturnHp);
     }
     this.ghostReturnsLeft = tuning ? tuning.roomReturns : 0;
+    this.lastStandTicks = 0;
+    this.lastStandsThisFloor = 0;
+  }
+
+  // ===========================================================================
+  // Son Direniş
+  // ===========================================================================
+
+  /**
+   * GameRoom.checkGameEnd'in takım kaybı anında çağırır (`[coop]`): pencere
+   * açıksa ya da şimdi açılabiliyorsa true (yenilgi bekler). `hope`: kaldırılabilir
+   * (kanayan) bir insan var mı — yoksa pencere bir şey değiştiremez, hemen biter.
+   * Pencerenin son tick'inde ya da kanayan kalmayınca false.
+   */
+  holdLastStand(hope: boolean): boolean {
+    if (this.host.isSolo()) return false;
+    if (this.lastStandTicks > 0) {
+      this.lastStandTicks -= 1;
+      if (this.lastStandTicks > 0 && hope) return true;
+      this.lastStandTicks = 0;
+      return false;
+    }
+    if (!hope || this.lastStandsThisFloor >= LAST_STAND_TUNING.perFloor) return false;
+    this.lastStandsThisFloor += 1;
+    this.lastStandTicks = LAST_STAND_TICKS;
+    this.host.announce('Son Direniş: yerdekiler birbirini kaldırabilir!');
+    return true;
+  }
+
+  /** Takım yeniden ayakta: açık pencere kurtuluşla kapanır. */
+  clearLastStand(): void {
+    if (this.lastStandTicks <= 0) return;
+    this.lastStandTicks = 0;
+    this.host.announce('Son Direniş kazanıldı, takım ayakta!');
+  }
+
+  /** Son Direniş penceresinde kalan tick (denetim betikleri). */
+  getLastStandTicks(): number {
+    return this.lastStandTicks;
   }
 
   /**
@@ -859,8 +906,14 @@ export class CoopDirector {
     count.clear();
     first.clear();
     second.clear();
+    // Son Direniş: yerde kanayan insan da yanındaki yerdekini kaldırabilir (yavaş).
+    const lastStand = this.lastStandTicks > 0;
+    const liveHeld = this.reviveLiveHeld;
+    liveHeld.clear();
     for (const [key, p] of this.host.players) {
-      if (!p.state.alive || p.away) continue;
+      if (p.away) continue;
+      const crawling = !p.state.alive;
+      if (crawling && !(lastStand && !p.state.isBot && p.canBeRevived())) continue;
       const input = this.host.getInput(key);
       if (!(input?.interactHeld ?? input?.interact)) continue;
       let target: Player | undefined;
@@ -876,6 +929,7 @@ export class CoopDirector {
       const id = target.state.id;
       const n = (count.get(id) ?? 0) + 1;
       count.set(id, n);
+      if (!crawling) liveHeld.add(id);
       if (n === 1) first.set(id, p);
       else if (n === 2) second.set(id, p);
     }
@@ -888,7 +942,8 @@ export class CoopDirector {
         continue;
       }
       const speeds = REVIVE_TUNING.speedByRevivers;
-      let acc = (this.reviveAcc.get(id) ?? 0) + speeds[Math.min(n, speeds.length - 1)];
+      const speed = speeds[Math.min(n, speeds.length - 1)] * (liveHeld.has(id) ? 1 : LAST_STAND_TUNING.downedReviveMult);
+      let acc = (this.reviveAcc.get(id) ?? 0) + speed;
       let done = false;
       while (acc >= 1 && !done) {
         acc -= 1;

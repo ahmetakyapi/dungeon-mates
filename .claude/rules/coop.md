@@ -58,7 +58,14 @@ bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectile
   kat başına dönüş hakkı: Kolay sınırsız · Normal 4 · Zor 2 · Kâbus 1), Diriliş Totemi de kaldırır;
   sonraki katta herkes %50 canla döner; kalan hak `CoopState.ghostReturns` ile istemciye gider (ruh kartı gerçek kuralı yazar:
   kaldırılamaz, oda temizlenince / sakinlikte ya da sonraki katta / Diriliş Totemi'yle döner). Yenilgi: hiçbir insan ayakta değilse ve (canlı biri yoksa ya da
-  ne kanayan insan ne dönüş hakkı kaldıysa) — `GameRoom.checkGameEnd`. Botlar kaldırmaya devam eder;
+  ne kanayan insan ne dönüş hakkı kaldıysa) — `GameRoom.checkGameEnd`. Önce Diriliş Totemi, sonra **Son Direniş**
+  (`LAST_STAND_TUNING`: 7 sn, kat başına 1; `CoopDirector.holdLastStand` / `clearLastStand`): kanayan bir insan varken yenilgi
+  pencere boyunca bekler, yerdekiler kanar ve sürünür, botlar kaldırır, yerde kanayan insan da yanındaki yerdekini R'yi tutarak
+  yarı hızla kaldırabilir (`downedReviveMult`); biri kalkarsa sefer sürer, kimse kalkmazsa ya da kanayan kalmazsa yenilgi. Kalan
+  saniye `CoopState.lastStand`; HUD'da yere düşme kartının üstünde kırmızı çip "Son Direniş · N sn · Birbirinizi Kaldırın"
+  (telefonda kartın tek satırına katlanır: "Son Direniş · N sn · yanındakini … kaldır"). Dokunmatikte etkileşim düğmesi yerdeki arkadaşın yanında
+  da çıkar (tutmak kanaldır). Sunucu tutulan R'yi (`interactHeld`) her girdide günceller (eskiden yalnız ilk girdide
+  kopyalanıyor, insanın basılı tutması kanala ulaşmıyordu). Denetim `check:revive`. Botlar kaldırmaya devam eder;
   solo kuralları değişmedi (bekleme süreli yeniden doğuş). Görünüm (`GameRenderer.renderDownedMarker` / `renderGhost`,
   `heroTransitions`): kanayan kahramanın başının üstünde herkesin gördüğü geri sayım halkası + saniye (kanal sürerken
   amber, son %30'da kırmızı nabız); ruh yarı saydam, soğuk tonlu, süzülüp salınan, arkasında yumuşak hale, yerde

@@ -40,6 +40,23 @@ Koç kartının kamera güvenli alanıyla ilişkisi (`hudBand.card`): `.claude/r
 
 Takım kararları (`CoopDock`) ve bekleyen kart seçimi çipi (`BuildPickChip`) sol sütunda: `.claude/rules/coop.md`.
 
+**Kart şeridi** (`BuildPick.tsx`, seviye ve tılsım teklifleri): tam ekran panel değil, üç küçük kart. Masaüstünde aksiyon
+çubuğunun üstünde (açıkken aktif güç sırası şeridin üstüne çıkar, koç gizlenir: `html[data-dm-pick]`), yatay telefonda
+iki kontrolün arasında altta (sol 140, sağ 192 px boşluk: düğme yayına binmez), dik telefonda üst bandın hemen altında
+(`--hud-band-end`; `hudBand.card` + `cardHard`: kamera kahramanı harita kenarında da altına alır). Masaüstü/yatay şerit
+`hudBand.foot`'a yazılır: kamera kahramanın ayağını aksiyon çubuğu gibi şeridin üstünde tutar. Hareketi kesmez:
+yalnız 1/2/3 (rakam satırı + tuş takımı; InputManager kullanmaz) seçer, 4 yeniden çeker (R etkileşim olduğu için
+eskiden R'ydi), Esc yakalama aşamasında şeridi kapatır (duraklatma menüsü ikinci Esc'te); yazı alanında ve Ctrl/Alt/Meta ile
+çalışmaz, düğmeler fareyle odak almaz (Boşluk saldırısı kartı seçmesin). Kartın ayrıntısı (metin, etiketlerin set
+ilerlemesi n/3, set ve evrim ipucu) üstüne gelince / odakta ya da dokunmatikte basılı tutunca (380 ms; bırakınca kapanır,
+seçmez) kartın üstünde açılır, dik telefonda şeridin altında. Yakında canavar yoksa kendiliğinden açılır, dövüş
+yaklaşınca çipe katlanır (B ya da çiple elle açılan şerit dövüşte de kalır); yerdeyken ve başka bir pencere açıkken
+görünmez. Solo (tek insan) şerit açıkken dünya durur; iki insanlı odada hiç durmaz.
+
+**Son Direniş** (`HUD.tsx` → `DownedCard`, `CoopState.lastStand`): bütün takım yerdeyken yere düşme kartının üstünde
+kırmızı çip "Son Direniş · N sn · Birbirinizi Kaldırın" (ruh: "Yerdekiler Birbirini Kaldırabilir"); telefonda ayrı çip yok,
+kartın tek satırı "Son Direniş · N sn · yanındakini … kaldır" olur (alt yuva kat notlarıyla paylaşılır); kural `.claude/rules/coop.md`.
+
 ## Duraklatma, seçimler, eğitim, önsöz
 
 Solo duraklatma: istemci isteği 2,5 sn'de bir yeniden bildirir (düşen olay kalıcı olmaz), kart/kutsama seçimi onaylanmazsa

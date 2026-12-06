@@ -27,6 +27,7 @@ import {
   SUMMON_ONLY_MONSTERS, MONSTER_ROLE, composePack, TELEGRAPH_LINE, dangerContains, DANGER_CIRCLE, DANGER_LINE,
   MINI_BOSS_BY_FLOOR, isMiniBoss, bossLore, BOSS_LAST_STAND_LINES,
   type MonsterType, type TileType, type DungeonRoom, type PlayerRunStats, type RunSummary, type RoomCategory,
+  LAST_STAND_TICKS,
 } from '../shared/types';
 
 import { check, section, finish } from './lib/check';
@@ -675,7 +676,7 @@ section('Run statistics and awards');
   broadcasts.length = 0;
   a['immunityTicks'] = 0; // the post-revive grace second
   a.takeDamage(1e9); b.takeDamage(1e9);
-  tick(room);
+  for (let i = 0; i <= LAST_STAND_TICKS + 2 && room.getPhase() !== 'defeat'; i++) tick(room); // Son Direniş penceresi
   const summary = lastEvent<RunSummary>('game:run_summary');
   check('defeat sends a run summary', room.getPhase() === 'defeat' && !!summary && summary.outcome === 'defeat');
   if (summary) {

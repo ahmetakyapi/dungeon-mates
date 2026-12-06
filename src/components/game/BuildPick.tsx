@@ -4,21 +4,28 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { usePickRetry } from './usePickRetry';
 import type { BuildOfferState, PlayerState, RelicTag, TalentBranch } from '../../../shared/types';
 import {
-  OFFER_SOURCE_LABEL, RELIC_MAX_RANK, RELIC_TAGS, RELIC_TAG_INFO, TALENT_BRANCH_NAMES,
+  OFFER_SOURCE_LABEL, RELIC_MAX_RANK, RELIC_TAG_INFO, TALENT_BRANCH_NAMES,
   computeBuild, decodeRelics, describeCard, type CardView,
 } from '../../../shared/types';
-import { Button, Chip, KeyHint, Modal, Icon, type IconName } from './ui';
+import { KeyHint, Icon, type IconName } from './ui';
+import { hudBand, writeHudColumn, writeHudFoot } from '@/game/renderer/hudBand';
+
+export type BuildPickLayout = 'wide' | 'landscape' | 'portrait';
 
 type BuildPickProps = {
   offer: BuildOfferState;
   player: PlayerState;
   onPick: (cardId: string) => void;
   onReroll: () => void;
-  /** Close without choosing; the offer waits on the server (chip in the HUD). */
+  /** Put away without choosing; the offer waits on the server (chip in the HUD). */
   onDefer: () => void;
+  layout: BuildPickLayout;
+  touch: boolean;
 };
 
 const SET_MAX = 3;
+/** Holding a card this long opens its details instead of picking it (touch). */
+const LONG_PRESS_MS = 380;
 
 /** The branch choice keeps the branch colours the talent tree always had. */
 const BRANCH_COLOR: Record<TalentBranch, string> = {
@@ -27,15 +34,29 @@ const BRANCH_COLOR: Record<TalentBranch, string> = {
   branch_c: '#6cc47a',
 };
 
+/** Card keys: the digit row and the keypad. Nothing in InputManager uses them. */
+const PICK_CODES: Record<string, number> = {
+  Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2,
+};
+const REROLL_CODES = new Set(['Digit4', 'Numpad4']);
+
+function typing(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+}
+
 /**
  * Güç seçimi — one of three cards: the branch's next talent, a relic (new or
  * a rank up) or a small boon. Level-ups and relic rewards (treasure, champion,
- * boss, altar) share it. No countdown: the offer waits on the server, the
- * dungeon never pauses for it, and it only opens by itself when no monster is
- * close (page.tsx). Esc puts it away for later.
+ * boss, altar) share it. A compact strip, never a wall: above the action bar
+ * on desktop, between the two touch controls on a sideways phone, under the top
+ * row on an upright one. The hero keeps moving while it is up (it listens only
+ * to 1/2/3, 4 and Esc); a card opens its details on hover, focus or a long
+ * press. No countdown: the offer waits on the server. Esc puts it away (chip, B).
  */
-export function BuildPick({ offer, player, onPick, onReroll, onDefer }: BuildPickProps) {
+export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, touch }: BuildPickProps) {
   const [chosen, setChosen] = useState<string | null>(null);
+  const [peek, setPeek] = useState<number | null>(null);
   const pickedRef = useRef(false);
   const owned = useMemo(() => decodeRelics(player.relics), [player.relics]);
   const counts = useMemo(() => computeBuild(owned).tagCounts, [owned]);
@@ -45,6 +66,7 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer }: BuildPic
   useEffect(() => {
     pickedRef.current = false;
     setChosen(null);
+    setPeek(null);
   }, [offerKey]);
 
   const views = useMemo(
@@ -67,96 +89,132 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer }: BuildPic
 
   const canReroll = offer.rerollable && offer.rerolls > 0 && chosen === null;
 
+  // Keys: 1/2/3 pick, 4 rerolls, Esc puts the strip away. Movement, attack and
+  // skills (WASD, Space, E, C, Q, F, R, Shift) are left to the game.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      const idx = e.key === '1' ? 0 : e.key === '2' ? 1 : e.key === '3' ? 2 : -1;
-      if (idx >= 0 && idx < views.length) { e.preventDefault(); choose(views[idx].id); return; }
-      if (e.code === 'KeyR' && canReroll) { e.preventDefault(); onReroll(); }
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      const idx = PICK_CODES[e.code];
+      if (idx !== undefined && idx < views.length) { e.preventDefault(); choose(views[idx].id); return; }
+      if (REROLL_CODES.has(e.code) && canReroll) { e.preventDefault(); onReroll(); }
+    };
+    // Capture: Esc closes the strip before the pause menu's handler sees it.
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.repeat || typing(e.target)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onDefer();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [views, choose, canReroll, onReroll]);
+    window.addEventListener('keydown', onEsc, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onEsc, true);
+    };
+  }, [views, choose, canReroll, onReroll, onDefer]);
+
+  // [camera-safe] Upright phone: the strip hangs from the top row, where the
+  // camera would park the hero — it eases the hero below, like the coach card.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // Desktop and sideways phone: it stands on the bottom edge, and the camera
+  // keeps the hero's feet above it (hudBand.foot), as above the ability bar.
+  // Re-measured twice a second: the top row it hangs from grows and shrinks.
+  useEffect(() => {
+    const measure = () => {
+      if (layout === 'portrait') {
+        writeHudColumn(hudBand.card, rootRef.current);
+        if (hudBand.card.bottom > 0) hudBand.card.bottom += 12; // room for the hero's name label
+        hudBand.cardHard = true;
+        hudBand.version++;
+      } else {
+        writeHudFoot(rootRef.current);
+      }
+    };
+    measure();
+    const t = window.setInterval(measure, 500);
+    return () => {
+      window.clearInterval(t);
+      if (layout === 'portrait') { writeHudColumn(hudBand.card, null); hudBand.cardHard = false; hudBand.version++; }
+      else writeHudFoot(null);
+    };
+  }, [layout, views.length]);
+
+  // The coach and the active-power row step aside while the strip is up (game-ui.css).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-dm-pick', '');
+    return () => root.removeAttribute('data-dm-pick');
+  }, []);
 
   if (views.length === 0) return null;
 
   const branchPick = player.talentBranch === null && views.every((v) => v.kind === 'talent');
   const isLevel = offer.source === 'level';
   const title = branchPick ? 'Yolunu Seç' : isLevel ? 'Gücünü Seç' : 'Tılsım Seç';
-  const lede = branchPick
-    ? 'Bu seçim seferin sonuna kadar geçerli; sonraki ustalıkların bu daldan gelir.'
-    : isLevel
-      ? 'Bir ustalık, bir tılsım ya da küçük bir lütuf. Aynı türden tılsımlar set olur.'
-      : 'Üçünden birini al. Aynı türden iki ve üç tılsım set bonusu açar.';
-  const heldTags = RELIC_TAGS.filter((t) => counts[t] > 0);
+  const source = isLevel ? `Seviye ${player.level}` : OFFER_SOURCE_LABEL[offer.source];
+  const compact = layout !== 'wide';
 
   return (
-    <Modal open onClose={onDefer} labelledBy="build-pick-title" width={1000}>
-      <div className="bp-root flex max-h-[calc(100dvh-24px)] flex-col gap-4 overflow-y-auto p-2 sm:gap-6">
-        <header className="flex flex-col items-center gap-1.5 text-center sm:gap-2">
-          <div className="flex flex-wrap items-center justify-center gap-1">
-            <Chip color="var(--gu-gold)" solid>
-              <Icon name={isLevel ? 'up' : offer.source === 'boss' ? 'crown' : 'chest'} size={16} />
-              {isLevel ? `Seviye ${player.level}` : OFFER_SOURCE_LABEL[offer.source]}
-            </Chip>
-            {offer.queued > 0 && <Chip color="var(--gu-dim)">Sırada {offer.queued} seçim daha</Chip>}
-          </div>
-          <h2 id="build-pick-title" className="gu-title gu-title--lg">{title}</h2>
-          <p className="bp-lede gu-lede max-w-[56ch] max-sm:text-[15px]">{lede}</p>
-        </header>
-
-        <div className="grid items-stretch gap-3 sm:grid-cols-3 sm:gap-4">
-          {views.map((v, i) => (
-            <PickCard
-              key={v.id}
-              view={v}
-              index={i}
-              player={player}
-              counts={counts}
-              branchPick={branchPick}
-              selected={chosen === v.id}
-              disabled={chosen !== null && chosen !== v.id}
-              onChoose={choose}
-            />
-          ))}
-        </div>
-
-        <footer className="flex flex-col items-center gap-2.5 sm:flex-row sm:justify-between">
-          <div className="flex min-h-[30px] flex-wrap items-center justify-center gap-0.5 sm:justify-start">
-            {heldTags.length === 0 ? (
-              <span className="gu-label">Henüz setin yok: aynı türden üç tılsım topla.</span>
-            ) : (
-              <>
-                <span className="gu-label mr-1">Setlerin</span>
-                {heldTags.map((t) => (
-                  <Chip key={t} color={RELIC_TAG_INFO[t].color}>
-                    <Icon name={RELIC_TAG_INFO[t].icon as IconName} size={16} />
-                    {RELIC_TAG_INFO[t].name} <span className="gu-num">{Math.min(counts[t], SET_MAX)}/{SET_MAX}</span>
-                  </Chip>
-                ))}
-              </>
-            )}
-          </div>
-          <div className="flex flex-none flex-wrap items-center justify-center gap-2">
-            <Button size="sm" variant="quiet" onClick={onDefer}>
-              Sonra Seç <span className="max-sm:hidden"><KeyHint>Esc</KeyHint></span>
-            </Button>
-            {offer.rerollable && (
-              <Button size="sm" onClick={onReroll} disabled={!canReroll} aria-label={`Yeniden Çek, ${offer.rerolls} hak`}>
-                <Icon name="copy" size={16} />
-                Yeniden Çek <span className="gu-num">({offer.rerolls})</span>
-                <span className="max-sm:hidden"><KeyHint>R</KeyHint></span>
-              </Button>
-            )}
-          </div>
-        </footer>
+    <div
+      ref={rootRef}
+      className="gu bp-strip"
+      data-layout={layout}
+      data-touch={touch ? '' : undefined}
+      role="dialog"
+      aria-label={`${source}: ${title}`}
+    >
+      <div className="bp-strip-head">
+        <span className="bp-strip-title">
+          <Icon name={isLevel ? 'up' : offer.source === 'boss' ? 'crown' : 'chest'} size={16} />
+          <span className="bp-strip-source">{source}</span>
+          <b>{title}</b>
+          {offer.queued > 0 && <span className="bp-strip-queue"><span className="gu-num">+{offer.queued}</span> sırada</span>}
+        </span>
+        {branchPick && !compact && <span className="bp-strip-lede">Seferin sonuna kadar geçerli</span>}
+        <span className="bp-strip-actions">
+          {offer.rerollable && (
+            <button type="button" className="bp-strip-btn" onClick={onReroll} disabled={!canReroll}
+              onMouseDown={(e) => e.preventDefault()} aria-label={`Yeniden Çek, ${offer.rerolls} hak`}>
+              <Icon name="copy" size={16} />
+              {!compact && <span>Yeniden Çek</span>}
+              <span className="gu-num">{offer.rerolls}</span>
+              {!touch && <KeyHint>4</KeyHint>}
+            </button>
+          )}
+          <button type="button" className="bp-strip-btn" onClick={onDefer} onMouseDown={(e) => e.preventDefault()}
+            aria-label="Sonra Seç">
+            {compact ? <Icon name="x" size={16} /> : <span>Sonra</span>}
+            {!touch && <KeyHint>Esc</KeyHint>}
+          </button>
+        </span>
       </div>
-    </Modal>
+
+      <div className="bp-strip-cards" onPointerLeave={(e) => { if (e.pointerType === 'mouse') setPeek(null); }}>
+        {views.map((v, i) => (
+          <StripCard
+            key={v.id}
+            view={v}
+            index={i}
+            player={player}
+            counts={counts}
+            branchPick={branchPick}
+            selected={chosen === v.id}
+            disabled={chosen !== null && chosen !== v.id}
+            open={peek === i}
+            compact={compact}
+            touch={touch}
+            flipDown={layout === 'portrait'}
+            onPeek={setPeek}
+            onChoose={choose}
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 
-function PickCard({
-  view, index, player, counts, branchPick, selected, disabled, onChoose,
+function StripCard({
+  view, index, player, counts, branchPick, selected, disabled, open, compact, touch, flipDown, onPeek, onChoose,
 }: {
   view: CardView;
   index: number;
@@ -165,65 +223,105 @@ function PickCard({
   branchPick: boolean;
   selected: boolean;
   disabled: boolean;
+  open: boolean;
+  compact: boolean;
+  touch: boolean;
+  flipDown: boolean;
+  onPeek: (i: number | null) => void;
   onChoose: (id: string) => void;
 }) {
   const branchInfo = view.talent ? TALENT_BRANCH_NAMES[player.class][view.talent.branch] : null;
   const color = branchPick && view.talent ? BRANCH_COLOR[view.talent.branch] : view.color;
+  const badge = branchPick && branchInfo ? `${branchInfo.name} Dalı` : view.badge;
+  const name = branchPick && branchInfo ? branchInfo.name : view.name;
+
+  // Touch: a tap picks, a long press opens the details (release closes them, no pick).
+  const pressTimer = useRef<number | null>(null);
+  const longPressed = useRef(false);
+  const clearPress = () => { if (pressTimer.current !== null) { window.clearTimeout(pressTimer.current); pressTimer.current = null; } };
+  useEffect(() => clearPress, []);
+
   return (
-    <button
-      type="button"
-      onClick={() => onChoose(view.id)}
-      disabled={disabled}
-      className="bp-card gu-panel gu-card h-full gap-2.5 p-4 sm:p-5"
-      data-tone="class"
-      data-chosen={selected ? '' : undefined}
-      style={{ ['--c' as string]: color } as CSSProperties}
-    >
-      <span className="flex w-full items-center gap-2.5">
-        <span className="bp-avatar gu-avatar max-sm:!h-10 max-sm:!w-10" style={{ ['--c' as string]: selected ? 'var(--gu-gold)' : color } as CSSProperties}>
-          <Icon name={(selected ? 'check' : view.icon) as IconName} size={24} />
+    <div className="bp-slot" data-open={open ? '' : undefined}>
+      <button
+        type="button"
+        className="bp-mini"
+        disabled={disabled}
+        data-chosen={selected ? '' : undefined}
+        style={{ ['--c' as string]: color } as CSSProperties}
+        aria-describedby={`bp-detail-${index}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') onPeek(index); }}
+        onFocus={() => onPeek(index)}
+        onBlur={() => onPeek(null)}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'mouse') return;
+          longPressed.current = false;
+          clearPress();
+          pressTimer.current = window.setTimeout(() => { longPressed.current = true; onPeek(index); }, LONG_PRESS_MS);
+        }}
+        onPointerUp={(e) => { if (e.pointerType !== 'mouse') { clearPress(); if (longPressed.current) onPeek(null); } }}
+        onPointerCancel={() => { clearPress(); if (longPressed.current) onPeek(null); }}
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={() => {
+          if (longPressed.current) { longPressed.current = false; return; }
+          onChoose(view.id);
+        }}
+      >
+        <span className="bp-mini-avatar" style={{ ['--c' as string]: selected ? 'var(--gu-gold)' : color } as CSSProperties}>
+          <Icon name={(selected ? 'check' : view.icon) as IconName} size={compact ? 18 : 22} />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-semibold leading-tight" style={{ color }}>
-            {branchPick && branchInfo ? `${branchInfo.name} Dalı` : view.badge}
+        <span className="bp-mini-body">
+          <span className="bp-mini-badge" style={{ color }}>
+            {badge}
+            {view.kind === 'relic' && view.rank !== undefined && (
+              <span className="gu-rank" aria-label={`Derece ${view.rank} / ${RELIC_MAX_RANK}`}>
+                {Array.from({ length: RELIC_MAX_RANK }, (_, r) => <i key={r} data-on={r < view.rank! ? '' : undefined} />)}
+              </span>
+            )}
           </span>
-          {view.kind === 'relic' && view.rank !== undefined && (
-            <span className="gu-rank mt-1.5" aria-label={`Derece ${view.rank} / ${RELIC_MAX_RANK}`}>
-              {Array.from({ length: RELIC_MAX_RANK }, (_, r) => <i key={r} data-on={r < view.rank! ? '' : undefined} />)}
+          <span className="bp-mini-name">{name}</span>
+          {!compact && <span className="bp-mini-text">{branchPick && branchInfo ? branchInfo.description : view.text}</span>}
+          {!compact && view.tags.length > 0 && (
+            <span className="bp-mini-tags">
+              {view.tags.map((t) => <TagCount key={t} tag={t} counts={counts} upgrade={!!view.upgrade} />)}
+              {(view.setHint || view.evolutionHint) && <Icon name="spark" size={14} color="var(--gu-gold)" />}
             </span>
           )}
         </span>
-        <span className="max-sm:hidden"><KeyHint>{index + 1}</KeyHint></span>
-      </span>
-      <span className="bp-name gu-name mt-1 text-[23px] sm:text-[25px]">{view.name}</span>
-      <span className="bp-text text-[15px] leading-relaxed text-[color:var(--gu-dim)]">{view.text}</span>
-      {branchPick && branchInfo && <span className="gu-label">{branchInfo.description}</span>}
-      {view.tags.length > 0 && (
-        <span className="mt-auto flex flex-wrap gap-0.5 pt-1">
-          {view.tags.map((t) => {
-            const now = counts[t];
-            const after = view.upgrade ? now : now + 1;
-            return (
-              <Chip key={t} color={RELIC_TAG_INFO[t].color}>
-                <Icon name={RELIC_TAG_INFO[t].icon as IconName} size={16} />
-                {RELIC_TAG_INFO[t].name}
-                <span className="gu-num">{Math.min(after, SET_MAX)}/{SET_MAX}</span>
-              </Chip>
-            );
-          })}
-        </span>
-      )}
-      {view.setHint && (
-        <span className="gu-well block w-full px-3 py-2 text-[13px] font-semibold leading-snug text-[color:var(--gu-good)]">
-          Set: {view.setHint}
-        </span>
-      )}
-      {view.evolutionHint && (
-        <span className="gu-well block w-full px-3 py-2 text-[13px] font-semibold leading-snug text-[color:var(--gu-gold)]">
-          {view.evolutionHint}
-        </span>
-      )}
-    </button>
+        {!touch && <KeyHint className="bp-mini-key">{index + 1}</KeyHint>}
+      </button>
+
+      {/* Details: hover / focus (mouse, keyboard) or a long press (touch). */}
+      <div id={`bp-detail-${index}`} className="bp-detail gh-frame" data-down={flipDown ? '' : undefined} role="tooltip"
+        style={{ ['--c' as string]: color } as CSSProperties}>
+        <span className="bp-mini-badge" style={{ color }}>{badge}</span>
+        <span className="bp-detail-name">{view.name}</span>
+        <span className="bp-detail-text">{view.text}</span>
+        {branchPick && branchInfo && <span className="bp-detail-note">{branchInfo.description} · seferin sonuna kadar geçerli</span>}
+        {view.tags.length > 0 && (
+          <span className="bp-mini-tags">
+            {view.tags.map((t) => <TagCount key={t} tag={t} counts={counts} upgrade={!!view.upgrade} named />)}
+          </span>
+        )}
+        {view.setHint && <span className="bp-detail-hint" data-tone="set">Set: {view.setHint}</span>}
+        {view.evolutionHint && <span className="bp-detail-hint" data-tone="evo">{view.evolutionHint}</span>}
+        {touch && <span className="bp-detail-note">Bırakınca kapanır · seçmek için dokun</span>}
+      </div>
+    </div>
+  );
+}
+
+/** A tag with the set progress this card would reach (n/3). */
+function TagCount({ tag, counts, upgrade, named = false }: { tag: RelicTag; counts: Record<RelicTag, number>; upgrade: boolean; named?: boolean }) {
+  const info = RELIC_TAG_INFO[tag];
+  const after = upgrade ? counts[tag] : counts[tag] + 1;
+  return (
+    <span className="bp-tag" style={{ ['--c' as string]: info.color } as CSSProperties} title={`${info.name} seti ${Math.min(after, SET_MAX)}/${SET_MAX}`}>
+      <Icon name={info.icon as IconName} size={14} />
+      {named && info.name}
+      <span className="gu-num">{Math.min(after, SET_MAX)}/{SET_MAX}</span>
+    </span>
   );
 }
 
@@ -232,7 +330,8 @@ export function BuildPickChip({ offer, onOpen }: { offer: BuildOfferState; onOpe
   const label = offer.source === 'level' ? 'Güç Seçimi Bekliyor' : 'Tılsım Seçimi Bekliyor';
   const count = offer.queued + 1;
   return (
-    <button type="button" className="gu-chip gu-ready pointer-events-auto" style={{ ['--c' as string]: 'var(--gu-gold)' } as CSSProperties} onClick={onOpen}>
+    <button type="button" className="gu-chip gu-ready pointer-events-auto" style={{ ['--c' as string]: 'var(--gu-gold)' } as CSSProperties}
+      onClick={onOpen} onMouseDown={(e) => e.preventDefault()}>
       <Icon name="up" size={16} />
       {label}
       {count > 1 && <span className="gu-num">×{count}</span>}

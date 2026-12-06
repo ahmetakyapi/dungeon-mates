@@ -1764,6 +1764,9 @@ export class GameRoom {
         : undefined;
       // Preserve one-shot flags that haven't been processed yet
       existing.interact = input.interact || existing.interact;
+      // Held R drives the revive channel (CoopDirector.updateRevives); it was
+      // only copied on the first input, so a held key never reached the channel.
+      existing.interactHeld = input.interactHeld === true;
       existing.dodge = input.dodge || existing.dodge;
       // Don't overwrite attack/ability — they're set via separate events
     } else {
@@ -4093,8 +4096,10 @@ export class GameRoom {
       // Bots carry a fallen human only while a way back exists: a bleeding human
       // (they revive) or a ghost with a room-clear return left this floor.
       const lost = !humanUp && !(anyAlive && (humanBleeding || this.coop.getGhostReturnsLeft() > 0));
-      // Diriliş Totemi: takım tümden düşerse bir kez herkesi kaldırır.
-      if (lost && this.players.size > 0 && !this.events.rescueWipe()) {
+      // Diriliş Totemi: takım tümden düşerse bir kez herkesi kaldırır. [coop] Yoksa
+      // Son Direniş penceresi: kanayan insan varken yenilgi birkaç saniye bekler.
+      if (!lost) this.coop.clearLastStand();
+      if (lost && this.players.size > 0 && !this.events.rescueWipe() && !this.coop.holdLastStand(humanBleeding)) {
         this.emitRunSummary('defeat');
         this.setPhase('defeat');
         this.io.to(this.roomCode).emit('game:defeat');

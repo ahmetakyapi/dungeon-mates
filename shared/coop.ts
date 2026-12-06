@@ -252,6 +252,24 @@ export const REVIVE_TUNING = {
 } as const;
 
 /**
+ * Son Direniş: takımda ayaktaki son insan da düşünce sefer hemen bitmez.
+ * `windowSec` boyunca yerdekiler kanamaya ve sürünmeye devam eder, botlar
+ * kaldırmayı sürdürür; yerde kanayan bir insan da yanındaki yerdeki arkadaşını
+ * (R'yi tutarak) `downedReviveMult` hızıyla kaldırabilir. Pencerede tek bir
+ * kaldırma seferi kurtarır; kimse kalkmazsa (ya da kanayan insan kalmazsa)
+ * yenilgi. Kat başına `perFloor` kez açılır (ikinci silinme hemen biter).
+ * Diriliş Totemi önce gelir. Tek kişilik seferde yok.
+ */
+export const LAST_STAND_TUNING = {
+  windowSec: 7,
+  /** Yerdeki kurtarıcının kanal hızı (ayaktakinin oranı). */
+  downedReviveMult: 0.5,
+  perFloor: 1,
+} as const;
+
+export const LAST_STAND_TICKS = LAST_STAND_TUNING.windowSec * TICK_RATE;
+
+/**
  * Son nefes → ruh. Takımda düşen oyuncu yerde kan kaybeder: bu süre içinde bir
  * arkadaşı (ya da bot) kaldırmazsa ruh olur. Ruh savaşmaz, hedef alınmaz, yavaşça
  * süzülür; takım bir odayı temizleyince (ya da ortalık `calmReturnTicks` sakin
@@ -511,6 +529,8 @@ export type CoopState = {
   rooms: CoopRoomState[];
   /** Bu katta kalan ruh dönüş hakkı (takımın ortak hakkı; `DOWN_TUNING.roomReturns`). */
   ghostReturns: number;
+  /** Son Direniş penceresinde kalan saniye (yoksa alan yok; `LAST_STAND_TUNING`). */
+  lastStand?: number;
   /** Yerdeki oyuncuların "son nefes" bayrağı yok: `alive: false` + sürünme yeter. */
 };
 

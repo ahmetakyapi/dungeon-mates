@@ -21,7 +21,8 @@ verir — `SET_DEPTH_PER_EXTRA`, kalkan hariç), silah + tılsım silahı evrilt
 ve tılsım ödülleri (hazine/şampiyon şansla, boss her zaman, sunak şansla, dükkân) aynı "üçten
 birini seç" teklifidir: `GameState.buildOffers[id]` (kartlar `t:` ustalık, `r:` tılsım ya da
 derece, `b:` lütuf), `player:pick_card` / `player:reroll_cards`. Teklif sunucuda bekler, oyun
-durmaz; istemci (`game/BuildPick.tsx`) yakında canavar yoksa açar, yoksa HUD'da çip (B).
+durmaz; istemci (`game/BuildPick.tsx`, hareketi kesmeyen üç kartlık şerit, 1/2/3 · 4 yeniden çek) yakında canavar
+yoksa açar, dövüşte HUD'da çip (B); yerleşim `.claude/rules/hud.md` → Kart şeridi.
 Bütün etkiler `server/RelicEffects.ts`'te (GameRoom'da yalnız kanca); botlar
 `botPickCard`. Görünüm: `renderer/RelicFx.ts` (ruhlar, evrim halesi), `BuildSheet` (tılsım,
 derece, set ilerlemesi, Sınıf Uyumu).
