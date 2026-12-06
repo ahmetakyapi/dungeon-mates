@@ -18,7 +18,8 @@ Dövüşte (yakında uyanık canavar ya da boss fazı; son canavardan ~2,5 sn so
 `html[data-dm-combat]` koyar: mücadele listesi ve kat hedefinin ayrıntısı çipe katlanır, koç ipucu gizlenir
 (`game-ui.css`). "Oda N/M" yalnız yerel kahramanın o kattaki ilk girişinde, küçük ve üstte, boss'ta ve
 telefonda hiç (sayı haritanın "girilen oda" sayısı). Takım arkadaşı duyurusu ("X düştü!") solda parti
-çerçevelerinin altında; kat notları masaüstünde kat başlığının hemen altında, küçük çip, ~3 sn'de solar, en çok
+çerçevelerinin altında, sol sütunun akışında (`dockExtra`: karar çipi ve `BuildPickChip` ile üst üste değil, alt alta; eskiden
+%36'da mutlak konumluydu ve kart seçimi çipinin üstüne biniyordu); kat notları masaüstünde kat başlığının hemen altında, küçük çip, ~3 sn'de solar, en çok
 iki tane, dövüşte daha soluk (merkez oyun alanına girmez; yatay telefonda iki kontrol arasında, koç ise kat başlığının altında). Kat hedefi ayrı
 bir not olarak çıkmaz: izleyicideki hedef çipi kısa süre parlar (`data-fresh`). Bağlam koçu masaüstünde altta.
 Kat girişi başlığı yatay telefonda tek satır, küçük, kurallar çipsiz ve daha erken (3,6 sn, yükleme perdesi dahil) katlanır.
@@ -39,6 +40,20 @@ uzanır, küçük ve iki satır; dik telefonda tam genişlikte kontrollerin heme
 Koç kartının kamera güvenli alanıyla ilişkisi (`hudBand.card`): `.claude/rules/rendering.md` → Kamera.
 
 Takım kararları (`CoopDock`) ve bekleyen kart seçimi çipi (`BuildPickChip`) sol sütunda: `.claude/rules/coop.md`.
+
+**Boss fazında takım şeridi** (`CoopStrip` `fold`, `[boss-fold]`): orta sütunda boss çubuğu ve faz kartı var, şerit altına
+çip yığmaz. Telefonda (iki yönde) Takım Hedefi orta sütundan çıkar: sağ sütunda mücadele izleyicisinin altında küçük çip
+(`CoopGoalSide` → HUD `sideExtra`, `.gu-hud-side`; ad + sayı, kural ipucunda — sol sütun yatayda joystick'e iniyordu); uyum duyurusu ("Çapraz Ateş Emir + …") HUD'da hiç çıkmaz — adı zaten dünyada çiftin üstünde
+yükselir (`CoopFx`). Masaüstünde ikisi de kalır, duyuru küçük çip (`calloutSmall`). Boss dışında şerit değişmedi.
+
+**Güç Küreleri** (`PowerHud`, "Öfke 11"): masaüstünde aksiyon çubuğunun üstünde; dokunmatikte sağ sütunun akışında
+(`.gu-hud-side`, Takım Hedefi'nin altında; yatayda yalnız halka + saniye, ad ipucunda) — eskiden sabit `top: 96px` ile yatay
+telefonda boss çubuğunun sayılarına biniyordu. Dik telefonda yere düşme şeridi bütün üst sıranın altında (`--hud-band-end`;
+sabit 150 px boss fazında boss çubuğunun üstündeydi).
+
+**Dokunma kontrollerinin kenarları** (`TouchControls.publishArc`): `--touch-joy-w` (soldan joystick'in sağ kenarı + boşluk) ve
+`--touch-arc-w` (sağdan düğme yayının en soldaki diski, bağlamsal etkileşim düğmesi dahil, + boşluk) `<html>`'e yazılır. Yatay
+telefonda kat notu yuvası ve hikâye kartı bu ikisinin arasında (eski `62vh` kenarı etkileşim düğmesinin altına giriyordu).
 
 **Kart şeridi** (`BuildPick.tsx`, seviye ve tılsım teklifleri): tam ekran panel değil, üç küçük kart. Masaüstünde aksiyon
 çubuğunun üstünde (açıkken aktif güç sırası şeridin üstüne çıkar, koç gizlenir: `html[data-dm-pick]`), yatay telefonda

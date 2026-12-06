@@ -41,7 +41,7 @@ import { Button, Chip, Panel, Icon, Screen, CLASS_ICON } from '@/components/game
 import { GameErrorBoundary } from '@/components/game/ErrorBoundary';
 import { JoinPrompt } from '@/components/game/JoinPrompt';
 import { useTransitionRouter } from '@/components/fx/PageTransition';
-import { CoopDock, CoopStrip } from '@/components/game/coop/CoopStrip';
+import { CoopDock, CoopGoalSide, CoopStrip } from '@/components/game/coop/CoopStrip';
 import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
 import type { PlayerInput, GamePhase, PlayerState } from '../../../shared/types';
@@ -1508,17 +1508,44 @@ function GamePage() {
           onPause={phase === 'playing' || phase === 'boss' ? openPauseMenu : undefined}
           trackerSlot={setTrackerSlot}
           coopExtra={gameState.coop ? (
-            <CoopStrip gameState={gameState} localId={playerId} compact={isTouchDevice} onAction={handleCoopAction} />
+            <CoopStrip gameState={gameState} localId={playerId} compact={isTouchDevice} onAction={handleCoopAction}
+              fold={phase === 'boss' ? (isTouchDevice ? 'bossPhone' : 'boss') : 'none'} />
           ) : undefined}
-          dockExtra={(gameState.coop || (buildOffer && localPlayer && !buildStripShown && !otherOverlay && !gameOverStats)) ? (
+          dockExtra={(gameState.coop || teammateNotice || (buildOffer && localPlayer && !buildStripShown && !otherOverlay && !gameOverStats)) ? (
             <>
               {gameState.coop && <CoopDock gameState={gameState} localId={playerId} compact={isTouchDevice} onAction={handleCoopAction} />}
               {/* Waiting card pick: in the side column with the other pending decisions, never over the heroes. */}
               {buildOffer && localPlayer && !buildStripShown && !otherOverlay && !gameOverStats && (
                 <div className="gu gu-hud-tap"><BuildPickChip offer={buildOffer} onOpen={openBuildPick} /></div>
               )}
+              {/* Teammate events ("X düştü!"): in the same column flow, under the party
+                  frames they are about, so they stack with the chips above instead of
+                  sitting on them (was an absolute card at 36%, over the card-pick chip). */}
+              <AnimatePresence>
+                {teammateNotice && (
+                  <motion.div
+                    key={teammateNotice.at}
+                    className="gu pointer-events-none"
+                    initial={{ opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -8 }}
+                    transition={{ duration: 0.25, ease: EASE }}
+                    role="status"
+                  >
+                    <Panel hud tone={teammateNotice.tone === 'danger' ? 'danger' : 'good'} className="flex items-center gap-2 px-3 py-1 text-[14px] font-semibold">
+                      <Icon
+                        name={teammateNotice.tone === 'danger' ? 'skull' : 'up'}
+                        size={16}
+                        color={teammateNotice.tone === 'danger' ? 'var(--gu-danger-hi)' : 'var(--gu-good)'}
+                      />
+                      {teammateNotice.text}
+                    </Panel>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </>
           ) : undefined}
+          sideExtra={gameState.coop && phase === 'boss' && isTouchDevice ? <CoopGoalSide gameState={gameState} /> : undefined}
           topRightExtra={coopLive && isTouchDevice ? <PingButton onOpen={openPingWheel} small /> : undefined}
           onMapPing={gameState.coop ? handleMapPing : undefined}
         />
@@ -1555,30 +1582,6 @@ function GamePage() {
           onClose={() => setShowBuildSheet(false)}
         />
       )}
-
-      {/* Teammate events — deaths and level-ups were previously invisible. Left,
-          under the party frames they are about: the centre belongs to the
-          playfield and the downed card ("Yere Düştün"), the bottom to floor notes. */}
-      <AnimatePresence>
-        {teammateNotice && (
-          <motion.div
-            className="gu pointer-events-none absolute left-3 top-[36%] z-30"
-            initial={{ opacity: 0, x: -8 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -8 }}
-            transition={{ duration: 0.25, ease: EASE }}
-          >
-            <Panel hud tone={teammateNotice.tone === 'danger' ? 'danger' : 'good'} className="flex items-center gap-2 px-3 py-1.5 text-[14px] font-semibold">
-              <Icon
-                name={teammateNotice.tone === 'danger' ? 'skull' : 'up'}
-                size={16}
-                color={teammateNotice.tone === 'danger' ? 'var(--gu-danger-hi)' : 'var(--gu-good)'}
-              />
-              {teammateNotice.text}
-            </Panel>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Chat box (hidden on touch — screen space reserved for controls) */}
       {!isSolo && !isTouchDevice && hasHumanMates && (phase === 'playing' || phase === 'boss') && (

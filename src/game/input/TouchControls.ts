@@ -236,6 +236,10 @@ export class TouchControls {
     window.removeEventListener('orientationchange', this.handleResize);
     this.resetState();
     this.attached = false;
+    if (typeof document !== 'undefined') {
+      document.documentElement.style.removeProperty('--touch-arc-w');
+      document.documentElement.style.removeProperty('--touch-joy-w');
+    }
   }
 
   getInput(): PlayerInput {
@@ -1050,6 +1054,27 @@ export class TouchControls {
     // Joystick base: bottom-left — centered in left thumb zone
     this.joystickBaseX = safeLeft + JOYSTICK_OUTER_RADIUS + 22;
     this.joystickBaseY = this.canvasHeight - bottomPad - JOYSTICK_OUTER_RADIUS - 6;
+    this.publishArc();
+  }
+
+  /**
+   * [hud-slot] The bottom gap between the joystick and the button arc, as CSS
+   * variables on <html>: `--touch-arc-w` (screen right edge to the arc's leftmost
+   * disc, the contextual interact button included, + a gap) and `--touch-joy-w`
+   * (screen left edge to the joystick's right edge + a gap). The floor-note slot,
+   * the story beat card and the card strip sit between them instead of guessing
+   * in vh: the interact button reached past the old 62vh edge.
+   */
+  private publishArc(): void {
+    if (typeof document === 'undefined') return;
+    const left = Math.min(
+      this.skillBtnX - SKILL_BTN_RADIUS,
+      this.ultimateBtnX - ULTIMATE_BTN_RADIUS,
+      this.interactBtnX - INTERACT_BTN_RADIUS,
+    );
+    const root = document.documentElement.style;
+    root.setProperty('--touch-arc-w', `${Math.round(this.canvasWidth - left + 10)}px`);
+    root.setProperty('--touch-joy-w', `${Math.round(this.joystickBaseX + JOYSTICK_OUTER_RADIUS + 10)}px`);
   }
 
   private resetState(): void {

@@ -203,6 +203,8 @@ type HUDProps = {
   coopExtra?: ReactNode;
   /** [coop] Takım kararları (ödül oyu, silah zarı): sol sütunda parti çerçevelerinin altında (dik telefonda başlığın altında). */
   dockExtra?: ReactNode;
+  /** [boss-fold] Sağ sütunda mücadele izleyicisinin altında (telefonda boss fazında Takım Hedefi). */
+  sideExtra?: ReactNode;
   /** [coop] Sağ üst kümede duraklat düğmesinin yanındaki düğme (işaret çarkı). */
   topRightExtra?: ReactNode;
   /** [coop] Büyük haritaya tıklayınca takım işareti. */
@@ -213,7 +215,7 @@ export function HUD({
   player, gameState, fps, showFps = false, attackCooldownPct = 0, dodgeCooldownPct = 0, colorSafe = false,
   abilityCooldownPct = 0, abilityActive = false, playerClass, monsterKillEvents, lootPickupEvents,
   isTouchDevice = false, bossDialogue, floorModifiers = [], difficulty = DEFAULT_DIFFICULTY, blessings,
-  onPause, extraSlots, headerExtra, trackerSlot, coopExtra, dockExtra, topRightExtra, onMapPing,
+  onPause, extraSlots, headerExtra, trackerSlot, coopExtra, dockExtra, sideExtra, topRightExtra, onMapPing,
 }: HUDProps) {
   const { toasts, addToast } = useToasts();
   const layout = useHudLayout();
@@ -521,6 +523,16 @@ export function HUD({
         {/* Challenge tracker, docked here so it never covers the map or the toasts */}
         <div ref={trackerSlot} className="gu-hud-tracker gu-hud-tap" />
 
+        {/* [boss-fold] Phone: chips that must stay out of the play field (Takım Hedefi in the
+            boss phase), then the Güç Küreleri — a fixed 96px row used to sit on the boss
+            bar's numbers; the left column runs down into the joystick. */}
+        {(sideExtra || isTouchDevice) && (
+          <div className="gu-hud-side">
+            {sideExtra}
+            {isTouchDevice && <div className="gh-pow-wrap" data-touch=""><PowerHud player={player} /></div>}
+          </div>
+        )}
+
         <div className="gu-toasts" aria-live="polite">
           <AnimatePresence mode="popLayout">
             {toasts.slice(isTouchDevice ? -1 : -MAX_TOASTS).map((toast) => (
@@ -563,7 +575,7 @@ export function HUD({
 
       <WeaponHud player={player} loot={gameState.loot} isTouchDevice={isTouchDevice} />
       {/* Güç Küreleri: active powers, above the action bar */}
-      <div className="gh-pow-wrap" data-touch={isTouchDevice ? '' : undefined}><PowerHud player={player} /></div>
+      {!isTouchDevice && <div className="gh-pow-wrap"><PowerHud player={player} /></div>}
 
       {/* Bottom-right: kill feed */}
       {!isTouchDevice && (

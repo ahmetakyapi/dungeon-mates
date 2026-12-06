@@ -149,11 +149,12 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
    touch controls, so the slot is the bottom gap between the joystick and the
    buttons (same width as the downed strip). The coach sits under the centre column. */
 @media (max-height: 499px) and (orientation: landscape) {
-  /* The touch controls scale with the screen height: joystick to ~45vh from the
-     left, button arc to ~62vh from the right. */
-  .fl-notes[data-compact], .fl-lore[data-compact] { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); left: max(45vh, env(safe-area-inset-left)); right: calc(max(8px, env(safe-area-inset-right)) + 62vh); max-width: none; }
+  /* The touch controls publish their own edges (TouchControls.publishArc):
+     --touch-joy-w from the left, --touch-arc-w from the right, the contextual
+     interact button included (the old 62vh edge ran the slot under it). */
+  .fl-notes[data-compact], .fl-lore[data-compact] { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); left: max(var(--touch-joy-w, 45vh), env(safe-area-inset-left)); right: max(var(--touch-arc-w, 75vh), calc(env(safe-area-inset-right) + 8px)); max-width: none; }
   .fl-lore[data-compact] { width: auto; max-width: 440px; }
-  .fl-notes[data-compact] { width: max-content; max-width: calc(100vw - 107vh - 16px); }
+  .fl-notes[data-compact] { width: max-content; max-width: calc(100vw - var(--touch-joy-w, 45vh) - var(--touch-arc-w, 75vh)); }
   .fl-chip { max-width: 100%; padding-top: 4px; padding-bottom: 4px; }
   .fl-coach { top: calc(var(--hud-tc-end, 52px) + 6px); bottom: auto; left: calc(max(8px, env(safe-area-inset-left)) + var(--tc-l, 226px)); right: calc(max(8px, env(safe-area-inset-right)) + var(--tc-r, 318px)); transform: none; width: fit-content; max-width: none; margin: 0 auto; border-radius: 12px; font-size: 13px; }
   .fl-prompt { bottom: 37%; }

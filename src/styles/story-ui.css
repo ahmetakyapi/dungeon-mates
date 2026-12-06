@@ -109,6 +109,13 @@
 .st-epilogue p { animation: st-rise 800ms var(--gu-ease) both; animation-delay: calc(400ms + var(--i, 0) * 1100ms); }
 .st-epilogue p:last-child { color: var(--gu-gold); font-style: normal; }
 
+/* Geniş masaüstü: kart orta sütunun (kat başlığı, boss çubuğu) hemen altında, boss faz kartı gibi üst
+   bantta. Bütün üst sıranın sonu (--hud-band-end) sağ sütunun haritası + mücadele listesiyle ekranın
+   ortasına iniyordu; yan sütunlar 560 px kartın iki yanında kalır. */
+@media (min-width: 1180px) and (min-height: 521px) {
+  .st-banner { top: calc(var(--hud-tc-end, 84px) + 10px); }
+}
+
 /* Telefonun yatayı: kısa ekran, küçük kartlar. */
 @media (max-height: 520px) {
   .st-banner { top: calc(var(--hud-band-end, 56px) + 4px); width: min(440px, calc(100vw - 260px)); }
@@ -123,7 +130,7 @@
 @media (max-height: 499px) and (orientation: landscape) {
   .st-banner {
     top: auto; bottom: max(8px, env(safe-area-inset-bottom));
-    left: max(45vh, env(safe-area-inset-left)); right: calc(max(8px, env(safe-area-inset-right)) + 75vh);
+    left: max(var(--touch-joy-w, 45vh), env(safe-area-inset-left)); right: max(var(--touch-arc-w, 75vh), calc(env(safe-area-inset-right) + 8px));
     width: auto; max-width: 440px; margin: 0 auto; transform: none;
   }
   .st-banner-card { width: 100%; gap: 2px; }

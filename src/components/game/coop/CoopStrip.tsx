@@ -33,6 +33,16 @@ type CoopStripProps = {
   onAction: (action: CoopAction) => void;
 };
 
+/**
+ * [boss-fold] Boss phase: the centre column already carries the boss bar and
+ * the phase card, so the strip does not stack more chips under them into the
+ * play field. On a phone the Takım Hedefi moves to the left column
+ * (`CoopGoalSide`, hidden upright) and the synergy callout is not shown in the
+ * HUD at all: its name already rises in the world over the pair (CoopFx). On
+ * desktop both stay, the callout as a small chip.
+ */
+type StripFold = 'none' | 'boss' | 'bossPhone';
+
 function nameOf(gs: GameState, id: string | undefined): string {
   if (!id) return '';
   return gs.players[id]?.name ?? 'Biri';
@@ -47,13 +57,13 @@ function Timer({ left, total }: { left: number; total: number }) {
   );
 }
 
-function Callout({ fx, gs }: { fx: CoopFxState; gs: GameState }) {
+function Callout({ fx, gs, small = false }: { fx: CoopFxState; gs: GameState; small?: boolean }) {
   const info = SYNERGY_INFO[fx.id];
   const who = fx.b ? `${nameOf(gs, fx.a)} + ${nameOf(gs, fx.b)}` : nameOf(gs, fx.a);
   return (
     <motion.div
       key={fx.seq}
-      className={s.callout}
+      className={`${s.callout} ${small ? s.calloutSmall : ''}`}
       style={{ ['--c' as string]: info.color }}
       initial={{ opacity: 0, y: -6, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -180,7 +190,7 @@ const GOAL_FRESH_MS = 6000;
  * Link icon (the team's sign, as in the synergy callouts): the trophy belongs
  * to the challenge tracker.
  */
-function TeamGoal({ goal }: { goal: TeamGoalState }) {
+function TeamGoal({ goal, quiet = false }: { goal: TeamGoalState; quiet?: boolean }) {
   const key = `${goal.id}:${goal.status}`;
   const [fresh, setFresh] = useState(true);
   useEffect(() => {
@@ -202,7 +212,7 @@ function TeamGoal({ goal }: { goal: TeamGoalState }) {
         color={done ? 'var(--gu-good)' : failed ? 'var(--gu-mute)' : 'var(--gu-torch)'} />
       <span className={s.goalName}>{TEAM_GOAL_INFO[goal.id].name}</span>
       {goal.target > 1 && !done && !failed && <span className={s.num}>{goal.prog}/{goal.target}</span>}
-      {fresh && <span className={s.goalText}>{failed ? 'Kaçtı' : done ? 'Tamam' : rule}</span>}
+      {fresh && !quiet && <span className={s.goalText}>{failed ? 'Kaçtı' : done ? 'Tamam' : rule}</span>}
     </div>
   );
 }
@@ -212,15 +222,15 @@ function TeamGoal({ goal }: { goal: TeamGoalState }) {
  * duyurusu (ad + kim), bekleyen silah zarı, ödül oylaması ve içinde
  * durulan takım odasının durumu. Hepsi sunucunun `GameState.coop`'undan.
  */
-export function CoopStrip({ gameState: gs, localId, compact = false, onAction }: CoopStripProps) {
+export function CoopStrip({ gameState: gs, localId, compact = false, fold = 'none' }: CoopStripProps & { fold?: StripFold }) {
   const coop = gs.coop;
   if (!coop) return null;
   const tick = gs.tick;
   const me = gs.players[localId];
 
-  const goal = coop.goal;
+  const goal = fold === 'bossPhone' ? undefined : coop.goal;
   let fx: CoopFxState | undefined;
-  for (const f of coop.fx) if (tick - f.tick < CALLOUT_TICKS && (!fx || f.seq > fx.seq)) fx = f;
+  if (fold !== 'bossPhone') for (const f of coop.fx) if (tick - f.tick < CALLOUT_TICKS && (!fx || f.seq > fx.seq)) fx = f;
 
 
   let room: CoopRoomState | undefined;
@@ -238,10 +248,20 @@ export function CoopStrip({ gameState: gs, localId, compact = false, onAction }:
   return (
     <div className={`${s.strip} ${compact ? s.compact : ''}`}>
       {goal && <TeamGoal goal={goal} />}
-      <AnimatePresence>{fx && <Callout key={fx.seq} fx={fx} gs={gs} />}</AnimatePresence>
+      <AnimatePresence>{fx && <Callout key={fx.seq} fx={fx} gs={gs} small={fold === 'boss'} />}</AnimatePresence>
       {room && <RoomCard room={room} gs={gs} localId={localId} />}
     </div>
   );
+}
+
+/**
+ * [boss-fold] The Takım Hedefi in the left column during a phone boss fight
+ * (name + count, the rule in the tooltip); upright phones hide it (coop.module.css).
+ */
+export function CoopGoalSide({ gameState: gs }: { gameState: GameState }) {
+  const goal = gs.coop?.goal;
+  if (!goal) return null;
+  return <div className={s.goalSide}><TeamGoal goal={goal} quiet /></div>;
 }
 
 function activeVote(gs: GameState): TeamVoteState | undefined {

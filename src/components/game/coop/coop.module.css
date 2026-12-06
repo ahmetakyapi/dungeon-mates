@@ -24,6 +24,12 @@
   color: var(--gu-parch);
 }
 .calloutName { font-family: var(--gu-display); font-size: 22px; line-height: 1; color: var(--c, var(--gu-torch)); white-space: nowrap; }
+/* [boss-fold] Desktop boss phase: a small chip under the boss bar, not a banner. */
+.calloutSmall { padding: 3px 10px; gap: 6px; border-radius: 999px; min-height: var(--chip-h); }
+.calloutSmall .calloutName { font-size: 17px; }
+/* Phone boss phase: the Takım Hedefi in the right column, under the challenge tracker. */
+.goalSide { display: flex; justify-content: flex-end; pointer-events: auto; }
+.goalSide .goal { min-height: 26px; padding: 0 10px 0 8px; gap: 6px; }
 .calloutWho { font: 500 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 .card { width: 100%; padding: 8px 10px; }

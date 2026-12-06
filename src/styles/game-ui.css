@@ -425,6 +425,9 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 }
 .gu-hud-tl { position: absolute; left: var(--sl); top: var(--st); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .gu-hud-tr { position: absolute; right: var(--sr); top: var(--st); display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+/* [boss-fold] Phone: Takım Hedefi in the boss phase, then the Güç Küreleri (HUD.tsx). */
+.gu-hud-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.gu-hud-side:empty { display: none; }
 .gu-hud-tc { position: absolute; left: 50%; top: var(--st); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; width: min(620px, calc(100vw - 2 * 330px)); }
 .gu-hud-bl { position: absolute; left: var(--sl); bottom: var(--sb); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .gu-hud-bc { position: absolute; left: 50%; bottom: var(--sb); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; }
@@ -830,12 +833,13 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 /* Short landscape phone: the map sits left of the gold and pause, the tracker under them,
    so the right edge below stays free for the touch buttons; toasts go top-centre. */
 .gu-hud[data-layout='landscape'] .gu-hud-tr {
-  display: grid; grid-template-columns: auto auto; grid-template-areas: 'map res' 'map trk';
+  display: grid; grid-template-columns: auto auto; grid-template-areas: 'map res' 'map trk' 'map side';
   gap: 8px 8px; align-items: start; justify-items: end;
 }
 .gu-hud[data-layout='landscape'] .gu-hud-map { grid-area: map; }
 .gu-hud[data-layout='landscape'] .gu-hud-res { grid-area: res; }
 .gu-hud[data-layout='landscape'] .gu-hud-tracker { grid-area: trk; }
+.gu-hud[data-layout='landscape'] .gu-hud-side { grid-area: side; }
 /* Toasts: under the centre column (floor title + boss bar), never on them. */
 .gu-hud[data-layout='landscape'] .gu-toasts { position: fixed; left: calc(var(--sl) + var(--tc-l, 226px)); right: calc(var(--sr) + var(--tc-r, 318px)); top: calc(var(--hud-tc-end, 72px) + 6px); align-items: center; }
 .gu-hud[data-layout='landscape'] .gh-party { flex-direction: row; flex-wrap: wrap; gap: 6px; padding-left: 4px; }
@@ -1212,7 +1216,10 @@ html[data-story-beat] [data-weapon-prompt-slot][data-touch] { visibility: hidden
 
 /* ── Güç Küreleri (hud/PowerHud.tsx) ── */
 .gh-pow-wrap { position: absolute; left: 50%; bottom: calc(var(--sb, 0px) + 96px); transform: translateX(-50%); pointer-events: none; z-index: 25; }
-.gh-pow-wrap[data-touch] { bottom: auto; top: calc(var(--st, 0px) + 96px); }
+.gh-pow-wrap[data-touch] { position: static; transform: none; z-index: auto; }
+.gh-pow-wrap[data-touch] .gh-pow { justify-content: flex-end; }
+/* Sideways phone: ring + seconds only (the name is in the tooltip), the chips stay off the button arc. */
+.gu-hud[data-layout='landscape'] .gh-pow-name { display: none; }
 .gh-pow { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .gh-pow-chip {
   --c: var(--gu-gold);
@@ -1369,7 +1376,8 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
 .gh-downed-line > b { font-weight: 700; color: var(--gu-parch); }
 .gh-downed-line > .gu-num { color: var(--gu-torch); font-weight: 700; }
 .gh-downed[data-strip][data-layout='landscape'] { bottom: var(--sb); max-width: calc(100vw - 2 * 170px); }
-.gh-downed[data-strip][data-layout='portrait'] { bottom: auto; top: calc(var(--st) + 150px); }
+/* Upright: under the whole top row (a fixed 150px sat on the boss bar in the boss phase). */
+.gh-downed[data-strip][data-layout='portrait'] { bottom: auto; top: calc(max(var(--hud-band-end, 150px), var(--st) + 150px) + 6px); }
 .gh-downed[data-strip][data-layout='wide'] { bottom: calc(var(--sb) + 8px); max-width: calc(100vw - 2 * 260px); }
 /* Son Direniş (shared/coop.ts LAST_STAND_TUNING): the whole team is down, the run
    waits a few seconds. One HUD chip (danger accent) above the downed card. */

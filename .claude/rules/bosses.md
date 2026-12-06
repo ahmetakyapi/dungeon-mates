@@ -23,7 +23,9 @@ Alev Şövalyesi, Morga Ana, Kirli Filiz, Azhar, Usta Tunga, Bengü, Kor Tegin, 
 bant; `StoryBeats` → `ActCard` (perde geçişi) ve `BossFallBeat` (sunucu boss ölünce `game:boss_dialogue` faz 99
 gönderir). İkisi de oyunu durdurmaz, tuş almaz. Perde kartı boss fazında ve düşüş kartı açıkken bekler (ikisi aynı yuvada);
 üstteki kart açıkken mücadele tostları altına iner (`--story-beat-end`), kamera yerel kahramanı kartın altına alır (`hudBand.card`); yatay telefonda kartlar kat notlarının alt yuvasında
-(joystick ile düğme yayı arasında, etkileşim düğmesi açıkta), mücadele tostları orta sütunda. **Faz kartı** (`hud/BossPhaseCard.tsx`) ve dövüş replikleri boss çubuğunun hemen altında, orta sütunun akışında
+(joystick ile düğme yayı arasında, etkileşim düğmesi açıkta), mücadele tostları orta sütunda; geniş masaüstünde (≥1180 px)
+kart orta sütunun altında (`--hud-tc-end`), boss faz kartı gibi üst bantta (bütün üst sıranın sonu sağ sütunun haritası ve
+mücadele listesiyle ekranın ortasına iniyordu). **Faz kartı** (`hud/BossPhaseCard.tsx`) ve dövüş replikleri boss çubuğunun hemen altında, orta sütunun akışında
 (`HUD.tsx` başlığı): sütun uzayınca kamera yerel kahramanı onun da altında tutar, kart kahramanların üstüne binmez; kart yalnız
 transform/opacity ile girer (`gh-phase-in`), yatay telefonda küçük; replikte tırnak tek çift (bazı satırlar kendi tırnağını
 taşır). Boyanmış boss, kutusunun ~3 katı boyda (`.claude/rules/rendering.md` → Boss katmanı). Gerçek dövüşte deneme:
