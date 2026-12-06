@@ -110,7 +110,13 @@ güçlü, gerisi ince/soluk ve efekt üstü kenar geçişinde yeniden çizilmez;
 Lav perdesinde (tema katı ≥8, `HOT_THEME_FLOOR`) her telegraf ve tehlike kenarı üç çizgi (`ContentFx.strokeEdge`,
 `setHotGround`): koyu geniş dış bant, kenar rengi, ince açık çekirdek; boss telegrafı soğuk buz mavisi (`#7dd3fc`, inerken
 beyaz), kurulan sıcak renkli tehlikeler (blast, fire, brand, burrow) kurulurken camgöbeği (`HOT_ARM`) — kırmızı/turuncu lavda
-kayboluyordu; yerde kalan alan kendi renginde. Keşfedilmemiş alan opak ama zifiri değil: duvar zeminden bir ton açık (`FOG_WALL_*`),
+kayboluyordu; yerde kalan alan kendi renginde. **Sakin kare** (`[calm-telegraph]`, `ContentFx`): görüşte `CALM_DANGERS`'tan (3)
+çok tehlike alanı varken (kurulan ya da yerde kalan: Kael'in dönen kolları ve bıraktığı ateş gölleri, her kahramana damga/çember) üç çizgi yalnız büyük dairede kalır (`CALM_BIG_R`
+2,5 karo ve üstü); şeritler yumuşak dolgulu bant + tek ince düz kenar (dolgu `CALM_LANE_FILL` ile hafif, kayan kesik çizgi yok),
+küçük daireler tek ince kenar; efekt üstü kenar geçişi şeritlerden yalnız inmek üzere olanı yeniden çizer. Soğuk kurulma
+rengi aynı — sekiz üst üste şeridin her biri üç çizgiyle karmaşa gibi okunuyordu. Uyum halkası, bağ ışını ve havadaki adı
+(`CoopFx`) yalnız en genç uyumun, daha ince ve soluk: dört kişilik boss dövüşünde Çapraz Ateş birkaç vuruşta bir tetiklenip boss'un
+çevresinde telegraf gibi okunan kırmızı iç içe elipsler yığıyordu. Keşfedilmemiş alan opak ama zifiri değil: duvar zeminden bir ton açık (`FOG_WALL_*`),
 haritanın silueti seçilir, içindekiler görünmez.
 
 **Dünya yazısı yerleşimi** (`WorldText.layout`, çizimden önce): ad etiketleri önce yerleşir, sonra yerdeki eşya adları (üst

@@ -57,6 +57,17 @@ export class CoopFx {
     return 99;
   }
 
+  /** Index of the youngest synergy younger than `maxAge` seconds, or -1. */
+  private youngest(fx: CoopState['fx'], now: number, maxAge: number): number {
+    let best = -1;
+    let bestAge = maxAge;
+    for (let i = 0; i < fx.length; i++) {
+      const age = this.ageOf(fx[i].seq, now);
+      if (age <= bestAge) { bestAge = age; best = i; }
+    }
+    return best;
+  }
+
   // ---------------------------------------------------------------------------
   // Zemin
   // ---------------------------------------------------------------------------
@@ -174,17 +185,19 @@ export class CoopFx {
       ctx.globalAlpha = 1;
     }
 
-    // Uyum halkaları
+    // Uyum halkaları. [calm-telegraph] Only the youngest: in a four-hero boss
+    // fight Çapraz Ateş fires every few hits and its rings stacked round the
+    // boss into a pile of red concentric ellipses that read like a telegraph.
     const fx = coop.fx;
-    for (let i = 0; i < fx.length; i++) {
-      const f = fx[i];
+    const ringI = this.youngest(fx, now, RING_SEC);
+    if (ringI >= 0) {
+      const f = fx[ringI];
       const age = this.ageOf(f.seq, now);
-      if (age > RING_SEC) continue;
       const t = age / RING_SEC;
       const r = Math.max(6, f.r * T) * (0.3 + 0.7 * t);
-      ctx.globalAlpha = (1 - t) * 0.85;
+      ctx.globalAlpha = (1 - t) * 0.6;
       ctx.strokeStyle = SYNERGY_INFO[f.id].color;
-      ctx.lineWidth = 2.5 * (1 - t) + 0.5;
+      ctx.lineWidth = 1.5 * (1 - t) + 0.5;
       ctx.beginPath();
       ctx.ellipse((f.x + 0.5) * T - camX, (f.y + 0.6) * T - camY, r, r * 0.6, 0, 0, Math.PI * 2);
       ctx.stroke();
@@ -205,11 +218,12 @@ export class CoopFx {
     const players = state.players;
 
     // Uyumun bağ ışını: iki kahraman arasında kısa bir parıltı, adı havada.
+    // Only the youngest synergy (its name was stacking over the boss).
     const fx = coop.fx;
-    for (let i = 0; i < fx.length; i++) {
-      const f = fx[i];
+    const linkI = this.youngest(fx, now, LINK_SEC + 0.6);
+    if (linkI >= 0) {
+      const f = fx[linkI];
       const age = this.ageOf(f.seq, now);
-      if (age > LINK_SEC + 0.6) continue;
       const color = SYNERGY_INFO[f.id].color;
       const a = players[f.a];
       const b = f.b ? players[f.b] : undefined;

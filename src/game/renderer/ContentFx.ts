@@ -80,10 +80,34 @@ function armPalette(kind: DangerState['kind']): { arm: string; core: string; glo
   return DANGER_COLORS[kind];
 }
 
+/**
+ * [calm-telegraph] Many shapes at once (Kael's spinning arms and the fire pools
+ * they leave, a ring of stamps, Dorvan's circle on every hero): each with the
+ * hot three-line edge and a marching dash, eight overlapping lanes read as a
+ * tangle. Above `CALM_DANGERS` shapes in view the frame goes calm: lanes become soft
+ * filled bands with one thin solid edge, small circles one thin edge; only a
+ * large circle (`CALM_BIG_R` tiles and up) keeps the three-line edge. The cold
+ * arming accent stays. Set once per frame by `renderDangers`, read by the edge pass.
+ */
+const CALM_DANGERS = 3;
+const CALM_BIG_R = 2.5;
+const CALM_LANE_FILL = 0.55;
+const CALM_EDGE_W = 0.75;
+let calm = false;
+
+/** Stroke an edge: the hot three-line edge, or (calm frame, small shape) one thin line. */
+function edgeStroke(ctx: CanvasRenderingContext2D, big: boolean): void {
+  if (!calm || big) { strokeEdge(ctx); return; }
+  const lw = ctx.lineWidth;
+  ctx.lineWidth = CALM_EDGE_W;
+  ctx.stroke();
+  ctx.lineWidth = lw;
+}
+
 function strokeRectEdge(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
   ctx.beginPath();
   ctx.rect(x, y, w, h);
-  strokeEdge(ctx);
+  edgeStroke(ctx, false);
 }
 
 /** Deterministik 0..1. */
@@ -132,15 +156,19 @@ function drawDanger(
     const len = d.length * TILE_SIZE;
     ctx.translate(sx, sy);
     ctx.rotate(Math.atan2(d.dirY, d.dirX));
-    ctx.globalAlpha = fillAlpha;
+    // [calm-telegraph] Overlapping lanes: lighter fill (stacks stay soft), no marching dash.
+    const laneFill = calm ? fillAlpha * CALM_LANE_FILL : fillAlpha;
+    ctx.globalAlpha = laneFill;
     ctx.fillStyle = fill;
     ctx.fillRect(0, -r, len, r * 2);
     if (arming) {
       // Dolgu baştan uca ilerler; uca vardığında vurur.
-      ctx.globalAlpha = fillAlpha + 0.18;
+      ctx.globalAlpha = laneFill + (calm ? 0.12 : 0.18);
       ctx.fillRect(0, -r, len * p, r * 2);
-      ctx.setLineDash(DASH_ARM);
-      ctx.lineDashOffset = -frame * 0.6;
+      if (!calm) {
+        ctx.setLineDash(DASH_ARM);
+        ctx.lineDashOffset = -frame * 0.6;
+      }
     } else {
       ctx.globalAlpha = 0.55;
       const bubble = softDot(pal.glow);
@@ -151,7 +179,7 @@ function drawDanger(
         if (bubble) ctx.drawImage(bubble, u * len - 1.1, (v * 2 - 1) * r - bob * 0.5 - 1.1, 2.2, 2.2);
       }
     }
-    ctx.globalAlpha = edgeAlpha;
+    ctx.globalAlpha = calm ? edgeAlpha * 0.8 : edgeAlpha;
     ctx.strokeStyle = edge;
     ctx.lineWidth = 1;
     strokeRectEdge(ctx, 0.5, -r + 0.5, len - 1, r * 2 - 1);
@@ -173,15 +201,16 @@ function drawDanger(
       ctx.setLineDash(DASH_ARM);
       ctx.lineDashOffset = -frame * 0.6;
     }
+    const bigRing = d.radius >= CALM_BIG_R;
     ctx.globalAlpha = edgeAlpha;
     ctx.strokeStyle = edge;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, TAU);
-    strokeEdge(ctx);
+    edgeStroke(ctx, bigRing);
     ctx.beginPath();
     ctx.arc(sx, sy, ri, 0, TAU);
-    strokeEdge(ctx);
+    edgeStroke(ctx, bigRing);
   } else {
     ctx.globalAlpha = fillAlpha;
     ctx.fillStyle = fill;
@@ -211,7 +240,7 @@ function drawDanger(
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, TAU);
-    strokeEdge(ctx);
+    edgeStroke(ctx, d.radius >= CALM_BIG_R);
     // Damga: dönen dört çentik; kilitlenince (artık takip etmiyor) dolu çarpı.
     if (d.kind === 'brand' && arming) {
       const locked = d.lockAt !== undefined && d.armLeft <= d.lockAt;
@@ -240,7 +269,21 @@ export function renderDangers(
   viewW: number, viewH: number, frame: number, highContrast: boolean,
 ): void {
   const dangers = state.dangers;
+  calm = false;
   if (!dangers) return;
+  // [calm-telegraph] Count the shapes in view first (arming and lingering: a
+  // dozen fire pools left by Kael's arms each with a three-line edge stacked
+  // into red concentric rings): many at once → calm frame.
+  let shown = 0;
+  for (const id in dangers) {
+    const d = dangers[id];
+    const sx = Math.floor(d.position.x * TILE_SIZE - camX) + GROUND_OFFSET_X;
+    const sy = Math.floor(d.position.y * TILE_SIZE - camY) + GROUND_OFFSET_Y;
+    const reach = (d.shape === DANGER_LINE ? d.length + d.radius : d.radius) * TILE_SIZE;
+    if (sx + reach < 0 || sy + reach < 0 || sx - reach > viewW || sy - reach > viewH) continue;
+    shown++;
+  }
+  calm = shown > CALM_DANGERS;
   for (const id in dangers) {
     const d = dangers[id];
     const sx = Math.floor(d.position.x * TILE_SIZE - camX) + GROUND_OFFSET_X;
@@ -272,9 +315,12 @@ export function renderDangerEdges(
     if (sx + reach < 0 || sy + reach < 0 || sx - reach > viewW || sy - reach > viewH) continue;
     const p = d.armTotal > 0 ? 1 - d.armLeft / d.armTotal : 1;
     const imminent = p > 0.8;
+    // [calm-telegraph] In a calm frame only lanes about to land are redrawn over the effects.
+    if (calm && d.shape === DANGER_LINE && !imminent) continue;
     const pal = armPalette(d.kind);
+    const big = d.radius >= CALM_BIG_R;
     ctx.strokeStyle = highContrast ? (imminent ? HC_NOW : HC_ARM) : (imminent ? pal.glow : pal.arm);
-    ctx.globalAlpha = imminent ? 0.9 : 0.55;
+    ctx.globalAlpha = calm ? (imminent ? 0.75 : 0.45) : (imminent ? 0.9 : 0.55);
     ctx.lineWidth = 1;
     if (d.shape === DANGER_LINE) {
       ctx.save();
@@ -285,14 +331,14 @@ export function renderDangerEdges(
     } else if (d.shape === DANGER_RING) {
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, TAU);
-      strokeEdge(ctx);
+      edgeStroke(ctx, big);
       ctx.beginPath();
       ctx.arc(sx, sy, (d.inner ?? 0) * TILE_SIZE, 0, TAU);
-      strokeEdge(ctx);
+      edgeStroke(ctx, big);
     } else {
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, TAU);
-      strokeEdge(ctx);
+      edgeStroke(ctx, big);
     }
   }
   ctx.globalAlpha = 1;
