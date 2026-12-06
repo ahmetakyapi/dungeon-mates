@@ -1,0 +1,189 @@
+/* Duraklatma menüsü ("Oyun Durdu"): solda sefer özeti + eylemler, sağda hafif sekmeler ve
+   sıkı ızgaralar. Renkler game-ui.css token'larından (--gu-*). 1280×720'den 1920×1080'e ve
+   iPhone 13 yatay/dikte kaydırmadan sığar; sığmazsa yalnız sağ bölüm kayar. */
+
+.dialog { max-height: 100%; }
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+
+/* ── Sol: başlık, özet, eylemler ─────────────────────────── */
+
+.side {
+  display: flex; flex-direction: column; gap: 14px; min-width: 0;
+  padding: 22px 22px 20px;
+  background: linear-gradient(180deg, rgba(255, 184, 92, 0.04), transparent 46%);
+  animation: pm-in 300ms var(--gu-ease) both;
+}
+.head { display: flex; flex-direction: column; gap: 4px; }
+.title { font-size: clamp(25px, 2.1vw, 30px); }
+.sub { font-size: 13.5px; font-weight: 500; line-height: 1.35; color: var(--gu-mute); }
+
+.summary {
+  display: flex; flex-direction: column; gap: 9px;
+  padding: 12px 14px; border-radius: 12px;
+  background: rgba(5, 4, 6, 0.42);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--gu-line);
+}
+.floor { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.floorNum { flex: none; font-size: 12.5px; font-weight: 600; color: var(--gu-torch); white-space: nowrap; }
+.floorName {
+  font-family: var(--font-serif, Georgia), Georgia, serif; font-weight: 500; font-variation-settings: 'SOFT' 60;
+  font-size: 18px; line-height: 1.15; letter-spacing: -0.01em; color: var(--gu-parch); text-wrap: balance;
+}
+.stats { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 6px 18px; padding-top: 8px; border-top: 1px solid var(--gu-line); }
+.statWide { grid-column: 1 / -1; }
+.stat { min-width: 0; }
+.statValue { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--gu-parch); white-space: nowrap; }
+.statDim { font-size: 13px; font-weight: 500; color: var(--gu-mute); }
+.classDot { width: 8px; height: 8px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35); }
+
+.actions { display: flex; flex-direction: column; gap: 8px; }
+.secondary { display: flex; flex-direction: column; gap: 8px; }
+.confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.confirmText { font-size: 14.5px; line-height: 1.4; }
+
+/* ── Sağ: sekmeler ve içerik ─────────────────────────────── */
+
+.main {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  padding: 16px 24px 22px;
+  border-top: 1px solid var(--gu-line);
+  overflow-y: auto; overscroll-behavior: contain;
+  container-type: inline-size;
+  animation: pm-in 300ms 50ms var(--gu-ease) both;
+}
+
+.tabs {
+  display: flex; gap: 2px; flex: none;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--gu-line);
+  overflow-x: auto; scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  position: relative; flex: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 40px; padding: 6px 11px 8px;
+  border: 0; border-radius: 8px 8px 0 0; background: transparent; cursor: pointer;
+  font: 600 14.5px/1.1 var(--font-body), system-ui, sans-serif; color: var(--gu-mute);
+  transition: color 150ms var(--gu-ease), background-color 150ms var(--gu-ease);
+}
+.tab:hover { color: var(--gu-dim); }
+.tab[aria-selected='true'] { color: var(--gu-parch); }
+.tab::after {
+  content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px;
+  background: var(--gu-torch); transform: scaleX(0); transition: transform 200ms var(--gu-ease);
+}
+.tab[aria-selected='true']::after { transform: scaleX(1); }
+.tab:focus-visible { outline: 2px solid var(--gu-focus); outline-offset: -2px; }
+.tabIcon { opacity: 0.7; }
+.tab[aria-selected='true'] .tabIcon { opacity: 1; color: var(--gu-torch); }
+
+/* All panels share one grid cell; the tallest sets the size, inactive ones are hidden. */
+.stack { display: grid; }
+.tabPanel { grid-area: 1 / 1; min-width: 0; visibility: hidden; opacity: 0; transition: opacity 160ms var(--gu-ease), visibility 0s 160ms; }
+.tabPanel[data-active] { visibility: visible; opacity: 1; transition: opacity 160ms var(--gu-ease); }
+
+/* Controls: three groups side by side, key and label together. */
+.groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px 24px; }
+@container (min-width: 300px) { .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 440px) { .groups { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Two columns: Dövüş (the longest) takes both rows, Arayüz goes under Hareket. */
+@container (min-width: 300px) and (max-width: 439.98px) { .group:nth-child(2) { grid-row: span 2; } }
+.group { min-width: 0; }
+.groupTitle {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
+  font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--gu-torch);
+}
+.groupTitle::after { content: ''; flex: 1; height: 1px; background: var(--gu-line); }
+.rows { display: flex; flex-direction: column; }
+.row { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: start; gap: 10px; padding: 5px 0; }
+.panel[data-touch] .row { grid-template-columns: 28px minmax(0, 1fr); }
+.keys { display: flex; flex-wrap: wrap; align-items: center; padding-top: 1px; }
+.key { margin: 0; }
+.touchIcon {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px;
+  background: rgba(5, 4, 6, 0.5); box-shadow: 0 0 0 1px var(--gu-line);
+}
+.rowText { display: flex; flex-direction: column; gap: 1px; min-width: 0; margin: 0; }
+.rowLabel { font-size: 14.5px; font-weight: 600; line-height: 1.3; color: var(--gu-parch); }
+.rowNote { font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--gu-mute); }
+
+/* Settings: the same compact grid, one tile per setting. */
+.tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
+@container (min-width: 420px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tile {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  padding: 12px 14px; border-radius: 12px;
+  background: rgba(5, 4, 6, 0.38);
+  box-shadow: 0 0 0 1px var(--gu-line);
+}
+.tileRow { flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; }
+.tileWide { grid-column: 1 / -1; }
+.tileHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.tileLabel { font-size: 14.5px; font-weight: 600; line-height: 1.3; color: var(--gu-parch); }
+.tileValue { font-size: 13px; color: var(--gu-dim); }
+.tileNote { margin-top: 2px; font-size: 12.5px; font-weight: 500; line-height: 1.35; color: var(--gu-mute); }
+.seg { margin: 2px 0; }
+
+@keyframes pm-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .side, .main { animation: none; }
+  .tab::after, .tabPanel, .tabPanel[data-active] { transition: none; }
+}
+
+/* ── Two columns from a phone held sideways up ───────────── */
+
+@media (min-width: 640px) {
+  .panel { grid-template-columns: clamp(200px, 27%, 268px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .side { border-right: 1px solid var(--gu-line); }
+  .main { border-top: 0; }
+}
+@media (min-width: 1024px) {
+  .side { padding: 26px 24px 22px; gap: 16px; }
+  .main { padding: 20px 28px 26px; }
+}
+
+/* Short screens (phone landscape, small laptops with big UI scale). */
+@media (max-height: 560px) {
+  .panel { max-height: calc(100dvh - 20px); }
+  .side { padding: 14px 16px; gap: 10px; }
+  .title { font-size: 22px; }
+  .sub { display: none; }
+  .summary { padding: 8px 11px; gap: 5px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-top: 5px; }
+  .floorName { font-size: 15.5px; }
+  .statValue { font-size: 13px; }
+  .panel .actions :global(.gu-btn) { min-height: 38px; height: auto; padding-top: 6px; padding-bottom: 6px; font-size: 14.5px; }
+  .actions, .secondary { gap: 6px; }
+  .main { padding: 8px 16px 12px; }
+  .tabs { margin-bottom: 10px; }
+  .tab { min-height: 34px; padding: 4px 9px 6px; font-size: 14px; }
+  .groups { gap: 10px 18px; }
+  .groupTitle { margin-bottom: 2px; }
+  .row { padding: 3px 0; gap: 8px; }
+  .rowLabel { font-size: 13.5px; }
+  .tile { padding: 9px 12px; gap: 4px; }
+  .tiles { gap: 8px; }
+}
+
+/* Phone upright: one column; the whole card scrolls if it must. */
+@media (max-width: 639px) {
+  .panel { overflow-y: auto; overscroll-behavior: contain; }
+  .main { overflow: visible; padding: 12px 18px 18px; }
+  .side { padding: 18px 18px 16px; gap: 12px; }
+  .secondary { display: grid; grid-template-columns: 1fr 1fr; }
+  .tabs { margin-bottom: 12px; }
+  .tab { padding: 6px 8px 8px; }
+  .tabIcon { display: none; }
+  .title { font-size: 25px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .groups { gap: 14px 16px; }
+  .row { gap: 8px; padding: 4px 0; }
+  .rowLabel { font-size: 14px; }
+}

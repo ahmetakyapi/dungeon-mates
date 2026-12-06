@@ -39,6 +39,13 @@ Kat adı telefonda ikinci satıra iner (kırpılmaz). Koç kartı yatay telefond
 uzanır, küçük ve iki satır; dik telefonda tam genişlikte kontrollerin hemen üstünde (R istemiyle çakışırsa bir basamak yukarı).
 Koç kartının kamera güvenli alanıyla ilişkisi (`hudBand.card`): `.claude/rules/rendering.md` → Kamera.
 
+**Harita** (`hud/Minimap.tsx`, `game/minimap/MinimapModel.ts`, `[guide]`): görülen temizlenmemiş oda kor-kırmızı dolgu,
+nabız atan kenar çizgisi ve pençe izi rozeti (`uncleared`; canlı sayı omzunda küçük kabarcık); girilip temizlenen oda sakin,
+koyu, küçük yeşil onay (`cleared`); boss odası ve merdiven kendi rozetleriyle. Rehberin rotası (`game/guide-state.ts`) görülen
+zeminde nokta dizisi; köşe penceresinin kenar oku rehberin hedefine (oda → boss kapısı → bütün odalar bitince merdiven; eskiden
+merdiven görülür görülmez, odalar bitmeden merdiveni gösteriyordu). M penceresinde "Yön İşaretleri" anahtarı ve "Temizlenmemiş
+Oda / Temizlenen Oda / Sıradaki Hedefe Yol" açıklamaları. Köşe kutusu her ~0,8 sn `hudBand.map`'e yazılır.
+
 Takım kararları (`CoopDock`) ve bekleyen kart seçimi çipi (`BuildPickChip`) sol sütunda: `.claude/rules/coop.md`.
 
 **Telefonda dövüşte geçici kartlar** (`html[data-dm-combat]`): Kayıp Sayfa telefonda dövüş sırasında kart değil, kat notu
@@ -78,11 +85,34 @@ eskiden R'ydi), Esc yakalama aşamasında şeridi kapatır (duraklatma menüsü 
 ilerlemesi n/3, set ve evrim ipucu) üstüne gelince / odakta ya da dokunmatikte basılı tutunca (380 ms; bırakınca kapanır,
 seçmez) kartın üstünde açılır. Yakında canavar yoksa kendiliğinden açılır, dövüş
 yaklaşınca çipe katlanır (B ya da çiple elle açılan şerit dövüşte de kalır); yerdeyken ve başka bir pencere açıkken
-görünmez. **Duraklatma**: kendiliğinden açılan şerit dünyayı hiç durdurmaz (eskiden soloda sessizce donduruyordu, WASD
+görünmez. HUD'un kendi pencereleri de sayılır: M ile büyük harita ve I ile silah envanteri açıkken şerit katlanır, kapanınca
+geri gelir (`lib/hud-windows.ts` → `useHudWindow`, `GameClient` `otherOverlay`; eskiden "Seviye 2 · Yolunu Seç" açık haritanın
+üstüne biniyordu). Yeni bir HUD penceresi `useHudWindow('<ad>', open)` ile kaydolur. **Duraklatma**: kendiliğinden açılan şerit dünyayı hiç durdurmaz (eskiden soloda sessizce donduruyordu, WASD
 bozuk sanılıyordu). Solo (tek insan, botlar sayılmaz) B ya da çiple elle açılan şerit durdurur ve bunu şeridin üstünde
 söyler ("Oyun Durdu · Kartını Seç", "Yürü ve devam et" / dokunmatikte "Oyuna dokun ve devam et"); herhangi bir hareket
 tuşu (WASD, oklar) ya da dokunmatikte şeridin dışına basmak şeridi çipe katlar ve dünya sürer (`BuildPick` `paused`,
 `GameClient` `stripPauses`). 1/2/3/4/Esc aynı. İki insanlı odada hiç durmaz.
+
+**Kart şeridinin görünüşü**: masaüstünde daha geniş (en çok 940 px) ve büyük kartlar, arkasında yumuşak koyu havuz (oyun
+alanını kapatmaz), başlık serif ve altın parıltılı, "Birini seç · 1 2 3" ipucu; şerit aşağıdan kayar, kartlar sırayla dağıtılır
+(`--i`, `bp-card-in`), nadirlik rengi kartın üst kenarında ve arkasında bir kez parlayıp dinlenen bir haleyle (`data-tier`:
+Sıradan < Ender/ustalık < Destansı < Efsane, `CardView.rarity`). Tuş rozetleri (1/2/3) kart renginde tuş kapağı. Set rozetleri
+telefonda da görünür (ikon + n/3, en çok iki); kart bir set eşiğine (2/3 ya da 3/3) ulaştırıyorsa rozet parlar ve nefes alır
+(`data-set`), set/evrim açan kartta "Set Açar" / "Evrim". Teklif gelince `playMenuOpen`, seçince `playButtonClick` (teklif başına bir
+kez, yeniden çekişte değil). Azaltılmış harekette animasyon yok, hale dinlenme parlaklığında.
+
+**Silah envanteri ve karşılaştırma** (`hud/WeaponInventory.tsx`, `hud/WeaponHud.tsx`, kural `.claude/rules/classes-weapons.md`):
+silah kendiliğinden alındığı için "[R] Kuşan" istemi yok; R ve dokunmatik etkileşim düğmesi silah için çıkmaz. Envanter boşken
+hiçbir şey; doluyken sağ sütunda mücadele izleyicisinin altında çip ("Envanter n", `I`; yatay telefonda harita yanındaki sütunda).
+Çip ya da `I` paneli açar: elindeki + envanterdeki yuvalar (yuvada ▲/▼ saniyede hasar farkı), altında iki sütunlu karşılaştırma
+("Şu an" | "Envanterde", dokunmatikte "Seçili"; sıkı kartta birim etikette: "Bekleme (sn)"; üstte hüküm "Daha Güçlü · Saniyede Hasar +%N" / "Daha Zayıf", özel etki değişiyorsa önce o). Masaüstünde
+üstüne gelince karşılaştırır, tık ya da 1/2/3 (kart şeridi açık değilken) kuşanır; dokunmatikte ilk dokunuş seçer, "Kuşan: X"
+düğmesi kuşanır. Panel hareketi kesmez, dünyayı durdurmaz; `I`, Esc (yakalama aşamasında, duraklatma menüsünden önce) ya da ✕
+kapatır. Dokunmatikte panel dokunma tuvalinin üstünde (z 56); dikte üst bandın altında ortada, yatayda iki kontrolün arasında
+(`--touch-joy-w` / `--touch-arc-w`), solda yuvalar, sağda karşılaştırma. Alınamayan silah (başka sınıfın: tek satır "Yalnız X
+Kuşanabilir"; co-op zarı / ayrılmış: tam karşılaştırma + neden satırı) masaüstünde aksiyon çubuğunun üstünde, kart şeridi açıkken
+şeridin üstünde (`--bp-top`); telefonda üst bandın altında, sahne kartı açıkken bekler. Kuşanma tostu ("Kuşanıldı: X ▲ +%N SH ·
+Envanterde: Y", "Envantere Eklendi: X ▼ … · I ile seç") durum farkından, masaüstünde aynı alt yuvada, telefonda üst bandın altında.
 
 **Son Direniş** (`HUD.tsx` → `DownedCard`, `CoopState.lastStand`): bütün takım yerdeyken yere düşme kartının üstünde
 kırmızı çip "Son Direniş · N sn · Birbirinizi Kaldırın" (ruh: "Yerdekiler Birbirini Kaldırabilir"); telefonda ayrı çip yok,
@@ -92,6 +122,20 @@ kartın tek satırı "Son Direniş · N sn · yanındakini … kaldır" olur (al
 
 Solo duraklatma: istemci isteği 2,5 sn'de bir yeniden bildirir (düşen olay kalıcı olmaz), kart/kutsama seçimi onaylanmazsa
 `usePickRetry` yeniden gönderir, sonra eli açar.
+
+**Duraklatma menüsü** (`PauseMenu.tsx` + `PauseMenu.module.css`, Esc ya da sağ üstteki çark): solda başlık ("Oyun Durdu";
+co-op'ta "Sefer Sürüyor"), sefer özeti (kat adı `floorLore`'dan, kat, sınıf + seviye, süre, altın; `GameClient` açılışta
+bir kez `pauseRun` olarak dondurur) ve eylemler (Devam Et tek birincil renk, Baştan Başla, Seferden Çık kırmızı; onay aynı
+yerde açılır). Sağda hafif sekmeler (alt çizgi, ok tuşları/Home/End ile gezilir, yalnız seçili sekme Tab sırasında) ve sıkı
+ızgara: Kontroller Hareket / Dövüş / Arayüz üç sütun (kap container query ile; dar olunca iki sütun, Dövüş iki satır kaplar),
+tuş ve ad yan yana, kısa not altında. Tuşlar gerçek bağlamalar: `InputManager` `KEY_BINDINGS` (Q takla, Shift basılı koş,
+Boşluk/sol tık, E, C/sağ tık, F, R, Tab), Minimap M, GameClient B/Esc; co-op'ta G işaret, V oy, Enter sohbet. Ulti seviyesi
+`shared/constants.ts` → `ULTIMATE_UNLOCK_LEVEL` (sunucu kuralı da oradan). Dokunmatikte tuş yerine dokunma haritası (ikon +
+ad + kısa not). Ses / Görüntü / Erişilebilirlik ayar başına bir kutu, iki sütun. Bütün sekme panelleri aynı ızgara hücresinde
+(seçili olmayan `visibility: hidden`): sekme değişince menü boyu oynamaz. 1280×720-1920×1080 ve iPhone 13 yatayda kaydırmasız
+(yatayda alt başlık gizli, düğmeler 38 px); dikte tek sütun, kart bütünüyle kayar. `Modal` Tab'ı kendisi taşır (GameClient'ın
+Tab = karakter sayfası dinleyicisi varsayılanı iptal ediyordu, menüde odak hiç ilerlemiyordu) ve görünmeyen/`tabIndex=-1`
+öğeleri atlar.
 
 **İlk eğitim** ("Temel Kontroller", `TutorialOverlay`) seferden önce açılır: co-op'ta lobide (sınıf seçiminde saat var), soloda sınıf
 seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıksa kapanır. Kısa ekranda (≤520px yükseklik)

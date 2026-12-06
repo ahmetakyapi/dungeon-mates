@@ -5,12 +5,14 @@ paths:
   - "shared/weapons.ts"
   - "shared/cosmetics.ts"
   - "server/WeaponEffects.ts"
+  - "server/LootDirector.ts"
   - "server/entities/Player.ts"
   - "src/game/renderer/ChibiHero.ts"
   - "src/game/renderer/HeroWeapons.ts"
   - "src/game/renderer/WeaponFx.ts"
   - "src/components/game/ClassSelect.tsx"
   - "src/components/game/hud/WeaponHud.tsx"
+  - "src/components/game/hud/WeaponInventory.tsx"
   - "scripts/class-check.ts"
   - "scripts/weapon-check.ts"
 ---
@@ -35,9 +37,21 @@ orada — çarpanlar (`WEAPONS`), özel etkiler (`WEAPON_TUNING`), düşme/dükk
 Sunucuda `Player.getWeapon` / `equipWeapon` + `server/WeaponEffects.ts` (temel saldırının
 mermisi ve isabet etkisi; yanma/kanama `Monster`'da durum, hasar `SkillHost` üzerinden).
 Silah sefer içinde bulunur (boss, şampiyon, elit, hazine odası, sandık, dükkân), yalnız
-takımdaki sınıflar için düşer, yerden etkileşimle (R) alınır ve eskisi yere bırakılır;
-sefer bitince sıfırlanır. İstemci: `hud/WeaponHud.tsx` (yuva, ipucu, bildirim),
-`renderer/WeaponFx.ts` (yerdeki silah). Alan saldırısı kalabalıkta büyür (`SPLASH_CROWD`: sıçrayan her ek
+takımdaki sınıflar için düşer (envanterdekiler de "oyunda" sayılır, `weaponsInPlay`). **Kendiliğinden alınır**
+(`server/LootDirector.ts`, GameRoom'da `[loot]` kancası): sınıfının ve sana ait (co-op'ta zarı sürmüyor, başkasına
+ayrılmamış: `CoopDirector.mayTakeLoot`) bir silahın `WEAPON_PICKUP_RADIUS` (1,3 karo) yanına yürüyünce, silah
+`WEAPON_AUTO_EQUIP.minAgeTicks` (12 tick) yerde durduktan sonra; düğme yok. Elindekinden iyiyse (`isWeaponUpgrade`: önce
+nadirlik, eşitse tek hedefte saniyedeki hasar `weaponDps`) ele geçer, eskisi **envantere** (`PlayerState.weaponBag`,
+`WEAPON_BAG_SIZE` 3, katlar arası taşınır, sınıf seçimiyle boşalır); değilse doğrudan envantere. Yere bir şey bırakılmaz.
+Dükkândan alınan silah ele geçer, eskisi envantere. **Oto toplama** (`shared/loot.ts`): silah dışındaki ganimet (altın, iksir, güçlendirme) ayaktaki insana
+`LOOT_MAGNET` (2,4 karo, 0,15 karo/tick'ten başlayıp tick başına +0,03 hızlanır) ile çekilir, alma olağan `tryPickupLoot`. **İksir kuralı**
+(`lootWanted`): can iksiri yalnız can eksikken, mana iksiri yalnız mana eksikken çekilir ve alınır (dolu iksir yerde kalır,
+ihtiyacı olan takım arkadaşına ya da sonraya); diğerleri her zaman. Botlar mıknatıs kullanmaz. Envanterden kuşanma `player:equip_weapon` (`LootDirector.equipFromBag`,
+hız sınırı + `WEAPON_SWAP_COOLDOWN_TICKS`); evrim elindeki silahı izler (`checkEvolution`). Botlar silahı kendiliğinden almaz.
+İstemci: `hud/WeaponHud.tsx` (alınamayan silahın iki sütunlu karşılaştırma kartı `WeaponCompareCard`, "Kuşanıldı: X ▲ +%N SH ·
+Envanterde: Y" / "Envantere Eklendi" tostu), `hud/WeaponInventory.tsx` (envanter çipi ve paneli, I), `hud/weaponCompare.ts`
+(satırlar: Hasar, Saniyede Hasar, Bekleme, Menzil, Özel — mutlak değerler, yeni tarafta oyuncunun gözünden ▲/▼),
+`renderer/WeaponFx.ts` (yerdeki silah). Kural ve yerleşim: `.claude/rules/hud.md` → Silah envanteri. Alan saldırısı kalabalıkta büyür (`SPLASH_CROWD`: sıçrayan her ek
 düşman sıçrama hasarını herkese +%15, en çok 4; `WeaponEffects.splashCrowdMult`, GameRoom'da `[balance]` kancası)
 — Büyücü/Simyacı kalabalıkta, Okçu/Haydut tek hedefte öne çıkar. Değişiklikten sonra `npm run check:weapons`.
 

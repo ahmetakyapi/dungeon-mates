@@ -1,8 +1,11 @@
 'use client';
 
-// Silah arayüzü — tek parça, kendi içinde: kuşanılı silah yuvası, yerdeki
-// silahın karşılaştırma ipucu ve kuşanma bildirimi. HUD yalnız bunu monte eder.
-// Ad, nadirlik, etki satırı ve çarpanlar `shared/weapons.ts`'ten okunur.
+// Silah arayüzü: yerdeki silahın karşılaştırma kartı (yalnız kendiliğinden
+// alınamayan silah için: başka sınıfın, co-op'ta zarı süren ya da başkasına
+// ayrılmış), kuşanma / envantere ekleme bildirimi ve karşılaştırma kartı
+// (`WeaponCompareCard`, envanter paneli de kullanır). Silahın kendisi sunucuda
+// kendiliğinden alınır (`server/LootDirector.ts`); burası yalnız gösterir.
+// Ad, nadirlik, etki satırı ve formüller `shared/weapons.ts`'ten okunur.
 
 import type { CSSProperties } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -12,16 +15,18 @@ import {
   WEAPON_BY_ID,
   WEAPON_PICKUP_RADIUS,
   WEAPON_RARITY,
-  formatWeaponMult,
   resolveWeapon,
+  sanitizeWeaponBag,
+  type CoopState,
   type LootState,
   type PlayerState,
   type WeaponDef,
 } from '../../../../shared/types';
 import { WEAPON_ICON_SIZE, drawWeaponIcon } from '@/game/renderer/HeroWeapons';
 import { useSound } from '@/hooks/useSound';
+import { compareWeapons } from './weaponCompare';
 
-const TOAST_MS = 2600;
+const TOAST_MS = 3200;
 
 /**
  * 24×24 silah ikonu, `scale` büyütmeyle. Vektör ikon cihaz yoğunluğunda
@@ -53,20 +58,69 @@ export function WeaponIcon({ id, scale = 2 }: { id: string; scale?: number }) {
   );
 }
 
-/** "Hasar +%45 · Bekleme +%50 · Menzil −%15" — yalnız değişenler. */
-function statParts(def: WeaponDef, current: WeaponDef): { label: string; text: string; better: boolean }[] {
-  const parts: { label: string; text: string; better: boolean }[] = [];
-  const add = (label: string, next: number, prev: number, higherIsBetter: boolean): void => {
-    const text = formatWeaponMult(next / prev);
-    if (text) parts.push({ label, text, better: next > prev === higherIsBetter });
-  };
-  add('Hasar', def.damageMult, current.damageMult, true);
-  add('Bekleme', def.cooldownMult, current.cooldownMult, false);
-  add('Menzil', def.rangeMult, current.rangeMult, true);
-  return parts;
+const ARROW = { 1: '▲', [-1]: '▼', 0: '' } as const;
+
+/**
+ * İki sütunlu karşılaştırma: solda "Şu an" (elindeki), sağda yeni (yerdeki ya da
+ * envanterdeki). Üstte tek satır hüküm, satırlarda iki tarafın mutlak değerleri,
+ * yeni tarafta oyuncunun gözünden ▲/▼ (bekleme kısalırsa yeşil). Telefonda
+ * (`compact`) etki metni yok, yalnız satırlar.
+ */
+export function WeaponCompareCard({
+  player, next, nextLabel = 'Yeni', compact = false, status,
+}: {
+  player: PlayerState;
+  next: WeaponDef;
+  nextLabel?: string;
+  compact?: boolean;
+  /** Kartın altında tek satır (ör. "Zar Sürüyor"). */
+  status?: string;
+}) {
+  const cur = resolveWeapon(player.class, player.weapon);
+  const cmp = useMemo(() => compareWeapons(player.class, player.attack, cur, next), [player.class, player.attack, cur, next]);
+  const curR = WEAPON_RARITY[cur.rarity];
+  const nextR = WEAPON_RARITY[next.rarity];
+  return (
+    <div className="gh-wcmp" data-compact={compact ? '' : undefined} data-testid="weapon-compare"
+      style={{ ['--c' as string]: nextR.color, ['--g' as string]: nextR.glow } as CSSProperties}>
+      <p className="gh-wcmp-verdict" data-up={cmp.upgrade ? '' : undefined}>
+        <span aria-hidden>{cmp.upgrade ? '▲' : '▼'}</span>
+        <b>{cmp.verdict}</b>
+        <span className="gh-wcmp-detail">{cmp.detail}</span>
+      </p>
+      <div className="gh-wcmp-grid">
+        <span />
+        <div className="gh-wcmp-head" style={{ ['--c' as string]: curR.color } as CSSProperties}>
+          <span className="gh-wcmp-tag">Şu an</span>
+          <span className="gh-wcmp-name"><WeaponIcon id={cur.id} scale={compact ? 1 : 1.5} /><b>{cur.name}</b></span>
+          {!compact && <span className="gh-wcmp-rarity">{curR.label}</span>}
+        </div>
+        <div className="gh-wcmp-head" data-new="">
+          <span className="gh-wcmp-tag">{nextLabel}</span>
+          <span className="gh-wcmp-name"><WeaponIcon id={next.id} scale={compact ? 1 : 1.5} /><b>{next.name}</b></span>
+          {!compact && <span className="gh-wcmp-rarity">{nextR.label}</span>}
+        </div>
+        {!compact && (<>
+          <span />
+          <span className="gh-wcmp-effect">{cur.effect}</span>
+          <span className="gh-wcmp-effect">{next.effect}</span>
+        </>)}
+        {cmp.rows.map((row) => (
+          <div key={row.label} className="contents">
+            <span className="gh-wcmp-label">{row.label}{compact && row.unit && <small> ({row.unit})</small>}</span>
+            <span className="gh-wcmp-val">{row.cur}{!compact && row.unit && ` ${row.unit}`}</span>
+            <span className="gh-wcmp-val" data-dir={row.dir}>
+              {row.next}{!compact && row.unit && ` ${row.unit}`}{row.dir !== 0 && <i aria-label={row.dir > 0 ? 'daha iyi' : 'daha kötü'}>{ARROW[row.dir]}</i>}
+            </span>
+          </div>
+        ))}
+      </div>
+      {status && <p className="gh-wcmp-status">{status}</p>}
+    </div>
+  );
 }
 
-type NearWeapon = { def: WeaponDef; usable: boolean };
+type NearWeapon = { lootId: string; def: WeaponDef; usable: boolean };
 
 function findNearWeapon(player: PlayerState, loot: Record<string, LootState>): NearWeapon | null {
   let best: NearWeapon | null = null;
@@ -86,21 +140,40 @@ function findNearWeapon(player: PlayerState, loot: Record<string, LootState>): N
     const score = dSq + (usable ? 0 : 100);
     if (score < bestScore) {
       bestScore = score;
-      best = { def, usable };
+      best = { lootId: id, def, usable };
     }
   }
   return best;
 }
 
+/** Kendi sınıfının silahı neden kendiliğinden alınmıyor? (co-op zarı / ayırma) Yoksa null: alınacak. */
+function blockedReason(lootId: string, playerId: string, coop: CoopState | undefined, tick: number,
+  players: Record<string, PlayerState>): string | null {
+  if (!coop) return null;
+  for (const r of coop.rolls) {
+    if (r.lootId === lootId && r.roll === 0) return 'Zar Sürüyor · İhtiyaç ya da Pas Seç';
+  }
+  for (const c of coop.claims) {
+    if (c.lootId === lootId && c.until > tick && c.owner !== playerId) {
+      return `${players[c.owner]?.name ?? 'Arkadaşın'} İçin Ayrıldı`;
+    }
+  }
+  return null;
+}
+
+type Toast = { key: string; def: WeaponDef; kind: 'equipped' | 'bagged'; other?: WeaponDef; short: string; up: boolean };
+
 type WeaponHudProps = {
   player: PlayerState;
   loot: Record<string, LootState>;
+  coop?: CoopState;
+  tick: number;
+  players: Record<string, PlayerState>;
   isTouchDevice?: boolean;
 };
 
-export function WeaponHud({ player, loot, isTouchDevice = false }: WeaponHudProps) {
+export function WeaponHud({ player, loot, coop, tick, players, isTouchDevice = false }: WeaponHudProps) {
   const current = resolveWeapon(player.class, player.weapon);
-  const rarity = WEAPON_RARITY[current.rarity];
   const sound = useSound();
 
   const nearby = useMemo(
@@ -109,31 +182,51 @@ export function WeaponHud({ player, loot, isTouchDevice = false }: WeaponHudProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [player.position.x, player.position.y, player.class, player.alive, loot],
   );
+  // Only a weapon that will not be taken on its own gets a card: another class's,
+  // or (co-op) one under a roll or reserved for someone else.
+  const blocked = nearby?.usable ? blockedReason(nearby.lootId, player.id, coop, tick, players) : null;
+  const prompt = nearby && (!nearby.usable || blocked) ? nearby : null;
 
-  // Kuşanma bildirimi: sınıf aynıyken silah değişirse (ilk yükleme ve sınıf seçimi hariç).
-  const [toast, setToast] = useState<WeaponDef | null>(null);
-  const prevRef = useRef<{ cls: string; id: string }>({ cls: player.class, id: current.id });
+  // Kuşanma / envanter bildirimi: durum farkından (sınıf aynıyken silah ya da envanter değişirse).
+  const bagKey = (player.weaponBag ?? []).join(',');
+  const [toast, setToast] = useState<Toast | null>(null);
+  const prevRef = useRef<{ cls: string; id: string; bag: string[] }>({ cls: player.class, id: current.id, bag: player.weaponBag ?? [] });
   useEffect(() => {
     const prev = prevRef.current;
-    prevRef.current = { cls: player.class, id: current.id };
-    if (prev.cls !== player.class || prev.id === current.id) return;
-    setToast(current);
+    const bag = sanitizeWeaponBag(player.class, current.id, player.weaponBag);
+    prevRef.current = { cls: player.class, id: current.id, bag };
+    if (prev.cls !== player.class) return;
+    let next: Toast | null = null;
+    if (prev.id !== current.id) {
+      const old = WEAPON_BY_ID[prev.id];
+      const cmp = old ? compareWeapons(player.class, player.attack, old, current) : null;
+      next = {
+        key: `e:${current.id}:${Date.now()}`, def: current, kind: 'equipped',
+        other: old && bag.includes(old.id) ? old : undefined, short: cmp?.short ?? '', up: cmp ? cmp.dpsPct >= 0 : true,
+      };
+    } else {
+      const added = bag.find((id) => !prev.bag.includes(id));
+      const def = added ? WEAPON_BY_ID[added] : undefined;
+      if (def) {
+        const cmp = compareWeapons(player.class, player.attack, current, def);
+        next = { key: `b:${def.id}:${Date.now()}`, def, kind: 'bagged', short: cmp.short, up: cmp.dpsPct >= 0 };
+      }
+    }
+    if (!next) return;
+    setToast(next);
     // The jingle says how good the find was: two notes, an arpeggio, a fanfare.
-    sound.playLootJingle(current.rarity);
+    sound.playLootJingle(next.def.rarity);
     const timer = setTimeout(() => setToast(null), TOAST_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current.id, player.class]);
+  }, [current.id, player.class, bagKey]);
 
-  const parts = nearby ? statParts(nearby.def, current) : [];
-  const nearRarity = nearby ? WEAPON_RARITY[nearby.def.rarity] : null;
+  const promptRarity = prompt ? WEAPON_RARITY[prompt.def.rarity] : null;
 
   return (
     <>
-      {/* Yerdeki silahın ipucu */}
-      {/* The wrapper centres; the card only animates (motion owns its transform).
-          On touch the bottom half belongs to the on-canvas buttons, so a compact one-line card hangs
-          just under the HUD band (the full card covered the hero and stacked with story cards). */}
+      {/* Alınamayan silahın kartı. The wrapper centres; the card only animates (motion owns its transform).
+          On touch the bottom half belongs to the on-canvas buttons, so it hangs just under the HUD band. */}
       <div
         className={`pointer-events-none absolute inset-x-0 z-30 flex justify-center ${isTouchDevice ? '' : 'bottom-[17%]'}`}
         style={isTouchDevice ? { top: 'calc(var(--hud-band-end, 22%) + 6px)' } : undefined}
@@ -141,91 +234,56 @@ export function WeaponHud({ player, loot, isTouchDevice = false }: WeaponHudProp
         data-touch={isTouchDevice ? '' : undefined}
       >
       <AnimatePresence>
-        {nearby && nearRarity && (
+        {prompt && promptRarity && (
           <motion.div
-            key={nearby.def.id}
+            key={prompt.def.id}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
             transition={{ duration: 0.16 }}
-            className={`pointer-events-none border-2 bg-[#0b0d14]/95 ${isTouchDevice ? 'w-auto max-w-[min(26rem,calc(100vw-1.5rem))] px-2.5 py-1.5' : 'w-[min(21rem,calc(100vw-1.5rem))] p-3'}`}
-            style={{ borderColor: nearRarity.color, boxShadow: `0 0 0 2px #05060a, 0 0 18px ${nearRarity.glow}66` }}
+            className="pointer-events-none"
             data-testid="weapon-prompt"
           >
-            {isTouchDevice ? (
-              <div className="flex items-center gap-2">
-                <WeaponIcon id={nearby.def.id} scale={1} />
-                <span className="font-body text-[13.5px] font-bold leading-tight" style={{ color: nearRarity.color }}>{nearby.def.name}</span>
-                {parts.length > 0 && (
-                  <span className="dm-label flex gap-x-2 font-mono">
-                    {parts.map((part) => (
-                      <span key={part.label} className={part.better ? 'text-emerald-300' : 'text-rose-300'}>{part.label} {part.text}</span>
-                    ))}
-                  </span>
-                )}
-                <span className="dm-label shrink-0 font-semibold text-zinc-100">
-                  {nearby.usable ? '· El düğmesiyle kuşan' : `· Yalnız ${CLASS_STATS[nearby.def.class].label}`}
-                </span>
+            {prompt.usable ? (
+              <WeaponCompareCard player={player} next={prompt.def} compact={isTouchDevice} status={blocked ?? undefined} />
+            ) : (
+              <div className="gh-wcmp-foreign" style={{ ['--c' as string]: promptRarity.color } as CSSProperties}>
+                <WeaponIcon id={prompt.def.id} scale={1} />
+                <b>{prompt.def.name}</b>
+                <span>· Yalnız {CLASS_STATS[prompt.def.class].label} Kuşanabilir</span>
               </div>
-            ) : (<>
-            <div className="flex items-start gap-3">
-              <WeaponIcon id={nearby.def.id} scale={2} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-body text-[15px] font-bold leading-tight" style={{ color: nearRarity.color }}>
-                    {nearby.def.name}
-                  </span>
-                  <span className="dm-label shrink-0" style={{ color: nearRarity.color }}>{nearRarity.label}</span>
-                </div>
-                <p className="dm-label mt-0.5 text-zinc-200">{nearby.def.effect}</p>
-                {parts.length > 0 && (
-                  <p className="dm-label mt-1 flex flex-wrap gap-x-3 font-mono">
-                    {parts.map((part) => (
-                      <span key={part.label} className={part.better ? 'text-emerald-300' : 'text-rose-300'}>
-                        {part.label} {part.text}
-                      </span>
-                    ))}
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="mt-2 flex items-center gap-2 border-t border-white/10 pt-2">
-              <WeaponIcon id={current.id} scale={1} />
-              <p className="dm-label min-w-0 flex-1 text-zinc-400">
-                <span className="text-zinc-300">Şu an: </span>
-                <span style={{ color: rarity.color }}>{current.name}</span>
-                <span> · {current.effect}</span>
-              </p>
-            </div>
-            <p className="dm-label mt-2 text-center font-semibold text-zinc-100">
-              {nearby.usable
-                ? '[R] Kuşan, eskisi yerde kalır'
-                : `Yalnız ${CLASS_STATS[nearby.def.class].label} kuşanabilir`}
-            </p>
-            </>)}
+            )}
           </motion.div>
         )}
       </AnimatePresence>
       </div>
 
-      {/* Kuşanma bildirimi */}
-      <div className={`pointer-events-none absolute inset-x-0 z-30 flex justify-center ${isTouchDevice ? 'top-[58%]' : 'top-[22%]'}`}>
+      {/* Kuşanma / envanter bildirimi */}
+      {/* Desktop: above the action bar, where the weapon card sits (the top belongs to floor and story cards). */}
+      {/* Touch: just under the HUD band (the bottom belongs to the thumb controls and the floor card). */}
+      <div className={`pointer-events-none absolute inset-x-0 z-30 flex justify-center ${isTouchDevice ? '' : 'bottom-[17%]'}`}
+        style={isTouchDevice ? { top: 'calc(var(--hud-band-end, 22%) + 6px)' } : undefined}
+        data-weapon-prompt-slot={isTouchDevice ? undefined : ''}>
       <AnimatePresence>
         {toast && (
           <motion.div
-            key={toast.id}
+            key={toast.key}
             initial={{ opacity: 0, y: -10, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
-            className="pointer-events-none flex items-center gap-2 border-2 bg-[#0b0d14]/95 py-1.5 pl-2 pr-4"
-            style={{ borderColor: WEAPON_RARITY[toast.rarity].color }}
+            className="gh-wtoast"
+            style={{ ['--c' as string]: WEAPON_RARITY[toast.def.rarity].color } as CSSProperties}
             role="status"
             data-testid="weapon-toast"
           >
-            <WeaponIcon id={toast.id} scale={1} />
-            <span className="dm-label font-semibold text-zinc-100">
-              Kuşandın: <span style={{ color: WEAPON_RARITY[toast.rarity].color }}>{toast.name}</span>
+            <WeaponIcon id={toast.def.id} scale={1} />
+            <span>
+              {toast.kind === 'equipped' ? 'Kuşanıldı: ' : 'Envantere Eklendi: '}
+              <b>{toast.def.name}</b>
+              {toast.short && <em data-up={toast.up ? '' : undefined}> {toast.up ? '▲' : '▼'} {toast.short}</em>}
+              {toast.kind === 'equipped' && toast.other && <span className="gh-wtoast-dim"> · Envanterde: {toast.other.name}</span>}
+              {toast.kind === 'bagged' && <span className="gh-wtoast-dim"> · {isTouchDevice ? 'Envanterden seç' : 'I ile seç'}</span>}
             </span>
           </motion.div>
         )}

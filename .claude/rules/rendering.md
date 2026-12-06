@@ -104,6 +104,15 @@ hedefe girer: kahraman altına yumuşakça iner, sıçrama yok. Kahraman pişirm
 BFS mesafe alanıyla ayak altında ok (yalnız sakinken), keşfedilmemiş kapı parıltısı, hedef işareti,
 "!" saldırgan uyarısı, ekran dışı takım arkadaşı okları (yerdeki kırmızı "+"), ilk katta klavye
 ipuçları (WASD / Boşluk / Q; `dm-guide-hints-v1`, bir kez). Etkileşim vurgusu zemin parıltısı + ince çerçeve.
+`[guide]` (oyuncu "temizlenmemiş yerler belli olmalı, yönlendirmeli" dedi): ayak oku büyük ve çift (eskiden 5 px'lik,
+görülmeyen bir kıymıktı); sakinken rota ekrandan çıktığı yerde ekran kenarında hedef rengi disk + ok + hap
+("Sıradaki Oda · 2 oda", "Merdiven", "Boss Kapısı"; oda sayısı rotanın girdiği odalar) — `renderObjectiveEdge`, GameRenderer'da
+tek satır kanca; HUD sütunlarının, koç kartının (`hudBand.card`), kart şeridinin (`foot`), dokunma kontrollerinin ve köşe
+haritasının (`hudBand.map`, Minimap yazar) dışında, masaüstünde aksiyon çubuğu + koçun üstünde (alt %21). Temizlenmemiş odaya
+açılan kapı eşiğinde kor havuzu + içeri ok (sakinlik çarpanı `calmK`: dövüşte sıfır). Hedef ve yürüme rotası
+`game/guide-state.ts`'e yazılır (sabit `Int16Array`, `version`); harita aynı rotayı çizer. "Yön İşaretleri" tercihi
+(`dm-guide-on`, varsayılan açık; harita penceresinde anahtar) ok, kenar işareti, kapı parıltısı ve harita rotasını kapatır;
+"!" ve takım okları kalır. Oda temizlenince sakinlik sıfırlanır, ~1,1 sn sonra ok sıradaki hedefi gösterir.
 
 ## Dünya ve canavar görselleri
 

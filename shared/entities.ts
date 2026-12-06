@@ -49,6 +49,11 @@ export type PlayerState = {
   isBot?: boolean;
   /** `shared/weapons.ts` kimliği. Yoksa sınıfın varsayılan silahı çizilir. */
   weapon?: string;
+  /**
+   * Silah envanteri: kuşanılı olmayan, seferde bulunmuş silahların kimlikleri (en çok
+   * `WEAPON_BAG_SIZE`, katlar arası taşınır). Envanter panelinden `player:equip_weapon` ile kuşanılır.
+   */
+  weaponBag?: string[];
   /** Oyuncunun seçtiği unvan (`shared/progression.ts` → `TITLES`). */
   title?: TitleId;
   /** Seçilen görünüm (`shared/cosmetics.ts`); yoksa sınıfın varsayılanı çizilir. */

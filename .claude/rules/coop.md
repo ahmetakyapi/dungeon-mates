@@ -4,6 +4,7 @@ paths:
   - "shared/bots.ts"
   - "server/GameRoom.ts"
   - "server/CoopDirector.ts"
+  - "server/LootDirector.ts"
   - "server/BotController.ts"
   - "server/PlayerSpacing.ts"
   - "src/components/game/coop/**"
@@ -90,7 +91,10 @@ bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectile
   (dik telefonda başlığın altında), telefonda tek satır; dövüşte çipe katlanır, çip açar; V oyu sırayla değiştirir.
   Bekleyen kart seçimi çipi (`BuildPickChip`) de aynı sütunda.
 - **Ganimet**: altın paylaşılır, iki kişinin kullanabildiği silah İhtiyaç/Pas zarına girer, tek sahipliyse ona
-  ayrılır; "Altın Ver". **Takım odaları** (İkiz Mühür, Eş Kollar) temizlenen sıradan odanın üstüne kurulur, merdiveni
+  ayrılır; "Altın Ver". Silah kendiliğinden alındığı için (`LootDirector`) zar sürerken kimse, ayrılmışken yalnız sahibi
+  alır (`mayTakeLoot`); zarı kazanan yürüyüp gelince kuşanır. Alınamayan silahın yanında karşılaştırma kartı nedenini yazar
+  ("Zar Sürüyor · İhtiyaç ya da Pas Seç" / "X İçin Ayrıldı"). Oto toplama mıknatısı (`LOOT_MAGNET`) yalnız insanlarda; botlar
+  eskisi gibi `wantsLoot` ile toplar. **Takım odaları** (İkiz Mühür, Eş Kollar) temizlenen sıradan odanın üstüne kurulur, merdiveni
   kilitlemez; botlar diğer taşa/kola geçer (`CoopDirector.botDuty`). Sefer sonu ödülleri `RunSummary.coop`
   (`computeTeamAwards`, sunucu sayaçları). İstemci `renderer/CoopFx.ts`, `components/game/coop/` (şerit, çark,
   özet), ses `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:coopsys`.

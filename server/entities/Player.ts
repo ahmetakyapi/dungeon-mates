@@ -19,6 +19,7 @@ import {
   BASIC_MANA_REFUND,
   PLAYER_SPEED,
   TICK_RATE,
+  ULTIMATE_UNLOCK_LEVEL,
   DEF_K,
   TALENT_TREE,
   levelFromXp,
@@ -27,6 +28,7 @@ import {
   createBlessingMods,
   type BlessingMods,
   DEFAULT_WEAPON,
+  lootWanted,
   MELEE_WEAPON_KINDS,
   resolveWeapon,
   DOWN_TUNING,
@@ -77,7 +79,6 @@ export type ServerUltimateResult =
   | { type: 'blade_storm'; projectiles: Projectile[] }
   | { type: 'grand_mixture'; position: Vec2; radius: number; damage: number; healAmount: number; fuseTicks: number };
 
-const ULTIMATE_UNLOCK_LEVEL = 5;
 // Ultimate cost is a fraction of the class's own mana pool. A flat 60 made the
 // ultimate literally uncastable for warrior (30 max mana) and archer (50 max, with
 // no maxMana talent anywhere in its tree) — two of four classes could never use it.
@@ -592,6 +593,7 @@ export class Player {
     this.state.class = playerClass;
     // Every run starts with the class's own weapon; nothing carries over.
     this.state.weapon = DEFAULT_WEAPON[playerClass];
+    this.state.weaponBag = [];
     this.recalculateStats();
     this.state.hp = this.state.maxHp;
     this.state.mana = this.state.maxMana;
@@ -1313,8 +1315,9 @@ export class Player {
 
   tryPickupLoot(loot: LootState): boolean {
     if (!this.state.alive) return false;
-    // Weapons are a choice, not a pickup: they wait for an interact press.
-    if (loot.type === 'weapon') return false;
+    // Weapons go through LootDirector (auto-equip / bag); a potion is left on
+    // the ground while its bar is full (lootWanted).
+    if (!lootWanted(loot.type, this.state)) return false;
 
     const dx = this.state.position.x - loot.position.x;
     const dy = this.state.position.y - loot.position.y;

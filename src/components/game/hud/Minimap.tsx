@@ -4,10 +4,13 @@ import { memo, useCallback, useEffect, useId, useRef, useState, type ReactNode }
 import type { GameState } from '../../../../shared/types';
 import { CLASS_STATS, floorLore } from '../../../../shared/types';
 import { floorHeading } from '@/lib/floor-label';
+import { useHudWindow } from '@/lib/hud-windows';
 import { MinimapModel, MinimapView, MAP_COLORS } from '@/game/minimap/MinimapModel';
 import { GLYPHS } from '@/game/minimap/glyphs';
 import { MAP_ICONS, glyphFor, iconColor, iconLabel, roomMark } from '@/game/minimap/icons';
 import { Button, KeyHint, Modal, Panel, Icon, SkillIcon } from '../ui';
+import { guideEnabled, onGuideEnabled, setGuideEnabled } from '@/game/guide-state';
+import { hudBand } from '@/game/renderer/hudBand';
 
 /**
  * Redraw check rate. 20 per second matches the server tick, so the window can
@@ -61,6 +64,8 @@ type Legend = {
   version: number;
   stairs: boolean; chest: boolean; sealed: boolean; lava: boolean; water: boolean;
   frontier: boolean; uncleared: boolean; unexplored: boolean;
+  /** A room walked into and cleared (not the start). */
+  clearedSeen: boolean;
   /** Room marks and event props the party has seen, in drawing order. */
   marks: string[];
   seenRooms: number;
@@ -90,9 +95,14 @@ type MinimapProps = {
  */
 export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 168, scale = 3, colorSafe = false, compact = false, className = '', onPing }: MinimapProps) {
   const [open, setOpen] = useState(false);
+  // The open full map is a window: the card strip folds under it (hud-windows).
+  useHudWindow('map', open);
   const [legend, setLegend] = useState<Legend | null>(null);
   const [visited, setVisited] = useState(0);
+  const [guideOn, setGuideOn] = useState(true);
   const titleId = useId();
+  const guideId = useId();
+  useEffect(() => { setGuideOn(guideEnabled()); return onGuideEnabled(setGuideOn); }, []);
 
   const stateRef = useRef(gameState);
   stateRef.current = gameState;
@@ -123,6 +133,12 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
       if (process.env.NODE_ENV !== 'production' && (window as Window & { __dmRevealMap?: boolean }).__dmRevealMap) model.revealAll();
       const pulse = ((n >> 3) & 1) === 1;
       const corner = cornerRef.current;
+      // [guide] Where the corner map sits, so the in-world edge marker steps around it.
+      if ((n & 15) === 1) {
+        const box = corner?.closest('.gu-minimap')?.getBoundingClientRect();
+        const m = hudBand.map;
+        if (box && box.width > 2) { m.left = box.left; m.right = box.right; m.top = box.top; m.bottom = box.bottom; } else m.bottom = 0;
+      }
       if (corner && !openRef.current) {
         if (!cornerViewRef.current) cornerViewRef.current = new MinimapView(corner, 'corner');
         cornerViewRef.current.setWindow(size, scale);
@@ -147,10 +163,12 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
           const rooms = state.dungeon.rooms;
           let seenRooms = 0;
           let visitedRooms = 0;
+          let clearedSeen = false;
           const marks: string[] = [];
           for (let i = 0; i < rooms.length; i++) {
             if (model.roomSeen[i] === 1) seenRooms++;
             if (model.roomVisited[i] === 1) visitedRooms++;
+            if (model.roomVisited[i] === 1 && rooms[i].cleared && !rooms[i].isStartRoom && !roomMark(rooms[i])) clearedSeen = true;
             if (model.roomSeen[i] !== 1) continue;
             const mk = roomMark(rooms[i]);
             if (mk && !marks.includes(mk.key)) marks.push(mk.key);
@@ -165,14 +183,14 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
             version: model.version,
             stairs: model.hasStairs, chest: model.hasChest, sealed: model.hasSealed, lava: model.hasLava, water: model.hasWater,
             frontier: model.frontierCount > 0, uncleared: model.hasUncleared, unexplored: model.hasUnexplored,
-            marks, seenRooms, visitedRooms,
+            clearedSeen, marks, seenRooms, visitedRooms,
           };
         });
       }
     };
     tick();
     const timer = window.setInterval(tick, TICK_MS);
-    return () => window.clearInterval(timer);
+    return () => { window.clearInterval(timer); hudBand.map.bottom = 0; };
   }, [localPlayerId, size, scale]);
 
   // The full-map canvas is created when the overlay opens; the corner one is
@@ -256,6 +274,10 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
             </div>
 
             <aside className="gu-mapdlg-legend" aria-label="Harita işaretleri">
+              <div className="gu-mapdlg-guide">
+                <span id={guideId} className="gu-legend-text">Yön İşaretleri</span>
+                <button type="button" role="switch" aria-checked={guideOn} aria-labelledby={guideId} className="gu-switch" onClick={() => setGuideEnabled(!guideOn)} />
+              </div>
               <h3 className="gu-mapdlg-legend-title">Takım</h3>
               <ul className="gu-legend">
                 {Object.values(players).map((p) => (
@@ -281,7 +303,13 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
               <h3 className="gu-mapdlg-legend-title">Durum</h3>
               <ul className="gu-legend">
                 <LegendRow swatch={<Tile color="#a39e93" />}>Bulunduğun Oda</LegendRow>
-                {legend?.uncleared && <LegendRow swatch={<Tile color="#6b3a42" />}>Temizlenmemiş Oda</LegendRow>}
+                {legend?.uncleared && <LegendRow swatch={<MapBadge icon="uncleared" />}>Temizlenmemiş Oda</LegendRow>}
+                {legend?.clearedSeen && <LegendRow swatch={<MapBadge icon="cleared" size={16} />}>Temizlenen Oda</LegendRow>}
+                {guideOn && (
+                  <LegendRow swatch={<span className="flex gap-[3px]">{[0, 1, 2].map((i) => <span key={i} className="block h-[5px] w-[5px] rounded-full" style={{ background: iconColor('uncleared'), boxShadow: '0 0 0 1px #05060b' }} />)}</span>}>
+                    Sıradaki Hedefe Yol
+                  </LegendRow>
+                )}
                 {legend?.unexplored && <LegendRow swatch={<Tile color={MAP_COLORS.dashed} dashed />}>Görülen Ama Girilmeyen Oda</LegendRow>}
                 {legend?.frontier && <LegendRow swatch={<span className="gu-blink block h-2 w-2 rounded-full" style={{ background: MAP_COLORS.frontier }} />}>Gidilmemiş Geçit</LegendRow>}
                 <LegendRow swatch={<span className="block h-2 w-2 rounded-full" style={{ background: colorSafe ? '#ffb070' : '#ff8a80', boxShadow: '0 0 0 1.5px #05060b' }} />}>Görünen Canavar</LegendRow>
