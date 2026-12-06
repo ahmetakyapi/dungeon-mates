@@ -70,9 +70,11 @@ import {
   partyEarlyAttack,
   PARTY_SIZE_WEIGHT,
   BOSS_PARTY_HP_WEIGHT,
+  SOLO_MOB_ATTACK_BY_FLOOR,
   SOLO_MOB_HP_BY_FLOOR,
   SOLO_BOSS_HP_BY_FLOOR,
   SOLO_BOSS_ATTACK,
+  SOLO_BOSS_ATTACK_BY_FLOOR,
   mobFloorCurve,
 } from '../../shared/types';
 import type { MonsterNav } from './MonsterNav';
@@ -585,8 +587,11 @@ export class Monster implements MonsterContext {
     const soloHp = Math.floor(this.state.maxHp * soloScale);
     this.state.maxHp = soloHp;
     this.state.hp = soloHp;
+    if (!isBoss && f <= SOLO_MOB_ATTACK_BY_FLOOR.length) {
+      this.scaledAttack = Math.max(1, Math.floor(this.scaledAttack * SOLO_MOB_ATTACK_BY_FLOOR[f - 1]));
+    }
     if (isBoss) {
-      this.scaledAttack = Math.floor(this.scaledAttack * SOLO_BOSS_ATTACK);
+      this.scaledAttack = Math.floor(this.scaledAttack * SOLO_BOSS_ATTACK * (SOLO_BOSS_ATTACK_BY_FLOOR[f] ?? 1));
       this.soloBoss = true;
       this.castMult = SOLO_BOSS_TUNING.telegraphMult;
     }

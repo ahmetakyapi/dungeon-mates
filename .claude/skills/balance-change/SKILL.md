@@ -28,16 +28,18 @@ Bantlar tasarım kararıdır — geçmeyen bandı gevşetme, sayıyı ayarla; ba
 
 - Boss süreleri (4 kişi): ara boss 54-110 sn, Bekçi 40-110, final 120-180 ve en uzun ara boss'un ≥1.3 katı; kaçmayan takım boss'ta
   canının ≥ yarısını kaybeder; tek vuruşta ölüm yok.
-- Beceri: tek kişi Normal oda kaybı 1-3. katta %6-12, 8-10. katta %15-25; kaçan oyuncu ≤0.6× hasar alır; 2. kat sıçraması yok.
+- Beceri: tek kişi Normal oda kaybı 1-3. katta %4-12 (tek kişi sıradan canavar saldırısı kat başına `SOLO_MOB_ATTACK_BY_FLOOR`), 8-10. katta %15-25; kaçan oyuncu ≤0.6× hasar alır; 2. kat sıçraması yok.
 - Sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil); odaklı (Uyum planlı) build plansızın ≥1.25×'i, her sınıf ≥1.15×.
 - Pürüzsüz eğri: oda kaybı kat kat düşmez (≤%15), uçurum ≤1.6×, 10. kat 1. kattan belirgin sert, 4 kişi tek kişinin ±%35'i, TTK kat arası ≤1.6×.
 - `POWER_VERBOSE=1` sınıf ayrıntısını ve odak dökümünü yazar.
+- Örneklem büyük (64 kat tohumu `PF_SEEDS`, 12 yürüyüş `PF_WALKS`, XP/teklif yayılımı): bir ayarı en az üç tabanda dene
+  (`PF_SEED_BASE=1000`, `3000`, `5000`). Tek tabanda geçen ama başkasında düşen ayar gürültüye oturmuştur.
 
 **`check:bossfight`** (`scripts/bossfight-sim.ts`, gerçek `GameRoom`; takım kat seviyesi ve tılsımlarıyla boss/Bekçi odasına konur,
 herkes bir `BotController`'la oynar). Bağlayıcı: 4 kişi Normal ara boss + Bekçi 60-110 sn, final 120-180 sn; 4 kişinin süresi 1-2
 kişinin ±%35'i; 2. kat Bekçi'si koşuların çoğunda takımı silmez; takım baskısı: 4 kişi hikâye boss'unda (3. kattan) ortalama
-can kaybı ≥ %30 (`FIGHT_PRESSURE_FLOORS`), 3. kattan her 4 kişilik dövüşte ≤ %100 (final ≤ %150). Tek kişi taraması (bot yok, 2-10. kat × 16 koşu): silinme kat
-başına ≤ 1/8, süre 40-110 sn (final 90-180); yerinde duran tek kişi 2-5. katta koşuların ≥ %35'inde, 6-10. katta ≥ %65'inde silinir
+can kaybı ≥ %30 (`FIGHT_PRESSURE_FLOORS`), 3. kattan her 4 kişilik dövüşte ≤ %100 (final ≤ %150). Tek kişi taraması (bot yok, 2-10. kat × 32 koşu): silinme kat
+başına ≤ 1/8 (≤ 4/32; bir katı birkaç `FIGHT_SEED` ile dene, ör. 20261206, 7, 11), süre 40-110 sn (final 90-180); yerinde duran tek kişi 2-5. katta koşuların ≥ %35'inde, 6-10. katta ≥ %65'inde silinir (16 koşu / kat)
 ve ≥ 2,5× can kaybeder; boss'a sarılan savaşçı (4 kişi, 6/8/10. kat) ilk 60 sn'de canının ≥ %75'i kadar hasar alır
 (Yakın Nabız, `BOSS_TUNING.hug*`). Takım baskısını boss darbesiyle değil yoğunlukla ayarla (`BOSS_HASTE_BY_PARTY`, boss başına `BOSS_PARTY_PACE`,
 `BOSS_ROOM_BODIES_BY_PARTY`, `partyExtra`); boss canını kat değiştiricileri en çok ×`BOSS_MODIFIER_HP_CAP` büyütür. Tek kişilik

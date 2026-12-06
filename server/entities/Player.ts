@@ -18,6 +18,7 @@ import {
   PASSIVE_TUNING,
   BASIC_MANA_REFUND,
   PLAYER_SPEED,
+  CORNER_SLIDE,
   TICK_RATE,
   ULTIMATE_UNLOCK_LEVEL,
   DEF_K,
@@ -791,13 +792,18 @@ export class Player {
     const newY = this.state.position.y + moveY * speed;
 
     // Check X movement
+    let blockedX = false;
     if (!this.collidesWithWall(newX, this.state.position.y, tiles)) {
       this.state.position.x = newX;
-    }
+    } else if (moveX !== 0) blockedX = true;
     // Check Y movement
+    let blockedY = false;
     if (!this.collidesWithWall(this.state.position.x, newY, tiles)) {
       this.state.position.y = newY;
-    }
+    } else if (moveY !== 0) blockedY = true;
+    // Corner sliding: walking straight into a corner's edge slips round it.
+    if (blockedX && Math.abs(moveY) < Math.abs(moveX) * CORNER_SLIDE.inputSlack) this.cornerSlide(0, moveX * speed, speed, tiles);
+    else if (blockedY && Math.abs(moveX) < Math.abs(moveY) * CORNER_SLIDE.inputSlack) this.cornerSlide(1, moveY * speed, speed, tiles);
 
     this.state.velocity = { x: moveX * speed, y: moveY * speed };
 
@@ -1061,6 +1067,39 @@ export class Player {
       case 'down': return { x: 0, y: 1 };
       case 'left': return { x: -1, y: 0 };
       case 'right': return { x: 1, y: 0 };
+    }
+  }
+
+  /**
+   * The move along `axis` (0 = x, 1 = y) by `step` hit a wall. If shifting
+   * sideways by at most CORNER_SLIDE.reach would clear it, take one sideways step
+   * (no longer than `maxStep`) toward that side — the hero rounds a doorway's
+   * corner instead of sticking to it. Nearest clear offset wins; ties go nowhere.
+   */
+  private cornerSlide(axis: 0 | 1, step: number, maxStep: number, tiles: TileType[][]): void {
+    const px = this.state.position.x;
+    const py = this.state.position.y;
+    const probe = 0.05;
+    for (let off = probe; off <= CORNER_SLIDE.reach + 1e-6; off += probe) {
+      let dir = 0;
+      for (let s = -1; s <= 1; s += 2) {
+        const sx = axis === 0 ? px : px + s * off;
+        const sy = axis === 0 ? py + s * off : py;
+        // The shifted spot must be free, and free one step further along the move.
+        if (this.collidesWithWall(sx, sy, tiles)) continue;
+        if (this.collidesWithWall(axis === 0 ? sx + step : sx, axis === 0 ? sy : sy + step, tiles)) continue;
+        dir = dir === 0 ? s : 2;
+      }
+      if (dir === 0) continue;
+      if (dir === 2) return;
+      const slide = Math.min(maxStep, off) * dir;
+      const nx = axis === 0 ? px : px + slide;
+      const ny = axis === 0 ? py + slide : py;
+      if (!this.collidesWithWall(nx, ny, tiles)) {
+        this.state.position.x = nx;
+        this.state.position.y = ny;
+      }
+      return;
     }
   }
 

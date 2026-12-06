@@ -101,7 +101,7 @@ ve `check:enemies`; sayı değiştiyse `check:bossfight` ve `check:power`.
 **Tek kişilik boss** (`SOLO_BOSS_TUNING`, `Monster.soloBoss`, yalnız botsuz solo):
 vuruş hazırlığı, kurduğu tehlikeler ve büyü dökümü ×1.25 telegraf, mekanik saatler ×0.85, durana ceza faz 0'dan ve zincirli, çağırdığı
 yardımcılar ×0.55 saldırı ve odada en çok 4 gövde (boss dahil), hücum şeridi ×1.25 uzun dolar;
-yeniden doğuş `SOLO_RESPAWN` (%50 can/mana + 2 sn dokunulmazlık). Takım kuralları değişmedi. Tek kişi bantları
+yeniden doğuş `SOLO_RESPAWN` (%50 can/mana + 2 sn dokunulmazlık). Saldırı `SOLO_BOSS_ATTACK` (0.44) × kat başına `SOLO_BOSS_ATTACK_BY_FLOOR` (5. kat Selvira 0.6: ağ kökü + yavrularla tek kişide silinme %17-21'di). Takım kuralları değişmedi. Tek kişi bantları
 (`check:bossfight` tek kişi taraması): `.claude/rules/build-relics.md`.
 
 Boss çizimi (büyük katman, siluet halkası): `.claude/rules/rendering.md` → Boss katmanı. Boss müziği:

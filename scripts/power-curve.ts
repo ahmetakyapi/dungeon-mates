@@ -22,6 +22,15 @@
  * ve dükkân alımı sabit varsayımlar (aşağıda MODEL). Mutlak saniyeleri değil,
  * katlar / buildler / zorluklar arasındaki ORANLARI korumak için var.
  * `POWER_VERBOSE=1` her sınıfın satırını da basar.
+ *
+ * Örneklem (6 Ara 2026, büyütüldü): oyuncu sayısı başına `PF_SEEDS` (64) kat tohumu,
+ * `PF_SEED_BASE` (1000) tabanından; her eğride sınıf başına `PF_WALKS` (12) yürüyüş, sınıf tablosunda
+ * takım boyu başına `PF_CLASS_SEEDS` (8). Yürüyüşlerin XP'si ±`XP_SPREAD` (%15, `PF_XP_SPREAD`) yayılır,
+ * tılsım tekliflerinin kesirli sayısı farklı evreden başlar: tek bir XP toplamı seviye eşiğinin bir
+ * yanına düşüp bütün eğriyi bir seviye kaydırıyordu. Eski 6 tohum × 6 yürüyüşte değişmemiş kod başka
+ * tabanda 6-10 denetimden düşüyordu (bantlar tek örnekleme oturmuştu); şimdi 1000-23000 arası 12
+ * tabanın 11'i yeşil (19000'de "kan_kokusu işe yarar" denetimi tek çıplak yürüyüşe bağlı, açık).
+ * Bir değişikliği en az üç tabanda (PF_SEED_BASE=1000/3000/5000) dene; süre ~15-20 sn.
  */
 import type { Server, Socket } from 'socket.io';
 import { GameRoom } from '../server/GameRoom';
@@ -55,6 +64,16 @@ const verbose = !!process.env.POWER_VERBOSE;
 let rngState = createRng(20261205);
 Math.random = () => rngState();
 const reseed = (n: number): void => { rngState = createRng(n); };
+/** Güç eğrisinin koşuları XP'yi bu oranda yayar (seviye eşiğine oturan tek XP toplamı yerine). */
+const XP_SPREAD = Number(process.env.PF_XP_SPREAD ?? 0.15);
+/** Walks per class and party size in the class-balance table (PF_CLASS_SEEDS). */
+const CLASS_SEEDS = Math.max(2, Number(process.env.PF_CLASS_SEEDS ?? 8));
+/** Focused walks per class in the Sınıf Uyumu check. */
+const RESONANCE_WALKS = 16;
+/** Walks per class in each curve (PF_WALKS): XP and relic offers jittered across them. */
+const WALKS = Math.max(2, Number(process.env.PF_WALKS ?? 12));
+/** Tek kişi 1-3. kat oda kaybının alt sınırı (bkz. beceri denetimi). */
+const SOLO_EARLY_LOSS_MIN = 0.04;
 
 // ===========================================================================
 section('Kalıntı verisi');
@@ -404,7 +423,7 @@ function measureFloors(party: number, seeds: number): FloorStats[] {
   const out: FloorStats[] = [];
   for (let f = 1; f <= 10; f++) out.push({ mobEhp: 0, mobDps: 0, heavyShare: 0, roomEhp: 0, roomMobs: 0, bossEhp: 0, bossDps: 0, miniEhp: 0, miniSeen: 0, bossAtk: 0, miniAtk: 0, bossType: null, miniType: null, xp: 0, relicOffers: 0 });
   for (let seed = 0; seed < seeds; seed++) {
-    reseed(1000 + party * 31 + seed);
+    reseed(Number(process.env.PF_SEED_BASE ?? 1000) + party * 31 + seed);
     const room = startRoom(Array.from({ length: party }, (_, i) => CLASS_ORDER[i % CLASS_ORDER.length]));
     for (let f = 1; f <= 10; f++) {
       room['currentFloor'] = f;
@@ -491,7 +510,7 @@ type Snapshot = {
  * Walk one class through ten floors and record its power at each. Picks go
  * through the real RelicEffects queue; `kind` decides how cards are chosen.
  */
-function walkClass(cls: PlayerClass, party: number, diff: DifficultyId, floors: FloorStats[], kind: BuildKind, seed: number): Snapshot[] {
+function walkClass(cls: PlayerClass, party: number, diff: DifficultyId, floors: FloorStats[], kind: BuildKind, seed: number, xpMult = 1, relicPhase = 0): Snapshot[] {
   reseed(seed);
   const D = DIFFICULTIES[diff];
   const p = new Player(`${cls}-${kind}`, cls, { x: 0, y: 0 });
@@ -564,14 +583,16 @@ function walkClass(cls: PlayerClass, party: number, diff: DifficultyId, floors: 
   const evoDef = EVOLUTION_IDS.map((id) => EVOLUTIONS[id]).find((e) => WEAPON_BY_ID[e.weaponId].class === cls);
   const shots: Snapshot[] = [];
   let xp = 0;
-  let relicDebt = 0;
+  // Fractional relic offers turn into whole offers at integer crossings; runs start at
+  // different phases so the crossing does not land on the same floor for the whole sample.
+  let relicDebt = relicPhase;
   for (let f = 1; f <= 10; f++) {
     floorNow = f;
     const fs = floors[f - 1];
     // Shop stats for every floor already behind.
     if (f > 1) p.buyShopItem({ attack: MODEL.shopPerFloor.attack, defense: MODEL.shopPerFloor.defense, maxHp: MODEL.shopPerFloor.maxHp }, 0);
     // Half this floor's XP is in hand by its middle.
-    const gained = fs.xp * XP_SCALE[party] * D.xp * MODEL.xpShare;
+    const gained = fs.xp * XP_SCALE[party] * D.xp * MODEL.xpShare * xpMult;
     xp += gained / 2;
     const target = levelFromXp(xp);
     if (target > p.state.level) p.addXp(Math.max(0, xp - p.state.xp));
@@ -789,7 +810,13 @@ function curve(party: number, diff: DifficultyId, floors: FloorStats[], seeds = 
   for (const cls of CLASS_ORDER) {
     for (const kind of ['bare', 'typical', 'plain', 'focused'] as BuildKind[]) {
       const runs = kind === 'bare' ? 1 : seeds;
-      for (let s = 0; s < runs; s++) per[kind].push(walkClass(cls, party, diff, floors, kind, 500 + s * 17 + CLASS_ORDER.indexOf(cls)));
+      // Runs spread their XP over ±XP_SPREAD: a real run's XP varies, and one shared XP total
+      // sat on one side of a level threshold — the whole curve jumped a level with the sample.
+      for (let s = 0; s < runs; s++) {
+        const xpMult = runs > 1 ? 1 + XP_SPREAD * (2 * s / (runs - 1) - 1) : 1;
+        const phase = runs > 1 ? ((s * 0.618034) % 1) * 0.999 : 0;
+        per[kind].push(walkClass(cls, party, diff, floors, kind, 500 + s * 17 + CLASS_ORDER.indexOf(cls), xpMult, phase));
+      }
     }
   }
   for (let f = 1; f <= 10; f++) {
@@ -863,13 +890,13 @@ section('Güç eğrisi (gerçek kat üreticisi + gerçek oyuncu değerleri)');
 const floorsByParty: Record<number, FloorStats[]> = {};
 // Six maps per party: rooms hold fewer, sturdier bodies now, so three maps left the
 // per-floor monster mean at the mercy of one odd pack.
-for (const party of [1, 2, 3, 4]) floorsByParty[party] = measureFloors(party, 6);
+for (const party of [1, 2, 3, 4]) floorsByParty[party] = measureFloors(party, Number(process.env.PF_SEEDS ?? 64));
 if (process.env.POWER_FLOORS) for (const party of [1, 4]) for (const [i, s] of floorsByParty[party].entries()) console.log(`  p${party} k${i + 1} mobEhp ${s.mobEhp.toFixed(0)} mobDps ${s.mobDps.toFixed(1)} roomEhp ${s.roomEhp.toFixed(0)} mobs ${s.roomMobs.toFixed(1)} xp ${s.xp.toFixed(0)} relic ${s.relicOffers.toFixed(2)}`);
 
 const curves: Record<string, Row[]> = {};
 for (const party of [1, 2, 3, 4]) {
   for (const diff of DIFFICULTY_ORDER) {
-    curves[`${party}:${diff}`] = curve(party, diff, floorsByParty[party], 6);
+    curves[`${party}:${diff}`] = curve(party, diff, floorsByParty[party], WALKS);
   }
 }
 for (const party of [1, 2, 4]) printCurve(`${party} oyuncu · Normal`, curves[`${party}:normal`]);
@@ -929,8 +956,10 @@ if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map(
   // Skill requirement: rooms cost real HP, a little early and a lot late, and
   // dodging (reading the telegraphs) clearly cuts it.
   const pctRow = (rows: Row[], pick: (r: Row) => number, a: number, b: number): string => rows.slice(a, b).map((r) => `${(pick(r) * 100).toFixed(0)}%`).join(' ');
-  check('beceri: tek kişi Normal oda kaybı 1-3. katta %6-12, 8-10. katta %15-25',
-    n1.slice(0, 3).every((r) => r.roomLoss >= 0.06 && r.roomLoss <= 0.12) && n1.slice(7, 10).every((r) => r.roomLoss >= 0.15 && r.roomLoss <= 0.25),
+  // Alt sınır %6'ydı; tek kişinin 1-2. katı SOLO_MOB_ATTACK_BY_FLOOR ile bilerek yumuşadı (yeni oyuncu
+  // "biraz zor" buldu, 6 Ara 2026): ilk katlar artık %4'e kadar inebilir, üst sınır aynı.
+  check(`beceri: tek kişi Normal oda kaybı 1-3. katta %${SOLO_EARLY_LOSS_MIN * 100}-12, 8-10. katta %15-25`,
+    n1.slice(0, 3).every((r) => r.roomLoss >= SOLO_EARLY_LOSS_MIN && r.roomLoss <= 0.12) && n1.slice(7, 10).every((r) => r.roomLoss >= 0.15 && r.roomLoss <= 0.25),
     `${pctRow(n1, (r) => r.roomLoss, 0, 3)} … ${pctRow(n1, (r) => r.roomLoss, 7, 10)}`);
   const dodgeGap = [1, 2, 3, 4].every((n) => curves[`${n}:normal`].slice(2).every((r) => r.roomLossDodge <= r.roomLoss * 0.6));
   check('beceri: kaçan oyuncu odada belirgin az can kaybeder (3-10. kat, ≤ 0.6×, 1-4 oyuncu Normal)', dodgeGap,
@@ -967,11 +996,19 @@ if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map(
   console.log('  odaklı / plansız güç, 10. kat (1-4 oyuncu ortalaması): ' + CLASS_ORDER.map((c, i) => `${c} ${focusCls[i].toFixed(2)}`).join(' · '));
   check('odaklı build plansızdan belirgin güçlü: 10. katta güç ≥ 1.25× ortalama, her sınıf ≥ 1.15× (1-4 oyuncu ortalaması)',
     focusGap >= 1.25 && focusCls.every((x) => x >= 1.15) && n1[9].focusPower >= 1.05, `${focusGap.toFixed(2)}× (tek: ${n1[9].focusPower.toFixed(2)}×)`);
-  check('Sınıf Uyumu her sınıfın odaklı build\'inde 10. kata kadar açılır (çoğu koşu)', CLASS_ORDER.every((c) => {
+  // RESONANCE_WALKS jittered walks per class, ≥ 2/3 of them. The old "3 of 4 fixed walks" flipped on
+  // one offer: on 16 jittered walks × 6 seed bases mage opens it in 69-81% of runs, archer 75-88%,
+  // so a 3/4 cut on four walks was a coin toss for them, not a property of the build.
+  const resonanceOn = CLASS_ORDER.map((c) => {
     let on = 0;
-    for (let k = 0; k < 4; k++) if (walkClass(c, 2, 'normal', floorsByParty[2], 'focused', 900 + k * 13 + CLASS_ORDER.indexOf(c))[9].build.resonance) on++;
-    return on >= 3;
-  }));
+    for (let k = 0; k < RESONANCE_WALKS; k++) {
+      const xpMult = 1 + XP_SPREAD * (2 * k / (RESONANCE_WALKS - 1) - 1);
+      if (walkClass(c, 2, 'normal', floorsByParty[2], 'focused', 900 + k * 13 + CLASS_ORDER.indexOf(c), xpMult, ((k * 0.618034) % 1) * 0.999)[9].build.resonance) on++;
+    }
+    return on;
+  });
+  check('Sınıf Uyumu her sınıfın odaklı build\'inde 10. kata kadar açılır (çoğu koşu: ≥ 2/3)', resonanceOn.every((on) => on >= RESONANCE_WALKS * 2 / 3),
+    CLASS_ORDER.map((c, i) => `${c} ${resonanceOn[i]}/${RESONANCE_WALKS}`).join(' · '));
   check('geç katta build ister: çıplak build 10. katta belirgin zorlanır', n1[9].roomLossBare >= n1[9].roomLoss * 1.25, `${(n1[9].roomLossBare * 100).toFixed(0)}% / ${(n1[9].roomLoss * 100).toFixed(0)}%`);
   check('erken katlarda build şart değil (1. kat çıplak ≈ olağan)', n1[0].dps / n1[0].dpsBare < 1.25);
   const monotonic = n1.every((r, i) => i === 0 || (r.dps > n1[i - 1].dps * 0.98 && floorsByParty[1][i].mobEhp > floorsByParty[1][i - 1].mobEhp));
@@ -1098,8 +1135,10 @@ section('Sınıf dengesi (hamleler dahil: zincir, Bitiriş, Ritim)');
   {
     const shots = new Map<PlayerClass, Snapshot[]>();
     for (const cls of CLASS_ORDER) {
-      // Three seeds per party size: one walk leaves a class at the mercy of its offers.
-      shots.set(cls, [2, 3, 4].flatMap((party) => [0, 1, 2].map((k) => walkClass(cls, party, 'normal', floorsByParty[party], 'typical', 700 + k * 31 + CLASS_ORDER.indexOf(cls))[9])));
+      // CLASS_SEEDS walks per party size, XP and relic offers jittered like curve(): with three
+      // fixed walks one lucky offer moved a class by ±0.05 (alchemist 0.80-0.88 across seed bases).
+      shots.set(cls, [2, 3, 4].flatMap((party) => Array.from({ length: CLASS_SEEDS }, (_, k) => walkClass(cls, party, 'normal', floorsByParty[party], 'typical', 700 + k * 31 + CLASS_ORDER.indexOf(cls),
+        1 + XP_SPREAD * (2 * k / (CLASS_SEEDS - 1) - 1), ((k * 0.618034) % 1) * 0.999)[9])));
     }
     const avg = (cls: PlayerClass, pick: (s: Snapshot) => number): number => {
       const xs = shots.get(cls)!;

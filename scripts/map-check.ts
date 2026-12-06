@@ -8,7 +8,10 @@
  *   - the stairs (or the boss room) are reachable, and the boss room is a leaf
  *   - the required room categories are present
  *   - shutting a room's doors seals it (nothing walks out past the border ring)
- *   - no doorway is wider than two tiles
+ *   - no doorway is wider than a corridor (three tiles), and corridors are
+ *     three tiles wide: a dry walkable tile outside the rooms with a walkable
+ *     run under three across either axis is a squeeze; at most 2% of floors
+ *     keep one (only where two rooms pinch a passage the generator cannot widen)
  *   - spawn positions are never inside a wall (start room centre row, room
  *     centres, and a standable tile in every room)
  *   - a seeded generator is deterministic (Günlük Sefer)
@@ -28,6 +31,8 @@ import {
 
 import { check, finish } from './lib/check';
 
+/** Narrowest corridor and widest doorway, in tiles (DungeonGenerator CORRIDOR_WIDTH). */
+const CORRIDOR_MIN = 3;
 const DIRS: ReadonlyArray<readonly [number, number]> = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const walkable = (t: TileType | undefined): boolean =>
   t === 'floor' || t === 'door' || t === 'door_locked' || t === 'stairs' || t === 'chest' || t === 'lava' || t === 'water';
@@ -58,6 +63,26 @@ function flood(d: DungeonResult, sx: number, sy: number, pass: (x: number, y: nu
 }
 
 type Problems = Record<string, number>;
+
+/** Floors inspected / floors with a corridor squeeze, since the last reset. */
+const squeeze = { maps: 0, narrow: 0 };
+function hasSqueeze(d: DungeonResult, roomMask: Uint8Array): boolean {
+  const w = d.width;
+  const runOk = (x: number, y: number, ax: number, ay: number): boolean => {
+    let run = 1;
+    for (let k = 1; k < CORRIDOR_MIN && walkable(d.tiles[y - ay * k]?.[x - ax * k]); k++) run++;
+    for (let k = 1; k < CORRIDOR_MIN && walkable(d.tiles[y + ay * k]?.[x + ax * k]); k++) run++;
+    return run >= CORRIDOR_MIN;
+  };
+  for (let y = 1; y < d.height - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const t = d.tiles[y][x];
+      if (roomMask[y * w + x] || !walkable(t) || liquid(t)) continue;
+      if (!runOk(x, y, 1, 0) || !runOk(x, y, 0, 1)) return true;
+    }
+  }
+  return false;
+}
 const bump = (p: Problems, key: string): void => { p[key] = (p[key] ?? 0) + 1; };
 
 /** Run every structural assertion on one generated floor. */
@@ -163,10 +188,14 @@ function inspect(d: DungeonResult, hasBoss: boolean, problems: Problems): void {
       let run = 0;
       for (const [x, y] of side) {
         run = d.tiles[y][x] === 'door' ? run + 1 : 0;
-        if (run > 2) { bump(problems, 'doorway wider than 2'); break; }
+        if (run > CORRIDOR_MIN) { bump(problems, `doorway wider than ${CORRIDOR_MIN}`); break; }
       }
     }
   }
+
+  // --- corridor width: counted, not bumped (a squeeze between two rooms may survive) ---
+  squeeze.maps++;
+  if (hasSqueeze(d, roomMask)) squeeze.narrow++;
 
   // --- spawns ---
   for (const room of d.rooms) {
@@ -309,6 +338,7 @@ const started = Date.now();
   check(`all ${total} floors pass every assertion`, list === '', list);
   check('fallbacks to the classic layout are rare', fallbacks <= total * 0.03, `${fallbacks}/${total}`);
   check('every floor has at least 3 rooms', roomsMin >= 3, `min ${roomsMin}`);
+  check(`corridors are ${CORRIDOR_MIN} tiles wide: a squeeze survives on ≤ 2% of floors`, squeeze.narrow <= squeeze.maps * 0.02, `${squeeze.narrow}/${squeeze.maps}`);
 }
 
 // --- every archetype forced, boss and no-boss, all player counts ---
@@ -318,6 +348,8 @@ const started = Date.now();
     const problems: Problems = {};
     let kept = 0;
     let total = 0;
+    squeeze.maps = 0;
+    squeeze.narrow = 0;
     for (let players = 1; players <= 4; players++) {
       for (let seed = 0; seed < SEEDS; seed++) {
         for (const boss of layout === 'gauntlet' ? [true] : [true, false]) {
@@ -332,6 +364,7 @@ const started = Date.now();
     const list = Object.entries(problems).map(([k, n]) => `${k} ×${n}`).join('; ');
     check(`${layout}: ${total} forced maps are valid`, list === '', list);
     check(`${layout}: keeps its own shape`, kept >= total * 0.9, `${kept}/${total}`);
+    check(`${layout}: corridors ${CORRIDOR_MIN} wide (squeeze on ≤ 3% of floors)`, squeeze.narrow <= total * 0.03, `${squeeze.narrow}/${total}`);
   }
 }
 

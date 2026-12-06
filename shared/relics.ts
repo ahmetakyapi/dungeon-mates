@@ -493,8 +493,9 @@ export const CLASS_RESONANCE: Record<PlayerClass, ClassResonance> = {
   },
   mage: {
     name: 'Element Ustası', tags: ['fire', 'ice'], minTags: 2, depthTags: ['crit'],
-    effect: { procs: { fireDamagePct: 0.18, vsChilledPct: 0.12, vsBurningPct: 0.12 }, stats: { critMultiplier: 0.2, abilityDamageBonus: 0.15 }, pct: { combo: 0.25, maxHp: 0.12 } },
-    text: 'Ateş hasarı %18, üşüyene %12, yanana %12, yetenek hasarı %15, kritik hasarı %20, kombolar %25, canın %12 artar',
+    // Ateş hasarı %18 → %24 (6 Ara 2026): odaklı Büyücü plansızın 1.12-1.19×'inde kalıyordu (bant 1.15).
+    effect: { procs: { fireDamagePct: 0.24, vsChilledPct: 0.12, vsBurningPct: 0.12 }, stats: { critMultiplier: 0.2, abilityDamageBonus: 0.15 }, pct: { combo: 0.25, maxHp: 0.12 } },
+    text: 'Ateş hasarı %24, üşüyene %12, yanana %12, yetenek hasarı %15, kritik hasarı %20, kombolar %25, canın %12 artar',
   },
   alchemist: {
     name: 'Simya Patlaması', tags: ['fire', 'poison'], minTags: 2,

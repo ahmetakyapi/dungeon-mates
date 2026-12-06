@@ -95,6 +95,27 @@ section('Koşma');
 }
 
 // ---------------------------------------------------------------------------
+section('Köşe kaydırma (koridor ağzı, kapı)');
+{
+  // Wall from x = 10 on, with a three-tile corridor mouth at rows 10-12.
+  const grid = open(24);
+  for (let y = 0; y < 24; y++) for (let x = 10; x < 24; x++) if (y < 10 || y > 12) grid[y][x] = 'wall';
+  const enters = (startY: number, dx: number, dy: number): boolean => {
+    const p = new Player('p', 'T', { x: 8, y: startY });
+    p.selectClass('warrior');
+    for (let i = 0; i < 60; i++) p.processInput({ dx, dy, attack: false, ability: false, sprint: false }, grid, i, []);
+    return p.state.position.x > 11;
+  };
+  // The mouth admits a hero (radius 0.4) centred at y 10.4-12.6; 10.1 and 12.9 are 0.3 tile off.
+  check('yarım karo kaçık düz yürüyen kahraman koridora köşeden kayıp girer', enters(10.1, 1, 0) && enters(12.9, 1, 0));
+  check('düz duvara yürüyen kahraman yana kaymaz', !enters(7.5, 1, 0) && !enters(15.5, 1, 0));
+  const still = new Player('p', 'T', { x: 9.5, y: 7.5 });
+  still.selectClass('warrior');
+  for (let i = 0; i < 30; i++) still.processInput({ dx: 1, dy: 0, attack: false, ability: false, sprint: false }, grid, i, []);
+  check('duvara dayanan kahraman yerinde kalır (titremez)', Math.abs(still.state.position.y - 7.5) < 1e-6);
+}
+
+// ---------------------------------------------------------------------------
 section('Karşılaşma yapısı (10 kat)');
 {
   const gen = new DungeonGenerator();

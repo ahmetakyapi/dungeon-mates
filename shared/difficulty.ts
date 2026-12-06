@@ -89,7 +89,9 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     gold: 0.9, xp: 0.9, soloLives: 3, potionDrop: 1.25, shardMult: 0.75,
     telegraphMult: 1.2, abilityHaste: 0.8, attackCooldownMult: 1.2, bossExtra: 0,
     eliteSecondAffix: 0, eliteAddChance: 0, heavyHitMult: 1, chipHitMult: 0.95, deathMark: null,
-    damageFloorStart: 0.85, damageRampPerFloor: 0.03,
+    // Rampa 0.03 → 0.04 (6 Ara 2026): büyük örneklemde 2 kişinin Kolay eğrisi 8-10. katta 1-3. kattan
+    // ancak ~4-5 puan yüksekti (bant ≥ 5); 10. kat saldırısı ×1.12 → ×1.21.
+    damageFloorStart: 0.85, damageRampPerFloor: 0.04,
   },
   normal: {
     id: 'normal', name: 'Normal', color: '#facc15',

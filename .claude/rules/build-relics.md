@@ -40,12 +40,16 @@ etiketleri ve taşınan silahın evrim tılsımı daha ağır çekilir (`tagAffi
 Değişiklikten sonra `npm run check:power` (veri + akış + 1-4 oyuncu × 4 zorluk güç eğrisi + tek tılsım sınırı; boss süreleri —
 model `check:bossfight`'a kalibre: 4 kişi ara boss 54-110 sn, Bekçi 40-110, final 120-180 ve en uzun ara boss'un ≥1.3 katı;
 Kolay eğrisi hafifçe yükselir; kaçmayan/yerinde duran takım
-boss'ta canının ≥ yarısını kaybeder —, tek vuruşta ölmeme, beceri — tek kişi Normal oda kaybı 1-3. katta %6-12,
+boss'ta canının ≥ yarısını kaybeder —, tek vuruşta ölmeme, beceri — tek kişi Normal oda kaybı 1-3. katta %4-12 (alt sınır %6 idi; tek kişinin 1-2. katı `SOLO_MOB_ATTACK_BY_FLOOR` ile bilerek yumuşadı),
 8-10. katta %15-25, kaçan oyuncu ≤0.6×, 2. kat sıçraması yok —,
 sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil), odaklı (Uyum planlı) build plansız build'e göre 10. katta
 ortalama ≥1.25×, her sınıf ≥1.15× güç; teklif uyumu; pürüzsüz eğri — oda kaybı kat kat düşmez (≤%15), uçurum
 ≤1.6×, 10. kat 1. kattan belirgin sert, 4 kişi tek kişinin ±%35'inde, TTK kat arası ≤1.6×).
 `POWER_VERBOSE=1` sınıf ayrıntısını ve odak dökümünü yazar.
+**Örneklem** (6 Ara 2026'da büyütüldü): oyuncu sayısı başına 64 kat tohumu (`PF_SEEDS`), eğride sınıf başına 12 yürüyüş
+(`PF_WALKS`, XP ±%15 ve tılsım teklifi evresi yayılır), sınıf tablosunda takım boyu başına 8 (`PF_CLASS_SEEDS`), Sınıf Uyumu
+16 yürüyüşte ≥ 2/3 (eski "4 sabit yürüyüşün 3'ü" Büyücü için yazı-turaydı: gerçek oranı %69-81). Eski 6 × 6 örneklemde değişmemiş kod
+başka tohum tabanında 6-10 denetimden düşüyordu. Bir ayarı en az üç tabanda dene: `PF_SEED_BASE=1000`, `3000`, `5000` (~15-20 sn).
 
 ## `check:bossfight` neyi bağlar
 
@@ -56,8 +60,8 @@ süresi 1-2 kişinin ±%35'i, 2. kat Bekçi'si koşuların çoğunda takımı si
 4 kişi Normal hikâye boss'unda (3. kattan; tabloda olmayan katlar `FIGHT_PRESSURE_FLOORS`, varsayılan 3,5,7,8,10) takım
 ortalama canının ≥ %30'unu kaybeder, tablodaki her 4 kişilik dövüşte (3. kattan, Bekçi dahil) en çok %100'ünü (final %150) — can
 kaybı kat kat düzgün artar (ayar `BOSS_PARTY_PACE`); süre bantları orada da geçerli. **Tek kişi taraması**
-(bot yok, 2-10. kat × 16 sabit tohumlu koşu): silinme — can hakları dövüşte tükendi — kat başına ≤ 1/8, süre 40-110 sn
-(final 90-180); yerinde duran tek kişi (yürümez, takla atmaz) 2-5. katta koşuların ≥ %35'inde, 6-10. katta ≥ %65'inde
+(bot yok, 2-10. kat × 32 sabit tohumlu koşu; 16 koşuda 1/8 bandı oran değil yazı-turaydı): silinme — can hakları dövüşte tükendi — kat başına ≤ 1/8 (≤ 4/32), süre 40-110 sn
+(final 90-180); yerinde duran tek kişi (yürümez, takla atmaz) 2-5. katta koşuların ≥ %35'inde, 6-10. katta ≥ %65'inde (kat başına 16 koşu, `FIGHT_STILL_RUNS`)
 silinir ve ≥ 2,5× can kaybeder; boss'a sarılan savaşçı (4 kişi, 6/8/10. kat, `FIGHT_HUG_RUNS` 4, `FIGHT_HUG_FLOORS`) ilk 60 sn'de
 azami canının ≥ %75'i kadar hasar alır (Yakın Nabız) (`FIGHT_RUNS` 8, `FIGHT_LEVEL` / `FIGHT_RELICS` deneme için seviye/tılsım, `FIGHT_PRESSURE_FLOORS`, `FIGHT_FLOORS`, `FIGHT_PARTIES`, `FIGHT_SOLO_RUNS`, `FIGHT_SOLO_FLOORS`, `FIGHT_STILL_RUNS`, `FIGHT_VERBOSE`).
 Boss sayılarını değiştirince bunu da koş.

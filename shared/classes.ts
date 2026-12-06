@@ -100,7 +100,9 @@ export const CLASS_STATS: Record<PlayerClass, {
     defense: 5,
     speed: 2.3,
     attackRange: 4.2,
-    attackCooldown: 700,
+    // 700 → 560 ms (6 Ara 2026): sınıf tablosu büyük örneklemde (eski haritada da) 0.80-0.81'de
+    // kalıyordu (bant 0.85); saldırı 15 → 16 yalnız +0.01 getirdi. Şimdi 0.88-0.91.
+    attackCooldown: 560,
     color: '#a3e635',
     label: 'Simyacı',
     emoji: '⚗️',

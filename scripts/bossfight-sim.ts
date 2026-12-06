@@ -16,7 +16,7 @@
  *     final 120-180 sn
  *   - 2. kat Bekçi'si Normal'de koşuların çoğunda takımı silmez
  *   - takım ölçeği: 4 kişinin süresi 1-2 kişinin ±%35'i
- *   - tek kişi (bot yok) 2-10. kat: silinme ≤ 1/8, kazanılan dövüş medyanı ara boss/Bekçi 40-110 sn,
+ *   - tek kişi (bot yok) 2-10. kat × 32 koşu: silinme ≤ 1/8 (oran: 32 koşuda ≤ 4), kazanılan dövüş medyanı ara boss/Bekçi 40-110 sn,
  *     final 90-180 sn
  *   - takım baskısı: 4 kişi Normal hikâye boss'unda (3. kattan, 3/5/7/8/10) takım ortalama canının
  *     ≤ %100'ünü (final ≤ %150; tablodaki 3. kattan her 4 kişilik dövüş, Bekçi dahil) ve
@@ -27,8 +27,8 @@
  *     azami canının ≥ %75'i kadar hasar alır (Yakın Nabız)
  *
  * `FIGHT_RUNS=n` kat × takım başına koşu (varsayılan 8), `FIGHT_FLOORS=2,3,5`
- * katlar, `FIGHT_PARTIES=1,2,4`, `FIGHT_SOLO_RUNS` (16) / `FIGHT_SOLO_FLOORS` (2-10) tek kişi
- * taraması (`FIGHT_SOLO_RUNS=0` kapatır), `FIGHT_STILL_RUNS` (6) yerinde duran tarama,
+ * katlar, `FIGHT_PARTIES=1,2,4`, `FIGHT_SOLO_RUNS` (32) / `FIGHT_SOLO_FLOORS` (2-10) tek kişi
+ * taraması (`FIGHT_SOLO_RUNS=0` kapatır), `FIGHT_STILL_RUNS` (16) yerinde duran tarama,
  * `FIGHT_PRESSURE_FLOORS` (3,5,7,8,10) takım baskısı katları,
  * `FIGHT_VERBOSE=1` her koşunun satırı, `FIGHT_LEVEL` / `FIGHT_RELICS` takımı başka bir seviye / tılsım
  * sayısıyla kurar (deneme; bantlar beklenen seviyeye göre). Math.random her koşuda sabit tohumla yeniden kurulur
@@ -433,7 +433,10 @@ if (process.argv[1]?.includes('bossfight-sim')) {
   }
 
   // --- Tek kişi (bot yok): bütün katlar, daha çok koşu ---
-  const soloRuns = Number(process.env.FIGHT_SOLO_RUNS ?? 16);
+  // 32 koşu, bant aynı oran (≤ 1/8 = 4 silinme). 16 koşuda gerçek oranı ~%17 olan bir kat
+  // (eski 5. kat, 3 tohum × 32 koşuda 16/96) bir tohumda %47 olasılıkla geçiyordu; 32 koşuda %35,
+  // ve tohum tabanı değişince yakalanıyor. %6'lık bir katı yanlışlıkla düşürme olasılığı %7 → %4.
+  const soloRuns = Number(process.env.FIGHT_SOLO_RUNS ?? 32);
   if (soloRuns > 0) {
     const soloFloors = (process.env.FIGHT_SOLO_FLOORS ?? '2,3,4,5,6,7,8,9,10').split(',').map(Number).filter((f) => f >= 2 && f <= 10);
     console.log(`\nTek kişi (Normal, bot yok, ${soloRuns} koşu / kat; silinme = can hakları tükendi)`);
@@ -452,7 +455,8 @@ if (process.argv[1]?.includes('bossfight-sim')) {
       check(`${s.floor}. kat: tek kişi Normal ${final ? 'final' : 'boss'} süresi ${lo}-${hi} sn`, s.medianSec >= lo && s.medianSec <= hi, `${s.medianSec.toFixed(0)} sn`);
     }
     // Yerinde duran tek kişi: hâlâ cezalanır.
-    const stillRuns = Number(process.env.FIGHT_STILL_RUNS ?? 6);
+    // 16 koşu / kat: 6-10. kat oranı ~%70-80, 6 koşuda (30 dövüş) %65 sınırı tohuma göre düşüyordu (19/30).
+    const stillRuns = Number(process.env.FIGHT_STILL_RUNS ?? 16);
     if (stillRuns > 0) {
       const wipes = [0, 0]; const n = [0, 0]; let stillLoss = 0; let moveLoss = 0;
       const perFloor: string[] = [];
