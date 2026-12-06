@@ -911,6 +911,9 @@ export class Player {
         this.basicAttackCount = 0;
         projectile.empower(PASSIVE_TUNING.mage.damageMult, PASSIVE_TUNING.mage.aoeMult);
       }
+    } else if (this.state.class === 'healer' && this.isSolo) {
+      // Şifalı Dokunuş, tek başına: iyileştirecek takım yok, ışık düşmana döner.
+      projectile.state.damage = Math.floor(projectile.state.damage * PASSIVE_TUNING.healer.soloDamageMult);
     }
     return projectile;
   }

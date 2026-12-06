@@ -184,8 +184,12 @@ export const PASSIVE_TUNING = {
   mage: { every: 4, damageMult: 1.5, aoeMult: 1.6 },
   /** Okçu — Uzak Nişan */
   archer: { minDist: 2, maxDist: 6, maxBonus: 0.3 },
-  /** Şifacı — Şifalı Dokunuş */
-  healer: { radius: 6, base: 3, attackMult: 0.25 },
+  /**
+   * Şifacı — Şifalı Dokunuş. `soloDamageMult`: tek başına (botsuz solo) şifa verecek
+   * takım arkadaşı yok; kutsal ok bu kadar sert vurur, yoksa boss dövüşü öteki
+   * sınıfların iki katı sürüyordu (check:bossfight tek kişi taraması).
+   */
+  healer: { radius: 6, base: 3, attackMult: 0.25, soloDamageMult: 2.2 },
   /** Haydut — Fırsat Vuruşu */
   rogue: { mult: 1.4 },
   /** Simyacı — Damıtma Artığı */
@@ -246,7 +250,7 @@ export const CLASS_SKILLS: Record<PlayerClass, {
     ability: { name: 'Şifa Dalgası', short: 'Şifa', icon: '💚', description: 'Yakındaki tüm takım arkadaşlarını iyileştirir.' },
     secondary: { name: 'Kutsal Kalkan', short: 'Kalkan', icon: '🔰', description: 'Canı en az olan yakındaki takım arkadaşını (yoksa kendini) 5 saniye boyunca hasar emen bir kalkanla sarar.' },
     ultimate: { name: 'İlahi Müdahale', short: 'Müdahale', icon: '✚', description: 'Tüm takımı iyileştirir ve 3 saniye dokunulmaz kılar.' },
-    passive: { name: 'Şifalı Dokunuş', icon: '💛', description: 'İsabet eden her kutsal ok, 6 kare içindeki canı en az olan takım arkadaşını (ya da kendini) biraz iyileştirir.' },
+    passive: { name: 'Şifalı Dokunuş', icon: '💛', description: 'İsabet eden her kutsal ok, 6 kare içindeki canı en az olan takım arkadaşını (ya da kendini) biraz iyileştirir. Tek başına oynarken kutsal ok iki katından fazla hasar verir.' },
   },
   rogue: {
     tagline: 'Açık veren düşmanın dibinde biter, vurur ve kaybolur.',

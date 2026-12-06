@@ -24,7 +24,8 @@ Sıra `CLASS_ORDER`, yetenek adı/ikonu/metni `CLASS_SKILLS`; sınıf seçimi, H
 oradan okur. Her sınıfın dört aktifi var: saldırı, yetenek (E), **ikinci yetenek** (C / sağ
 tık; `secondary`, `SECONDARY_MAX_COOLDOWNS` / `SECONDARY_MANA_COSTS` / `SECONDARY_TUNING`,
 sunucuda `Player.useSecondary` → `SkillEffects.resolveSecondary`), ultimate (F); bir de
-**pasifi** (`passive`, `PASSIVE_TUNING`). Yeni sınıf: `classes.ts` + `talents.ts` + `weapons.ts` + `Player.ts` +
+**pasifi** (`passive`, `PASSIVE_TUNING`; Şifacı botsuz soloda kutsal oku ×2.2 vurur — `healer.soloDamageMult`,
+şifa verecek takım yok, yoksa tek kişi boss dövüşü öteki sınıfların iki katı sürüyordu). Yeni sınıf: `classes.ts` + `talents.ts` + `weapons.ts` + `Player.ts` +
 `ChibiHero.ts` (palet `LOOKS`, çizim `ART`, görünümler `SKINS`; portre aynı figürden gelir) + `shared/cosmetics.ts` +
 `HeroWeapons.ts` (ikon), sonra `npm run check:classes`.
 

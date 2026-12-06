@@ -79,6 +79,21 @@ export const CROWD_BY_PLAYERS: Record<number, number> = { 1: 0.85, 2: 1.15, 3: 1
  */
 export const PARTY_SCALE = { monsterHp: 0.2, bossHp: 0.7, attack: 0.15, bossAttack: 0.05 } as const;
 /**
+ * Boss canında "fazladan oyuncu" sayısı, takım boyu × kat (can payı
+ * `PARTY_SCALE.bossHp` bununla çarpılır; saldırı payı düz n-1 kalır). Düz n-1
+ * değil: 3. kattan sonra iki kişilik takım boss'u tek kişiden de dört kişiden de
+ * hızlı eritiyordu (6/8/9. katta 45-50 sn, 4 kişi 60-75), takım ölçeği denetimi
+ * (4 kişi 1-2 kişinin ±%35'i) 12 koşuda kırılıyordu. 1-2. katta düz pay: 2. kat
+ * Bekçi'si iki kişiye zaten uzun (check:power Bekçi bandı 1-3 kişi 40-130 sn).
+ * 3 kişi arada; 4 kişi bantlarına (check:bossfight) dokunulmadı. 10'dan derin
+ * katlar son değeri kullanır.
+ */
+export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> = {
+  2: [1, 1, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8],
+  3: [2, 2, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4],
+  4: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+};
+/**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),
  * parti boyu başına (2-3 kişinin paketi ve XP payı 4 kişiden farklı büyür).
  * Parti ilk katlarda daha çok XP toplayıp tek kişiden önde gider (seviye 6 / 4),

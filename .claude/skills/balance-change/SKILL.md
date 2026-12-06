@@ -13,10 +13,10 @@ Bantlar tasarım kararıdır — geçmeyen bandı gevşetme, sayıyı ayarla; ba
 | Konu | Tablo |
 |---|---|
 | Canavar istatistiği, davranış | `shared/monsters.ts` → `MONSTER_STATS`, `MONSTER_BEHAVIOR`; saldırı `shared/combat.ts` → `ATTACK_PROFILES` |
-| Kat eğrisi, tek kişi, takım ölçeği, oda nüfusu | `shared/constants.ts` → `MOB_FLOOR_CURVE`, `BOSS_FLOOR_HP/ATTACK`, `SOLO_*`, `PARTY_SCALE`, `PARTY_SIZE_WEIGHT`, `PARTY_SCALE_BY_FLOOR`, `CROWD_BY_PLAYERS`, `MAX_MONSTERS_PER_ROOM` |
+| Kat eğrisi, tek kişi, takım ölçeği, oda nüfusu | `shared/constants.ts` → `MOB_FLOOR_CURVE`, `BOSS_FLOOR_HP/ATTACK`, `SOLO_*`, `PARTY_SCALE`, `PARTY_SIZE_WEIGHT`, `BOSS_PARTY_HP_WEIGHT`, `PARTY_SCALE_BY_FLOOR`, `CROWD_BY_PLAYERS`, `MAX_MONSTERS_PER_ROOM` |
 | Zorluk kademeleri | `shared/difficulty.ts` (`heavyHitMult`, `chipHitMult`, `telegraphMult`, `bossExtra`…) |
 | Boss | `shared/bosses.ts` → `BOSS_TUNING`, `BOSS_POISE`, `BOSS_PHASES`, öfke sayacı |
-| Sınıf, yetenek | `shared/classes.ts`, `shared/talents.ts`; hamle zinciri `shared/moves.ts` |
+| Sınıf, yetenek | `shared/classes.ts` (pasifler `PASSIVE_TUNING`; Şifacı'nın tek kişi hasarı `healer.soloDamageMult`), `shared/talents.ts`; hamle zinciri `shared/moves.ts` |
 | Silah | `shared/weapons.ts` → `WEAPONS`, `WEAPON_TUNING`, `SPLASH_CROWD` |
 | Tılsım, set, Uyum | `shared/relics.ts` → `RELICS`, `SET_BONUSES`, `RESONANCE_*`, `BUILD_TUNING`, `RELIC_TUNING` |
 | Takım (düşme, kaldırma, ruh) | `shared/coop.ts` → `DOWN_TUNING`, `REVIVE_TUNING`, `GHOST_TUNING` |

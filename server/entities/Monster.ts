@@ -62,6 +62,7 @@ import {
   BOSS_FLOOR_ATTACK,
   PARTY_SCALE_BY_FLOOR,
   PARTY_SIZE_WEIGHT,
+  BOSS_PARTY_HP_WEIGHT,
   SOLO_MOB_HP_BY_FLOOR,
   SOLO_BOSS_HP_BY_FLOOR,
   SOLO_BOSS_ATTACK,
@@ -568,7 +569,10 @@ export class Monster implements MonsterContext {
     const f = Math.max(1, Math.min(table.length, this.spawnFloor || 1));
     const share = isBoss ? 1 : table[f - 1];
     const extra = isBoss ? playerCount - 1 : PARTY_SIZE_WEIGHT[this.partySize] ?? playerCount - 1;
-    const hpScale = 1 + extra * (isBoss ? PARTY_SCALE.bossHp : PARTY_SCALE.monsterHp * share);
+    // A boss's health follows its own size × floor weight (BOSS_PARTY_HP_WEIGHT); its attack stays on n-1.
+    const bossRow = BOSS_PARTY_HP_WEIGHT[this.partySize];
+    const hpExtra = isBoss && bossRow ? bossRow[Math.min(bossRow.length, f) - 1] : extra;
+    const hpScale = 1 + hpExtra * (isBoss ? PARTY_SCALE.bossHp : PARTY_SCALE.monsterHp * share);
     const atkScale = 1 + extra * (isBoss ? PARTY_SCALE.bossAttack : PARTY_SCALE.attack * share);
     this.state.maxHp = Math.floor(this.state.maxHp * hpScale);
     this.state.hp = this.state.maxHp;
