@@ -51,6 +51,20 @@ export function isDesperationPhase(type: MonsterType, phase: number): boolean {
  */
 export const BOSS_PHASE_SHIFT_TICKS = 30;
 export const BOSS_PHASE_SHIFT_DAMAGE_TAKEN = 0.25;
+/**
+ * Buz boss'u yalnız bu kadar tick tutar (bir dondurma zinciri boyunca), sonra
+ * boss `BOSS_FREEZE_GUARD_TICKS` boyunca buzu silkeler (buz Kırılma için durur,
+ * yalnız YZ'yi durdurmaz). Vuruş duraksaması ve itme boss'un YZ'sini hiç durdurmaz.
+ */
+export const BOSS_FREEZE_HOLD_TICKS = 12;
+export const BOSS_FREEZE_GUARD_TICKS = 80;
+/**
+ * Kat değiştiricileri (Sürü, Ödül Avı), yol (Kanlı Geçit) ve kat olayının boss'un
+ * (Bekçi dahil) canına toplam etkisi bu aralıkta kalır: [1, 1.25]. Üst üste binip
+ * aynı Karanmir'i 53 bin ile 98 bin can arasında oynatıyorlardı (Sürü boss'u da
+ * %40 zayıflatıyordu). `Monster.scaleModifierHp`.
+ */
+export const BOSS_MODIFIER_HP_CAP = 1.25;
 export const BOSS_ROAR_RADIUS = 2.8;
 export const BOSS_ROAR_ARM_TICKS = 16;
 export const BOSS_ROAR_DAMAGE_MULT = 0.5;
@@ -117,6 +131,19 @@ export const MINIBOSS_ENRAGE_AFTER_TICKS = 2200;
 export function partyExtra(partySize: number): number {
   return partySize >= 4 ? 2 : partySize >= 3 ? 1 : 0;
 }
+
+/**
+ * Boss odasında aynı anda yaşayan en çok gövde (boss dahil; çağrılar bu tavanda durur), takım
+ * boyuna göre. Tek kişi `SOLO_BOSS_TUNING.maxAlive`. Boss'un saati artık vuruşla durmuyor:
+ * iki kişilik takım dolan odada siliniyordu, dört kişi daha kalabalık bir oda kaldırır.
+ */
+/**
+ * Boss'un mekanik saatlerinin (imza, çağrı, alan) takım boyuna göre akış hızı, tek kişi
+ * `SOLO_BOSS_TUNING.abilityHaste`. Kalabalık takım daha sık şekil görür; iki kişi bütün
+ * şekilleri iki kahramanla karşılar. Zorluk ve faz hızlanması bunun üstüne biner.
+ */
+export const BOSS_HASTE_BY_PARTY: Readonly<Record<number, number>> = { 2: 0.8, 3: 0.9, 4: 1 };
+export const BOSS_ROOM_BODIES_BY_PARTY: Readonly<Record<number, number>> = { 2: 6, 3: 8, 4: 10 };
 
 // --- Oku → kaç → cezalandır: yorgunluk ve denge (sersemletme) ---
 //
@@ -186,6 +213,8 @@ export function bossExposedMult(exposed: 'break' | 'exhaust' | undefined): numbe
 export const SOLO_BOSS_TUNING = {
   /** Boss'un vuruş hazırlığı ve kurduğu tehlike alanlarının telegrafı (zorluk çarpanının üstüne). */
   telegraphMult: 1.25,
+  /** Temel vuruş temposu tek kişide bir kat daha yavaş (`BOSS_TUNING.swingCooldown` üstüne). */
+  swingCooldown: 1.15,
   /** Mekanik bekleme saatlerinin akış hızı (zorluk ve faz hızlanmasının üstüne). */
   abilityHaste: 0.85,
   /** Boss'un çağırdığı yardımcıların saldırı payı (tek kişide hepsi aynı kahramanı kovalar). */
@@ -193,11 +222,37 @@ export const SOLO_BOSS_TUNING = {
   /** Boss odasında aynı anda yaşayan en çok gövde, boss dahil (çağrılar bu tavanda durur). */
   maxAlive: 4,
   /** Durana ceza sabrının çarpanı (BOSS_TUNING.stillTicks / stillTicksDesperate). */
-  stillPatience: 1.5,
+  stillPatience: 1,
+  /**
+   * Durana ceza tek kişide dövüşün başından (faz 0) gelir ve çemberi bu kadar sert vurur: yalnız
+   * kahraman boss'un bütün dikkatini taşır, yerinde durup vurarak kazanmamalı.
+   */
+  stillMinPhase: 0,
+  stillDamage: 1.5,
+  /**
+   * Zincir: aralarında `BOSS_TUNING.stillChainWindow` tick'lik boşluk olmadan gelen her çember
+   * bir öncekinden `stillChainStep` kadar sert vurur (en çok `stillChainMax` basamak) — bir kez
+   * yakalanan değil, yerinde kalmayı sürdüren cezalanır.
+   */
+  stillChainStep: 0.75,
+  stillChainMax: 3,
 } as const;
 
 // --- Mekanik ayarları ---
 export const BOSS_TUNING = {
+  /**
+   * Boss'un temel vuruşları arası bekleme çarpanı (zorluğun üstüne). Vuruş duraksaması ve itme
+   * boss'u artık durdurmuyor; eskiden takımın vuruşları onu dövüşün çoğunda yerinde tutuyordu.
+   */
+  swingCooldown: 1.4,
+  /**
+   * Bu kattan önce (1-2, 2. kat Bekçi'si) takım boss'u vuruş duraksamasında hâlâ bir an durur:
+   * düşük seviyeli takım dövüşü orada öğrenir (check:bots 1-3. kat koşusu insanın kat 2'de
+   * silinmesini yakalıyordu). Tek kişide ve 3. kattan itibaren boss vuruşla durmaz.
+   */
+  hitStopFreeFloor: 3,
+  /** Hücum (Selvira, Karanmir) bitince boss bu kadar tick yeniden hücum etmez (temel vuruş temposuyla çarpılır). */
+  chargeRecoveryTicks: 50,
   // Dorvan
   forge: {
     /** Faz 1 — Kıvılcım Yağmuru: her oyuncunun ayağına bir kıvılcım. */
@@ -424,16 +479,24 @@ export const BOSS_TUNING = {
    * içinde `stillTicks` boyunca `stillMoveTiles`'tan az yer değiştiren oyuncunun
    * ayağına telegraflı bir çember düşer (oyuncu başına `stillCooldown`'da bir).
    * Çaresizlikte sabır kısalır. Yerinde durup vuran değil, okuyup yer değiştiren kazanır.
+   * Tek kişide zincir (`SOLO_BOSS_TUNING.stillChain*`): aralarında `stillChainWindow` tick'lik
+   * boşluk olmayan çemberler basamak basamak sertleşir.
    */
   stillMinPhase: 1,
   stillTicks: 60,
   stillTicksDesperate: 40,
+  /** `stillLateFloor`. kattan (6-10) sabır ve çemberin hasarı (`*Late`). */
+  stillLateFloor: 6,
+  stillTicksLate: 45,
+  stillTicksDesperateLate: 32,
   stillMoveTiles: 1.2,
   stillCooldown: 30,
   stillReach: 14,
   stillRadius: 1.3,
   stillArmTicks: 20,
   stillDamageMult: 0.85,
+  stillDamageMultLate: 1.3,
+  stillChainWindow: 140,
   /**
    * Uzak Erişim: faz `stillMinPhase`'ten itibaren boss `reachCooldown` tick'te bir,
    * `reachMinDist` karesinden uzakta (ama `stillReach` içinde) kalan oyuncuya —

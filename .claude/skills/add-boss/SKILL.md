@@ -60,5 +60,6 @@ DM_SPAWN=boss_hag@0.4 DM_GOD=1 npm run dev               # tarayıcıda faz geç
 ```
 
 Bantlar (4 kişi Normal): ara boss + Bekçi 60-110 sn, final 120-180 sn; 4 kişinin süresi 1-2 kişinin ±%35'i; 2. kat Bekçi'si takımı
-silmez. Geçmiyorsa `balance-change` skill'i. Yeni imza hamlesinin bir iddiasını `scripts/boss-check.ts`'e ekle
+silmez; 3. kattan 4 kişi ortalama canının ≥ %30'unu kaybeder; yerinde duran tek kişi 6-10. katta ≥ %65 silinir (yeni boss
+`FIGHT_PRESSURE_FLOORS` ve durana ceza bandına da girer). Geçmiyorsa `balance-change` skill'i. Yeni imza hamlesinin bir iddiasını `scripts/boss-check.ts`'e ekle
 (telegraflı mı, fazında mı açılıyor, kaçana değmiyor mu).

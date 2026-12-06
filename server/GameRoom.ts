@@ -50,6 +50,7 @@ import {
   ENDLESS_BOSS_POOL,
   BOSS_MINION,
   SOLO_BOSS_TUNING,
+  BOSS_ROOM_BODIES_BY_PARTY,
   BOSS_PHASE_LINES,
   MINIBOSS_AS_MAIN_HP_MULT,
   MINIBOSS_GUARDS,
@@ -964,7 +965,7 @@ export class GameRoom {
       const type = wavePack[i];
       const pos = this.spawnPoint(room);
       const monster = new Monster(type, pos, room.id);
-      monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
+      monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
       if (this.isSolo) monster.scaleForSolo();
       monster.scaleForPlayerCount(clampedPlayers);
       if (this.hasModifier('haste_monsters')) monster.floorSpeedMultiplier = MODIFIER_EFFECTS.hasteSpeedMult;
@@ -1222,7 +1223,7 @@ export class GameRoom {
   /** Spawn one fully scaled monster into a room and register it. */
   private createScaledMonster(type: MonsterType, pos: Vec2, room: DungeonRoom): Monster {
     const monster = new Monster(type, pos, room.id);
-    monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
+    monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
     if (this.isSolo) monster.scaleForSolo();
     monster.scaleForPlayerCount(Math.max(1, Math.min(4, this.playerCount)));
     if (this.hasModifier('haste_monsters')) monster.floorSpeedMultiplier *= MODIFIER_EFFECTS.hasteSpeedMult;
@@ -2436,7 +2437,7 @@ export class GameRoom {
           { x: room.centerX, y: room.centerY },
           room.id,
         );
-        guard.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
+        guard.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
         if (this.isSolo) guard.scaleForSolo();
         guard.scaleForPlayerCount(clampedPlayers);
         guard.makeElite(this.currentFloor);
@@ -2452,7 +2453,7 @@ export class GameRoom {
         const boss = new Monster(bossType, { x: room.centerX, y: room.centerY }, room.id);
         boss.abyssal = this.mode === 'abyss'; // [enemies] Derin Zindan remix
         // Boss uses its own MONSTER_STATS HP, then scale for floor + players
-        boss.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
+        boss.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
         if (this.isSolo) boss.scaleForSolo();
         boss.scaleForPlayerCount(clampedPlayers);
         // A Bekçi standing in as a floor boss gets a floor boss's health.
@@ -2471,7 +2472,7 @@ export class GameRoom {
             x: room.centerX + Math.cos(angle) * 2,
             y: room.centerY + Math.sin(angle) * 2,
           }), room.id);
-          skel.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
+          skel.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
           if (this.isSolo) skel.scaleForSolo();
           skel.scaleForPlayerCount(clampedPlayers);
           this.monsters.set(skel.state.id, skel);
@@ -2485,7 +2486,7 @@ export class GameRoom {
             const gx = room.centerX + (i === 0 ? -3 : 3);
             const gy = room.centerY + (i === 0 ? 2 : -2);
             const goblin = new Monster('goblin', this.safePoint(room, { x: gx, y: gy }), room.id);
-            goblin.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
+            goblin.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
             goblin.scaleForPlayerCount(clampedPlayers);
             this.monsters.set(goblin.state.id, goblin);
             room.monsterIds.push(goblin.state.id);
@@ -2524,7 +2525,7 @@ export class GameRoom {
               const rx = mx + (Math.random() - 0.5) * 1.5;
               const ry = my + (Math.random() - 0.5) * 1.5;
               const rat = new Monster(type, this.safePoint(room, { x: rx + 0.5, y: ry + 0.5 }), room.id);
-              rat.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
+              rat.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
               if (this.isSolo) rat.scaleForSolo();
               rat.scaleForPlayerCount(clampedPlayers);
               this.monsters.set(rat.state.id, rat);
@@ -2533,7 +2534,7 @@ export class GameRoom {
           } else {
             bodies += 1;
             const monster = new Monster(type, { x: mx + 0.5, y: my + 0.5 }, room.id);
-            monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
+            monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
             if (this.isSolo) monster.scaleForSolo();
             monster.scaleForPlayerCount(clampedPlayers);
             this.monsters.set(monster.state.id, monster);
@@ -2553,7 +2554,7 @@ export class GameRoom {
         if (Math.random() < eliteChance) {
           const eliteType = this.pickEliteType();
           const elite = new Monster(eliteType, this.spawnPoint(room), room.id);
-          elite.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
+          elite.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
           if (this.isSolo) elite.scaleForSolo();
           elite.scaleForPlayerCount(clampedPlayers);
           elite.makeElite(this.currentFloor);
@@ -2648,8 +2649,16 @@ export class GameRoom {
    * multiplier applied inline would sooner or later be applied at two of them.
    */
   private get monsterHpMult(): number {
-    return this.floorHpMultiplier * this.diff.monsterHp
-      * (this.hasModifier('swarm') ? MODIFIER_EFFECTS.swarmHpMult : 1)
+    return this.floorHpMultiplier * this.diff.monsterHp;
+  }
+
+  /**
+   * The floor modifiers' share (Swarm, Bounty), passed apart so a boss can cap it
+   * (Monster.scaleModifierHp → BOSS_MODIFIER_HP_CAP, together with the path and
+   * the floor event): stacked, they used to swing a boss's health 0.6-1.8×.
+   */
+  private get modifierHpMult(): number {
+    return (this.hasModifier('swarm') ? MODIFIER_EFFECTS.swarmHpMult : 1)
       * (this.hasModifier('bounty') ? MODIFIER_EFFECTS.bountyHpMult : 1);
   }
 
@@ -3253,7 +3262,7 @@ export class GameRoom {
           x: monster.state.position.x + (Math.random() - 0.5) * 2,
           y: monster.state.position.y + (Math.random() - 0.5) * 2,
         }, monster.roomId);
-        helper.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor);
+        helper.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
         if (this.isSolo) helper.scaleForSolo();
         helper.scaleForPlayerCount(Math.max(1, Math.min(4, this.playerCount)));
         this.monsters.set(helper.state.id, helper);
@@ -3270,8 +3279,8 @@ export class GameRoom {
           let aliveAdds = 0;
           for (const id of room.monsterIds) if (this.monsters.get(id)?.state.alive) aliveAdds++;
           const count = 1 + (partyExtra(monster.partySize) > 0 ? 1 : 0);
-          // Tek kişide odada aynı anda daha az gövde (SOLO_BOSS_TUNING.maxAlive, boss dahil).
-          const cap = monster.soloBoss ? SOLO_BOSS_TUNING.maxAlive : 10;
+          // Küçük takımda odada aynı anda daha az gövde (SOLO_BOSS_TUNING.maxAlive / BOSS_ROOM_BODIES_BY_PARTY, boss dahil).
+          const cap = monster.soloBoss ? SOLO_BOSS_TUNING.maxAlive : BOSS_ROOM_BODIES_BY_PARTY[monster.partySize] ?? 10;
           for (let i = 0; i < count && aliveAdds < cap; i++, aliveAdds++) {
             const add = this.createScaledMonster(minionType, this.safePoint(room, {
               x: monster.state.position.x + (Math.random() - 0.5) * 3,
@@ -3412,7 +3421,7 @@ export class GameRoom {
               // Şifacı — Şifalı Dokunuş.
               // Follows the healer's basic attack, whatever weapon throws it.
               const healerBasic = projType === 'holy_bolt' || projectile.weapon?.class === 'healer';
-              if (healerBasic && actualDamage > 0) this.applyTouchHeal(owner);
+              if (healerBasic && actualDamage > 0) this.applyTouchHeal(owner, isBossMonster(monster.state.type));
             }
             // Knockback (direction = projectile velocity normalized)
             const pvx = projectile.state.velocity.x;
@@ -4194,8 +4203,8 @@ export class GameRoom {
    * Şifacı pasifi — a landed holy bolt mends whoever nearby is hurting most
    * (the healer counts). Nothing happens when everyone is full.
    */
-  private applyTouchHeal(healer: Player): void {
-    const amount = healer.getTouchHeal();
+  private applyTouchHeal(healer: Player, onBoss = false): void {
+    let amount = healer.getTouchHeal();
     if (amount <= 0) return;
     const radiusSq = PASSIVE_TUNING.healer.radius * PASSIVE_TUNING.healer.radius;
     let target: Player | null = null;
@@ -4212,6 +4221,9 @@ export class GameRoom {
       }
     }
     if (!target) return;
+    // A boss struck from where she stands mends the healer herself only a little
+    // (PASSIVE_TUNING.healer.bossSelfMult): it used to outheal standing in every circle.
+    if (onBoss && target === healer) amount = Math.floor(amount * PASSIVE_TUNING.healer.bossSelfMult);
     const before = target.state.hp;
     target.state.hp = Math.min(target.state.maxHp, target.state.hp + amount);
     const healed = Math.floor(target.state.hp - before);

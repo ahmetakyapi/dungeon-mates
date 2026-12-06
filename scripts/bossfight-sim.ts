@@ -18,12 +18,15 @@
  *   - takım ölçeği: 4 kişinin süresi 1-2 kişinin ±%35'i
  *   - tek kişi (bot yok) 2-10. kat: silinme ≤ 1/8, kazanılan dövüş medyanı ara boss/Bekçi 40-110 sn,
  *     final 90-180 sn
- *   - yerinde duran tek kişi (yürümez, takla atmaz): toplamda koşuların ≥ %35'inde silinir ve
- *     hareket edenin ≥ 2,5 katı can kaybeder
+ *   - takım baskısı: 4 kişi Normal hikâye boss'unda (3. kattan, 3/5/7/8/10) takım ortalama canının
+ *     ≥ %30'unu kaybeder (kat başına); FIGHT_FLOORS'ta olmayan hikâye katları yalnız 4 kişiyle koşar
+ *   - yerinde duran tek kişi (yürümez, takla atmaz): 2-5. katta koşuların ≥ %35'inde, 6-10. katta
+ *     ≥ %65'inde silinir ve hareket edenin ≥ 2,5 katı can kaybeder
  *
  * `FIGHT_RUNS=n` kat × takım başına koşu (varsayılan 8), `FIGHT_FLOORS=2,3,5`
  * katlar, `FIGHT_PARTIES=1,2,4`, `FIGHT_SOLO_RUNS` (16) / `FIGHT_SOLO_FLOORS` (2-10) tek kişi
  * taraması (`FIGHT_SOLO_RUNS=0` kapatır), `FIGHT_STILL_RUNS` (6) yerinde duran tarama,
+ * `FIGHT_PRESSURE_FLOORS` (3,5,7,8,10) takım baskısı katları,
  * `FIGHT_VERBOSE=1` her koşunun satırı. Math.random her koşuda sabit tohumla yeniden kurulur
  * (kat × takım × koşu), aynı tablo her seferinde aynı çıkar.
  */
@@ -61,6 +64,12 @@ const SOLO_MID_BAND: readonly [number, number] = [40, 110];
 const SOLO_FINAL_BAND: readonly [number, number] = [90, 180];
 /** Tek kişi Normal: kat başına en çok bu oranda silinme (gerçekten biten sefer). */
 const SOLO_WIPE_MAX = 1 / 8;
+/** Yerinde duran tek kişi: en az bu oranda silinme — 2-5. kat / 6-10. kat (Derinlikler, Ateşin Kalbi). */
+const STILL_WIPE_EARLY = 0.35;
+const STILL_WIPE_LATE = 0.65;
+const STILL_LATE_FROM = 6;
+/** 4 kişi Normal hikâye boss'u (3. kattan): takımın ortalama can kaybı en az bu (alınan hasar / azami can). */
+const PARTY_PRESSURE_MIN = 0.3;
 
 import { check, finish } from './lib/check';
 const verbose = !!process.env.FIGHT_VERBOSE;
@@ -328,6 +337,30 @@ if (process.argv[1]?.includes('bossfight-sim')) {
     }
   }
 
+  // --- Takım baskısı: 4 kişi Normal hikâye boss'u (3. kattan) takımın canının ≥ %30'unu alır ---
+  if (parties.includes(4)) {
+    const pressureFloors = (process.env.FIGHT_PRESSURE_FLOORS ?? '3,5,7,8,10').split(',').map(Number)
+      .filter((f) => f >= 3 && f <= 10 && !MINI_BOSS_BY_FLOOR[f]);
+    const extra = pressureFloors.filter((f) => !table[`${f}:4`]);
+    if (extra.length > 0) {
+      console.log(`\nTakım baskısı (4 kişi Normal, ${runs} koşu / kat)`);
+      console.log('  kat  takım  boss can   süre (medyan)  kazanma  silinme  can kaybı  düşüş');
+    }
+    for (const f of extra) {
+      const s = summarize(f, 4, runs);
+      table[`${f}:4`] = s;
+      console.log(`  ${String(f).padStart(3)}  ${String(4).padStart(5)}  ${String(s.bossHp).padStart(8)}   ${s.medianSec.toFixed(0).padStart(6)} sn       ${s.wins}/${s.runs}      ${s.wipes}/${s.runs}      ${(s.meanLoss * 100).toFixed(0).padStart(4)}%   ${s.meanDowns.toFixed(1)}`);
+      const final = isFinalFloor('story', f);
+      const [lo, hi] = final ? FINAL_BAND : MID_BAND;
+      check(`${f}. kat: 4 kişi Normal ${final ? 'final' : 'ara boss'} süresi ${lo}-${hi} sn (gerçek dövüş)`, s.medianSec >= lo && s.medianSec <= hi, `${s.medianSec.toFixed(0)} sn`);
+    }
+    if (extra.length > 0) console.log('');
+    for (const f of pressureFloors) {
+      const s = table[`${f}:4`];
+      if (s) check(`${f}. kat: takım baskısı — 4 kişi Normal hikâye boss'unda takım canının ≥ %${PARTY_PRESSURE_MIN * 100}'unu kaybeder`, s.meanLoss >= PARTY_PRESSURE_MIN, `${(s.meanLoss * 100).toFixed(0)}%`);
+    }
+  }
+
   // --- Tek kişi (bot yok): bütün katlar, daha çok koşu ---
   const soloRuns = Number(process.env.FIGHT_SOLO_RUNS ?? 16);
   if (soloRuns > 0) {
@@ -350,13 +383,18 @@ if (process.argv[1]?.includes('bossfight-sim')) {
     // Yerinde duran tek kişi: hâlâ cezalanır.
     const stillRuns = Number(process.env.FIGHT_STILL_RUNS ?? 6);
     if (stillRuns > 0) {
-      let wipes = 0; let n = 0; let stillLoss = 0; let moveLoss = 0;
+      const wipes = [0, 0]; const n = [0, 0]; let stillLoss = 0; let moveLoss = 0;
+      const perFloor: string[] = [];
       for (const m of moving) {
         const s = summarize(m.floor, 1, stillRuns, 'normal', verbose, true);
-        wipes += s.wipes; n += s.runs; stillLoss += s.meanLoss; moveLoss += m.meanLoss;
+        const late = m.floor >= STILL_LATE_FROM ? 1 : 0;
+        wipes[late] += s.wipes; n[late] += s.runs; stillLoss += s.meanLoss; moveLoss += m.meanLoss;
+        perFloor.push(`${m.floor}: ${s.wipes}/${s.runs}`);
       }
+      console.log(`  yerinde duran tek kişi, silinme kat kat — ${perFloor.join(' · ')}`);
       const ratio = stillLoss / Math.max(1e-6, moveLoss);
-      check('yerinde duran tek kişi (yürümez, takla atmaz) koşuların ≥ %35\'inde silinir', wipes >= n * 0.35, `${wipes}/${n}`);
+      if (n[0] > 0) check(`yerinde duran tek kişi (yürümez, takla atmaz) 2-${STILL_LATE_FROM - 1}. katta koşuların ≥ %${STILL_WIPE_EARLY * 100}'inde silinir`, wipes[0] >= n[0] * STILL_WIPE_EARLY, `${wipes[0]}/${n[0]}`);
+      if (n[1] > 0) check(`yerinde duran tek kişi ${STILL_LATE_FROM}-10. katta koşuların ≥ %${STILL_WIPE_LATE * 100}'inde silinir`, wipes[1] >= n[1] * STILL_WIPE_LATE, `${wipes[1]}/${n[1]}`);
       check('yerinde duran tek kişi hareket edenin ≥ 2,5 katı can kaybeder', ratio >= 2.5, `${ratio.toFixed(2)}×`);
     }
   }

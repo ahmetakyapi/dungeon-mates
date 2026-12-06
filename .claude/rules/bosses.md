@@ -34,10 +34,26 @@ bir güç küresi; `MonsterState.phaseShift`, HUD `hud/BossPhaseCard.tsx`; kamer
 son faz **Çaresizlik** (`desperate`, `desperation*`); ara faz geçişleri de saatleri `phaseHasteStep` (×1.12)
 hızlandırır.
 
-**Durana ceza** (`BossSignatures.bossPressure`, `BOSS_TUNING.still*`): faz 1'den itibaren 3 sn
-(Çaresizlikte 2 sn) yerinden ~1 karo oynamayan oyuncunun ayağına telegraflı çember; **Uzak Erişim** (`reach*`): aynı
+**Durana ceza** (`BossSignatures.bossPressure`, `BOSS_TUNING.still*`): faz 1'den itibaren (tek kişide faz 0'dan) 3 sn
+(Çaresizlikte 2 sn; 6. kattan — `stillLateFloor` — 2,25 / 1,6 sn ve çember ×1.3 sert, `*Late`) yerinden ~1 karo oynamayan
+oyuncunun ayağına telegraflı çember; tek kişide çember ×1.5 ve **zincirli**: aralarında `stillChainWindow` (7 sn) boşluk
+olmadan gelen her çember bir öncekinden `stillChainStep` sert (en çok `stillChainMax` basamak) — bir kez yakalanan değil,
+dövüşü yerinde geçiren silinir; **Uzak Erişim** (`reach*`): aynı
 fazlardan `reachCooldown`'da bir, `reachMinDist` (6) kareden uzaktaki en uzak oyuncuya (yakında hedef alınmamış olan önce)
 boss'tan uzanan telegraflı şerit + ayağına biraz sonra çember — uzaktan uçurtan da okumak zorunda.
+
+**Boss vuruşla durmaz**: vuruş duraksaması ve itme boss YZ'sini durdurmaz (yalnız görünür; 2. kat Bekçi'si
+gibi `BOSS_TUNING.hitStopFreeFloor` (3) öncesi takım boss'u hâlâ bir an durur); buz boss'u en çok `BOSS_FREEZE_HOLD_TICKS` tutar,
+sonra `BOSS_FREEZE_GUARD_TICKS` boyunca buz işlemez (Kırılma için buz durumu kalır). Eskiden takımın vuruşları boss'u dövüşün
+çoğunda yerinde tutuyordu; boss'u yalnız kendi pencereleri durdurur (Yorgunluk, Kırılma, faz geçişi). Temel vuruş temposu
+`BOSS_TUNING.swingCooldown` (tek kişide ayrıca ×`SOLO_BOSS_TUNING.swingCooldown`); hücum (Selvira, Karanmir) bitince
+`chargeRecoveryTicks` yeniden hücum yok ve bir hücum her oyuncuya bir kez değer. **Takım baskısı** darbeden değil
+yoğunluktan: mekanik saatleri takım boyuyla (`BOSS_HASTE_BY_PARTY` 2: 0.8 · 3: 0.9 · 4: 1), boss odasında en çok
+`BOSS_ROOM_BODIES_BY_PARTY` gövde (2: 6 · 3: 8 · 4: 10, boss dahil; `ContentDirector` ve faz yardımcıları), saldırı
+`BOSS_PARTY_ATTACK` (`shared/constants.ts`). Şifacı'nın boss'a değen oku onu `PASSIVE_TUNING.healer.bossSelfMult` (0.35)
+payıyla iyileştirir (yerinde duran Şifacı kendi okuyla taşınmasın). Kat değiştiricisi/yol/kat olayının boss canı çarpımı
+[1, `BOSS_MODIFIER_HP_CAP` 1.25] aralığında (`Monster.scaleModifierHp`; Sürü boss'u küçültmez, Ödül × Kanlı Geçit × olay
+yığılmaz).
 
 **Kapı eşiği**
 (`THRESHOLD_TUNING`, GameRoom `[threshold]`): oyuncu hasarı alan canavar 5 sn uyanık kalır (uzaktaysa da
@@ -63,7 +79,7 @@ ayakta denge çizgisi). Değişiklikten sonra `npm run check:boss`
 ve `check:enemies`; sayı değiştiyse `check:bossfight` ve `check:power`.
 
 **Tek kişilik boss** (`SOLO_BOSS_TUNING`, `Monster.soloBoss`, yalnız botsuz solo):
-vuruş hazırlığı, kurduğu tehlikeler ve büyü dökümü ×1.25 telegraf, mekanik saatler ×0.85, durana ceza sabrı ×1.5, çağırdığı
+vuruş hazırlığı, kurduğu tehlikeler ve büyü dökümü ×1.25 telegraf, mekanik saatler ×0.85, durana ceza faz 0'dan, ×1.5 ve zincirli, çağırdığı
 yardımcılar ×0.55 saldırı ve odada en çok 4 gövde (boss dahil), telegrafsız hücum (Selvira, Karanmir) oyuncuya bir kez değer;
 yeniden doğuş `SOLO_RESPAWN` (%50 can/mana + 2 sn dokunulmazlık). Takım kuralları değişmedi. Tek kişi bantları
 (`check:bossfight` tek kişi taraması): `.claude/rules/build-relics.md`.

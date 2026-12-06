@@ -34,16 +34,24 @@ export const BOSS_CHARGE_SPEED_MULT = 3.0;
 export const BOSS_CHARGE_DURATION = 20; // ticks
 
 /**
- * Hücumun teması (Selvira, Karanmir) telegrafsızdır ve 0,35 sn'de bir vurur. Takımda
- * vuruşlar yakındakilere dağılır; tek kişide hepsi aynı kahramana iner — tek kişilik
- * boss'un hücumu oyuncu başına bir kez vurur (SOLO_BOSS_TUNING). True: bu hücum o
- * oyuncuya zaten değdi; değilse şimdi değmiş sayılır.
+ * Hücumun teması (Selvira, Karanmir) telegrafsızdır ve 0,35 sn'de bir vurabilir: her
+ * oyuncuya hücum başına bir kez değer (eskiden yalnız tek kişide; takımda aynı hücum
+ * yakındakini üst üste vuruyordu). True: bu hücum o oyuncuya zaten değdi; değilse şimdi
+ * değmiş sayılır.
  */
-function soloChargeSpent(m: MonsterContext, playerId: string): boolean {
-  if (!m.soloBoss) return false;
+function chargeSpent(m: MonsterContext, playerId: string): boolean {
   if (m.chargeHitPlayerIds.includes(playerId)) return true;
   m.chargeHitPlayerIds.push(playerId);
   return false;
+}
+/**
+ * A charge that ran out stops for a beat (BOSS_TUNING.chargeRecoveryTicks, with the
+ * swing cadence): without it the next charge started on the very next tick, and a
+ * boss that is no longer held still by being hit chained untelegraphed charges at
+ * anyone keeping their distance.
+ */
+function chargeRecover(m: MonsterContext): void {
+  m.attackCooldown = Math.max(m.attackCooldown, Math.round(BOSS_TUNING.chargeRecoveryTicks * m.cooldownMult));
 }
 export const BOSS_SUMMON_COOLDOWN = 200; // ticks
 
@@ -215,9 +223,10 @@ export function updateBossSpiderQueen(
   // Handle charging (same as demon)
   if (m.chargeTimer > 0) {
     m.chargeTimer -= 1;
+    if (m.chargeTimer === 0) chargeRecover(m);
     const speed = stats.speed * BOSS_CHARGE_SPEED_MULT / TICK_RATE;
     m.tryMove(m.chargeDir.x * speed, m.chargeDir.y * speed, tiles);
-    if (nearest && nearest.distance <= ATTACK_RANGE * 1.5 && m.attackCooldown <= 0 && !soloChargeSpent(m, nearest.id)) {
+    if (nearest && nearest.distance <= ATTACK_RANGE * 1.5 && m.attackCooldown <= 0 && !chargeSpent(m, nearest.id)) {
       m.attackCooldown = Math.floor(TICK_RATE * 0.35);
       return { targetId: nearest.id, damage: Math.floor(m.scaledAttack * BOSS_CHARGE_DAMAGE_MULT) };
     }
@@ -328,10 +337,11 @@ export function updateBossDemon(
   // Handle charging
   if (m.chargeTimer > 0) {
     m.chargeTimer -= 1;
+    if (m.chargeTimer === 0) chargeRecover(m);
     const speed = stats.speed * BOSS_CHARGE_SPEED_MULT * speedMult / TICK_RATE;
     m.tryMove(m.chargeDir.x * speed, m.chargeDir.y * speed, tiles);
 
-    if (nearest && nearest.distance <= ATTACK_RANGE * 1.5 && m.attackCooldown <= 0 && !soloChargeSpent(m, nearest.id)) {
+    if (nearest && nearest.distance <= ATTACK_RANGE * 1.5 && m.attackCooldown <= 0 && !chargeSpent(m, nearest.id)) {
       m.attackCooldown = Math.floor(TICK_RATE * 0.35);
       return { targetId: nearest.id, damage: Math.floor(m.scaledAttack * DEMON_CHARGE_DAMAGE_MULT * atkMult) };
     }

@@ -464,12 +464,13 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
       result.stairsByBot++;
     }
     // A bot standing in an uncleared combat room no human has entered is a bot
-    // that went ahead on its own.
+    // that went ahead on its own. A knockback that throws it in from the doorway
+    // is not its choice; it must walk back out once the knockback ends.
     if (t % 5 === 0) {
       const grid = room['tileRoomGrid'] as Int16Array[];
       for (const bot of botsOf(room).values()) {
         const p = bot.player.state;
-        if (!p.alive) continue;
+        if (!p.alive || p.knockbackTicks > 0) continue;
         const rid = grid[Math.floor(p.position.y)]?.[Math.floor(p.position.x)] ?? -1;
         if (rid < 0) continue;
         const r = roomsOf(room)[rid];

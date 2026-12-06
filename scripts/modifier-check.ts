@@ -11,6 +11,10 @@ import {
 } from '../shared/types';
 
 import { check, finish } from './lib/check';
+import type { Server, Socket } from 'socket.io';
+import { GameRoom } from '../server/GameRoom';
+import { Monster } from '../server/entities/Monster';
+import { BOSS_MODIFIER_HP_CAP, FLOOR_PATHS, FLOOR_EVENTS, isBossMonster, isMiniBoss, type DungeonRoom } from '../shared/types';
 
 console.log('\nFloor modifiers');
 
@@ -99,6 +103,58 @@ check('Brittle Foes gives and takes', MODIFIER_EFFECTS.brittleDamageMult > 1);
   check('final boss is named consistently',
     BOSS_LORE.boss_demon.name === monsterDisplay('boss_demon').name,
     `${BOSS_LORE.boss_demon.name} vs ${monsterDisplay('boss_demon').name}`);
+}
+
+// --- Boss health under modifiers, path and floor event: capped to [1, BOSS_MODIFIER_HP_CAP] ---
+{
+  console.log('\nBoss health cap');
+  const io: Server = Object.assign(Object.create(null), { to: () => ({ emit: () => {} }) });
+  const sock = (id: string): Socket => Object.assign(Object.create(null), { id, emit: () => {}, join: () => {} });
+  const finalBossHp = (mods: string[]): number => {
+    const room = new GameRoom(io, 'MODS', () => {});
+    room.addPlayer(sock('h'), 'A');
+    for (let i = 1; i < 4; i++) room.addBot('h', undefined);
+    room.startClassSelect('h');
+    room.handleClassSelect('h', 'warrior');
+    room.handleReady('h');
+    room['currentFloor'] = 10;
+    room['currentFloorModifiers'] = mods.map((id) => FLOOR_MODIFIERS[id as keyof typeof FLOOR_MODIFIERS]);
+    room['generateFloor'](10);
+    const rooms = room['rooms'] as DungeonRoom[];
+    let hp = 0;
+    for (const m of (room['monsters'] as Map<string, Monster>).values()) {
+      if (isBossMonster(m.state.type) && !isMiniBoss(m.state.type) && rooms.find((r) => r.id === m.roomId)?.isBossRoom) hp = m.state.maxHp;
+    }
+    room.destroy();
+    if (room['shopTimeout']) clearTimeout(room['shopTimeout'] as ReturnType<typeof setTimeout>);
+    return hp;
+  };
+  const plain = finalBossHp([]);
+  const bounty = finalBossHp(['bounty']);
+  const swarm = finalBossHp(['swarm']);
+  check('final boss found on floor 10 (4 players)', plain > 0, `${plain}`);
+  check(`Bounty raises a boss's health at most ×${BOSS_MODIFIER_HP_CAP}`, bounty >= plain && bounty <= plain * (BOSS_MODIFIER_HP_CAP + 0.001), `${plain} → ${bounty}`);
+  check('Swarm does not shrink a boss (its trade is the rooms)', swarm === plain, `${plain} → ${swarm}`);
+  // The path and the floor event go through the same hook (FloorDirector.applyPath, EventDirector.applyFloorEvent).
+  const worstEvent = Math.max(...Object.values(FLOOR_EVENTS).map((e) => e.monsterHp));
+  const stack = (first: number): number => {
+    const m = new Monster('boss_demon', { x: 0, y: 0 }, 0);
+    m.scaleForFloor(1, 1, 10, first);
+    const base = new Monster('boss_demon', { x: 0, y: 0 }, 0);
+    base.scaleForFloor(1, 1, 10);
+    m.scaleModifierHp(FLOOR_PATHS.blood.monsterHp);
+    m.scaleModifierHp(worstEvent);
+    return m.state.maxHp / base.state.maxHp;
+  };
+  const worst = stack(MODIFIER_EFFECTS.bountyHpMult);
+  check(`Bounty × Kanlı Geçit × floor event stays ≤ ×${BOSS_MODIFIER_HP_CAP} on a boss`, worst <= BOSS_MODIFIER_HP_CAP + 0.001, `×${worst.toFixed(3)}`);
+  const mixed = stack(MODIFIER_EFFECTS.swarmHpMult);
+  check('Swarm × Kanlı Geçit × floor event: boss health within ×1-1.25', mixed >= 0.999 && mixed <= BOSS_MODIFIER_HP_CAP + 0.001, `×${mixed.toFixed(3)}`);
+  const mob = new Monster('skeleton', { x: 0, y: 0 }, 0);
+  mob.scaleForFloor(1, 1, 5);
+  const mobBase = mob.state.maxHp;
+  mob.scaleModifierHp(FLOOR_PATHS.blood.monsterHp);
+  check('ordinary monsters still take the path in full', mob.state.maxHp === Math.round(mobBase * FLOOR_PATHS.blood.monsterHp), `${mobBase} → ${mob.state.maxHp}`);
 }
 
 finish('modifiers');

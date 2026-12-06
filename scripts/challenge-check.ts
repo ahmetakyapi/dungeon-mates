@@ -602,7 +602,7 @@ section('Mutators change what the server does');
 {
   const room = startRun('story', [['a', 'warrior'], ['b', 'mage']]);
   const [pa] = Array.from(playersOf(room).values());
-  const base = { out: room['outgoingDamageMult']() as number, mon: room['monsterDamageMult']() as number, hp: room['monsterHpMult'] as number };
+  const base = { out: room['outgoingDamageMult']() as number, mon: room['monsterDamageMult']() as number, hp: (room['monsterHpMult'] as number) * (room['modifierHpMult'] as number) };
 
   setMods(room, ['glass_ball']);
   check('Cam Top doubles what players deal', (room['outgoingDamageMult']() as number) === base.out * MODIFIER_EFFECTS.glassBallDamageMult);
@@ -627,7 +627,7 @@ section('Mutators change what the server does');
   }
 
   setMods(room, ['bounty']);
-  check('Bereket raises monster health', Math.abs((room['monsterHpMult'] as number) / base.hp - MODIFIER_EFFECTS.bountyHpMult) < 1e-9);
+  check('Bereket raises monster health', Math.abs((room['monsterHpMult'] as number) * (room['modifierHpMult'] as number) / base.hp - MODIFIER_EFFECTS.bountyHpMult) < 1e-9);
   {
     const goldDrops = (): number => {
       const loot = room['loot'] as Map<string, { type: string; value: number }>;
@@ -701,7 +701,7 @@ section('Mutators change what the server does');
 
   // Existing trade-offs still work when drafted as weekly mutators.
   setMods(room, ['swarm']);
-  check('Sürü (reused) still thins monster health', (room['monsterHpMult'] as number) < base.hp);
+  check('Sürü (reused) still thins monster health', (room['monsterHpMult'] as number) * (room['modifierHpMult'] as number) < base.hp);
   setMods(room, []);
   room.destroy();
 }

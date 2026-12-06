@@ -28,6 +28,7 @@ import {
   dangerContains,
   isBossMonster,
   SOLO_BOSS_TUNING,
+  BOSS_ROOM_BODIES_BY_PARTY,
   canBeElite,
   themeFloorOf,
   type LootState,
@@ -321,8 +322,9 @@ export class ContentDirector {
         let alive = 0;
         for (const id of room.monsterIds) if (this.host.monsters.get(id)?.state.alive) alive++;
         for (const req of monster.summonRequests) {
-          // Tek kişide odada aynı anda daha az gövde (SOLO_BOSS_TUNING.maxAlive, boss dahil).
-          const cap = monster.soloBoss ? Math.min(MAX_ADDS_PER_ROOM, SOLO_BOSS_TUNING.maxAlive) : MAX_ADDS_PER_ROOM;
+          // Küçük takımda odada aynı anda daha az gövde (SOLO_BOSS_TUNING.maxAlive / BOSS_ROOM_BODIES_BY_PARTY, boss dahil).
+          const cap = Math.min(MAX_ADDS_PER_ROOM, monster.soloBoss ? SOLO_BOSS_TUNING.maxAlive
+            : isBossMonster(monster.state.type) ? BOSS_ROOM_BODIES_BY_PARTY[monster.partySize] ?? MAX_ADDS_PER_ROOM : MAX_ADDS_PER_ROOM);
           for (let i = 0; i < req.count && alive < cap; i++) {
             const angle = Math.random() * Math.PI * 2;
             const dist = 1.6 + Math.random() * 1.6;

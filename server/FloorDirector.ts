@@ -400,9 +400,7 @@ export class FloorDirector {
       if (this.tagged.has(m)) continue;
       this.tagged.add(m);
       if (!m.state.alive) continue;
-      const frac = m.state.maxHp > 0 ? m.state.hp / m.state.maxHp : 1;
-      m.state.maxHp = Math.max(1, Math.round(m.state.maxHp * def.monsterHp));
-      m.state.hp = Math.max(1, Math.round(m.state.maxHp * frac));
+      m.scaleModifierHp(def.monsterHp); // a boss's share is capped (BOSS_MODIFIER_HP_CAP)
       m.scaledAttack = Math.max(1, Math.round(m.scaledAttack * def.monsterDamage));
     }
   }

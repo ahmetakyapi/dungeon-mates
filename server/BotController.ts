@@ -306,6 +306,8 @@ export class BotController {
       this.doing = 'evade';
     } else if (tile === 'lava' && this.leaveLava(w)) {
       this.doing = 'leave-lava';
+    } else if (this.leaveClosedRoom(w)) {
+      this.doing = 'puzzle'; // knocked or pushed into a fight no human opened: back out
     } else if (this.reviveAlly(w, input)) {
       this.doing = 'revive'; // channelling or on the way
     } else if (this.threatCount > 0 && !leashed) {
@@ -1423,7 +1425,15 @@ export class BotController {
     }
     if (rid === undefined || rid < 0) return false;
     if (w.roomBlocked[rid] !== 1 && w.puzzleBlocked?.[rid] !== 1) return false;
-    return w.roomGrid[Math.floor(fromY)]?.[Math.floor(fromX)] !== rid;
+    if (from !== rid) return true;
+    // The room's rim (door and wall row) maps to the room in the grid: a bot in
+    // the doorway is not inside yet, and one pushed in (knockback, spacing) only
+    // steps back toward the rim — never deeper into a fight no human opened.
+    const r = w.rooms[rid];
+    if (!r) return false;
+    const depth = (ix: number, iy: number): number =>
+      Math.min(ix - r.x, r.x + r.width - ix, iy - r.y, r.y + r.height - iy);
+    return depth(x, y) > 1 && depth(x, y) > depth(fromX, fromY) + 0.01;
   }
 
   /**
@@ -1469,7 +1479,30 @@ export class BotController {
     if (rid === undefined || rid < 0 || pb[rid] !== 1) return false;
     const room = w.rooms.find((r) => r.id === rid);
     if (!room) return false;
-    // Nearest door of the room, then one step beyond it.
+    return this.stepOutOf(w, room);
+  }
+
+  /**
+   * Inside (past the door row) a fight no human has opened — knockback or the
+   * party's spacing can put a bot there from the doorway: walk back out.
+   */
+  private leaveClosedRoom(w: BotWorld): boolean {
+    const st = this.player.state;
+    const rid = w.roomGrid[Math.floor(st.position.y)]?.[Math.floor(st.position.x)];
+    if (rid === undefined || rid < 0 || w.roomBlocked[rid] !== 1) return false;
+    const room = w.rooms[rid];
+    // A boss room is sealed until it opens (nobody inside), then the party's fight.
+    if (!room || room.id !== rid || room.isBossRoom) return false;
+    const x = st.position.x;
+    const y = st.position.y;
+    if (x < room.x + 1 || x >= room.x + room.width - 1 || y < room.y + 1 || y >= room.y + room.height - 1) return false;
+    return this.stepOutOf(w, room);
+  }
+
+  /** Walk to the room's nearest door, then one step beyond it. */
+  private stepOutOf(w: BotWorld, room: DungeonRoom): boolean {
+    const st = this.player.state;
+    const width = w.tiles[0]?.length ?? 0;
     let best = -1;
     let bestD = Infinity;
     let bx = 0;
