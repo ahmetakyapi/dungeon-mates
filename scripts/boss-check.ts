@@ -356,6 +356,23 @@ console.log('\nPunish windows (exhaust + poise break)');
     }
     check(`${b} opens a window after its big moves (90 s, mid phase)`, exhausted >= 2, `${exhausted}`);
   }
+
+  // …and never without one: a boss with nobody near (idle, or poked from the
+  // doorway) has thrown nothing at anyone, so it earns no Yorgunluk.
+  for (const b of ALL_BOSSES) {
+    const m = new Monster(b, { x: 24, y: 24 }, 0);
+    const far = { id: 'p1', position: { x: 24 + BOSS_POISE.engageRange + 12, y: 24 }, alive: true };
+    let exhausted = 0;
+    for (let i = 0; i < 900; i++) {
+      m.state.hp = Math.max(1, Math.floor(m.state.maxHp * 0.5));
+      m.state.position.x = 24; m.state.position.y = 24;
+      m.update([far], tiles);
+      if (m.state.exposed === 'exhaust') exhausted++;
+      m.aoeHits.length = 0; m.shouldSummon = false;
+      m.dangerRequests.length = 0; m.summonRequests.length = 0;
+    }
+    check(`${b}: no Yorgunluk with nobody in reach (45 s)`, exhausted === 0, `${exhausted} ticks exposed`);
+  }
 }
 
 console.log(failures === 0 ? '\nAll boss checks passed.\n' : `\n${failures} boss check(s) failed.\n`);

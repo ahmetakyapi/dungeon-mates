@@ -42,9 +42,26 @@ export type BossPoiseState = {
   // Hamle sezicileri: önceki tick'teki saatler ve durumlar.
   clocks: number[];
   hadAoe: boolean;
+  /** A player stood in or near the pending AoE at some point while it was armed. */
+  aoeNear: boolean;
   charging: boolean;
   hidden: boolean;
 };
+
+type PlayerRef = { position: { x: number; y: number }; alive: boolean };
+
+/** Nearest living player's squared distance to (x, y) — no allocation. */
+function nearestSq(players: ReadonlyArray<PlayerRef>, x: number, y: number): number {
+  let best = Infinity;
+  for (const pl of players) {
+    if (!pl.alive) continue;
+    const dx = pl.position.x - x;
+    const dy = pl.position.y - y;
+    const d = dx * dx + dy * dy;
+    if (d < best) best = d;
+  }
+  return best;
+}
 
 /** Boss hamlelerinin saatleri: biri yeniden kurulduysa büyük bir hamle çıktı. */
 type ClockHost = MonsterContext & {
@@ -67,7 +84,7 @@ export function createBossPoise(m: ClockHost): BossPoiseState {
   return {
     fill: 0, max: Math.max(1, m.state.maxHp * frac), breaks: 0, sinceHit: 0, immune: 0,
     exhaustIn: -1, sinceWindow: BOSS_POISE.exhaustGapTicks, exposed: undefined, nextWeight: 0,
-    clocks, hadAoe: false, charging: false, hidden: false,
+    clocks, hadAoe: false, aoeNear: false, charging: false, hidden: false,
   };
 }
 
@@ -108,7 +125,7 @@ function schedule(p: BossPoiseState, delay: number): void {
  * move, counts the window down, drains an idle poise bar and mirrors the
  * state for the client.
  */
-export function bossPoiseTick(m: ClockHost, p: BossPoiseState): void {
+export function bossPoiseTick(m: ClockHost, p: BossPoiseState, players: ReadonlyArray<PlayerRef>): void {
   // The roar beat wins: a phase change closes any window.
   if (m.phaseShiftTicks > 0 && p.exposed) {
     p.exposed = undefined;
@@ -130,8 +147,17 @@ export function bossPoiseTick(m: ClockHost, p: BossPoiseState): void {
   if (s0 > c[0] || s1 > c[1] || s2 > c[2] || a2 > c[3] || a3 > c[4]) moved = true;
   readClocks(m, c);
   // Slams, novas, spins and breaths are telegraphed AoEs: their window opens when the AoE lands.
+  // A window is earned: the move must have been thrown at someone. A boss with
+  // nobody near (idle, or poked from far away) never opens on its own.
+  const near = nearestSq(players, m.state.position.x, m.state.position.y);
+  const engaged = m.aiState !== 'idle' && near <= BOSS_POISE.engageRange * BOSS_POISE.engageRange;
   const aoe = m.pendingAoe !== null;
-  const aoeLanded = p.hadAoe && !aoe;
+  if (aoe && !p.hadAoe) p.aoeNear = false;
+  if (aoe) {
+    const reach = m.pendingAoe!.radius + BOSS_POISE.aoeNearMargin;
+    if (near <= reach * reach) p.aoeNear = true;
+  }
+  const aoeLanded = p.hadAoe && !aoe && p.aoeNear;
   p.hadAoe = aoe;
   const charging = m.flameChargeTimer > 0 || m.castTicks > 0;
   const chargeDone = p.charging && !charging && m.state.type === 'boss_flame_knight';
@@ -140,8 +166,10 @@ export function bossPoiseTick(m: ClockHost, p: BossPoiseState): void {
   p.hidden = m.hidden;
 
   if (!p.exposed && canOpen(m)) {
-    if (moved) schedule(p, BOSS_POISE.signatureDelayTicks);
-    if (aoeLanded || chargeDone || landed) schedule(p, BOSS_POISE.exhaustDelayTicks);
+    if (moved && engaged) schedule(p, BOSS_POISE.signatureDelayTicks);
+    if (aoeLanded || ((chargeDone || landed) && engaged)) schedule(p, BOSS_POISE.exhaustDelayTicks);
+    // Nobody left to have dodged it: a pending window lapses.
+    if (!engaged && p.exhaustIn >= 0 && !aoeLanded) p.exhaustIn = -1;
     if (p.exhaustIn >= 0) {
       p.exhaustIn -= 1;
       if (p.exhaustIn <= 0) open(m, p, 'exhaust', Math.round(BOSS_POISE.exhaustTicks * windowMult(m)));

@@ -56,6 +56,13 @@ export type DifficultyDef = {
   heavyHitMult: number;
   /** Telegrafı kısa sürü/sıyırma vuruşlarının çarpanı (kaçması zor olan az acıtır). */
   chipHitMult: number;
+  /**
+   * Yalnız Kâbus'un kuralı — Lanet İzi: ölen her oda canavarı (boss ve çağrılan
+   * yardımcı değil) yerinde telegraflı bir çember bırakır; `armTicks` sonra
+   * canavarın saldırısının `damageMult` katıyla patlar. Leşin dibinde durup
+   * vurmaya devam eden cezalanır. Sunucu: ContentDirector.onMonsterKilled.
+   */
+  deathMark: { radius: number; armTicks: number; damageMult: number } | null;
 };
 
 /** Hiçbir kademede, hiçbir saldırının telegrafı bundan kısa olamaz (tick). */
@@ -68,7 +75,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     monsterHp: 0.8, monsterDamage: 0.75, eliteChance: 0.6,
     gold: 0.9, xp: 0.9, soloLives: 3, potionDrop: 1.25, shardMult: 0.75,
     telegraphMult: 1.2, abilityHaste: 0.8, attackCooldownMult: 1.2, bossExtra: 0,
-    eliteSecondAffix: 0, eliteAddChance: 0, heavyHitMult: 1, chipHitMult: 0.95,
+    eliteSecondAffix: 0, eliteAddChance: 0, heavyHitMult: 1, chipHitMult: 0.95, deathMark: null,
   },
   normal: {
     id: 'normal', name: 'Normal', color: '#facc15',
@@ -76,7 +83,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     monsterHp: 1, monsterDamage: 1, eliteChance: 1,
     gold: 1, xp: 1, soloLives: 2, potionDrop: 1, shardMult: 1,
     telegraphMult: 1, abilityHaste: 1, attackCooldownMult: 1, bossExtra: 0,
-    eliteSecondAffix: 0.08, eliteAddChance: 0, heavyHitMult: 1.15, chipHitMult: 0.9,
+    eliteSecondAffix: 0.08, eliteAddChance: 0, heavyHitMult: 1.15, chipHitMult: 0.9, deathMark: null,
   },
   hard: {
     id: 'hard', name: 'Zor', color: '#f97316',
@@ -84,15 +91,16 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     monsterHp: 1.25, monsterDamage: 1.25, eliteChance: 1.4,
     gold: 1.25, xp: 1.1, soloLives: 2, potionDrop: 0.9, shardMult: 1.5,
     telegraphMult: 0.88, abilityHaste: 1.2, attackCooldownMult: 0.85, bossExtra: 0,
-    eliteSecondAffix: 0.3, eliteAddChance: 0.25, heavyHitMult: 1.25, chipHitMult: 0.86,
+    eliteSecondAffix: 0.3, eliteAddChance: 0.25, heavyHitMult: 1.25, chipHitMult: 0.86, deathMark: null,
   },
   nightmare: {
     id: 'nightmare', name: 'Kâbus', color: '#ef4444',
-    description: 'Bosslar bir mekanik fazla, canavarlar durmadan saldırır, tek kişilikte tek can. En büyük ödül.',
+    description: 'Lanet İzi: ölen her canavar yerinde patlayan bir çember bırakır. Bosslar bir mekanik fazla, tek kişilikte tek can. En büyük ödül.',
     monsterHp: 1.55, monsterDamage: 1.5, eliteChance: 1.9,
     gold: 1.6, xp: 1.15, soloLives: 1, potionDrop: 0.75, shardMult: 2.25,
     telegraphMult: 0.78, abilityHaste: 1.4, attackCooldownMult: 0.72, bossExtra: 1,
     eliteSecondAffix: 0.55, eliteAddChance: 0.5, heavyHitMult: 1.35, chipHitMult: 0.82,
+    deathMark: { radius: 1.3, armTicks: 18, damageMult: 0.75 },
   },
 } as const;
 

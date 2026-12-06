@@ -97,6 +97,47 @@ function brands(
   }
 }
 
+/** Durana ceza bookkeeping, per boss and player: where they stood, how long, cooldown. */
+type StillTrack = { x: number; y: number; ticks: number; cd: number };
+const STILL = new WeakMap<object, Map<string, StillTrack>>();
+
+/**
+ * Durana ceza (BOSS_TUNING.still*): from phase `stillMinPhase`, a player who has
+ * stayed within `stillMoveTiles` of one spot for `stillTicks` gets a telegraphed
+ * circle under their feet. Runs every tick for every boss after its signature
+ * moves; no allocation once each player has an entry.
+ */
+export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef>): void {
+  if (m.state.bossPhase < T.stillMinPhase) return;
+  let track = STILL.get(m);
+  if (!track) { track = new Map(); STILL.set(m, track); }
+  const patience = isDesperationPhase(m.state.type as MonsterType, m.state.bossPhase) ? T.stillTicksDesperate : T.stillTicks;
+  const reachSq = T.stillReach * T.stillReach;
+  const moveSq = T.stillMoveTiles * T.stillMoveTiles;
+  for (const p of players) {
+    if (!p.alive) continue;
+    let t = track.get(p.id);
+    if (!t) { t = { x: p.position.x, y: p.position.y, ticks: 0, cd: 0 }; track.set(p.id, t); }
+    if (t.cd > 0) t.cd -= 1;
+    const bx = p.position.x - m.state.position.x;
+    const by = p.position.y - m.state.position.y;
+    const dx = p.position.x - t.x;
+    const dy = p.position.y - t.y;
+    if (bx * bx + by * by > reachSq || dx * dx + dy * dy > moveSq) {
+      t.x = p.position.x; t.y = p.position.y; t.ticks = 0;
+      continue;
+    }
+    t.ticks += 1;
+    if (t.ticks < patience || t.cd > 0) continue;
+    t.ticks = 0;
+    t.cd = T.stillCooldown;
+    m.dangerRequests.push({
+      kind: 'void', shape: DANGER_CIRCLE, x: p.position.x, y: p.position.y, radius: T.stillRadius,
+      armTicks: T.stillArmTicks, damage: dmg(m, T.stillDamageMult), damageType: 'fire', knockback: 3,
+    });
+  }
+}
+
 export function bossSignature(
   m: MonsterContext,
   nearest: NearestPlayer,

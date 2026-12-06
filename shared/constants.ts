@@ -73,7 +73,7 @@ export const CROWD_BY_PLAYERS: Record<number, number> = { 1: 0.85, 2: 1.15, 3: 1
  * okunur — ikisinin çarpımı 4 kişide tek kişiye yakın oda süresi verecek kadar.
  * Boss yalnızdır: canı takımın toplam hasarına yetişmeli.
  */
-export const PARTY_SCALE = { monsterHp: 0.2, bossHp: 0.95, attack: 0.15 } as const;
+export const PARTY_SCALE = { monsterHp: 0.2, bossHp: 1.2, attack: 0.15 } as const;
 /**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),
  * parti boyu başına (2-3 kişinin paketi ve XP payı 4 kişiden farklı büyür).
@@ -87,9 +87,9 @@ export const PARTY_SCALE = { monsterHp: 0.2, bossHp: 0.95, attack: 0.15 } as con
  */
 export const PARTY_SIZE_WEIGHT: Record<number, number> = { 1: 0, 2: 0.83, 3: 1.43, 4: 3 };
 export const PARTY_SCALE_BY_FLOOR: Readonly<Record<number, readonly number[]>> = {
-  2: [2.42, 2.39, 1.41, 1.6, 1.15, 1.51, 0.81, 0.81, 0.69, 0.64],
-  3: [2.5, 2.3, 1.5, 1.79, 0.68, 1.09, 0.95, 1.2, 0.92, 0.69],
-  4: [1.35, 2.04, 1.8, 2.01, 1.2, 1.03, 0.92, 0.83, 0.96, 0.74],
+  2: [2.42, 1.7, 1.2, 1.6, 1.15, 1.51, 0.81, 0.81, 0.69, 0.64],
+  3: [2.45, 2.25, 1.5, 1.79, 0.68, 1.09, 0.95, 1.2, 0.92, 0.69],
+  4: [1.35, 1.65, 1.8, 2.01, 1.2, 1.03, 0.92, 0.83, 0.96, 0.74],
 };
 
 /**
@@ -101,22 +101,28 @@ export const PARTY_SCALE_BY_FLOOR: Readonly<Record<number, readonly number[]>> =
  */
 export const MOB_FLOOR_CURVE = {
   hp: [1, 0.95, 1, 1.12, 1.12, 0.92, 1, 1.06, 1.11, 1.06],
-  attack: [0.95, 0.7, 0.88, 1.33, 1.14, 1.1, 0.92, 1.08, 1.22, 1.13],
+  attack: [1.43, 1.12, 1.32, 2.0, 1.71, 1.65, 1.38, 1.62, 1.83, 1.53],
 } as const;
 /**
  * Tek kişilik oyunda sıradan canavarın can payı, kata göre (Monster.scaleForSolo).
  * Erken katlarda yalnız oyuncu partiden düşük seviyede (az XP) — daha az can; geç
  * katlarda tek başına tılsım/ustalık birikimi partiyi yakalar — pay yükselir.
- * Boss'lar sabit SOLO_BOSS_HP.
+ * Boss'lar SOLO_BOSS_HP_BY_FLOOR.
  */
 export const SOLO_MOB_HP_BY_FLOOR: readonly number[] = [0.7, 0.62, 0.66, 0.7, 0.71, 0.82, 0.79, 0.82, 0.85, 0.88];
-export const SOLO_BOSS_HP = 0.85;
+/**
+ * Tek kişide boss'un can payı, boss'un çıktığı kata göre (Bekçi katları 2/4/6/9
+ * düz pay). Yalnız oyuncunun gücü katlar arasında partiden farklı büyür: 3. katta
+ * tek kişi partiden öndedir, geç katlarda tılsım birikimi farkı kapatır — pay
+ * check:power'ın boss bandına (ara boss 60-100 sn, final 120-180 sn) göre.
+ */
+export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.85, 0.7, 0.85, 0.98, 0.85, 1.14, 1.08, 0.85, 1.17];
 
 /**
  * Kat boss'unun (Bekçi değil) kat başına can payı: güç eğrisi tılsım ve uyumla
  * yükseldikçe ara boss'lar 45-90 sn, Karanmir belirgin en uzun dövüş kalsın diye.
  */
-export const BOSS_FLOOR_HP: readonly number[] = [1, 1, 0.92, 1, 1.05, 1, 1.08, 1.15, 1, 1.3];
+export const BOSS_FLOOR_HP: readonly number[] = [1, 1, 1.06, 1, 1.05, 1, 1.08, 1.27, 1, 1.2];
 
 export function mobFloorCurve(floor: number): { hp: number; attack: number } {
   const i = Math.max(0, Math.min(MOB_FLOOR_CURVE.hp.length - 1, Math.floor(floor) - 1));
@@ -136,3 +142,25 @@ export function waveMonsterCount(floor: number, players: number): number {
 export const MONSTER_XP_MULT = 1.4;
 /** Öldürmenin oyuncu başına XP payı, parti boyuna göre (nüfus çarpanıyla dengeli). */
 export const XP_SHARE_BY_PLAYERS: Record<number, number> = { 1: 1, 2: 0.98, 3: 0.84, 4: 0.77 };
+
+/**
+ * Kışkırtma ve eşik cevabı (Monster.addThreat → GameRoom `[threshold]` kancası).
+ * Oyuncu hasarı alan canavar `ticks` boyunca uyanık kalır: uzaktaki oyuncuya da
+ * güncellenir ve onu algı menzilinde sayar (kovalar, menzilli olan ateş eder).
+ * Kilitli odasının dışından (kapı eşiğinden, koridordan) vurulan canavarın ve
+ * odasının dışından vurulan her boss'un odası cevap verir: saldıranın ayağına
+ * telegraflı bir çember düşer (oda başına `cooldownTicks`'te bir). Boss'a
+ * dışarıdan değen ilk hasar boss dövüşünü de başlatır.
+ */
+export const THRESHOLD_TUNING = {
+  provokeTicks: 100,
+  /** Saldıran canavara en az bu kadar uzaksa (kare) cevap gelir. */
+  minDist: 2.5,
+  cooldownTicks: 60,
+  bossCooldownTicks: 40,
+  armTicks: 22,
+  radius: 1.5,
+  damageMult: 0.9,
+  bossDamageMult: 1.1,
+  bossStunTicks: 10,
+} as const;

@@ -42,6 +42,8 @@ import {
   monsterPoolFor,
   composePack,
   isBossMonster,
+  DANGER_CIRCLE,
+  THRESHOLD_TUNING,
   STORY_BOSS_BY_FLOOR,
   MINI_BOSS_BY_FLOOR,
   BOSS_RUSH_POOL,
@@ -379,6 +381,8 @@ export class GameRoom {
   private floorDowns = 0;
   private runStartTick = 0;
   private bossFightStartTick = 0;
+  /** [threshold] Next tick each room may answer a doorway attacker. */
+  private readonly thresholdAt = new Map<number, number>();
   private detonateDepth = 0;
 
   // Reusable buffers to avoid per-tick allocations
@@ -2212,6 +2216,7 @@ export class GameRoom {
 
   private generateFloor(floor: number): void {
     this.bossRoomOpened = false;
+    this.thresholdAt.clear();
     // Scale each floor for the party that is actually here, not the one that started.
     this.playerCount = Math.max(1, Math.min(4, this.players.size));
     // Clear existing monsters, projectiles, loot, opened chests
@@ -3008,9 +3013,11 @@ export class GameRoom {
       // Activate on spawn-room occupancy OR proximity to any living player.
       // Room-only activation froze any monster that chased a player into a corridor
       // (corridors belong to no room), which made corridor-kiting strictly dominant.
-      if (!activeRoomIds.has(monster.roomId) && !this.isMonsterNearAnyPlayer(monster)) continue;
+      // [threshold] A monster a player has just hit stays awake however far away they stand.
+      if (!activeRoomIds.has(monster.roomId) && !this.isMonsterNearAnyPlayer(monster) && monster.provokedTicks <= 0) continue;
 
       const attackResult = monster.update(alivePlayers, this.tiles);
+      this.thresholdAnswer(monster); // [threshold]
 
       // Ranged monsters fire on their active frame. The monster-projectile branch
       // of the collision loop already existed but nothing had ever produced one.
@@ -4030,8 +4037,7 @@ export class GameRoom {
           if (!player.state.alive) continue;
           const roomId = this.getRoomAtPosition(player.state.position);
           if (roomId === bossRoom.id) {
-            this.setPhase('boss');
-            this.bossFightStartTick = this.tick;
+            this.startBossFight();
             break;
           }
         }
@@ -4370,6 +4376,45 @@ export class GameRoom {
         }
       }
     }
+  }
+
+  /** The boss fight begins: someone walked in, or someone hit the boss from outside. */
+  private startBossFight(): void {
+    if (this.phase !== 'playing') return;
+    this.setPhase('boss');
+    this.bossFightStartTick = this.tick;
+  }
+
+  /**
+   * [threshold] Door-threshold answer (shared/constants.ts → THRESHOLD_TUNING).
+   * A boss hit from anywhere starts its fight; a monster that cannot come out
+   * (its room is locked against monsters) and any boss hit from outside its room
+   * answers with a telegraphed circle under the attacker — one per room per cooldown.
+   */
+  private thresholdAnswer(monster: Monster): void {
+    if (monster.provokedTicks <= 0 || !monster.provokerId || !monster.state.alive) return;
+    const boss = isBossMonster(monster.state.type);
+    const room = this.rooms.find((r) => r.id === monster.roomId);
+    if (!room) return;
+    if (boss && room.isBossRoom && this.bossRoomOpened) this.startBossFight();
+    const attacker = this.players.get(monster.provokerId);
+    if (!attacker || !attacker.state.alive) return;
+    const pos = attacker.state.position;
+    if (this.getRoomAtPosition(pos) === room.id) return;
+    if (!boss && !room.locked) return;
+    const dx = pos.x - monster.state.position.x;
+    const dy = pos.y - monster.state.position.y;
+    const T = THRESHOLD_TUNING;
+    if (dx * dx + dy * dy < T.minDist * T.minDist) return;
+    const next = this.thresholdAt.get(room.id) ?? 0;
+    if (this.tick < next) return;
+    this.thresholdAt.set(room.id, this.tick + (boss ? T.bossCooldownTicks : T.cooldownTicks));
+    monster.dangerRequests.push({
+      kind: boss ? 'void' : 'rock', shape: DANGER_CIRCLE, x: pos.x, y: pos.y,
+      radius: T.radius, armTicks: T.armTicks,
+      damage: Math.floor(monster.scaledAttack * (boss ? T.bossDamageMult : T.damageMult)),
+      stunTicks: boss ? T.bossStunTicks : 0, knockback: 4,
+    });
   }
 
   private setPhase(phase: GamePhase): void {

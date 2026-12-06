@@ -162,6 +162,13 @@ export const BOSS_POISE = {
   desperationWindowMult: 0.7,
   /** Kırılmadan sonra çubuk bu kadar tick dolmaz (art arda kırılma yok). */
   breakImmuneTicks: 90,
+  /**
+   * Yorgunluk yalnız gerçek bir hamleden sonra: hamle anında boss uyanık ve bu
+   * kadar karede bir oyuncu var; alan saldırısında biri şeklin bu kadar yakınında
+   * durmuş. Boştayken / uzaktan dürtülünce pencere açılmaz.
+   */
+  engageRange: 9,
+  aoeNearMargin: 1.5,
 } as const;
 
 /** Boss bu durumdayken aldığı hasarın çarpanı (açık değilse 1). */
@@ -386,6 +393,27 @@ export const BOSS_TUNING = {
   keeperWaveCooldown: 170,
   /** Çaresizlikte bütün mekanik bekleme sürelerinin akış hızı. */
   desperationHaste: 1.35,
+  /**
+   * Ara fazlarda da saatler hızlanır: her faz geçişinde (Çaresizlik ayrıca)
+   * mekanik bekleme süreleri bu kadar daha hızlı akar — sonraki fazda şekiller
+   * üst üste biner ama her biri yine telegraflı.
+   */
+  phaseHasteStep: 1.12,
+  /**
+   * Durana ceza: faz `stillMinPhase`'ten itibaren boss'un `stillReach` karesi
+   * içinde `stillTicks` boyunca `stillMoveTiles`'tan az yer değiştiren oyuncunun
+   * ayağına telegraflı bir çember düşer (oyuncu başına `stillCooldown`'da bir).
+   * Çaresizlikte sabır kısalır. Yerinde durup vuran değil, okuyup yer değiştiren kazanır.
+   */
+  stillMinPhase: 1,
+  stillTicks: 60,
+  stillTicksDesperate: 40,
+  stillMoveTiles: 1.2,
+  stillCooldown: 30,
+  stillReach: 14,
+  stillRadius: 1.3,
+  stillArmTicks: 20,
+  stillDamageMult: 0.85,
   desperationAttackMult: 1.15,
   desperationSpeedMult: 1.2,
   /** Derin Zindan boss'u: hiçlik çatlakları. */

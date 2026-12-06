@@ -18,6 +18,7 @@ import {
   type StatusCombo,
   MONSTER_BEHAVIOR,
   SHATTER_FROZEN_MULT,
+  THRESHOLD_TUNING,
   SHATTER_CHILLED_MULT,
   COMBO_BOSS_FACTOR,
   SHIELD_BARRIER_FRACTION,
@@ -59,7 +60,7 @@ import {
   PARTY_SCALE_BY_FLOOR,
   PARTY_SIZE_WEIGHT,
   SOLO_MOB_HP_BY_FLOOR,
-  SOLO_BOSS_HP,
+  SOLO_BOSS_HP_BY_FLOOR,
   mobFloorCurve,
 } from '../../shared/types';
 import type { MonsterNav } from './MonsterNav';
@@ -138,7 +139,7 @@ import {
   abyssRifts,
   bossPhaseUpdate,
 } from './BossMechanics';
-import { bossSignature } from './BossSignatures';
+import { bossPressure, bossSignature } from './BossSignatures';
 import { bossPoiseTick, bossPoiseDamageMult, bossPoiseHit, createBossPoise, type BossPoiseState } from './BossPoise'; // [boss-poise]
 import {
   updateGraveHound,
@@ -355,6 +356,9 @@ export class Monster implements MonsterContext {
   public sigCd2 = 140;
   public sigCd3 = 60;
   private abyssCd = 120;
+  /** [threshold] Ticks left awake after a player's hit, and who hit it last. */
+  public provokedTicks = 0;
+  public provokerId: string | null = null;
 
   // --- Elite traits (Erimiş, Göz Kırpan, Öfkeli) ---
   private traitTimer = 0;
@@ -515,10 +519,10 @@ export class Monster implements MonsterContext {
   }
 
   scaleForSolo(): void {
-    // Solo mode: bosses keep SOLO_BOSS_HP, regular monsters follow the floor (shared/constants.ts).
+    // Solo mode: bosses and regular monsters each follow their floor table (shared/constants.ts).
     const isBoss = this.monsterType.startsWith('boss_');
     const f = Math.max(1, Math.min(SOLO_MOB_HP_BY_FLOOR.length, this.spawnFloor || 1));
-    const soloScale = isBoss ? SOLO_BOSS_HP : SOLO_MOB_HP_BY_FLOOR[f - 1];
+    const soloScale = isBoss ? SOLO_BOSS_HP_BY_FLOOR[Math.min(SOLO_BOSS_HP_BY_FLOOR.length, f) - 1] : SOLO_MOB_HP_BY_FLOOR[f - 1];
     const soloHp = Math.floor(this.state.maxHp * soloScale);
     this.state.maxHp = soloHp;
     this.state.hp = soloHp;
@@ -629,6 +633,11 @@ export class Monster implements MonsterContext {
   /** Register threat from a player's hit. Called on every damage application. */
   addThreat(playerId: string, amount: number): void {
     this.threat.set(playerId, (this.threat.get(playerId) ?? 0) + amount);
+    // [threshold] Hit by a player: awake for a while, whoever is out of reach.
+    if (amount > 0) {
+      this.provokedTicks = THRESHOLD_TUNING.provokeTicks;
+      this.provokerId = playerId;
+    }
   }
 
   /** Decay all threat so a monster eventually forgets an absent attacker. */
@@ -878,6 +887,7 @@ export class Monster implements MonsterContext {
     tiles: TileType[][],
   ): { targetId: string; damage: number } | null {
     if (!this.state.alive) return null;
+    if (this.provokedTicks > 0) this.provokedTicks -= 1;
 
     // Yavaşlama efekti tick
     if (this.slowTicks > 0) {
@@ -955,7 +965,7 @@ export class Monster implements MonsterContext {
     // Boss phase from health — before an attack in flight can return early.
     if (this.isBoss()) bossPhaseUpdate(this);
     // [boss-poise] Punish windows; a reeling boss's clocks stand still.
-    if (this.isBoss()) bossPoiseTick(this, this.poise ??= createBossPoise(this));
+    if (this.isBoss()) bossPoiseTick(this, this.poise ??= createBossPoise(this), players);
 
     // Ability cooldowns tick every frame, including while an attack is in flight.
     // They used to live inside each AI function, which the attack state machine now
@@ -1047,7 +1057,10 @@ export class Monster implements MonsterContext {
       return null;
     }
     const result = this.runAI(nearest, players, tiles);
-    if (nearest && !this.hidden && this.monsterType.startsWith('boss_')) bossSignature(this, nearest, players, tiles);
+    if (nearest && !this.hidden && this.monsterType.startsWith('boss_')) {
+      bossSignature(this, nearest, players, tiles);
+      bossPressure(this, players);
+    }
     if (this.abyssal && this.abyssCd <= 0 && nearest) {
       this.abyssCd = BOSS_TUNING.abyssRiftCooldown;
       abyssRifts(this, tiles);
@@ -1213,6 +1226,8 @@ export class Monster implements MonsterContext {
       && this.state.targetPlayerId === r.id && this.usesSurroundSlot()) {
       r.distance = DETECTION_RANGE;
     }
+    // [threshold] Provoked: an attacker beyond detection range is still a target.
+    if (this.provokedTicks > 0 && r.distance > DETECTION_RANGE) r.distance = DETECTION_RANGE;
     return r;
   }
 

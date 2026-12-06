@@ -193,7 +193,9 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   etiketleri ve taşınan silahın evrim tılsımı daha ağır çekilir (`tagAffinity`, `classAffinity`,
   `evolutionAffinity`). Sayılar `BUILD_TUNING` / `RELIC_TUNING`; değişiklikten sonra
   `npm run check:power` (veri + akış + 1-4 oyuncu × 4 zorluk güç eğrisi + tek tılsım sınırı; boss süreleri —
-  ara boss 45-90 sn, final 90-170 sn ve en uzun ara boss'un ≥1.3 katı, Bekçi 20-70 sn —, tek vuruşta ölmeme,
+  ara boss 60-100 sn, final 120-180 sn ve en uzun ara boss'un ≥1.3 katı, Bekçi 20-70 sn; kaçmayan/yerinde duran takım
+  boss'ta canının ≥ yarısını kaybeder —, tek vuruşta ölmeme, beceri — tek kişi Normal oda kaybı 1-3. katta %6-12,
+  8-10. katta %15-25, kaçan oyuncu ≤0.6×, 2. kat sıçraması yok —,
   sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil), odaklı (Uyum planlı) build plansız build'e göre 10. katta
   ortalama ≥1.25×, her sınıf ≥1.15× güç; teklif uyumu; pürüzsüz eğri — oda kaybı kat kat düşmez (≤%15), uçurum
   ≤1.6×, 10. kat 1. kattan belirgin sert, 4 kişi tek kişinin ±%35'inde, TTK kat arası ≤1.6×).
@@ -239,11 +241,13 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   `Monster.applyTier` ile uygulanır (`ContentDirector.afterMonsterUpdate`). Beceri ağırlığı: telegrafı uzun
   darbeler, boss alanları ve kurulan tehlikeler `heavyHitMult` (Normal 1.15 · Kâbus 1.35), kısa telegraflı sıyırma
   vuruşları `chipHitMult` (0.9 · 0.82) — aradaki doğrusal geçiş `telegraphHitMult` (`TELEGRAPH_WEIGHT` 6→12 tick);
-  yerinde durup yiyen cezalanır.
+  yerinde durup yiyen cezalanır. **Kâbus'a özgü kural** `deathMark` — **Lanet İzi**: ölen her oda canavarı (boss ve
+  çağrılan değil) yerinde telegraflı bir çember bırakır, kısa süre sonra patlar (`ContentDirector.onMonsterKilled`;
+  açıklama seçicide).
 - **Kat ve takım eğrisi** (`shared/constants.ts`, `Monster.scaleForFloor/ForSolo/ForPlayerCount`): sıradan canavar
   kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı), story boss'larına `BOSS_FLOOR_HP` (Bekçiler hariç), tek kişide
-  `SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP`, takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
-  `PARTY_SCALE_BY_FLOOR` (boss'lar oyuncu başına tam pay). Sayılar `check:power`'ın eğri denetimlerine göre
+  `SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP_BY_FLOOR`, takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
+  `PARTY_SCALE_BY_FLOOR` (boss'lar oyuncu başına `PARTY_SCALE.bossHp` 1.2 pay). Sayılar `check:power`'ın eğri denetimlerine göre
   ayarlı — değiştirince yeniden koş.
 - **Oda türleri** (`RoomCategory`, `shared/rooms.ts`): hazine, dinlenme, tuzak, **Sunak**
   (üç kutsamadan biri — `shared/blessings.ts`), **Meydan** (mangalı yak, üç dalga),
@@ -272,11 +276,17 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   anlatısı `lore.ts` → `MINI_BOSS_LORE` (`bossLore(tür)` ikisini de okur). Faz geçişi bir an
   (`BOSS_PHASE_SHIFT_TICKS`: YZ durur, hasar ×0.25, kükreme halkası, `BOSS_PHASE_ADDS` yardımcıları,
   bir güç küresi; `MonsterState.phaseShift`, HUD `hud/BossPhaseCard.tsx`; kamera aynı alanı okuyabilir);
-  son faz **Çaresizlik** (`desperate`, `desperation*`). Faz başına imza hamleleri
+  son faz **Çaresizlik** (`desperate`, `desperation*`); ara faz geçişleri de saatleri `phaseHasteStep` (×1.12)
+  hızlandırır. **Durana ceza** (`BossSignatures.bossPressure`, `BOSS_TUNING.still*`): faz 1'den itibaren 3 sn
+  (Çaresizlikte 2 sn) yerinden ~1 karo oynamayan oyuncunun ayağına telegraflı çember. **Kapı eşiği**
+  (`THRESHOLD_TUNING`, GameRoom `[threshold]`): oyuncu hasarı alan canavar 5 sn uyanık kalır (uzaktaysa da
+  güncellenir, saldıranı algı menzilinde sayar); boss'a değen ilk hasar boss dövüşünü başlatır; kilitli odasının
+  ya da boss odasının dışından vuranın ayağına oda başına aralıklı telegraflı çember düşer. Faz başına imza hamleleri
   `server/entities/BossSignatures.ts` (halka, süpürme şeridi, damga, bağlı yardımcılar); fazlalık
   `BossMechanics.bossExtra` = takım + zorluk + Derin Zindan. **Açık pencereleri** (`server/entities/BossPoise.ts`,
   sayılar `BOSS_POISE`): büyük hamle bitince (imza/faz saati yeniden kurulur, alan saldırısı iner, hücum biter,
-  Selvira iner) kısa **Yorgunluk** (1,5 sn, hasar ×1.25); kaynaklı vuruşlar **denge çubuğunu** doldurur (Bitiriş
+  Selvira iner) — yalnız hamle anında boss uyanık ve `engageRange` (9) karede bir oyuncu varsa, alan saldırısında
+  biri şeklin yakınında durduysa — kısa **Yorgunluk** (1,5 sn, hasar ×1.25); kaynaklı vuruşlar **denge çubuğunu** doldurur (Bitiriş
   ×2.6, Odak Bitiriş'i ×2.6×1.4, ağır ×1.8, kritik ×1.4; yanma/zehir doldurmaz), dolunca **Kırılma** (2 sn, ×1.4,
   çubuk her seferinde büyür). İkisi de `staggerTicks` kullanır: boss durur, saatleri işlemez, Fırsat/sersemlemiş
   bonusları geçerli; faz geçişi pencereyi kapatır, Çaresizlikte pencere kısa. Monster.ts'te üç `[boss-poise]`

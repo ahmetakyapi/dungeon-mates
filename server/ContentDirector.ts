@@ -456,6 +456,15 @@ export class ContentDirector {
   /** Death hooks for the new types. Runs once per kill. */
   onMonsterKilled(monster: Monster): void {
     const type = monster.state.type;
+    // Kâbus — Lanet İzi (shared/difficulty.ts → deathMark): the corpse bursts after a beat.
+    const mark = this.host.difficulty().deathMark;
+    if (mark && !isBossMonster(type) && !monster.summonerId) {
+      this.spawnDanger({
+        kind: 'hex', shape: DANGER_CIRCLE, x: monster.state.position.x, y: monster.state.position.y,
+        radius: mark.radius, armTicks: mark.armTicks,
+        damage: Math.max(1, Math.floor(monster.scaledAttack * mark.damageMult)),
+      }, monster.state.id);
+    }
     if (!isBossMonster(type) && !monster.summonerId) {
       this.powerups.rollDrop(monster.state.position,
         monster.state.championName ? 'champion' : monster.state.isElite ? 'elite' : 'normal');

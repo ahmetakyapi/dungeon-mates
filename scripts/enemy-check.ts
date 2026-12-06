@@ -22,7 +22,7 @@ import {
   monsterPoolFor, ABYSS_POOL_EXTRA, composePack, canBeElite,
   BOSS_PHASES, BOSS_PHASE_ADDS, BOSS_PHASE_NAMES, BOSS_PHASE_SHIFT_TICKS, BOSS_PHASE_SHIFT_DAMAGE_TAKEN,
   bossPhaseName, isDesperationPhase, bossPhaseCount, BOSS_PHASE_LINES,
-  DIFFICULTIES, DIFFICULTY_ORDER, TELEGRAPH_MIN_TICKS,
+  DIFFICULTIES, DIFFICULTY_ORDER, TELEGRAPH_MIN_TICKS, BOSS_TUNING,
   ELITE_AFFIXES, ELITE_AFFIX_POOL,
   DANGER_RING, DANGER_CIRCLE, dangerContains,
   POWER_UPS, POWER_UP_ORDER, POWER_TUNING, pickPowerUp,
@@ -310,6 +310,43 @@ section('Bosses');
     for (let i = 0; i < 6; i++) m.update(players, tiles); // past the hit-stop of the hit above
     check(`${t}: Çaresizlik is faster`, m.desperate && m.abilityHaste > haste, `desperate ${m.desperate}, haste ${haste} → ${m.abilityHaste}`);
   }
+  // Durana ceza: from phase 1 a player who stands still gets a circle; one who moves does not.
+  for (const t of ALL_BOSSES) {
+    const tiles = openFloor();
+    const run = (moving: boolean): number => {
+      const m = new Monster(t, { x: 20, y: 20 }, 0);
+      const p = target(25, 20);
+      m.state.bossPhase = 1;
+      let still = 0;
+      for (let i = 0; i < 400; i++) {
+        m.state.hp = Math.floor(m.state.maxHp * ((BOSS_PHASES[t] ?? [0.5])[0] - 0.02));
+        m.state.position.x = 20; m.state.position.y = 20;
+        if (moving) p.position.y = 20 + 3 * Math.sin(i / 8);
+        m.update([p], tiles);
+        for (const d of m.dangerRequests) if (d.kind === 'void' && Math.hypot(d.x - p.position.x, d.y - p.position.y) < 0.01 && d.radius === BOSS_TUNING.stillRadius) still++;
+        m.dangerRequests.length = 0; m.summonRequests.length = 0; m.aoeHits.length = 0;
+      }
+      return still;
+    };
+    const stood = run(false);
+    const moved = run(true);
+    check(`${t}: standing still is punished, moving is not`, stood >= 3 && moved === 0, `still ${stood}, moving ${moved}`);
+  }
+  // Kâbus only: Lanet İzi — a dead room monster leaves a telegraphed circle.
+  check('only Kâbus has a death mark (Lanet İzi), shown in its description',
+    DIFFICULTY_ORDER.every((d) => (DIFFICULTIES[d].deathMark !== null) === (d === 'nightmare'))
+    && DIFFICULTIES.nightmare.description.includes('Lanet İzi')
+    && (DIFFICULTIES.nightmare.deathMark?.armTicks ?? 0) >= TELEGRAPH_MIN_TICKS * 2);
+  for (const d of ['normal', 'nightmare'] as const) {
+    const room = soloRun(d);
+    const { player, monsters } = arena(room, ['skeleton']);
+    player.state.position.x += 6;
+    const before = [...room['content'].dangerStates()].length;
+    room['handleMonsterKilled'](monsters[0], 's');
+    const marks = [...room['content'].dangerStates()].filter((z) => z.state.kind === 'hex').length;
+    check(`${d}: a kill ${d === 'nightmare' ? 'leaves' : 'does not leave'} a Lanet İzi`, d === 'nightmare' ? marks === 1 : marks === 0, `${before} → ${marks}`);
+  }
+
   // Signatures: each story boss shows its own pattern once its phase is reached.
   const signature = (t: MonsterType, phase: number, ticks: number, test: (m: Monster) => boolean): boolean => {
     const tiles = openFloor();
@@ -409,6 +446,58 @@ section('Güç Küreleri');
   for (let i = 0; i < 6; i++) host2.rollDrop({ x: i, y: 0 }, 'champion');
   for (const _ of host2.orbList()) champion++;
   check('champions always drop an orb (up to the floor cap)', champion === POWER_TUNING.maxOrbs);
+}
+
+// ---------------------------------------------------------------------------
+section('Kapı eşiği: dışarıdan vurulan boss tepki verir');
+{
+  const room = soloRun();
+  room['currentFloor'] = 3;
+  room['generateFloor'](3);
+  const rooms = room['rooms'];
+  const bossRoom = rooms.find((r) => r.isBossRoom)!;
+  const boss = [...room['monsters'].values()].find((m) => m.state.type.startsWith('boss_') && m.roomId === bossRoom.id)!;
+  // Only the boss: the rest of the floor is cleared and the boss room is open.
+  for (const [id, m] of room['monsters']) if (m !== boss) room['monsters'].delete(id);
+  for (const r of rooms) if (!r.isBossRoom) { r.cleared = true; r.monsterIds = []; }
+  room['bossRoomOpened'] = true;
+  room['unlockRoom'](bossRoom);
+  // A corridor tile outside the boss room, 6-14 tiles from the boss.
+  const tiles = room['tiles'];
+  let spot: { x: number; y: number } | null = null;
+  for (let y = 0; y < tiles.length && !spot; y++) {
+    for (let x = 0; x < tiles[y].length; x++) {
+      if (tiles[y][x] !== 'floor' || room['getRoomAtPosition']({ x: x + 0.5, y: y + 0.5 }) !== null) continue;
+      const d = Math.hypot(x + 0.5 - boss.state.position.x, y + 0.5 - boss.state.position.y);
+      if (d >= 6 && d <= 14) { spot = { x: x + 0.5, y: y + 0.5 }; break; }
+    }
+  }
+  const player = room['players'].get('s')!;
+  check('test setup: a corridor spot near the boss room', !!spot && !!boss);
+  if (spot && boss) {
+    player.state.position.x = spot.x; player.state.position.y = spot.y;
+    tick(room, 5);
+    check('before any hit the fight has not started', room['phase'] === 'playing');
+    // The archer's arrow lands: damage + threat, exactly what the projectile path does.
+    const hpBefore = boss.state.hp;
+    boss.takeDamage(30, 'normal', 'physical', 's');
+    boss.addThreat('s', 30);
+    const start = { x: boss.state.position.x, y: boss.state.position.y };
+    let answered = false;
+    for (let i = 0; i < 80; i++) {
+      player.state.position.x = spot.x; player.state.position.y = spot.y;
+      player.state.hp = player.state.maxHp;
+      tick(room);
+      for (const d of room['content'].dangerStates()) {
+        if (Math.hypot(d.state.position.x - spot.x, d.state.position.y - spot.y) < 0.6) answered = true;
+      }
+    }
+    const moved = Math.hypot(boss.state.position.x - start.x, boss.state.position.y - start.y);
+    check('a hit from outside starts the boss fight (phase → boss)', room['phase'] === 'boss', `${room['phase']}`);
+    check('the boss leaves idle and comes for the attacker', boss.aiState !== 'idle' && (moved > 1 || answered), `${boss.aiState}, moved ${moved.toFixed(1)}`);
+    check('the doorway attacker gets a telegraphed answer under their feet', answered);
+    check('no Yorgunluk from being poked', boss.state.exposed !== 'exhaust' && boss.state.hp < hpBefore);
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -116,6 +116,8 @@ function phaseShift(m: MonsterContext, type: MonsterType, phase: number): void {
     }
   }
   m.powerDrops += 1;
+  // Every phase quickens the clocks a little: later phases overlap more patterns.
+  if (!isDesperationPhase(type, phase)) m.abilityHaste = Math.min(1.95, m.abilityHaste * BOSS_TUNING.phaseHasteStep);
   if (isDesperationPhase(type, phase) && !m.desperate) {
     m.desperate = true;
     m.abilityHaste = Math.min(1.95, m.abilityHaste * BOSS_TUNING.desperationHaste);

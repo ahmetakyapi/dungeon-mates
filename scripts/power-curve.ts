@@ -41,7 +41,7 @@ import {
   type TalentBranch,
   COMBO_TIERS, COMBO_TUNING, CLASS_WEAPONS, chainDamageFactor,
   ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, SECONDARY_TUNING, BOSS_POISE, BOSS_TUNING, WEAPON_TUNING, MINI_BOSS_BY_FLOOR,
-  waveMonsterCount, MONSTER_XP_MULT, XP_SHARE_BY_PLAYERS, TELEGRAPH_WEIGHT,
+  waveMonsterCount, MONSTER_XP_MULT, XP_SHARE_BY_PLAYERS, TELEGRAPH_WEIGHT, BOSS_PHASES,
 } from '../shared/types';
 import {
   BOSS_CHARGE_DAMAGE_MULT, DEMON_CHARGE_DAMAGE_MULT, DEMON_PHASE_ATTACK_MULT, FLAME_SPIN_DAMAGE_MULT, FORGE_OVERHEAT_ATTACK_MULT, FORGE_SLAM_DAMAGE_MULT, SUNBURST_DAMAGE_MULT,
@@ -312,6 +312,10 @@ const MODEL = {
   hitRate: 0.85,
   /** Share of a monster's swings that land on a player who plays reasonably. */
   hitTaken: 0.3,
+  /** …on a player who reads the telegraphs and steps out (the skill the curve rewards). */
+  hitTakenDodging: 0.15,
+  /** …on a careless player who never dodges (boss pressure check). */
+  hitTakenCareless: 0.6,
   /** At most this many monsters are on one player at a time. */
   engagedPerPlayer: 2.5,
   /** Skills (E, C, ultimate) as a share of basic attack damage, before ability bonus. */
@@ -718,6 +722,10 @@ type Row = {
   ttkMob: number; roomSec: number; roomLoss: number;
   /** Room loss before the per-room top-up (MODEL.roomHeal): what the curve checks smooth. */
   roomGross: number; roomLossBare: number; bossSec: number;
+  /** Room loss of a player who dodges (MODEL.hitTakenDodging). */
+  roomLossDodge: number;
+  /** Share of a careless player's EHP a floor boss takes over its fight (basic hits + Durana ceza). */
+  bossCareless: number;
   /** Bekçi fight on this floor (0 if the floor has none). */
   miniSec: number;
 };
@@ -780,14 +788,27 @@ function curve(party: number, diff: DifficultyId, floors: FloorStats[], seeds = 
     const roomEhp = fs.roomEhp * D.monsterHp;
     const roomSec = roomEhp / (dps * party);
     // HP lost in a room: monsters on you × their damage × the share that lands, against your EHP and sustain.
-    const loss = (kind: BuildKind, gross = false): number => avg(kind, (s) => {
+    const loss = (kind: BuildKind, gross = false, hitTaken: number = MODEL.hitTaken): number => avg(kind, (s) => {
       const engaged = Math.min(MODEL.engagedPerPlayer, fs.roomMobs / party);
       const weight = D.chipHitMult + (D.heavyHitMult - D.chipHitMult) * fs.heavyShare;
-      const incoming = engaged * fs.mobDps * D.monsterDamage * weight * MODEL.hitTaken;
+      const incoming = engaged * fs.mobDps * D.monsterDamage * weight * hitTaken;
       const sec = roomEhp / (s.dps * party);
       const lost = incoming * sec * (s.maxHp / s.ehp) - s.sustain * sec;
       return gross ? lost / s.maxHp : Math.max(0, lost / s.maxHp - MODEL.roomHeal);
     });
+    const bossSec = fs.bossEhp > 0 ? bossFightSec(fs.bossEhp * D.monsterHp / (dps * party), false) : 0;
+    // A careless party: never dodges the boss's swings (split over the party) and
+    // stands still, so Durana ceza drops a circle on each player every stillTicks
+    // once the first phase is gone (BOSS_TUNING.still*).
+    let bossCareless = 0;
+    if (bossSec > 0 && fs.bossType) {
+      const ehp = avg('typical', (s) => s.ehp);
+      const heavy = D.monsterDamage * D.heavyHitMult;
+      const swings = fs.bossDps * heavy * MODEL.hitTakenCareless / party * bossSec;
+      const laterShare = 1 - (BOSS_PHASES[fs.bossType]?.[0] ?? 1);
+      const circles = bossSec * laterShare / (Math.max(BOSS_TUNING.stillTicks, BOSS_TUNING.stillCooldown) / TICK_RATE);
+      bossCareless = (swings + circles * fs.bossAtk * BOSS_TUNING.stillDamageMult * heavy) / ehp;
+    }
     rows.push({
       floor: f, level: avg('typical', (s) => s.level), relics: avg('typical', (s) => s.relics),
       dpsBare: avg('bare', (s) => s.dps), dps, dpsFocused: avg('focused', (s) => s.dps),
@@ -798,7 +819,8 @@ function curve(party: number, diff: DifficultyId, floors: FloorStats[], seeds = 
       }),
       focusPower: per.focused.reduce((a, run, i) => a + buildPower(run[f - 1], allyDps) / buildPower(per.plain[i][f - 1], allyDps), 0) / per.focused.length,
       ttkMob: mobEhp / dps, roomSec, roomLoss: loss('typical'), roomGross: loss('typical', true), roomLossBare: loss('bare'),
-      bossSec: fs.bossEhp > 0 ? bossFightSec(fs.bossEhp * D.monsterHp / (dps * party), false) : 0,
+      roomLossDodge: loss('typical', false, MODEL.hitTakenDodging), bossCareless,
+      bossSec,
       miniSec: fs.miniEhp > 0 ? bossFightSec(fs.miniEhp * D.monsterHp / (dps * party), true) : 0,
     });
   }
@@ -862,10 +884,10 @@ if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map(
     }
     return [ok, parts.join(' · ')];
   };
-  const [midOk, midText] = bossBand([3, 5, 7, 8], 45, 90, (r) => r.bossSec);
-  check('ara boss dövüşleri 45-90 sn (3/5/7/8. kat, 1-4 oyuncu, Normal)', midOk, midText);
-  const [lateOk, lateText] = bossBand([10], 90, 170, (r) => r.bossSec);
-  check('10. kat boss dövüşü 90-170 sn (1-4 oyuncu, Normal)', lateOk, lateText);
+  const [midOk, midText] = bossBand([3, 5, 7, 8], 60, 100, (r) => r.bossSec);
+  check('ara boss dövüşleri 60-100 sn (3/5/7/8. kat, 1-4 oyuncu, Normal)', midOk, midText);
+  const [lateOk, lateText] = bossBand([10], 120, 180, (r) => r.bossSec);
+  check('10. kat boss dövüşü 120-180 sn (1-4 oyuncu, Normal)', lateOk, lateText);
   const miniFloors = Object.keys(MINI_BOSS_BY_FLOOR).map(Number);
   const [miniOk, miniText] = bossBand(miniFloors, 20, 70, (r) => r.miniSec);
   check('Bekçi dövüşleri 20-70 sn (1-4 oyuncu, Normal)', miniOk, miniText);
@@ -878,6 +900,21 @@ if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map(
   const notImpossible = [1, 2, 3, 4].every((n) => curves[`${n}:normal`][9].roomLoss <= 1.0);
   check('10. kat bedava değil (olağan build odada ≥ %8 can kaybeder)', notTrivial, [1, 2, 3, 4].map((n) => `${(curves[`${n}:normal`][9].roomLoss * 100).toFixed(1)}%`).join(' '));
   check('10. kat imkânsız değil (olağan build odada ≤ %100)', notImpossible);
+  // Skill requirement: rooms cost real HP, a little early and a lot late, and
+  // dodging (reading the telegraphs) clearly cuts it.
+  const pctRow = (rows: Row[], pick: (r: Row) => number, a: number, b: number): string => rows.slice(a, b).map((r) => `${(pick(r) * 100).toFixed(0)}%`).join(' ');
+  check('beceri: tek kişi Normal oda kaybı 1-3. katta %6-12, 8-10. katta %15-25',
+    n1.slice(0, 3).every((r) => r.roomLoss >= 0.06 && r.roomLoss <= 0.12) && n1.slice(7, 10).every((r) => r.roomLoss >= 0.15 && r.roomLoss <= 0.25),
+    `${pctRow(n1, (r) => r.roomLoss, 0, 3)} … ${pctRow(n1, (r) => r.roomLoss, 7, 10)}`);
+  const dodgeGap = [1, 2, 3, 4].every((n) => curves[`${n}:normal`].slice(2).every((r) => r.roomLossDodge <= r.roomLoss * 0.6));
+  check('beceri: kaçan oyuncu odada belirgin az can kaybeder (3-10. kat, ≤ 0.6×, 1-4 oyuncu Normal)', dodgeGap,
+    `tek: ${pctRow(n1, (r) => r.roomLossDodge, 0, 10)}`);
+  const spike2 = [1, 2, 3, 4].filter((n) => { const c = curves[`${n}:normal`]; return c[1].roomLoss > Math.max(c[0].roomLoss, c[2].roomLoss) + 0.04; });
+  check('2. katta sıçrama yok (Normal, 1-4 oyuncu: 2. kat ≤ komşularının en yükseği + 4 puan)', spike2.length === 0, spike2.map((n) => `${n}p`).join(' '));
+  // Boss pressure: a party that never dodges and stands still loses real HP.
+  const careless = [3, 5, 7, 8, 10].map((f) => curves['4:normal'][f - 1].bossCareless);
+  check('boss baskısı: kaçmayan, yerinde duran 4 kişilik takım boss dövüşünde canının ≥ yarısını kaybeder (Normal)',
+    careless.every((x) => x >= 0.5), careless.map((x, i) => `k${[3, 5, 7, 8, 10][i]} ${(x * 100).toFixed(0)}%`).join(' '));
   const buildGap = n1[9].dps / n1[9].dpsBare;
   check('build fark yaratır: 10. katta olağan ≥ 1.2× çıplak DPS', buildGap >= 1.2, `${buildGap.toFixed(2)}×`);
   // Averaged over party sizes: in solo the bot-like "typical" pick already
