@@ -31,7 +31,8 @@ seçiminde en çok `MAX_BOTS` (3) bot ekler/çıkarır (`room:add_bot` / `room:r
 `?bots=n` ile botlu başlar ve o zaman oda co-op kurallarıyla oynar. Bot gerçek bir `Player`'dır
 (`PlayerState.isBot`, kimlik `bot_…`), her tick'te istemcinin göndereceği girdiyi üretir; hile yok,
 aynı bekleme süresi/mana/çarpışma. Botlar insanların açmadığı odaya girmez, merdiveni kendi
-başına kullanmaz, insan kalmayınca oda kapanır, kilitli dövüş odasından kaçarak çıkmaz. Yerdeki tehlikeden çıkışın
+başına kullanmaz, insan kalmayınca oda kapanır, kilitli dövüş odasından kaçarak çıkmaz. İnsanın açmadığı odanın kapı sırasından içeri adım atmaz; itme ya da ayrışma onu içeri atarsa
+kapıdan geri çıkar (`blockedRoomAt` derinlik kuralı, `leaveClosedRoom`). Yerdeki tehlikeden çıkışın
 kendi tepki saati var (`groundId`; eskiden her tick sıfırlanıyor, bot ayağındaki çemberden hiç çıkmıyordu), duvar/köşede
 yanlara dener, bir vuruşun dışında beklerken ayağındaki şekil önce gelir. Ustalık dalı `BOT_TALENT_BRANCH`
 (dengeli hasar dağılımı için: Savaşçı Komutan, Büyücü Buz, Okçu İzci, Simyacı Damıtıcı). Sayılar `BOT_TUNING`'de. İstemci:

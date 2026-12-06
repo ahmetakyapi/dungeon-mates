@@ -348,6 +348,17 @@ const MODEL = {
    */
   bossUptimeByParty: { 1: 0.4, 2: 0.33, 3: 0.25, 4: 0.18 } as Record<number, number>,
   miniUptimeMult: 0.8,
+  /**
+   * Per-floor pace of a party's real boss / Bekçi fight against this model (uptime
+   * multiplier, index = floor - 1; 3 players halfway between 2 and 4). A boss is no
+   * longer held still by being hit (hit-stop / knock-back do not stop its AI), so a
+   * party's late fights run at a pace the flat uptime does not see; the values are
+   * model ÷ real fight time from check:bossfight (12 runs, Normal).
+   */
+  bossPartyPace: {
+    2: [1, 1.6, 0.88, 1, 0.92, 1.82, 2.02, 2.22, 2.36, 2.14],
+    4: [1, 0.84, 1.54, 1.02, 0.74, 2.98, 2.05, 2.32, 3.93, 3.25],
+  } as Record<number, readonly number[]>,
   /** While a boss reels (exhausted / poise broken) the party is on it this much. */
   reelUptime: 0.8,
 };
@@ -735,9 +746,15 @@ type Row = {
  * MODEL.reelUptime and the boss takes more. Solved by a few fixed-point steps
  * because the number of poise breaks depends on how long the fight is.
  */
-function bossFightSec(rawSec: number, mini: boolean, party: number): number {
+function bossPace(party: number, floor: number): number {
+  if (party <= 1) return 1;
+  const at = (n: number): number => { const row = MODEL.bossPartyPace[n]; return row[Math.min(row.length, floor) - 1]; };
+  return party === 3 ? (at(2) + at(4)) / 2 : at(party);
+}
+
+function bossFightSec(rawSec: number, mini: boolean, party: number, floor: number): number {
   if (rawSec <= 0) return 0;
-  const uptime = MODEL.bossUptimeByParty[party] * (mini ? MODEL.miniUptimeMult : 1);
+  const uptime = MODEL.bossUptimeByParty[party] * (mini ? MODEL.miniUptimeMult : 1) * bossPace(party, floor);
   const P = BOSS_POISE;
   const exhaustShare = 0.85 * P.exhaustTicks / (P.exhaustGapTicks + P.exhaustTicks);
   // Poise breaks over one boss health bar: weighted damage (finishers, crits) fills the bar.
@@ -795,7 +812,7 @@ function curve(party: number, diff: DifficultyId, floors: FloorStats[], seeds = 
       const lost = incoming * sec * (s.maxHp / s.ehp) - s.sustain * sec;
       return gross ? lost / s.maxHp : Math.max(0, lost / s.maxHp - MODEL.roomHeal);
     });
-    const bossSec = fs.bossEhp > 0 ? bossFightSec(fs.bossEhp * D.monsterHp / (dps * party), false, party) : 0;
+    const bossSec = fs.bossEhp > 0 ? bossFightSec(fs.bossEhp * D.monsterHp / (dps * party), false, party, f) : 0;
     // A careless party: never dodges the boss's swings (split over the party) and
     // stands still, so Durana ceza drops a circle on each player every stillTicks
     // once the first phase is gone (BOSS_TUNING.still*).
@@ -805,8 +822,10 @@ function curve(party: number, diff: DifficultyId, floors: FloorStats[], seeds = 
       const heavy = D.monsterDamage * difficultyFloorDamage(D, f) * D.heavyHitMult;
       const swings = fs.bossDps * heavy * MODEL.hitTakenCareless / party * bossSec;
       const laterShare = 1 - (BOSS_PHASES[fs.bossType]?.[0] ?? 1);
-      const circles = bossSec * laterShare / (Math.max(BOSS_TUNING.stillTicks, BOSS_TUNING.stillCooldown) / TICK_RATE);
-      bossCareless = (swings + circles * fs.bossAtk * BOSS_TUNING.stillDamageMult * heavy) / ehp;
+      const late = f >= BOSS_TUNING.stillLateFloor;
+      const patience = late ? BOSS_TUNING.stillTicksLate : BOSS_TUNING.stillTicks;
+      const circles = bossSec * laterShare / (Math.max(patience, BOSS_TUNING.stillCooldown) / TICK_RATE);
+      bossCareless = (swings + circles * fs.bossAtk * (late ? BOSS_TUNING.stillDamageMultLate : BOSS_TUNING.stillDamageMult) * heavy) / ehp;
     }
     rows.push({
       floor: f, level: avg('typical', (s) => s.level), relics: avg('typical', (s) => s.relics),
@@ -820,7 +839,7 @@ function curve(party: number, diff: DifficultyId, floors: FloorStats[], seeds = 
       ttkMob: mobEhp / dps, roomSec, roomLoss: loss('typical'), roomGross: loss('typical', true), roomLossBare: loss('bare'),
       roomLossDodge: loss('typical', false, MODEL.hitTakenDodging), bossCareless,
       bossSec,
-      miniSec: fs.miniEhp > 0 ? bossFightSec(fs.miniEhp * D.monsterHp / (dps * party), true, party) : 0,
+      miniSec: fs.miniEhp > 0 ? bossFightSec(fs.miniEhp * D.monsterHp / (dps * party), true, party, f) : 0,
     });
   }
   return rows;

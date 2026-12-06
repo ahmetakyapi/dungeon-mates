@@ -167,6 +167,8 @@ export interface MonsterContext {
   scaledAttack: number;
   slowMultiplier: number;
   floorSpeedMultiplier: number;
+  /** Floor the monster was scaled for (0 = unscaled). */
+  spawnFloor: number;
   radius: number;
   shouldSummon: boolean;
 

@@ -10,7 +10,7 @@
 import { Monster } from '../server/entities/Monster';
 import { markFinisherHit } from '../server/entities/BossPoise';
 import {
-  TELEGRAPH_NONE, TELEGRAPH_LINE, MONSTER_STATS, BOSS_PHASES, bossPhaseCount, isBossMonster, isMiniBoss,
+  TELEGRAPH_NONE, TELEGRAPH_LINE, TELEGRAPH_CIRCLE, MONSTER_STATS, BOSS_PHASES, bossPhaseCount, isBossMonster, isMiniBoss,
   BOSS_ENRAGE_AFTER_TICKS, MINIBOSS_ENRAGE_AFTER_TICKS, BOSS_ENRAGE_STEP_TICKS, BOSS_ENRAGE_MAX_STACKS,
   MINI_BOSS_BY_FLOOR, MINI_BOSSES, BOSS_RUSH_POOL, ENDLESS_BOSS_POOL, STORY_BOSS_BY_FLOOR, BOSS_PHASE_LINES,
   bossRushPoolComplete, bossLore, partyExtra, MONSTER_NAMES, BOSS_POISE,
@@ -62,8 +62,9 @@ console.log('\nBoss fights');
     console.log(`  ${label} telegraphs=${s.telegraphs.size} summons=${s.summons} aoe=${s.aoeResolutions} r=${s.maxRadius.toFixed(1)}`);
   }
 
-  check('opening phase has no nova', p0.telegraphs.size === 0 && p0.aoeResolutions === 0,
-    `${p0.telegraphs.size} telegraphs, ${p0.aoeResolutions} resolutions`);
+  // A plain swing shows its cone; the nova is the circle.
+  check('opening phase has no nova', !p0.telegraphs.has(TELEGRAPH_CIRCLE) && p0.aoeResolutions === 0,
+    `${[...p0.telegraphs].join(',') || 'no'} telegraphs, ${p0.aoeResolutions} resolutions`);
   check('opening phase does not summon', p0.summons === 0, `${p0.summons} summons`);
   check('later phases add a telegraphed nova', p1.aoeResolutions > 0, `${p1.aoeResolutions}`);
   check('phase 1 still holds summons back', p1.summons === 0, `${p1.summons}`);
@@ -96,9 +97,16 @@ console.log('\nBoss fights');
     let hits = 0;
     for (let i = 0; i < 600; i++) {
       m.state.hp = Math.max(1, Math.floor(m.state.maxHp * 0.1));
-      // Once a danger area is up, run for the edge.
-      if (flee && m.state.telegraphKind !== TELEGRAPH_NONE) {
-        player.position.x = Math.min(46, player.position.x + 0.6);
+      // Once the nova's circle is up, run out of it; afterwards walk back in to fight
+      // (a boss that is no longer pinned by hits follows — fleeing to the wall for
+      // good would only get the next nova cast on the wall).
+      if (flee && m.state.telegraphKind === TELEGRAPH_CIRCLE) {
+        const away = m.state.position.x < 24 ? 1 : -1; // toward the open side of the arena
+        player.position.x = Math.max(2, Math.min(46, player.position.x + away * 0.6));
+      } else if (flee) {
+        const side = player.position.x >= m.state.position.x ? 1 : -1;
+        const want = m.state.position.x + side * 1.5;
+        player.position.x += Math.max(-0.3, Math.min(0.3, want - player.position.x));
       }
       m.update([player], tiles);
       if (m.aoeHits.length > 0) { hits += m.aoeHits.length; m.aoeHits.length = 0; }

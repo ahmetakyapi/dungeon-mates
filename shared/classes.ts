@@ -187,9 +187,11 @@ export const PASSIVE_TUNING = {
   /**
    * Şifacı — Şifalı Dokunuş. `soloDamageMult`: tek başına (botsuz solo) şifa verecek
    * takım arkadaşı yok; kutsal ok bu kadar sert vurur, yoksa boss dövüşü öteki
-   * sınıfların iki katı sürüyordu (check:bossfight tek kişi taraması).
+   * sınıfların iki katı sürüyordu (check:bossfight tek kişi taraması). `bossSelfMult`: boss'a
+   * değen ok Şifacı'nın kendisini bu payla iyileştirir (takım arkadaşını tam) — yerinde durup
+   * her çemberi yiyen Şifacı kendi okuyla dövüşü taşıyordu.
    */
-  healer: { radius: 6, base: 3, attackMult: 0.25, soloDamageMult: 2.2 },
+  healer: { radius: 6, base: 3, attackMult: 0.25, soloDamageMult: 2.2, bossSelfMult: 0.35 },
   /** Haydut — Fırsat Vuruşu */
   rogue: { mult: 1.4 },
   /** Simyacı — Damıtma Artığı */

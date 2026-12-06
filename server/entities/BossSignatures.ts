@@ -99,7 +99,7 @@ function brands(
 }
 
 /** Durana ceza bookkeeping, per boss and player: where they stood, how long, cooldown. */
-type StillTrack = { x: number; y: number; ticks: number; cd: number; reachCd: number };
+type StillTrack = { x: number; y: number; ticks: number; cd: number; reachCd: number; chain: number; since: number };
 const STILL = new WeakMap<object, Map<string, StillTrack>>();
 /** Uzak Erişim clock per boss (ticks until the next reach). */
 const REACH = new WeakMap<object, { cd: number }>();
@@ -111,20 +111,26 @@ const REACH = new WeakMap<object, { cd: number }>();
  * moves; no allocation once each player has an entry.
  */
 export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef>, tiles: TileType[][]): void {
-  if (m.state.bossPhase < T.stillMinPhase) return;
+  if (m.state.bossPhase < (m.soloBoss ? SOLO_BOSS_TUNING.stillMinPhase : T.stillMinPhase)) return;
   let track = STILL.get(m);
   if (!track) { track = new Map(); STILL.set(m, track); }
   const desperate = isDesperationPhase(m.state.type as MonsterType, m.state.bossPhase);
   // Tek kişide sabır biraz daha uzun (SOLO_BOSS_TUNING.stillPatience): ağlar ve
   // yavaşlatan zeminler tek kahramanı yerinde tutar; ceza yine gelir.
-  const patience = Math.round((desperate ? T.stillTicksDesperate : T.stillTicks) * (m.soloBoss ? SOLO_BOSS_TUNING.stillPatience : 1));
+  // From floor stillLateFloor (Derinlikler, Ateşin Kalbi) the boss runs out of patience sooner and burns harder.
+  const late = m.spawnFloor >= T.stillLateFloor;
+  const base = late ? (desperate ? T.stillTicksDesperateLate : T.stillTicksLate) : (desperate ? T.stillTicksDesperate : T.stillTicks);
+  const patience = Math.round(base * (m.soloBoss ? SOLO_BOSS_TUNING.stillPatience : 1));
+  const stillMult = (late ? T.stillDamageMultLate : T.stillDamageMult) * (m.soloBoss ? SOLO_BOSS_TUNING.stillDamage : 1);
   const reachSq = T.stillReach * T.stillReach;
   const moveSq = T.stillMoveTiles * T.stillMoveTiles;
   for (const p of players) {
     if (!p.alive) continue;
     let t = track.get(p.id);
-    if (!t) { t = { x: p.position.x, y: p.position.y, ticks: 0, cd: 0, reachCd: 0 }; track.set(p.id, t); }
+    if (!t) { t = { x: p.position.x, y: p.position.y, ticks: 0, cd: 0, reachCd: 0, chain: 0, since: 0 }; track.set(p.id, t); }
     if (t.cd > 0) t.cd -= 1;
+    // A gap long enough to have walked off forgives the chain (stillChainWindow).
+    if (t.chain > 0 && ++t.since > T.stillChainWindow) { t.chain = 0; t.since = 0; }
     if (t.reachCd > 0) t.reachCd -= 1;
     const bx = p.position.x - m.state.position.x;
     const by = p.position.y - m.state.position.y;
@@ -138,9 +144,13 @@ export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef
     if (t.ticks < patience || t.cd > 0) continue;
     t.ticks = 0;
     t.cd = T.stillCooldown;
+    // Solo: each circle in a row (no gap of stillChainWindow between them) bites harder.
+    const chainMult = m.soloBoss ? 1 + SOLO_BOSS_TUNING.stillChainStep * Math.min(t.chain, SOLO_BOSS_TUNING.stillChainMax) : 1;
+    t.chain += 1;
+    t.since = 0;
     m.dangerRequests.push({
       kind: 'void', shape: DANGER_CIRCLE, x: p.position.x, y: p.position.y, radius: T.stillRadius,
-      armTicks: T.stillArmTicks, damage: dmg(m, T.stillDamageMult), damageType: 'fire', knockback: 3,
+      armTicks: T.stillArmTicks, damage: dmg(m, stillMult * chainMult), damageType: 'fire', knockback: 3,
     });
   }
   reachFar(m, players, tiles, track, desperate);

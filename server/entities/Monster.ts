@@ -50,6 +50,10 @@ import {
   BOSS_TUNING,
   SOLO_BOSS_TUNING,
   BOSS_PHASE_SHIFT_DAMAGE_TAKEN,
+  BOSS_FREEZE_HOLD_TICKS,
+  BOSS_HASTE_BY_PARTY,
+  BOSS_MODIFIER_HP_CAP,
+  BOSS_FREEZE_GUARD_TICKS,
   type DifficultyDef,
   difficultyFloorDamage,
   type RealEliteAffix,
@@ -57,6 +61,7 @@ import {
   MONSTER_FLEE_HP,
   FLEE_TUNING,
   PARTY_SCALE,
+  BOSS_PARTY_ATTACK,
   isMiniBoss,
   BOSS_FLOOR_HP,
   BOSS_FLOOR_ATTACK,
@@ -355,6 +360,9 @@ export class Monster implements MonsterContext {
   /** Derin Zindan boss: remixed patterns, faster phases. */
   public abyssal = false;
   public phaseShiftTicks = 0;
+  /** Boss freeze: ticks held by the current freeze run, then a guard while ice cannot hold it. */
+  private bossFreezeHeld = 0;
+  private bossFreezeGuard = 0;
   /** [boss-poise] Yorgunluk + denge çubuğu (yalnız boss'larda; BossPoise.ts). */
   public poise: BossPoiseState | null = null;
   public powerDrops = 0;
@@ -517,10 +525,36 @@ export class Monster implements MonsterContext {
   }
 
   /** Floor this monster was scaled for (scaleForFloor), read by scaleForSolo. */
-  private spawnFloor = 0;
+  public spawnFloor = 0;
 
-  scaleForFloor(hpMultiplier: number, attackMultiplier: number, floor = 0): void {
+  /** Floor modifiers' / path's / floor event's health product (uncapped, for bosses). */
+  private modHpRaw = 1;
+
+  /**
+   * A floor modifier, path or floor event scales this monster's health. A boss
+   * (Bekçi too) takes their product only within [1, BOSS_MODIFIER_HP_CAP]: Swarm
+   * is about the rooms, and Bounty × Kanlı Geçit × an event used to stack on the
+   * boss floor into a fight nearly twice as long as the same boss elsewhere.
+   */
+  scaleModifierHp(mult: number): void {
+    if (mult === 1) return;
+    let step = mult;
+    if (this.monsterType.startsWith('boss_')) {
+      const capped = (x: number): number => Math.max(1, Math.min(BOSS_MODIFIER_HP_CAP, x));
+      const before = capped(this.modHpRaw);
+      this.modHpRaw *= mult;
+      step = capped(this.modHpRaw) / before;
+      if (step === 1) return;
+    }
+    const frac = this.state.maxHp > 0 ? this.state.hp / this.state.maxHp : 1;
+    this.state.maxHp = Math.max(1, Math.round(this.state.maxHp * step));
+    this.state.hp = Math.max(1, Math.round(this.state.maxHp * frac));
+  }
+
+  scaleForFloor(hpMultiplier: number, attackMultiplier: number, floor = 0, modifierHp = 1): void {
     this.spawnFloor = floor;
+    // A boss takes the modifiers' share capped (scaleModifierHp); everything else in full.
+    if (modifierHp !== 1 && !this.monsterType.startsWith('boss_')) hpMultiplier *= modifierHp;
     // Ordinary monsters ride the mob floor curve on top (shared/constants.ts → MOB_FLOOR_CURVE).
     const isBoss = this.monsterType.startsWith('boss_');
     const curve = floor >= 1 && !isBoss ? mobFloorCurve(floor) : null;
@@ -535,6 +569,7 @@ export class Monster implements MonsterContext {
     // Defense scales alongside attack — otherwise late-game player damage faces
     // floor-1 mitigation and every hit collapses to raw damage.
     this.scaledDefense = Math.floor(MONSTER_STATS[this.monsterType].defense * attackMultiplier);
+    if (modifierHp !== 1 && isBoss) this.scaleModifierHp(modifierHp);
   }
 
   scaleForSolo(): void {
@@ -573,7 +608,7 @@ export class Monster implements MonsterContext {
     const bossRow = BOSS_PARTY_HP_WEIGHT[this.partySize];
     const hpExtra = isBoss && bossRow ? bossRow[Math.min(bossRow.length, f) - 1] : extra;
     const hpScale = 1 + hpExtra * (isBoss ? PARTY_SCALE.bossHp : PARTY_SCALE.monsterHp * share);
-    const atkScale = 1 + extra * (isBoss ? PARTY_SCALE.bossAttack : PARTY_SCALE.attack * share);
+    const atkScale = isBoss ? BOSS_PARTY_ATTACK[this.partySize] ?? 1 : 1 + extra * PARTY_SCALE.attack * share;
     this.state.maxHp = Math.floor(this.state.maxHp * hpScale);
     this.state.hp = this.state.maxHp;
     // Compound onto the already floor-scaled attack. Recomputing from base stats
@@ -748,9 +783,13 @@ export class Monster implements MonsterContext {
     }
     const solo = this.soloBoss ? SOLO_BOSS_TUNING : null;
     this.windupMult = tier.telegraphMult * (solo?.telegraphMult ?? 1);
-    this.cooldownMult = tier.attackCooldownMult * (this.berserkOn ? BERSERK_COOLDOWN_MULT : 1);
+    // A boss's swing cadence (BOSS_TUNING.swingCooldown, solo a little more): being hit no longer pauses it.
+    const swing = this.monsterType.startsWith('boss_') ? BOSS_TUNING.swingCooldown * (solo?.swingCooldown ?? 1) : 1;
+    this.cooldownMult = tier.attackCooldownMult * swing * (this.berserkOn ? BERSERK_COOLDOWN_MULT : 1);
     // The clock steps at most twice per tick (tickAbilityCooldowns), so stay under 2.
-    this.abilityHaste = Math.min(1.95, tier.abilityHaste * (solo?.abilityHaste ?? 1) * (this.desperate ? BOSS_TUNING.desperationHaste : 1)
+    // A boss's mechanic clocks run with the party size (BOSS_HASTE_BY_PARTY): a pair sees fewer shapes than four.
+    const partyHaste = this.monsterType.startsWith('boss_') && !solo ? BOSS_HASTE_BY_PARTY[this.partySize] ?? 1 : 1;
+    this.abilityHaste = Math.min(1.95, tier.abilityHaste * (solo?.abilityHaste ?? 1) * partyHaste * (this.desperate ? BOSS_TUNING.desperationHaste : 1)
       * (this.abyssal ? 1.15 : 1));
     this.tierBossExtra = tier.bossExtra;
     this.tierEliteAddChance = tier.eliteAddChance;
@@ -960,24 +999,40 @@ export class Monster implements MonsterContext {
       this.bleedTicks--;
       if (this.bleedTicks === 0) this.bleedDamage = 0;
     }
+    const bossBody = this.monsterType.startsWith('boss_');
+    // The phase-change beat runs on the clock, whatever else holds the boss.
+    if (this.phaseShiftTicks > 0) this.phaseShiftTicks -= 1;
+    if (bossBody && this.bossFreezeGuard > 0 && --this.bossFreezeGuard === 0) this.bossFreezeHeld = 0;
     if (this.state.freezeTicks > 0) {
       this.state.freezeTicks--;
-      // Freeze = full stop; skip AI entirely
-      this.state.velocity.x = 0;
-      this.state.velocity.y = 0;
-      return null;
+      // Freeze = full stop; skip AI entirely. A boss is held only so long, then
+      // shrugs the ice off for a while (the ice stays for Kırılma): chained
+      // burn + ice used to hold a boss still for most of a party fight.
+      if (!bossBody || this.bossFreezeGuard <= 0) {
+        if (bossBody && ++this.bossFreezeHeld >= BOSS_FREEZE_HOLD_TICKS) this.bossFreezeGuard = BOSS_FREEZE_GUARD_TICKS;
+        this.state.velocity.x = 0;
+        this.state.velocity.y = 0;
+        return null;
+      }
     }
     if (this.state.poisonTicks > 0) this.state.poisonTicks--;
     if (this.state.chillTicks > 0) this.state.chillTicks--;
     if (this.wardTicks > 0) this.wardTicks--;
     if (this.empowerTicks > 0) this.empowerTicks--;
 
-    // Hit-stop: freeze AI briefly for combat weight
+    // Hit-stop: freeze AI briefly for combat weight. A boss only shows it: a
+    // party that hits every few ticks used to hold its AI still for most of the
+    // fight (no swings, no signatures) — a boss stops only for its own windows
+    // (Yorgunluk, Kırılma, faz geçişi), never for being hit. Below
+    // BOSS_TUNING.hitStopFreeFloor a party boss (the floor-2 Bekçi) still pauses:
+    // a low-level party learns the fight there.
     if (this.state.hitStopTicks > 0) {
       this.state.hitStopTicks--;
-      this.state.velocity.x = 0;
-      this.state.velocity.y = 0;
-      return null;
+      if (!bossBody || (!this.soloBoss && this.spawnFloor < BOSS_TUNING.hitStopFreeFloor)) {
+        this.state.velocity.x = 0;
+        this.state.velocity.y = 0;
+        return null;
+      }
     }
 
     // Knockback integration
@@ -1004,8 +1059,8 @@ export class Monster implements MonsterContext {
         this.state.knockbackVx = 0;
         this.state.knockbackVy = 0;
       }
-      // During knockback, skip AI
-      return null;
+      // During knockback, skip AI (a boss slides the short push and keeps acting).
+      if (!bossBody) return null;
     }
 
     this.shouldSummon = false;
@@ -1108,7 +1163,6 @@ export class Monster implements MonsterContext {
     if (this.state.isElite && this.updateEliteTraits(nearest, tiles)) return null;
     // Boss phase change: the roar beat. It plants, the arena reacts.
     if (this.phaseShiftTicks > 0) {
-      this.phaseShiftTicks -= 1;
       this.state.velocity.x = 0;
       this.state.velocity.y = 0;
       return null;

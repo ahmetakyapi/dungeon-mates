@@ -71,9 +71,10 @@ açıklama seçicide).
 
 **Kat ve takım eğrisi** (`shared/constants.ts`, `Monster.scaleForFloor/ForSolo/ForPlayerCount`): sıradan canavar
 kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı), her boss'a (Bekçi dahil) `BOSS_FLOOR_HP` + `BOSS_FLOOR_ATTACK`, tek kişide
-`SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP_BY_FLOOR` / `SOLO_BOSS_ATTACK` (0.62; davranış `SOLO_BOSS_TUNING`, `.claude/rules/bosses.md`), takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
-`PARTY_SCALE_BY_FLOOR` (boss'lar `PARTY_SCALE.bossHp` 0.7 can × `BOSS_PARTY_HP_WEIGHT` — 3. kattan 2 kişi 1.8, 3 kişi 2.4 fazladan oyuncu, 1-2. katta ve 4 kişide düz n-1 —,
-ek oyuncu başına `bossAttack` 0.05 saldırı). Sayılar
+`SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP_BY_FLOOR` / `SOLO_BOSS_ATTACK` (0.44; davranış `SOLO_BOSS_TUNING`, `.claude/rules/bosses.md`), takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
+`PARTY_SCALE_BY_FLOOR` (boss'lar `PARTY_SCALE.bossHp` 0.7 can × `BOSS_PARTY_HP_WEIGHT` — takım boyu × kat başına fazladan oyuncu, 1-2. katta düz n-1, 3. kattan
+gerçek dövüş süresine göre —, saldırı takım boyuna göre `BOSS_PARTY_ATTACK` 2: 0.7 · 3: 0.85 · 4: 1). Kat değiştiricisi, yol ve kat olayı
+boss canını çarpımla en çok `BOSS_MODIFIER_HP_CAP` (×1.25) büyütür, küçültmez (Sürü boss'a dokunmaz; `Monster.scaleModifierHp`). Sayılar
 `check:bossfight` (gerçek dövüş) ve `check:power`'ın eğri denetimlerine göre ayarlı — değiştirince ikisini de koş.
 
 **Elit özellikleri** `shared/elites.ts` (11; yeni: Erimiş, Göz Kırpan, Öfkeli).

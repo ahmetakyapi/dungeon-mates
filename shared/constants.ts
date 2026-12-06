@@ -71,27 +71,33 @@ export const CROWD_BY_PLAYERS: Record<number, number> = { 1: 0.85, 2: 1.15, 3: 1
  * Parti boyu ölçeği (Monster.scaleForPlayerCount): fazladan her oyuncu için can ve
  * saldırı payı. Sıradan canavar paketin büyümesiyle (CROWD_BY_PLAYERS) birlikte
  * okunur — ikisinin çarpımı 4 kişide tek kişiye yakın oda süresi verecek kadar.
- * Boss yalnızdır: canı takımın toplam hasarına yetişmeli. Boss'un saldırısı ise
- * takımla az büyür (`bossAttack`): kalabalık takım daha çok mekanik görür
- * (shared/bosses.ts → partyExtra), her oyuncuya düşen darbe ağırlaşmaz — eski
- * 0.15 payında 4 kişide boss'un kıvılcımı en kırılgan sınıfın canının yarısını
- * alıyordu (check:bossfight).
+ * Boss yalnızdır: canı takımın toplam hasarına yetişmeli. Boss'un saldırısı bu
+ * payla büyümez (`BOSS_PARTY_ATTACK`): kalabalık takım daha çok mekanik görür
+ * (shared/bosses.ts → partyExtra, BOSS_HASTE_BY_PARTY, BOSS_ROOM_BODIES_BY_PARTY),
+ * her oyuncuya düşen darbe ağırlaşmaz — eski 0.15 payında 4 kişide boss'un
+ * kıvılcımı en kırılgan sınıfın canının yarısını alıyordu (check:bossfight).
  */
-export const PARTY_SCALE = { monsterHp: 0.2, bossHp: 0.7, attack: 0.15, bossAttack: 0.05 } as const;
+export const PARTY_SCALE = { monsterHp: 0.2, bossHp: 0.7, attack: 0.15 } as const;
+/**
+ * Boss'un (Bekçi dahil) takımdaki saldırı çarpanı, takım boyuna göre. Takım boss'u artık
+ * vuruşlarıyla yerinde tutamıyor (vuruş duraksaması ve itme boss YZ'sini durdurmuyor): iki
+ * kişide kırılgan kahraman iki-üç darbede düşüyor, takımı siliyordu (check:bossfight 2 kişi).
+ * Kalabalık takımın baskısı darbeden değil, fazladan şekil ve yardımcıdan gelir (`partyExtra`).
+ */
+export const BOSS_PARTY_ATTACK: Readonly<Record<number, number>> = { 2: 0.7, 3: 0.85, 4: 1 };
 /**
  * Boss canında "fazladan oyuncu" sayısı, takım boyu × kat (can payı
- * `PARTY_SCALE.bossHp` bununla çarpılır; saldırı payı düz n-1 kalır). Düz n-1
- * değil: 3. kattan sonra iki kişilik takım boss'u tek kişiden de dört kişiden de
- * hızlı eritiyordu (6/8/9. katta 45-50 sn, 4 kişi 60-75), takım ölçeği denetimi
- * (4 kişi 1-2 kişinin ±%35'i) 12 koşuda kırılıyordu. 1-2. katta düz pay: 2. kat
- * Bekçi'si iki kişiye zaten uzun (check:power Bekçi bandı 1-3 kişi 40-130 sn).
- * 3 kişi arada; 4 kişi bantlarına (check:bossfight) dokunulmadı. 10'dan derin
- * katlar son değeri kullanır.
+ * `PARTY_SCALE.bossHp` bununla çarpılır; saldırı `BOSS_PARTY_ATTACK`). Kat kat
+ * ayrı: boss artık vuruşla durmadığı için (vuruş duraksaması, itme, buz tutuşu)
+ * takımın gerçek hasarı kata ve boss'a göre çok değişiyor — her hücre
+ * check:bossfight'ın gerçek dövüş süresine göre (4 kişi 60-110 sn, final 120-180,
+ * 4 kişi 1-2 kişinin ±%35'i, 12 koşu). 1-2. katta düz n-1. 3 kişi aradadır (check:power
+ * modeli 2 ve 4 kişinin ortalamasını okur). 10'dan derin katlar son değeri kullanır.
  */
 export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> = {
-  2: [1, 1, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8],
-  3: [2, 2, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.4],
-  4: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+  2: [1, 1, 1.3, 1.4, 1.2, 1.8, 2.4, 1.8, 1.8, 2],
+  3: [2, 2, 3, 2.6, 2.1, 3.9, 3.7, 4, 5, 4.3],
+  4: [3, 3, 5, 4.1, 3, 6.3, 5.3, 6.5, 8.3, 7],
 };
 /**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),
@@ -140,16 +146,18 @@ export const SOLO_MOB_HP_BY_FLOOR: readonly number[] = [0.7, 0.62, 0.66, 0.7, 0.
  * her darbesini tek başına karşılar (takımda saldırılar dağılır, düşeni biri
  * kaldırır). Davranış payı shared/bosses.ts → SOLO_BOSS_TUNING (uzun telegraf,
  * yavaş saatler, hafif ve az yardımcı); ikisi birlikte check:bossfight'ın tek kişi
- * bandına göre: kat başına silinme ≤ 1/8, dövüş 40-110 sn (final 90-180).
+ * bandına göre: kat başına silinme ≤ 1/8, dövüş 40-110 sn (final 90-180). Düşük:
+ * boss vuruşla durmuyor, yerinde durana ceza (zincirli çember) ise ayrı ve sert —
+ * hareket eden geçer, duran silinir.
  */
-export const SOLO_BOSS_ATTACK = 0.62;
+export const SOLO_BOSS_ATTACK = 0.44;
 /**
  * Tek kişide yeniden doğuş (kalan can hakkıyla): canın/mananın bu payıyla ve kısa
  * dokunulmazlıkla döner — dövüşün ortasında doğan kahraman ilk saniyede yeniden
  * düşmesin, yer değiştirip telegrafı okuyabilsin.
  */
 export const SOLO_RESPAWN = { hpFrac: 0.5, manaFrac: 0.5, immunityTicks: 40 } as const;
-export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.85, 0.7, 0.85, 0.85, 1.2, 1.14, 1.08, 1.4, 1.05];
+export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.85, 0.7, 0.85, 0.85, 1.2, 1.14, 1.08, 1.4, 0.88];
 
 /**
  * Boss'un kat başına can payı — kat boss'u da, o katın Bekçi'si de (2/4/6/9).
