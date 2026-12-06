@@ -15,7 +15,7 @@ import { Features } from './Features';
 import { addDecorLights, renderFlames, renderShafts, renderSigilPulse, gradeLightMap, flicker, softLight } from './Lighting';
 import { initEntityArt } from './EntityArt';
 import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2 } from '../../../shared/types';
-import { TILE_SIZE, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf } from '../../../shared/types';
+import { TILE_SIZE, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
 import { Camera, type CameraBeat } from './Camera';
@@ -28,7 +28,7 @@ import { drawShrineAltar, drawArenaBrazier } from './ContentSprites';
 import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE } from '../../../shared/types';
 import { ParticleSystem } from './ParticleSystem';
 import { ClassFx } from './ClassFx';
-import { renderDangers, renderMonsterLinks, drawMonsterMarks } from './ContentFx';
+import { renderDangers, renderMonsterLinks, drawMonsterMarks, setHotGround, strokeEdge } from './ContentFx';
 import { renderRunProps, renderGoblinGlow, renderHorde } from './EventFx';
 import { renderPuzzleGround, renderPuzzleObjects } from './PuzzleFx';
 import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST } from './HeroSprites';
@@ -192,6 +192,9 @@ function isEntityMoving(v: Vec2 | undefined): boolean {
 
 /** Extra light-map border so the boss zoom-out never shows an unlit edge. */
 const LIGHT_MARGIN = 48;
+/** [perf] Lava glow world layer: px per world px, and the alpha it is baked at (the breath peaks at 0.56). */
+const LAVA_LIGHT_SCALE = 0.25;
+const LAVA_LIGHT_BAKE_ALPHA = 0.56;
 /** Base light level per act (0 Yüzey, 1 Derinlikler, 2 Ateşin Kalbi): cool, then sickly, then ember. */
 // Pulled down a step (was #9a9cc0 / #908cb8 / #b08a84 / #a08e9e) now that
 // torches, candles, crystals and lava all add real light: the pools read as
@@ -211,6 +214,14 @@ const LOOT_LABEL_NEAR = 2.5;
 const LOOT_LABEL_FULL = 1.4;
 /** Allies closer than this (tiles) to the local hero are drawn see-through. */
 const ALLY_OVERLAP = 0.9;
+/** [hit-feel] Opacity of a teammate's hit rings / glints / traces (2 heroes), and with 4 up. */
+const OTHERS_FX_DIM = 0.62;
+const OTHERS_FX_DIM_CROWD = 0.4;
+/** [readability] First theme floor of the lava act (Ateşin Kalbi). */
+const HOT_THEME_FLOOR = 8;
+/** [world-visual] Unexplored ambient: wall / floor tone under the opaque fog (map silhouette, no contents). */
+const FOG_WALL_R = 27, FOG_WALL_G = 29, FOG_WALL_B = 47;
+const FOG_FLOOR_R = 14, FOG_FLOOR_G = 16, FOG_FLOOR_B = 31;
 /** Boss silhouette ring opacity: at rest, during an open window, with a hero in front of it. */
 const BOSS_RING_ALPHA = 0.3;
 const BOSS_RING_ALPHA_EXPOSED = 0.5;
@@ -348,7 +359,7 @@ function decay01(sinceMs: number, lenMs: number): number {
 /** Heroes on screen whose name tag is drawn (max party size plus margin). */
 const MAX_NAME_TAGS = 8;
 /** Render sections timed under `?perf=1` (order = index passed to `ps`). */
-const PERF_SECTIONS = ['update', 'tiles', 'light', 'ground-fx', 'monsters', 'players', 'fx', 'fog', 'particles', 'overlay', 'post', 'blit'] as const;
+const PERF_SECTIONS = ['update', 'tiles', 'light', 'ground-fx', 'monsters', 'players', 'fx', 'fog', 'particles', 'overlay', 'post', 'blit', 'text', 'hero-overlay'] as const;
 
 export class GameRenderer {
   private readonly canvas: HTMLCanvasElement;
@@ -521,6 +532,12 @@ export class GameRenderer {
 
   // Fog invalidation hash (tracks all player positions + vision radius)
   private _fogHash = 0;
+  /** [perf] Tiles array the fog was last cast against (a door opening swaps it). */
+  private fogTilesRef: TileType[][] | null = null;
+  /** [perf] Bumped whenever the fog grid changes; the soft fog buffer is rebuilt only then. */
+  private fogVersion = 0;
+  private fogSoftKey = '';
+  private fogSoftVersion = -1;
 
   // Bloom post-processing: two-pass ping-pong canvases at 1/4 resolution
   private bloomA: HTMLCanvasElement | null = null;
@@ -756,6 +773,10 @@ export class GameRenderer {
   private bossFootY = NaN;
   /** Bosses drawn this frame whose pose was captured for the silhouette ring pass. */
   private bossRingN = 0;
+  /** [hit-feel] This frame's opacity for teammates' hit effects (see OTHERS_FX_DIM). */
+  private othersFxDim = OTHERS_FX_DIM;
+  /** [readability] Lava act (theme floors 8-10): telegraph edges get a dark under-line. */
+  private hotGround = false;
   /** Screen rect (x, y, w, h) per captured boss, for the hero-overlap test. */
   private readonly bossRingRect = new Float32Array(16);
   private readonly bossRingTile = new Int32Array(8);
@@ -965,7 +986,37 @@ export class GameRenderer {
     this.renderScale = scale;
     this.offscreen.width = this.logicalWidth * scale;
     this.offscreen.height = this.logicalHeight * scale;
+    // The composited frame layer scales like the old blit did: crisp at 1×.
+    if (this.frameLayer) this.offscreen.style.imageRendering = scale > 1 ? 'auto' : 'pixelated';
   }
+
+  /**
+   * [perf] The frame is shown by the compositor instead of being copied.
+   * The offscreen canvas goes into the page right under the visible canvas,
+   * stretched to the same box by CSS; the visible canvas then only carries the
+   * screen-density passes (words, the hero overlay) on a transparent ground.
+   * The full-screen scaled drawImage this replaces was the single largest
+   * per-frame cost on CPU canvases (4 ms a frame on a desktop, 15-20 ms on a
+   * throttled phone in the bench). Without a parent it stays the old blit.
+   */
+  private attachFrameLayer(): void {
+    if (this.frameLayer || typeof document === 'undefined') return;
+    const parent = this.canvas.parentElement;
+    if (!parent) return;
+    const st = this.offscreen.style;
+    st.position = 'absolute';
+    st.left = '0';
+    st.top = '0';
+    st.width = '100%';
+    st.height = '100%';
+    st.pointerEvents = 'none';
+    st.imageRendering = this.renderScale > 1 ? 'auto' : 'pixelated';
+    this.offscreen.setAttribute('aria-hidden', 'true');
+    parent.insertBefore(this.offscreen, this.canvas);
+    this.frameLayer = true;
+  }
+  /** [perf] The offscreen frame is in the page under the visible canvas (attachFrameLayer). */
+  private frameLayer = false;
 
   /**
    * Logical frame for a screen of `w` x `h` CSS px: short side fixed (270 desktop,
@@ -1311,11 +1362,18 @@ export class GameRenderer {
     this.lastTime = nowSec;
     this.nowMs = now;
     this.localIdForFx = localPlayerId;
+    {
+      const hot = themeFloorOf(state.dungeon.currentFloor) >= HOT_THEME_FLOOR;
+      if (hot !== this.hotGround) { this.hotGround = hot; setHotGround(hot); }
+    }
     if (state.dungeon.currentFloor !== this.floorShownFloor) {
       // New floor: everything already standing there is "already here", only
       // monsters that turn up later play the spawn-in.
       this.floorShownFloor = state.dungeon.currentFloor;
       this.floorShownAt = now;
+      // A new floor starts unexplored even when its map has the same size.
+      this.fogGrid = [];
+      this.fogCacheDirty = true;
       this.fx.clear();
     }
 
@@ -1341,6 +1399,13 @@ export class GameRenderer {
     // Cache Object.values() once per frame to avoid repeated array allocations
     const monstersArr = Object.values(state.monsters);
     const playersArr = Object.values(state.players);
+    // [hit-feel] How quiet teammates' hit effects are: the more heroes fight,
+    // the dimmer the others' so the local feedback stays the loudest.
+    {
+      let up = 0;
+      for (let i = 0; i < playersArr.length; i++) if (playersArr[i].alive) up++;
+      this.othersFxDim = up >= 4 ? OTHERS_FX_DIM_CROWD : up >= 3 ? (OTHERS_FX_DIM + OTHERS_FX_DIM_CROWD) / 2 : OTHERS_FX_DIM;
+    }
     const lootArr = Object.values(state.loot);
     const projectilesArr = Object.values(state.projectiles);
 
@@ -1774,15 +1839,15 @@ export class GameRenderer {
     this.ps(8);
     // 9b. Dying entity squash+spin animations (on top of particles)
     this.updateAndRenderDyingEntities(ctx, camX, camY, dt);
-    // 9b'. [boss-layer] The boss's light silhouette ring over heroes, particles and
-    // effects: its shape reads through the effect cloud and through a hero in front.
-    if (this.bossRingN > 0) this.renderBossRings(ctx, playersArr, camX, camY);
-
     // 9c. Readability: the edges of every incoming attack and arming danger
     // zone are drawn again over the effects. However much is exploding, the
     // red line the player must step out of is never hidden.
     this.renderTelegraphs(ctx, monstersArr, camX, camY, true);
     renderDangerEdges(ctx, state, camX, camY, this.logicalWidth / zoom, this.logicalHeight / zoom, this.highContrastTelegraph);
+    // 9c'. [boss-layer] The boss's silhouette ring (baked: dark outer + light inner
+    // band) over heroes, particles, effects and the red edges: its shape reads
+    // through the effect cloud, through allies in front and through stacked rings.
+    if (this.bossRingN > 0 && !heroOverlay) this.renderBossRings(ctx, playersArr, camX, camY);
 
     // 10. Render damage numbers
     this.renderDamageNumbers(ctx, camX, camY);
@@ -1901,8 +1966,14 @@ export class GameRenderer {
     this.ps(10);
     // --- Scale offscreen to main canvas ---
     // At 1× the frame is pure pixel art again and must stay crisp.
-    this.ctx.imageSmoothingEnabled = this.renderScale > 1;
-    this.ctx.drawImage(this.offscreen, 0, 0, this.canvas.width, this.canvas.height);
+    if (this.frameLayer) {
+      // Composited (attachFrameLayer): only the words and the hero overlay live here.
+      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    } else {
+      this.ctx.imageSmoothingEnabled = this.renderScale > 1;
+      this.ctx.drawImage(this.offscreen, 0, 0, this.canvas.width, this.canvas.height);
+    }
+    this.ps(11);
     // Words last, at the visible canvas's own density (WorldText).
     this.worldText.flush(
       this.ctx,
@@ -1910,6 +1981,7 @@ export class GameRenderer {
       this.canvas.height / this.logicalHeight,
       this.canvasDpr,
     );
+    this.ps(12);
 
     // Hero overlay pass (see heroOverlay above): same transform as the frame,
     // in screen pixels. Heroes then sit above the frame's late layers
@@ -1934,6 +2006,8 @@ export class GameRenderer {
       this.worldText.begin(zoom, this.logicalWidth / 2, this.logicalHeight / 2);
       this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt);
       this.heroOverlayPass = false;
+      // [boss-layer] Heroes sit on top in this pass: the ring goes over them here.
+      if (this.bossRingN > 0) this.renderBossRings(g, playersArr, camX, camY);
       g.restore();
       this.worldText.screenSpace();
       this.worldText.flush(
@@ -1943,7 +2017,7 @@ export class GameRenderer {
         this.canvasDpr,
       );
     }
-    this.ps(11);
+    this.ps(13);
     if (this.perf) {
       this.perf.frames++;
       if (this.perf.renderMs.length < 20000) this.perf.renderMs.push(performance.now() - frameStart);
@@ -2507,6 +2581,7 @@ export class GameRenderer {
   private resizeCanvas(): void {
     const parent = this.canvas.parentElement;
     if (!parent) return;
+    this.attachFrameLayer();
     const w = parent.clientWidth;
     const h = parent.clientHeight;
     this.fitLogicalFrame(w, h);
@@ -2759,11 +2834,14 @@ export class GameRenderer {
       // and this is the one colour in the game the player must read to survive.
       // The alternative is a blue/amber pair, which stays separable on every
       // common type of colour vision deficiency.
+      // [readability] On hot (lava) floors orange on orange vanished: the boss
+      // edge turns pale gold and every edge gets a dark under-line (strokeEdge).
+      const hot = this.hotGround;
       const color = isBoss
-        ? (this.highContrastTelegraph ? (imminent ? '#fde047' : '#c084fc') : (imminent ? '#ffd7a8' : '#ff7a1f'))
+        ? (this.highContrastTelegraph ? (imminent ? '#fde047' : '#c084fc') : (imminent ? '#ffffff' : hot ? '#ffe9b0' : '#ff7a1f'))
         : this.highContrastTelegraph
           ? (imminent ? '#fde047' : '#38bdf8')
-          : (imminent ? '#fca5a5' : '#ef4444');
+          : (imminent ? (hot ? '#ffe4e6' : '#fca5a5') : (hot ? '#ff3b5c' : '#ef4444'));
       const lw = isBoss ? 1.6 : strong ? 1 : 0.6;
 
       ctx.save();
@@ -2779,7 +2857,7 @@ export class GameRenderer {
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
         ctx.lineWidth = lw;
-        ctx.stroke();
+        strokeEdge(ctx);
       } else if (m.telegraphKind === TELEGRAPH_LINE) {
         const angle = Math.atan2(m.telegraphDirY, m.telegraphDirX);
         const halfW = Math.max(2, m.telegraphArc * TILE_SIZE);
@@ -2791,7 +2869,9 @@ export class GameRenderer {
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
         ctx.lineWidth = lw;
-        ctx.strokeRect(0, -halfW, r, halfW * 2);
+        ctx.beginPath();
+        ctx.rect(0, -halfW, r, halfW * 2);
+        strokeEdge(ctx);
       } else {
         // Circle — the ring fills inward as the windup completes.
         ctx.globalAlpha = fillAlpha;
@@ -2811,14 +2891,14 @@ export class GameRenderer {
         ctx.lineWidth = lw;
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
-        ctx.stroke();
+        strokeEdge(ctx);
         // Boss: a second, inner edge — a double line no mob ring has.
         if (isBoss && r > 6) {
           ctx.globalAlpha = edgeAlpha * 0.55;
           ctx.lineWidth = 0.8;
           ctx.beginPath();
           ctx.arc(sx, sy, r - 2.5, 0, Math.PI * 2);
-          ctx.stroke();
+          strokeEdge(ctx);
         }
       }
       ctx.restore();
@@ -3759,7 +3839,10 @@ export class GameRenderer {
         // Strike smear, once per swing, the moment the blow lands.
         if (heroPhase >= 1 && !anim.smeared) {
           anim.smeared = true;
-          this.spawnSmear(player, weaponFamily, wx + TILE_SIZE / 2, wy + TILE_SIZE - 12, player.id === localPlayerId, state.monsters);
+          const ownSwing = player.id === localPlayerId;
+          if (!ownSwing) this.fx.setDim(this.othersFxDim); // [hit-feel] teammates' traces quieter
+          this.spawnSmear(player, weaponFamily, wx + TILE_SIZE / 2, wy + TILE_SIZE - 12, ownSwing, state.monsters);
+          this.fx.setDim(1);
         }
       } else if (heroAction === HERO_ACTION.walk) {
         // Contact frames squash, passing frames stretch; dust on each footfall.
@@ -4302,6 +4385,52 @@ export class GameRenderer {
 
 
   /** Radial light sprite in one colour, cached. Alpha falls off smoothly to nothing. */
+  /**
+   * [perf] Quarter-resolution world layer of the lava glow, rebuilt only when
+   * the tiles change (a new floor, a door). Null on floors without lava.
+   */
+  private lavaLightLayer(state: GameState): HTMLCanvasElement | null {
+    const tiles = state.dungeon.tiles;
+    if (tiles === this.lavaLayerTiles) return this.lavaLayer;
+    this.lavaLayerTiles = tiles;
+    const k = LAVA_LIGHT_SCALE;
+    const dw = state.dungeon.width, dh = state.dungeon.height;
+    let any = false;
+    for (let ty = 0; ty < dh && !any; ty++) {
+      const row = tiles[ty];
+      if (row) for (let tx = 0; tx < dw; tx++) if (row[tx] === 'lava') { any = true; break; }
+    }
+    if (!any) { this.lavaLayer = null; return null; }
+    const cw = Math.ceil(dw * TILE_SIZE * k), ch = Math.ceil(dh * TILE_SIZE * k);
+    let c = this.lavaLayerCanvas;
+    if (!c) { c = document.createElement('canvas'); this.lavaLayerCanvas = c; }
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+    const g = c.getContext('2d');
+    if (!g) { this.lavaLayer = null; return null; }
+    g.globalCompositeOperation = 'copy';
+    g.fillStyle = 'rgba(0,0,0,0)';
+    g.fillRect(0, 0, cw, ch);
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = LAVA_LIGHT_BAKE_ALPHA;
+    const sprite = this.getLightSprite('#ff6a2c');
+    const r = 34 * k;
+    for (let ty = 0; ty < dh; ty++) {
+      const row = tiles[ty];
+      if (!row) continue;
+      for (let tx = 0; tx < dw; tx++) {
+        if (row[tx] !== 'lava' || ((tx + ty) & 1) !== 0) continue; // every other tile is plenty
+        g.drawImage(sprite, (tx * TILE_SIZE + 8) * k - r, (ty * TILE_SIZE + 8) * k - r, r * 2, r * 2);
+      }
+    }
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    this.lavaLayer = c;
+    return c;
+  }
+  private lavaLayerTiles: TileType[][] | null = null;
+  private lavaLayer: HTMLCanvasElement | null = null;
+  private lavaLayerCanvas: HTMLCanvasElement | null = null;
+
   private getLightSprite(color: string): HTMLCanvasElement {
     let c = this.lightSprites.get(color);
     if (c) return c;
@@ -4379,6 +4508,9 @@ export class GameRenderer {
     const flick = QUALITY_PRESETS[this.quality].torchFlicker;
     for (let i = 0; i < this.torchPositions.length; i++) {
       const tp = this.torchPositions[i];
+      // [perf] Only torches whose pool can reach the light map (it covered every torch on the floor).
+      const tsx = tp.x + ox, tsy = tp.y + 8 + oy;
+      if (tsx < -80 || tsy < -80 || tsx > w + 80 || tsy > h + 80) continue;
       const seed = tp.tx * 7 + tp.ty * 13;
       const noise = flick ? flicker(this.worldTime, seed) : 0;
       const r = 66 * (1 + noise * 0.07);
@@ -4438,24 +4570,25 @@ export class GameRenderer {
       l.drawImage(this.getLightSprite(MONSTER_STATS[m.type].color), m.position.x * TILE_SIZE + 8 + ox - r, m.position.y * TILE_SIZE + 8 + oy - r, r * 2, r * 2);
     }
 
-    // Lava and special tiles near the camera glow from below
-    const tiles = state.dungeon.tiles;
-    const tx0 = Math.max(0, Math.floor(camX / TILE_SIZE) - 2);
-    const ty0 = Math.max(0, Math.floor(camY / TILE_SIZE) - 2);
-    const tx1 = Math.min(state.dungeon.width, Math.ceil((camX + this.logicalWidth) / TILE_SIZE) + 2);
-    const ty1 = Math.min(state.dungeon.height, Math.ceil((camY + this.logicalHeight) / TILE_SIZE) + 2);
+    // Lava tiles glow from below.
     // Lava throws a deep orange-red glow that breathes slowly. Stairs and
     // chests are lit by Features (above).
-    const lavaSprite = this.getLightSprite('#ff6a2c');
-    const lavaBreath = 0.5 + Math.sin(this.worldTime * 1.1) * 0.06;
-    for (let ty = ty0; ty < ty1; ty++) {
-      const row = tiles[ty];
-      if (!row) continue;
-      for (let tx = tx0; tx < tx1; tx++) {
-        if (row[tx] !== 'lava') continue;
-        if (((tx + ty) & 1) !== 0) continue; // every other tile is plenty
-        l.globalAlpha = lavaBreath;
-        l.drawImage(lavaSprite, tx * TILE_SIZE + 8 + ox - 34, ty * TILE_SIZE + 8 + oy - 34, 68, 68);
+    // [perf] Baked once per tile set into a quarter-resolution world layer (the
+    // glow is very soft) and copied with one draw: on lava floors this was
+    // ~150 additive 68 px blits a frame.
+    const lavaLayer = this.lavaLightLayer(state);
+    if (lavaLayer) {
+      const lavaBreath = 0.5 + Math.sin(this.worldTime * 1.1) * 0.06;
+      const k = LAVA_LIGHT_SCALE;
+      // Source rect clamped to the layer (Safari draws nothing for one that overhangs).
+      const sx0 = (camX - LIGHT_MARGIN) * k, sy0 = (camY - LIGHT_MARGIN) * k;
+      const sx1 = sx0 + w * k, sy1 = sy0 + h * k;
+      const lw = lavaLayer.width, lh = lavaLayer.height;
+      const cx0 = sx0 < 0 ? 0 : sx0, cy0 = sy0 < 0 ? 0 : sy0;
+      const cx1 = sx1 > lw ? lw : sx1, cy1 = sy1 > lh ? lh : sy1;
+      if (cx1 - cx0 > 0.5 && cy1 - cy0 > 0.5) {
+        l.globalAlpha = Math.min(1, lavaBreath / LAVA_LIGHT_BAKE_ALPHA);
+        l.drawImage(lavaLayer, cx0, cy0, cx1 - cx0, cy1 - cy0, (cx0 - sx0) / k, (cy0 - sy0) / k, (cx1 - cx0) / k, (cy1 - cy0) / k);
       }
     }
 
@@ -4535,6 +4668,26 @@ export class GameRenderer {
       this.fogCacheDirty = true;
     }
 
+    // [perf] Fog is recast only when something it depends on changed: a hero
+    // stepped onto another tile, the vision radius or the tiles (door) changed.
+    // It used to reset the whole grid and shadowcast every hero every frame.
+    let fogHash = Math.round(this.currentVisionRadius * 100) | 0;
+    for (let i = 0; i < playersArr.length; i++) {
+      const p = playersArr[i];
+      if (!p.alive) continue;
+      fogHash = (Math.imul(fogHash, 1000003) ^ (Math.floor(p.position.x) * 4099 + Math.floor(p.position.y) + i * 7919 * 4099)) | 0;
+    }
+    const localPlayer = state.players[localPlayerId];
+    if (localPlayer) {
+      this.fogCachePlayerTileX = Math.floor(localPlayer.position.x);
+      this.fogCachePlayerTileY = Math.floor(localPlayer.position.y);
+    }
+    if (!this.fogCacheDirty && fogHash === this._fogHash && state.dungeon.tiles === this.fogTilesRef) return;
+    this._fogHash = fogHash;
+    this.fogTilesRef = state.dungeon.tiles;
+    this.fogCacheDirty = false;
+    this.fogVersion++;
+
     // Reset all visible to explored
     for (let y = 0; y < dh; y++) {
       for (let x = 0; x < dw; x++) {
@@ -4543,26 +4696,6 @@ export class GameRenderer {
         }
       }
     }
-
-    // Fog cache invalidation: check ALL players + vision radius changes
-    // Build a simple hash from all player tile positions + vision radius
-    let fogHash = this.currentVisionRadius * 10000;
-    for (let i = 0; i < playersArr.length; i++) {
-      const p = playersArr[i];
-      if (!p.alive) continue;
-      fogHash += Math.floor(p.position.x) * 31 + Math.floor(p.position.y) * 997 + i * 7919;
-    }
-    const localPlayer = state.players[localPlayerId];
-    if (localPlayer) {
-      const ptx = Math.floor(localPlayer.position.x);
-      const pty = Math.floor(localPlayer.position.y);
-      if (ptx !== this.fogCachePlayerTileX || pty !== this.fogCachePlayerTileY || fogHash !== this._fogHash) {
-        this.fogCacheDirty = true;
-        this.fogCachePlayerTileX = ptx;
-        this.fogCachePlayerTileY = pty;
-      }
-    }
-    this._fogHash = fogHash;
 
     // Reveal around players
     for (let i = 0; i < playersArr.length; i++) {
@@ -4601,7 +4734,7 @@ export class GameRenderer {
     // [world-visual] Every tier takes the soft field now: it is a tiny buffer
     // and a single stretched blit, and the low tier's hard 16 px fog blocks
     // were the most visible eyesore there. Only the vision falloff stays off.
-    this.renderFogSoft(ctx, camX, camY, startX, startY, endX, endY);
+    this.renderFogSoft(ctx, state.dungeon.tiles, camX, camY, startX, startY, endX, endY);
     if (!isSimple) this.renderFogGradientEdges(ctx, state, camX, camY, startX, startY, endX, endY, playersArr);
   }
 
@@ -4618,6 +4751,7 @@ export class GameRenderer {
    */
   private renderFogSoft(
     ctx: CanvasRenderingContext2D,
+    tiles: TileType[][],
     camX: number,
     camY: number,
     startX: number,
@@ -4644,8 +4778,15 @@ export class GameRenderer {
     const bufCtx = this.fogBufferCtx;
     const img = this.fogBufferImage;
     if (!bufCtx || !img) return;
+    // [perf] The field depends only on the tile window and the fog grid: when
+    // neither changed, the blurred buffer from last frame is blitted as is.
+    const key = this.fogSoftKeyOf(x0, y0, w, h);
+    const fresh = key !== this.fogSoftKey || this.fogSoftVersion !== this.fogVersion;
+    this.fogSoftKey = key;
+    this.fogSoftVersion = this.fogVersion;
 
     const data = img.data;
+    if (fresh) {
     let i = 0;
     for (let ty = y0; ty < y0 + h; ty++) {
       const fogRow = this.fogGrid[ty];
@@ -4653,14 +4794,23 @@ export class GameRenderer {
         // Off-map reads as unexplored so the edge ramps to black rather than
         // popping to transparent.
         const fog = fogRow ? (fogRow[tx] ?? 0) : 0;
-        data[i] = 10;
-        data[i + 1] = 12;
-        data[i + 2] = 26;
+        // [world-visual] Unexplored is not pitch black: an opaque field with a
+        // faint ambient — walls a touch lighter than floor — so the map's
+        // silhouette barely shows. Opaque: nothing standing there shows through.
+        let r = 10, g = 12, b = 26;
+        if (fog === 0 && fogRow) {
+          const t = tiles[ty]?.[tx];
+          if (t === 'wall') { r = FOG_WALL_R; g = FOG_WALL_G; b = FOG_WALL_B; } else if (t !== undefined && t !== 'void') { r = FOG_FLOOR_R; g = FOG_FLOOR_G; b = FOG_FLOOR_B; }
+        }
+        data[i] = r;
+        data[i + 1] = g;
+        data[i + 2] = b;
         data[i + 3] = fog === 0 ? 255 : fog === 1 ? 118 : 0;
         i += 4;
       }
     }
     bufCtx.putImageData(img, 0, 0);
+    }
 
     // [world-visual] A buffer pixel stretched to w*TILE_SIZE already lands its
     // centre on its tile's centre; the half-tile offset that used to be added
@@ -4687,6 +4837,7 @@ export class GameRenderer {
     const prevSmoothing = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
     if (ma && mb && this.fogMidA && this.fogMidB) {
+      if (fresh) {
       ma.imageSmoothingEnabled = true;
       mb.imageSmoothingEnabled = true;
       ma.globalCompositeOperation = 'copy';
@@ -4704,12 +4855,23 @@ export class GameRenderer {
       ma.globalAlpha = 1 / 2; ma.drawImage(this.fogMidB, 0, 3);
       ma.globalAlpha = 1 / 3; ma.drawImage(this.fogMidB, 0, 0);
       ma.globalAlpha = 1;
+      }
       ctx.drawImage(this.fogMidA, dx, dy, w * TILE_SIZE, h * TILE_SIZE);
     } else {
       ctx.drawImage(this.fogBuffer, dx, dy, w * TILE_SIZE, h * TILE_SIZE);
     }
     ctx.imageSmoothingEnabled = prevSmoothing;
   }
+
+  /** Cache key of the soft fog window (numbers packed; a short string, only compared). */
+  private fogSoftKeyOf(x0: number, y0: number, w: number, h: number): string {
+    // Packed into one number then stringified only when it changes.
+    const n = ((x0 + 512) * 1024 + (y0 + 512)) * 4096 + w * 64 + h;
+    if (n === this.fogSoftKeyNum) return this.fogSoftKey;
+    this.fogSoftKeyNum = n;
+    return String(n);
+  }
+  private fogSoftKeyNum = -1;
 
   /** Render soft gradient edges at the boundary of visible/explored fog tiles */
   private renderFogGradientEdges(
@@ -4949,7 +5111,10 @@ export class GameRenderer {
   ): void {
     const ang = Math.atan2(dy, dx);
     const type = dType ?? 'physical';
-    if (particlesOn) {
+    // [hit-feel] In a crowd your own blows read first: a teammate's impact is
+    // spawned dimmer (CombatFx.setDim) and throws fewer sparks.
+    this.fx.setDim(local ? 1 : this.othersFxDim);
+    if (particlesOn && (local || this.othersFxDim > 0.5 || crit || (this.animFrame & 1) === 0)) {
       const sparks = crit ? SPARK_CRIT
         : type === 'fire' ? SPARK_FIRE
         : type === 'ice' ? SPARK_ICE
@@ -4985,6 +5150,7 @@ export class GameRenderer {
       this.fx.glint(x, y - 2, local ? 16 : 10, 0.3, '#fde047');
       this.fx.ring(x, y, 4, local ? 26 : 18, 0.4, '#ffffff', 1);
     }
+    this.fx.setDim(1);
   }
 
   /**
@@ -5449,7 +5615,7 @@ export class GameRenderer {
             this.hitstop(isCrit ? 70 : Math.min(55, 18 + ratio * 160));
             this.punchToward(dx, dy, isCrit ? 1.7 : 0.6 + pow * 0.6);
           }
-          if (isCrit) this.camera.shakeCrit();
+          if (isCrit && local) this.camera.shakeCrit(); // [hit-feel] only your own crits move the camera
           if (isBoss && this.nowMs - this.lastBossFlashAt > BOSS_FLASH_GAP_MS) {
             // Boss hits used to shake and freeze on every single hit. Now: a
             // faint flash at most a few times a second, crits a little more.
@@ -5659,6 +5825,7 @@ export class GameRenderer {
   }
 
   destroy(): void {
+    if (this.frameLayer) { this.offscreen.remove(); this.frameLayer = false; }
     this.particles.clear();
     this.damageNumbers.length = 0;
     this.prevHp.clear();

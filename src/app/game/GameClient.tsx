@@ -901,7 +901,9 @@ function GamePage() {
 
       const localPlayer = gameState?.players[playerId];
       const allPlayers = gameState ? Object.values(gameState.players) : [];
-      const runSeconds = Math.floor((Date.now() - gameStartTime.current) / 1000);
+      // The server's clock is the truth; the local one only stands in until the
+      // summary arrives (a run that ends right after it starts read "1 sn").
+      const runSeconds = (runSummary?.party?.durationSec || Math.floor((Date.now() - gameStartTime.current) / 1000));
       const maxScore = allPlayers.length > 0
         ? Math.max(...allPlayers.map((p) => p.score))
         : 0;
@@ -984,9 +986,14 @@ function GamePage() {
     if (!runSummary) return;
     const mine = runSummary.players.find((r) => r.playerId === playerId);
     if (!mine) return;
-    setGameOverStats((prev) => (prev && (prev.kills !== mine.kills || prev.deaths !== mine.deaths)
-      ? { ...prev, kills: mine.kills, deaths: mine.deaths }
-      : prev));
+    const serverTime = runSummary.party?.durationSec ?? 0;
+    setGameOverStats((prev) => {
+      if (!prev) return prev;
+      const time = serverTime > 0 ? serverTime : prev.time;
+      return prev.kills !== mine.kills || prev.deaths !== mine.deaths || prev.time !== time
+        ? { ...prev, kills: mine.kills, deaths: mine.deaths, time }
+        : prev;
+    });
   }, [runSummary, playerId]);
 
   // Hand the player's persistent bonuses to the server when the run starts.

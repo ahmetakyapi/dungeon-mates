@@ -24,6 +24,41 @@ const NO_DASH: number[] = [];
 const HC_ARM = '#38bdf8';
 const HC_NOW = '#fde047';
 
+/**
+ * Sıcak zemin (lav perdesi): turuncu/kırmızı kenar turuncu zeminde kaybolur.
+ * Açıkken her tehlike kenarının altına koyu, biraz kalın bir çizgi çekilir —
+ * çift kenar her zeminde okunur. GameRenderer kat başına ayarlar.
+ */
+let hotGround = false;
+const HOT_UNDER = '#160604';
+
+export function setHotGround(on: boolean): void {
+  hotGround = on;
+}
+
+/** Stroke the current path; on hot ground a dark, wider line goes under it first. */
+export function strokeEdge(ctx: CanvasRenderingContext2D): void {
+  if (hotGround) {
+    const style = ctx.strokeStyle;
+    const lw = ctx.lineWidth;
+    const a = ctx.globalAlpha;
+    ctx.strokeStyle = HOT_UNDER;
+    ctx.lineWidth = lw + 1.6;
+    ctx.globalAlpha = Math.min(1, a * 0.9 + 0.1);
+    ctx.stroke();
+    ctx.strokeStyle = style;
+    ctx.lineWidth = lw;
+    ctx.globalAlpha = a;
+  }
+  ctx.stroke();
+}
+
+function strokeRectEdge(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  strokeEdge(ctx);
+}
+
 /** Deterministik 0..1. */
 const hash01 = (n: number): number => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -92,7 +127,7 @@ function drawDanger(
     ctx.globalAlpha = edgeAlpha;
     ctx.strokeStyle = edge;
     ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, -r + 0.5, len - 1, r * 2 - 1);
+    strokeRectEdge(ctx, 0.5, -r + 0.5, len - 1, r * 2 - 1);
   } else if (d.shape === DANGER_RING) {
     // Halka: iç daire güvenli. Dolgu içten dışa kalınlaşır; dış kenara değince vurur.
     const ri = (d.inner ?? 0) * TILE_SIZE;
@@ -116,10 +151,10 @@ function drawDanger(
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, TAU);
-    ctx.stroke();
+    strokeEdge(ctx);
     ctx.beginPath();
     ctx.arc(sx, sy, ri, 0, TAU);
-    ctx.stroke();
+    strokeEdge(ctx);
   } else {
     ctx.globalAlpha = fillAlpha;
     ctx.fillStyle = fill;
@@ -149,7 +184,7 @@ function drawDanger(
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, TAU);
-    ctx.stroke();
+    strokeEdge(ctx);
     // Damga: dönen dört çentik; kilitlenince (artık takip etmiyor) dolu çarpı.
     if (d.kind === 'brand' && arming) {
       const locked = d.lockAt !== undefined && d.armLeft <= d.lockAt;
@@ -218,19 +253,19 @@ export function renderDangerEdges(
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(Math.atan2(d.dirY, d.dirX));
-      ctx.strokeRect(0.5, -r + 0.5, d.length * TILE_SIZE - 1, r * 2 - 1);
+      strokeRectEdge(ctx, 0.5, -r + 0.5, d.length * TILE_SIZE - 1, r * 2 - 1);
       ctx.restore();
     } else if (d.shape === DANGER_RING) {
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, TAU);
-      ctx.stroke();
+      strokeEdge(ctx);
       ctx.beginPath();
       ctx.arc(sx, sy, (d.inner ?? 0) * TILE_SIZE, 0, TAU);
-      ctx.stroke();
+      strokeEdge(ctx);
     } else {
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, TAU);
-      ctx.stroke();
+      strokeEdge(ctx);
     }
   }
   ctx.globalAlpha = 1;

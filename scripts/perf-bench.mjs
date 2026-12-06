@@ -78,14 +78,14 @@ const SCENE_DEFS = {
   fight: {
     bots: 3,
     env: {
-      DM_GOD: '1', DM_START_FLOOR: '4',
+      DM_GOD: '1', DM_LEVEL: '20', DM_START_FLOOR: '4',
       DM_SPAWN: 'minotaur,dark_knight,shield_bearer,mimic,goblin,goblin,skeleton,skeleton,bone_mage,fire_imp,bat,bat,spider,slime,ghoul,cultist',
     },
   },
   // Flame Knight at half health (phase 2) on floor 8, adds, lava light.
-  boss: { bots: 3, env: { DM_GOD: '1', DM_START_FLOOR: '8', DM_SPAWN: 'boss_flame_knight@0.5,fire_imp,fire_imp,lava_slime' } },
+  boss: { bots: 3, env: { DM_GOD: '1', DM_LEVEL: '20', DM_START_FLOOR: '8', DM_SPAWN: 'boss_flame_knight@0.5,fire_imp,fire_imp,lava_slime' } },
   // Kuşatma, wave 17 of 20: the densest the game gets.
-  horde: { bots: 3, env: { DM_GOD: '1', DM_MODE: 'horde', DM_HORDE_WAVE: '17' } },
+  horde: { bots: 3, env: { DM_GOD: '1', DM_LEVEL: '20', DM_MODE: 'horde', DM_HORDE_WAVE: '17' } },
 };
 
 const DEVICE_DEFS = {
@@ -187,6 +187,8 @@ function pageProbe() {
   requestAnimationFrame(tick);
   try {
     localStorage.setItem('dungeon-mates-tutorial-seen', '1');
+    // The prologue pauses a solo run: a scene measured behind it is not a fight.
+    localStorage.setItem('dungeon-mates-prologue-seen', '1');
   } catch { /* private mode */ }
 }
 

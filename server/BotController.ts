@@ -70,14 +70,14 @@ import type { Projectile } from './entities/Projectile';
 
 /** What a bot can see of the room. One object, owned and refreshed by GameRoom. */
 /** Centre-to-centre distance a bot keeps from teammates when it can. */
-const BOT_SPACING = 1.4;
+const BOT_SPACING = 1.8;
 /** In a fight the push is smaller: a bot that keeps stepping aside loses its swing and the healer's range. */
-const BOT_SPACING_FIGHT = 1;
+const BOT_SPACING_FIGHT = 1.45;
 /**
  * [spacing] Bir insandan dövüşte de biraz daha açık durur: insanın kahramanı
  * botun ardında kaybolmasın (sunucunun yumuşak ayrışması bunun altında kalır).
  */
-const BOT_SPACING_HUMAN_FIGHT = 1.25;
+const BOT_SPACING_HUMAN_FIGHT = 1.75;
 
 export type BotWorld = {
   tiles: TileType[][];

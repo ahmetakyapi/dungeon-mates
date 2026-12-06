@@ -94,6 +94,8 @@ export class CombatFx {
   /** Yassılık: 1 daire, <1 yerde yatan elips. */
   private readonly rFlat = new Float32Array(RINGS);
   private readonly rColor: string[] = new Array<string>(RINGS).fill('#ffffff');
+  /** Opacity scale fixed at spawn (`setDim`): teammates' hits are quieter than yours. */
+  private readonly rDim = new Float32Array(RINGS).fill(1);
   private rNext = 0;
 
   // --- Parıltılar ---
@@ -104,6 +106,7 @@ export class CombatFx {
   private readonly gMax = new Float32Array(GLINTS);
   private readonly gRot = new Float32Array(GLINTS);
   private readonly gColor: string[] = new Array<string>(GLINTS).fill('#ffffff');
+  private readonly gDim = new Float32Array(GLINTS).fill(1);
   private gNext = 0;
 
   // --- Savurma izleri ---
@@ -117,6 +120,7 @@ export class CombatFx {
   private readonly sMax = new Float32Array(SMEARS);
   private readonly sKind = new Uint8Array(SMEARS);
   private readonly sColor: string[] = new Array<string>(SMEARS).fill('#ffffff');
+  private readonly sDim = new Float32Array(SMEARS).fill(1);
   private sNext = 0;
 
   // --- Işık sütunları ---
@@ -181,6 +185,17 @@ export class CombatFx {
   private bNext = 0;
   private live = 0;
 
+  /** Opacity given to rings, glints and smears spawned from now on (1 = full). */
+  private dim = 1;
+
+  /**
+   * Kalabalıkta yerel geri bildirim önce okunsun: başkasının vuruşundan doğan
+   * efektler bu ölçekle soluk doğar. Çağıran işi bitince `setDim(1)` der.
+   */
+  setDim(a: number): void {
+    this.dim = a < 0.05 ? 0.05 : a > 1 ? 1 : a;
+  }
+
   /** Herhangi bir efekt canlı mı (boşta render'ı atlamak için). */
   get active(): boolean {
     return this.live > 0;
@@ -192,6 +207,7 @@ export class CombatFx {
     this.rX[i] = x; this.rY[i] = y; this.rR0[i] = r0; this.rR1[i] = r1;
     this.rLife[i] = life; this.rMax[i] = life; this.rW[i] = width; this.rFlat[i] = flat;
     this.rColor[i] = color;
+    this.rDim[i] = this.dim;
     this.live = 1;
   }
 
@@ -201,6 +217,7 @@ export class CombatFx {
     this.gX[i] = x; this.gY[i] = y; this.gSize[i] = size; this.gLife[i] = life; this.gMax[i] = life;
     this.gRot[i] = (Math.random() - 0.5) * 0.5;
     this.gColor[i] = color;
+    this.gDim[i] = this.dim;
     this.live = 1;
   }
 
@@ -215,6 +232,7 @@ export class CombatFx {
     this.sKind[i] = kind; this.sX[i] = x; this.sY[i] = y; this.sAng[i] = angle; this.sSpan[i] = span;
     this.sR[i] = r; this.sThick[i] = thick; this.sLife[i] = life; this.sMax[i] = life;
     this.sColor[i] = color;
+    this.sDim[i] = this.dim;
     this.live = 1;
   }
 
@@ -444,14 +462,15 @@ export class CombatFx {
         const r = this.sR[i];
         const th = this.sThick[i] * (1 - t * 0.6);
         // Hot white body, class-coloured rim: reads on light and dark floors.
-        ctx.globalAlpha = 0.9 * (1 - t * t);
+        const sd = this.sDim[i];
+        ctx.globalAlpha = 0.9 * (1 - t * t) * sd;
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.arc(x, y, r + 1, lo, hi, false);
         ctx.arc(x, y, Math.max(1, r - th - 1), hi, lo, true);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = sd < 1 ? color : '#ffffff';
         ctx.beginPath();
         ctx.arc(x, y, r, cLo, cHi, false);
         ctx.arc(x, y, Math.max(1, r - th), cHi, cLo, true);
@@ -466,7 +485,7 @@ export class CombatFx {
         const th = this.sThick[i] * (1 - t * 0.5);
         const bx = x + cos * start;
         const by = y + sin * start;
-        ctx.globalAlpha = 0.85 * (1 - t);
+        ctx.globalAlpha = 0.85 * (1 - t) * this.sDim[i];
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.moveTo(bx - sin * th, by + cos * th);
@@ -474,7 +493,7 @@ export class CombatFx {
         ctx.lineTo(bx + sin * th, by - cos * th);
         ctx.closePath();
         ctx.fill();
-        ctx.globalAlpha = 0.9 * (1 - t);
+        ctx.globalAlpha = 0.9 * (1 - t) * this.sDim[i];
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -492,7 +511,7 @@ export class CombatFx {
       const t = 1 - life / this.rMax[i];
       const e = 1 - (1 - t) * (1 - t) * (1 - t);
       const r = this.rR0[i] + (this.rR1[i] - this.rR0[i]) * e;
-      ctx.globalAlpha = (1 - t) * 0.9;
+      ctx.globalAlpha = (1 - t) * 0.9 * this.rDim[i];
       ctx.strokeStyle = this.rColor[i];
       ctx.lineWidth = Math.max(0.5, this.rW[i] * (1 - t * 0.7));
       ctx.beginPath();
@@ -510,7 +529,7 @@ export class CombatFx {
       const s = this.gSize[i] * (t < 0.2 ? t / 0.2 : 1 - (t - 0.2) * 0.9);
       const x = this.gX[i] - camX;
       const y = this.gY[i] - camY;
-      const a = 1 - t * t;
+      const a = (1 - t * t) * this.gDim[i];
       const glow = glowSprite(this.gColor[i]);
       if (glow) {
         const op = ctx.globalCompositeOperation;

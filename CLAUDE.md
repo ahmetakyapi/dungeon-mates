@@ -62,6 +62,14 @@ Canvas mantıksal çözünürlüğü kısa kenarda masaüstü 270, telefon 240, 
 (`fitLogicalFrame`, `GameRenderer.ts`); taban yakınlık masaüstü 1.12, telefon dikey 1.1, yatay 1.06
 (yatay telefonda dokunma düğmeleri %80 boyda; kamera `setControlInsets` ile kahramanı biraz yukarıda tutar,
 takım sığdırmasını düğmesiz alana göre yapar).
+**Kalite ve kare bütçesi** (`renderer/Quality.ts`): iki kötü pencerede bir kademe iner; geri çıkış histerezisli — inişten
+sonraki ilk pencerenin betik maliyeti "kalabalık tabanı" olur, yük onun %62'sinin altına düşünce (dövüş bitti) sakin sayılır;
+başarısız deneme 45 sn sonra unutulur (kademe oturum boyu kilitlenmez). Sis yalnız bir kahraman karo değiştirince, görüş ya da
+karolar değişince yeniden dökülür; yumuşak sis tamponu pencere/sis değişmedikçe yeniden bulanıklaştırılmaz; lav ışığı karo
+seti başına çeyrek çözünürlüklü dünya katmanına pişer (tek kopya); meşale havuzları görüş dışında çizilmez. Kare
+kopyalanmaz: offscreen tuval görünür tuvalin altına sayfaya konur ve CSS ile gerilir (`attachFrameLayer`; 1×'te
+`pixelated`), görünür tuval saydamdır ve yalnız yazıları ve kahraman üst geçişini taşır (her karede `clearRect`). Ölçüm:
+`npm run build:bench` + `npm run bench` (`?perf=1` → `window.__dmPerf` bölüm süreleri).
 
 **Kamera** (`renderer/Camera.ts`, merkez tabanlı: `cx/cy` ekran ortasındaki dünya noktası, yakınlık
 merkez etrafında): hız öngörüsü + nişan eğilimi, 6×5 px ölü bölge, takım çerçevesi (`addFramePoint`:
@@ -92,11 +100,17 @@ Pişirmede sol üstten sıcak kenar ışığı (`RIM_COLOR`) ve biraz daha parla
 canavarlar parlak vektör kahramanlarla aynı dünyada durur; ortam ışığı (`AMBIENT_BY_ACT` / `_BOSS`) bir kademe açık.
 **Boss katmanı** (`[boss-layer]`): boss'lar `monsterArtHeight` ile büyük çizilir (kutunun 2,35 katı, en az 64 px),
 sıradan canavarlardan sonra ayrı geçişte; ayağı boss'un gerisinde kalan kahramanlar önce, gerisi ve **yerel
-kahraman her zaman** sonra. Pozu `captureSolved` ile saklanır, parçacık ve efektlerden sonra açık bir siluet halkası
-(`drawCapturedRing`, sisle gizliyse yok) çizilir — bir kahraman önündeyse daha belirgin. Kahramanlar arasında yerel
+kahraman her zaman** sonra. Pozu `captureSolved` ile saklanır, parçacık, efekt ve yeniden çizilen telegraf/tehlike
+kenarlarından sonra pişmiş çift bantlı (koyu dış + açık iç) siluet halkası (`drawCapturedRing`, sisle gizliyse yok)
+çizilir — bir kahraman önündeyse daha belirgin; kahraman üst geçişinde (`heroOverlay`) halka kahramanların da üstüne. Kahramanlar arasında yerel
 kahraman en son çizilir; üstüne binen müttefik yarı saydam (`ALLY_OVERLAP`), yerelin altında net altın halka.
 **Telegraf kalabalığı**: ekranda 2'den çok canavar telegrafı varken yalnız en yakında inenler (`TELEGRAPH_LEAD_BAND`)
 güçlü, gerisi ince/soluk ve efekt üstü kenar geçişinde yeniden çizilmez; boss telegrafı turuncu, kalın, çift kenarlı.
+Lav perdesinde (tema katı ≥8, `HOT_THEME_FLOOR`) her telegraf ve tehlike kenarının altına koyu çizgi (`ContentFx.strokeEdge`,
+`setHotGround`), boss kenarı soluk altın. Keşfedilmemiş alan opak ama zifiri değil: duvar zeminden bir ton açık (`FOG_WALL_*`),
+haritanın silueti seçilir, içindekiler görünmez.
+**Dünya yazısı yerleşimi** (`WorldText.layout`, çizimden önce): ad etiketleri önce yerleşir, sonra yerdeki eşya adları (üst
+üste binen yukarı dizilir, aynı ad aynı yerde birleşir), en son savaş sözleri ("Denge Kırıldı!") hepsinden yukarı kayar.
 **Yerdeki eşya adları** yalnız yerel kahramana ~2,5 karo yakınken, uzaklıkla solarak (`LOOT_LABEL_NEAR`); altın küçük
 "+N" çipi; ender ve üstü silah adı her zaman.
 
@@ -120,7 +134,8 @@ aileye göre hazırlık → vuruş → toparlanma (`recover`, sunucu `attackPhas
 yönüne savrulur, itilmede eğilir, dönüş daralıp ters yüze geçer, boss açığında sendeler + sıcak ton. Ölüm
 `deathStyle`: kemik/taş parçalanır, gövde darbe yönüne yığılır, slime yayılır, uçan düşüp seker, ruh ışığa
 dönüşür (`CombatFx.corpse`, sabit havuz). Kalabalıkta: yerel vuruşun halkası/parlaması büyük, başkalarınınki
-ince; sayılar hedef başına birikir (`DMG_MERGE_WINDOW`), başkalarının sayısı küçük/soluk ve ekran doluyken
+ince ve soluk doğar (`CombatFx.setDim`: 2 kişi `OTHERS_FX_DIM` 0,62, 4 kişi 0,4; daha az kıvılcım, kamera yalnız yerel
+kritikte sarsılır); sayılar hedef başına birikir (`DMG_MERGE_WINDOW`), başkalarının sayısı küçük/soluk ve ekran doluyken
 (`DMG_CROWDED`) eklenmez; yerel öldürmede beyaz pop + `playKillConfirm`; denge kırılınca hitstop + `slam`
 vuruşu + "Denge Kırıldı!". Kare sayfası: `MONSTER_SHEET_URL=http://localhost:3002 node scripts/monster-sheet.mjs <dizin>`.
 
@@ -452,8 +467,10 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   `objectivesBlockedBy`: "Kimse Düşmesin" varken kat hedefi "Kırılmayan Zincir" olmaz; `FloorDirector.rollObjective`
   aynı zarla sıradakine kayar, tohumlu modlar tohumlu kalır).
   **Takım ayrışması** (`server/PlayerSpacing.ts`, sayılar `PLAYER_SPACING`, GameRoom'da `[spacing]` kancası): ayaktaki
-  kahramanlar `minDist` altında yumuşakça itilir (tick başına ≤`maxPush`, bot insana yol verir, duvar/lav/kilitli kapıya
-  girmez; takla, yerde, ruh, `away` hariç); botlar dövüşte insandan biraz daha açık durur (`BOT_SPACING_HUMAN_FIGHT`).
+  kahramanlar `minDist` (1,6 karo, çizilen kahramandan geniş) altında yumuşakça itilir (tick başına ≤`maxPush`, bot insana
+  yol verir, duvar/lav/kilitli kapıya girmez; takla, ruh, `away` hariç); bir eksende duvara çarpan itme serbest eksene geçer
+  (`slide`: koridorda ard arda dizilirler); dikey mesafe `vertical` (0,77) oranında sayılır (dikine çift ~2,1 karoda ayrışır); yerde kanayanlar yalnız birbirinden ayrışır (`downedDist`, kaldıran üstünde
+  durabilir); botlar insandan biraz daha açık durur (`BOT_SPACING*`).
   **Takım kararları** (`CoopDock`: ödül oyu, silah zarı) oyun alanında değil sol sütunda parti çerçevelerinin altında
   (dik telefonda başlığın altında), telefonda tek satır; dövüşte çipe katlanır, çip açar; V oyu sırayla değiştirir.
   Bekleyen kart seçimi çipi (`BuildPickChip`) de aynı sütunda.

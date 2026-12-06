@@ -89,12 +89,22 @@ export class WorldText {
   private readonly edge: string[] = new Array(MAX).fill('#000');
   private readonly flag = new Uint8Array(MAX);
 
-  /** Name pills already placed this frame (device px), for the overlap lift. */
-  private tags = 0;
-  private readonly tagL = new Float32Array(16);
-  private readonly tagR = new Float32Array(16);
-  private readonly tagT = new Float32Array(16);
-  private readonly tagB = new Float32Array(16);
+  /**
+   * Layout (device px), filled by `layout()` before anything is drawn: rects
+   * already placed this frame, and each queued string's px and vertical shift.
+   * Priority: name pills first (anchored to heroes, stable), then ground item
+   * names (stack above pills and each other; an identical name on the same
+   * spot is merged), then combat words ("Denge Kırıldı!") lifted clear of all.
+   */
+  private placed = 0;
+  private readonly rL = new Float32Array(MAX);
+  private readonly rR = new Float32Array(MAX);
+  private readonly rT = new Float32Array(MAX);
+  private readonly rB = new Float32Array(MAX);
+  private readonly pxOf = new Float32Array(MAX);
+  private readonly dy = new Float32Array(MAX);
+  /** 1: merged into an identical label on the same spot, not drawn. */
+  private readonly skip = new Uint8Array(MAX);
 
   /** Zoom applied around the screen centre while the world is drawn. */
   private zoom = 1;
@@ -200,12 +210,6 @@ export class WorldText {
     if (n === 0) return;
     this.readFamilies();
     const kt = Math.sqrt(kx * ky);
-    this.tags = 0;
-    ctx.save();
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.lineJoin = 'round';
-    ctx.miterLimit = 2;
     for (let i = 0; i < n; i++) {
       const kind = this.kind[i];
       const clamp = CLAMP[kind];
@@ -213,9 +217,20 @@ export class WorldText {
       const lo = clamp[0] * dpr * KIND_EM[kind];
       const hi = clamp[1] * dpr * KIND_EM[kind];
       if (px < lo) px = lo; else if (px > hi) px = hi;
-      px = Math.round(px);
+      this.pxOf[i] = Math.round(px);
+    }
+    this.layout(ctx, kx, ky, dpr);
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    for (let i = 0; i < n; i++) {
+      if (this.skip[i]) continue;
+      const kind = this.kind[i];
+      const px = this.pxOf[i];
       const cx = this.x[i] * kx;
-      const cy = this.y[i] * ky;
+      const cy = this.y[i] * ky + this.dy[i];
       const text = this.text[i];
       ctx.globalAlpha = this.alpha[i];
       ctx.font = this.font(kind, px);
@@ -259,6 +274,107 @@ export class WorldText {
     ctx.restore();
   }
 
+  /** Pill width of tag `i` at `px` (name, gap, level, padding). */
+  private tagWidth(ctx: CanvasRenderingContext2D, i: number, px: number): number {
+    const sub = this.sub[i];
+    const w = this.width(ctx, TextKind.Tag, this.text[i], px);
+    const gap = sub ? Math.round(px * 0.4) : 0;
+    const sw = sub ? this.width(ctx, TextKind.Tag, sub, px) * 0.86 : 0;
+    return w + gap + sw + Math.round(px * 0.55) * 2;
+  }
+
+  /** Whether the rect overlaps any placed one. */
+  private hits(l: number, t: number, r: number, b: number): boolean {
+    for (let j = 0; j < this.placed; j++) {
+      if (l < this.rR[j] && r > this.rL[j] && t < this.rB[j] && b > this.rT[j]) return true;
+    }
+    return false;
+  }
+
+  private place(l: number, t: number, r: number, b: number): void {
+    if (this.placed >= MAX) return;
+    const k = this.placed++;
+    this.rL[k] = l; this.rR[k] = r; this.rT[k] = t; this.rB[k] = b;
+  }
+
+  /**
+   * Place `i` (rect w × h centred on its anchor) at the first lift that is
+   * clear of every placed rect, up to `tries` steps; records the shift.
+   */
+  private lift(i: number, w: number, h: number, kx: number, ky: number, step: number, tries: number): void {
+    const l = this.x[i] * kx - w / 2;
+    const t0 = this.y[i] * ky - h / 2;
+    let d = 0;
+    for (let k = 0; k < tries; k++) {
+      if (!this.hits(l, t0 + d, l + w, t0 + d + h)) break;
+      d -= step;
+    }
+    this.dy[i] = d;
+    this.place(l, t0 + d, l + w, t0 + d + h);
+  }
+
+  private layout(ctx: CanvasRenderingContext2D, kx: number, ky: number, dpr: number): void {
+    const n = this.n;
+    this.placed = 0;
+    const gap = Math.round(2 * dpr);
+    for (let i = 0; i < n; i++) { this.dy[i] = 0; this.skip[i] = 0; }
+    // 1. Name pills: lift above any pill already placed.
+    for (let i = 0; i < n; i++) {
+      if (this.kind[i] !== TextKind.Tag) continue;
+      const px = this.pxOf[i];
+      const h = Math.round(px * 1.55);
+      this.lift(i, this.tagWidth(ctx, i, px), h, kx, ky, h + gap, 6);
+    }
+    // 2. Ground item names: merge an identical name on the same spot, else stack.
+    for (let i = 0; i < n; i++) {
+      const ki = this.kind[i];
+      if (ki !== TextKind.Item && ki !== TextKind.Hits) continue;
+      const px = this.pxOf[i];
+      const h = Math.round(px * 1.2);
+      let merged = false;
+      for (let j = 0; j < i; j++) {
+        if (this.kind[j] !== ki || this.skip[j] || this.text[j] !== this.text[i]) continue;
+        if (Math.abs(this.x[j] - this.x[i]) * kx < h && Math.abs(this.y[j] - this.y[i]) * ky < h) { merged = true; break; }
+      }
+      if (merged) { this.skip[i] = 1; continue; }
+      this.lift(i, this.width(ctx, ki, this.text[i], px) + px * 0.4, h, kx, ky, h + gap * 0.5, 5);
+    }
+    // 3. Combat words: clear of pills, item names and each other.
+    const beforeLabels = this.placed;
+    for (let i = 0; i < n; i++) {
+      if (this.kind[i] !== TextKind.Label) continue;
+      const px = this.pxOf[i];
+      const h = Math.round(px * 1.15);
+      this.lift(i, this.width(ctx, TextKind.Label, this.text[i], px) + px * 0.3, h, kx, ky, h * 0.6, 8);
+    }
+    // 4. Numbers: a big number does not sit on another number or a word —
+    // a short lift (they float up anyway); pills and item names do not move them.
+    this.labels = this.placed - beforeLabels;
+    const firstNumber = this.placed;
+    for (let i = 0; i < n; i++) {
+      const ki = this.kind[i];
+      if (ki !== TextKind.Damage && ki !== TextKind.Crit) continue;
+      const px = this.pxOf[i];
+      const h = Math.round(px * 0.95);
+      const w = this.width(ctx, ki, this.text[i], px);
+      const l = this.x[i] * kx - w / 2;
+      const t0 = this.y[i] * ky - h / 2;
+      let d = 0;
+      for (let k = 0; k < 3; k++) {
+        let hit = false;
+        for (let j = firstNumber - this.labels; j < this.placed; j++) {
+          if (l < this.rR[j] && l + w > this.rL[j] && t0 + d < this.rB[j] && t0 + d + h > this.rT[j]) { hit = true; break; }
+        }
+        if (!hit) break;
+        d -= h * 0.7;
+      }
+      this.dy[i] = d;
+      this.place(l, t0 + d, l + w, t0 + d + h);
+    }
+  }
+  /** How many combat-word rects were placed last (numbers avoid them too). */
+  private labels = 0;
+
   /** Name pill: dark rounded plate, the name, then the level in a dimmer tone. */
   private drawTag(ctx: CanvasRenderingContext2D, i: number, cx: number, cy: number, px: number, dpr: number): void {
     const text = this.text[i];
@@ -271,22 +387,7 @@ export class WorldText {
     const h = Math.round(px * 1.55);
     const total = w + gap + sw + padX * 2;
     const x0 = Math.round(cx - total / 2);
-    let y0 = Math.round(cy - h / 2);
-    // Lift above any pill already placed that this one would overlap.
-    const step = h + Math.round(2 * dpr);
-    for (let tries = 0; tries < 6; tries++) {
-      let hit = false;
-      for (let j = 0; j < this.tags; j++) {
-        if (x0 < this.tagR[j] && x0 + total > this.tagL[j] && y0 < this.tagB[j] && y0 + h > this.tagT[j]) { hit = true; break; }
-      }
-      if (!hit) break;
-      y0 -= step;
-    }
-    if (this.tags < this.tagL.length) {
-      const t = this.tags++;
-      this.tagL[t] = x0; this.tagR[t] = x0 + total; this.tagT[t] = y0; this.tagB[t] = y0 + h;
-    }
-    cy = y0 + h / 2;
+    const y0 = Math.round(cy - h / 2);
     // A full pill, like the menus' chips: plate, gold hairline, a faint top sheen.
     const r = Math.round(h / 2);
     ctx.fillStyle = local ? PLATE_LOCAL : PLATE;

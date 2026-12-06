@@ -520,16 +520,23 @@ export class Player {
   /**
    * [spacing] Takım arkadaşından küçük itme: eksen eksen, duvara / lava / kilitli
    * kapıya asla girmez. Niyet değil, dürtme — hız alanına dokunmaz.
+   * Döner: kapalı eksenler (1 = x, 2 = y; itilmeyen eksen kapalı sayılmaz).
    */
-  nudge(dx: number, dy: number, tiles: TileType[][]): void {
+  nudge(dx: number, dy: number, tiles: TileType[][]): number {
+    let blocked = 0;
     const nx = this.state.position.x + dx;
-    if (dx !== 0 && !this.collidesWithWall(nx, this.state.position.y, tiles) && !this.nudgeBlocked(nx, this.state.position.y, tiles)) {
-      this.state.position.x = nx;
+    if (dx !== 0) {
+      if (!this.collidesWithWall(nx, this.state.position.y, tiles) && !this.nudgeBlocked(nx, this.state.position.y, tiles)) {
+        this.state.position.x = nx;
+      } else blocked |= 1;
     }
     const ny = this.state.position.y + dy;
-    if (dy !== 0 && !this.collidesWithWall(this.state.position.x, ny, tiles) && !this.nudgeBlocked(this.state.position.x, ny, tiles)) {
-      this.state.position.y = ny;
+    if (dy !== 0) {
+      if (!this.collidesWithWall(this.state.position.x, ny, tiles) && !this.nudgeBlocked(this.state.position.x, ny, tiles)) {
+        this.state.position.y = ny;
+      } else blocked |= 2;
     }
+    return blocked;
   }
 
   private nudgeBlocked(x: number, y: number, tiles: TileType[][]): boolean {

@@ -77,6 +77,8 @@ const RIM_COLOR = '#ffe8c8';
 const RIM_ALPHA = 0.42;
 /** Boss readability ring: parchment-light, outside the dark outline. */
 const RING_COLOR = '#f6e7c8';
+/** Outer band of the boss ring: dark, so the light band reads on bright ground and effects. */
+const RING_DARK = '#140b08';
 const OUTLINE_DIRS = 12;
 
 /**
@@ -823,16 +825,21 @@ function overlay(ctx: CanvasRenderingContext2D, token: Token, color: string, a: 
   drawBody(ctx, c);
 }
 
-/** Bake the light ring that hugs the outlined body (bosses only, on first use). */
+/**
+ * Bake the ring that hugs the outlined body (bosses only, on first use): a dark
+ * outer band and a light inner one, so the shape reads on bright effects, on
+ * hot floors and over heroes and red telegraph edges alike.
+ */
 function ringOf(token: Token): HTMLCanvasElement | null {
   if (token.ring) return token.ring;
   // Built from a halved level: the ring is a soft band, it does not need 320 px.
   const src = token.bodyMips.length > 1 ? token.bodyMips[1] : token.body;
   if (!src || !token.body) return null;
   const r = Math.max(2, Math.round(src.height * 0.022));
+  const R = r * 2;
   const c = document.createElement('canvas');
-  c.width = src.width + r * 2;
-  c.height = src.height + r * 2;
+  c.width = src.width + R * 2;
+  c.height = src.height + R * 2;
   const g = c.getContext('2d');
   if (!g) return null;
   const sil = document.createElement('canvas');
@@ -840,19 +847,30 @@ function ringOf(token: Token): HTMLCanvasElement | null {
   sil.height = src.height;
   const sg = sil.getContext('2d');
   if (!sg) return null;
-  sg.drawImage(src, 0, 0);
-  sg.globalCompositeOperation = 'source-in';
-  sg.fillStyle = RING_COLOR;
-  sg.fillRect(0, 0, sil.width, sil.height);
+  const tint = (color: string): void => {
+    sg.globalCompositeOperation = 'copy';
+    sg.drawImage(src, 0, 0);
+    sg.globalCompositeOperation = 'source-in';
+    sg.fillStyle = color;
+    sg.fillRect(0, 0, sil.width, sil.height);
+  };
+  tint(RING_DARK);
+  g.globalAlpha = 0.75;
   for (let i = 0; i < OUTLINE_DIRS; i++) {
     const a = (i / OUTLINE_DIRS) * Math.PI * 2;
-    g.drawImage(sil, r + Math.cos(a) * r, r + Math.sin(a) * r);
+    g.drawImage(sil, R + Math.cos(a) * R, R + Math.sin(a) * R);
+  }
+  g.globalAlpha = 1;
+  tint(RING_COLOR);
+  for (let i = 0; i < OUTLINE_DIRS; i++) {
+    const a = (i / OUTLINE_DIRS) * Math.PI * 2;
+    g.drawImage(sil, R + Math.cos(a) * r, R + Math.sin(a) * r);
   }
   g.globalCompositeOperation = 'destination-out';
-  g.drawImage(src, r, r);
+  g.drawImage(src, R, R);
   token.ring = c;
   // In units of the full-size body canvas, which is what the draw rect maps.
-  token.ringPad = r * (token.body.width / src.width);
+  token.ringPad = R * (token.body.width / src.width);
   return c;
 }
 

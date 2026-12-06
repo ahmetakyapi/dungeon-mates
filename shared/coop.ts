@@ -299,12 +299,24 @@ export const GHOST_TUNING = {
  * işlemez. Kahraman ~1,3 karo geniş çizilir; `minDist` altında itme başlar.
  */
 export const PLAYER_SPACING = {
-  /** Bu mesafenin altında iki kahraman birbirini iter (karo). */
-  minDist: 1.15,
+  /**
+   * Bu mesafenin altında iki ayaktaki kahraman birbirini iter (karo). Çizilen
+   * kahraman ~1,3 karo geniş: 1,6 ile dört kişi dört ayrı figür okunur.
+   */
+  minDist: 1.6,
+  /**
+   * Dikey mesafenin sayıldığı oran: kahraman eninden uzun, dikine üst üste duran ikisi 1,6'da hâlâ
+   * örtüşür — dikine çift ~2,1 karoda (1,6 / 0,77) ayrışmış sayılır.
+   */
+  vertical: 0.77,
+  /** Yerde kanayan iki kahraman arası (yatan figür daha geniş, kaldıran arada durabilsin). */
+  downedDist: 1.5,
   /** Örtüşmenin bu oranı bir tick'te düzeltilir. */
   strength: 0.3,
   /** Tick başına en çok itme (karo). */
-  maxPush: 0.045,
+  maxPush: 0.06,
+  /** Duvara çarpan itmenin serbest eksene aktarılan oranı (koridorda dizilme). */
+  slide: 0.9,
 } as const;
 
 /** Bu kattaki `downsThisFloor`. düşüşün kanama süresi (tick). */

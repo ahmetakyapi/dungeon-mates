@@ -22,6 +22,13 @@
 //        single hitches over 250 ms (a tab switch, a GC, a bake).
 //    It never flaps: every change needs a full window of evidence and the
 //    upgrade bar sits far above the downgrade bar.
+//
+//    Recovery (hysteresis): a crowd that forced a drop must not pin the tier
+//    for the session. After a downgrade the first full window at the lower
+//    tier records its script cost as the "crowd baseline"; once the load falls
+//    well under it (the fight ended) the climb counts as calm even when the
+//    absolute bar is not met. Failed tries are forgotten one at a time after
+//    a long calm stretch (FAIL_FORGET_MS), so a blocked tier is tried again.
 // ==========================================
 
 export type QualityTier = 'low' | 'medium' | 'high';
@@ -58,6 +65,10 @@ const SETTLE_MS = 1500;
 const HITCH_MS = 250;
 const FAIL_WINDOW_MS = 15000;
 const BASE_UP_WINDOWS = 5;
+/** A failed upgrade is forgotten after this long without a new failure. */
+const FAIL_FORGET_MS = 45000;
+/** Load must fall under this share of the crowd baseline to count as recovered. */
+const RECOVER_SHARE = 0.62;
 
 export class QualityGovernor {
   tier: QualityTier;
@@ -74,6 +85,10 @@ export class QualityGovernor {
   private upgradedAt = -1e9;
   private upgradedTo: QualityTier | null = null;
   private readonly fails: Record<QualityTier, number> = { low: 0, medium: 0, high: 0 };
+  private readonly failAt: Record<QualityTier, number> = { low: 0, medium: 0, high: 0 };
+  /** Script cost of the first full window after a downgrade (0: none yet / not dropped). */
+  private dropBaseline = 0;
+  private awaitBaseline = false;
   /** Highest tier this device may reach (e.g. high disabled on phones). */
   private readonly ceiling: number;
 
@@ -123,6 +138,12 @@ export class QualityGovernor {
     this.winStart = now;
     this.frames = 0; this.late = 0; this.gapSum = 0; this.costSum = 0; this.expectedSum = 0;
 
+    if (this.awaitBaseline) { this.dropBaseline = avgCost; this.awaitBaseline = false; }
+    for (let k = 0; k < ORDER.length; k++) {
+      const t = ORDER[k];
+      if (this.fails[t] > 0 && now - this.failAt[t] > FAIL_FORGET_MS) { this.fails[t]--; this.failAt[t] = now; }
+    }
+
     const idx = ORDER.indexOf(this.tier);
     const bad = lateShare > 0.25 || avgGap > expected * 1.33;
     const severe = avgGap > expected * 2.2;
@@ -130,7 +151,12 @@ export class QualityGovernor {
       this.goodWindows = 0;
       this.badWindows++;
       if (idx > 0 && (severe || this.badWindows >= 2)) {
-        if (this.upgradedTo === this.tier && now - this.upgradedAt < FAIL_WINDOW_MS) this.fails[this.tier]++;
+        if (this.upgradedTo === this.tier && now - this.upgradedAt < FAIL_WINDOW_MS) {
+          this.fails[this.tier]++;
+          this.failAt[this.tier] = now;
+        }
+        this.awaitBaseline = true;
+        this.dropBaseline = 0;
         return this.change(ORDER[idx - 1], now);
       }
       return null;
@@ -142,12 +168,17 @@ export class QualityGovernor {
     // The next tier fills ~2.25× the pixels (density 2 → 3) or turns effects
     // on: only climb with plenty of headroom, measured on the late-frame side
     // as well as on script time.
-    const calm = lateShare < 0.04 && avgGap < expected * 1.12 && avgCost < expected * 0.3;
+    // The script budget of the tier above: the low tier runs under a 30 fps
+    // cap, the next one aims at the refresh rate (half the gap).
+    const budget = this.tier === 'low' && expected > 25 ? expected * 0.5 : expected;
+    const recovered = this.dropBaseline > 0 && avgCost < this.dropBaseline * RECOVER_SHARE && avgCost < budget * 0.4;
+    const calm = lateShare < 0.04 && avgGap < expected * 1.12 && (avgCost < budget * 0.3 || recovered);
     if (!calm) { this.goodWindows = 0; return null; }
     this.goodWindows++;
     if (this.goodWindows < BASE_UP_WINDOWS * (1 << this.fails[next])) return null;
     this.upgradedAt = now;
     this.upgradedTo = next;
+    this.dropBaseline = 0;
     return this.change(next, now);
   }
 

@@ -528,12 +528,34 @@ section('Takım ayrışması (aynı karoya yığılma yok)');
   let inWall = false;
   for (const id of ids) if (p(room, id).state.position.x < 1.39) inWall = true;
   check('duvara itilmez', !inWall, ids.map((id) => p(room, id).state.position.x.toFixed(2)).join(','));
-  // Downed players are left where they fell (the reviver stands on them).
+  // Corridor: a one-tile passage — the push into its walls turns along it, so
+  // three stacked heroes line up instead of staying a pile.
+  const tl = room['tiles'] as TileType[][];
+  for (let x = 12; x <= 21; x++) { tl[9][x] = 'wall'; tl[11][x] = 'wall'; tl[10][x] = 'floor'; }
+  for (const id of ids) { heal(p(room, id)); place(p(room, id), 16.5, 10.5); }
+  p(room, 'h1').state.position.y += 0.02; p(room, 'h2').state.position.y -= 0.02;
+  tick(room, 80);
+  let outOfLane = false;
+  for (const id of ids) {
+    const cy = p(room, id).state.position.y;
+    if (cy < 10.39 || cy > 10.61) outOfLane = true;
+  }
+  check('koridorda ard arda dizilir', minGap() >= PLAYER_SPACING.minDist * 0.85 && !outOfLane,
+    ids.map((id) => p(room, id).state.position.x.toFixed(2)).join(','));
+  for (let x = 12; x <= 21; x++) { tl[9][x] = 'floor'; tl[11][x] = 'floor'; }
+  tl[9][16] = 'floor'; tl[11][16] = 'floor';
+  // A downed player is not pushed by the one standing over it (the reviver
+  // stands on them), but two downed players do not pile up either.
   place(p(room, 'h0'), 8, 10); place(p(room, 'h1'), 8, 10);
   downed(p(room, 'h1'));
   const fell = { ...p(room, 'h1').state.position };
   tick(room, 20);
-  check('yerdeki oyuncu itilmez', Math.hypot(p(room, 'h1').state.position.x - fell.x, p(room, 'h1').state.position.y - fell.y) < 1e-6);
+  check('kaldıranın altındaki yerdeki itilmez', Math.hypot(p(room, 'h1').state.position.x - fell.x, p(room, 'h1').state.position.y - fell.y) < 1e-6);
+  place(p(room, 'h2'), 8.02, 10);
+  downed(p(room, 'h2'));
+  tick(room, 60);
+  const dg = Math.hypot(p(room, 'h1').state.position.x - p(room, 'h2').state.position.x, p(room, 'h1').state.position.y - p(room, 'h2').state.position.y);
+  check('yerdeki iki kahraman üst üste kalmaz', dg >= PLAYER_SPACING.downedDist * 0.85, dg.toFixed(2));
   room.destroy();
 }
 
