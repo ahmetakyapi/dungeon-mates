@@ -67,7 +67,8 @@ telefonda kat notu yuvası ve hikâye kartı bu ikisinin arasında (eski `62vh` 
 
 **Kart şeridi** (`BuildPick.tsx`, seviye ve tılsım teklifleri): tam ekran panel değil, üç küçük kart. Masaüstünde aksiyon
 çubuğunun üstünde (açıkken aktif güç sırası şeridin üstüne çıkar, koç gizlenir: `html[data-dm-pick]`), yatay telefonda
-iki kontrolün arasında altta (sol 140, sağ 192 px boşluk: düğme yayına binmez), dik telefonda düğme yayının hemen üstünde
+iki kontrolün arasında altta (sol 140, sağ 192 px boşluk: düğme yayına binmez; aynı yuvayı paylaşan kat notu/Kayıp Sayfa
+şeridin üstüne çıkar, `--bp-top`), dik telefonda düğme yayının hemen üstünde
 (`--touch-arc-h`; eskiden üst bandın altından sarkıyor, kamera kahramanı onun altına, düğme yayının üstüne itiyordu; ayrıntı
 kartın üstünde açılır). Şerit her yerleşimde `hudBand.foot`'a yazılır: kamera kahramanın ayağını aksiyon çubuğu gibi şeridin
 üstünde tutar. Hareketi kesmez:

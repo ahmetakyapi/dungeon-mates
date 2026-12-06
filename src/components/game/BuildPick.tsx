@@ -150,12 +150,19 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
   // arc. Re-measured twice a second (the controls move on rotation).
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    const measure = () => writeHudFoot(rootRef.current);
+    const rootStyle = document.documentElement.style;
+    const measure = () => {
+      writeHudFoot(rootRef.current);
+      // Landscape phones share the bottom gap with the floor-note slot: it stands on the strip (floor-ui.css).
+      const el = rootRef.current;
+      if (el) rootStyle.setProperty('--bp-top', `${Math.round(window.innerHeight - el.getBoundingClientRect().top)}px`);
+    };
     measure();
     const t = window.setInterval(measure, 500);
     return () => {
       window.clearInterval(t);
       writeHudFoot(null);
+      rootStyle.removeProperty('--bp-top');
     };
   }, [layout, views.length]);
 

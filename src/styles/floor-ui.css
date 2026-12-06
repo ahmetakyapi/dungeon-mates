@@ -174,3 +174,7 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
 /* Downed strip and the slot share the bottom gap on a landscape phone: the slot steps up. */
 html:has(.gh-downed[data-layout='landscape']) .fl-notes[data-compact],
 html:has(.gh-downed[data-layout='landscape']) .fl-lore[data-compact] { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 44px); }
+/* The card strip owns the same gap: the slot stands right on top of it (BuildPick writes --bp-top). */
+@media (max-height: 499px) and (orientation: landscape) {
+  html[data-dm-pick] .fl-notes[data-compact], html[data-dm-pick] .fl-lore[data-compact] { bottom: calc(var(--bp-top, 110px) + 6px); }
+}
