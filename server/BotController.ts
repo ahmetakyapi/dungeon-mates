@@ -70,14 +70,14 @@ import type { Projectile } from './entities/Projectile';
 
 /** What a bot can see of the room. One object, owned and refreshed by GameRoom. */
 /** Centre-to-centre distance a bot keeps from teammates when it can. */
-const BOT_SPACING = 1.8;
+const BOT_SPACING = 2.2;
 /** In a fight the push is smaller: a bot that keeps stepping aside loses its swing and the healer's range. */
-const BOT_SPACING_FIGHT = 1.45;
+const BOT_SPACING_FIGHT = 1.9;
 /**
  * [spacing] Bir insandan dövüşte de biraz daha açık durur: insanın kahramanı
  * botun ardında kaybolmasın (sunucunun yumuşak ayrışması bunun altında kalır).
  */
-const BOT_SPACING_HUMAN_FIGHT = 1.75;
+const BOT_SPACING_HUMAN_FIGHT = 2.2;
 
 export type BotWorld = {
   tiles: TileType[][];
@@ -1713,8 +1713,8 @@ export class BotController {
         const dx = px - p.state.position.x;
         const dy = py - p.state.position.y;
         const d2 = dx * dx + dy * dy;
-        // Heroes are drawn about 1.3 tiles wide: keep that much apart so the
-        // party reads as four figures, not one pile with stacked name tags.
+        // Heroes are drawn about 1.3-1.5 tiles wide with a wider name tag: keep
+        // ~2 tiles apart (PLAYER_SPACING.minDist) so the party reads as four figures.
         const sp = !p.state.isBot && this.threatCount > 0 ? BOT_SPACING_HUMAN_FIGHT : spacing;
         if (d2 >= sp * sp || d2 < 0.0001) continue;
         const d = Math.sqrt(d2);

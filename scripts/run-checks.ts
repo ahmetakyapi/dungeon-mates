@@ -49,6 +49,7 @@ const JOBS: Job[] = [
   { name: 'hazards', tier: 'fast', cmd: tsx('hazard-check.ts'), note: 'lav/su karoları' },
   { name: 'modifiers', tier: 'fast', cmd: tsx('modifier-check.ts'), note: 'kat etkileri' },
   { name: 'decals', tier: 'fast', cmd: tsx('decal-check.ts'), note: 'zemin izleri' },
+  { name: 'camera', tier: 'fast', cmd: tsx('camera-check.ts'), note: 'kamera çerçevesi, kalite kademesi' },
   { name: 'shop', tier: 'fast', cmd: tsx('shop-check.ts'), note: 'dükkân' },
   // Yavaş benzetimler: dengeye dokununca ve yayından önce.
   { name: 'bots', tier: 'slow', cmd: tsx('bot-check.ts'), note: 'bot yoldaşlar + denge koşuları' },

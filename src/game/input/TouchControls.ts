@@ -959,7 +959,9 @@ export class TouchControls {
   }
 
   private resizeOverlay(): void {
-    const dpr = window.devicePixelRatio || 1;
+    // [perf] At most 2× like the game canvas: a 3× full-screen overlay redrawn
+    // every frame was the largest layer the compositor copied on a phone.
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.canvasWidth = window.innerWidth;
     this.canvasHeight = window.innerHeight;
     this.canvas.width = this.canvasWidth * dpr;

@@ -99,8 +99,11 @@ const s = (seconds: number): number => Math.round(seconds * TICK_RATE);
  * Süreler tick, mesafeler kare.
  */
 export const BOT_TUNING = {
-  /** İnsana bu kadar yaklaşınca durur (bot sırasına göre biraz açılır). */
-  followNear: 1.8,
+  /**
+   * İnsana bu kadar yaklaşınca durur (bot sırasına göre biraz açılır). `PLAYER_SPACING.minDist`'ten
+   * büyük kalmalı: altında bot durduğu yerden insanı iter, insan bekledikçe kayar.
+   */
+  followNear: 2.2,
   followSpread: 0.55,
   /** Bundan uzaksa savaşı bırakıp insana döner. */
   leashRadius: 11,

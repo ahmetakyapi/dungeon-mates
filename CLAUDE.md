@@ -56,7 +56,7 @@ katta/modda açmak için `DM_*` değişkenleri: `.claude/rules/dev-env.md`.
 | Socket olayı, oda akışı, yeniden bağlanma değişince | `npm run check:live` |
 | Yayından önce | `npm run check:full` + `npm run build` + tarayıcıda deneme (masaüstü + telefon) → `release` skill'i |
 
-Denetimler: `audio · boss · bossfight · bots · challenges · classes · combo · content · coopsys · core · crowd ·
+Denetimler: `audio · boss · bossfight · bots · camera · challenges · classes · combo · content · coopsys · core · crowd ·
 decals · enemies · events · floors · frames · hazards · leaderboard · lobby · maps · modes · modifiers · power ·
 puzzles · revive · shop · weapons` (+ canlı `smoke`, `coop`; tip `types`). Hepsi aynı biçimde yazar
 (`ok` / `FAIL` satırları, son satır `PASS <ad> — N denetim`), `Math.random` tohumludur. Betik yazma
@@ -125,7 +125,7 @@ scripts/       check:* betikleri, lib/check.ts, run-checks.ts, görsel sayfalar,
 
 | Sistem | Ana dosyalar | Ayrıntı | Denetim |
 |---|---|---|---|
-| Çizim, kamera, görseller | `src/game/renderer/` | `rules/rendering.md` | `frames`, `decals` |
+| Çizim, kamera, görseller | `src/game/renderer/` | `rules/rendering.md` | `frames`, `decals`, `camera` |
 | Hamleler, zincir, yer alanları | `shared/moves.ts`, `server/CombatMoves.ts` | `rules/combat.md` | `combo`, `core` |
 | Sınıflar, silahlar | `shared/classes.ts`, `shared/weapons.ts` | `rules/classes-weapons.md` | `classes`, `weapons` |
 | Tılsımlar, build, güç eğrisi | `shared/relics.ts`, `server/RelicEffects.ts` | `rules/build-relics.md` | `power`, `bossfight` |

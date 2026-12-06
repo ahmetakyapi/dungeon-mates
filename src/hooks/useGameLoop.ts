@@ -137,6 +137,14 @@ export function useGameLoop({
     let touchControls: TouchControlsAPI | null = null;
 
     let touchOverlayCanvas: HTMLCanvasElement | null = null;
+    /**
+     * [perf] The effect can be cleaned up while the engine imports are still in
+     * flight (it re-runs when its inputs settle): the late init then built a
+     * second renderer and a second full-screen touch canvas nobody removed — a
+     * stale 3× layer composited every frame (≈30% of a throttled phone's
+     * commit time) and lying over the live controls.
+     */
+    let disposed = false;
 
     // Dynamic imports for game engine modules
     const initEngine = async () => {
@@ -152,6 +160,7 @@ export function useGameLoop({
           : null;
 
         const [rendererModule, inputModule] = await Promise.all(imports);
+        if (disposed) return;
 
         const { GameRenderer } = rendererModule;
         const { InputManager } = inputModule;
@@ -165,6 +174,7 @@ export function useGameLoop({
         // Initialize touch controls
         if (isTouch && touchImport) {
           const touchModule = await touchImport;
+          if (disposed) return;
           const { TouchControls } = touchModule;
 
           // Create touch overlay canvas — must receive all touch events
@@ -342,6 +352,7 @@ export function useGameLoop({
     animFrameRef.current = requestAnimationFrame(loop);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(animFrameRef.current);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleOrientationChange);
