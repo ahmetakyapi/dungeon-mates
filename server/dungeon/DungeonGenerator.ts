@@ -42,7 +42,7 @@ import { buildPuzzleLayout, findPlayArea, pickPuzzleKind } from '../PuzzleLayout
 //   - Doors live on the rectangle's own border ring (GameRoom.forEachDoorTile),
 //     and every walkable border tile that touches walkable ground outside is a
 //     door — so locking the doors always seals the room. Wide mouths are
-//     narrowed to two tiles with wall stubs.
+//     narrowed to a corridor's width (CORRIDOR_WIDTH) with wall stubs.
 //   - After everything is carved the floor is flood-filled: unreachable rooms
 //     are tunnelled to, a boss room that other rooms depend on is rejected, and
 //     a layout that still fails validation is regenerated (falling back to the
@@ -134,10 +134,18 @@ export const FLOOR_CONFIG: Record<number, { roomCountMin: number; roomCountMax: 
 /** Layout attempts before giving up on the rolled archetype and using the classic one. */
 const ARCHETYPE_ATTEMPTS = 6;
 const TOTAL_ATTEMPTS = 14;
-/** Widest doorway, in tiles. */
-const MAX_DOOR_WIDTH = 2;
-/** Labyrinth grid pitch: two floor tiles and one wall. */
-const MAZE_PITCH = 3;
+/** Attempts that reject a floor with a corridor squeeze left after widening (later attempts accept it). */
+const STRICT_WIDTH_ATTEMPTS = 3;
+/**
+ * Corridor width, in tiles. Two tiles was a squeeze: the hero (and a big monster
+ * beside it) filled the passage and a pack at the far end left no room to step
+ * round a swing. Three tiles leave a lane either side of the player.
+ */
+const CORRIDOR_WIDTH = 3;
+/** Widest doorway, in tiles: as wide as a corridor, so the mouth never pinches the passage. */
+const MAX_DOOR_WIDTH = CORRIDOR_WIDTH;
+/** Labyrinth grid pitch: a corridor's width of floor and one wall. */
+const MAZE_PITCH = CORRIDOR_WIDTH + 1;
 /** How far the liquid reaches out from platforms and bridges on an islands floor. */
 const SEA_REACH = 3;
 
@@ -201,7 +209,7 @@ export class DungeonGenerator {
       const size = layout === 'gauntlet' ? this.roomMaxSize + 3 + 26 : sizeConfig.size;
       this.dungeonWidth = size;
       this.dungeonHeight = size;
-      if (this.build(layout, themeFloor, hasBoss, targetMin, targetMax)) break;
+      if (this.build(layout, themeFloor, hasBoss, targetMin, targetMax, attempt < STRICT_WIDTH_ATTEMPTS)) break;
     }
 
     const floorDifficulty: FloorDifficulty = {
@@ -226,7 +234,7 @@ export class DungeonGenerator {
   // ------------------------------------------------------------------------
 
   /** One full generation attempt. Returns false if the result fails validation. */
-  private build(layout: LayoutId, themeFloor: number, hasBoss: boolean, targetMin: number, targetMax: number): boolean {
+  private build(layout: LayoutId, themeFloor: number, hasBoss: boolean, targetMin: number, targetMax: number, strictWidth = false): boolean {
     this.tiles = [];
     this.rooms = [];
     this.nextRoomId = 0;
@@ -294,6 +302,10 @@ export class DungeonGenerator {
     if (layout === 'islands') this.floodSea(hazardForFloor(themeFloor)?.type === 'lava' ? 'lava' : 'water');
 
     this.narrowDoorways();
+    // Narrowing leaves wall stubs where a corridor ran along a room's edge, and an
+    // L's elbow can graze a corner: widen any squeeze back to a corridor's width,
+    // then narrow the mouths again (widening may have lengthened a doorway).
+    for (let round = 0; round < 3 && this.widenCorridors(); round++) this.narrowDoorways();
     this.markDoors();
     this.removeUnreachable();
 
@@ -314,6 +326,8 @@ export class DungeonGenerator {
     // The dry-path check runs before pools exist: lava you are forced to cross
     // is a bug, lava you may choose to cross is the hazard working.
     if (!this.validate(hasBoss)) return false;
+    // A squeeze between two rooms cannot be widened; the first tries look for a floor without one.
+    if (strictWidth && this.hasSqueeze()) return false;
 
     this.placeChests();
     this.placeNookChests();
@@ -698,16 +712,15 @@ export class DungeonGenerator {
     }
   }
 
-  /** A tunnel that wanders toward its target instead of taking the L. Always two tiles wide. */
+  /** A tunnel that wanders toward its target instead of taking the L. Always CORRIDOR_WIDTH tiles wide. */
   private carveWindingTunnel(x1: number, y1: number, x2: number, y2: number): void {
     let x = x1;
     let y = y1;
     const maxSteps = (Math.abs(x2 - x1) + Math.abs(y2 - y1)) * 4 + 20;
+    const lo = -Math.floor((CORRIDOR_WIDTH - 1) / 2);
+    const hi = lo + CORRIDOR_WIDTH - 1;
     const dig = (): void => {
-      this.setFloor(x, y);
-      this.setFloor(x + 1, y);
-      this.setFloor(x, y + 1);
-      this.setFloor(x + 1, y + 1);
+      for (let dy = lo; dy <= hi; dy++) for (let dx = lo; dx <= hi; dx++) this.setFloor(x + dx, y + dy);
     };
     dig();
     for (let step = 0; step < maxSteps && (x !== x2 || y !== y2); step++) {
@@ -723,8 +736,8 @@ export class DungeonGenerator {
       } else if (dy !== 0) {
         y += Math.sign(dy);
       }
-      x = Math.max(1, Math.min(this.dungeonWidth - 3, x));
-      y = Math.max(1, Math.min(this.dungeonHeight - 3, y));
+      x = Math.max(1 - lo, Math.min(this.dungeonWidth - 2 - hi, x));
+      y = Math.max(1 - lo, Math.min(this.dungeonHeight - 2 - hi, y));
       dig();
     }
     // Ran out of patience: finish in a straight line so the link is guaranteed.
@@ -756,7 +769,7 @@ export class DungeonGenerator {
   }
 
   // ------------------------------------------------------------------------
-  // Layout: labyrinth (maze of two-wide passages, crypt cells, dead-end nooks)
+  // Layout: labyrinth (maze of corridor-wide passages, crypt cells, dead-end nooks)
   // ------------------------------------------------------------------------
 
   private layoutLabyrinth(targetMin: number, targetMax: number, hasBoss: boolean): Plan {
@@ -795,12 +808,13 @@ export class DungeonGenerator {
 
     let bossIdx: number | undefined;
     if (hasBoss) {
-      const b = big ? 5 : 4;
+      // In cells of MAZE_PITCH: the crypt keeps about the tile size it had on the old two-wide grid.
+      const b = big ? 4 : 3;
       if (placeBlock(b, b)) bossIdx = this.rooms.length - 1;
     }
     const want = this.randInt(targetMin, targetMax);
-    const lo = big ? 3 : 2;
-    const hi = big ? 4 : 3;
+    const lo = 2;
+    const hi = big ? 3 : 2;
     for (let i = this.rooms.length; i < want; i++) {
       if (!placeBlock(this.randInt(lo, hi), this.randInt(lo, hi))) placeBlock(lo, lo);
     }
@@ -810,10 +824,11 @@ export class DungeonGenerator {
     const links = new Set<number>(); // a * cells + b, a < b
     const total = cols * rows;
     const linkKey = (a: number, b: number): number => (a < b ? a * total + b : b * total + a);
+    const W = P - 1; // passage width
     const digCell = (c: number, t: TileType): void => {
       const x = tileX(c % cols);
       const y = tileY(Math.floor(c / cols));
-      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+      for (let dy = 0; dy < W; dy++) for (let dx = 0; dx < W; dx++) {
         if (this.inCarveBounds(x + dx, y + dy)) this.tiles[y + dy][x + dx] = t;
       }
     };
@@ -823,9 +838,9 @@ export class DungeonGenerator {
       const x = tileX(lo2 % cols);
       const y = tileY(Math.floor(lo2 / cols));
       if (hi2 - lo2 === 1) {
-        for (let dy = 0; dy < 2; dy++) if (this.inCarveBounds(x + 2, y + dy)) this.tiles[y + dy][x + 2] = t;
+        for (let dy = 0; dy < W; dy++) if (this.inCarveBounds(x + W, y + dy)) this.tiles[y + dy][x + W] = t;
       } else {
-        for (let dx = 0; dx < 2; dx++) if (this.inCarveBounds(x + dx, y + 2)) this.tiles[y + 2][x + dx] = t;
+        for (let dx = 0; dx < W; dx++) if (this.inCarveBounds(x + dx, y + W)) this.tiles[y + W][x + dx] = t;
       }
     };
     const connect = (a: number, b: number): void => {
@@ -895,10 +910,12 @@ export class DungeonGenerator {
         const x = tileX(m.i);
         const y = tileY(m.j);
         // Open the one-tile wall between the room's edge cell and the passage.
-        if (m.side === 3) { this.setFloor(x - 1, y); this.setFloor(x - 1, y + 1); }
-        else if (m.side === 1) { this.setFloor(x + 2, y); this.setFloor(x + 2, y + 1); }
-        else if (m.side === 0) { this.setFloor(x, y - 1); this.setFloor(x + 1, y - 1); }
-        else { this.setFloor(x, y + 2); this.setFloor(x + 1, y + 2); }
+        for (let k = 0; k < W; k++) {
+          if (m.side === 3) this.setFloor(x - 1, y + k);
+          else if (m.side === 1) this.setFloor(x + W, y + k);
+          else if (m.side === 0) this.setFloor(x + k, y - 1);
+          else this.setFloor(x + k, y + W);
+        }
       }
     }
 
@@ -1182,22 +1199,28 @@ export class DungeonGenerator {
     }
   }
 
+  /**
+   * CORRIDOR_WIDTH tiles wide, centred on the line (rooms join centre to
+   * centre), and run past both ends by half a width so an L's elbow is a full
+   * square rather than a pinched corner.
+   */
   private carveHorizontalTunnel(x1: number, x2: number, y: number): void {
-    const startX = Math.min(x1, x2);
-    const endX = Math.max(x1, x2);
-    // Two tiles wide for playability (and for the larger monsters).
-    for (let x = startX; x <= endX + 1; x++) {
-      this.setFloor(x, y);
-      this.setFloor(x, y + 1);
+    const lo = -Math.floor((CORRIDOR_WIDTH - 1) / 2);
+    const hi = lo + CORRIDOR_WIDTH - 1;
+    const startX = Math.min(x1, x2) + lo;
+    const endX = Math.max(x1, x2) + hi;
+    for (let x = startX; x <= endX; x++) {
+      for (let k = lo; k <= hi; k++) this.setFloor(x, y + k);
     }
   }
 
   private carveVerticalTunnel(y1: number, y2: number, x: number): void {
-    const startY = Math.min(y1, y2);
-    const endY = Math.max(y1, y2);
-    for (let y = startY; y <= endY + 1; y++) {
-      this.setFloor(x, y);
-      this.setFloor(x + 1, y);
+    const lo = -Math.floor((CORRIDOR_WIDTH - 1) / 2);
+    const hi = lo + CORRIDOR_WIDTH - 1;
+    const startY = Math.min(y1, y2) + lo;
+    const endY = Math.max(y1, y2) + hi;
+    for (let y = startY; y <= endY; y++) {
+      for (let k = lo; k <= hi; k++) this.setFloor(x + k, y);
     }
   }
 
@@ -1383,12 +1406,165 @@ export class DungeonGenerator {
   }
 
   // ------------------------------------------------------------------------
+  // Corridor width
+  // ------------------------------------------------------------------------
+
+  /**
+   * Every dry walkable tile outside the rooms should sit in a CORRIDOR_WIDTH run
+   * both across and along (a passage is never a one- or two-tile squeeze). Where
+   * it does not, carve the fewest void tiles that complete a run — only outside
+   * every room's rectangle, so sealing and doorways keep their contract. A
+   * squeeze with rooms on both sides cannot widen and stays as it is.
+   * Returns whether anything was carved.
+   */
+  private widenCorridors(): boolean {
+    const w = this.dungeonWidth;
+    const h = this.dungeonHeight;
+    const inAnyRoom = new Uint8Array(w * h);
+    for (const room of this.rooms) {
+      for (let y = room.y; y < room.y + room.height; y++) {
+        for (let x = room.x; x < room.x + room.width; x++) if (this.inBounds(x, y)) inAnyRoom[y * w + x] = 1;
+      }
+    }
+    const open = (x: number, y: number): boolean => isWalkableTile(this.tiles[y]?.[x]);
+    const carvable = (x: number, y: number): boolean =>
+      this.inCarveBounds(x, y) && !inAnyRoom[y * w + x] && this.tiles[y][x] === 'void';
+    const N = CORRIDOR_WIDTH;
+    let carvedAny = false;
+    for (let pass = 0; pass < 3; pass++) {
+      let carved = false;
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          if (inAnyRoom[y * w + x]) continue;
+          const t = this.tiles[y][x];
+          if (!isWalkableTile(t) || isLiquid(t)) continue;
+          for (let axis = 0; axis < 2; axis++) {
+            const ax = axis === 0 ? 1 : 0;
+            const ay = axis === 0 ? 0 : 1;
+            // Already a full run through this tile on this axis?
+            let run = 1;
+            for (let k = 1; k < N && open(x - ax * k, y - ay * k); k++) run++;
+            for (let k = 1; k < N && open(x + ax * k, y + ay * k); k++) run++;
+            if (run >= N) continue;
+            // The window through (x, y) needing the fewest carves.
+            let best = -1;
+            let bestCost = Infinity;
+            for (let s = -(N - 1); s <= 0; s++) {
+              let cost = 0;
+              for (let k = 0; k < N && cost < Infinity; k++) {
+                const cx = x + ax * (s + k);
+                const cy = y + ay * (s + k);
+                if (open(cx, cy)) continue;
+                if (carvable(cx, cy)) cost++;
+                else cost = Infinity;
+              }
+              // Prefer the centred window on a tie.
+              if (cost < bestCost || (cost === bestCost && s === -Math.floor((N - 1) / 2))) { bestCost = cost; best = s; }
+            }
+            if (bestCost === Infinity || bestCost === 0) continue;
+            for (let k = 0; k < N; k++) {
+              const cx = x + ax * (best + k);
+              const cy = y + ay * (best + k);
+              if (!open(cx, cy)) this.tiles[cy][cx] = 'floor';
+            }
+            carved = true;
+          }
+        }
+      }
+      if (!carved) break;
+      carvedAny = true;
+    }
+    // A squeeze that could not widen is usually a notch: an elbow's overshoot
+    // against a room's corner, or a wandering tunnel's spur against a cave's rock.
+    // It leads nowhere, so fill it rather than leave a snag — but only where the
+    // ground around it stays connected without it.
+    const narrow = (x: number, y: number): boolean => this.narrowAt(x, y);
+    for (let pass = 0; pass < 4; pass++) {
+      let filled = false;
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          if (inAnyRoom[y * w + x] || this.tiles[y][x] !== 'floor' || !narrow(x, y)) continue;
+          // Two open sides at most: a passage's own tiles have three (or more).
+          let sides = 0;
+          for (const [dx, dy] of DIRS4) if (open(x + dx, y + dy)) sides++;
+          if (sides > 2 || !this.ringConnected(x, y)) continue;
+          this.tiles[y][x] = 'void';
+          filled = true;
+        }
+      }
+      if (!filled) break;
+      carvedAny = true;
+    }
+    return carvedAny;
+  }
+
+  /** Whether (x, y) lies in a walkable run shorter than CORRIDOR_WIDTH across either axis. */
+  private narrowAt(x: number, y: number): boolean {
+    const N = CORRIDOR_WIDTH;
+    for (let axis = 0; axis < 2; axis++) {
+      const ax = axis === 0 ? 1 : 0;
+      const ay = axis === 0 ? 0 : 1;
+      let run = 1;
+      for (let k = 1; k < N && isWalkableTile(this.tiles[y - ay * k]?.[x - ax * k]); k++) run++;
+      for (let k = 1; k < N && isWalkableTile(this.tiles[y + ay * k]?.[x + ax * k]); k++) run++;
+      if (run < N) return true;
+    }
+    return false;
+  }
+
+  /** A dry corridor tile (outside every room) narrower than CORRIDOR_WIDTH. */
+  private hasSqueeze(): boolean {
+    for (let y = 1; y < this.dungeonHeight - 1; y++) {
+      for (let x = 1; x < this.dungeonWidth - 1; x++) {
+        const t = this.tiles[y][x];
+        if (!isWalkableTile(t) || isLiquid(t)) continue;
+        if (this.rooms.some((r) => this.inRoom(r, x, y))) continue;
+        if (this.narrowAt(x, y)) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Whether the walkable tiles among (x, y)'s eight neighbours form one group
+   * through each other (4-adjacent), i.e. removing (x, y) cuts no path locally.
+   */
+  private ringConnected(x: number, y: number): boolean {
+    // Ring order, clockwise from the top-left.
+    const RX = [-1, 0, 1, 1, 1, 0, -1, -1];
+    const RY = [-1, -1, -1, 0, 1, 1, 1, 0];
+    let mask = 0;
+    for (let i = 0; i < 8; i++) if (isWalkableTile(this.tiles[y + RY[i]]?.[x + RX[i]])) mask |= 1 << i;
+    // A corner cell only touches (x, y) diagonally: it matters only through an
+    // edge cell beside it.
+    for (let i = 0; i < 8; i += 2) {
+      if (!(mask & (1 << ((i + 1) % 8))) && !(mask & (1 << ((i + 7) % 8)))) mask &= ~(1 << i);
+    }
+    if (mask === 0) return true;
+    // Flood over the ring: neighbours in ring order are 4-adjacent to each other
+    // (a corner touches the edge cells beside it).
+    let start = 0;
+    while (!(mask & (1 << start))) start++;
+    let seen = 1 << start;
+    const stack = [start];
+    while (stack.length > 0) {
+      const i = stack.pop() as number;
+      for (const j of [(i + 1) % 8, (i + 7) % 8]) {
+        if (!(mask & (1 << j)) || (seen & (1 << j))) continue;
+        seen |= 1 << j;
+        stack.push(j);
+      }
+    }
+    return seen === mask;
+  }
+
+  // ------------------------------------------------------------------------
   // Doors
   // ------------------------------------------------------------------------
 
   /**
    * A corridor that runs along a room's edge used to turn the whole edge into
-   * doors. Any run of openings wider than MAX_DOOR_WIDTH keeps its best two
+   * doors. Any run of openings wider than MAX_DOOR_WIDTH keeps its best MAX_DOOR_WIDTH
    * tiles and the rest become wall stubs.
    */
   private narrowDoorways(): void {

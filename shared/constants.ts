@@ -7,6 +7,14 @@ export const TICK_RATE = 20; // server tick/saniye
 export const TICK_MS = 1000 / TICK_RATE;
 export const TILE_SIZE = 16;
 export const PLAYER_SPEED = 1.8; // tile/saniye
+/**
+ * Köşe kaydırma (Player hareketi): kahraman bir eksende duvara takılıp öteki eksende
+ * neredeyse hiç girdi yoksa, en çok `reach` karo yana kayıp köşeyi döner. Koridor
+ * ağzına ya da kapıya yarım karo kaçık yürüyen oyuncu artık köşeye yapışıp durmuyor;
+ * yan kayma bir tick'te adım boyunu geçmez. `inputSlack`: öteki eksendeki girdi
+ * ana eksenin bu oranının altındaysa "düz yürüyor" sayılır (çapraz yürüyüş zaten kayar).
+ */
+export const CORNER_SLIDE = { reach: 0.45, inputSlack: 0.35 } as const;
 export const ROOM_MIN_SIZE = 7;
 export const ROOM_MAX_SIZE = 13;
 export const DUNGEON_WIDTH = 64;
