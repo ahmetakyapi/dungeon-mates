@@ -58,5 +58,6 @@ ortalama canının ≥ %30'unu kaybeder, tablodaki her 4 kişilik dövüşte (3.
 kaybı kat kat düzgün artar (ayar `BOSS_PARTY_PACE`); süre bantları orada da geçerli. **Tek kişi taraması**
 (bot yok, 2-10. kat × 16 sabit tohumlu koşu): silinme — can hakları dövüşte tükendi — kat başına ≤ 1/8, süre 40-110 sn
 (final 90-180); yerinde duran tek kişi (yürümez, takla atmaz) 2-5. katta koşuların ≥ %35'inde, 6-10. katta ≥ %65'inde
-silinir ve ≥ 2,5× can kaybeder (`FIGHT_RUNS` 8, `FIGHT_PRESSURE_FLOORS`, `FIGHT_FLOORS`, `FIGHT_PARTIES`, `FIGHT_SOLO_RUNS`, `FIGHT_SOLO_FLOORS`, `FIGHT_STILL_RUNS`, `FIGHT_VERBOSE`).
+silinir ve ≥ 2,5× can kaybeder; boss'a sarılan savaşçı (4 kişi, 6/8/10. kat, `FIGHT_HUG_RUNS` 4, `FIGHT_HUG_FLOORS`) ilk 60 sn'de
+azami canının ≥ %75'i kadar hasar alır (Yakın Nabız) (`FIGHT_RUNS` 8, `FIGHT_LEVEL` / `FIGHT_RELICS` deneme için seviye/tılsım, `FIGHT_PRESSURE_FLOORS`, `FIGHT_FLOORS`, `FIGHT_PARTIES`, `FIGHT_SOLO_RUNS`, `FIGHT_SOLO_FLOORS`, `FIGHT_STILL_RUNS`, `FIGHT_VERBOSE`).
 Boss sayılarını değiştirince bunu da koş.

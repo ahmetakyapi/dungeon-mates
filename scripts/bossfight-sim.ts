@@ -23,12 +23,15 @@
  *     ≥ %30'unu kaybeder (kat başına); FIGHT_FLOORS'ta olmayan hikâye katları yalnız 4 kişiyle koşar
  *   - yerinde duran tek kişi (yürümez, takla atmaz): 2-5. katta koşuların ≥ %35'inde, 6-10. katta
  *     ≥ %65'inde silinir ve hareket edenin ≥ 2,5 katı can kaybeder
+ *   - boss'a sarılan savaşçı (4 kişi, 6/8/10. kat, `FIGHT_HUG_RUNS` 4, `FIGHT_HUG_FLOORS`): ilk 60 sn'de
+ *     azami canının ≥ %75'i kadar hasar alır (Yakın Nabız)
  *
  * `FIGHT_RUNS=n` kat × takım başına koşu (varsayılan 8), `FIGHT_FLOORS=2,3,5`
  * katlar, `FIGHT_PARTIES=1,2,4`, `FIGHT_SOLO_RUNS` (16) / `FIGHT_SOLO_FLOORS` (2-10) tek kişi
  * taraması (`FIGHT_SOLO_RUNS=0` kapatır), `FIGHT_STILL_RUNS` (6) yerinde duran tarama,
  * `FIGHT_PRESSURE_FLOORS` (3,5,7,8,10) takım baskısı katları,
- * `FIGHT_VERBOSE=1` her koşunun satırı. Math.random her koşuda sabit tohumla yeniden kurulur
+ * `FIGHT_VERBOSE=1` her koşunun satırı, `FIGHT_LEVEL` / `FIGHT_RELICS` takımı başka bir seviye / tılsım
+ * sayısıyla kurar (deneme; bantlar beklenen seviyeye göre). Math.random her koşuda sabit tohumla yeniden kurulur
  * (kat × takım × koşu), aynı tablo her seferinde aynı çıkar.
  */
 import type { Server, Socket } from 'socket.io';
@@ -76,6 +79,12 @@ const PARTY_PRESSURE_MIN = 0.3;
  * 3. kata takım canının yarısından bir buçuk katına sıçrıyordu, finalde 2,5 katına.
  */
 const PARTY_PRESSURE_MAX = 1;
+/**
+ * Boss'a sarılan yakın dövüşçü (4 kişi Normal, 6-10. kat; yürür, dibinde kalır, vurur, kaçmaz):
+ * ilk 60 sn'de aldığı hasar azami canının en az bu katı. Canlı denetimde Karanmir'in dibinde duran
+ * savaşçı açılış fazında can kaybetmiyordu; Yakın Nabız (`BOSS_TUNING.hug*`) bunu bağlar.
+ */
+const HUG_LOSS_MIN = 0.75;
 const PARTY_PRESSURE_MAX_FINAL = 1.5;
 
 import { check, finish } from './lib/check';
@@ -105,6 +114,8 @@ export type FightResult = {
   hpLoss: number; downs: number; bossHp: number;
   /** Oyuncu başına verilen hasar ve sınıfı (ilk sıradaki insan). */
   damage: number[]; classes: PlayerClass[];
+  /** İnsanın aldığı hasar / azami canı, ilk 60 sn'de ve bütün dövüşte; insanın düşüşleri. */
+  humanLoss60: number; humanLoss: number; humanDowns: number;
 };
 
 /**
@@ -130,7 +141,7 @@ function drainOffers(room: GameRoom): void {
 }
 
 /** Bir takım kur, kata kadar büyüt, boss odasına koy, dövüşü oyna. */
-export function simulateBossFight(floor: number, party: number, humanClass: PlayerClass, difficulty: DifficultyId = 'normal', maxSec = 420, still = false): FightResult | null {
+export function simulateBossFight(floor: number, party: number, humanClass: PlayerClass, difficulty: DifficultyId = 'normal', maxSec = 420, still: boolean | 'hug' = false): FightResult | null {
   const room = new GameRoom(io, 'FIGHT', () => {});
   const solo = party === 1;
   room.isSolo = solo;
@@ -146,7 +157,12 @@ export function simulateBossFight(floor: number, party: number, humanClass: Play
   const fx = room['relics'] as RelicEffects;
 
   // Progression: level, shop stats for the floors behind, relic offers (bot taste).
-  const want = EXPECT[party]?.[floor] ?? EXPECT[4][floor];
+  const expected = EXPECT[party]?.[floor] ?? EXPECT[4][floor];
+  // FIGHT_LEVEL / FIGHT_RELICS: deneme için takımı başka bir seviye / tılsım sayısıyla kur (canlı denetimin az seviyeli takımı gibi).
+  const want = {
+    level: Number(process.env.FIGHT_LEVEL) || expected.level,
+    relics: process.env.FIGHT_RELICS !== undefined ? Number(process.env.FIGHT_RELICS) : expected.relics,
+  };
   for (const p of players.values()) {
     if (p.state.level < want.level) p.addXp(Math.max(0, totalXpForLevel(want.level) - p.state.xp));
     fx.syncLevelPicks(p);
@@ -232,6 +248,8 @@ export function simulateBossFight(floor: number, party: number, humanClass: Play
   const maxHpSum = [...players.values()].reduce((a, p) => a + p.state.maxHp, 0);
   for (const p of players.values()) { p.damageTakenTotal = 0; p.state.totalDamageDealt = 0; }
   let downs = 0;
+  let humanDowns = 0;
+  let humanLoss60 = -1;
   const wasAlive = new Map<Player, boolean>();
   for (const p of players.values()) wasAlive.set(p, true);
   let ticks = 0;
@@ -244,7 +262,20 @@ export function simulateBossFight(floor: number, party: number, humanClass: Play
     if (solo) room['updateBots']();
     if (input) pilot.update(world, input);
     // Yerinde duran oyuncu: vurur, yetenek atar ama hiç yürümez, takla atmaz.
-    if (input && still) { input.dx = 0; input.dy = 0; input.dodge = false; input.sprint = false; }
+    if (input && still === true) { input.dx = 0; input.dy = 0; input.dodge = false; input.sprint = false; }
+    // Boss'a sarılan yakın dövüşçü: boss'un dibine yürür, orada kalır, vurur; kaçmaz, takla atmaz.
+    if (input && still === 'hug' && boss.state.alive) {
+      const me = players.get(HUMAN)!.state;
+      const dx = boss.state.position.x - me.position.x;
+      const dy = boss.state.position.y - me.position.y;
+      const d = Math.hypot(dx, dy);
+      const reach = boss.getRadius() + 0.7;
+      input.dx = d > reach ? dx / d : 0;
+      input.dy = d > reach ? dy / d : 0;
+      input.aimAngle = Math.atan2(dy, dx);
+      input.attack = true;
+      input.dodge = false; input.sprint = false;
+    }
     if (process.env.FIGHT_TRACE && ticks % Number(process.env.FIGHT_TRACE) === 0) console.log(`    [pilot] t${ticks} ${pilot.doing} d=${input?.dx.toFixed(1)},${input?.dy.toFixed(1)} atk ${input?.attack} dangers ${[...world.dangers()].map((d) => `${d.state.position.x.toFixed(1)},${d.state.position.y.toFixed(1)} a${d.state.armLeft}`).join(";")} me ${players.get(HUMAN)!.state.position.x.toFixed(1)},${players.get(HUMAN)!.state.position.y.toFixed(1)} wtick ${world.tick}`);
     drainOffers(room);
     if (process.env.FIGHT_GOD) for (const p of players.values()) if (p.state.alive) p.state.hp = p.state.maxHp;
@@ -255,9 +286,10 @@ export function simulateBossFight(floor: number, party: number, humanClass: Play
     }
     for (const p of players.values()) {
       const alive = p.state.alive;
-      if (wasAlive.get(p) && !alive) downs++;
+      if (wasAlive.get(p) && !alive) { downs++; if (p.state.id === HUMAN) humanDowns++; }
       wasAlive.set(p, alive);
     }
+    if (ticks === 60 * TICK_RATE) humanLoss60 = players.get(HUMAN)!.damageTakenTotal / Math.max(1, players.get(HUMAN)!.state.maxHp);
     if (!boss.state.alive || !monsters.has(boss.state.id)) { won = true; break; }
     const phase = room.getPhase();
     if (phase === 'defeat') { wiped = true; break; }
@@ -269,7 +301,10 @@ export function simulateBossFight(floor: number, party: number, humanClass: Play
     downs, bossHp,
     damage: list.map((p) => p.state.totalDamageDealt),
     classes: list.map((p) => p.state.class),
+    humanLoss: players.get(HUMAN)!.damageTakenTotal / Math.max(1, players.get(HUMAN)!.state.maxHp),
+    humanLoss60: 0, humanDowns,
   };
+  result.humanLoss60 = humanLoss60 >= 0 ? humanLoss60 : result.humanLoss;
   room.destroy();
   if (room['shopTimeout']) clearTimeout(room['shopTimeout'] as ReturnType<typeof setTimeout>);
   return result;
@@ -374,6 +409,27 @@ if (process.argv[1]?.includes('bossfight-sim')) {
       const cap = final ? PARTY_PRESSURE_MAX_FINAL : PARTY_PRESSURE_MAX;
       check(`${f}. kat: 4 kişi Normal takım canının en çok %${cap * 100}'ünü kaybeder (kat kat düzgün artış)`, s.meanLoss <= cap, `${(s.meanLoss * 100).toFixed(0)}%`);
     }
+  }
+
+  // --- Boss'a sarılan yakın dövüşçü (4 kişi, geç katlar): dibinde durmak güvenli değil ---
+  const hugRuns = Number(process.env.FIGHT_HUG_RUNS ?? 4);
+  if (hugRuns > 0) {
+    const hugFloors = (process.env.FIGHT_HUG_FLOORS ?? '6,8,10').split(',').map(Number).filter((f) => f >= 2 && f <= 10);
+    const parts: string[] = [];
+    for (const f of hugFloors) {
+      let loss = 0; let n = 0; let downsH = 0;
+      for (let i = 0; i < hugRuns; i++) {
+        reseed(f * 1000 + 900 + i);
+        const r = simulateBossFight(f, 4, 'warrior', 'normal', 120, 'hug');
+        if (!r) continue;
+        n++; loss += r.humanLoss60; downsH += r.humanDowns;
+        if (verbose) console.log(`    f${f} 4p hug warrior ${r.boss.padEnd(20)} loss@60s ${(r.humanLoss60 * 100).toFixed(0)}% · downs ${r.humanDowns}`);
+      }
+      const mean = loss / Math.max(1, n);
+      parts.push(`${f}: ${(mean * 100).toFixed(0)}% (düşüş ${(downsH / Math.max(1, n)).toFixed(1)})`);
+      check(`${f}. kat: boss'a sarılan savaşçı (4 kişi, şifacı yanında) ilk 60 sn'de canının ≥ %${HUG_LOSS_MIN * 100}'ini kaybeder`, mean >= HUG_LOSS_MIN, `${(mean * 100).toFixed(0)}%`);
+    }
+    console.log(`  boss'a sarılan savaşçı, ilk 60 sn can kaybı — ${parts.join(' · ')}`);
   }
 
   // --- Tek kişi (bot yok): bütün katlar, daha çok koşu ---

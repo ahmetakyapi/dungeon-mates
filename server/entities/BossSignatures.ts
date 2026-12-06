@@ -156,6 +156,44 @@ export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef
   reachFar(m, players, tiles, track, desperate);
 }
 
+/** Yakın Nabız clock per boss: ticks someone has spent hugging, cooldown until the next pulse. */
+const HUG = new WeakMap<object, { ticks: number; cd: number }>();
+
+/**
+ * Yakın Nabız (BOSS_TUNING.hug*): from floor `hugFromFloor`, a boss that has had
+ * somebody pressed against its body (within `hugReach` of its radius) for
+ * `hugTicks` — a tick counts while anyone is that close, and unwinds at
+ * `hugUnwind` a tick while nobody is (a boss that charges about does not reset
+ * it by stepping away) — puts a telegraphed circle around itself. Stepping out of
+ * it is the read; the melee comes back in once it has burst. Every phase, every
+ * party size. Monster.update calls it on every tick the boss is awake and not
+ * staggered — swings and casts included, or a boss that is always mid-attack
+ * would never get to it. No allocation.
+ */
+export function hugPulse(m: MonsterContext, players: ReadonlyArray<PlayerRef>): void {
+  if (m.spawnFloor < T.hugFromFloor) return;
+  let clock = HUG.get(m);
+  if (!clock) { clock = { ticks: 0, cd: 0 }; HUG.set(m, clock); }
+  if (clock.cd > 0) { clock.cd -= 1; return; }
+  const reach = m.radius + T.hugReach;
+  const reachSq = reach * reach;
+  let hugged = false;
+  for (const p of players) {
+    if (!p.alive) continue;
+    const dx = p.position.x - m.state.position.x;
+    const dy = p.position.y - m.state.position.y;
+    if (dx * dx + dy * dy <= reachSq) { hugged = true; break; }
+  }
+  if (!hugged) { if (clock.ticks > 0) clock.ticks = Math.max(0, clock.ticks - T.hugUnwind); return; }
+  if (++clock.ticks < T.hugTicks) return;
+  clock.ticks = 0;
+  clock.cd = T.hugCooldown;
+  m.dangerRequests.push({
+    kind: 'rock', shape: DANGER_CIRCLE, x: m.state.position.x, y: m.state.position.y,
+    radius: m.radius + T.hugRadius, armTicks: T.hugArmTicks, damage: dmg(m, T.hugDamageMult), knockback: 4,
+  });
+}
+
 /**
  * Uzak Erişim (BOSS_TUNING.reach*): the answer to kiting at the room's edge.
  * Every `reachCooldown` the boss picks the farthest player beyond `reachMinDist`

@@ -13,7 +13,8 @@
  *   - bots leave fresh gold to the human and take only the potions they need
  *   - stairs: bots wait for the human, follow through, and go when humans wait
  *   - a full floor 1 clear, and floors 1-3 including the floor-3 boss, with the
- *     damage split between the human and the bots
+ *     damage split between the human and the bots, and the party's early-floor
+ *     pressure (deepest HP dip in the ordinary rooms of floors 1-2)
  *
  * Math.random is seeded, so a failure reproduces. `BOT_RUNS=n` changes how many
  * floor 1-3 runs the balance section plays (default 6); `BOT_SEED=n` the seed;
@@ -35,7 +36,7 @@ import type { RelicEffects } from '../server/RelicEffects';
 import type { ContentDirector } from '../server/ContentDirector';
 import {
   BLESSINGS, BOT_NAMES, BOT_TUNING, CLASS_STATS, MAX_BOTS, MAX_PLAYERS, TICK_RATE,
-  createRng, isBotId, pickBotClass, SHOP_ITEMS, dangerContains,
+  createRng, isBossMonster, isBotId, pickBotClass, SHOP_ITEMS, dangerContains,
   type BlessingId, type DungeonRoom, type LootState, type MonsterType, type PlayerClass,
   type PlayerInput, type TileType,
 } from '../shared/types';
@@ -85,6 +86,12 @@ const tick = (room: GameRoom, n = 1): void => { for (let i = 0; i < n; i++) room
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 const HUMAN = 'human';
+/**
+ * 4 kişilik takımın 1-2. kat sıradan odalarındaki en derin can düşüşü (üyelerin ortalaması,
+ * koşuların medyanı): hasarsız geçilmez, ama ilk katlar takımı da kırmaz. Ölçen "insan"
+ * kaçmaz ve odaya ilk girer — gerçek oyuncudan biraz fazla yer.
+ */
+const EARLY_DIP_BAND: readonly [number, number] = [0.2, 0.65];
 
 /** A room with one human (ready, class picked) and `bots` companions, already playing. */
 function startRun(humanClass: PlayerClass, bots: Array<PlayerClass | undefined>, opts: { solo?: boolean } = {}): GameRoom {
@@ -413,6 +420,17 @@ type RunResult = {
   relicsAt: number[];
   /** Bot classes, in join order (matches botDamage). */
   botClasses: PlayerClass[];
+  /**
+   * Deepest HP dip per floor (index = floor): 1 - lowest hp / max hp, for the
+   * human and for the hardest-hit member of the party (a down counts as 1).
+   */
+  humanDip: number[];
+  partyDip: number[];
+  /**
+   * Each member's deepest dip over the ordinary rooms of floors 1-2 (boss and
+   * Bekçi fights left out — check:bossfight has those), in join order.
+   */
+  memberDip12: number[];
 };
 
 /**
@@ -426,7 +444,9 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
     floorsCleared: 0, reachedFloor: startFloor, outcome: 'timeout', ticks: 0,
     humanDamage: 0, botDamage: [], humanDeaths: 0, botDeaths: 0, lavaTicks: 0,
     botOpenedRoom: 0, stairsByBot: 0, levelAt: [], relicsAt: [], botClasses: [],
+    humanDip: [], partyDip: [], memberDip12: [],
   };
+  const dip12 = new Map<Player, number>();
   const noteFloor = (): void => {
     const f = floorOf(room);
     if (result.levelAt[f] !== undefined) return;
@@ -458,6 +478,14 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
     const pressed = !!inputsOf(room).get(HUMAN)?.interact;
     tick(room);
     result.ticks++;
+    let bossFight = false;
+    if (floorBefore <= 2) for (const m of monstersOf(room).values()) if (m.state.alive && m.state.targetPlayerId && isBossMonster(m.state.type)) { bossFight = true; break; }
+    for (const p of playersOf(room).values()) {
+      const dip = p.state.alive ? 1 - p.state.hp / Math.max(1, p.state.maxHp) : 1;
+      if (dip > (result.partyDip[floorBefore] ?? 0)) result.partyDip[floorBefore] = dip;
+      if (!p.state.isBot && dip > (result.humanDip[floorBefore] ?? 0)) result.humanDip[floorBefore] = dip;
+      if (floorBefore <= 2 && !bossFight && dip > (dip12.get(p) ?? 0)) dip12.set(p, dip);
+    }
     if (floorOf(room) !== floorBefore && !pressed && !roomsOf(room).some((r) => r.isBossRoom)) {
       // The floor changed on a tick the human did not press interact (and it was
       // not a boss kill, which advances by itself): a bot took the stairs.
@@ -520,6 +548,7 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
     if (result.floorsCleared >= floors) result.outcome = 'cleared';
   }
   const me = human.player;
+  for (const p of playersOf(room).values()) result.memberDip12.push(dip12.get(p) ?? 0);
   result.humanDamage = me.state.totalDamageDealt;
   result.humanDeaths = me.totalDeaths;
   for (const bot of botsOf(room).values()) {
@@ -1068,6 +1097,7 @@ section('Balance: floors 1-3 with the floor-3 boss (Normal, 1 human + 3 bots)');
   let topBotVsHuman = 0;
   let stairsByBot = 0;
   let opened = 0;
+  const teamDips: number[] = [];
   for (let i = Number(process.env.BOT_FIRST) || 0; i < runs; i++) {
     reseed(200 + i);
     const cls = humans[i % humans.length];
@@ -1081,7 +1111,8 @@ section('Balance: floors 1-3 with the floor-3 boss (Normal, 1 human + 3 bots)');
     topBotVsHuman += Math.max(...r.botDamage) / Math.max(1, r.humanDamage);
     stairsByBot += r.stairsByBot;
     opened += r.botOpenedRoom;
-    console.log(`    run ${i + 1}: human ${cls.padEnd(9)} ${r.outcome.padEnd(7)} floors ${r.floorsCleared}/3 in ${(r.ticks / TICK_RATE / 60).toFixed(1)} min · human ${Math.round(r.humanDamage)} dmg, bots ${r.botDamage.map((d, k) => `${r.botClasses[k]} ${Math.round(d)}`).join(' / ')} · deaths human ${r.humanDeaths}, bots ${r.botDeaths} · level/relics f2 ${r.levelAt[2]?.toFixed(1)}/${r.relicsAt[2]?.toFixed(1)} f3 ${r.levelAt[3]?.toFixed(1)}/${r.relicsAt[3]?.toFixed(1)}`);
+    teamDips.push(r.memberDip12.reduce((a, d) => a + d, 0) / Math.max(1, r.memberDip12.length));
+    console.log(`    run ${i + 1}: human ${cls.padEnd(9)} ${r.outcome.padEnd(7)} floors ${r.floorsCleared}/3 in ${(r.ticks / TICK_RATE / 60).toFixed(1)} min · human ${Math.round(r.humanDamage)} dmg, bots ${r.botDamage.map((d, k) => `${r.botClasses[k]} ${Math.round(d)}`).join(' / ')} · deaths human ${r.humanDeaths}, bots ${r.botDeaths} · level/relics f2 ${r.levelAt[2]?.toFixed(1)}/${r.relicsAt[2]?.toFixed(1)} f3 ${r.levelAt[3]?.toFixed(1)}/${r.relicsAt[3]?.toFixed(1)} · floors 1-2 deepest dip ${r.memberDip12.map((d) => pct(d)).join('/')}`);
   }
   const rate = cleared / runs;
   const avgBot = botDmg / 3 / Math.max(1, humanDmg);
@@ -1089,6 +1120,13 @@ section('Balance: floors 1-3 with the floor-3 boss (Normal, 1 human + 3 bots)');
   check('a bot deals about what the human does, not far more', avgBot < 1.35, `average bot = ${pct(avgBot)} of the human's damage; best bot = ${pct(topBotVsHuman / runs)}`);
   check('the best bot stays within ~150% of the human on average', topBotVsHuman / runs <= 1.5, pct(topBotVsHuman / runs));
   check('bots are not passengers either', avgBot > 0.35, pct(avgBot));
+  // Early-floor pressure for a full party (PARTY_EARLY_ATTACK): the live audit
+  // saw four heroes walk through floors 1-2 untouched. Each member's deepest dip
+  // in the ordinary rooms of floors 1-2, averaged over the party; median over runs.
+  teamDips.sort((a, b) => a - b);
+  const teamDip = teamDips.length % 2 ? teamDips[(teamDips.length - 1) / 2] : (teamDips[teamDips.length / 2 - 1] + teamDips[teamDips.length / 2]) / 2;
+  check(`a party of four feels floors 1-2: each member's deepest dip, party mean, ${pct(EARLY_DIP_BAND[0])}-${pct(EARLY_DIP_BAND[1])} (median of runs)`,
+    teamDip >= EARLY_DIP_BAND[0] && teamDip <= EARLY_DIP_BAND[1], `${pct(teamDip)} · runs ${teamDips.map((d) => pct(d)).join(' ')}`);
   check('across every run: no bot took the stairs or opened a room', stairsByBot === 0 && opened === 0, `stairs ${stairsByBot}, rooms ${opened}`);
 }
 

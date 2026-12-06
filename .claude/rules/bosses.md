@@ -48,7 +48,12 @@ oyuncunun ayağına telegraflı çember; tek kişide **zincirli**: ilk çember t
 (4,5 sn) boşluk olmadan gelen her çember bir öncekinden `stillChainStep` (+%100) sert (en çok `stillChainMax` 5 basamak) — ara
 sıra yakalanan hareketli oyuncu değil, dövüşü yerinde geçiren silinir; **Uzak Erişim** (`reach*`): aynı
 fazlardan `reachCooldown`'da bir, `reachMinDist` (6) kareden uzaktaki en uzak oyuncuya (yakında hedef alınmamış olan önce)
-boss'tan uzanan telegraflı şerit + ayağına biraz sonra çember — uzaktan uçurtan da okumak zorunda.
+boss'tan uzanan telegraflı şerit + ayağına biraz sonra çember — uzaktan uçurtan da okumak zorunda. **Yakın Nabız**
+(`hug*`, `BossSignatures.hugPulse`): 6. kattan (`hugFromFloor`) her boss, faz 0'dan ve her takım boyunda, gövdesinin `hugReach`
+(1,5) karesi yakınında biri `hugTicks` (2,5 sn; vuruş ve büyü sırasında da sayar, kimse yoksa sayaç `hugUnwind` hızıyla geri sarar) durunca kendi çevresine telegraflı bir
+`rock` çemberi (gövde + `hugRadius` 2,2, `hugArmTicks` 18) koyar, ardından `hugCooldown` (6 sn) bekler; hasar `hugDamageMult` 0.95 — dibine sarılan
+yakın dövüşçü çıkıp geri girer (canlı denetimde Karanmir'in açılış fazında dibinde duran savaşçı can kaybetmiyordu).
+`check:bossfight` bağlar: 4 kişide boss'a sarılan savaşçı 6/8/10. katta ilk 60 sn'de canının ≥ %75'i kadar hasar alır.
 
 **Boss vuruşla durmaz**: vuruş duraksaması ve itme boss YZ'sini durdurmaz (yalnız görünür; 2. kat Bekçi'si
 gibi `BOSS_TUNING.hitStopFreeFloor` (3) öncesi takım boss'u hâlâ bir an durur); buz boss'u en çok `BOSS_FREEZE_HOLD_TICKS` tutar,

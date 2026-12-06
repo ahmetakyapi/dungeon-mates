@@ -118,6 +118,27 @@ export const PARTY_SCALE_BY_FLOOR: Readonly<Record<number, readonly number[]>> =
 };
 
 /**
+ * Kalabalık takımın ilk katları (4 kişi, sıradan canavar; boss, tek kişi ve 2-3 kişi dokunulmaz):
+ * saldırıya kat başına ek çarpan. Dört kişilik takım 1-2. katı hasar almadan geçiyordu (canlı
+ * denetim: en düşük can 151/160, 1. kat 2,5 dakikada hasarsız) — ön saf kahraman ve şifacı
+ * yanındayken oda erirken kimse dişini hissetmiyordu. check:bots "Balance" bölümü takımın 1-2. kat
+ * sıradan odalarındaki en derin can düşüşünü bağlar, check:power 4 kişinin oda kaybını tek kişinin
+ * ±%35 / ±5 puanında tutar; tek kişi 1-3. kat oda kaybı (%6-12) bu tablodan etkilenmez. Elit şansına
+ * dokunulmadı: fazladan elit kat üreticisinin zar akışını kaydırıyor, sonraki katları da oynatıyordu.
+ * 3'ten derin katlar 1.
+ */
+export const PARTY_EARLY_ATTACK: Readonly<Record<number, readonly number[]>> = {
+  // 3 kişinin ilk katı zaten tek kişiden serttir (PARTY_SCALE_BY_FLOOR; check:power 3 kişi 1. kat %13,
+  // tek kişi %7): ek pay 1. kattan 2. kata düşüşü bandın dışına itiyordu (Zor 25→21 → 27→22).
+  4: [1.2, 1.12, 1.12],
+};
+export function partyEarlyAttack(floor: number, players: number): number {
+  const row = PARTY_EARLY_ATTACK[Math.max(1, Math.min(4, Math.floor(players)))];
+  const i = Math.floor(floor) - 1;
+  return row && i >= 0 && i < row.length ? row[i] : 1;
+}
+
+/**
  * Sıradan canavarın kat eğrisi: kat çarpanının (DungeonGenerator FLOOR_CONFIG,
  * boss'larla ortak) üstüne yalnız boss olmayanlara binen can ve saldırı payı.
  * Oyuncunun gücü 2-4. katlarda (ilk ustalıklar, ilk tılsımlar) sıçrar; boss

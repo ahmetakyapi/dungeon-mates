@@ -67,6 +67,7 @@ import {
   BOSS_FLOOR_HP,
   BOSS_FLOOR_ATTACK,
   PARTY_SCALE_BY_FLOOR,
+  partyEarlyAttack,
   PARTY_SIZE_WEIGHT,
   BOSS_PARTY_HP_WEIGHT,
   SOLO_MOB_HP_BY_FLOOR,
@@ -150,7 +151,7 @@ import {
   abyssRifts,
   bossPhaseUpdate,
 } from './BossMechanics';
-import { bossPressure, bossSignature } from './BossSignatures';
+import { bossPressure, bossSignature, hugPulse } from './BossSignatures';
 import { bossPoiseTick, bossPoiseDamageMult, bossPoiseHit, createBossPoise, type BossPoiseState } from './BossPoise'; // [boss-poise]
 import {
   updateGraveHound,
@@ -612,7 +613,9 @@ export class Monster implements MonsterContext {
     const bossRow = BOSS_PARTY_HP_WEIGHT[this.partySize];
     const hpExtra = isBoss && bossRow ? bossRow[Math.min(bossRow.length, f) - 1] : extra;
     const hpScale = 1 + hpExtra * (isBoss ? PARTY_SCALE.bossHp : PARTY_SCALE.monsterHp * share);
-    const atkScale = isBoss ? BOSS_PARTY_ATTACK[this.partySize] ?? 1 : 1 + extra * PARTY_SCALE.attack * share;
+    // Kalabalık takımın ilk katları biraz daha dişli (PARTY_EARLY_ATTACK; boss değil).
+    const early = isBoss ? 1 : partyEarlyAttack(f, this.partySize);
+    const atkScale = isBoss ? BOSS_PARTY_ATTACK[this.partySize] ?? 1 : (1 + extra * PARTY_SCALE.attack * share) * early;
     this.state.maxHp = Math.floor(this.state.maxHp * hpScale);
     this.state.hp = this.state.maxHp;
     // Compound onto the already floor-scaled attack. Recomputing from base stats
@@ -1112,6 +1115,10 @@ export class Monster implements MonsterContext {
       this.state.velocity.y = 0;
       return null;
     }
+
+    // Yakın Nabız (BOSS_TUNING.hug*): counts mid-swing and mid-cast too, so it runs
+    // before the attack-in-flight returns below (stagger windows stay safe).
+    if (!this.hidden && this.phaseShiftTicks <= 0 && this.state.targetPlayerId !== null && this.monsterType.startsWith('boss_')) hugPulse(this, players);
 
     // A telegraphed area attack also commits the monster — it plants and casts.
     if (this.pendingAoe) {

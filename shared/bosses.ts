@@ -540,6 +540,22 @@ export const BOSS_TUNING = {
   reachCircleRadius: 1.4,
   reachCircleDelay: 10,
   reachDamageMult: 0.8,
+  /**
+   * Yakın Nabız (sarılana ceza): `hugFromFloor`. kattan (Derinlikler, Ateşin Kalbi) her boss,
+   * gövdesinin `hugReach` karesi yakınında son `hugTicks` tick'in çoğunu geçiren biri varsa
+   * kendi çevresine telegraflı bir çember (gövde + `hugRadius`) koyar; çemberden çıkan vurulmaz.
+   * Faz 0'dan çalışır: Karanmir'in açılış fazında dibinde duran 8. seviye savaşçı bir dakikada
+   * neredeyse hiç can kaybetmiyordu (canlı denetim). Uzaktaki menzilliyi görmez, onlara Uzak Erişim var.
+   */
+  hugFromFloor: 6,
+  hugReach: 1.5,
+  hugTicks: 50,
+  /** Kimse yakında değilken sayaç tick başına bu kadar geri sarar (hücum eden boss sayacı sıfırlamasın). */
+  hugUnwind: 0.34,
+  hugCooldown: 120,
+  hugRadius: 2.2,
+  hugArmTicks: 18,
+  hugDamageMult: 0.95,
   desperationAttackMult: 1.15,
   desperationSpeedMult: 1.2,
   /** Derin Zindan boss'u: hiçlik çatlakları. */

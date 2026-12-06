@@ -73,7 +73,12 @@ açıklama seçicide).
 kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı), her boss'a (Bekçi dahil) `BOSS_FLOOR_HP` + `BOSS_FLOOR_ATTACK`, tek kişide
 `SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP_BY_FLOOR` / `SOLO_BOSS_ATTACK` (0.44; davranış `SOLO_BOSS_TUNING`, `.claude/rules/bosses.md`), takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
 `PARTY_SCALE_BY_FLOOR` (boss'lar `PARTY_SCALE.bossHp` 0.7 can × `BOSS_PARTY_HP_WEIGHT` — takım boyu × kat başına fazladan oyuncu, 1-2. katta düz n-1, 3. kattan
-gerçek dövüş süresine göre —, saldırı takım boyuna göre `BOSS_PARTY_ATTACK` 2: 0.7 · 3: 0.85 · 4: 1). Kat değiştiricisi, yol ve kat olayı
+gerçek dövüş süresine göre —, saldırı takım boyuna göre `BOSS_PARTY_ATTACK` 2: 0.7 · 3: 0.85 · 4: 1). **Kalabalık takımın ilk
+katları** `PARTY_EARLY_ATTACK` (4 kişi, 1-3. kat, yalnız sıradan canavar): saldırıya ek çarpan 1.2 · 1.12 · 1.12 (3 kişinin
+1. katı zaten tek kişiden sert, ona eklenmez) — dört kahraman 1-2. katı hasarsız geçiyordu (elit şansına dokunulmaz: fazladan elit üreticinin zar
+akışını kaydırıp sonraki katları da oynatır);
+`check:bots` "Balance" bölümü takımın 1-2. kat sıradan odalarındaki en derin can düşüşünü (üyelerin ortalaması, koşuların medyanı)
+%20-65 bandında tutar. 1-3 kişi bu tablodan etkilenmez. Kat değiştiricisi, yol ve kat olayı
 boss canını çarpımla en çok `BOSS_MODIFIER_HP_CAP` (×1.25) büyütür, küçültmez (Sürü boss'a dokunmaz; `Monster.scaleModifierHp`). Sayılar
 `check:bossfight` (gerçek dövüş) ve `check:power`'ın eğri denetimlerine göre ayarlı — değiştirince ikisini de koş.
 
