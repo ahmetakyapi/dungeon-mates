@@ -69,7 +69,8 @@ export function addDecorLights(
     const spr = softLight(b.color);
     if (spr) {
       const r = b.r * 1.25;
-      l.globalAlpha = (bossActive ? 0.4 : 0.18) + Math.sin(t * 1.6) * 0.06;
+      // [boss-sigil] Soft: at 0.4 the light lit the sigil's red rings like a telegraph round the boss.
+      l.globalAlpha = (bossActive ? 0.24 : 0.16) + Math.sin(t * 1.6) * 0.04;
       l.drawImage(spr, b.cx + ox - r, b.cy + oy - r, r * 2, r * 2);
     }
   }
@@ -172,7 +173,10 @@ export function renderSigilPulse(ctx: CanvasRenderingContext2D, decor: Decor, ca
   if (!b) return;
   const s = decor.sigilCanvas();
   if (!s) return;
-  const a = active ? 0.13 + Math.sin(t * 2.2) * 0.06 : 0.06 + Math.sin(t * 1.2) * 0.03;
+  // [boss-sigil] Additive over the dark floor, the old 0.07-0.19 made the
+  // sigil's concentric rings glow red round Kael and Karanmir, where they read
+  // as an unexplained attack ring. A slow, faint breath now.
+  const a = active ? 0.05 + Math.sin(t * 1.4) * 0.02 : 0.035 + Math.sin(t * 1.2) * 0.015;
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = Math.max(0, a);
   ctx.drawImage(s, b.sx - camX, b.sy - camY, b.size, b.size);

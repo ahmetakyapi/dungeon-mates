@@ -377,6 +377,15 @@ export type ArtPose = {
   /** Elite aura colour and strength (0 = none). */
   aura: string;
   auraAlpha: number;
+  /**
+   * [boss-pose] 0..1 casting crouch: the wind-up shape without the red glow
+   * (a boss arming ground dangers, read from the danger list, not attackPhase).
+   */
+  cast: number;
+  /** [boss-pose] 0..1 rear-up of a phase change (roar beat): rises, holds, comes down. */
+  rear: number;
+  /** [boss-pose] Idle breathing strength: 0 the family default, 1 a boss's heave, ~0.5 a big monster. */
+  breath: number;
   /** Out: how high the body floats / hops this frame (logical px), for the shadow. */
   outLift: number;
   /** Out: footfall counter (whole strides); the renderer puts dust on heavy steps. */
@@ -385,7 +394,7 @@ export type ArtPose = {
 
 export const ART_POSE: ArtPose = {
   time: 0, fam: FAM_BIPED, speed: 1, hit: 0, hitDX: 0, flash: 0, offX: 0, offY: 0, rot: 0, windup: 0, strike: 0,
-  recover: 0, knock: 0, flip: 0, spawn: 1, alpha: 1, casting: 0, exposed: 0,
+  recover: 0, knock: 0, flip: 0, spawn: 1, alpha: 1, casting: 0, exposed: 0, cast: 0, rear: 0, breath: 0,
   glow: '#ff5a3c', burn: 0, freeze: 0, poison: 0, enrage: 0, aura: '#fbbf24', auraAlpha: 0, outLift: 0, outStep: 0,
 };
 
@@ -393,7 +402,7 @@ export const ART_POSE: ArtPose = {
 export function resetArtPose(time: number): ArtPose {
   const p = ART_POSE;
   p.time = time; p.fam = FAM_BIPED; p.speed = 1; p.hit = 0; p.hitDX = 0; p.flash = 0; p.offX = 0; p.offY = 0; p.rot = 0;
-  p.windup = 0; p.strike = 0; p.recover = 0; p.knock = 0;
+  p.windup = 0; p.strike = 0; p.recover = 0; p.knock = 0; p.cast = 0; p.rear = 0; p.breath = 0;
   p.flip = 0; p.spawn = 1; p.alpha = 1; p.casting = 0; p.exposed = 0; p.burn = 0; p.freeze = 0; p.poison = 0; p.enrage = 0;
   p.auraAlpha = 0; p.outLift = 0; p.outStep = 0;
   return p;
@@ -587,6 +596,24 @@ export function solveArtPose(
     }
   }
 
+  // --- [boss-pose] Idle breathing: a big body heaves, shoulders lift and settle ---
+  if (P.breath > 0 && !moving) {
+    const b = Math.sin(t * 1.7);
+    sy += b * 0.034 * P.breath;
+    sx -= b * 0.016 * P.breath;
+    bend += Math.sin(t * 1.7 + 0.7) * h * 0.014 * P.breath;
+  }
+
+  // --- [boss-pose] Phase change: rear up and tall, lean back, then come down ---
+  if (P.rear > 0) {
+    const r = P.rear * P.rear * (3 - 2 * P.rear);
+    sy += 0.13 * r; sx -= 0.07 * r;
+    hop += h * 0.07 * r;
+    rot -= 0.09 * r * dir;
+    bend -= dir * h * 0.05 * r;
+    if (P.rear > 0.85) ox += Math.sin(P.time * 55) * 0.8; // the roar shakes it
+  }
+
   // --- Boss open window: exhaustion sags and pants, a broken guard reels ---
   if (P.exposed > 0) {
     const broken = P.exposed >= 2;
@@ -600,7 +627,8 @@ export function solveArtPose(
   }
 
   // --- Attack: anticipation → strike → follow-through, shaped per family ---
-  const wu = P.windup;
+  // [boss-pose] A cast crouch takes the wind-up shape; only a real wind-up glows (S.wu below).
+  const wu = P.windup > P.cast ? P.windup : P.cast;
   const st = P.strike;
   if (wu > 0) {
     const e = wu * wu * (3 - 2 * wu);
@@ -716,7 +744,7 @@ export function solveArtPose(
   S.x = cx + ox + P.offX;
   S.y = footY - hop - lift + P.offY;
   S.sx = sx; S.sy = sy; S.rot = rot + P.rot; S.dir = dir;
-  S.bend = bend; S.alpha = alpha; S.h = h; S.wu = wu;
+  S.bend = bend; S.alpha = alpha; S.h = h; S.wu = P.windup;
   S.bw = w * (1 + 2 * token.padX);
   S.bh = h * (1 + 2 * token.padY);
   S.bx = -S.bw / 2;

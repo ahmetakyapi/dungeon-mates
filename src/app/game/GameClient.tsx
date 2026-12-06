@@ -1252,9 +1252,15 @@ function GamePage() {
     prevComboTierRef.current = tier;
   }, [players, playerId, sound]);
 
-  // Boss phase music layering + visual burst on phase transition
+  // Boss phase music layering + visual burst on phase transition.
+  // Once per event: `gameState` is a dependency (for the boss position) and
+  // changes every snapshot, which re-fired the burst 20 times a second for the
+  // rest of the phase: stacked red shockwave rings round the boss, a red flash,
+  // hitstop and a music duck on loop.
+  const firedBossPhaseRef = useRef<typeof bossPhaseEvent>(null);
   useEffect(() => {
-    if (!bossPhaseEvent) return;
+    if (!bossPhaseEvent || firedBossPhaseRef.current === bossPhaseEvent) return;
+    firedBossPhaseRef.current = bossPhaseEvent;
     sound.playBossPhaseMusic(bossPhaseEvent.phase);
     sound.duckMusic(600, 0.35);
 

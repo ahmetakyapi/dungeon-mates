@@ -84,7 +84,10 @@ ipuçları (WASD / Boşluk / Q; `dm-guide-hints-v1`, bir kez). Etkileşim vurgus
 dünyaya bağlı yumuşak maskeyle karıştırılır (`PaintedWorld.blendWear`, yalnız pişirmede).
 
 **Canavar görselleri**: `public/art/tokens/` dosyalarının beyaz çıkartma kenarı çevrimdışı temizlendi
-(`python3 scripts/defringe-tokens.py`, tekrar çalıştırmak güvenli). `EntityArt` yüklerken ince koyu dış çizgi,
+(`python3 scripts/defringe-tokens.py`, tekrar çalıştırmak güvenli; landing aynı dosyaları kullanır). İkinci geçiş (`seams`,
+scipy ister): arka plana değen açık bileşenler — kağıt beyazı (ortalama en küçük kanal ≥232, gövdenin ≤%2'si; beyaz kafatası
+kalır) ya da ince saçak (hiçbir pikseli 4 px'ten derin değil; krem/açık gri dahil) — dış 3 px'i saydam, kağıdın derini en yakın
+boyanın koyu tonuyla dikiş olur (örümcek bacak araları, Karanmir tacı, hayalet kenarı). `EntityArt` yüklerken ince koyu dış çizgi,
 hafif kontrast ve alt kenarda eğrisel solma pişirir (tuval dolgusu `padX/padY`), yarıya inen kopyalar
 (`bodyMips`) hazırlar; çizim karenin yoğunluğuna (`setArtDensity`, renderer: `renderScale × zoom`) göre
 uygun kopyayı seçer (tek adımda büyük küçültme bloklaşıyordu). Takım arkadaşlarının ayağında parti renginde
@@ -114,6 +117,10 @@ kahraman her zaman** sonra. Pozu `captureSolved` ile saklanır, parçacık, efek
 kenarlarından sonra pişmiş çift bantlı (koyu dış + açık iç) siluet halkası (`drawCapturedRing`, sisle gizliyse yok)
 çizilir — bir kahraman önündeyse daha belirgin; kahraman üst geçişinde (`heroOverlay`) halka kahramanların da üstüne. Kahramanlar arasında yerel
 kahraman en son çizilir; üstüne binen müttefik yarı saydam (`ALLY_OVERLAP`), yerelin altında net altın halka.
+**Boss üstündeki kahraman** (`[hero-over-boss]`): boss'tan sonra çizilen (part 2) ve boyanmış gövde kutusuna (`bossRingRect`)
+binen kahramanın arkasına pişmiş yumuşak koyu elips (`HERO_POOL_*`; gövde kahramanın çevresinde kararır) ve önüne açık
+renkli siluet kenarı (`SpriteRenderer.drawHeroRim`, kare tuvali başına WeakMap'te pişer, `HERO_RIM_PX` 1,25) — müttefikte
+daha soluk. Aynı paletteki boss'larda (Dorvan turuncu, Karanmir kırmızı-altın) kahraman gövdenin içinde kayboluyordu.
 
 **Telegraf kalabalığı**: ekranda 2'den çok canavar telegrafı varken yalnız en yakında inenler (`TELEGRAPH_LEAD_BAND`)
 güçlü, gerisi ince/soluk ve efekt üstü kenar geçişinde yeniden çizilmez; boss telegrafı turuncu, kalın, çift kenarlı.
@@ -127,7 +134,14 @@ küçük daireler tek ince kenar; efekt üstü kenar geçişi şeritlerden yaln�
 rengi aynı — sekiz üst üste şeridin her biri üç çizgiyle karmaşa gibi okunuyordu. Uyum halkası, bağ ışını ve havadaki adı
 (`CoopFx`) yalnız en genç uyumun, daha ince ve soluk: dört kişilik boss dövüşünde Çapraz Ateş birkaç vuruşta bir tetiklenip boss'un
 çevresinde telegraf gibi okunan kırmızı iç içe elipsler yığıyordu. Keşfedilmemiş alan opak ama zifiri değil: duvar zeminden bir ton açık (`FOG_WALL_*`),
-haritanın silueti seçilir, içindekiler görünmez.
+haritanın silueti seçilir, içindekiler görünmez. `[world-light]`: ekran ~%60 siyahtı — keşfedilmemiş renkler bir ton açık
+(`FOG_FLOOR_*`, `FOG_VOID_*`), görülmüş ama görüş dışı örtü `FOG_SEEN_ALPHA` 92 (118'di), sis bulanıklığı `FOG_BLUR_TAP` 4
+(bir karo; 3'tü), boss karartması 0,03 ve köşe kararması 0,14 / 0,1. Sunucu `VISION_RADIUS` aynı.
+**Boss mührü** (`[boss-sigil]`, `Decor.drawSigil`, `Lighting`): mührün iç içe halkaları toplamsal nabızla Kael ve Karanmir'in
+çevresinde kırmızı saldırı halkası gibi parlıyordu; çizgi 0,3, rün halkası 0,32, nabız 0,03-0,07, mühür ışığı 0,24.
+Asıl kırmızı halka yığını `GameClient.tsx`'teki boss evresi effect'iydi: bağımlılıkta `gameState` olduğu için
+`triggerBossPhase` (90 px `#ef4444` halkalar, kırmızı flaş, hitstop, müzik kısma) her karede yeniden çalışıyordu; artık
+`firedBossPhaseRef` ile her `bossPhaseEvent` bir kez tetiklenir.
 
 **Dünya yazısı yerleşimi** (`WorldText.layout`, çizimden önce): ad etiketleri önce yerleşir, sonra yerdeki eşya adları (üst
 üste binen yukarı dizilir, aynı ad aynı yerde birleşir), en son savaş sözleri ("Denge Kırıldı!") hepsinden yukarı kayar.
@@ -151,14 +165,21 @@ kurulan tehlike kenarları efektlerin üstüne yeniden çizilir. Hasar olayları
 
 **Canavar animasyonu** (`EntityArt`, GameRenderer'da `[anim]` kancaları): her tür bir hareket ailesinde
 (`motionFamily`: biped, slime zıplar/titrer, iskelet kesik adım + takırtı, uçan süzülür/eğilir, ruh sürüklenir,
-ağır basar — adımda toz, boss'ta hafif sarsıntı —, büyücü süzülür/nabız atar, dört ayaklı dörtnala). `solveArtPose`
+ağır basar — adımda toz, boss'ta hafif sarsıntı —, büyücü süzülür/nabız atar, dört ayaklı dörtnala).
+**Boss anahtar pozları** (`[boss-pose]`, yeni socket olayı yok): imza hamleleri `attackPhase` değil yer tehlikesi kurduğu için
+boyanmış boss kıpırdamıyordu. Karede en çok kurulmuş tehlikenin ilerlemesi (`bossArm`) yumuşatılıp `pose.cast` olur (hazırlık
+şekli, kırmızı parıltısız; `BOSS_CAST_DEPTH`); kurulmaya yakın biri patlayınca vuruş atılımı; `bossPhase` değişimi ya da
+`phaseShift` şaha kalkma (`pose.rear`: `REAR_UP/HOLD/DOWN_MS`); kritik vuruş geri tepme eğimi; durunca nefes (`pose.breath`:
+boss 1, kutusu ≥1,4 olan canavar 0,5). `solveArtPose`
 → gölge (`outLift` ile küçülür) → `drawSolvedArt`; resim 4 yatay şeritte kaydırılarak eğilir (`bend`). Saldırı
 aileye göre hazırlık → vuruş → toparlanma (`recover`, sunucu `attackPhase/attackProgress`), vuruşta tepe darbe
 yönüne savrulur, itilmede eğilir, dönüş daralıp ters yüze geçer, boss açığında sendeler + sıcak ton. Ölüm
 `deathStyle`: kemik/taş parçalanır, gövde darbe yönüne yığılır, slime yayılır, uçan düşüp seker, ruh ışığa
 dönüşür (`CombatFx.corpse`, sabit havuz). Kalabalıkta: yerel vuruşun halkası/parlaması büyük, başkalarınınki
 ince ve soluk doğar (`CombatFx.setDim`: 2 kişi `OTHERS_FX_DIM` 0,62, 4 kişi 0,4; daha az kıvılcım, kamera yalnız yerel
-kritikte sarsılır); sayılar hedef başına birikir (`DMG_MERGE_WINDOW`; boss'ta `[boss-numbers]`: sayılar boyanmış başın üstünde, darbe yönünün
+kritikte sarsılır); sayılar hedef başına birikir (`[dmg-clear]`: ekranda en çok `MAX_DAMAGE_NUMBERS` 12, kalabalık eşiği `DMG_CROWDED` 7;
+kahramanın aldığı hasar figürün solunda, şifa sağında başlar (`HERO_NUM_SIDE`), başka hedefin sayısı yerel kahramanın gövde
+kutusunda doğmaz, yana kayar; `DMG_MERGE_WINDOW`; boss'ta `[boss-numbers]`: sayılar boyanmış başın üstünde, darbe yönünün
 yanında, bütün düz vuruşlar tek toplamda `BOSS_DMG_MERGE_WINDOW`, en çok `BOSS_DMG_LIVE` sayı, başkasının düz vuruşu yalnız
 var olana eklenir; boss'un vuruş parlaması `BOSS_FLASH_GAP_MS`'de bir ve soluk — takım dövüşünde boss beyaza boğulmuyordu), başkalarının sayısı küçük/soluk ve ekran doluyken
 (`DMG_CROWDED`) eklenmez; yerel öldürmede beyaz pop + `playKillConfirm`; denge kırılınca hitstop + `slam`
