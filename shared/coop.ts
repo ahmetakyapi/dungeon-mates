@@ -319,14 +319,15 @@ export const GHOST_TUNING = {
 export const PLAYER_SPACING = {
   /**
    * Bu mesafenin altında iki ayaktaki kahraman birbirini iter (karo). Çizilen
-   * kahraman ~1,3 karo geniş: 1,6 ile dört kişi dört ayrı figür okunur.
+   * kahraman ~1,3-1,5 karo geniş, ad etiketi daha geniş: 1,6'da dört kişi tek
+   * yumak gibi okunuyordu (etiketler ve çubuklar üst üste); 2,0 ile dört ayrı figür.
    */
-  minDist: 1.6,
+  minDist: 2.0,
   /**
-   * Dikey mesafenin sayıldığı oran: kahraman eninden uzun, dikine üst üste duran ikisi 1,6'da hâlâ
-   * örtüşür — dikine çift ~2,1 karoda (1,6 / 0,77) ayrışmış sayılır.
+   * Dikey mesafenin sayıldığı oran: kahraman eninden uzun, dikine üst üste duran ikisi yatay
+   * eşikte hâlâ örtüşür — dikine çift ~2,5 karoda (2,0 / 0,8) ayrışmış sayılır.
    */
-  vertical: 0.77,
+  vertical: 0.8,
   /** Yerde kanayan iki kahraman arası (yatan figür daha geniş, kaldıran arada durabilsin). */
   downedDist: 1.5,
   /** Örtüşmenin bu oranı bir tick'te düzeltilir. */

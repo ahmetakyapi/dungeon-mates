@@ -91,6 +91,22 @@ const CTX_EXPLORE = 1;
 const CTX_FIGHT = 0.93;
 const CTX_BIG_FIGHT = 0.88;
 const CTX_BOSS = 0.86;
+/**
+ * [camera-party] A full party (4 heroes framed) in a fight pulls back to these
+ * instead: desktop 1.12 × 0.714 ≈ 0.80 in a fight, × 0.67 ≈ 0.75 against a
+ * boss. Scaled by how many teammates are framed (solo: unchanged) and a little
+ * by how far apart they stand (a tight knot needs less room than a spread line).
+ */
+const CTX_FIGHT_PARTY = 0.714;
+const CTX_BIG_FIGHT_PARTY = 0.7;
+const CTX_BOSS_PARTY = 0.67;
+/** Group extent (world px, the larger axis) at which the spread share is full. */
+const PARTY_SPREAD_LO = 2 * T;
+const PARTY_SPREAD_HI = 6 * T;
+/** Share of the party pull-back a tight knot still gets (the rest follows the spread). */
+const PARTY_SPREAD_BASE = 0.6;
+/** Hard floor while a party fights (ZOOM_MIN stays the floor otherwise). */
+const ZOOM_MIN_PARTY = 0.64;
 
 type BeatDef = { amp: number; attack: number; hold: number; release: number; shake: number; shakeMs: number };
 const BEATS: Record<CameraBeat, BeatDef> = {
@@ -162,6 +178,7 @@ export class Camera {
   private baseZoom = 1;
   private userZoom = 1;
   private _inBossRoom = false;
+  private _partyFight = 0;
   // Beat envelope
   private beatAmp = 0;
   private beatT = 0;
@@ -209,6 +226,16 @@ export class Camera {
   /** Pinch / settings zoom, a multiplier on the base (1 = default). */
   setZoom(zoom: number): void {
     this.userZoom = Math.max(0.75, Math.min(1.35, zoom));
+  }
+
+  /**
+   * [camera-party] Share of the party-fight pull-back this device takes (1
+   * desktop). A phone screen is small: heroes at the full desktop pull-back
+   * were ~23 CSS px tall, so phones take about half of it.
+   */
+  private partyStrength = 1;
+  setPartyStrength(k: number): void {
+    this.partyStrength = Math.max(0, Math.min(1, k));
   }
 
   setReducedMotion(on: boolean): void {
@@ -469,12 +496,14 @@ export class Camera {
     // --- what has to be in shot ---
     let minX = this.fx, maxX = this.fx, minY = this.fy, maxY = this.fy;
     let spread = false;
+    let framed = 0;
     for (let i = 0; i < this.frameN; i++) {
       const px = this.frameX[i], py = this.frameY[i];
       const dx = px - this.fx, dy = py - this.fy;
       const d2 = dx * dx + dy * dy;
       if (d2 > FRAME_RANGE_WIDE * FRAME_RANGE_WIDE) continue;
       if (d2 > FRAME_RANGE * FRAME_RANGE) spread = true;
+      framed++;
       if (px < minX) minX = px; if (px > maxX) maxX = px;
       if (py < minY) minY = py; if (py > maxY) maxY = py;
     }
@@ -489,10 +518,21 @@ export class Camera {
     }
 
     // --- zoom: base × context × pinch, then pull back to fit the group ---
-    const ctx = this._inBossRoom || this.arenaOn || bossNear ? CTX_BOSS
+    const bossCtx = this._inBossRoom || this.arenaOn || bossNear;
+    let ctx = bossCtx ? CTX_BOSS
       : this.threat >= 7 ? CTX_BIG_FIGHT
       : this.threat >= 2 ? CTX_FIGHT
       : CTX_EXPLORE;
+    // [camera-party] Party size × spread: 2 heroes a third of the way, 4 all of it.
+    let partyK = 0;
+    if (ctx < CTX_EXPLORE && framed > 0) {
+      const ext = Math.max(maxX - minX, maxY - minY);
+      const sk = Math.max(0, Math.min(1, (ext - PARTY_SPREAD_LO) / (PARTY_SPREAD_HI - PARTY_SPREAD_LO)));
+      partyK = Math.min(1, framed / 3) * (PARTY_SPREAD_BASE + (1 - PARTY_SPREAD_BASE) * sk) * this.partyStrength;
+      const party = bossCtx ? CTX_BOSS_PARTY : this.threat >= 7 ? CTX_BIG_FIGHT_PARTY : CTX_FIGHT_PARTY;
+      ctx += (party - ctx) * partyK;
+    }
+    this._partyFight = partyK;
     let want = this.baseZoom * this.userZoom * ctx;
     // Group extent with a margin of ~3 tiles around it (heads, telegraphs).
     const spanX = maxX - minX + 6 * T;
@@ -503,9 +543,10 @@ export class Camera {
     );
     if (fit < want) want = fit;
     const rest = this.baseZoom * this.userZoom;
-    const zMin = spread
+    let zMin = spread
       ? Math.min(ZOOM_MIN, Math.max(PARTY_ZOOM_ABS, rest * PARTY_ZOOM_SHARE))
       : Math.min(ZOOM_MIN, rest);
+    if (partyK > 0) zMin = Math.min(zMin, ZOOM_MIN + (ZOOM_MIN_PARTY - ZOOM_MIN) * partyK);
     want = Math.max(zMin, Math.min(ZOOM_MAX, want));
     if (this.beatDef) {
       this.beatT += dt;
@@ -664,6 +705,14 @@ export class Camera {
   /** Current zoom (context × pinch × beat pulse). */
   get zoom(): number {
     return this._zoom * (1 + this.currentBeat());
+  }
+
+  /**
+   * [camera-party] 0..1: how much of the party-fight pull-back is applied
+   * (0 solo / exploring). The renderer quiets teammates' name tags and bars with it.
+   */
+  get partyFight(): number {
+    return this._partyFight;
   }
 
   get isBossRoom(): boolean {

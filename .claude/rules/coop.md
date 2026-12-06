@@ -77,10 +77,12 @@ bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectile
   `objectivesBlockedBy`: "Kimse Düşmesin" varken kat hedefi "Kırılmayan Zincir" olmaz; `FloorDirector.rollObjective`
   aynı zarla sıradakine kayar, tohumlu modlar tohumlu kalır).
 - **Takım ayrışması** (`server/PlayerSpacing.ts`, sayılar `PLAYER_SPACING`, GameRoom'da `[spacing]` kancası): ayaktaki
-  kahramanlar `minDist` (1,6 karo, çizilen kahramandan geniş) altında yumuşakça itilir (tick başına ≤`maxPush`, bot insana
+  kahramanlar `minDist` (2,0 karo; 1,6'da dört kişi etiketleri ve çubuklarıyla tek yumak okunuyordu) altında yumuşakça itilir (tick başına ≤`maxPush`, bot insana
   yol verir, duvar/lav/kilitli kapıya girmez; takla, ruh, `away` hariç); bir eksende duvara çarpan itme serbest eksene geçer
-  (`slide`: koridorda ard arda dizilirler); dikey mesafe `vertical` (0,77) oranında sayılır (dikine çift ~2,1 karoda ayrışır); yerde kanayanlar yalnız birbirinden ayrışır (`downedDist`, kaldıran üstünde
-  durabilir); botlar insandan biraz daha açık durur (`BOT_SPACING*`).
+  (`slide`: koridorda ard arda dizilirler); dikey mesafe `vertical` (0,8) oranında sayılır (dikine çift ~2,5 karoda ayrışır); yerde kanayanlar yalnız birbirinden ayrışır (`downedDist`, kaldıran üstünde
+  durabilir); botlar insandan biraz daha açık durur (`BOT_SPACING*`: 2,2 · dövüşte 1,9 · insana dövüşte 2,2). Bot insanın `BOT_TUNING.followNear` (2,2)
+  yakınında durur: `minDist`'in altında kalırsa durduğu yerden insanı iter, bekleyen insan kayar.
+  Kamera 3-4 kişilik dövüşte daha geniş açar ve arkadaş etiketlerini sadeleştirir: `.claude/rules/rendering.md` → Kamera.
 - **Takım kararları** (`CoopDock`: ödül oyu, silah zarı) oyun alanında değil sol sütunda parti çerçevelerinin altında
   (dik telefonda başlığın altında), telefonda tek satır; dövüşte çipe katlanır, çip açar; V oyu sırayla değiştirir.
   Bekleyen kart seçimi çipi (`BuildPickChip`) de aynı sütunda.
