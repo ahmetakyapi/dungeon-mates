@@ -29,6 +29,36 @@ const COACH_MS = 6500;
 const PROMPT_RADIUS = 1.7;
 
 type Chip = { id: number; icon: IconName; title: string; text?: string; color: string };
+type Lore = { id: number; pageId: string; who: string };
+/** One thing waiting for the phone's single transient slot. */
+type Slot = { kind: 'chips'; chips: Chip[] } | { kind: 'lore'; lore: Lore };
+
+/** Most items waiting for the slot; older chips drop first, pages never. */
+const QUEUE_MAX = 4;
+
+/**
+ * Notes already handled, by entry identity. Module scope on purpose: the
+ * socket hook keeps the last few notes in its list, and FloorNotes unmounts
+ * and mounts again (shop, boss intro, reconnect). With a per-mount counter
+ * every remount replayed those notes, so a Kayıp Sayfa read on the floor came
+ * back again and again, through the boss fight. Each note shows once.
+ */
+const handledNotes = new WeakSet<object>();
+
+/** Phone (upright or held sideways): one slot, cards wait their turn. */
+const COMPACT_QUERY = '(max-height: 499px), (max-width: 699px) and (orientation: portrait)';
+
+function useCompactSlot(): boolean {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(COMPACT_QUERY);
+    const read = () => setCompact(mq.matches);
+    read();
+    mq.addEventListener('change', read);
+    return () => mq.removeEventListener('change', read);
+  }, []);
+  return compact;
+}
 
 function noteChip(n: Entry, players: GameState['players'], selfId: string): Chip | null {
   const who = n.playerId ? (n.playerId === selfId ? 'Sen' : players[n.playerId]?.name ?? 'Biri') : '';
@@ -68,13 +98,19 @@ function propPrompt(p: FloorPropState, roomCleared: boolean): { name: string; de
  * yönlendirme (bu cihazda bir kez; modal yok).
  */
 export function FloorNotes({ notes, gameState, player, isTouchDevice = false, slot }: FloorNotesProps) {
+  const compact = useCompactSlot();
+  const compactRef = useRef(compact);
+  compactRef.current = compact;
+  // Desktop: chips under the floor title, the page card bottom-left (they never meet).
   const [chips, setChips] = useState<Chip[]>([]);
-  const [lore, setLore] = useState<{ id: number; pageId: string; who: string } | null>(null);
+  // Pages wait for each other everywhere; on a phone chips wait for them too.
+  const [queue, setQueue] = useState<Slot[]>([]);
+  const [active, setActive] = useState<Slot | null>(null);
   const [coach, setCoach] = useState<{ id: string; text: string } | null>(null);
-  const seenRef = useRef(0);
   const nearHinted = useRef<number>(-1);
   const coachTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const loreTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const slotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chipTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const [objFresh, setObjFresh] = useState(false);
   const freshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -86,16 +122,56 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
     coachTimer.current = setTimeout(() => setCoach(null), COACH_MS);
   };
 
+  const enqueue = (item: Slot): void => {
+    setQueue((prev) => {
+      const next = [...prev, item];
+      while (next.length > QUEUE_MAX) {
+        const drop = next.findIndex((q) => q.kind === 'chips');
+        if (drop < 0) break;
+        next.splice(drop, 1);
+      }
+      return next;
+    });
+  };
+
+  const pushChip = (chip: Chip, keep = 1): void => {
+    if (compactRef.current) { enqueue({ kind: 'chips', chips: [chip] }); return; }
+    setChips((prev) => [...prev.slice(-keep), chip]);
+    const t = setTimeout(() => { chipTimers.current.delete(t); setChips((prev) => prev.filter((c) => c.id !== chip.id)); }, NOTE_MS);
+    chipTimers.current.add(t);
+  };
+
+  // The slot: the next item shows when the current one has had its time; it
+  // always expires (the timer is the only way in, and it is set with the item).
   useEffect(() => {
-    const fresh = notes.filter((n) => n._id > seenRef.current);
-    if (fresh.length === 0) return;
-    seenRef.current = fresh[fresh.length - 1]._id;
-    for (const n of fresh) {
+    if (active || queue.length === 0) return;
+    const [head, ...rest] = queue;
+    let item = head;
+    let remaining = rest;
+    // Two chips in a row share the slot (as on desktop), a page stands alone.
+    if (head.kind === 'chips' && rest[0]?.kind === 'chips') {
+      item = { kind: 'chips', chips: [...head.chips, ...rest[0].chips].slice(-2) };
+      remaining = rest.slice(1);
+    }
+    setQueue(remaining);
+    setActive(item);
+    slotTimer.current = setTimeout(() => { slotTimer.current = null; setActive(null); }, item.kind === 'lore' ? LORE_MS : NOTE_MS);
+  }, [active, queue]);
+
+  // Turning the phone sideways mid-card: desktop chips move into the queue.
+  useEffect(() => {
+    if (!compact || chips.length === 0) return;
+    enqueue({ kind: 'chips', chips });
+    setChips([]);
+  }, [compact, chips]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    for (const n of notes) {
+      if (handledNotes.has(n)) continue;
+      handledNotes.add(n);
       if (n.kind === 'lore' && n.pageId && LORE_PAGE_BY_ID[n.pageId]) {
         const who = n.playerId ? (n.playerId === player.id ? 'Sen buldun' : `${gameState.players[n.playerId]?.name ?? 'Biri'} buldu`) : '';
-        setLore({ id: n._id, pageId: n.pageId, who });
-        if (loreTimer.current) clearTimeout(loreTimer.current);
-        loreTimer.current = setTimeout(() => setLore(null), LORE_MS);
+        enqueue({ kind: 'lore', lore: { id: n._id, pageId: n.pageId, who } });
         showCoach('lore_first', 'Kayıp Sayfalar Kodeks\'e yazılır; ana sayfadan, lobiden ya da oyun sonundan okuyabilirsin.');
         continue;
       }
@@ -109,16 +185,15 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
       }
       if (n.kind === 'setpiece_enter') showCoach('setpiece_first', 'Perde odası her perdede başka: Yüzey\'de lahitler, Derinlikler\'de kristaller, Ateşin Kalbi\'nde kor bacaları.');
       const chip = noteChip(n, gameState.players, player.id);
-      if (!chip) continue;
-      setChips((prev) => [...prev.slice(-1), chip]);
-      setTimeout(() => setChips((prev) => prev.filter((c) => c.id !== chip.id)), NOTE_MS);
+      if (chip) pushChip(chip);
     }
   }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => {
     if (freshTimer.current) clearTimeout(freshTimer.current);
     if (coachTimer.current) clearTimeout(coachTimer.current);
-    if (loreTimer.current) clearTimeout(loreTimer.current);
+    if (slotTimer.current) clearTimeout(slotTimer.current);
+    for (const t of chipTimers.current) clearTimeout(t);
   }, []);
 
   const floor = gameState.floor;
@@ -136,8 +211,7 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
       if (nearHinted.current === key) return;
       nearHinted.current = key;
       const chip: Chip = { id: -key, icon: 'eye', title: 'Rüzgâr Sesi', text: 'Duvarlardan birinin ardı boş gibi', color: FLOOR_PROP_INFO.crack.color };
-      setChips((prev) => [...prev.slice(-2), chip]);
-      setTimeout(() => setChips((prev) => prev.filter((c) => c.id !== chip.id)), NOTE_MS);
+      pushChip(chip);
       showCoach('crack_first', 'Çatlak duvarı vurarak ya da yanında R\'ye basarak kır. Ardında hazine var.');
       return;
     }
@@ -164,7 +238,10 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
 
   const obj = floor?.objective;
   const secsLeft = obj?.deadlineTick !== undefined ? Math.max(0, Math.ceil((obj.deadlineTick - gameState.tick) / TICK_RATE)) : null;
+  // Desktop: chips keep their own row and pages use the slot; phone: the slot holds either.
+  const lore = active?.kind === 'lore' ? active.lore : null;
   const page = lore ? LORE_PAGE_BY_ID[lore.pageId] : null;
+  const shownChips = compact ? (active?.kind === 'chips' ? active.chips : []) : chips;
 
   const objectiveChip = obj && (
     <Panel
@@ -191,9 +268,9 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
     <>
       {objectiveChip && (slot ? createPortal(objectiveChip, slot) : <div className="fl-objective-float">{objectiveChip}</div>)}
 
-      <div className="fl-notes" aria-live="polite">
+      <div className="fl-notes" data-compact={compact ? '' : undefined} aria-live="polite">
         <AnimatePresence>
-          {chips.map((c) => (
+          {shownChips.map((c) => (
             <motion.div key={c.id} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, ease: EASE }}>
               <Panel hud className="gu gu-event-chip fl-chip" style={{ ['--c' as string]: c.color } as CSSProperties}>
                 <Icon name={c.icon} size={16} color={c.color} />
@@ -210,9 +287,11 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
           <motion.aside
             key={lore.id}
             className="fl-lore"
-            initial={{ opacity: 0, x: -24 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
+            data-compact={compact ? '' : undefined}
+            data-touch={isTouchDevice && !compact ? '' : undefined}
+            initial={compact ? { opacity: 0, y: 10 } : { opacity: 0, x: -24 }}
+            animate={compact ? { opacity: 1, y: 0 } : { opacity: 1, x: 0 }}
+            exit={compact ? { opacity: 0, y: 6 } : { opacity: 0, x: -16 }}
             transition={{ duration: 0.32, ease: EASE }}
             aria-label={`Kayıp Sayfa: ${page.title}`}
             data-lore-card

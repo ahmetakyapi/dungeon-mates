@@ -816,7 +816,8 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gu-hud[data-layout='landscape'] .gu-hud-map { grid-area: map; }
 .gu-hud[data-layout='landscape'] .gu-hud-res { grid-area: res; }
 .gu-hud[data-layout='landscape'] .gu-hud-tracker { grid-area: trk; }
-.gu-hud[data-layout='landscape'] .gu-toasts { position: fixed; left: 50%; top: calc(var(--st) + 64px); transform: translateX(-50%); align-items: center; }
+/* Toasts: under the centre column (floor title + boss bar), never on them. */
+.gu-hud[data-layout='landscape'] .gu-toasts { position: fixed; left: calc(var(--sl) + var(--tc-l, 226px)); right: calc(var(--sr) + var(--tc-r, 318px)); top: calc(var(--hud-tc-end, 72px) + 6px); align-items: center; }
 .gu-hud[data-layout='landscape'] .gh-party { flex-direction: row; flex-wrap: wrap; gap: 6px; padding-left: 4px; }
 .gu-hud[data-layout='landscape'] .gh-mate, .gu-hud[data-layout='portrait'] .gh-mate { width: auto; grid-template-columns: 26px; padding: 3px; border-radius: 999px; }
 .gu-hud[data-layout='landscape'] .gh-mate-face, .gu-hud[data-layout='portrait'] .gh-mate-face { width: 26px; height: 26px; }
@@ -825,7 +826,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gh-mate-avatar { position: relative; display: block; line-height: 0; }
 .gh-mate-ring { display: none; position: absolute; left: -3px; top: -3px; width: calc(100% + 6px); height: calc(100% + 6px); pointer-events: none; }
 .gu-hud[data-layout='portrait'] .gh-party { flex-direction: row; gap: 6px; padding-left: 4px; }
-.gu-hud-inline { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: calc(100vw - var(--sl) - var(--sr) - 116px); }
+.gu-hud-inline { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: calc(100vw - var(--sl) - var(--sr) - 128px); }
 .gu-hud-inline .gh-floor { align-items: flex-start; }
 .gu-hud-inline .gh-floor-extra { justify-content: flex-start; }
 
@@ -1230,7 +1231,7 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
    the map + resource group (not symmetric around the screen centre), so the
    floor pill never slides under the minimap. Long names ellipsize. */
 .gu-hud[data-layout='landscape'] .gu-hud-tc {
-  left: calc(var(--sl) + 226px); right: calc(var(--sr) + 318px); transform: none;
+  left: calc(var(--sl) + var(--tc-l, 226px)); right: calc(var(--sr) + var(--tc-r, 318px)); transform: none;
   width: auto; max-width: none; gap: 6px;
 }
 .gu-hud[data-layout='landscape'] .gu-hud-tc > * { max-width: 100%; }
@@ -1238,5 +1239,71 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
    (detail on tap / in the map), so the map never pushes into the centre. */
 .gu-hud[data-layout='landscape'] .gu-hud-tracker { max-width: 200px; }
 .gu-hud[data-layout='landscape'] .fl-objective-text small { display: none; }
-/* Downed strip and floor notes share the bottom gap on a landscape phone: notes step up. */
-html:has(.gh-downed[data-layout='landscape']) .fl-notes { bottom: calc(4% + 44px); }
+
+
+/* "Oda Temizlendi" (GameClient): a third down on desktop; on phones a small line
+   right under the top HUD (centre column sideways, whole top row upright), so it
+   never lands on the boss bar, the map or the page card in the bottom slot. */
+.gh-cleared { top: 33%; left: 0; right: 0; }
+@media (max-height: 499px) and (orientation: landscape) {
+  .gh-cleared { top: calc(var(--hud-tc-end, 90px) + 6px); left: calc(max(8px, env(safe-area-inset-left)) + var(--tc-l, 226px)); right: calc(max(8px, env(safe-area-inset-right)) + var(--tc-r, 318px)); }
+  .gh-cleared .gu-panel { padding: 3px 12px 4px; gap: 8px; }
+  .gh-cleared .gu-title { font-size: 18px !important; }
+  .gh-cleared svg { width: 18px; height: 18px; }
+}
+@media (max-width: 699px) and (orientation: portrait) {
+  .gh-cleared { top: calc(var(--hud-band-end, 240px) + 8px); }
+  .gh-cleared .gu-title { font-size: 20px !important; }
+}
+
+/* Game over on a phone (GameOverScreen): a compact header (icon + title on one
+   line, no lede), tight tiles and, sideways, all five numbers in one row; the
+   leaderboard row follows right under them, so nothing key needs a scroll. */
+@media (max-width: 639px), (max-height: 520px) {
+  .go-wrap { justify-content: flex-start; gap: 12px; padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: 14px; }
+  .go-head { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px 10px; }
+  .go-head > :not(.go-head-icon):not(.go-title) { flex-basis: 100%; justify-content: center; }
+  .go-head-icon svg { width: 28px; height: 28px; }
+  .go-title { font-size: 30px !important; line-height: 1.05; }
+  .go-lede { display: none; }
+  .go-tiles { gap: 8px; }
+  .go-tile { gap: 2px !important; padding: 8px 10px !important; }
+  .go-tile .gu-figure { padding-top: 0; font-size: 22px !important; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .go-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+  .go-tiles > * { grid-column: auto !important; }
+}
+
+/* Phones: the floor pill is narrow, and "Kat 2/10 Se…" cut the name to two
+   letters. The name takes its own second line (smaller, whole), the floor
+   number and room status stay on the first. */
+.gu-hud[data-layout='landscape'] .gh-floor-pill,
+.gu-hud[data-layout='portrait'] .gh-floor-pill { flex-wrap: wrap; justify-content: center; row-gap: 1px; column-gap: 8px; padding: 4px 12px 5px; border-radius: 12px; }
+.gu-hud[data-layout='landscape'] .gh-floor-name,
+.gu-hud[data-layout='portrait'] .gh-floor-name { order: 5; flex-basis: 100%; text-align: center; font-size: 13px; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
+.gu-hud[data-layout='portrait'] .gh-floor-pill { justify-content: flex-start; }
+.gu-hud[data-layout='portrait'] .gh-floor-name { text-align: left; }
+
+/* Narrow phone held sideways (iPhone SE, 568 wide): the centre column
+   (floor + boss bar) used to collapse to a few pixels between the player frame
+   and the map group, and the boss bar vanished. Slimmer frame and map, and the
+   centre column bounds (--tc-l / --tc-r, read by the coach, toasts and
+   "Oda Temizlendi") follow. */
+@media (max-height: 499px) and (orientation: landscape) and (max-width: 699px) {
+  :root { --tc-l: 172px; --tc-r: 236px; }
+  .gu-hud[data-layout='landscape'] .gh-pf-ring { width: 46px; height: 46px; }
+  .gu-hud[data-layout='landscape'] .gh-pf-body { width: 124px; padding-left: 16px; }
+  .gu-hud[data-layout='landscape'] .gu-hud-map { zoom: 0.8; }
+  .gu-hud[data-layout='landscape'] .gu-hud-tr { column-gap: 6px; }
+  .gu-hud[data-layout='landscape'] .gu-hud-res { gap: 5px; }
+  .gu-hud[data-layout='landscape'] .gu-hud-tracker { max-width: 150px; }
+  .gu-hud[data-layout='landscape'] .gh-boss-name { font-size: 17px; max-width: 100%; }
+  .gu-hud[data-layout='landscape'] .gh-boss-meta { flex-wrap: wrap; justify-content: center; }
+}
+
+/* Key hints that mean nothing without a keyboard (e.g. the B on the waiting card-pick chip). */
+@media (pointer: coarse) { .gu-keyonly { display: none !important; } }
+@media (max-height: 520px) and (orientation: landscape) {
+  .go-tile > span:first-child { font-size: 13px; gap: 6px; }
+}

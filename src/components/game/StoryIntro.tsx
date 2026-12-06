@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useCoarsePointer, skipHint } from './useCoarsePointer';
 import { motion, AnimatePresence } from 'framer-motion';
 import { floorLore } from '../../../shared/types';
 import { Button } from './ui';
@@ -55,6 +56,7 @@ function generateParticles(): Particle[] {
 }
 
 export function StoryIntro({ onComplete, floor }: StoryIntroProps) {
+  const touch = useCoarsePointer();
   const [visibleLines, setVisibleLines] = useState(0);
   const [showPrompt, setShowPrompt] = useState(false);
   const [skipped, setSkipped] = useState(false);
@@ -203,7 +205,7 @@ export function StoryIntro({ onComplete, floor }: StoryIntroProps) {
             animate={{ opacity: 1 }}
             transition={{ delay: 1 }}
           >
-            Tıkla veya Enter ile geç
+            {touch ? 'Dokun ve geç' : 'Tıkla veya Enter ile geç'}
           </motion.p>
         </div>
       </motion.div>
@@ -339,7 +341,7 @@ export function StoryIntro({ onComplete, floor }: StoryIntroProps) {
           animate={{ opacity: 1 }}
           transition={{ delay: 2, duration: 0.5 }}
         >
-          Enter ile geç
+          {skipHint(touch)}
         </motion.p>
       </div>
     </motion.div>

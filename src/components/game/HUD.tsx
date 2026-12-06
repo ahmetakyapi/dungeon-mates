@@ -106,6 +106,43 @@ function useHudLayout(): HudLayout {
   return layout;
 }
 
+/**
+ * Publishes where the top HUD band ends, as CSS variables on <html>, so the
+ * transient cards outside the HUD (floor notes, Kayıp Sayfa, "Oda Temizlendi",
+ * toasts) sit under it instead of over the boss bar, the floor title or the map:
+ * `--hud-tc-end` (bottom of the centre column: floor title + boss bar + room
+ * status) and `--hud-band-end` (bottom of the whole top row, all three columns).
+ */
+function useHudBand(tl: HTMLElement | null, tc: HTMLElement | null, tr: HTMLElement | null): void {
+  useEffect(() => {
+    const root = document.documentElement;
+    const els = [tl, tc, tr].filter((e): e is HTMLElement => !!e);
+    if (els.length === 0) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      let band = 0;
+      for (const e of els) band = Math.max(band, e.getBoundingClientRect().bottom);
+      // Upright phone: the centre column lives inside the left one.
+      const centre = tc ? tc.getBoundingClientRect().bottom : band;
+      root.style.setProperty('--hud-tc-end', `${Math.round(centre)}px`);
+      root.style.setProperty('--hud-band-end', `${Math.round(band)}px`);
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    const ro = new ResizeObserver(schedule);
+    for (const e of els) ro.observe(e);
+    window.addEventListener('resize', schedule);
+    measure();
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', schedule);
+      if (raf) cancelAnimationFrame(raf);
+      root.style.removeProperty('--hud-tc-end');
+      root.style.removeProperty('--hud-band-end');
+    };
+  }, [tl, tc, tr]);
+}
+
 // --- Main HUD ---
 
 type HUDProps = {
@@ -157,6 +194,10 @@ export function HUD({
 }: HUDProps) {
   const { toasts, addToast } = useToasts();
   const layout = useHudLayout();
+  const [tlEl, setTlEl] = useState<HTMLDivElement | null>(null);
+  const [tcEl, setTcEl] = useState<HTMLDivElement | null>(null);
+  const [trEl, setTrEl] = useState<HTMLDivElement | null>(null);
+  useHudBand(tlEl, layout === 'portrait' ? null : tcEl, trEl);
   const [killFeedEntries, setKillFeedEntries] = useState<KillFeedEntry[]>([]);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [lastKiller, setLastKiller] = useState<string | null>(null);
@@ -407,7 +448,7 @@ export function HUD({
       data-combat={inCombat ? '' : undefined}
     >
       {/* Top-left: you, then (on an upright phone) the floor, then the party */}
-      <div className="gu-hud-tl">
+      <div ref={setTlEl} className="gu-hud-tl">
         <PlayerFrame player={player} compact={layout !== 'wide'} />
         {layout === 'portrait' && <div className="gu-hud-inline">{header}</div>}
         <PartyFrames mates={mates} compact={isTouchDevice || layout !== 'wide'} />
@@ -416,10 +457,10 @@ export function HUD({
       </div>
 
       {/* Top-centre: floor, boss, room status */}
-      {layout !== 'portrait' && <div className="gu-hud-tc">{header}</div>}
+      {layout !== 'portrait' && <div ref={setTcEl} className="gu-hud-tc">{header}</div>}
 
       {/* Top-right: lives and gold, pause, (map on small screens), toasts */}
-      <div className="gu-hud-tr">
+      <div ref={setTrEl} className="gu-hud-tr">
         <div className="gu-hud-res flex items-center gap-2">
           <div className="gh-res gh-frame">
             {gameState.isSolo && (

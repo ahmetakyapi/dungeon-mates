@@ -62,7 +62,7 @@ type GameOverScreenProps = {
 
 function Tile({ icon, label, value, note, color = 'var(--gu-parch)', className = '' }: { icon: IconName; label: string; value: ReactNode; note?: string; color?: string; className?: string }) {
   return (
-    <Panel flat className={`flex min-w-0 flex-col gap-1.5 px-3.5 py-3.5 sm:px-4 ${className}`}>
+    <Panel flat className={`go-tile flex min-w-0 flex-col gap-1.5 px-3.5 py-3.5 sm:px-4 ${className}`}>
       <span className="flex items-center gap-2 text-[14px] font-medium text-[color:var(--gu-dim)]">
         <Icon name={icon} size={16} color={color} />
         {label}
@@ -138,11 +138,13 @@ export function GameOverScreen({
         <ScreenAtmosphere tone={isVictory ? 'gold' : 'ash'} torches={false} density={isVictory ? 0.7 : 0.2} />
       </div>
 
-      <div className="relative mx-auto flex min-h-full w-full max-w-[1040px] flex-col justify-center gap-6 px-4 py-8 sm:px-6 sm:py-12">
+      <div className="go-wrap relative mx-auto flex min-h-full w-full max-w-[1040px] flex-col justify-center gap-6 px-4 py-8 sm:px-6 sm:py-12">
         {/* Outcome */}
-        <header className="flex flex-col items-center gap-3 text-center">
-          <Icon name={isVictory ? 'trophy' : 'skull'} size={44} color={accent} />
-          <h1 id="gameover-title" className="gu-title gu-title--xl" style={{ color: accent, textShadow: isVictory ? '0 0 48px rgba(240, 192, 90, 0.35)' : '0 0 48px rgba(229, 72, 77, 0.3)' }}>
+        {/* Short screens (phones): a compact header, so the numbers and the
+            leaderboard row are on the first screen without scrolling. */}
+        <header className="go-head flex flex-col items-center gap-3 text-center">
+          <span className="go-head-icon"><Icon name={isVictory ? 'trophy' : 'skull'} size={44} color={accent} /></span>
+          <h1 id="gameover-title" className="go-title gu-title gu-title--xl" style={{ color: accent, textShadow: isVictory ? '0 0 48px rgba(240, 192, 90, 0.35)' : '0 0 48px rgba(229, 72, 77, 0.3)' }}>
             {isVictory ? 'Zafer Kazanıldı' : 'Bu Sefer Yenildin'}
           </h1>
           {isVictory && (
@@ -152,7 +154,7 @@ export function GameOverScreen({
               ))}
             </div>
           )}
-          <p className="gu-lede max-w-[60ch]">
+          <p className="go-lede gu-lede max-w-[60ch]">
             {isVictory
               ? 'Karanmir’in laneti kırıldı. Altı yüz yıl sonra Ateş-i Kadim yeniden ılık yanıyor; Zephara artık bir mezar değil.'
               : 'Zephara bu sefer seni yuttu. Karanmir hâlâ aşağıda bekliyor; kapıyı bir kez açan yine açar.'}
@@ -172,7 +174,7 @@ export function GameOverScreen({
         </header>
 
         {/* The run in five numbers */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="go-tiles grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {hordeResult ? (
             <Tile
               icon="swords"
@@ -202,13 +204,15 @@ export function GameOverScreen({
           />
         </div>
 
+        {/* [leaderboard] The rank row right under the numbers: on a phone it is on the first screen. */}
+        {hasSummary && runSummary && <RunLeaderboardResult summary={runSummary} />}
+
         <ModeResultPanel summary={runSummary} />
 
         {hasSummary && runSummary ? (
           <>
             <RunSummaryPanel summary={runSummary} localPlayerId={localPlayerId} />
             {runSummary.coop && <CoopSummary coop={runSummary.coop} localPlayerId={localPlayerId} />}
-            <RunLeaderboardResult summary={runSummary} /> {/* [leaderboard] */}
           </>
         ) : (
           // No summary from the server (a dropped connection): the client's own totals.

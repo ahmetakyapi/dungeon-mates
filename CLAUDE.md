@@ -469,6 +469,15 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıksa kapanır. Kısa ekranda (≤520px yükseklik)
   üç sütun, sıkı satırlar, kayan gövde altta solma + "Devamı aşağıda" düğmesi. Kahraman vuruş parlaması yarım güçte
   ve sıcak tonda (tam beyaz siluet "beyaz bulut" gibi görünüyordu); ölüm/ayak tozu orta taş tonlarında, küçük ve kısa. Önsöz / hikâye / boss girişi Enter'ı yakalama aşamasında tüketir (sohbet açılmaz).
+  **Geçici kart yuvası**: HUD üst bandın bittiği yeri `<html>`'e yazar (`useHudBand` → `--hud-tc-end` orta sütun,
+  `--hud-band-end` bütün üst sıra); kat notları, Kayıp Sayfa, "Oda Temizlendi" (`.gh-cleared`), koç ve yatay telefon
+  tostları bunun altına oturur (boss çubuğu/harita üstüne binmez). Telefonda (`FloorNotes` → `useCompactSlot`) tek yuva:
+  sayfa ve çipler kuyrukta sırayla (yatayda iki kontrolün arasında altta, dikte üst bandın hemen altında; sayfa metni
+  kırpılır, tamamı Kodeks'te); her not bir kez işlenir (modül düzeyinde `WeakSet`, yeniden bağlanınca tekrar çıkmaz) ve
+  süresi dolunca kalkar. Dar yatay telefonda (≤699 px) çerçeve ve harita küçülür, orta sütun sınırları `--tc-l/--tc-r`.
+  Kat adı telefonda ikinci satıra iner (kırpılmaz). **Önsöz** co-op'ta seferin ortasında hiç açılmaz: lobide (opak,
+  eğitimden önce) oynar, sınıf seçimine geçilince kapanır; dokunmatikte ipucu "Dokun ve geç" (`useCoarsePointer`).
+  Oyun sonu telefonda sıkı başlık (simge + başlık tek satır, giriş metni yok), liderlik satırı sayıların hemen altında.
 - **Liderlik ve profil** (Neon Postgres, `DATABASE_URL` yalnız Vercel ortamında / yerelde `.env.local`): kurallar saf
   `shared/leaderboard.ts` (kimlik biçimleri, `rankable`, `summaryToRows`, `playerScore`, tablolar `BOARDS`). Cihaz profili
   `src/lib/profile.ts` (nanoid, localStorage) `player:class_select` → `profileId` ile gider, sunucu doğrular

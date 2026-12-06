@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useCoarsePointer, skipHint } from './useCoarsePointer';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from './ui';
 import { HERO_ACTION, drawHero, heroIdlePhase, setHeroDensity } from '@/game/renderer/HeroSprites';
@@ -792,6 +793,7 @@ const PARTICLE_COLORS: Record<Scene, string[]> = {
 };
 
 export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
+  const touch = useCoarsePointer();
   const [scene, setScene] = useState<Scene>('darkness');
   const [visibleLines, setVisibleLines] = useState(0);
   const [showPrompt, setShowPrompt] = useState(false);
@@ -903,9 +905,12 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
 
   return (
     <motion.div
-      className="gu fixed inset-0 z-[96] flex flex-col items-center justify-center overflow-hidden"
-      initial={{ opacity: 0 }}
+      // Opaque from the first frame: the scene backgrounds crossfade on top of
+      // solid black, so the game, HUD and touch buttons never show through.
+      className="gu fixed inset-0 z-[96] flex flex-col items-center justify-center overflow-hidden bg-black"
+      initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: 0.4 } }}
       transition={{ duration: 0.8, ease: EASE }}
       onClick={handleSkip}
     >
@@ -1107,7 +1112,7 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
             animate={{ opacity: 1 }}
             transition={{ delay: 2, duration: 0.5 }}
           >
-            Enter ile geç
+            {skipHint(touch)}
           </motion.p>
         </motion.div>
       </AnimatePresence>

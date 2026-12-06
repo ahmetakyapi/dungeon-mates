@@ -236,7 +236,8 @@ export function BuildPickChip({ offer, onOpen }: { offer: BuildOfferState; onOpe
       <Icon name="up" size={16} />
       {label}
       {count > 1 && <span className="gu-num">×{count}</span>}
-      <span className="max-sm:hidden"><KeyHint>B</KeyHint></span>
+      {/* No keyboard on a touch device: the chip itself is the button. */}
+      <span className="gu-keyonly max-sm:hidden"><KeyHint>B</KeyHint></span>
     </button>
   );
 }

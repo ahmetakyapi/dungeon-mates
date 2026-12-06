@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useCoarsePointer } from './useCoarsePointer';
 import { motion } from 'framer-motion';
 import { BOSS_LORE, bossLore, MONSTER_STATS, type MonsterType } from '../../../shared/types';
 import type { GameModeId } from '../../../shared/types';
@@ -36,6 +37,7 @@ type BossIntroProps = {
 
 /** Boss entrance card: who this is, what they say, then the fight. */
 export function BossIntro({ onComplete, floor, bossType, mode }: BossIntroProps) {
+  const touch = useCoarsePointer();
   const byType = bossType ? Object.keys(BOSS_STYLE).find((k) => BOSS_STYLE[k].monsterId === bossType) : undefined;
   const bossKey = byType ?? FLOOR_TO_BOSS[floor ?? 10] ?? 'final';
   // A Bekçi promoted to a boss room (Boss Koşusu, Sonsuz Derinlik) has no
@@ -111,7 +113,7 @@ export function BossIntro({ onComplete, floor, bossType, mode }: BossIntroProps)
           ))}
         </div>
         <Button variant="ember" size="lg" onClick={(e) => { e.stopPropagation(); onComplete(); }}>
-          Savaşa Gir <span className="max-sm:hidden"><KeyHint>Enter</KeyHint></span>
+          Savaşa Gir {!touch && <span className="max-sm:hidden"><KeyHint>Enter</KeyHint></span>}
         </Button>
       </motion.div>
     </motion.div>

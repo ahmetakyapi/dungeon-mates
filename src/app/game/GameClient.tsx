@@ -305,9 +305,21 @@ function GamePage() {
   // First-run tutorial opens before the run: in co-op it used to pop up mid-run
   // while monsters kept coming. Co-op shows it in the lobby (no clock there;
   // class select has a countdown), solo on its class select (no clock).
+  // The co-op prologue also plays here, in the lobby (opaque, before the run):
+  // in play the world does not wait for one player, so mid-run it never opens.
   useEffect(() => {
     const before = isSolo ? phase === 'class_select' : phase === 'lobby' && !!playerId;
     if (!before) return;
+    if (!isSolo && !storyShownRef.current) {
+      let prologueSeen = false;
+      try { prologueSeen = localStorage.getItem('dungeon-mates-prologue-seen') === '1'; } catch { /* private mode */ }
+      if (!prologueSeen) {
+        storyShownRef.current = true;
+        try { localStorage.setItem('dungeon-mates-prologue-seen', '1'); } catch { /* private mode */ }
+        setShowPrologue(true);
+        return; // the tutorial follows when the prologue ends (handlePrologueComplete)
+      }
+    }
     let seen = false;
     try { seen = localStorage.getItem('dungeon-mates-tutorial-seen') === '1'; } catch { /* private mode */ }
     if (!seen) setShowTutorial(true);
@@ -392,13 +404,15 @@ function GamePage() {
         if (open) { try { localStorage.setItem('dungeon-mates-tutorial-seen', '1'); } catch { /* private mode */ } }
         return false;
       });
+      setShowPrologue(false);
     }
     if (prevPhase === 'class_select' && phase === 'playing') {
       // Once per device: the prologue used to replay on every run (and in co-op
       // the player watching it stood still while the run went on).
       let prologueSeen = storyShownRef.current;
       try { prologueSeen ||= localStorage.getItem('dungeon-mates-prologue-seen') === '1'; } catch { /* private mode */ }
-      if (!prologueSeen) {
+      // Co-op: never mid-run (it played in the lobby, or waits for a solo run).
+      if (!prologueSeen && humansRef.current <= 1) {
         storyShownRef.current = true;
         try { localStorage.setItem('dungeon-mates-prologue-seen', '1'); } catch { /* private mode */ }
         setShowPrologue(true);
@@ -428,7 +442,10 @@ function GamePage() {
       setLoadingMessage(msg);
       setShowLoading(true);
       const timer = setTimeout(() => setShowLoading(false), 2000);
-      return () => clearTimeout(timer);
+      // A phase change inside those 2 s (a run lost at once, a boss room at the
+      // start) cancels the timer: the curtain must still lift, or it covers the
+      // game-over screen for good.
+      return () => { clearTimeout(timer); setShowLoading(false); };
     }
   }, [phase, isSolo]);
 
@@ -822,9 +839,10 @@ function GamePage() {
 
   const handlePrologueComplete = useCallback(() => {
     setShowPrologue(false);
-    // Show tutorial after prologue if not seen
+    // Show tutorial after prologue if not seen: solo (the world pauses) or the
+    // co-op lobby (nothing runs yet).
     const tutorialSeen = localStorage.getItem('dungeon-mates-tutorial-seen');
-    if (!tutorialSeen && humansRef.current <= 1) {
+    if (!tutorialSeen && (humansRef.current <= 1 || previousPhaseRef.current === 'lobby')) {
       setShowTutorial(true);
     }
   }, []);
@@ -1337,8 +1355,11 @@ function GamePage() {
           onSendChat={sendChat}
         />
         <ChallengeRuntime playerId={playerId} phase={phase} runSummary={runSummary} runProgress={runProgress} onTitle={setTitle} />
-        {/* Co-op first-run tutorial: before the run, while friends gather. */}
-        {showTutorial && <TutorialOverlay onComplete={handleTutorialComplete} beforeRun />}
+        {/* Co-op first-run prologue, then the tutorial: before the run, while friends gather. */}
+        <AnimatePresence>
+          {showPrologue && <PrologueCinematic onComplete={handlePrologueComplete} />}
+        </AnimatePresence>
+        {showTutorial && !showPrologue && <TutorialOverlay onComplete={handleTutorialComplete} beforeRun />}
       </MotionConfig>
     );
   }
@@ -1508,7 +1529,7 @@ function GamePage() {
       <AnimatePresence>
         {showRoomCleared && (
           <motion.div
-            className="pointer-events-none absolute inset-x-0 top-1/3 z-[15] flex justify-center"
+            className="gh-cleared pointer-events-none absolute z-[15] flex justify-center"
             initial={{ opacity: 0, scale: 0.5, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 1.2, y: -20 }}

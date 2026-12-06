@@ -15,18 +15,25 @@
 /* --- Kat notları (çipler) --- */
 /* Masaüstü: kat başlığının hemen altında, küçük, kendiliğinden solar (merkez oyun
    alanına girmez). Dövüşte daha da soluk. */
-.fl-notes { position: absolute; left: 50%; top: 114px; transform: translateX(-50%); z-index: 16; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: calc(100vw - 24px); transition: opacity 0.25s var(--gu-ease); }
+/* `--hud-tc-end` / `--hud-band-end` are measured by the HUD (useHudBand): the
+   bottom of the centre column (floor title, boss bar, room status) and of the
+   whole top row. Transient cards sit under them, never over the boss bar or map. */
+.fl-notes { position: absolute; left: 50%; top: calc(var(--hud-tc-end, 106px) + 8px); transform: translateX(-50%); z-index: 16; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: calc(100vw - 24px); transition: opacity 0.25s var(--gu-ease); }
 .fl-chip { max-width: min(520px, calc(100vw - 24px)); padding: 3px 10px 4px !important; font-size: 13px !important; gap: 6px !important; }
 .fl-chip small { font-size: 12.5px !important; }
 html[data-dm-combat] .fl-notes { opacity: 0.72; }
 .fl-chip small { overflow: hidden; text-overflow: ellipsis; }
 
-/* --- Kayıp Sayfa kartı (parşömen, sol alt) --- */
-.fl-lore { position: absolute; left: 16px; bottom: 22%; z-index: 17; pointer-events: none; width: min(360px, calc(100vw - 32px)); padding: 14px 16px 12px; border-radius: 12px; background: linear-gradient(180deg, #2a2219, #1c1712); box-shadow: 0 0 0 1px rgba(233, 193, 114, 0.38), inset 0 1px 0 rgba(255, 236, 200, 0.1), 0 18px 40px rgba(0, 0, 0, 0.55); color: var(--gu-parch); }
+/* --- Kayıp Sayfa kartı (parşömen, sol alt; haritanın üstünde) --- */
+.fl-lore { position: absolute; left: 16px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 196px); z-index: 17; pointer-events: none; width: min(360px, calc(100vw - 32px)); padding: 14px 16px 12px; border-radius: 12px; background: linear-gradient(180deg, #2a2219, #1c1712); box-shadow: 0 0 0 1px rgba(233, 193, 114, 0.38), inset 0 1px 0 rgba(255, 236, 200, 0.1), 0 18px 40px rgba(0, 0, 0, 0.55); color: var(--gu-parch); }
 .fl-lore-kicker { display: flex; align-items: center; gap: 7px; font: 600 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-gold); }
 .fl-lore-title { margin-top: 6px; font: 400 26px/1.05 var(--gu-display); color: var(--gu-parch); text-shadow: 2px 2px 0 #05060b; }
 .fl-lore-text { margin-top: 6px; font: 500 14.5px/1.45 var(--font-body), system-ui, sans-serif; color: #e4d9c4; }
 .fl-lore-source { margin-top: 8px; font: 500 13px/1.3 var(--font-body), system-ui, sans-serif; color: var(--gu-mute); font-style: italic; }
+
+/* Tablet (touch, wide HUD): the map is up top and the joystick owns the bottom-left,
+   so the page card hangs under the left column instead. */
+.fl-lore[data-touch] { bottom: auto; top: calc(var(--hud-band-end, 200px) + 10px); }
 
 /* --- Bağlam koçu (ilk kez görülen şey, oyunu durdurmaz) --- */
 .fl-coach { position: absolute; left: 50%; bottom: 15%; transform: translateX(-50%); z-index: 16; pointer-events: none; display: flex; align-items: center; gap: 9px; max-width: min(520px, calc(100vw - 24px)); padding: 7px 14px 8px 9px; border-radius: 999px; background: rgba(14, 12, 15, 0.86); box-shadow: 0 0 0 1px rgba(233, 193, 114, 0.35); font: 500 14px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-parch); }
@@ -46,14 +53,25 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
 /* --- Prop ipucu (R) --- */
 .fl-prompt { bottom: 15%; }
 
-@media (max-width: 639px), (max-height: 499px) {
-  /* Telefonda alt köşeler dokunma düğmeleri, üst köşeler HUD: notlar ve kart ortaya. */
-  .fl-notes { top: 33%; bottom: auto; flex-direction: column; width: calc(100vw - 24px); }
-  .fl-chip { flex-wrap: wrap; white-space: normal; row-gap: 2px; }
-  .fl-chip small { flex-basis: 100%; padding-left: 24px; overflow: visible; }
-  .fl-lore { left: 50%; bottom: auto; top: 12%; transform: translateX(-50%); width: calc(100vw - 24px); padding: 11px 13px 10px; }
-  .fl-lore-title { font-size: 22px; }
-  .fl-lore-text { font-size: 14px; line-height: 1.4; }
+/* Phones: one transient slot (FloorNotes queues pages and chips, one at a time),
+   never over the boss bar, the floor title, the goal chip or the map. */
+.fl-lore[data-compact] { left: 0; right: 0; margin: 0 auto; padding: 8px 12px 8px; border-radius: 10px; }
+.fl-lore[data-compact] .fl-lore-kicker { font-size: 12.5px; }
+.fl-lore[data-compact] .fl-lore-title { margin-top: 3px; font-size: 19px; }
+.fl-lore[data-compact] .fl-lore-text { margin-top: 3px; font-size: 13.5px; line-height: 1.38; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.fl-lore[data-compact] .fl-lore-source { margin-top: 4px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-notes[data-compact] { left: 0; right: 0; margin: 0 auto; transform: none; width: max-content; }
+.fl-notes[data-compact] .fl-chip { flex-wrap: wrap; white-space: normal; row-gap: 2px; }
+.fl-notes[data-compact] .fl-chip small { flex-basis: 100%; padding-left: 24px; overflow: visible; }
+
+/* Upright phone: right under the top row (player, floor, boss, map, goal chips),
+   above the touch controls. */
+@media (max-width: 699px) and (orientation: portrait) {
+  .fl-notes[data-compact] { top: calc(var(--hud-band-end, 260px) + 8px); max-width: calc(100vw - 24px); }
+  .fl-lore[data-compact] { top: calc(var(--hud-band-end, 260px) + 8px); bottom: auto; width: calc(100vw - 24px); }
+  /* The hero stands just under this slot: two lines of the page, the rest is in the Kodeks. */
+  .fl-lore[data-compact] .fl-lore-text { -webkit-line-clamp: 2; }
+  .fl-lore[data-compact] .fl-lore-source { display: none; }
   .fl-coach { top: auto; bottom: 44%; border-radius: 12px; font-size: 13.5px; }
   .fl-prompt { bottom: 37%; }
   .fl-hint { flex-wrap: wrap; }
@@ -115,11 +133,19 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
   .cx-card, .cx-card[data-seen]:hover { transition: none; transform: none; }
 }
 
-/* Phone held sideways: the middle is the playfield and the bottom corners are
-   the touch controls, so floor notes and the coach sit low in the gap between them. */
+/* Phone held sideways: the top row is the HUD and the bottom corners are the
+   touch controls, so the slot is the bottom gap between the joystick and the
+   buttons (same width as the downed strip). The coach sits under the centre column. */
 @media (max-height: 499px) and (orientation: landscape) {
-  .fl-notes { top: auto; bottom: 4%; width: auto; max-width: 40vw; }
-  .fl-chip { max-width: 40vw; padding-top: 4px; padding-bottom: 4px; }
-  /* The coach goes up under the floor title so it never stacks on a note. */
-  .fl-coach { top: 52px; bottom: auto; max-width: 44vw; }
+  /* The touch controls scale with the screen height: joystick to ~45vh from the
+     left, button arc to ~62vh from the right. */
+  .fl-notes[data-compact], .fl-lore[data-compact] { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); left: max(45vh, env(safe-area-inset-left)); right: calc(max(8px, env(safe-area-inset-right)) + 62vh); max-width: none; }
+  .fl-lore[data-compact] { width: auto; max-width: 440px; }
+  .fl-notes[data-compact] { width: max-content; max-width: calc(100vw - 107vh - 16px); }
+  .fl-chip { max-width: 100%; padding-top: 4px; padding-bottom: 4px; }
+  .fl-coach { top: calc(var(--hud-tc-end, 52px) + 6px); bottom: auto; left: calc(max(8px, env(safe-area-inset-left)) + var(--tc-l, 226px)); right: calc(max(8px, env(safe-area-inset-right)) + var(--tc-r, 318px)); transform: none; width: max-content; max-width: none; margin: 0 auto; border-radius: 12px; font-size: 13px; }
+  .fl-prompt { bottom: 37%; }
 }
+/* Downed strip and the slot share the bottom gap on a landscape phone: the slot steps up. */
+html:has(.gh-downed[data-layout='landscape']) .fl-notes[data-compact],
+html:has(.gh-downed[data-layout='landscape']) .fl-lore[data-compact] { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 44px); }
