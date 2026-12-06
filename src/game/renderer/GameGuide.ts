@@ -14,6 +14,15 @@
 //   - Aggro: a short "!" pops over a monster the moment it turns on YOU.
 //   - Teammate arrows: a living teammate off screen gets a disc in their class
 //     colour at the screen edge pointing at them; a downed one pulses red.
+//   - [guide] Objective edge marker: when calm and the route leaves the screen,
+//     a disc + arrow at the screen edge where the route goes off it, with a
+//     pill ("Sıradaki Oda · 2 oda"), clear of the HUD bands, the touch
+//     controls and the corner map (renderer/hudBand.ts).
+//   - [guide] Uncleared doorways: an open door into a room that still holds
+//     monsters glows ember while calm (fades out in a fight).
+//   - [guide] The route itself is published to game/guide-state.ts, so the
+//     minimap draws the same way the chevron points. All of the objective
+//     guidance follows the "Yön İşaretleri" preference (default on).
 //
 // Fixed buffers, no allocation per frame (the distance field is rebuilt into
 // the same typed arrays at most every couple of seconds).
@@ -23,13 +32,22 @@ import type { GameState, MonsterState, PlayerState, TileType } from '../../../sh
 import { TILE_SIZE, CLASS_STATS, MONSTER_STATS } from '../../../shared/types';
 import type { Camera } from './Camera';
 import { TextKind, type WorldText } from './WorldText';
+import { hudBand } from './hudBand';
+import { GUIDE_ROUTE_MAX, guideEnabled, guideState } from '../guide-state';
 
 const T = TILE_SIZE;
 const OBJ_NONE = 0;
 const OBJ_STAIRS = 1;
 const OBJ_BOSS = 2;
 const OBJ_ROOM = 3;
-const OBJ_COLOR = ['#ffffff', '#7fd8ff', '#ff8a6b', '#ffd28a'] as const;
+const OBJ_COLOR = ['#ffffff', '#7fd8ff', '#ff8a6b', '#ffb070'] as const;
+/** [guide] Edge marker pill: what the target is, and its plate edge. */
+const OBJ_LABEL = ['', 'Merdiven', 'Boss Kapısı', 'Sıradaki Oda'] as const;
+const OBJ_EDGE = ['', 'rgba(127,216,255,0.7)', 'rgba(255,138,107,0.75)', 'rgba(255,176,112,0.75)'] as const;
+/** "N oda" for the pill, prebuilt (no string building per frame). */
+const ROOMS_LABEL: readonly string[] = ['', '1 oda', '2 oda', '3 oda', '4 oda', '5 oda', '6 oda', '7 oda', '8 oda', '9 oda', '9+ oda'];
+const DOOR_EMBER = '#ff6a3d';
+const DOOR_EMBER_HI = '#ffc9a0';
 /** Seconds without a fight before the chevron appears, and how long it stays strong. */
 const CALM_DELAY = 1.1;
 const CALM_STRONG = 7;
@@ -72,6 +90,18 @@ export class GameGuide {
   private chevAngle = 0;
   private chevHas = false;
   private pathLeft = 0;
+  // --- [guide] route, rooms, edge marker ---
+  private roomAt = new Int16Array(0);
+  private roomKey = -1;
+  private routeTile = -1;
+  private routeField = -1;
+  private calmK = 0;
+  private edgeAlpha = 0;
+  private lastDt = 0;
+  private readonly routeX = guideState.routeX;
+  private readonly routeY = guideState.routeY;
+  private heroX = 0;
+  private heroY = 0;
   // --- doors ---
   private readonly doorX = new Int16Array(MAX_DOORS);
   private readonly doorY = new Int16Array(MAX_DOORS);
@@ -98,11 +128,13 @@ export class GameGuide {
   /** Per frame, before drawing. `threat`: awake monsters near the hero. */
   update(state: GameState, localId: string, dt: number, threat: number): void {
     this.time += dt;
+    this.lastDt = dt;
     const d = state.dungeon;
     const local = state.players[localId];
     const key = (d.currentFloor * 7919 + d.width * 31 + d.height) | 0;
     this.scanAge += dt;
     if (key !== this.scanKey || this.scanAge > 2.5) this.scan(state, key);
+    if (key !== this.roomKey || this.roomAt.length !== d.width * d.height) this.buildRoomGrid(state, key);
 
     // Calm: alive, nothing awake close by, and the room underfoot is cleared (or a corridor).
     let roomId = -1;
@@ -175,9 +207,19 @@ export class GameGuide {
         this.pathLeft = 99;
       }
     }
-    const show = this.chevHas && this.calm > CALM_DELAY && this.pathLeft > 3;
-    const want = show ? (this.calm < CALM_STRONG ? 0.95 : 0.55) : 0;
+    const on = guideEnabled();
+    const show = on && this.chevHas && this.calm > CALM_DELAY && this.pathLeft > 3;
+    const want = show ? (this.calm < CALM_STRONG ? 0.95 : 0.6) : 0;
     this.chevAlpha += (want - this.chevAlpha) * (1 - Math.exp(-dt * 5));
+    // [guide] Calm factor for the door glow (0 in a fight, eases in after it).
+    const calmWant = on && this.calm > CALM_DELAY ? 1 : 0;
+    this.calmK += (calmWant - this.calmK) * (1 - Math.exp(-dt * (calmWant ? 3 : 8)));
+    // [guide] The route for the map and the edge marker: when the hero changes tile or the field is rebuilt.
+    if (local) {
+      this.heroX = local.position.x; this.heroY = local.position.y;
+      const tile = Math.floor(local.position.y) * this.w + Math.floor(local.position.x);
+      if (tile !== this.routeTile || this.fieldKey !== this.routeField) this.buildRoute(local);
+    }
 
     this.updateHints(state, local, dt, threat);
 
@@ -240,12 +282,13 @@ export class GameGuide {
       if (!r.cleared && !r.isStartRoom) { allCleared = false; restCleared = false; }
     }
     if (allCleared && this.stairsX >= 0) {
-      this.objKind = OBJ_STAIRS; this.objX = this.stairsX; this.objY = this.stairsY; return;
+      this.objKind = OBJ_STAIRS; this.objX = this.stairsX; this.objY = this.stairsY; this.publish(-1); return;
     }
     if (boss && !boss.cleared && restCleared) {
-      this.objKind = OBJ_BOSS; this.objX = Math.floor(boss.centerX); this.objY = Math.floor(boss.centerY); return;
+      this.objKind = OBJ_BOSS; this.objX = Math.floor(boss.centerX); this.objY = Math.floor(boss.centerY);
+      this.publish(rooms.indexOf(boss)); return;
     }
-    if (!local) { this.objKind = OBJ_NONE; return; }
+    if (!local) { this.objKind = OBJ_NONE; this.publish(-1); return; }
     // Nearest room still to clear (by path when the field covers it, else straight).
     let best = -1, bestD = Infinity;
     for (let i = 0; i < rooms.length; i++) {
@@ -255,10 +298,70 @@ export class GameGuide {
       const dd = dx * dx + dy * dy;
       if (dd < bestD) { bestD = dd; best = i; }
     }
-    if (best < 0) { this.objKind = OBJ_NONE; return; }
+    if (best < 0) { this.objKind = OBJ_NONE; this.publish(-1); return; }
     this.objKind = OBJ_ROOM;
     this.objX = Math.floor(rooms[best].centerX);
     this.objY = Math.floor(rooms[best].centerY);
+    this.publish(best);
+  }
+
+  /** [guide] Share the objective with the minimap (game/guide-state.ts). */
+  private publish(roomIndex: number): void {
+    const g = guideState;
+    if (g.kind === this.objKind && g.x === this.objX && g.y === this.objY && g.roomIndex === roomIndex) return;
+    g.kind = this.objKind; g.x = this.objX; g.y = this.objY; g.roomIndex = roomIndex;
+    g.version++;
+  }
+
+  /** [guide] Room index + 1 per tile (0 in corridors), once per floor. */
+  private buildRoomGrid(state: GameState, key: number): void {
+    this.roomKey = key;
+    const w = state.dungeon.width, h = state.dungeon.height;
+    if (this.roomAt.length !== w * h) this.roomAt = new Int16Array(w * h);
+    const grid = this.roomAt;
+    grid.fill(0);
+    const rooms = state.dungeon.rooms;
+    for (let i = 0; i < rooms.length; i++) {
+      const r = rooms[i];
+      for (let y = r.y; y < r.y + r.height; y++) {
+        if (y < 0 || y >= h) continue;
+        for (let x = r.x; x < r.x + r.width; x++) if (x >= 0 && x < w) grid[y * w + x] = i + 1;
+      }
+    }
+  }
+
+  /**
+   * [guide] Walk the distance field down from the hero's tile to the target:
+   * the route for the map, and how many rooms it still enters.
+   */
+  private buildRoute(local: PlayerState): void {
+    const g = guideState;
+    this.routeField = this.fieldKey;
+    const w = this.w, h = this.h;
+    let x = Math.floor(local.position.x), y = Math.floor(local.position.y);
+    this.routeTile = y * w + x;
+    let n = 0;
+    let rooms = 0;
+    if (this.objKind !== OBJ_NONE && this.dist.length === w * h && x >= 0 && y >= 0 && x < w && y < h && this.roomAt.length === w * h) {
+      let d = this.dist[y * w + x];
+      let lastRoom = this.roomAt[y * w + x];
+      while (d > 0 && n < GUIDE_ROUTE_MAX) {
+        let bx = x, by = y, bd = d;
+        if (x > 0) { const v = this.dist[y * w + x - 1]; if (v >= 0 && v < bd) { bd = v; bx = x - 1; by = y; } }
+        if (x < w - 1) { const v = this.dist[y * w + x + 1]; if (v >= 0 && v < bd) { bd = v; bx = x + 1; by = y; } }
+        if (y > 0) { const v = this.dist[(y - 1) * w + x]; if (v >= 0 && v < bd) { bd = v; bx = x; by = y - 1; } }
+        if (y < h - 1) { const v = this.dist[(y + 1) * w + x]; if (v >= 0 && v < bd) { bd = v; bx = x; by = y + 1; } }
+        if (bd === d) break;
+        x = bx; y = by; d = bd;
+        this.routeX[n] = x; this.routeY[n] = y; n++;
+        const r = this.roomAt[y * w + x];
+        if (r !== 0 && r !== lastRoom) rooms++;
+        if (r !== 0) lastRoom = r;
+      }
+    }
+    g.routeN = n;
+    g.roomsAhead = rooms;
+    g.version++;
   }
 
   private buildField(state: GameState, fk: number): void {
@@ -310,14 +413,34 @@ export class GameGuide {
     camX: number, camY: number, camera: Camera, fog: ReadonlyArray<ReadonlyArray<number>>,
   ): void {
     const t = this.time;
-    // --- unexplored doorways ---
+    // --- unexplored doorways; [guide] doorways into uncleared rooms ---
     const tiles = state.dungeon.tiles;
+    const rooms = state.dungeon.rooms;
+    const grid = this.roomAt;
+    const gw = state.dungeon.width;
+    const ember = this.calmK > 0.02 && grid.length === gw * state.dungeon.height;
     for (let i = 0; i < this.doorN; i++) {
       const x = this.doorX[i], y = this.doorY[i];
       if (tiles[y]?.[x] !== 'door') continue;
       if (fog[y]?.[x] !== 2) continue;
       const wx = x * T, wy = y * T;
-      if (!camera.isVisible(wx - 8, wy - 8, T + 16, T + 16)) continue;
+      if (!camera.isVisible(wx - 16, wy - 16, T + 32, T + 32)) continue;
+      if (ember) {
+        // A neighbour inside a room that still has to be cleared: which side.
+        let ix = 0, iy = 0;
+        for (let k = 0; k < 4; k++) {
+          const nx = x + (k === 0 ? 1 : k === 1 ? -1 : 0), ny = y + (k === 2 ? 1 : k === 3 ? -1 : 0);
+          if (nx < 0 || ny < 0 || nx >= gw || ny >= tiles.length) continue;
+          const r = grid[ny * gw + nx];
+          if (r === 0) continue;
+          const room = rooms[r - 1];
+          if (room && !room.cleared && !room.isStartRoom) { ix = nx - x; iy = ny - y; break; }
+        }
+        if (ix !== 0 || iy !== 0) {
+          this.drawEmberDoor(ctx, wx - camX + T / 2, wy - camY + T / 2, ix, iy, x, y, t);
+          continue;
+        }
+      }
       // A hidden walkable neighbour = ground nobody has seen yet.
       let hidden = false;
       if (y > 0 && fog[y - 1]?.[x] === 0 && walkable(tiles[y - 1][x])) hidden = true;
@@ -345,7 +468,7 @@ export class GameGuide {
     const color = OBJ_COLOR[this.objKind];
 
     // --- target beacon (stairs / boss gate only; a room centre needs none) ---
-    if ((this.objKind === OBJ_STAIRS || this.objKind === OBJ_BOSS) && this.calm > CALM_DELAY) {
+    if ((this.objKind === OBJ_STAIRS || this.objKind === OBJ_BOSS) && this.calm > CALM_DELAY && guideEnabled()) {
       const wx = this.objX * T + T / 2, wy = this.objY * T + T / 2;
       if (camera.isVisible(wx - 24, wy - 30, 48, 54)) {
         const sx = wx - camX, sy = wy - camY;
@@ -370,6 +493,41 @@ export class GameGuide {
   }
 
   /**
+   * [guide] A doorway into a room that still holds monsters: an ember pool on
+   * the threshold and a small arrow pointing in. Scaled by the calm factor, so
+   * it is gone in a fight and eases back after it.
+   */
+  private drawEmberDoor(ctx: CanvasRenderingContext2D, sx: number, sy: number, ix: number, iy: number, x: number, y: number, t: number): void {
+    const k = this.calmK;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.6 + x * 0.7 + y * 0.3);
+    ctx.globalAlpha = k * (0.16 + pulse * 0.14);
+    ctx.fillStyle = DOOR_EMBER;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, 15, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = k * (0.28 + pulse * 0.2);
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, 8.5, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Arrow into the room, drifting a little inward.
+    const drift = 1.5 + pulse * 2;
+    const ax = sx + ix * (3 + drift), ay = sy + iy * (3 + drift);
+    const px = -iy, py = ix;
+    ctx.globalAlpha = k * 0.6;
+    ctx.fillStyle = '#05060b';
+    ctx.beginPath();
+    ctx.moveTo(ax + ix * 5, ay + iy * 5); ctx.lineTo(ax + px * 4.4 - ix * 1.6, ay + py * 4.4 - iy * 1.6); ctx.lineTo(ax - px * 4.4 - ix * 1.6, ay - py * 4.4 - iy * 1.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = k * (0.75 + pulse * 0.25);
+    ctx.fillStyle = DOOR_EMBER_HI;
+    ctx.beginPath();
+    ctx.moveTo(ax + ix * 3.8, ay + iy * 3.8); ctx.lineTo(ax + px * 3.2 - ix * 1, ay + py * 3.2 - iy * 1); ctx.lineTo(ax - px * 3.2 - ix * 1, ay - py * 3.2 - iy * 1);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  /**
    * The objective chevron, circling the local hero (over the entities, so a
    * teammate standing next to you never hides it). Path-following, see update().
    */
@@ -385,26 +543,175 @@ export class GameGuide {
       const ca = Math.cos(a), sa = Math.sin(a);
       // Ellipse radius: the ground is seen at a slant.
       const breathe = Math.sin(t * 4) * 1.4;
-      const cx = fx + ca * (24 + breathe), cy = fy + sa * (22 + breathe);
+      // [guide] Larger, with a fainter second chevron behind it (it was a 5 px sliver nobody saw).
+      const cx = fx + ca * (26 + breathe), cy = fy + sa * (21 + breathe);
       ctx.save();
       ctx.translate(cx, cy);
       ctx.scale(1.25, 0.9);
       ctx.rotate(a);
-      ctx.globalAlpha = this.chevAlpha * 0.55;
-      ctx.fillStyle = '#05060b';
-      ctx.beginPath();
-      ctx.moveTo(5.6, 0); ctx.lineTo(-3.6, -5); ctx.lineTo(-1.4, 0); ctx.lineTo(-3.6, 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = this.chevAlpha;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(4.4, 0); ctx.lineTo(-2.8, -3.9); ctx.lineTo(-1, 0); ctx.lineTo(-2.8, 3.9);
-      ctx.closePath();
-      ctx.fill();
+      for (let c = 1; c >= 0; c--) {
+        const ox = c * -6.5;
+        const k = c === 1 ? 0.45 : 1;
+        ctx.globalAlpha = this.chevAlpha * 0.6 * k;
+        ctx.fillStyle = '#05060b';
+        ctx.beginPath();
+        ctx.moveTo(ox + 7.6, 0); ctx.lineTo(ox - 4.6, -6.8); ctx.lineTo(ox - 1.8, 0); ctx.lineTo(ox - 4.6, 6.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = this.chevAlpha * k;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(ox + 6, 0); ctx.lineTo(ox - 3.6, -5.3); ctx.lineTo(ox - 1.2, 0); ctx.lineTo(ox - 3.6, 5.3);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
     }
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * [guide] Screen-space pass (logical px, zoom popped): where the route leaves
+   * the screen, a disc in the objective's colour with an arrow, and a pill
+   * ("Sıradaki Oda · 2 oda") on the inner side. Calm only; kept off the HUD's
+   * top columns, the touch controls, the desktop action bar and the corner map.
+   */
+  renderObjectiveEdge(ctx: CanvasRenderingContext2D, text: WorldText, camera: Camera, viewW: number, viewH: number): void {
+    const dt = this.lastDt;
+    let found = false;
+    let px = 0, py = 0;
+    if (this.chevAlpha > 0.05 && this.objKind !== OBJ_NONE) {
+      // First route tile off the screen (a small margin inside the edge).
+      const n = guideState.routeN;
+      for (let i = 0; i < n; i++) {
+        const sx = camera.screenX(this.routeX[i] * T + T / 2), sy = camera.screenY(this.routeY[i] * T + T / 2);
+        if (sx < 6 || sy < 6 || sx > viewW - 6 || sy > viewH - 6) { px = sx; py = sy; found = true; break; }
+      }
+      if (!found) {
+        const sx = camera.screenX(this.objX * T + T / 2), sy = camera.screenY(this.objY * T + T / 2);
+        if (sx < 6 || sy < 6 || sx > viewW - 6 || sy > viewH - 6) { px = sx; py = sy; found = true; }
+      }
+    }
+    const want = found ? this.chevAlpha : 0;
+    this.edgeAlpha += (want - this.edgeAlpha) * (1 - Math.exp(-dt * 6));
+    if (this.edgeAlpha < 0.03 || !found) return;
+
+    // The HUD in logical px.
+    const hb = hudBand;
+    const kx = hb.vw > 0 ? viewW / hb.vw : 1, ky = hb.vh > 0 ? viewH / hb.vh : 1;
+    const touch = hb.touch.vw > 0;
+    const m = 14;
+    const left = m, right = viewW - m;
+    // Below the HUD's left and centre columns (the right one is dodged where it spans);
+    // above the desktop action bar and the coach card over it.
+    const top = Math.max(m, Math.max(hb.tl.bottom, hb.tc.bottom) * ky + 10);
+    const bottom = touch ? viewH - m : viewH - Math.max(m, viewH * 0.21);
+    const hx = Math.min(right, Math.max(left, camera.screenX(this.heroX * T + T / 2)));
+    const hy = Math.min(bottom, Math.max(top, camera.screenY(this.heroY * T + T / 2)));
+    const dx = px - hx, dy = py - hy;
+    if (dx === 0 && dy === 0) return;
+    const kxr = dx > 0 ? (right - hx) / dx : dx < 0 ? (left - hx) / dx : Infinity;
+    const kyr = dy > 0 ? (bottom - hy) / dy : dy < 0 ? (top - hy) / dy : Infinity;
+    const k = Math.min(kxr, kyr);
+    let ex = hx + dx * k, ey = hy + dy * k;
+    const side = kxr <= kyr; // on the left/right edge (else top/bottom)
+    // Step around what covers the edge: top columns push down, bottom boxes push up.
+    for (let pass = 0; pass < 2; pass++) {
+      ex = this.dodge(ex, ey, side, hb.tl.left * kx, hb.tl.right * kx, 0, hb.tl.bottom * ky, viewW, true);
+      ey = this.dodgeY;
+      ex = this.dodge(ex, ey, side, hb.tc.left * kx, hb.tc.right * kx, 0, hb.tc.bottom * ky, viewW, true);
+      ey = this.dodgeY;
+      ex = this.dodge(ex, ey, side, hb.tr.left * kx, hb.tr.right * kx, 0, hb.tr.bottom * ky, viewW, true);
+      ey = this.dodgeY;
+      if (hb.card.bottom > 0) {
+        ex = this.dodge(ex, ey, side, hb.card.left * kx, hb.card.right * kx, 0, hb.card.bottom * ky, viewW, true);
+        ey = this.dodgeY;
+      }
+      if (hb.foot.top > 0) {
+        ex = this.dodge(ex, ey, side, hb.foot.left * kx, hb.foot.right * kx, hb.foot.top * ky - 8, viewH, viewW, false);
+        ey = this.dodgeY;
+      }
+      if (hb.map.bottom > 0) {
+        const mTop = hb.map.top * ky, mBot = hb.map.bottom * ky;
+        ex = this.dodge(ex, ey, side, hb.map.left * kx, hb.map.right * kx, mTop, mBot, viewW, (mTop + mBot) / 2 < viewH / 2);
+        ey = this.dodgeY;
+      }
+      if (touch) {
+        const tt = hb.touch, tkx = viewW / tt.vw, tky = viewH / tt.vh;
+        ex = this.dodge(ex, ey, side, 0, tt.joyR * tkx, tt.joyTop * tky, viewH, viewW, false);
+        ey = this.dodgeY;
+        ex = this.dodge(ex, ey, side, tt.arcL * tkx, viewW, tt.arcTop * tky, viewH, viewW, false);
+        ey = this.dodgeY;
+      }
+    }
+    ey = Math.min(viewH - m, Math.max(m, ey));
+    ex = Math.min(viewW - m, Math.max(m, ex));
+
+    const a = Math.atan2(py - ey, px - ex);
+    const color = OBJ_COLOR[this.objKind];
+    const alpha = this.edgeAlpha;
+    const t = this.time;
+    // Arrow nub.
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(a);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#0b0807';
+    ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(4.5, -6); ctx.lineTo(4.5, 6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(10.5, 0); ctx.lineTo(5, -4.4); ctx.lineTo(5, 4.4); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    // Disc with a slow ring while the hint is strong.
+    if (this.calm < CALM_STRONG) {
+      const ph = (t * 0.9) % 1;
+      ctx.globalAlpha = alpha * (1 - ph) * 0.55;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(ex, ey, 7 + ph * 6, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#0b0807';
+    ctx.beginPath(); ctx.arc(ex, ey, 6.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(ex, ey, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#11131c';
+    if (this.objKind === OBJ_STAIRS) {
+      ctx.fillRect(ex - 3, ey + 1, 6, 1.6); ctx.fillRect(ex - 1, ey - 1, 4, 2); ctx.fillRect(ex + 1, ey - 3, 2, 2);
+    } else if (this.objKind === OBJ_BOSS) {
+      ctx.beginPath(); ctx.arc(ex, ey - 0.6, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(ex - 1.6, ey + 1.2, 3.2, 1.8);
+    } else {
+      // Claw marks: "monsters still here" (the map's mark for an uncleared room).
+      for (let c = -1; c <= 1; c++) {
+        ctx.beginPath();
+        ctx.moveTo(ex + c * 1.9 + 1.2, ey - 3); ctx.lineTo(ex + c * 1.9 + 0.3, ey - 3); ctx.lineTo(ex + c * 1.9 - 1.2, ey + 3); ctx.lineTo(ex + c * 1.9 - 0.3, ey + 3);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    // The pill on the inner side of the marker.
+    const rooms = guideState.roomsAhead;
+    const sub = rooms > 0 ? ROOMS_LABEL[rooms > 9 ? 10 : rooms] : '';
+    let lx = ex, ly = ey;
+    if (side) lx = ex < viewW / 2 ? ex + 38 : ex - 38;
+    else ly = ey < viewH / 2 ? ey + 14 : ey - 14;
+    text.push(TextKind.Tag, lx, ly, 3.6, OBJ_LABEL[this.objKind], color, OBJ_EDGE[this.objKind], alpha, sub, 0);
+  }
+
+  /** Result y of the last dodge() (x is returned). */
+  private dodgeY = 0;
+  /**
+   * Move (x, y) off one box (l..r × t..b, logical px). On a side edge it slides
+   * along the edge (down past a top box, up past a bottom one); on the top or
+   * bottom edge it slides sideways toward the screen's middle.
+   */
+  private dodge(x: number, y: number, side: boolean, l: number, r: number, t: number, b: number, viewW: number, fromTop: boolean): number {
+    const pad = 9;
+    this.dodgeY = y;
+    if (r - l < 1 || b - t < 1) return x;
+    if (x < l - pad || x > r + pad || y < t - pad || y > b + pad) return x;
+    if (side) { this.dodgeY = fromTop ? b + pad : t - pad; return x; }
+    return (l + r) / 2 < viewW / 2 ? r + pad : l - pad;
   }
 
   /** World-space pass over the entities: aggro "!" pops. */

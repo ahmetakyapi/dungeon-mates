@@ -2108,6 +2108,7 @@ export class GameRenderer {
       this.guide.renderEdges(ctx, state, localPlayerId, this.camera, this.logicalWidth, this.logicalHeight,
         this.logicalHeight * (portrait ? 0.26 : 0.17), this.logicalHeight * (portrait ? 0.3 : 0.2), 12);
     }
+    if (localPlayer) this.guide.renderObjectiveEdge(ctx, this.worldText, this.camera, this.logicalWidth, this.logicalHeight); // [guide]
 
     this.ps(10);
     // --- Scale offscreen to main canvas ---

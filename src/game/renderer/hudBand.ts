@@ -29,6 +29,11 @@ export const hudBand = {
    * where it spans, like the desktop ability bar.
    */
   foot: { left: 0, right: 0, top: 0 },
+  /**
+   * [guide] The corner minimap's box (CSS px of the viewport; `bottom` 0 = not
+   * measured), written by Minimap; the guide's edge marker steps around it.
+   */
+  map: { left: 0, right: 0, top: 0, bottom: 0 },
   /** Bumped on every write, so readers can skip unchanged frames. */
   version: 0,
   /**
