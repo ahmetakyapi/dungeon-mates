@@ -7,11 +7,11 @@ import { useCodex } from '@/lib/codex-store';
 import { CodexPanel } from './CodexPanel';
 
 /**
- * "Kodeks" düğmesi ve açtığı panel, tek parça (ChallengesButton gibi): bir
+ * "Keşif Defteri" (kod adı Kodeks) düğmesi ve açtığı panel, tek parça (ChallengesButton gibi): bir
  * ekrana tek satırla eklenir. `className` verilirse o ekranın düğme sınıfını
  * giyer; yanında tamamlanma yüzdesi.
  */
-export function CodexButton({ className, label = 'Kodeks' }: { className?: string; label?: string }) {
+export function CodexButton({ className, label = 'Keşif Defteri' }: { className?: string; label?: string }) {
   const [open, setOpen] = useState(false);
   const state = useCodex();
   const close = useCallback(() => setOpen(false), []);
@@ -26,7 +26,7 @@ export function CodexButton({ className, label = 'Kodeks' }: { className?: strin
         data-codex-open
       >
         {label}
-        {pct !== null && <span className="cx-open-badge" aria-label={`Kodeks yüzde ${pct} dolu`}>%{pct}</span>}
+        {pct !== null && <span className="cx-open-badge" aria-label={`Keşif Defteri yüzde ${pct} dolu`}>%{pct}</span>}
       </button>
       {open && typeof document !== 'undefined' && createPortal(<div className="gu"><CodexPanel onClose={close} /></div>, document.body)}
     </>

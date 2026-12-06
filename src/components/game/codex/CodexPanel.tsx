@@ -137,7 +137,7 @@ function Pages({ state }: { state: CodexState }) {
   );
 }
 
-/** Kodeks: görülen canavarlar (boss anlatısıyla), tılsımlar, silahlar, Kayıp Sayfalar. */
+/** Keşif Defteri (kod adı Kodeks): görülen canavarlar (boss anlatısıyla), tılsımlar, silahlar, Kayıp Sayfalar. */
 export function CodexPanel({ onClose }: { onClose: () => void }) {
   const state = useCodex();
   const [tab, setTab] = useState<CodexSection>('monsters');
@@ -152,16 +152,16 @@ export function CodexPanel({ onClose }: { onClose: () => void }) {
             <Icon name="book" size={28} />
           </span>
           <div className="min-w-0 flex-1 basis-[220px]">
-            <h2 id="cx-title" className="gu-title gu-title--md">Kodeks</h2>
+            <h2 id="cx-title" className="gu-title gu-title--md">Keşif Defteri</h2>
             <p className="gu-text mt-1">Zindanda gördüğün, bulduğun ve okuduğun her şey. Takımının buldukları da sana yazılır.</p>
           </div>
           <div className="flex min-w-[180px] flex-col items-end gap-1.5">
             <span className="gu-num text-[22px] font-semibold text-[color:var(--gu-gold)]">%{Math.floor(p.pct * 100)}</span>
-            <Bar className="w-[180px]" value={p.pct * 100} max={100} height={8} color="var(--gu-gold)" label="Kodeks tamamlanma" />
+            <Bar className="w-[180px]" value={p.pct * 100} max={100} height={8} color="var(--gu-gold)" label="Keşif Defteri tamamlanma" />
           </div>
-          <Button variant="quiet" onClick={onClose} aria-label="Kodeks'i kapat">Kapat</Button>
+          <Button variant="quiet" onClick={onClose} aria-label="Keşif Defterini kapat">Kapat</Button>
         </header>
-        <div className="cx-tabs flex-none px-4 sm:px-6" role="tablist" aria-label="Kodeks bölümleri">
+        <div className="cx-tabs flex-none px-4 sm:px-6" role="tablist" aria-label="Keşif Defteri bölümleri">
           {SECTIONS.map((s) => (
             <button key={s} type="button" role="tab" aria-selected={tab === s} className="cx-tab" data-active={tab === s ? '' : undefined} onClick={() => setTab(s)}>
               {CODEX_SECTION_LABEL[s]}

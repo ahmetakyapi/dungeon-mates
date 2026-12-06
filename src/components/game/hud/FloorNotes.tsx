@@ -209,7 +209,7 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
       if (n.kind === 'lore' && n.pageId && LORE_PAGE_BY_ID[n.pageId]) {
         const who = n.playerId ? (n.playerId === player.id ? 'Sen buldun' : `${gameState.players[n.playerId]?.name ?? 'Biri'} buldu`) : '';
         enqueue({ kind: 'lore', lore: { id: n._id, pageId: n.pageId, who } });
-        showCoach('lore_first', 'Kayıp Sayfalar Kodeks\'e yazılır; ana sayfadan, lobiden ya da oyun sonundan okuyabilirsin.');
+        showCoach('lore_first', 'Kayıp Sayfalar Keşif Defterine yazılır; ana sayfadan, lobiden ya da oyun sonundan okuyabilirsin.');
         continue;
       }
       // The objective already sits in the HUD (tracker column or its float): flash it there

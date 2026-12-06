@@ -82,12 +82,12 @@ export function RunHooks({ summary, victory, floorsCleared }: { summary: RunSumm
     <Panel className="rh-root p-4 sm:p-5" data-run-hooks>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="gu-h">Bir Sefer Daha</h3>
-        <CodexButton className="gu-btn" label="Kodeks'i Aç" />
+        <CodexButton className="gu-btn" label="Keşif Defterini Aç" />
       </div>
 
       {r && revealCount(r) + r.bosses.length > 0 && (
         <div>
-          <p className="gu-label mb-2">Kodeks&apos;e yeni girenler</p>
+          <p className="gu-label mb-2">Keşif Defterine yeni girenler</p>
           <div className="rh-new">
             {newTags.slice(0, 14).map((t) => (
               <span key={t.key} className="rh-tag" style={{ ['--c' as string]: t.color } as CSSProperties}>
@@ -117,7 +117,7 @@ export function RunHooks({ summary, victory, floorsCleared }: { summary: RunSumm
             )}
             {nearestSection && (
               <Line icon="book" color="var(--gu-gold)">
-                Kodeks: {CODEX_SECTION_LABEL[nearestSection.section]}
+                Keşif Defteri: {CODEX_SECTION_LABEL[nearestSection.section]}
                 <small><span className="gu-num">{nearestSection.left}</span> kayıt eksik</small>
               </Line>
             )}

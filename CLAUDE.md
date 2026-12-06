@@ -97,7 +97,7 @@ sözleşmesi: `.claude/rules/testing.md`. Bant geçmiyorsa bandı değil sayıy�
 
 - Bütün arayüz metni Türkçe. Başlıklar Title Case, sonda nokta yok (soru işareti kalır), tek kelimelik başlık yok;
   başlık üstüne eyebrow/kicker yok. Küçük etiketler normal harf (büyük harfe çevirme yok: `.dm-label`, `PixelButton`),
-  ≥12,5px; gövde ≥16px. Metin taşmaz, kırpılan metnin tamamı başka yerde okunur (ör. Kodeks).
+  ≥12,5px; gövde ≥16px. Metin taşmaz, kırpılan metnin tamamı başka yerde okunur (ör. Keşif Defteri; koddaki adı Kodeks/`codex`).
 - **Anlatının tek kaynağı `shared/lore.ts`**: perdeler (Yüzey 1-4, Derinlikler 5-7,
   Ateşin Kalbi 8-10), kat adları, boss replikleri, prolog/epilog, tüccar. Kat adı,
   boss adı ya da hikâye metni bileşene elle yazılmaz, oradan okunur. Kralın adı
