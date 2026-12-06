@@ -132,8 +132,14 @@ export function WeaponHud({ player, loot, isTouchDevice = false }: WeaponHudProp
     <>
       {/* Yerdeki silahın ipucu */}
       {/* The wrapper centres; the card only animates (motion owns its transform).
-          On touch the bottom half belongs to the on-canvas buttons, so it sits above the hero. */}
-      <div className={`pointer-events-none absolute inset-x-0 z-30 flex justify-center ${isTouchDevice ? 'top-[26%]' : 'bottom-[17%]'}`}>
+          On touch the bottom half belongs to the on-canvas buttons, so a compact one-line card hangs
+          just under the HUD band (the full card covered the hero and stacked with story cards). */}
+      <div
+        className={`pointer-events-none absolute inset-x-0 z-30 flex justify-center ${isTouchDevice ? '' : 'bottom-[17%]'}`}
+        style={isTouchDevice ? { top: 'calc(var(--hud-band-end, 22%) + 6px)' } : undefined}
+        data-weapon-prompt-slot
+        data-touch={isTouchDevice ? '' : undefined}
+      >
       <AnimatePresence>
         {nearby && nearRarity && (
           <motion.div
@@ -142,10 +148,26 @@ export function WeaponHud({ player, loot, isTouchDevice = false }: WeaponHudProp
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
             transition={{ duration: 0.16 }}
-            className="pointer-events-none w-[min(21rem,calc(100vw-1.5rem))] border-2 bg-[#0b0d14]/95 p-3"
+            className={`pointer-events-none border-2 bg-[#0b0d14]/95 ${isTouchDevice ? 'w-auto max-w-[min(26rem,calc(100vw-1.5rem))] px-2.5 py-1.5' : 'w-[min(21rem,calc(100vw-1.5rem))] p-3'}`}
             style={{ borderColor: nearRarity.color, boxShadow: `0 0 0 2px #05060a, 0 0 18px ${nearRarity.glow}66` }}
             data-testid="weapon-prompt"
           >
+            {isTouchDevice ? (
+              <div className="flex items-center gap-2">
+                <WeaponIcon id={nearby.def.id} scale={1} />
+                <span className="font-body text-[13.5px] font-bold leading-tight" style={{ color: nearRarity.color }}>{nearby.def.name}</span>
+                {parts.length > 0 && (
+                  <span className="dm-label flex gap-x-2 font-mono">
+                    {parts.map((part) => (
+                      <span key={part.label} className={part.better ? 'text-emerald-300' : 'text-rose-300'}>{part.label} {part.text}</span>
+                    ))}
+                  </span>
+                )}
+                <span className="dm-label shrink-0 font-semibold text-zinc-100">
+                  {nearby.usable ? '· El düğmesiyle kuşan' : `· Yalnız ${CLASS_STATS[nearby.def.class].label}`}
+                </span>
+              </div>
+            ) : (<>
             <div className="flex items-start gap-3">
               <WeaponIcon id={nearby.def.id} scale={2} />
               <div className="min-w-0 flex-1">
@@ -177,9 +199,10 @@ export function WeaponHud({ player, loot, isTouchDevice = false }: WeaponHudProp
             </div>
             <p className="dm-label mt-2 text-center font-semibold text-zinc-100">
               {nearby.usable
-                ? (isTouchDevice ? 'Etkileşim düğmesiyle kuşan, eskisi yerde kalır' : '[R] Kuşan, eskisi yerde kalır')
+                ? '[R] Kuşan, eskisi yerde kalır'
                 : `Yalnız ${CLASS_STATS[nearby.def.class].label} kuşanabilir`}
             </p>
+            </>)}
           </motion.div>
         )}
       </AnimatePresence>

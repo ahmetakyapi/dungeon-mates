@@ -1192,6 +1192,15 @@ html[data-dm-pick] .fl-coach { opacity: 0; visibility: hidden; }
   animation: gh-lvl-ring 0.9s var(--gu-ease) 0.08s;
 }
 .gh-lvl-title { color: var(--gh-gold-hi); font-size: 23px; }
+/* Yatay telefon: seviye tostu küçük (boss düşüşüyle aynı anda gelir, oyun alanını örtmesin). */
+@media (max-height: 520px) {
+  .gh-lvl { gap: 8px; padding: 4px 14px 4px 6px; }
+  .gh-lvl-medal { width: 28px; height: 28px; font-size: 15px; }
+  .gh-lvl-title { font-size: 15px; }
+  .gh-lvl .gh-lvl-sub, .gh-lvl p:not(.gh-lvl-title) { display: none; }
+}
+/* Sahne kartı açıkken telefonda yerdeki silah ipucu bekler (kart, tost ve ipucu üst üste kahramanı örtüyordu). */
+html[data-story-beat] [data-weapon-prompt-slot][data-touch] { visibility: hidden; }
 @keyframes gh-lvl-sweep { to { transform: translateX(120%); } }
 @keyframes gh-lvl-ring { from { transform: scale(0.7); opacity: 1; } to { transform: scale(1.55); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {

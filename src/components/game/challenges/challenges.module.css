@@ -482,3 +482,11 @@
   .toastKind { font-size: 12.5px; line-height: 1.25; }
   .toastTitle { font-size: 13.5px; line-height: 1.25; }
 }
+
+/* Yatay telefon (kısa ekran, geniş): tost tek satırlık çip — ✓ + başlık; "Hedefe ulaşıldı…" yazısı ekranı dolduruyordu. */
+@media (max-height: 520px) {
+  .toast { width: fit-content; max-width: 100%; gap: 8px; padding: 4px 10px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+  .toastMark { width: 18px; height: 18px; font-size: 12px; }
+  .toastKind { display: none; }
+  .toastTitle { font-size: 13.5px; line-height: 1.25; }
+}

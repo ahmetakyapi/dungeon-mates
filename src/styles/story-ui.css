@@ -129,6 +129,7 @@
   .st-banner-card { width: 100%; gap: 2px; }
   .st-fall-name { font-size: 22px; }
   .st-line { font-size: 13.5px !important; line-height: 1.35; }
+  .st-banner .st-kicker { display: none; }
 }
 /* Yere düşme şeridi de o boşlukta: kart bir basamak yukarı (kat notları gibi). */
 html:has(.gh-downed[data-layout='landscape']) .st-banner { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 44px); }

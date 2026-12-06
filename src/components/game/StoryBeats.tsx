@@ -33,6 +33,7 @@ function useBeatSlot(ref: RefObject<HTMLDivElement>): void {
       if (top) root.style.setProperty('--story-beat-end', `${Math.round(r.bottom)}px`);
       else root.style.removeProperty('--story-beat-end');
       writeHudColumn(hudBand.card, top ? el : null);
+      root.dataset.storyBeat = '1';
       hudBand.version++;
     };
     write();
@@ -43,6 +44,7 @@ function useBeatSlot(ref: RefObject<HTMLDivElement>): void {
       ro?.disconnect();
       window.removeEventListener('resize', write);
       root.style.removeProperty('--story-beat-end');
+      delete root.dataset.storyBeat;
       writeHudColumn(hudBand.card, null);
       hudBand.version++;
     };
