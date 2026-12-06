@@ -501,6 +501,7 @@ export class BotController {
       let dirX: number;
       let dirY: number;
       let arc: number;
+      let lineHalf = 0.85;
       if (aoe) {
         ticksLeft = aoe.ticksLeft;
         radius = aoe.radius;
@@ -519,6 +520,16 @@ export class BotController {
         dirX = ms.telegraphDirX;
         dirY = ms.telegraphDirY;
         arc = profile.arc;
+      } else if (ms.telegraphKind === TELEGRAPH_LINE && (m.castTicks > 0 || m.chargeTimer > 0 || m.flameChargeTimer > 0)
+        && ms.type.startsWith('boss_')) {
+        // A boss charge lane (Selvira, Kael, Karanmir): the body runs along it.
+        ticksLeft = m.castTicks > 0 ? m.castTicks : 1;
+        radius = ms.telegraphRadius;
+        kind = TELEGRAPH_LINE;
+        dirX = ms.telegraphDirX;
+        dirY = ms.telegraphDirY;
+        arc = ms.telegraphArc;
+        lineHalf = ms.telegraphArc + 0.4; // the lane plus the hero's body (BossAI hit test)
       } else {
         continue;
       }
@@ -536,7 +547,7 @@ export class BotController {
         const along = dx * dirX + dy * dirY;
         if (along < 0 || along > radius) continue;
         const lateral = dx * -dirY + dy * dirX;
-        const halfWidth = 0.85;
+        const halfWidth = lineHalf;
         if (Math.abs(lateral) > halfWidth) continue;
         const side = lateral >= 0 ? 1 : -1;
         ox = -dirY * side;

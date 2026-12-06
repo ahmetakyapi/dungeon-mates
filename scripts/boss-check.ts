@@ -36,14 +36,19 @@ function observe(type: MonsterType, hpRatio: number, ticks = 600) {
   for (let i = 0; i < ticks; i++) {
     // Pin HP so the boss stays in the phase under test.
     m.state.hp = Math.max(1, Math.floor(m.state.maxHp * hpRatio));
+    // A charge (Selvira, Karanmir) hits through aoeHits too: it is not an area attack.
+    const charging = m.chargeTimer > 0;
     m.update([player], tiles);
     seen.phases.add(m.state.bossPhase);
     seen.states.add(m.aiState);
     if (m.state.telegraphKind !== TELEGRAPH_NONE) {
       seen.telegraphs.add(m.state.telegraphKind);
-      seen.maxRadius = Math.max(seen.maxRadius, m.state.telegraphRadius);
+      // The charge lane's length is not an area's size.
+      if (m.state.telegraphKind !== TELEGRAPH_LINE || m.chargeTimer <= 0 && m.castTicks <= 0) {
+        seen.maxRadius = Math.max(seen.maxRadius, m.state.telegraphRadius);
+      }
     }
-    if (m.aoeHits.length > 0) { seen.aoeResolutions++; m.aoeHits.length = 0; }
+    if (m.aoeHits.length > 0) { if (!charging) seen.aoeResolutions++; m.aoeHits.length = 0; }
     if (m.shouldSummon) { seen.summons++; m.shouldSummon = false; }
   }
   return seen;
@@ -108,8 +113,9 @@ console.log('\nBoss fights');
         const want = m.state.position.x + side * 1.5;
         player.position.x += Math.max(-0.3, Math.min(0.3, want - player.position.x));
       }
+      const charging = m.chargeTimer > 0;
       m.update([player], tiles);
-      if (m.aoeHits.length > 0) { hits += m.aoeHits.length; m.aoeHits.length = 0; }
+      if (m.aoeHits.length > 0) { if (!charging) hits += m.aoeHits.length; m.aoeHits.length = 0; }
     }
     return hits;
   };
@@ -117,6 +123,45 @@ console.log('\nBoss fights');
   const fled = hit(true);
   check('standing in the nova gets hit', stood > 0, `${stood} hits`);
   check('walking out of the nova avoids it', fled < stood, `stood=${stood} fled=${fled}`);
+}
+
+// --- Selvira's and Karanmir's charge: a lane first, then the run; stepping aside dodges it ---
+for (const type of ['boss_spider_queen', 'boss_demon'] as const) {
+  const run = (sidestep: boolean) => {
+    const m = new Monster(type, { x: 20, y: 24 }, 0);
+    const player = { id: 'p1', position: { x: 24.5, y: 24 }, alive: true };
+    let laneTicks = 0;
+    let hits = 0;
+    let charges = 0;
+    let hitBeforeLane = false;
+    for (let i = 0; i < 400; i++) {
+      m.state.hp = Math.max(1, Math.floor(m.state.maxHp * 0.95));
+      const winding = m.castTicks > 0 && m.state.telegraphKind === TELEGRAPH_LINE;
+      if (winding) laneTicks++;
+      // Read the lane: step off its line while it fills and the boss runs, then come back.
+      if (sidestep) player.position.y = winding || m.chargeTimer > 0 ? 26.5 : 24;
+      if (m.chargeTimer <= 0 && player.position.x - m.state.position.x < 4) {
+        player.position.x = m.state.position.x + 4.5; // keep in charge range
+      }
+      const charging = m.chargeTimer > 0;
+      m.update([player], tiles);
+      if (!charging && m.chargeTimer > 0) charges++;
+      if (charging && m.aoeHits.length > 0) {
+        hits += m.aoeHits.length;
+        if (laneTicks === 0) hitBeforeLane = true;
+      }
+      m.aoeHits.length = 0;
+    }
+    return { laneTicks, hits, charges, hitBeforeLane };
+  };
+  const stood = run(false);
+  const side = run(true);
+  check(`${type} charge shows its lane before it runs`, stood.charges > 0 && stood.laneTicks >= 10 && !stood.hitBeforeLane,
+    `${stood.charges} charges, lane ${stood.laneTicks} ticks`);
+  check(`${type} charge hits who stays on the lane, once per run`, stood.hits > 0 && stood.hits <= stood.charges,
+    `${stood.hits} hits / ${stood.charges} charges`);
+  check(`${type} stepping off the lane dodges the charge`, side.hits < stood.hits,
+    `stood ${stood.hits}, stepped ${side.hits}`);
 }
 
 // ---------------------------------------------------------------------------

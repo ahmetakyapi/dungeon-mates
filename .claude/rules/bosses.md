@@ -36,9 +36,9 @@ hızlandırır.
 
 **Durana ceza** (`BossSignatures.bossPressure`, `BOSS_TUNING.still*`): faz 1'den itibaren (tek kişide faz 0'dan) 3 sn
 (Çaresizlikte 2 sn; 6. kattan — `stillLateFloor` — 2,25 / 1,6 sn ve çember ×1.3 sert, `*Late`) yerinden ~1 karo oynamayan
-oyuncunun ayağına telegraflı çember; tek kişide çember ×1.5 ve **zincirli**: aralarında `stillChainWindow` (7 sn) boşluk
-olmadan gelen her çember bir öncekinden `stillChainStep` sert (en çok `stillChainMax` basamak) — bir kez yakalanan değil,
-dövüşü yerinde geçiren silinir; **Uzak Erişim** (`reach*`): aynı
+oyuncunun ayağına telegraflı çember; tek kişide **zincirli**: ilk çember takımdaki kadar sert, aralarında `stillChainWindow`
+(4,5 sn) boşluk olmadan gelen her çember bir öncekinden `stillChainStep` (+%100) sert (en çok `stillChainMax` 5 basamak) — ara
+sıra yakalanan hareketli oyuncu değil, dövüşü yerinde geçiren silinir; **Uzak Erişim** (`reach*`): aynı
 fazlardan `reachCooldown`'da bir, `reachMinDist` (6) kareden uzaktaki en uzak oyuncuya (yakında hedef alınmamış olan önce)
 boss'tan uzanan telegraflı şerit + ayağına biraz sonra çember — uzaktan uçurtan da okumak zorunda.
 
@@ -46,9 +46,16 @@ boss'tan uzanan telegraflı şerit + ayağına biraz sonra çember — uzaktan u
 gibi `BOSS_TUNING.hitStopFreeFloor` (3) öncesi takım boss'u hâlâ bir an durur); buz boss'u en çok `BOSS_FREEZE_HOLD_TICKS` tutar,
 sonra `BOSS_FREEZE_GUARD_TICKS` boyunca buz işlemez (Kırılma için buz durumu kalır). Eskiden takımın vuruşları boss'u dövüşün
 çoğunda yerinde tutuyordu; boss'u yalnız kendi pencereleri durdurur (Yorgunluk, Kırılma, faz geçişi). Temel vuruş temposu
-`BOSS_TUNING.swingCooldown` (tek kişide ayrıca ×`SOLO_BOSS_TUNING.swingCooldown`); hücum (Selvira, Karanmir) bitince
-`chargeRecoveryTicks` yeniden hücum yok ve bir hücum her oyuncuya bir kez değer. **Takım baskısı** darbeden değil
-yoğunluktan: mekanik saatleri takım boyuyla (`BOSS_HASTE_BY_PARTY` 2: 0.8 · 3: 0.9 · 4: 1), boss odasında en çok
+`BOSS_TUNING.swingCooldown` (tek kişide ayrıca ×`SOLO_BOSS_TUNING.swingCooldown`). **Hücum telegraflı** (Selvira, Karanmir;
+Kael'inki zaten öyleydi): boss'tan hedefe şerit `BOSS_TUNING.chargeWindupTicks` (14, tek kişide ×1.25) dolar — boss telegrafı
+(`telegraphKind` şerit), istemci Kael'inki gibi çizer —, sonra boss tam o şerit boyunca koşar; geçtiği ve şeridin içinde
+(`chargeHalfWidth` + `chargeBodyMargin`) kalan herkese hücum başına bir kez değer, şeridin yanına çekilen vurulmaz (üçünde de
+aynı sınama; `BossAI.beginChargeWindup` / `runCharge`). Hücum bitince `chargeRecoveryTicks` yeniden hücum yok. Botlar boss
+hücum şeridinden yana çekilir. **Takım baskısı** darbeden değil
+yoğunluktan: mekanik saatleri takım boyuyla (`BOSS_HASTE_BY_PARTY` 2: 0.8 · 3: 0.9 · 4: 1); faz kalıbı ve imza saatleri
+(`abilityCd*`, `sigCd*`; çekiç, halka, hücum, ağ, çağrı değil) ayrıca boss başına `BOSS_PARTY_PACE` (her kahramanın ayağına şekil
+koyan Dorvan 0.25, Morvena 0.3, Selvira 0.45, Veylin 0.5, Karanmir 0.33; Vorag 1.3) — 4 kişi can kaybı kat kat düzgün
+(3-5. kat ~%60-70, 6-9 ~%50-70, final ~%100); boss odasında en çok
 `BOSS_ROOM_BODIES_BY_PARTY` gövde (2: 6 · 3: 8 · 4: 10, boss dahil; `ContentDirector` ve faz yardımcıları), saldırı
 `BOSS_PARTY_ATTACK` (`shared/constants.ts`). Şifacı'nın boss'a değen oku onu `PASSIVE_TUNING.healer.bossSelfMult` (0.35)
 payıyla iyileştirir (yerinde duran Şifacı kendi okuyla taşınmasın). Kat değiştiricisi/yol/kat olayının boss canı çarpımı
@@ -79,8 +86,8 @@ ayakta denge çizgisi). Değişiklikten sonra `npm run check:boss`
 ve `check:enemies`; sayı değiştiyse `check:bossfight` ve `check:power`.
 
 **Tek kişilik boss** (`SOLO_BOSS_TUNING`, `Monster.soloBoss`, yalnız botsuz solo):
-vuruş hazırlığı, kurduğu tehlikeler ve büyü dökümü ×1.25 telegraf, mekanik saatler ×0.85, durana ceza faz 0'dan, ×1.5 ve zincirli, çağırdığı
-yardımcılar ×0.55 saldırı ve odada en çok 4 gövde (boss dahil), telegrafsız hücum (Selvira, Karanmir) oyuncuya bir kez değer;
+vuruş hazırlığı, kurduğu tehlikeler ve büyü dökümü ×1.25 telegraf, mekanik saatler ×0.85, durana ceza faz 0'dan ve zincirli, çağırdığı
+yardımcılar ×0.55 saldırı ve odada en çok 4 gövde (boss dahil), hücum şeridi ×1.25 uzun dolar;
 yeniden doğuş `SOLO_RESPAWN` (%50 can/mana + 2 sn dokunulmazlık). Takım kuralları değişmedi. Tek kişi bantları
 (`check:bossfight` tek kişi taraması): `.claude/rules/build-relics.md`.
 

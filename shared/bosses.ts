@@ -143,6 +143,23 @@ export function partyExtra(partySize: number): number {
  * şekilleri iki kahramanla karşılar. Zorluk ve faz hızlanması bunun üstüne biner.
  */
 export const BOSS_HASTE_BY_PARTY: Readonly<Record<number, number>> = { 2: 0.8, 3: 0.9, 4: 1 };
+/**
+ * Takımda boss'un faz kalıbı ve imza saatlerinin (`abilityCd*`, `sigCd*`) akışı, BOSS_HASTE_BY_PARTY'nin
+ * üstüne, boss başına; çekiç, halka, hücum, ağ ve çağrı boss'un kendi temposunda kalır.
+ * Kalıbı her kahramanın ayağına şekil koyan boss'lar (Dorvan'ın kıvılcımları, Morvena'nın
+ * mühürleri, Karanmir'in sütunları) dört kişide şekli dört kez koyuyor; takım canının
+ * %130-250'sini alıyordu, Miran ile Kael %55-65'ini. Sayılar check:bossfight'ın 4 kişi can
+ * kaybı bantlarına göre (3-9. kat %30-100, final ≤ %150; hedef 3-5. kat ~%35-75, 6-9 ~%50-100,
+ * final ~%80-140). Tek kişide okunmaz (SOLO_BOSS_TUNING). Listede olmayan boss 1.
+ */
+export const BOSS_PARTY_PACE: Readonly<Partial<Record<MonsterType, number>>> = {
+  boss_forge_guardian: 0.25,
+  boss_hag: 0.3,
+  boss_spider_queen: 0.45,
+  boss_spriggan: 0.5,
+  boss_cinder_dragon: 1.3,
+  boss_demon: 0.33,
+};
 export const BOSS_ROOM_BODIES_BY_PARTY: Readonly<Record<number, number>> = { 2: 6, 3: 8, 4: 10 };
 
 // --- Oku → kaç → cezalandır: yorgunluk ve denge (sersemletme) ---
@@ -224,18 +241,19 @@ export const SOLO_BOSS_TUNING = {
   /** Durana ceza sabrının çarpanı (BOSS_TUNING.stillTicks / stillTicksDesperate). */
   stillPatience: 1,
   /**
-   * Durana ceza tek kişide dövüşün başından (faz 0) gelir ve çemberi bu kadar sert vurur: yalnız
-   * kahraman boss'un bütün dikkatini taşır, yerinde durup vurarak kazanmamalı.
+   * Durana ceza tek kişide dövüşün başından (faz 0) gelir; ilk çember takımdakiyle aynı sert —
+   * ara sıra yakalanan hareketli oyuncu cezalanmaz, ağırlık zincirde.
    */
   stillMinPhase: 0,
-  stillDamage: 1.5,
+  stillDamage: 1,
   /**
    * Zincir: aralarında `BOSS_TUNING.stillChainWindow` tick'lik boşluk olmadan gelen her çember
    * bir öncekinden `stillChainStep` kadar sert vurur (en çok `stillChainMax` basamak) — bir kez
-   * yakalanan değil, yerinde kalmayı sürdüren cezalanır.
+   * yakalanan değil, yerinde kalmayı sürdüren cezalanır. Pencere (90 tick) yerinde duranın art arda
+   * çemberlerini zincirler (sabır + bekleme ~2,5-4 sn), hareket edenin seyrek çemberini zincirlemez.
    */
-  stillChainStep: 0.75,
-  stillChainMax: 3,
+  stillChainStep: 1,
+  stillChainMax: 5,
 } as const;
 
 // --- Mekanik ayarları ---
@@ -253,6 +271,15 @@ export const BOSS_TUNING = {
   hitStopFreeFloor: 3,
   /** Hücum (Selvira, Karanmir) bitince boss bu kadar tick yeniden hücum etmez (temel vuruş temposuyla çarpılır). */
   chargeRecoveryTicks: 50,
+  /**
+   * Selvira ve Karanmir'in hücumu telegraflı: boss'tan hedefe şerit bu kadar tick dolar
+   * (tek kişide ×1.25), sonra boss tam o şerit boyunca koşar; geçtiği herkese bir kez değer.
+   * Eskiden menzile giren oyuncuya hiç uyarmadan çarpıyordu.
+   */
+  chargeWindupTicks: 14,
+  chargeHalfWidth: 0.8,
+  /** Şeridin dışında kalan kahramanın gövdesine bu kadar pay: şeridin yanına çekilen vurulmaz. */
+  chargeBodyMargin: 0.3,
   // Dorvan
   forge: {
     /** Faz 1 — Kıvılcım Yağmuru: her oyuncunun ayağına bir kıvılcım. */
@@ -496,7 +523,7 @@ export const BOSS_TUNING = {
   stillArmTicks: 20,
   stillDamageMult: 0.85,
   stillDamageMultLate: 1.3,
-  stillChainWindow: 140,
+  stillChainWindow: 90,
   /**
    * Uzak Erişim: faz `stillMinPhase`'ten itibaren boss `reachCooldown` tick'te bir,
    * `reachMinDist` karesinden uzakta (ama `stillReach` içinde) kalan oyuncuya —

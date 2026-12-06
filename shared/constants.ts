@@ -95,9 +95,9 @@ export const BOSS_PARTY_ATTACK: Readonly<Record<number, number>> = { 2: 0.7, 3: 
  * modeli 2 ve 4 kişinin ortalamasını okur). 10'dan derin katlar son değeri kullanır.
  */
 export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> = {
-  2: [1, 1, 1.3, 1.4, 1.2, 1.8, 2.4, 1.8, 1.8, 2],
+  2: [1, 1, 1.3, 1.4, 1.2, 1.8, 2.4, 2.7, 2.3, 2],
   3: [2, 2, 3, 2.6, 2.1, 3.9, 3.7, 4, 5, 4.3],
-  4: [3, 3, 5, 4.1, 3, 6.3, 5.3, 6.5, 8.3, 7],
+  4: [3, 3, 5, 4.1, 3, 6.3, 5.3, 6.5, 8.3, 7.5],
 };
 /**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),

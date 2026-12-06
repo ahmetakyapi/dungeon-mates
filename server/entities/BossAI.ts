@@ -34,24 +34,65 @@ export const BOSS_CHARGE_SPEED_MULT = 3.0;
 export const BOSS_CHARGE_DURATION = 20; // ticks
 
 /**
- * Hücumun teması (Selvira, Karanmir) telegrafsızdır ve 0,35 sn'de bir vurabilir: her
- * oyuncuya hücum başına bir kez değer (eskiden yalnız tek kişide; takımda aynı hücum
- * yakındakini üst üste vuruyordu). True: bu hücum o oyuncuya zaten değdi; değilse şimdi
- * değmiş sayılır.
+ * Selvira's and Karanmir's charge is read before it lands: a lane lights up for
+ * `BOSS_TUNING.chargeWindupTicks` (solo ×1.25 through castMult), then the boss runs
+ * along it. It used to start on the tick the player came into range with no tell
+ * at all. The lane is the boss telegraph (the client draws it like Kael's).
  */
-function chargeSpent(m: MonsterContext, playerId: string): boolean {
-  if (m.chargeHitPlayerIds.includes(playerId)) return true;
-  m.chargeHitPlayerIds.push(playerId);
-  return false;
+function beginChargeWindup(m: MonsterContext, nearest: NearestPlayer, tiles: TileType[][], perTick: number): void {
+  const dx = (nearest.position.x - m.state.position.x) / nearest.distance;
+  const dy = (nearest.position.y - m.state.position.y) / nearest.distance;
+  m.chargeDir = { x: dx, y: dy };
+  m.updateFacing(dx, dy);
+  m.chargeHitPlayerIds.length = 0;
+  beginCast(m, BOSS_TUNING.chargeWindupTicks);
+  setTelegraph(
+    m, TELEGRAPH_LINE,
+    rayLength(tiles, m.state.position.x, m.state.position.y, dx, dy, perTick * BOSS_CHARGE_DURATION),
+    dx, dy, BOSS_TUNING.chargeHalfWidth,
+  );
 }
+
+/** The wind-up ran out: the run starts along the lane. */
+function startCharge(m: MonsterContext): void {
+  m.aiState = 'charge';
+  m.chargeTimer = BOSS_CHARGE_DURATION;
+  m.state.attackProgress = 1;
+}
+
 /**
- * A charge that ran out stops for a beat (BOSS_TUNING.chargeRecoveryTicks, with the
- * swing cadence): without it the next charge started on the very next tick, and a
- * boss that is no longer held still by being hit chained untelegraphed charges at
- * anyone keeping their distance.
+ * One tick of the run: everyone the body passes is hit once per charge. When it
+ * ends the lane clears and the boss stops for a beat (BOSS_TUNING.chargeRecoveryTicks,
+ * with the swing cadence): without it a boss that is no longer held still by
+ * being hit chained charges at anyone keeping their distance.
  */
-function chargeRecover(m: MonsterContext): void {
-  m.attackCooldown = Math.max(m.attackCooldown, Math.round(BOSS_TUNING.chargeRecoveryTicks * m.cooldownMult));
+function runCharge(
+  m: MonsterContext,
+  players: ReadonlyArray<{ id: string; position: Vec2; alive: boolean }>,
+  tiles: TileType[][],
+  perTick: number,
+  damage: number,
+): void {
+  m.chargeTimer -= 1;
+  m.tryMove(m.chargeDir.x * perTick, m.chargeDir.y * perTick, tiles);
+  // The body hits what it touches, but only on the drawn lane (plus the hero's
+  // body): one who stepped off the lane is not clipped by the boss's reach.
+  const reach = ATTACK_RANGE * 1.5;
+  const lane = BOSS_TUNING.chargeHalfWidth + BOSS_TUNING.chargeBodyMargin;
+  for (const player of players) {
+    if (!player.alive || m.chargeHitPlayerIds.includes(player.id)) continue;
+    const dx = player.position.x - m.state.position.x;
+    const dy = player.position.y - m.state.position.y;
+    const lateral = Math.abs(dx * -m.chargeDir.y + dy * m.chargeDir.x);
+    if (dx * dx + dy * dy <= reach * reach && lateral <= lane) {
+      m.chargeHitPlayerIds.push(player.id);
+      m.aoeHits.push({ playerId: player.id, damage });
+    }
+  }
+  if (m.chargeTimer <= 0) {
+    clearTelegraph(m);
+    m.attackCooldown = Math.max(m.attackCooldown, Math.round(BOSS_TUNING.chargeRecoveryTicks * m.cooldownMult));
+  }
 }
 export const BOSS_SUMMON_COOLDOWN = 200; // ticks
 
@@ -167,7 +208,7 @@ export function updateBossSpiderQueen(
   }
 
   // Phase 2 — Tavandan İniş.
-  if (phase2 && m.abilityCd2 <= 0 && nearest && m.chargeTimer <= 0) {
+  if (phase2 && m.abilityCd2 <= 0 && nearest && m.chargeTimer <= 0 && m.castTicks <= 0) {
     m.abilityCd2 = cfg.leapCooldown;
     // Drop on whoever is farthest away: the one who thought they were safe.
     let pick = nearest.id;
@@ -220,16 +261,14 @@ export function updateBossSpiderQueen(
     m.shouldSummon = true;
   }
 
-  // Handle charging (same as demon)
+  // Charge (same as demon): the lane winds up, then she runs along it.
+  const queenCharge = stats.speed * BOSS_CHARGE_SPEED_MULT / TICK_RATE;
+  if (m.castTicks > 0) {
+    if (tickCast(m)) startCharge(m);
+    return null;
+  }
   if (m.chargeTimer > 0) {
-    m.chargeTimer -= 1;
-    if (m.chargeTimer === 0) chargeRecover(m);
-    const speed = stats.speed * BOSS_CHARGE_SPEED_MULT / TICK_RATE;
-    m.tryMove(m.chargeDir.x * speed, m.chargeDir.y * speed, tiles);
-    if (nearest && nearest.distance <= ATTACK_RANGE * 1.5 && m.attackCooldown <= 0 && !chargeSpent(m, nearest.id)) {
-      m.attackCooldown = Math.floor(TICK_RATE * 0.35);
-      return { targetId: nearest.id, damage: Math.floor(m.scaledAttack * BOSS_CHARGE_DAMAGE_MULT) };
-    }
+    runCharge(m, players, tiles, queenCharge, Math.floor(m.scaledAttack * BOSS_CHARGE_DAMAGE_MULT));
     return null;
   }
 
@@ -243,14 +282,7 @@ export function updateBossSpiderQueen(
   m.state.targetPlayerId = nearest.id;
 
   if (nearest.distance <= BOSS_CHARGE_RANGE && nearest.distance > ATTACK_RANGE && m.attackCooldown <= 0) {
-    m.aiState = 'charge';
-    m.chargeTimer = BOSS_CHARGE_DURATION;
-    m.chargeHitPlayerIds.length = 0;
-    const dx = nearest.position.x - m.state.position.x;
-    const dy = nearest.position.y - m.state.position.y;
-    const dist = nearest.distance;
-    m.chargeDir = { x: dx / dist, y: dy / dist };
-    m.updateFacing(dx, dy);
+    beginChargeWindup(m, nearest, tiles, queenCharge);
     return null;
   }
 
@@ -302,6 +334,13 @@ export function updateBossDemon(
   const speedMult = phase >= 3 ? 1.5 : phase >= 2 ? 1.3 : phase >= 1 ? 1.1 : 1.0;
   const atkMult = DEMON_PHASE_ATTACK_MULT[Math.min(3, phase)];
 
+  // A charge wind-up is committed: no nova on top of the lane the player is reading.
+  const demonCharge = stats.speed * BOSS_CHARGE_SPEED_MULT * speedMult / TICK_RATE;
+  if (m.castTicks > 0) {
+    if (tickCast(m)) startCharge(m);
+    return null;
+  }
+
   // Summons arrive in phase 2. Holding them back keeps phases 0-1 legible —
   // the player learns the charge and the nova before anything else is on the
   // floor competing for attention.
@@ -334,18 +373,9 @@ export function updateBossDemon(
     return null;
   }
 
-  // Handle charging
+  // Handle charging: the lane winds up (handled before the nova), then he runs along it.
   if (m.chargeTimer > 0) {
-    m.chargeTimer -= 1;
-    if (m.chargeTimer === 0) chargeRecover(m);
-    const speed = stats.speed * BOSS_CHARGE_SPEED_MULT * speedMult / TICK_RATE;
-    m.tryMove(m.chargeDir.x * speed, m.chargeDir.y * speed, tiles);
-
-    if (nearest && nearest.distance <= ATTACK_RANGE * 1.5 && m.attackCooldown <= 0 && !chargeSpent(m, nearest.id)) {
-      m.attackCooldown = Math.floor(TICK_RATE * 0.35);
-      return { targetId: nearest.id, damage: Math.floor(m.scaledAttack * DEMON_CHARGE_DAMAGE_MULT * atkMult) };
-    }
-
+    runCharge(m, players, tiles, demonCharge, Math.floor(m.scaledAttack * DEMON_CHARGE_DAMAGE_MULT * atkMult));
     return null;
   }
 
@@ -364,14 +394,7 @@ export function updateBossDemon(
     nearest.distance > ATTACK_RANGE &&
     m.attackCooldown <= 0
   ) {
-    m.aiState = 'charge';
-    m.chargeTimer = BOSS_CHARGE_DURATION;
-    m.chargeHitPlayerIds.length = 0;
-    const dx = nearest.position.x - m.state.position.x;
-    const dy = nearest.position.y - m.state.position.y;
-    const dist = nearest.distance;
-    m.chargeDir = { x: dx / dist, y: dy / dist };
-    m.updateFacing(dx, dy);
+    beginChargeWindup(m, nearest, tiles, demonCharge);
     return null;
   }
 
@@ -627,12 +650,15 @@ export function updateBossFlameKnight(
     // Hit players during charge — once per player per charge. Without this guard the
     // charge pushed an aoeHit every tick it overlapped, landing up to 15 separate
     // attack*1.5 hits in 0.75s (an unavoidable instant kill on later floors).
+    // Only on the drawn lane (plus the hero's body), like Selvira's and Karanmir's charge.
+    const lane = cfg.chargeHalfWidth + BOSS_TUNING.chargeBodyMargin;
     for (const player of players) {
       if (!player.alive) continue;
       if (m.chargeHitPlayerIds.includes(player.id)) continue;
       const dx = player.position.x - m.state.position.x;
       const dy = player.position.y - m.state.position.y;
-      if (Math.sqrt(dx * dx + dy * dy) <= ATTACK_RANGE * 1.5) {
+      const lateral = Math.abs(dx * -m.flameChargeDir.y + dy * m.flameChargeDir.x);
+      if (Math.sqrt(dx * dx + dy * dy) <= ATTACK_RANGE * 1.5 && lateral <= lane) {
         m.chargeHitPlayerIds.push(player.id);
         m.aoeHits.push({ playerId: player.id, damage: Math.floor(m.scaledAttack * BOSS_CHARGE_DAMAGE_MULT) });
       }

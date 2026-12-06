@@ -52,6 +52,7 @@ import {
   BOSS_PHASE_SHIFT_DAMAGE_TAKEN,
   BOSS_FREEZE_HOLD_TICKS,
   BOSS_HASTE_BY_PARTY,
+  BOSS_PARTY_PACE,
   BOSS_MODIFIER_HP_CAP,
   BOSS_FREEZE_GUARD_TICKS,
   type DifficultyDef,
@@ -362,6 +363,9 @@ export class Monster implements MonsterContext {
   public phaseShiftTicks = 0;
   /** Boss freeze: ticks held by the current freeze run, then a guard while ice cannot hold it. */
   private bossFreezeHeld = 0;
+  /** Rate of the phase-pattern / signature clocks against the others (BOSS_PARTY_PACE), and its remainder. */
+  private patternPace = 1;
+  private patternAcc = 0;
   private bossFreezeGuard = 0;
   /** [boss-poise] Yorgunluk + denge çubuğu (yalnız boss'larda; BossPoise.ts). */
   public poise: BossPoiseState | null = null;
@@ -757,14 +761,20 @@ export class Monster implements MonsterContext {
     if (this.flameChargeCooldown > 0) this.flameChargeCooldown -= 1;
     if (this.raiseCooldown > 0) this.raiseCooldown -= 1;
     if (this.blinkCooldown > 0) this.blinkCooldown -= 1;
-    if (this.abilityCd > 0) this.abilityCd -= 1;
-    if (this.abilityCd2 > 0) this.abilityCd2 -= 1;
-    if (this.abilityCd3 > 0) this.abilityCd3 -= 1;
     if (this.blinkAffixCd > 0) this.blinkAffixCd -= 1;
-    if (this.sigCd > 0) this.sigCd -= 1;
-    if (this.sigCd2 > 0) this.sigCd2 -= 1;
-    if (this.sigCd3 > 0) this.sigCd3 -= 1;
     if (this.abyssCd > 0) this.abyssCd -= 1;
+    // Phase patterns and signatures run at the party pace on top (BOSS_PARTY_PACE);
+    // the core moves above (slam, nova, charge, web, summons) keep the boss's tempo.
+    this.patternAcc += this.patternPace;
+    while (this.patternAcc >= 1) {
+      this.patternAcc -= 1;
+      if (this.abilityCd > 0) this.abilityCd -= 1;
+      if (this.abilityCd2 > 0) this.abilityCd2 -= 1;
+      if (this.abilityCd3 > 0) this.abilityCd3 -= 1;
+      if (this.sigCd > 0) this.sigCd -= 1;
+      if (this.sigCd2 > 0) this.sigCd2 -= 1;
+      if (this.sigCd3 > 0) this.sigCd3 -= 1;
+    }
   }
 
   /**
@@ -789,6 +799,8 @@ export class Monster implements MonsterContext {
     // The clock steps at most twice per tick (tickAbilityCooldowns), so stay under 2.
     // A boss's mechanic clocks run with the party size (BOSS_HASTE_BY_PARTY): a pair sees fewer shapes than four.
     const partyHaste = this.monsterType.startsWith('boss_') && !solo ? BOSS_HASTE_BY_PARTY[this.partySize] ?? 1 : 1;
+    // …and its phase patterns with the boss's own density in a party (BOSS_PARTY_PACE): a shape on every hero's feet adds up.
+    this.patternPace = this.monsterType.startsWith('boss_') && !solo ? BOSS_PARTY_PACE[this.monsterType] ?? 1 : 1;
     this.abilityHaste = Math.min(1.95, tier.abilityHaste * (solo?.abilityHaste ?? 1) * partyHaste * (this.desperate ? BOSS_TUNING.desperationHaste : 1)
       * (this.abyssal ? 1.15 : 1));
     this.tierBossExtra = tier.bossExtra;
