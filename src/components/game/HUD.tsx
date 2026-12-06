@@ -386,6 +386,13 @@ export function HUD({
   const skill2Cost = SECONDARY_MANA_COSTS[cls];
   const skill2Starved = skill2Ticks <= 0 && player.mana < skill2Cost;
   const ultimateLocked = player.level < ULTIMATE_LEVEL;
+  // A level gate opening is announced once (the slot itself plays its unlock
+  // moment, AbilityBar): never on mount, so a reconnect at level 7 is quiet.
+  const wasUltLocked = useRef(ultimateLocked);
+  useEffect(() => {
+    if (wasUltLocked.current && !ultimateLocked) addToast(`Yeni Yetenek: ${skills.ultimate.name}`, 'star', 'gold');
+    wasUltLocked.current = ultimateLocked;
+  }, [ultimateLocked, skills.ultimate.name, addToast]);
   const weapon = resolveWeapon(cls, player.weapon);
   const rarity = WEAPON_RARITY[weapon.rarity];
   const slots = useMemo<AbilitySlot[]>(() => [

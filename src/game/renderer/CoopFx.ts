@@ -20,6 +20,8 @@ import {
 } from '../../../shared/types';
 import { TextKind, type WorldText } from './WorldText';
 import { HERO_HEAD_ROOM } from './HeroSprites';
+/** In-game head room (GameRenderer HERO_GAME_SCALE 0.74). */
+const GAME_HEAD_ROOM = Math.round(HERO_HEAD_ROOM * 0.74);
 
 const T = TILE_SIZE;
 const FX_SLOTS = 8;
@@ -290,7 +292,7 @@ export class CoopFx {
           if (!hp.alive) continue;
           const hx = hp.position.x + 0.5 - pg.x;
           const hy = pg.y - hp.position.y;
-          if (hx > -0.9 && hx < 0.9 && hy > -0.4 && hy < 1.8) { lift = HERO_HEAD_ROOM + 4; break; }
+          if (hx > -0.9 && hx < 0.9 && hy > -0.4 && hy < 1.8) { lift = GAME_HEAD_ROOM + 4; break; }
         }
       }
       const py = sy - 14 - lift + bob;
@@ -338,7 +340,7 @@ export class CoopFx {
       const pl: PlayerState | undefined = players[e.by];
       if (!pl) continue;
       const fade = Math.min(1, (e.until - state.tick) / 10);
-      text.push(TextKind.Tag, pl.position.x * T + T / 2 - camX, pl.position.y * T - camY - HERO_HEAD_ROOM - 12, 4,
+      text.push(TextKind.Tag, pl.position.x * T + T / 2 - camX, pl.position.y * T - camY - GAME_HEAD_ROOM - 12, 4,
         EMOTE_TEXT[e.id], '#fff4dc', '#05060b', fade, '', pl.id === localId ? 1 : 0);
     }
 

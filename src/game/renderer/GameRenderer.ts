@@ -32,8 +32,9 @@ import { ClassFx } from './ClassFx';
 import { renderDangers, renderMonsterLinks, drawMonsterMarks, setHotGround, strokeEdge } from './ContentFx';
 import { renderRunProps, renderGoblinGlow, renderHorde } from './EventFx';
 import { renderPuzzleGround, renderPuzzleObjects } from './PuzzleFx';
-import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST } from './HeroSprites';
+import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, drawHero, type HeroAction, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST } from './HeroSprites';
 import { cosmeticIndex } from '../../../shared/cosmetics';
+import { InterpBuffer } from './Interp';
 import { CoopFx } from './CoopFx';
 import { renderFloorGround, renderFloorObjects } from './FloorFx';
 import { VISION_RADIUS, VISION_RADIUS_DARKNESS } from '../minimap/sight';
@@ -209,6 +210,40 @@ const AIM_SNAP_COS = Math.cos(0.61);
  * answer rather than a guess from position deltas. The threshold only exists to
  * ignore the residue of a decaying knockback.
  */
+/**
+ * [walk] Ground covered per walk frame (tiles): eight frames ≈ 2.3 tiles, the
+ * old 72 ms cadence at a typical 4 tiles/s; faster heroes step faster.
+ */
+const WALK_STRIDE = 0.29;
+/** [cast-fx] Body flash on a skill cast (ms, strength of the warm wash). */
+const CAST_FLASH_MS = 140;
+/** [blend] Fade of the previous pose after a swing / cast / roll / flinch (ms). */
+const BLEND_MS = 120;
+/** [smooth] Fog easing per tile: newly seen ground clears, ground left behind dims (ms for a full swing). */
+const FOG_REVEAL_MS = 160;
+const FOG_COVER_MS = 380;
+const CAST_FLASH_MAX = 0.6;
+/** Sparks of a cast, per class (long-lived arrays: ParticleSystem.burst keeps the reference). */
+const CAST_SPARKS: Record<string, readonly string[]> = {
+  warrior: ['#fecaca', '#ef4444', '#fff7ed'],
+  mage: ['#ddd6fe', '#a78bfa', '#ffffff'],
+  archer: ['#bbf7d0', '#22c55e', '#f0fdf4'],
+  healer: ['#fef3c7', '#fde68a', '#ffffff'],
+  rogue: ['#cffafe', '#67e8f9', '#ffffff'],
+  alchemist: ['#ecfccb', '#bef264', '#ffffff'],
+};
+const CAST_SPARKS_DEFAULT: readonly string[] = ['#ffffff', '#fde68a'];
+/**
+ * [hero-size] In-game hero figure scale around the feet: 1 read as ~1.8 tiles
+ * tall and filled a room (landing, portraits and the class screen keep 1).
+ * Name tags, bars and markers ride on GAME_HEAD_ROOM.
+ */
+export const HERO_GAME_SCALE = 0.74;
+const GAME_HEAD_ROOM = Math.round(HERO_HEAD_ROOM * HERO_GAME_SCALE);
+/** Drawn speed (tiles/s) that starts / ends the walk cycle (hysteresis). */
+const WALK_START_SPEED = 0.6;
+const WALK_STOP_SPEED = 0.3;
+
 function isEntityMoving(v: Vec2 | undefined): boolean {
   if (!v) return false;
   return Math.abs(v.x) > 0.02 || Math.abs(v.y) > 0.02;
@@ -318,6 +353,12 @@ type HeroAnim = {
   /** The moment the hero started walking (start-burst trail bucket). */
   moveAt: number;
   prevWalk: number; prevMoving: boolean;
+  /** [walk] Drawn speed (tiles/s), ground covered (tiles) and the frame they were last stepped in. */
+  speed: number; walkDist: number; walkFrame: number;
+  /** [cast-fx] Second skill's cooldown last seen (its jump = the skill fired). */
+  prevCd2: number;
+  /** [blend] Pose drawn last frame, and the pose fading out since blendAt. */
+  lastAction: number; lastPhase: number; lastFrame: number; blendAt: number; blendAction: number; blendPhase: number;
   /** Dodge start (the roll plays dive → tuck → tuck → land from it). */
   dodgeAt: number; wasDodging: boolean;
   /** Dodge afterimages: ring buffer of tile-corner world positions + phase. */
@@ -606,6 +647,75 @@ export class GameRenderer {
   // Freeze frame (hitstop) system
   private freezeFrameMs = 0;
   private prevEntityPositions: Map<string, { x: number; y: number }> = new Map();
+  /** [smooth] This frame's sub-pixel scene shift (world px) and device px per world px of the pass being drawn. */
+  private subX = 0;
+  private subY = 0;
+  /** Counts drawn frames (per-frame work inside multi-pass draws runs once). */
+  private frameSerial = 0;
+  private pxQ = 1;
+  /**
+   * [smooth] Where a moving body is drawn: its true position, snapped to the
+   * device pixel of the pass (the scene is shifted by subX/subY). Floor
+   * rounding put heroes on the world-pixel grid, 3-4 screen px a step, out of
+   * phase with the camera: the hero shivered against the floor while walking.
+   */
+  /**
+   * [cast-fx] A skill went off (cooldown jump, no socket event): a ground ring
+   * in the class colour, a white inner ring, a short light column and sparks.
+   * Yours full size; allies' dimmed by CombatFx.setDim like every other effect.
+   */
+  private castBurst(player: PlayerState, wx: number, wy: number, isLocal: boolean, secondary: boolean): void {
+    const color = CLASS_STATS[player.class].color;
+    const cx = wx + TILE_SIZE / 2;
+    const fy = wy + TILE_SIZE - 1;
+    const k = isLocal ? 1 : 0.7;
+    this.fx.setDim(isLocal ? 1 : this.othersFxDim);
+    this.fx.ring(cx, fy, 3, (secondary ? 22 : 28) * k, secondary ? 0.36 : 0.46, color, 2.4, 0.5);
+    this.fx.ring(cx, fy, 2, (secondary ? 13 : 17) * k, 0.26, '#ffffff', 1.4, 0.5);
+    if (!secondary) this.fx.pillar(cx, fy, 12 * k, 34 * k, 0.34, color);
+    this.fx.glint(cx, fy - 12, (secondary ? 9 : 12) * k, 0.24, '#ffffff');
+    this.fx.setDim(1);
+    if (QUALITY_PRESETS[this.quality].particles) {
+      this.particles.burst(cx, fy - 6, isLocal ? 14 : 7, CAST_SPARKS[player.class] ?? CAST_SPARKS_DEFAULT,
+        30, 80, 1, 2.2, 0.25, 0.5, -30, 0.9, -Math.PI / 2, Math.PI * 1.6, 'square', isLocal ? 1 : 2);
+    }
+  }
+
+  /** [hero-size] save() + scale about the feet of the hero tile at (x, y); the caller restores. */
+  private heroScaleOn(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const pcx = x + TILE_SIZE / 2, pcy = y + TILE_SIZE;
+    ctx.save();
+    ctx.translate(pcx, pcy);
+    ctx.scale(HERO_GAME_SCALE, HERO_GAME_SCALE);
+    ctx.translate(-pcx, -pcy);
+  }
+
+  private bodyX(wx: number, camX: number): number {
+    const q = this.pxQ;
+    return this.subX + Math.round((wx - camX - this.subX) * q) / q;
+  }
+
+  private bodyY(wy: number, camY: number): number {
+    const q = this.pxQ;
+    return this.subY + Math.round((wy - camY - this.subY) * q) / q;
+  }
+
+  /** `?perf=1` measuring aid: the local hero and the floor as last drawn, in logical px. */
+  debugHeroScreen(): { hx: number; hy: number; sx: number; sy: number } {
+    const p = this.prevEntityPositions.get(this.localIdForFx);
+    const z = this.camera.zoom, L = this.logicalWidth, H = this.logicalHeight;
+    const camX = this.camera.scrollX, camY = this.camera.scrollY;
+    const q = this.renderScale * z;
+    const bx = p ? this.subX + Math.round((p.x * TILE_SIZE - camX - this.subX) * q) / q : 0;
+    const by = p ? this.subY + Math.round((p.y * TILE_SIZE - camY - this.subY) * q) / q : 0;
+    return {
+      hx: (bx - this.subX - L / 2) * z + L / 2, hy: (by - this.subY - H / 2) * z + H / 2,
+      sx: -(camX + this.subX) * z, sy: -(camY + this.subY) * z,
+    };
+  }
+
+  /** [smooth] Snapshot interpolation of heroes and monsters (Interp.ts). */
+  private readonly interp = new InterpBuffer();
 
   // Fog invalidation hash (tracks all player positions + vision radius)
   private _fogHash = 0;
@@ -614,6 +724,12 @@ export class GameRenderer {
   /** [perf] Bumped whenever the fog grid changes; the soft fog buffer is rebuilt only then. */
   private fogVersion = 0;
   private fogSoftKey = '';
+  /** [smooth] Per-tile eased fog alpha (whole map), its size, and whether any tile is still easing. */
+  private fogA: Float32Array | null = null;
+  private fogAW = 0;
+  private fogAH = 0;
+  private fogEasing = false;
+  private fogDt = 1 / 60;
   private fogSoftVersion = -1;
 
   // Bloom post-processing: two-pass ping-pong canvases at 1/4 resolution
@@ -891,8 +1007,8 @@ export class GameRenderer {
     const lx = ((clientX - rect.left) / rect.width) * this.logicalWidth;
     const ly = ((clientY - rect.top) / rect.height) * this.logicalHeight;
     const z = this.camera.zoom || 1;
-    const wx = (lx - this.logicalWidth / 2) / z + this.logicalWidth / 2 + this.camera.scrollX;
-    const wy = (ly - this.logicalHeight / 2) / z + this.logicalHeight / 2 + this.camera.scrollY;
+    const wx = (lx - this.logicalWidth / 2) / z + this.logicalWidth / 2 + this.camera.scrollX + this.subX;
+    const wy = (ly - this.logicalHeight / 2) / z + this.logicalHeight / 2 + this.camera.scrollY + this.subY;
     return { x: wx / TILE_SIZE, y: wy / TILE_SIZE };
   }
 
@@ -1253,7 +1369,7 @@ export class GameRenderer {
     const pos = this.prevEntityPositions.get(targetId);
     if (!pos) return;
     const x = pos.x * TILE_SIZE + TILE_SIZE / 2;
-    const y = pos.y * TILE_SIZE - (big ? HERO_HEAD_ROOM + 4 : 6);
+    const y = pos.y * TILE_SIZE - (big ? GAME_HEAD_ROOM + 4 : 6);
 
     // The same word on the same target within a moment: refresh, do not stack.
     // A grouped word (multikill) is replaced in place as the count climbs.
@@ -1456,7 +1572,7 @@ export class GameRenderer {
   }
 
   /** Main render method -- call each frame */
-  render(state: GameState, localPlayerId: string, externalDt?: number): void {
+  render(state: GameState, localPlayerId: string, externalDt?: number, arrivedAt?: number): void {
     const now = performance.now();
 
     // Frame cap (low tier only, to spare weak devices). Vsync timestamps jitter
@@ -1478,6 +1594,8 @@ export class GameRenderer {
     void externalDt;
     const dt = this.lastFrameTime === 0 ? 1 / 60 : Math.min((now - this.lastFrameTime) / 1000, 0.1);
     this.lastFrameTime = now;
+    this.frameSerial++;
+    this.fogDt = dt;
     const nowSec = now / 1000;
     this.lastTime = nowSec;
     this.nowMs = now;
@@ -1493,6 +1611,7 @@ export class GameRenderer {
       this.floorShownAt = now;
       // A new floor starts unexplored even when its map has the same size.
       this.fogGrid = [];
+      if (this.fogA) this.fogA.fill(255);
       this.fogCacheDirty = true;
       this.fx.clear();
     }
@@ -1536,6 +1655,30 @@ export class GameRenderer {
       this.freezeFrameMs -= dt * 1000;
     }
     const frozenFrame = this.freezeFrameMs > 0;
+    // [smooth] A new server tick: every hero and monster position joins its
+    // track, stamped with the server clock; the render clock runs one tick
+    // (plus the measured arrival jitter) behind it.
+    if (this.interp.beginSnapshot(state.tick, arrivedAt ?? now)) {
+      const tick = state.tick;
+      for (let i = 0; i < playersArr.length; i++) {
+        const p = playersArr[i];
+        this.interp.push(p.id, tick, p.position.x, p.position.y, p.facing);
+      }
+      for (let i = 0; i < monstersArr.length; i++) {
+        const m = monstersArr[i];
+        if (m.hidden || !m.alive) { this.interp.forget(m.id); continue; }
+        this.interp.push(m.id, tick, m.position.x, m.position.y, m.facing);
+      }
+      for (let i = 0; i < projectilesArr.length; i++) {
+        const pr = projectilesArr[i];
+        this.interp.push(pr.id, tick, pr.position.x, pr.position.y, 'down');
+      }
+      for (let i = 0; i < lootArr.length; i++) {
+        const lt = lootArr[i];
+        this.interp.push(lt.id, tick, lt.position.x, lt.position.y, 'down');
+      }
+    }
+    if (!frozenFrame) this.interp.advance(dt * 1000, now);
     // Impact rings, smears and shards keep moving through a hitstop — they
     // are the impact itself.
     this.fx.update(dt);
@@ -1749,11 +1892,18 @@ export class GameRenderer {
 
     // Apply zoom
     const zoom = this.camera.zoom;
-    this.worldText.begin(zoom, this.logicalWidth / 2, this.logicalHeight / 2);
+    // [smooth] Sub-pixel scroll: the scene is shifted by what the integer
+    // scroll rounded away, snapped to this frame's device pixel.
+    this.camera.setPixelQuantum(this.renderScale * zoom);
+    const subX = this.camera.subX;
+    const subY = this.camera.subY;
+    this.subX = subX; this.subY = subY;
+    this.pxQ = this.renderScale * zoom;
+    this.worldText.begin(zoom, this.logicalWidth / 2, this.logicalHeight / 2, subX, subY);
     // Heroes are baked at the density they land on in the offscreen frame.
     // [camera-guide] For the highest zoom the camera can reach here, so dynamic
     // zoom never re-bakes them (the density buckets are coarse).
-    setHeroDensity(this.renderScale * this.camera.densityZoom);
+    setHeroDensity(this.renderScale * this.camera.densityZoom * HERO_GAME_SCALE);
     // At most ~4 ms of hero bakes per frame; further misses draw a stand-in
     // frame and bake when idle (HeroSprites.beginHeroFrame).
     beginHeroFrame(4);
@@ -1765,6 +1915,7 @@ export class GameRenderer {
       ctx.scale(zoom, zoom);
       ctx.translate(-cx, -cy);
     }
+    if (subX !== 0 || subY !== 0) ctx.translate(-subX, -subY);
 
     // Clear
     ctx.fillStyle = '#000000';
@@ -2151,11 +2302,14 @@ export class GameRenderer {
         g.scale(zoom, zoom);
         g.translate(-cx, -cy);
       }
-      setHeroDensity(Math.min(devSX, devSY) * this.camera.densityZoom); // [camera-guide]
+      // [smooth] Same sub-pixel shift as the frame: heroes stay glued to the floor.
+      if (subX !== 0 || subY !== 0) g.translate(-subX, -subY);
+      this.pxQ = Math.min(devSX, devSY) * zoom;
+      setHeroDensity(Math.min(devSX, devSY) * this.camera.densityZoom * HERO_GAME_SCALE); // [camera-guide] [hero-size]
       this.heroOverlayPass = true;
       // The words this pass queues (name tags, the Son nefes countdown) go into
       // the frame's queue, flushed once below: one layout for all of them.
-      this.worldText.worldSpace(zoom, this.logicalWidth / 2, this.logicalHeight / 2);
+      this.worldText.worldSpace(zoom, this.logicalWidth / 2, this.logicalHeight / 2, subX, subY);
       if (monsterOverlay) {
         // [hi-res] Same order as the frame: mobs, heroes behind the boss, the
         // boss, effects and particles, the attack edges again (the bodies now
@@ -2199,6 +2353,7 @@ export class GameRenderer {
     // Clean up stale entity positions every ~60 frames (prevent memory leak, skip hot path)
     if (++this.entityCleanupCounter >= 60) {
       this.entityCleanupCounter = 0;
+      this.interp.sweep();
       for (const id of this.prevEntityPositions.keys()) {
         if (!state.monsters[id] && !state.players[id]) {
           this.prevEntityPositions.delete(id);
@@ -3202,8 +3357,11 @@ export class GameRenderer {
     const preset = QUALITY_PRESETS[this.quality];
     for (let i = 0; i < lootEntries.length; i++) {
       const loot: LootState = lootEntries[i];
-      const wx = loot.position.x * TILE_SIZE;
-      const wy = loot.position.y * TILE_SIZE;
+      // [smooth] The pickup magnet pulls loot in 20 Hz steps: drawn interpolated like bodies.
+      const lio = this.interp.out;
+      const lHas = this.interp.sample(loot.id);
+      const wx = (lHas ? lio.x : loot.position.x) * TILE_SIZE;
+      const wy = (lHas ? lio.y : loot.position.y) * TILE_SIZE;
       if (!this.camera.isVisible(wx, wy, TILE_SIZE, TILE_SIZE)) continue;
       if (loot.type === 'weapon') {
         // A found weapon: its own icon in a rarity glow, named in that colour.
@@ -3374,13 +3532,14 @@ export class GameRenderer {
         monRenderX = prevMonPos.x;
         monRenderY = prevMonPos.y;
       } else {
-        const targetX = monster.position.x;
-        const targetY = monster.position.y;
+        // [smooth] Snapshot interpolation: constant speed between server ticks.
+        const io = this.interp.out;
+        const has = this.interp.sample(monster.id);
+        const targetX = has ? io.x : monster.position.x;
+        const targetY = has ? io.y : monster.position.y;
         if (prevMonPos) {
-          // dt-aware exponential smoothing: 1 - (1-base)^(dt*60)
-          const t = 1 - Math.pow(0.35, dt * 60);
-          monRenderX = prevMonPos.x + (targetX - prevMonPos.x) * t;
-          monRenderY = prevMonPos.y + (targetY - prevMonPos.y) * t;
+          monRenderX = targetX;
+          monRenderY = targetY;
           prevMonPos.x = monRenderX;
           prevMonPos.y = monRenderY;
         } else {
@@ -3397,8 +3556,8 @@ export class GameRenderer {
 
       if (!this.camera.isVisible(wx, wy, renderSize, renderSize)) continue;
 
-      const sx = Math.floor(wx - camX);
-      const sy = Math.floor(wy - camY);
+      const sx = this.bodyX(wx, camX);
+      const sy = this.bodyY(wy, camY);
 
       // Reaction clock: hit flash/squash/recoil, turning, strike, spawn.
       const nowMs = this.nowMs;
@@ -3753,12 +3912,15 @@ export class GameRenderer {
   ): void {
     for (let i = 0; i < projectiles.length; i++) {
       const proj: ProjectileState = projectiles[i];
-      const wx = proj.position.x * TILE_SIZE;
-      const wy = proj.position.y * TILE_SIZE;
+      // [smooth] Interpolated like the bodies (they used to hop at 20 Hz).
+      const pio = this.interp.out;
+      const pHas = this.interp.sample(proj.id);
+      const wx = (pHas ? pio.x : proj.position.x) * TILE_SIZE;
+      const wy = (pHas ? pio.y : proj.position.y) * TILE_SIZE;
       if (!this.camera.isVisible(wx - 8, wy - 8, 16, 16)) continue;
 
-      const sx = Math.floor(wx - camX);
-      const sy = Math.floor(wy - camY);
+      const sx = this.bodyX(wx, camX);
+      const sy = this.bodyY(wy, camY);
 
       const dirX = proj.direction?.x ?? proj.velocity.x;
       const dirY = proj.direction?.y ?? proj.velocity.y;
@@ -3827,10 +3989,12 @@ export class GameRenderer {
       ctx.scale(1 + 0.2 * land * m, 1 - 0.25 * land * m);
       ctx.translate(-cx, -(cy + TILE_SIZE / 2));
     }
+    this.heroScaleOn(ctx, cx - TILE_SIZE / 2, cy - TILE_SIZE / 2); // [hero-size]
     this.sprites.drawPlayer(
       ctx, cx - TILE_SIZE / 2, cy - TILE_SIZE / 2, player.class, 'right', false, this.animFrame,
       dying && sinceDeath < 110, false, false, false, false, 0, false, player.weapon, HERO_ACTION.downed, 0,
     );
+    ctx.restore();
     if (dying) ctx.restore();
 
     ctx.save();
@@ -3902,14 +4066,18 @@ export class GameRenderer {
     camX: number, camY: number, dt: number, nowMs: number,
   ): void {
     // The ghost drifts slowly; ease toward the server position between snapshots.
-    const k = 1 - Math.pow(0.3, dt * 60);
-    anim.ghostX += (player.position.x - anim.ghostX) * k;
-    anim.ghostY += (player.position.y - anim.ghostY) * k;
+    // [smooth] Same snapshot interpolation as the living.
+    if (this.interp.sample(player.id)) { anim.ghostX = this.interp.out.x; anim.ghostY = this.interp.out.y; }
+    else {
+      const k = 1 - Math.pow(0.3, dt * 60);
+      anim.ghostX += (player.position.x - anim.ghostX) * k;
+      anim.ghostY += (player.position.y - anim.ghostY) * k;
+    }
     const wx = anim.ghostX * TILE_SIZE;
     const wy = anim.ghostY * TILE_SIZE;
     if (!this.camera.isVisible(wx - TILE_SIZE * 1.5, wy - TILE_SIZE * 2.5, TILE_SIZE * 4, TILE_SIZE * 4)) return;
-    const sx = Math.floor(wx - camX);
-    const sy = Math.floor(wy - camY);
+    const sx = this.bodyX(wx, camX);
+    const sy = this.bodyY(wy, camY);
     const motion = this.reducedMotion ? 0 : 1;
     const bob = Math.sin(nowMs * 0.0032) * 2 * motion - 4;
     // Fades in over the first 600 ms as a ruh.
@@ -3937,12 +4105,14 @@ export class GameRenderer {
     // Body: the hero's idle frame, faint, under a cold wash (desaturated, see-through).
     this.sprites.setCurrentLightSource(null);
     ctx.globalAlpha = pa * 0.16 * appear;
+    this.heroScaleOn(ctx, sx, sy + bob);
     this.sprites.drawPlayer(
       ctx, sx, sy + bob, player.class, player.facing, false, this.animFrame,
       false, false, false, false, false, 0, false, player.weapon, HERO_ACTION.idle, 0,
     );
     ctx.globalAlpha = pa * 0.4 * appear;
     this.sprites.drawHeroTinted(ctx, sx, sy + bob, player.class, player.facing, HERO_ACTION.idle, 0, this.animFrame, player.weapon, 0);
+    ctx.restore();
     ctx.globalAlpha = pa;
 
     this.worldText.push(TextKind.Item, sx + TILE_SIZE / 2, sy + bob - 18, 4, player.name, '#bfdbfe', '#05060b', 0.85 * appear);
@@ -3994,6 +4164,8 @@ export class GameRenderer {
           atkStart: -1e9, castStart: -1e9, wasAttacking: false, prevCd: player.abilityCooldownTicks,
           smeared: true, deathAt: -1e9, reviveAt: -1e9, popAt: -1e9, level: player.level, levelAt: -1e9, stopAt: -1e9, moveAt: -1e9,
           wasAlive: player.alive, seen: false, prevWalk: -1, prevMoving: false, dodgeAt: -1e9, wasDodging: false,
+          speed: 0, walkDist: 0, walkFrame: -1, prevCd2: player.skill2CooldownTicks ?? 0,
+          lastAction: -1, lastPhase: 0, lastFrame: -1, blendAt: -1e9, blendAction: 0, blendPhase: 0,
           trail: new Float32Array(TRAIL_LEN * 3), trailHead: 0, trailN: 0, trailAt: 0,
           bleedMax: 0, wasGhost: !!player.ghost, ghostAt: -1e9, ghostX: player.position.x, ghostY: player.position.y,
         };
@@ -4013,16 +4185,33 @@ export class GameRenderer {
       const prevPlrPos = this.prevEntityPositions.get(player.id);
       let plrRenderX: number;
       let plrRenderY: number;
+      let drawnFacing = player.facing;
       if (isFrozen && prevPlrPos) {
         plrRenderX = prevPlrPos.x;
         plrRenderY = prevPlrPos.y;
       } else {
-        const targetX = player.position.x;
-        const targetY = player.position.y;
+        // [smooth] Snapshot interpolation (Interp.ts): constant speed between
+        // ticks, no 20 Hz surge-and-settle.
+        const io = this.interp.out;
+        const has = this.interp.sample(player.id);
+        if (has) {
+          // [walk] Speed and facing of the body as drawn, once per frame (this
+          // runs for several passes): the walk cycle follows the distance
+          // walked, and the figure turns when its drawn path turns, not a tick
+          // early (it used to moonwalk for a few frames on every reversal).
+          drawnFacing = io.facing;
+          if (anim.walkFrame !== this.frameSerial) {
+            anim.walkFrame = this.frameSerial;
+            const sp = Math.sqrt(io.vx * io.vx + io.vy * io.vy);
+            anim.speed = sp;
+            if (sp > 0.05) anim.walkDist += sp * dt;
+          }
+        }
+        const targetX = has ? io.x : player.position.x;
+        const targetY = has ? io.y : player.position.y;
         if (prevPlrPos) {
-          const t = 1 - Math.pow(0.35, dt * 60);
-          plrRenderX = prevPlrPos.x + (targetX - prevPlrPos.x) * t;
-          plrRenderY = prevPlrPos.y + (targetY - prevPlrPos.y) * t;
+          plrRenderX = targetX;
+          plrRenderY = targetY;
           prevPlrPos.x = plrRenderX;
           prevPlrPos.y = plrRenderY;
         } else {
@@ -4042,20 +4231,30 @@ export class GameRenderer {
       if (player.attacking && !anim.wasAttacking) { anim.atkStart = nowMs; anim.smeared = false; }
       anim.wasAttacking = player.attacking;
       // The cooldown jumping up means the ability fired this snapshot.
-      if (player.abilityCooldownTicks > anim.prevCd + 10) anim.castStart = nowMs;
+      if (player.abilityCooldownTicks > anim.prevCd + 10) { anim.castStart = nowMs; this.castBurst(player, wx, wy, isLocal, false); }
       anim.prevCd = player.abilityCooldownTicks;
+      // [cast-fx] Second skill (C): its own cooldown jumping up.
+      const cd2 = player.skill2CooldownTicks ?? 0;
+      if (cd2 > anim.prevCd2 + 10) { anim.castStart = nowMs; this.castBurst(player, wx, wy, isLocal, true); }
+      anim.prevCd2 = cd2;
       if (this.ultCastAt > anim.castStart && nowMs - this.ultCastAt < 450
         && Math.abs(this.ultCastX - (wx + TILE_SIZE / 2)) < TILE_SIZE * 1.5
         && Math.abs(this.ultCastY - (wy + TILE_SIZE / 2)) < TILE_SIZE * 1.5) {
         anim.castStart = nowMs;
       }
-      const plrMoving = isEntityMoving(player.velocity);
+      // [walk] Moving = the drawn body moves (hysteresis, so a tick boundary
+      // never pops the figure between walk and idle). The server velocity
+      // stayed non-zero against a wall: the hero walked on the spot.
+      const plrMoving = anim.prevMoving ? anim.speed > WALK_STOP_SPEED : anim.speed > WALK_START_SPEED;
       const sinceCast = nowMs - anim.castStart;
       const sinceAtk = nowMs - anim.atkStart;
+      // Swings and casts face where the server says now (they start now);
+      // walking faces along the drawn path.
+      const facing: Direction = player.attacking || player.dodging || sinceAtk < 300 || sinceCast < 450 ? player.facing : drawnFacing;
       // Reaction clock (the old prevHp test never fired: prevHp is updated
       // before drawing, so heroes never flashed when hit).
-      const react = this.getReact(player.id, player.facing);
-      if (player.facing !== react.facing) { react.flipAt = nowMs; react.facing = player.facing; }
+      const react = this.getReact(player.id, facing);
+      if (facing !== react.facing) { react.flipAt = nowMs; react.facing = facing; }
       const sinceHit = nowMs - react.hitAt;
       if (anim.prevMoving && !plrMoving) anim.stopAt = nowMs;
       if (!anim.prevMoving && plrMoving) anim.moveAt = nowMs;
@@ -4093,7 +4292,9 @@ export class GameRenderer {
         heroPhase = (Math.floor(nowMs / 150) + i) & 3;
       } else if (plrMoving) {
         heroAction = HERO_ACTION.walk;
-        heroPhase = Math.floor(nowMs / HERO_WALK_MS) % HERO_WALK_FRAMES;
+        // [walk] Feet follow the ground covered (no sliding when slowed, no
+        // moonwalk when sprinting); the clock only when no drawn speed is known.
+        heroPhase = anim.speed > 0 ? Math.floor(anim.walkDist / WALK_STRIDE) % HERO_WALK_FRAMES : Math.floor(nowMs / HERO_WALK_MS) % HERO_WALK_FRAMES;
       } else if (sinceStop < SETTLE_POSE_MS) {
         // Stopped: cape, hair and hat tip swing past and settle.
         heroAction = HERO_ACTION.settle;
@@ -4102,19 +4303,32 @@ export class GameRenderer {
         heroAction = -1; // idle: SpriteRenderer picks breath and blink
         heroPhase = 0;
       }
+      // [blend] Leaving a swing, cast, roll or flinch: the last frame fades out
+      // over the new pose (BLEND_MS) instead of the arm and weapon snapping home.
+      if (anim.lastFrame !== this.frameSerial) {
+        anim.lastFrame = this.frameSerial;
+        if (heroAction !== anim.lastAction && (anim.lastAction === HERO_ACTION.attack || anim.lastAction === HERO_ACTION.cast
+          || anim.lastAction === HERO_ACTION.dodge || anim.lastAction === HERO_ACTION.hurt)) {
+          anim.blendAt = nowMs; anim.blendAction = anim.lastAction; anim.blendPhase = anim.lastPhase;
+        }
+        anim.lastAction = heroAction; anim.lastPhase = heroPhase;
+      }
 
-      const sx = Math.floor(wx - camX);
-      const sy = Math.floor(wy - camY);
+      const sx = this.bodyX(wx, camX);
+      const sy = this.bodyY(wy, camY);
 
       // Warm hit flash: a half-strength wash for 40 ms, gone by 100 ms, then a
       // red tint that fades out by 300 ms (both overlays of the same frame).
       // A full-white silhouette read as a white blob in a crowded fight.
-      const heroFlash = sinceHit < 40 ? HIT_FLASH_MAX : HIT_FLASH_MAX * decay01(sinceHit - 40, 60);
+      // [cast-fx] A cast lights the figure for a moment (same warm wash as a hit, a touch stronger).
+      const castFlash = sinceCast < CAST_FLASH_MS && !this.reducedMotion ? CAST_FLASH_MAX * (1 - sinceCast / CAST_FLASH_MS) : 0;
+      const hitFlash = sinceHit < 40 ? HIT_FLASH_MAX : HIT_FLASH_MAX * decay01(sinceHit - 40, 60);
+      const heroFlash = castFlash > hitFlash ? castFlash : hitFlash;
       const heroRed = sinceHit < 60 ? 0 : 0.5 * decay01(sinceHit - 60, HIT_RED_MS - 60);
       const hitK = decay01(sinceHit, HIT_REACT_MS + 40);
       const motion = this.reducedMotion ? 0.5 : 1;
-      const fdx = player.facing === 'right' ? 1 : player.facing === 'left' ? -1 : 0;
-      const fdy = player.facing === 'down' ? 1 : player.facing === 'up' ? -1 : 0;
+      const fdx = facing === 'right' ? 1 : facing === 'left' ? -1 : 0;
+      const fdy = facing === 'down' ? 1 : facing === 'up' ? -1 : 0;
       const weaponFamily = WEAPON_FAMILY[resolveWeapon(player.class, player.weapon).kind];
       // Squash/stretch and offset around the feet, built from the action.
       let scX = 1;
@@ -4294,10 +4508,13 @@ export class GameRenderer {
         for (let k = anim.trailN - 1; k >= 1; k--) {
           const idx = ((anim.trailHead - 1 - k + TRAIL_LEN * 2) % TRAIL_LEN) * 3;
           ctx.globalAlpha = 0.5 * (1 - k / TRAIL_LEN);
+          const ax = this.bodyX(tr[idx], camX), ay = this.bodyY(tr[idx + 1], camY);
+          this.heroScaleOn(ctx, ax, ay);
           this.sprites.drawHeroTinted(
-            ctx, Math.floor(tr[idx] - camX), Math.floor(tr[idx + 1] - camY),
-            player.class, player.facing, heroAction, tr[idx + 2], this.animFrame, player.weapon, 0,
+            ctx, ax, ay,
+            player.class, facing, heroAction, tr[idx + 2], this.animFrame, player.weapon, 0,
           );
+          ctx.restore();
         }
         // Main sprite slightly translucent to match i-frame feel
         ctx.globalAlpha = 0.7;
@@ -4383,7 +4600,7 @@ export class GameRenderer {
         for (let k = 0; k < this.bossRingN; k++) {
           const rx = this.bossRingRect[k * 4], ry = this.bossRingRect[k * 4 + 1];
           const rw = this.bossRingRect[k * 4 + 2], rh = this.bossRingRect[k * 4 + 3];
-          if (hx > rx + 2 && hx < rx + rw - 2 && sy + TILE_SIZE > ry + 4 && sy - HERO_HEAD_ROOM < ry + rh) { onBoss = true; break; }
+          if (hx > rx + 2 && hx < rx + rw - 2 && sy + TILE_SIZE > ry + 4 && sy - GAME_HEAD_ROOM < ry + rh) { onBoss = true; break; }
         }
         if (onBoss) {
           const pool = this.heroPoolSprite();
@@ -4391,7 +4608,7 @@ export class GameRenderer {
             const pa = ctx.globalAlpha;
             ctx.globalAlpha = pa * (isLocal ? HERO_POOL_ALPHA : HERO_POOL_ALPHA * 0.7);
             const pw = HERO_POOL_W, ph = HERO_POOL_H;
-            ctx.drawImage(pool, sx + TILE_SIZE / 2 - pw / 2, sy + TILE_SIZE * 0.35 - ph / 2 - HERO_HEAD_ROOM * 0.35, pw, ph);
+            ctx.drawImage(pool, sx + TILE_SIZE / 2 - pw / 2, sy + TILE_SIZE * 0.35 - ph / 2 - GAME_HEAD_ROOM * 0.35, pw, ph);
             ctx.globalAlpha = pa;
           }
         }
@@ -4403,27 +4620,28 @@ export class GameRenderer {
         const d2 = dx * dx + dy * dy;
         if (d2 < ALLY_OVERLAP * ALLY_OVERLAP) ctx.globalAlpha = fadeBase * (0.42 + 0.58 * (Math.sqrt(d2) / ALLY_OVERLAP));
       }
-      const applyPSquash = scX !== 1 || scY !== 1 || offX !== 0 || offY !== 0 || rot !== 0;
-      if (applyPSquash) {
+      // [hero-size] The figure is always drawn scaled about its feet (with the pose squash on top).
+      const applyPSquash = true;
+      {
         const pcx = sx + TILE_SIZE / 2;
         const pcy = sy + TILE_SIZE;
         ctx.save();
         ctx.translate(pcx + offX, pcy + offY);
         if (rot !== 0) ctx.rotate(rot);
-        ctx.scale(scX, scY);
+        ctx.scale(scX * HERO_GAME_SCALE, scY * HERO_GAME_SCALE);
         ctx.translate(-pcx, -pcy);
       }
       if (onBoss) {
         const pa = ctx.globalAlpha;
         ctx.globalAlpha = pa * (isLocal ? HERO_RIM_ALPHA : HERO_RIM_ALPHA * 0.6);
-        this.sprites.drawHeroRim(ctx, sx, sy, player.class, player.facing, heroAction, heroPhase, this.animFrame, player.weapon);
+        this.sprites.drawHeroRim(ctx, sx, sy, player.class, facing, heroAction, heroPhase, this.animFrame, player.weapon);
         ctx.globalAlpha = pa;
       }
 
       this.sprites.drawPlayer(
         ctx, sx, sy,
         player.class,
-        player.facing,
+        facing,
         player.attacking,
         this.animFrame,
         false,
@@ -4440,12 +4658,19 @@ export class GameRenderer {
       if (heroFlash > 0.01) {
         const pa = ctx.globalAlpha;
         ctx.globalAlpha = pa * heroFlash;
-        this.sprites.drawHeroTinted(ctx, sx, sy, player.class, player.facing, heroAction, heroPhase, this.animFrame, player.weapon, 1);
+        this.sprites.drawHeroTinted(ctx, sx, sy, player.class, facing, heroAction, heroPhase, this.animFrame, player.weapon, 1);
         ctx.globalAlpha = pa;
       } else if (heroRed > 0.01) {
         const pa = ctx.globalAlpha;
         ctx.globalAlpha = pa * heroRed;
-        this.sprites.drawHeroTinted(ctx, sx, sy, player.class, player.facing, heroAction, heroPhase, this.animFrame, player.weapon, 2);
+        this.sprites.drawHeroTinted(ctx, sx, sy, player.class, facing, heroAction, heroPhase, this.animFrame, player.weapon, 2);
+        ctx.globalAlpha = pa;
+      }
+      const sinceBlend = nowMs - anim.blendAt;
+      if (sinceBlend < BLEND_MS && !player.dodging) {
+        const pa = ctx.globalAlpha;
+        ctx.globalAlpha = pa * 0.6 * (1 - sinceBlend / BLEND_MS);
+        drawHero(ctx, sx, sy, player.class, facing, anim.blendAction as HeroAction, anim.blendPhase, player.weapon);
         ctx.globalAlpha = pa;
       }
       if (applyPSquash) ctx.restore();
@@ -4491,7 +4716,7 @@ export class GameRenderer {
       if (this.tagCount < MAX_NAME_TAGS) {
         const k = this.tagCount++;
         this.tagX[k] = sx + TILE_SIZE / 2;
-        this.tagY[k] = sy - HERO_HEAD_ROOM - 8;
+        this.tagY[k] = sy - GAME_HEAD_ROOM - 8;
         this.tagPlayer[k] = player;
         this.tagSlot[k] = i;
       }
@@ -4508,7 +4733,7 @@ export class GameRenderer {
       if (player.id === localPlayerId) {
         const interactable = this.getNearbyInteractable(state, player.position.x, player.position.y);
         if (interactable) {
-          this.drawInteractIndicator(ctx, sx + TILE_SIZE / 2, sy - HERO_HEAD_ROOM - 24, interactable);
+          this.drawInteractIndicator(ctx, sx + TILE_SIZE / 2, sy - GAME_HEAD_ROOM - 24, interactable);
         }
       }
     }
@@ -5213,12 +5438,26 @@ export class GameRenderer {
     // [perf] The field depends only on the tile window and the fog grid: when
     // neither changed, the blurred buffer from last frame is blitted as is.
     const key = this.fogSoftKeyOf(x0, y0, w, h);
-    const fresh = key !== this.fogSoftKey || this.fogSoftVersion !== this.fogVersion;
+    const fresh = key !== this.fogSoftKey || this.fogSoftVersion !== this.fogVersion || this.fogEasing;
     this.fogSoftKey = key;
     this.fogSoftVersion = this.fogVersion;
 
     const data = img.data;
-    if (fresh) {
+    // [smooth] Fog eases per tile (fogA, alpha 0-255) instead of popping when a
+    // hero steps onto the next tile: newly seen ground clears in ~0.15 s, ground
+    // left behind dims in ~0.35 s. While any tile in the window is still easing
+    // the buffer is rebuilt every frame (a few hundred texels and four blits).
+    const dw = tiles[0]?.length ?? 0;
+    const dhh = tiles.length;
+    if (!this.fogA || this.fogAW !== dw || this.fogAH !== dhh) {
+      this.fogA = new Float32Array(dw * dhh).fill(255);
+      this.fogAW = dw; this.fogAH = dhh;
+    }
+    const fa = this.fogA;
+    const upK = Math.min(1, this.fogDt * 1000 / FOG_COVER_MS) * 255;
+    const downK = Math.min(1, this.fogDt * 1000 / FOG_REVEAL_MS) * 255;
+    if (fresh || this.fogEasing) {
+    let easing = false;
     let i = 0;
     for (let ty = y0; ty < y0 + h; ty++) {
       const fogRow = this.fogGrid[ty];
@@ -5237,11 +5476,21 @@ export class GameRenderer {
         data[i] = r;
         data[i + 1] = g;
         data[i + 2] = b;
-        data[i + 3] = fog === 0 ? 255 : fog === 1 ? FOG_SEEN_ALPHA : 0;
+        const want = fog === 0 ? 255 : fog === 1 ? FOG_SEEN_ALPHA : 0;
+        let a = want;
+        if (fogRow && tx >= 0 && tx < dw) {
+          const k = ty * dw + tx;
+          a = fa[k];
+          if (a < want) { a += upK; if (a > want) a = want; } else if (a > want) { a -= downK; if (a < want) a = want; }
+          fa[k] = a;
+          if (a !== want) easing = true;
+        }
+        data[i + 3] = a;
         i += 4;
       }
     }
     bufCtx.putImageData(img, 0, 0);
+    this.fogEasing = easing;
     }
 
     // [world-visual] A buffer pixel stretched to w*TILE_SIZE already lands its
@@ -5440,7 +5689,7 @@ export class GameRenderer {
         if (prev.abilityCd > 0 && p.abilityCooldownTicks <= 0 && p.alive) {
           this.particles.emitAbilityReady(wx, wy, color);
         }
-        if (p.stunTicks > 0 && prev.stun <= 0) this.particles.emitStunStars(wx, wy - 10 - HERO_HEAD_ROOM);
+        if (p.stunTicks > 0 && prev.stun <= 0) this.particles.emitStunStars(wx, wy - 10 - GAME_HEAD_ROOM);
         // Ritim tier crossings (shared/moves.ts → COMBO_TIERS), same thresholds the HUD uses.
         const tier = comboTierOf(p.comboCount);
         if (tier > prev.comboTier) this.particles.emitComboRing(wx, wy, tier);
@@ -5761,7 +6010,7 @@ export class GameRenderer {
         this.particles.burst(cx, footY - 6, 18, LEVEL_MOTES, 20, 60, 1, 2.5, 0.6, 1.2, -50, 0.96, -Math.PI / 2, 2.2, 'star', 2);
       }
       // Level number pop: a gold medal over the head (pooled, bitmap per level).
-      this.fx.badge(cx, footY - TILE_SIZE - HERO_HEAD_ROOM - 16, player.level, 1.6, this.reducedMotion);
+      this.fx.badge(cx, footY - TILE_SIZE - GAME_HEAD_ROOM - 16, player.level, 1.6, this.reducedMotion);
       this.fx.ring(cx, footY - 20, 2, 22, 0.55, '#fff4c2', 1.5);
     }
     anim.level = player.level;

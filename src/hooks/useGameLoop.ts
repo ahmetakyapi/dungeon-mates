@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { RefObject } from 'react';
 import type { GameState, PlayerClass, PlayerInput } from '../../shared/types';
+import { stateFeed } from '@/game/stateFeed';
 
 /** What the touch buttons need to draw the class's own icons and the seconds left. */
 export type TouchSkillMeta = { cls: PlayerClass; skillSecs: number; skill2Secs: number };
@@ -120,7 +121,7 @@ export function useGameLoop({
     }
 
     let renderer: {
-      render: (state: GameState, playerId: string, dt: number) => void;
+      render: (state: GameState, playerId: string, dt: number, arrivedAt?: number) => void;
       resize: (w: number, h: number) => void;
       destroy: () => void;
       setAimAngle: (angle: number | null) => void;
@@ -318,9 +319,12 @@ export function useGameLoop({
       }
 
       // Render game
-      const currentState = gameStateRef.current;
+      // The socket's latest state (stamped on arrival) when there is one: the
+      // React copy lands a frame or two later, after the commit.
+      const fed = stateFeed.state;
+      const currentState = fed && gameStateRef.current ? fed : gameStateRef.current;
       if (renderer && currentState) {
-        renderer.render(currentState, localPlayerId, dt);
+        renderer.render(currentState, localPlayerId, dt, currentState === fed ? stateFeed.arrivedAt : undefined);
       } else if (canvas) {
         // Fallback: clear canvas with background color
         const ctx = canvas.getContext('2d');

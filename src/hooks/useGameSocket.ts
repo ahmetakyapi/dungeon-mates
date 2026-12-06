@@ -33,6 +33,7 @@ import type {
 } from '../../shared/types';
 import { DEFAULT_DIFFICULTY, DEFAULT_MODE } from '../../shared/types';
 import { applyStateFrame } from '../../shared/state-frame';
+import { publishState } from '@/game/stateFeed';
 import type { ChatMessage } from '@/components/game/ChatBox';
 
 /**
@@ -462,6 +463,9 @@ export function useGameSocket(): UseGameSocketReturn {
       }
       frameState = next;
       frameSeq = frame.s;
+      // The game loop reads it straight from here, stamped with the real
+      // arrival time (renderer/Interp.ts), without waiting for React.
+      publishState(next);
       onState(next);
     });
     const onState = (data: GameState) => {
