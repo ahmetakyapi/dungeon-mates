@@ -19,6 +19,7 @@
  *   - tek kişi (bot yok) 2-10. kat: silinme ≤ 1/8, kazanılan dövüş medyanı ara boss/Bekçi 40-110 sn,
  *     final 90-180 sn
  *   - takım baskısı: 4 kişi Normal hikâye boss'unda (3. kattan, 3/5/7/8/10) takım ortalama canının
+ *     ≤ %100'ünü (final ≤ %150; tablodaki 3. kattan her 4 kişilik dövüş, Bekçi dahil) ve
  *     ≥ %30'unu kaybeder (kat başına); FIGHT_FLOORS'ta olmayan hikâye katları yalnız 4 kişiyle koşar
  *   - yerinde duran tek kişi (yürümez, takla atmaz): 2-5. katta koşuların ≥ %35'inde, 6-10. katta
  *     ≥ %65'inde silinir ve hareket edenin ≥ 2,5 katı can kaybeder
@@ -70,6 +71,12 @@ const STILL_WIPE_LATE = 0.65;
 const STILL_LATE_FROM = 6;
 /** 4 kişi Normal hikâye boss'u (3. kattan): takımın ortalama can kaybı en az bu (alınan hasar / azami can). */
 const PARTY_PRESSURE_MIN = 0.3;
+/**
+ * …ve en çok bu: ara boss / Bekçi (3-9. kat) ve final. Can kaybı kat kat düzgün artsın — 2. kattan
+ * 3. kata takım canının yarısından bir buçuk katına sıçrıyordu, finalde 2,5 katına.
+ */
+const PARTY_PRESSURE_MAX = 1;
+const PARTY_PRESSURE_MAX_FINAL = 1.5;
 
 import { check, finish } from './lib/check';
 const verbose = !!process.env.FIGHT_VERBOSE;
@@ -358,6 +365,14 @@ if (process.argv[1]?.includes('bossfight-sim')) {
     for (const f of pressureFloors) {
       const s = table[`${f}:4`];
       if (s) check(`${f}. kat: takım baskısı — 4 kişi Normal hikâye boss'unda takım canının ≥ %${PARTY_PRESSURE_MIN * 100}'unu kaybeder`, s.meanLoss >= PARTY_PRESSURE_MIN, `${(s.meanLoss * 100).toFixed(0)}%`);
+    }
+    // Üst sınır: tablodaki her 4 kişilik dövüş (3. kattan, Bekçi dahil).
+    for (let f = 3; f <= 10; f++) {
+      const s = table[`${f}:4`];
+      if (!s) continue;
+      const final = isFinalFloor('story', f);
+      const cap = final ? PARTY_PRESSURE_MAX_FINAL : PARTY_PRESSURE_MAX;
+      check(`${f}. kat: 4 kişi Normal takım canının en çok %${cap * 100}'ünü kaybeder (kat kat düzgün artış)`, s.meanLoss <= cap, `${(s.meanLoss * 100).toFixed(0)}%`);
     }
   }
 

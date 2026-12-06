@@ -54,7 +54,8 @@ ortalama ≥1.25×, her sınıf ≥1.15× güç; teklif uyumu; pürüzsüz eğri
 bir BotController'la oynar) — bağlayıcı bantlar: 4 kişi Normal ara boss + Bekçi 60-110 sn, final 120-180 sn, 4 kişinin
 süresi 1-2 kişinin ±%35'i, 2. kat Bekçi'si koşuların çoğunda takımı silmez; Bekçi 4 kişide 40-110 sn. **Takım baskısı**:
 4 kişi Normal hikâye boss'unda (3. kattan; tabloda olmayan katlar `FIGHT_PRESSURE_FLOORS`, varsayılan 3,5,7,8,10) takım
-ortalama canının ≥ %30'unu kaybeder, süre bantları orada da geçerli. **Tek kişi taraması**
+ortalama canının ≥ %30'unu kaybeder, tablodaki her 4 kişilik dövüşte (3. kattan, Bekçi dahil) en çok %100'ünü (final %150) — can
+kaybı kat kat düzgün artar (ayar `BOSS_PARTY_PACE`); süre bantları orada da geçerli. **Tek kişi taraması**
 (bot yok, 2-10. kat × 16 sabit tohumlu koşu): silinme — can hakları dövüşte tükendi — kat başına ≤ 1/8, süre 40-110 sn
 (final 90-180); yerinde duran tek kişi (yürümez, takla atmaz) 2-5. katta koşuların ≥ %35'inde, 6-10. katta ≥ %65'inde
 silinir ve ≥ 2,5× can kaybeder (`FIGHT_RUNS` 8, `FIGHT_PRESSURE_FLOORS`, `FIGHT_FLOORS`, `FIGHT_PARTIES`, `FIGHT_SOLO_RUNS`, `FIGHT_SOLO_FLOORS`, `FIGHT_STILL_RUNS`, `FIGHT_VERBOSE`).
