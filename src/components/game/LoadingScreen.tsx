@@ -41,7 +41,7 @@ const GAME_TIPS: Record<number, readonly string[]> = {
     'Demircinin Ocağı: Çekiç sesleri kesileli çok olmuş, ama ocak hâlâ sıcak.',
     'Goblinler, şehrin işçilerinin yozlaşmış torunları.',
     'Mantarlar zehir saçar, yanlarına fazla yaklaşma.',
-    'Ocak Muhafızı bekliyor. Yer sarsıntısı vurmadan önce zeminde belirir.',
+    'Demirci Koruyucu bekliyor. Yer sarsıntısı vurmadan önce zeminde belirir.',
   ],
   4: [
     'Terk Edilmiş Pazar: Şehrin eski çarşısı. Tezgâhlar devrilmiş.',

@@ -340,10 +340,10 @@ export const BOSS_TUNING = {
   lingerTickInterval: 10,
 
   // --- Üçüncü tur: imza hamleleri ve Çaresizlik ---
-  /** Ocak Muhafızı: her ezişten sonra dışa yürüyen iki halka (Örs Dalgası). */
+  /** Demirci Koruyucu: her ezişten sonra dışa yürüyen iki halka (Örs Dalgası). */
   forgeWaveRings: 2,
   forgeWaveDamageMult: 0.65,
-  /** Ocak Muhafızı faz 2+: dönen döküm şeridi (saat yelkovanı gibi). */
+  /** Demirci Koruyucu faz 2+: dönen döküm şeridi (saat yelkovanı gibi). */
   forgeSweepCooldown: 220,
   forgeSweepArms: 8,
   forgeSweepStepTicks: 5,

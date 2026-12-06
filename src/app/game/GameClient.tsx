@@ -285,7 +285,7 @@ function GamePage() {
   // sheet, blessing or story beat stops the world on the server (bots wait too).
   const humans = gameState ? Object.values(gameState.players).filter((p) => !p.isBot).length : 0;
   const wantPause = humans === 1 && (phase === 'playing' || phase === 'boss') &&
-    (showPauseMenu || showPrologue || showTutorial || buildPickOpen || showBuildSheet || blessingOffer !== null);
+    (showPauseMenu || showPrologue || showBossIntro || showTutorial || buildPickOpen || showBuildSheet || blessingOffer !== null);
   useEffect(() => {
     setPaused(wantPause);
   }, [wantPause, setPaused]);

@@ -55,6 +55,9 @@ export function useGameLoop({
   const rendererRef = useRef<unknown>(null);
   const inputManagerRef = useRef<unknown>(null);
   const touchControlsRef = useRef<TouchControlsAPI | null>(null);
+  // The class icons are re-applied when the touch controls are rebuilt, so a
+  // fresh control set never shows another class's icons.
+  const lastSkillMetaRef = useRef<TouchSkillMeta | null>(null);
   const animFrameRef = useRef<number>(0);
   const lastTimeRef = useRef(0);
   const frameCountRef = useRef(0);
@@ -73,6 +76,7 @@ export function useGameLoop({
 
   // Callbacks to set touch control state from game page
   const setTouchCooldowns = useCallback((attack: number, skill: number, skill2 = 0, meta?: TouchSkillMeta) => {
+    if (meta) lastSkillMetaRef.current = meta;
     const tc = touchControlsRef.current;
     if (!tc) return;
     tc.attackCooldown = attack;
@@ -178,6 +182,7 @@ export function useGameLoop({
           touchControls = new TouchControls(touchOverlayCanvas) as unknown as TouchControlsAPI;
           touchControls.attach();
           touchControlsRef.current = touchControls;
+          if (lastSkillMetaRef.current) touchControlsRef.current.setSkillMeta?.(lastSkillMetaRef.current);
         }
       } catch {
         // Game engine modules not available yet

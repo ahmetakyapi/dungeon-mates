@@ -303,6 +303,7 @@ export class GameRoom {
   private gameLoopTimer: ReturnType<typeof setInterval> | null;
   /** Solo pause (handlePause): the socket that paused, and when. */
   private pausedBy: string | null = null;
+  private pausedFrames = 0;
   private pausedAt = 0;
 
   private players: Map<string, Player>;
@@ -2616,7 +2617,14 @@ export class GameRoom {
     // With every human dropped the run holds its breath: bots do not play on
     // alone, and the room closes when the reconnect window runs out.
     if (this.bots.size > 0 && !this.hasPresentHuman()) return;
-    if (this.isPaused()) return;
+    if (this.isPaused()) {
+      // The world stands still, but picks and offers made while paused must
+      // still reach the client (a card pick would otherwise hang forever).
+      this.pausedFrames += 1;
+      if (this.pausedFrames % 4 === 0) this.broadcastState();
+      return;
+    }
+    this.pausedFrames = 0;
 
     this.tick += 1;
     this.floorAdvancedThisTick = false;
