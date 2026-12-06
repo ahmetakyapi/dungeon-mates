@@ -101,17 +101,25 @@ export const BOSS_PARTY_ATTACK: Readonly<Record<number, number>> = { 2: 0.7, 3: 
  * check:bossfight'ın gerçek dövüş süresine göre (4 kişi 60-110 sn, final 120-180,
  * 4 kişi 1-2 kişinin ±%35'i, 12 koşu). 1-2. katta düz n-1. 3 kişi aradadır (check:power
  * modeli 2 ve 4 kişinin ortalamasını okur). 10'dan derin katlar son değeri kullanır.
+ * Değişti (6 Ara 2026, büyük örneklem): 2 kişi final 2 → 2.6 ve 3 kişi 4.3 → 4.6 (check:power
+ * 10. kat 2 kişi 102-109 sn, bant 110+); 4 kişi 7. kat 5.3 → 6 (check:bossfight 4 tohumda
+ * 56-72 sn, bant 60+ → 67-87 sn).
  */
 export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> = {
-  2: [1, 1, 1.3, 1.4, 1.2, 1.8, 2.4, 2.7, 2.3, 2],
-  3: [2, 2, 3, 2.6, 2.1, 3.9, 3.7, 4, 5, 4.3],
-  4: [3, 3, 5, 4.1, 3, 6.3, 5.3, 6.5, 8.3, 7.5],
+  2: [1, 1, 1.3, 1.4, 1.2, 1.8, 2.4, 2.7, 2.3, 2.6],
+  3: [2, 2, 3, 2.6, 2.1, 3.9, 3.7, 4, 5, 4.6],
+  4: [3, 3, 5, 4.1, 3, 6.3, 6, 6.5, 8.3, 7.5],
 };
 /**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),
  * parti boyu başına (2-3 kişinin paketi ve XP payı 4 kişiden farklı büyür).
  * Parti ilk katlarda daha çok XP toplayıp tek kişiden önde gider (seviye 6 / 4),
  * geç katlarda kalabalık oda zaten uzar: erken pay büyük, geç pay küçük.
+ * Değişti (6 Ara 2026): check:power 6 tohumla bu tabloya oturmuştu; 64 kat tohumu × 12 yürüyüşte
+ * eski satırlar her tohum tabanında 5-10 eğri denetiminden düşüyordu (2-3 kişi 1→2. kat
+ * düşüşü, 4 kişi 1. katta tek kişinin 2 katı, 3-4 kişi 4-5. kat uçurumu/düşüşü, 2 kişi 8→9).
+ * Yeni satırlar 8 tohum tabanında (1000-15000) bütün eğri denetimlerini geçer; 4 kişi 1. kat
+ * 1.35 → 1 iken check:bots'un 4 kişi 1-2. kat bandı %36 → %35.
  */
 /**
  * Parti payının "fazladan oyuncu" ağırlığı (sıradan canavar; boss düz n-1 alır).
@@ -120,9 +128,9 @@ export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> =
  */
 export const PARTY_SIZE_WEIGHT: Record<number, number> = { 1: 0, 2: 0.83, 3: 1.43, 4: 3 };
 export const PARTY_SCALE_BY_FLOOR: Readonly<Record<number, readonly number[]>> = {
-  2: [2.42, 1.7, 1.2, 1.6, 1.15, 1.51, 0.81, 0.81, 0.69, 0.64],
-  3: [2.45, 2.25, 1.5, 1.79, 0.68, 1.09, 0.95, 1.2, 0.92, 0.69],
-  4: [1.35, 1.65, 1.8, 2.01, 1.2, 1.03, 0.92, 0.83, 0.96, 0.74],
+  2: [1.35, 1.85, 1.2, 1.6, 1.15, 1.51, 0.9, 0.81, 1.1, 1.1],
+  3: [2.1, 2.25, 1.5, 1.79, 1.05, 1.09, 1.05, 1.1, 1.05, 0.9],
+  4: [1, 1.65, 1.45, 1.5, 1.1, 1.03, 0.92, 0.83, 0.96, 0.74],
 };
 
 /**
@@ -165,12 +173,14 @@ export const MOB_FLOOR_CURVE = {
  */
 export const SOLO_MOB_HP_BY_FLOOR: readonly number[] = [0.7, 0.62, 0.66, 0.7, 0.71, 0.82, 0.79, 0.82, 0.85, 0.88];
 /**
- * Tek kişide sıradan canavarın saldırı payı, ilk katlar (boss ve Bekçi hariç, elit ve çağrılan
+ * Tek kişide sıradan canavarın saldırı payı, kata göre (boss ve Bekçi hariç, elit ve çağrılan
  * dahil; listede olmayan katlar 1). Yeni oyuncu ilk katları "biraz zor" buldu (6 Ara 2026): tek
- * kişi Normal oda kaybı check:power'da (24 tohum) 1. kat %7 → %4, 2. kat %7 → %6; 3. kat aynı.
- * Takım boyları ve PARTY_EARLY_ATTACK (4 kişinin erken baskısı) dokunulmadı.
+ * kişi Normal oda kaybı 1-2. kat %7 → %5-6. Geç katlar check:power'ın büyük örnekleminde
+ * (64 kat tohumu × 12 yürüyüş, 8 tohum tabanı) beceri bandının üstündeydi: 9. kat %26-31 → %21-24
+ * (0.85), 10. kat %25-26 → %19-24 (0.9); 6. ve 8. kat (0.95) kendinden sonraki kattan sert çıkıyordu.
+ * Takım boyları bu tablodan etkilenmez; PARTY_EARLY_ATTACK aynı.
  */
-export const SOLO_MOB_ATTACK_BY_FLOOR: readonly number[] = [0.92, 0.92];
+export const SOLO_MOB_ATTACK_BY_FLOOR: readonly number[] = [0.95, 0.92, 0.9, 1, 1, 0.95, 1, 0.95, 0.85, 0.9];
 /**
  * Tek kişide boss'un can payı, boss'un çıktığı kata göre (Bekçi katları 2/4/6/9
  * düz pay). Yalnız oyuncunun gücü katlar arasında partiden farklı büyür: 3. katta
@@ -188,12 +198,20 @@ export const SOLO_MOB_ATTACK_BY_FLOOR: readonly number[] = [0.92, 0.92];
  */
 export const SOLO_BOSS_ATTACK = 0.44;
 /**
+ * Tek kişide boss saldırısına kat başına ek çarpan (tabloda olmayan kat 1). 5. kat
+ * (Selvira): 3 tohum × 32 koşuda silinme %17-21 idi (eski ve yeni haritada); canını
+ * kısmak tek başına (0.85 → 0.72, dövüş 65 → 55 sn) silinmeyi düşürmedi. 0.72 can + 0.6 saldırı:
+ * 4 tohum × 32 koşuda 13/128 → ~%8-10, can kaybı %145-170 → %100-130.
+ */
+export const SOLO_BOSS_ATTACK_BY_FLOOR: Readonly<Record<number, number>> = { 5: 0.6 };
+/**
  * Tek kişide yeniden doğuş (kalan can hakkıyla): canın/mananın bu payıyla ve kısa
  * dokunulmazlıkla döner — dövüşün ortasında doğan kahraman ilk saniyede yeniden
  * düşmesin, yer değiştirip telegrafı okuyabilsin.
  */
 export const SOLO_RESPAWN = { hpFrac: 0.5, manaFrac: 0.5, immunityTicks: 40 } as const;
-export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.85, 0.7, 0.85, 0.85, 1.2, 1.14, 1.08, 1.4, 0.88];
+/** 2. kat 0.85 → 0.78: 3 tohum × 32 koşuda silinme eski haritada 5/96, yeni haritada 9/96 → 5/96. 5. kat: SOLO_BOSS_ATTACK_BY_FLOOR. */
+export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.78, 0.7, 0.85, 0.72, 1.2, 1.14, 1.08, 1.4, 0.88];
 
 /**
  * Boss'un kat başına can payı — kat boss'u da, o katın Bekçi'si de (2/4/6/9).

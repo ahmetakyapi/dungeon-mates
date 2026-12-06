@@ -74,6 +74,7 @@ import {
   SOLO_MOB_HP_BY_FLOOR,
   SOLO_BOSS_HP_BY_FLOOR,
   SOLO_BOSS_ATTACK,
+  SOLO_BOSS_ATTACK_BY_FLOOR,
   mobFloorCurve,
 } from '../../shared/types';
 import type { MonsterNav } from './MonsterNav';
@@ -590,7 +591,7 @@ export class Monster implements MonsterContext {
       this.scaledAttack = Math.max(1, Math.floor(this.scaledAttack * SOLO_MOB_ATTACK_BY_FLOOR[f - 1]));
     }
     if (isBoss) {
-      this.scaledAttack = Math.floor(this.scaledAttack * SOLO_BOSS_ATTACK);
+      this.scaledAttack = Math.floor(this.scaledAttack * SOLO_BOSS_ATTACK * (SOLO_BOSS_ATTACK_BY_FLOOR[f] ?? 1));
       this.soloBoss = true;
       this.castMult = SOLO_BOSS_TUNING.telegraphMult;
     }
