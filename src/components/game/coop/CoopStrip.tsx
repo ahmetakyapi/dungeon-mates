@@ -17,7 +17,7 @@ import {
   WEAPON_BY_ID,
   WEAPON_RARITY,
 } from '../../../../shared/types';
-import type { CoopAction, CoopFxState, CoopRoomState, GameState, LootRollState, TeamVoteState } from '../../../../shared/types';
+import type { CoopAction, CoopFxState, CoopRoomState, GameState, LootRollState, TeamGoalState, TeamVoteState } from '../../../../shared/types';
 import { Button, Chip, Icon, Panel } from '../ui';
 import s from './coop.module.css';
 
@@ -170,6 +170,43 @@ function RoomCard({ room, gs, localId }: { room: CoopRoomState; gs: GameState; l
   );
 }
 
+/** How long the team goal's rule line stays after it appears or changes, ms. */
+const GOAL_FRESH_MS = 6000;
+
+/**
+ * The floor's Takım Hedefi as one chip: name + count. The rule line shows only
+ * for a few seconds when the goal appears or its state changes; after that it
+ * lives in the tooltip, so the chip does not repeat a sentence all floor long.
+ * Link icon (the team's sign, as in the synergy callouts): the trophy belongs
+ * to the challenge tracker.
+ */
+function TeamGoal({ goal }: { goal: TeamGoalState }) {
+  const key = `${goal.id}:${goal.status}`;
+  const [fresh, setFresh] = useState(true);
+  useEffect(() => {
+    setFresh(true);
+    const t = setTimeout(() => setFresh(false), GOAL_FRESH_MS);
+    return () => clearTimeout(t);
+  }, [key]);
+  const done = goal.status === GOAL_DONE;
+  const failed = goal.status === GOAL_FAILED;
+  const rule = TEAM_GOAL_INFO[goal.id].text(goal.target);
+  return (
+    <div
+      className={`${s.goal} gu-hud-tap`}
+      data-done={done ? '' : undefined}
+      data-failed={failed ? '' : undefined}
+      title={`Takım Hedefi: ${rule}`}
+    >
+      <Icon name={done ? 'check' : failed ? 'x' : 'link'} size={16}
+        color={done ? 'var(--gu-good)' : failed ? 'var(--gu-mute)' : 'var(--gu-torch)'} />
+      <span className={s.goalName}>{TEAM_GOAL_INFO[goal.id].name}</span>
+      {goal.target > 1 && !done && !failed && <span className={s.num}>{goal.prog}/{goal.target}</span>}
+      {fresh && <span className={s.goalText}>{failed ? 'Kaçtı' : done ? 'Tamam' : rule}</span>}
+    </div>
+  );
+}
+
 /**
  * Takım şeridi (HUD başlığının altında): katın Takım Hedefi, son uyum
  * duyurusu (ad + kim), bekleyen silah zarı, ödül oylaması ve içinde
@@ -200,20 +237,7 @@ export function CoopStrip({ gameState: gs, localId, compact = false, onAction }:
 
   return (
     <div className={`${s.strip} ${compact ? s.compact : ''}`}>
-      {goal && (
-        <div
-          className={`${s.goal} gu-hud-tap`}
-          data-done={goal.status === GOAL_DONE ? '' : undefined}
-          data-failed={goal.status === GOAL_FAILED ? '' : undefined}
-          title={`Takım Hedefi: ${TEAM_GOAL_INFO[goal.id].text(goal.target)}`}
-        >
-          <Icon name={goal.status === GOAL_DONE ? 'check' : goal.status === GOAL_FAILED ? 'x' : 'trophy'} size={14}
-            color={goal.status === GOAL_DONE ? 'var(--gu-good)' : goal.status === GOAL_FAILED ? 'var(--gu-mute)' : 'var(--gu-gold)'} />
-          <span className={s.goalName}>{TEAM_GOAL_INFO[goal.id].name}</span>
-          {goal.target > 1 && <span className={s.num}>{goal.prog}/{goal.target}</span>}
-          <span className={s.goalText}>{goal.status === GOAL_FAILED ? 'Kaçtı' : goal.status === GOAL_DONE ? 'Tamam' : TEAM_GOAL_INFO[goal.id].text(goal.target)}</span>
-        </div>
-      )}
+      {goal && <TeamGoal goal={goal} />}
       <AnimatePresence>{fx && <Callout key={fx.seq} fx={fx} gs={gs} />}</AnimatePresence>
       {room && <RoomCard room={room} gs={gs} localId={localId} />}
     </div>

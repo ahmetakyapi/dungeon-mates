@@ -19,6 +19,7 @@ Yalnız üretim dışı; açıkken sefer liderliğe sayılmaz (`RunSummary.ranke
 | `DM_LAYOUT=<düzen>` | her katın düzeni (`LayoutId`) |
 | `DM_WEAPON_DROPS=1` | her katın başında bir silah |
 | `DM_SPAWN=minotaur,boss_hag@0.4` | başlangıç odasına bu türler; `@` can oranı |
+| `DM_BOSS_ROOM=1` | boss katında öteki odalar temizlenmiş sayılır, takım boss kapısının iki karo dışında başlar (giriş/düşüş sahnesi denemesi; `DM_START_FLOOR=3` ile) |
 | `DM_GOD=1` | takım her tick tam can; `DM_GOD=<ad>` yalnız o adlı oyuncu — co-op düşüş/ruh denemesi için |
 | `DM_RELICS=kor_tasi:3,ruh_feneri` | başta bu tılsımlar |
 | `DM_BUILD_OFFER=treasure` | başta bir tılsım teklifi |

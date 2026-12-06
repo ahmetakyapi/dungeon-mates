@@ -3,7 +3,7 @@
 import { useMemo, useState, useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { PlayerState, GameState, PlayerClass, MonsterType, FloorModifier, DifficultyId, BlessingId } from '../../../shared/types';
-import { CLASS_SKILLS, CLASS_STATS, DEFAULT_DIFFICULTY, DEFAULT_MODE, SECONDARY_MANA_COSTS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, WEAPON_RARITY, difficultyDef, floorTheme, monsterDisplay, resolveWeapon } from '../../../shared/types';
+import { CLASS_SKILLS, CLASS_STATS, DEFAULT_DIFFICULTY, DEFAULT_MODE, isBossMonster, SECONDARY_MANA_COSTS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, WEAPON_RARITY, difficultyDef, floorTheme, monsterDisplay, resolveWeapon } from '../../../shared/types';
 import { KillFeed, createKillFeedEntry } from './KillFeed';
 import type { KillFeedEntry } from './KillFeed';
 import { ModeTag } from './ModeTag';
@@ -78,6 +78,19 @@ const LOOT_TOAST: Record<string, { text: (v: number) => string; icon: IconName; 
   speed_boost: { text: () => 'Hız Artışı', icon: 'dash', tone: 'info' },
   gold: { text: (v) => `+${v} Altın`, icon: 'coin', tone: 'gold' },
 };
+
+/**
+ * Events already shown, by identity. Seeded with whatever the list holds when
+ * the HUD mounts, so a remount (shop, reconnect) does not replay old events.
+ */
+function useSeen<T extends object>(list: readonly T[] | undefined): WeakSet<T> {
+  const ref = useRef<WeakSet<T> | null>(null);
+  if (!ref.current) {
+    ref.current = new WeakSet<T>();
+    if (list) for (const e of list) ref.current.add(e);
+  }
+  return ref.current;
+}
 
 // --- Layout ---
 
@@ -321,32 +334,40 @@ export function HUD({
     setKillFeedEntries((prev) => prev.filter((e) => e.id !== id));
   }, []);
 
-  // Kill events → kill feed
-  const prevKillLenRef = useRef(monsterKillEvents?.length ?? 0);
+  // Kill events → kill feed. Only kills worth a line: elites, champions and
+  // bosses (a bat a teammate swatted is already a pop in the world and a tick
+  // of the XP bar). The socket keeps the last ten events, so new ones are found
+  // by identity, not by the list's length (that stopped after the tenth kill).
+  const seenKills = useSeen(monsterKillEvents);
   useEffect(() => {
-    if (!monsterKillEvents || monsterKillEvents.length <= prevKillLenRef.current) return;
-    const fresh = monsterKillEvents.slice(prevKillLenRef.current);
-    prevKillLenRef.current = monsterKillEvents.length;
-    for (const event of fresh) {
+    if (!monsterKillEvents) return;
+    for (const event of monsterKillEvents) {
+      if (seenKills.has(event)) continue;
+      seenKills.add(event);
       const killer = gameState.players[event.killerId];
       if (!killer) continue;
-      const entry = createKillFeedEntry(killer.name, killer.class, monsterDisplay(event.monsterType).name, event.xp);
+      const m = gameState.monsters[event.monsterId];
+      const name = monsterDisplay(event.monsterType).name;
+      const label = m?.championName ? m.championName : isBossMonster(event.monsterType) ? name : m?.eliteAffix ? `Elit ${name}` : null;
+      if (!label) continue;
+      const entry = createKillFeedEntry(killer.name, killer.class, label, event.xp);
       setKillFeedEntries((prev) => [...prev.slice(-2), entry]);
     }
-  }, [monsterKillEvents, gameState.players]);
+  }, [monsterKillEvents, gameState.players, gameState.monsters, seenKills]);
 
-  // Loot pickups → toasts
-  const prevLootLenRef = useRef(lootPickupEvents?.length ?? 0);
+  // Loot pickups → toasts (yours only; gold is left to the counter, which
+  // already moves, so a magnet sweep does not stack "+3 Altın" lines).
+  const seenLoot = useSeen(lootPickupEvents);
   useEffect(() => {
-    if (!lootPickupEvents || lootPickupEvents.length <= prevLootLenRef.current) return;
-    const fresh = lootPickupEvents.slice(prevLootLenRef.current);
-    prevLootLenRef.current = lootPickupEvents.length;
-    for (const event of fresh) {
-      if (event.playerId !== player.id) continue;
+    if (!lootPickupEvents) return;
+    for (const event of lootPickupEvents) {
+      if (seenLoot.has(event)) continue;
+      seenLoot.add(event);
+      if (event.playerId !== player.id || event.lootType === 'gold') continue;
       const msg = LOOT_TOAST[event.lootType];
       if (msg) addToast(msg.text(event.value), msg.icon, msg.tone);
     }
-  }, [lootPickupEvents, player.id, addToast]);
+  }, [lootPickupEvents, player.id, addToast, seenLoot]);
 
   // --- Action bar: plain data, one entry per action ---
   const skills = CLASS_SKILLS[cls];

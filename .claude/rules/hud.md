@@ -56,3 +56,9 @@ Oyun sonu telefonda sıkı başlık (simge + başlık tek satır, giriş metni y
 
 Oyun içi menü ekranları (lobi, sınıf seçimi, davet, oyun sonu) `fx/ScreenAtmosphere` taşır:
 duvar meşaleleri (md+) ve ekranın tonunda piksel toz/kor.
+
+**Tek çip ölçüsü** (`game-ui.css` → `--chip-h` 30/28 px, `--chip-px`, `--chip-font`, `--chip-num` mono): kat hedefi, mücadele
+izleyicisi, Takım Hedefi, karar çipi, kat notları ve tostlar aynı boyda; kat hedefi ve Takım Hedefi kuralı yalnız ilk ~6 sn yazar
+(sonra ad + sayı, ayrıntı ipucunda), Takım Hedefi ikonu `link` (kupa mücadelelerin). Öldürme akışı yalnız elit/şampiyon/boss;
+altın tostu yok (sayaç yeter). Geçici HUD süreleri ref'te değil, temizlediği duruma bağlı efektte (dev'de React çift bağlama
+ref zamanlayıcısını öldürüyordu). Socket olay listeleri son 10'la sınırlı: yeni olay uzunlukla değil kimlikle (`WeakSet`) bulunur.

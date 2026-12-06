@@ -5,16 +5,16 @@
 
 .goal {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
-  padding: 4px 10px 4px 8px; border-radius: 999px;
+  min-height: var(--chip-h); padding: 0 var(--chip-px) 0 10px; border-radius: 999px;
   background: linear-gradient(180deg, var(--gu-panel-hi), var(--gu-panel));
   box-shadow: 0 0 0 1px var(--gu-edge), var(--gu-bevel);
-  font: 600 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-parch);
+  font: var(--chip-font); color: var(--gu-parch);
 }
 .goal[data-done] { box-shadow: 0 0 0 1px rgba(108, 196, 122, 0.6), var(--gu-bevel); }
 .goal[data-failed] { opacity: 0.6; }
 .goalName { white-space: nowrap; }
 .goalText { color: var(--gu-dim); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.num { font: 600 13px/1 var(--gu-mono); font-variant-numeric: tabular-nums; color: var(--gu-torch); }
+.num { font: var(--chip-num); font-variant-numeric: tabular-nums; color: var(--gu-torch); }
 
 .callout {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
@@ -96,9 +96,9 @@
    Dövüşte (html[data-dm-combat]) tek satırlık çipe katlanır; çip açar/kapatır. */
 .dock { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: min(300px, calc(100vw - 32px)); pointer-events: none; }
 .dockChip {
-  display: none; align-items: center; gap: 7px; min-height: 30px; padding: 4px 12px 4px 9px; border: 0; border-radius: 999px; cursor: pointer;
+  display: none; align-items: center; gap: 8px; min-height: var(--chip-h); padding: 0 var(--chip-px) 0 10px; border: 0; border-radius: 999px; cursor: pointer;
   background: linear-gradient(180deg, var(--gu-panel-hi), var(--gu-panel)); box-shadow: 0 0 0 1px rgba(108, 196, 122, 0.55), var(--gu-bevel);
-  font: 600 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-parch); pointer-events: auto;
+  font: var(--chip-font); color: var(--gu-parch); pointer-events: auto;
 }
 .dockChip:focus-visible { outline: 2px solid var(--gu-focus); outline-offset: 2px; }
 .dockDot { width: 7px; height: 7px; border-radius: 50%; background: var(--gu-torch); box-shadow: 0 0 8px var(--gu-torch); }

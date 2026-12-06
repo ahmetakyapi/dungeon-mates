@@ -407,7 +407,23 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   color: var(--gh-text);
 }
 @media (max-width: 639px), (max-height: 499px) { .gu-hud { --pad: 8px; } }
-.gu-hud-tl { position: absolute; left: var(--sl); top: var(--st); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+
+/* ── One HUD chip ──
+   Every small pill of the play HUD — floor goal, challenge tracker, team goal,
+   team decision, notes, toasts — has one size: 30 px tall (28 on phones), full
+   radius, 12 px sides, a 16 px icon, 600 13.5 px text, numbers in the mono face.
+   Only the accent (--c) changes, and it follows meaning: torch = floor goal,
+   gold = challenges and rewards, team goal = link, green = done. */
+:root {
+  --chip-h: 30px;
+  --chip-px: 12px;
+  --chip-font: 600 13.5px/1.2 var(--font-body), system-ui, sans-serif;
+  --chip-num: 600 13px/1 var(--gu-mono);
+}
+@media (max-width: 699px) and (orientation: portrait), (max-height: 499px) {
+  :root { --chip-h: 28px; --chip-px: 10px; --chip-font: 600 13px/1.2 var(--font-body), system-ui, sans-serif; --chip-num: 600 12.5px/1 var(--gu-mono); }
+}
+.gu-hud-tl { position: absolute; left: var(--sl); top: var(--st); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .gu-hud-tr { position: absolute; right: var(--sr); top: var(--st); display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
 .gu-hud-tc { position: absolute; left: 50%; top: var(--st); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; width: min(620px, calc(100vw - 2 * 330px)); }
 .gu-hud-bl { position: absolute; left: var(--sl); bottom: var(--sb); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
@@ -750,9 +766,13 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 }
 
 /* ── Toasts, kill feed, tracker slot ── */
+/* The slot holds the floor goal (FloorNotes portal) and the challenge tracker:
+   each chip keeps its own width (none stretches to the other's), goal first. */
+.gu-hud-tracker { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .gu-hud-tracker:empty { display: none; }
+.gu-hud-tracker > [data-floor-objective] { order: -1; }
 .gu-toasts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.gh-toast { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 8px; border-radius: 999px; font: 600 13.5px/1 var(--font-body), system-ui, sans-serif; color: var(--gh-text); white-space: nowrap; }
+.gh-toast { display: inline-flex; align-items: center; gap: 8px; height: var(--chip-h); padding: 0 var(--chip-px) 0 10px; border-radius: 999px; font: var(--chip-font); color: var(--gh-text); white-space: nowrap; }
 .gh-toast > i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
 .gu-feed { padding: 4px 10px 5px; border-radius: 7px; font: 500 13px/1.25 var(--font-body), system-ui, sans-serif; color: var(--gh-dim); background: rgba(12, 10, 13, 0.62); box-shadow: inset 2px 0 0 0 var(--c, var(--gh-gold)); }
 
@@ -1135,7 +1155,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
    (bars, skills, boss, downed, votes) is untouched. */
 html[data-dm-combat] [data-challenge-tracker] ul,
 html[data-dm-combat] [data-challenge-tracker] button > span:not(:last-child) { display: none; }
-html[data-dm-combat] .fl-objective { padding-top: 4px; padding-bottom: 4px; }
+html[data-dm-combat] .fl-objective, .gu-hud[data-layout='landscape'] .fl-objective { padding-top: 0; padding-bottom: 0; border-radius: 999px !important; }
 html[data-dm-combat] .fl-objective-text small { display: none; }
 .fl-coach { transition: opacity 0.25s var(--gu-ease); }
 html[data-dm-combat] .fl-coach { opacity: 0; }

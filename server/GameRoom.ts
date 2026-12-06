@@ -339,6 +339,8 @@ export class GameRoom {
   private readonly devStartFloor: number;
   /** Development aid: DM_GOD=1 keeps the party at full health; DM_GOD=<name> only that player. */
   private readonly devGod: boolean;
+  /** Development aid (DM_BOSS_ROOM=1): rest of a boss floor counts as cleared, party starts just outside the boss door. */
+  private readonly devBossRoom: boolean;
   private readonly devGodName: string;
   /** Development aid: monsters forced by DM_SPAWN, placed around the start point. */
   private readonly devSpawn: { type: MonsterType; hp: number }[] = [];
@@ -472,6 +474,7 @@ export class GameRoom {
     this.devWeaponDrops = dev && process.env.DM_WEAPON_DROPS === '1';
     this.devLayout = dev && devLayout !== undefined && devLayout in LAYOUT_INFO ? (devLayout as LayoutId) : undefined;
     this.devGod = dev && !!process.env.DM_GOD;
+    this.devBossRoom = dev && process.env.DM_BOSS_ROOM === '1';
     this.devGodName = this.devGod && process.env.DM_GOD !== '1' ? process.env.DM_GOD ?? '' : '';
     // DM_SPAWN=minotaur,boss_hag@0.4 — put these next to the start point on every
     // floor (optionally at a fraction of their health, to look at a boss phase).
@@ -2331,6 +2334,37 @@ export class GameRoom {
     this.events.onFloorGenerated(floor);
     this.coop.onFloorGenerated(); // [coop] takım odaları ve Takım Hedefi
     this.floors.onFloorGenerated(floor, objectivesBlockedBy(this.coop.currentGoalId())); // Kat keşfi: kasa, perde odası, sayfa, hedef (Takım Hedefiyle çakışmadan)
+    if (this.devBossRoom) this.devSkipToBoss();
+  }
+
+  /** DM_BOSS_ROOM=1: boss girişini ve düşüşünü gerçek dövüşte denemek için. */
+  private devSkipToBoss(): void {
+    const boss = this.rooms.find((r) => r.isBossRoom);
+    if (!boss) return;
+    for (const r of this.rooms) {
+      if (r === boss || r.isStartRoom) continue;
+      for (const id of r.monsterIds) this.monsters.delete(id);
+      r.monsterIds = [];
+      r.cleared = true;
+      r.locked = false;
+      r.wavesRemaining = 0;
+    }
+    // Kapının iki karo dışı: boss girişi 'playing' → 'boss' geçişiyle açılır, odanın içinde başlamak onu atlar.
+    let spot: Vec2 | null = null;
+    for (let y = boss.y - 1; y <= boss.y + boss.height && !spot; y++) {
+      for (let x = boss.x - 1; x <= boss.x + boss.width && !spot; x++) {
+        if (!this.tiles[y]?.[x]?.startsWith('door')) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const t = { x: x + dx * 2 + 0.5, y: y + dy * 2 + 0.5 };
+          if (this.tiles[Math.floor(t.y)]?.[Math.floor(t.x)] === 'floor' && this.getRoomAtPosition(t) !== boss.id) { spot = t; break; }
+        }
+      }
+    }
+    if (!spot) return;
+    for (const player of this.players.values()) {
+      player.state.position = { x: spot.x, y: spot.y };
+      player.setSpawnPosition({ x: spot.x, y: spot.y });
+    }
   }
 
   private spawnMonstersInRooms(): void {
@@ -3019,7 +3053,12 @@ export class GameRoom {
     }
     this.nav.beginTick(this.tick, this.tiles, alivePlayers, this.monsters); // [nav] akış alanı, ayrışma, kuşatma
 
-    const sealedBossId = this.bossRoomOpened ? -1 : (this.rooms.find((r) => r.isBossRoom)?.id ?? -1);
+    const bossRoomRef = this.rooms.find((r) => r.isBossRoom);
+    const sealedBossId = !this.bossRoomOpened && bossRoomRef ? bossRoomRef.id : -1;
+    // Açılmış ama dövüşü başlamamış, içinde kimsenin olmadığı boss odası bekler: kapıda duran oyuncu boss'u koridora çekemez (giriş sahnesi
+    // atlanıyordu). Hasar alır; ilk vuruş (`thresholdAnswer`) ya da odaya giriş dövüşü başlatır ve uyandırır.
+    const waitingBossId = this.bossRoomOpened && this.phase === 'playing' && bossRoomRef && !bossRoomRef.cleared
+      && !activeRoomIds.has(bossRoomRef.id) ? bossRoomRef.id : -1;
     for (const [monsterId, monster] of this.monsters) {
       if (!monster.state.alive) continue;
       // Kaçan Hazine Cücesi'ni EventDirector yürütür.
@@ -3032,6 +3071,7 @@ export class GameRoom {
       // guests neither fight through the door nor take damage from outside it.
       monster.sealed = sealedBossId >= 0 && monster.roomId === sealedBossId;
       if (monster.sealed) { monster.state.targetPlayerId = null; continue; }
+      if (waitingBossId >= 0 && monster.roomId === waitingBossId && monster.provokedTicks <= 0) { monster.state.targetPlayerId = null; continue; }
       if (!activeRoomIds.has(monster.roomId) && !this.isMonsterNearAnyPlayer(monster) && monster.provokedTicks <= 0) continue;
 
       const attackResult = monster.update(alivePlayers, this.tiles);

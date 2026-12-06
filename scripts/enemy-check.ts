@@ -470,8 +470,12 @@ section('Kapı eşiği: dışarıdan vurulan boss tepki verir');
   check('test setup: a corridor spot near the boss room', !!spot && !!boss);
   if (spot && boss) {
     player.state.position.x = spot.x; player.state.position.y = spot.y;
-    tick(room, 5);
+    const rest = { x: boss.state.position.x, y: boss.state.position.y };
+    tick(room, 60);
     check('before any hit the fight has not started', room['phase'] === 'playing');
+    // Kapıda bekleyen oyuncu boss'u koridora çekmez (giriş sahnesi odaya adım atınca oynar).
+    const drift = Math.hypot(boss.state.position.x - rest.x, boss.state.position.y - rest.y);
+    check('unprovoked, the boss waits in its room for someone outside', drift < 0.5 && room['getRoomAtPosition'](boss.state.position) === bossRoom.id, `moved ${drift.toFixed(1)}`);
     // The archer's arrow lands: damage + threat, exactly what the projectile path does.
     const hpBefore = boss.state.hp;
     boss.takeDamage(30, 'normal', 'physical', 's');

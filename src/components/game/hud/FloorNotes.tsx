@@ -24,12 +24,14 @@ type FloorNotesProps = {
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const NOTE_MS = 3200;
-const OBJ_FRESH_MS = 3200;
+/** The goal's rule line stays this long after the floor starts (then name + live count only). */
+const OBJ_FRESH_MS = 6000;
 const LORE_MS = 9000;
 const COACH_MS = 6500;
 const PROMPT_RADIUS = 1.7;
 
 type Chip = { id: number; icon: IconName; title: string; text?: string; color: string };
+type TimedChip = Chip & { until: number };
 type Lore = { id: number; pageId: string; who: string };
 /** One thing waiting for the phone's single transient slot. */
 type Slot = { kind: 'chips'; chips: Chip[] } | { kind: 'lore'; lore: Lore };
@@ -103,13 +105,12 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
   const compactRef = useRef(compact);
   compactRef.current = compact;
   // Desktop: chips under the floor title, the page card bottom-left (they never meet).
-  const [chips, setChips] = useState<Chip[]>([]);
+  const [chips, setChips] = useState<TimedChip[]>([]);
   // Pages wait for each other everywhere; on a phone chips wait for them too.
   const [queue, setQueue] = useState<Slot[]>([]);
   const [active, setActive] = useState<Slot | null>(null);
   const [coach, setCoach] = useState<{ id: string; text: string } | null>(null);
   const nearHinted = useRef<number>(-1);
-  const coachTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coachRef = useRef<HTMLDivElement | null>(null);
   // [camera-safe] The coach card sits just under the top HUD row, where the
   // camera would otherwise park the local hero: it tells the camera (once on
@@ -122,17 +123,38 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
     hudBand.version++;
     return () => { writeHudColumn(hudBand.card, null); hudBand.version++; };
   }, [coach]);
-  const slotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const chipTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
-  const [objFresh, setObjFresh] = useState(false);
-  const freshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Fresh-goal flash: a sequence number (0 = calm), so a new goal restarts it.
+  const [objFresh, setObjFresh] = useState(0);
+
+  // Every expiry below is an effect keyed on the state it clears. Timers kept
+  // in refs and cleared on unmount broke under React's dev double-mount: the
+  // first mount's cleanup killed the timer, the note was already handled, and
+  // the chip ("Yalnız Kurt"), the goal flash and the coach card never left.
+  useEffect(() => {
+    if (!coach) return;
+    const t = setTimeout(() => setCoach(null), COACH_MS);
+    return () => clearTimeout(t);
+  }, [coach]);
+  useEffect(() => {
+    if (!objFresh) return;
+    const t = setTimeout(() => setObjFresh(0), OBJ_FRESH_MS);
+    return () => clearTimeout(t);
+  }, [objFresh]);
+  useEffect(() => {
+    if (chips.length === 0) return;
+    let next = Infinity;
+    for (const c of chips) next = Math.min(next, c.until);
+    const t = setTimeout(() => {
+      const now = Date.now();
+      setChips((prev) => prev.filter((c) => c.until > now));
+    }, Math.max(0, next - Date.now()) + 20);
+    return () => clearTimeout(t);
+  }, [chips]);
 
   const showCoach = (id: string, text: string): void => {
     if (hintSeen(id)) return;
     markHint(id);
     setCoach({ id, text });
-    if (coachTimer.current) clearTimeout(coachTimer.current);
-    coachTimer.current = setTimeout(() => setCoach(null), COACH_MS);
   };
 
   const enqueue = (item: Slot): void => {
@@ -149,9 +171,7 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
 
   const pushChip = (chip: Chip, keep = 1): void => {
     if (compactRef.current) { enqueue({ kind: 'chips', chips: [chip] }); return; }
-    setChips((prev) => [...prev.slice(-keep), chip]);
-    const t = setTimeout(() => { chipTimers.current.delete(t); setChips((prev) => prev.filter((c) => c.id !== chip.id)); }, NOTE_MS);
-    chipTimers.current.add(t);
+    setChips((prev) => [...prev.slice(-keep), { ...chip, until: Date.now() + NOTE_MS }]);
   };
 
   // The slot: the next item shows when the current one has had its time; it
@@ -168,13 +188,17 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
     }
     setQueue(remaining);
     setActive(item);
-    slotTimer.current = setTimeout(() => { slotTimer.current = null; setActive(null); }, item.kind === 'lore' ? LORE_MS : NOTE_MS);
   }, [active, queue]);
+  useEffect(() => {
+    if (!active) return;
+    const t = setTimeout(() => setActive(null), active.kind === 'lore' ? LORE_MS : NOTE_MS);
+    return () => clearTimeout(t);
+  }, [active]);
 
   // Turning the phone sideways mid-card: desktop chips move into the queue.
   useEffect(() => {
     if (!compact || chips.length === 0) return;
-    enqueue({ kind: 'chips', chips });
+    enqueue({ kind: 'chips', chips: chips.map(({ until: _until, ...c }) => c) });
     setChips([]);
   }, [compact, chips]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -191,9 +215,7 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
       // The objective already sits in the HUD (tracker column or its float): flash it there
       // instead of a second banner over the playfield.
       if (n.kind === 'objective') {
-        setObjFresh(true);
-        if (freshTimer.current) clearTimeout(freshTimer.current);
-        freshTimer.current = setTimeout(() => setObjFresh(false), OBJ_FRESH_MS);
+        setObjFresh(n._id || 1);
         continue;
       }
       if (n.kind === 'setpiece_enter') showCoach('setpiece_first', 'Perde odası her perdede başka: Yüzey\'de lahitler, Derinlikler\'de kristaller, Ateşin Kalbi\'nde kor bacaları.');
@@ -201,13 +223,6 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
       if (chip) pushChip(chip);
     }
   }, [notes]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => () => {
-    if (freshTimer.current) clearTimeout(freshTimer.current);
-    if (coachTimer.current) clearTimeout(coachTimer.current);
-    if (slotTimer.current) clearTimeout(slotTimer.current);
-    for (const t of chipTimers.current) clearTimeout(t);
-  }, []);
 
   const floor = gameState.floor;
   const px = player.position.x;
@@ -256,24 +271,31 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
   const page = lore ? LORE_PAGE_BY_ID[lore.pageId] : null;
   const shownChips = compact ? (active?.kind === 'chips' ? active.chips : []) : chips;
 
+  // Quiet by default: icon + name (+ the live clock of a timed goal). The rule
+  // line shows only while the goal is fresh; it stays in the tooltip after.
+  const objRule = obj ? FLOOR_OBJECTIVES[obj.kind].text(obj.seconds ?? 0) : '';
+  const objClock = obj && obj.status === 'active' && obj.kind === 'swift' && secsLeft !== null
+    ? `${Math.floor(secsLeft / 60)}:${String(secsLeft % 60).padStart(2, '0')}` : null;
+  const objStatus = obj?.status === 'done' ? 'Tamamlandı' : obj?.status === 'failed' ? 'Kaçtı' : null;
   const objectiveChip = obj && (
     <Panel
       hud
       className="gu fl-objective"
       data-status={obj.status}
-      data-fresh={objFresh ? '' : undefined}
+      data-fresh={objFresh > 0 && obj.status === 'active' ? '' : undefined}
+      title={`Kat Hedefi · ${FLOOR_OBJECTIVES[obj.kind].name}: ${objStatus ?? objRule}`}
       style={{ ['--c' as string]: obj.status === 'done' ? 'var(--gu-good)' : obj.status === 'failed' ? 'var(--gu-mute)' : 'var(--gu-torch)' } as CSSProperties}
       data-floor-objective
     >
       <Icon name={obj.status === 'done' ? 'check' : obj.status === 'failed' ? 'x' : 'target'} size={16} />
       <span className="fl-objective-text">
-        <span className="fl-objective-name">{FLOOR_OBJECTIVES[obj.kind].name}</span>
-        <small>
-          {obj.status === 'done' ? 'Tamamlandı' : obj.status === 'failed' ? 'Kaçtı' : obj.kind === 'swift' && secsLeft !== null
-            ? `${Math.floor(secsLeft / 60)}:${String(secsLeft % 60).padStart(2, '0')} kaldı`
-            : FLOOR_OBJECTIVES[obj.kind].text(obj.seconds ?? 0)}
-        </small>
+        <span className="fl-objective-name">
+          {FLOOR_OBJECTIVES[obj.kind].name}
+          {objClock && <span className="fl-objective-num">{objClock}</span>}
+        </span>
+        {objFresh > 0 && obj.status === 'active' && <small>{objRule}</small>}
       </span>
+      <span className="sr-only">{objStatus ?? objRule}</span>
     </Panel>
   );
 

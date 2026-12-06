@@ -43,6 +43,8 @@ boss'tan uzanan telegraflı şerit + ayağına biraz sonra çember — uzaktan u
 güncellenir, saldıranı algı menzilinde sayar); boss'a değen ilk hasar boss dövüşünü başlatır; kilitli odasının
 ya da boss odasının dışından vuranın ayağına telegraflı çember düşer — son dışarıdan vuranlar canavarda sabit yuvalarda
 (`provokerIds`/`provokerTicks`, `provokerSlots` 4), her saldıran kendi bekleme süresiyle (`attackerCooldownTicks`) sırayla cevap alır.
+Açılmış ama içinde kimse olmayan boss odası dövüş başlayana kadar bekler (`waitingBossId`): kapıda duran oyuncu boss'u
+koridora çekemez, giriş sahnesi (`playing → boss`) odaya adım atınca oynar; hasar alır, ilk vuruş dövüşü başlatıp uyandırır.
 
 **İmza hamleleri**: faz başına
 `server/entities/BossSignatures.ts` (halka, süpürme şeridi, damga, bağlı yardımcılar); fazlalık
