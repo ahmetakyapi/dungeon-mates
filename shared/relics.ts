@@ -406,7 +406,7 @@ export const SET_BONUSES: Record<RelicTag, readonly [SetBonus, SetBonus]> = {
   ],
   ice: [
     { need: 2, effect: { procs: { chillOnHit: 0.06, vsChilledPct: 0.08 } }, text: 'Üşütme şansı %6, üşüyene hasar %8 artar' },
-    { need: 3, effect: { procs: { freezeOnChilled: 0.15 }, pct: { combo: 0.2 } }, text: 'Üşüyene vuruş %15 ihtimalle dondurur, kombolar %20 sert' },
+    { need: 3, effect: { procs: { freezeOnChilled: 0.15 }, pct: { combo: 0.2 } }, text: 'Üşüyene vuruş %15 ihtimalle dondurur, kombolar %20 daha sert' },
   ],
   poison: [
     { need: 2, effect: { procs: { poisonOnHit: 0.06, vsPoisonedPct: 0.08 } }, text: 'Zehirleme şansı %6, zehirliye hasar %8 artar' },

@@ -507,7 +507,7 @@ export class ContentDirector {
       radius: cfg.biteRadius, armTicks: cfg.biteArmTicks,
       damage: Math.floor(mimic.scaledAttack * cfg.biteDamageMult), knockback: 6,
     }, mimic.state.id);
-    this.host.announce('Sandık değil — Yutan!');
+    this.host.announce('Sandık değil, Yutan!');
     return true;
   }
 }

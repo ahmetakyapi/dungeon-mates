@@ -154,12 +154,12 @@ export const BOSS_LORE: Readonly<Record<string, BossLore>> = {
       'Ağlar geriliyor. Karanlıkta sekiz göz açılıyor.',
       '"Geri dön. Yalvarıyorum. Aşağısı yukarıya bulaşmasın diye buradayım."',
     ],
-    fall: '"Kapıyı... kapatın arkanızdan." Ağlar gevşiyor. Hat düştü.',
+    fall: '"Kapıyı... kapatın arkanızdan." Ağlar gevşiyor. Karantina bozuldu.',
   },
   boss_stone_warden: {
     name: 'Taş Muhafız', title: 'Bahçenin Merhameti', floor: 7,
     intro: [
-      'Bahçe kıpırdıyor. Heykeller değil — muhafız.',
+      'Bahçe kıpırdıyor. Heykel değil, muhafız.',
       '"Onları ben taşlaştırdım. Yayılmasınlar diye. Sen de kaçmaya çalışacak mısın?"',
     ],
     fall: 'Taş çatlıyor. Altından çıkan şey bir canavar değil, yorgun bir yüz.',
@@ -178,9 +178,9 @@ export const BOSS_LORE: Readonly<Record<string, BossLore>> = {
       'Taht salonu ısınıyor. Işık tahttan değil, üzerinde oturandan geliyor.',
       '"Beni öldürmeye geldin. Anlıyorum. Ben de bir zamanlar bunun çözüm olduğunu sanmıştım."',
       '"Ateş sönüyordu. Onu kendime bağladım. Şehir bedeli oldu."',
-      '"Şimdi göster bana — sen daha iyi bir taşıyıcı mısın?"',
+      '"Şimdi göster bana: sen daha iyi bir taşıyıcı mısın?"',
     ],
-    fall: 'Karanmir dizlerinin üstüne çöküyor. Yüzünde acı değil — rahatlama var.\n"Sıra sende. Onu söndürme."',
+    fall: 'Karanmir dizlerinin üstüne çöküyor. Yüzünde acı yok, rahatlama var.\n"Sıra sende. Onu söndürme."',
   },
 };
 
@@ -198,7 +198,7 @@ export const MINI_BOSS_LORE: Readonly<Record<string, BossLore>> = {
       '"Zephara\'da geçiş bedava değil. Altı yüz yıldır değil."',
     ],
     fall: 'Taç yuvarlanıyor. İçine kazınmış bir mühür: şehrin eski vergi memurluğu.',
-    note: 'Şehir düştüğünde vergi memuruydu. Hâlâ topluyor — artık kimden olduğunu bilmeden.',
+    note: 'Şehir düştüğünde vergi memuruydu. Hâlâ topluyor, artık kimden topladığını bilmeden.',
   },
   boss_hag: {
     name: 'Morga Ana', title: 'Pazarın Son Falcısı', floor: 4,
@@ -346,12 +346,12 @@ export const LORE_PAGES: readonly LorePage[] = [
     text: 'Saraydan sipariş: tek halka, kırılmaz. Ölçü: bir bilek. Malzeme: Ateş-i Kadim\'e değmiş demir. Altına kralın mührü basılmış. Usta sordu: "Kimin bileği?" Haberci gülümsedi.',
   },
   {
-    id: 'y_terazi', act: 1, title: 'Tüccarın Hesabı', source: 'Terkedilmiş Pazar, devrik bir tezgâh',
+    id: 'y_terazi', act: 1, title: 'Tüccarın Hesabı', source: 'Terk Edilmiş Pazar, devrik bir tezgâh',
     text: 'Üç gündür kimse altın almıyor. Ekmek istiyorlar, su istiyorlar, gölge istiyorlar. Altın ellerini yakıyor diyorlar. Ben de artık dokunamıyorum. Terazinin iki kefesi de boş, ikisi de aşağı iniyor.',
   },
   {
     id: 'y_nobet', act: 1, title: 'Son Nöbet Emri', source: 'Bir iskeletin göğüs zırhına kazınmış',
-    text: 'Nöbet devredilene kadar yerinizden ayrılmayın. — Komutan. Altına başka bir el eklemiş: Devralacak kimse kalmadı. Kalıyoruz.',
+    text: 'Nöbet devredilene kadar yerinizden ayrılmayın. İmza: Komutan. Altına başka bir el eklemiş: Devralacak kimse kalmadı. Kalıyoruz.',
   },
   // Perde II — Derinlikler: "Neden hâlâ kimse çıkmadı?"
   {
@@ -372,7 +372,7 @@ export const LORE_PAGES: readonly LorePage[] = [
   },
   {
     id: 'd_muhur', act: 2, title: 'Yedinci Kapının Mührü', source: 'Derinliklerin son kapısı',
-    text: 'Bu kapıyı kapatan elim, yukarıdakileri korumak içindi. Yukarıdakiler artık yok. Kapı hâlâ kapalı. Belki koruduğum şey hiçbir zaman onlar değildi. — S.',
+    text: 'Bu kapıyı kapatan elim, yukarıdakileri korumak içindi. Yukarıdakiler artık yok. Kapı hâlâ kapalı. Belki koruduğum şey hiçbir zaman onlar değildi. İmza: S.',
   },
   // Perde III — Ateşin Kalbi: "Kral canavar mı, yoksa kilit mi?"
   {
@@ -381,7 +381,7 @@ export const LORE_PAGES: readonly LorePage[] = [
   },
   {
     id: 'a_rahip', act: 3, title: 'Reddedilen Dilekçe', source: 'Ruhlar Tapınağı, sunağın altında',
-    text: 'Biz yedi rahip, yükün bir parçasını taşımayı diliyoruz. Cevap: Hayır. Bölünen ateş, bölünen şehir demektir. Siz dua edin; yakılacak olan benim. — K.',
+    text: 'Biz yedi rahip, yükün bir parçasını taşımayı diliyoruz. Cevap: Hayır. Bölünen ateş, bölünen şehir demektir. Siz dua edin; yakılacak olan benim. İmza: K.',
   },
   {
     id: 'a_kor', act: 3, title: 'Kor Ustasının Uyarısı', source: 'Kor bacalarının dibinde',
@@ -393,7 +393,7 @@ export const LORE_PAGES: readonly LorePage[] = [
   },
   {
     id: 'a_devir', act: 3, title: 'Devir Teslim', source: 'Kimin yazdığı belli değil',
-    text: 'Bu sayfayı bulan biri aşağıya iniyor demektir. İyi. Biri gelmeliydi. Ateşi almaya değil — taşımaya. Kral bir canavar değil. Bir kilit. Anahtar artık sende.',
+    text: 'Bu sayfayı bulan biri aşağıya iniyor demektir. İyi. Biri gelmeliydi. Ateşi almaya değil, taşımaya. Kral bir canavar değil. Bir kilit. Anahtar artık sende.',
   },
 ];
 
@@ -433,8 +433,8 @@ export const BOSS_LAST_STAND_LINES: Readonly<Record<string, string>> = {
  */
 export const ABYSS_FLOOR_LORE: Readonly<Record<number, FloorLore>> = {
   16: { name: 'Kök Mağarası', lore: 'Karanmir\'in tahtının altında bir kapı vardı. Açıldı.', reveal: 'Duvarlar sıcak; taşın içinde bir nabız atıyor.', icon: '🕳️' },
-  17: { name: 'Mühürlü Bahçe', lore: 'Taş Muhafız\'ın bahçesinin aslı. Heykeller burada daha eski.', reveal: 'Mühürler kırılmış — biri, ya da bir şey, buradan çıkmış.', icon: '🗿' },
+  17: { name: 'Mühürlü Bahçe', lore: 'Taş Muhafız\'ın bahçesinin aslı. Heykeller burada daha eski.', reveal: 'Mühürler kırılmış: biri ya da bir şey buradan çıkmış.', icon: '🗿' },
   18: { name: 'Kor Damarı', lore: 'Ateş-i Kadim\'in yeryüzüne çıkmadan önce aktığı yatak.', reveal: 'Alev Şövalyesi\'nin zırhı buradan dövülmüş.', icon: '🔥' },
   19: { name: 'Küllerin Sessizliği', lore: 'Burada ses yanıyor. Konuşulan her söz kor olup düşüyor.', reveal: 'Azhar\'ın küllerinin geldiği yer burası.', icon: '🌫️' },
-  20: { name: 'Ateş-i Kadim\'in Kalbi', lore: 'Ateş\'in kendisi. Karanmir onu taşıdı — şimdi o seni tartıyor.', reveal: 'Söndürmek mi, taşımak mı? Önce dayanman lazım.', icon: '❤️‍🔥' },
+  20: { name: 'Ateş-i Kadim\'in Kalbi', lore: 'Ateş\'in kendisi. Karanmir onu taşıdı, şimdi o seni tartıyor.', reveal: 'Söndürmek mi, taşımak mı? Önce dayanman lazım.', icon: '❤️‍🔥' },
 };

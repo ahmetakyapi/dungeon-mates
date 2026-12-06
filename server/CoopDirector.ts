@@ -276,7 +276,7 @@ export class CoopDirector {
     if (!g || g.status !== GOAL_ACTIVE) return;
     g.status = GOAL_DONE;
     this.goalsDone += 1;
-    this.host.announce(`Takım Hedefi tamam: ${TEAM_GOAL_INFO[g.id].name}! Ödülü birlikte seçin.`);
+    this.host.announce(`Takım Hedefi tamamlandı: ${TEAM_GOAL_INFO[g.id].name}! Ödülü birlikte seçin.`);
     if (this.vote && this.vote.result < 0) {
       // A vote is still open: this reward goes straight to the purse.
       this.applyReward(0);

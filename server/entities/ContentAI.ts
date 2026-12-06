@@ -548,7 +548,7 @@ export function stopChannel(m: MonsterContext): void {
   m.tetherPlayerId = null;
 }
 
-// --- Evoker (Ejder Soylu Çağırıcı): the floor under your feet ------------
+// --- Evoker (Ejder Çağırıcı): the floor under your feet ------------
 // Between firebolts it raises its staff and a ring appears under every player
 // in range. A second later each ring is a column of fire, and the ground stays
 // lit for a couple more. Standing still to trade shots is what it punishes.

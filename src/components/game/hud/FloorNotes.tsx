@@ -45,7 +45,7 @@ function noteChip(n: Entry, players: GameState['players'], selfId: string): Chip
     case 'wisp_caught': return { id: n._id, icon: 'ghost', title: 'Gezgin Ruh Yakalandı', text: 'Çatlaklar artık haritada', color: FLOOR_PROP_INFO.wisp.color };
     case 'stairs_open': return { id: n._id, icon: 'stairs', title: 'Bütün Odalar Temiz', text: 'Merdiven haritada işaretli', color: '#7fd6ff' };
     case 'path': return n.path ? { id: n._id, icon: n.path === 'blood' ? 'sword' : 'star', title: FLOOR_PATHS[n.path].name, text: FLOOR_PATHS[n.path].tagline, color: FLOOR_PATHS[n.path].color } : null;
-    case 'lone_wolf': return { id: n._id, icon: 'moon', title: 'Yalnız Kurt', text: 'Tek başınasın: iksir ve XP biraz bol, yol rüzgârı güçlü', color: 'var(--gu-torch)' };
+    case 'lone_wolf': return { id: n._id, icon: 'moon', title: 'Yalnız Kurt', text: 'Tek başınasın: iksir ve XP biraz daha bol, yol rüzgârı daha güçlü', color: 'var(--gu-torch)' };
     case 'ambush': return { id: n._id, icon: 'skull', title: 'Lahitten Bir Ölü Kalktı', text: who ? `${who} yanlış kapağı kaldırdı` : undefined, color: 'var(--gu-danger-hi)' };
     default: return null;
   }
@@ -93,10 +93,10 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
         setLore({ id: n._id, pageId: n.pageId, who });
         if (loreTimer.current) clearTimeout(loreTimer.current);
         loreTimer.current = setTimeout(() => setLore(null), LORE_MS);
-        showCoach('lore_first', 'Kayıp Sayfalar Kodeks\'e yazılır: landing, lobi ve oyun sonundan okunur.');
+        showCoach('lore_first', 'Kayıp Sayfalar Kodeks\'e yazılır; ana sayfadan, lobiden ya da oyun sonundan okuyabilirsin.');
         continue;
       }
-      if (n.kind === 'setpiece_enter') showCoach('setpiece_first', 'Perde odaları her perdede başka: Yüzey lahitleri, Derinlik kristalleri, Ateşin Kalbi kor bacaları.');
+      if (n.kind === 'setpiece_enter') showCoach('setpiece_first', 'Perde odası her perdede başka: Yüzey\'de lahitler, Derinlikler\'de kristaller, Ateşin Kalbi\'nde kor bacaları.');
       const chip = noteChip(n, gameState.players, player.id);
       if (!chip) continue;
       setChips((prev) => [...prev.slice(-2), chip]);
@@ -126,7 +126,7 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
       const chip: Chip = { id: -key, icon: 'eye', title: 'Rüzgâr Sesi', text: 'Duvarlardan birinin ardı boş gibi', color: FLOOR_PROP_INFO.crack.color };
       setChips((prev) => [...prev.slice(-2), chip]);
       setTimeout(() => setChips((prev) => prev.filter((c) => c.id !== chip.id)), NOTE_MS);
-      showCoach('crack_first', 'Çatlak duvarlar vurarak ya da yanında R ile kırılır. Ardında hazine olur.');
+      showCoach('crack_first', 'Çatlak duvarı vurarak ya da yanında R\'ye basarak kır. Ardında hazine var.');
       return;
     }
   }, [floor, px, py, player.alive, gameState.dungeon.currentFloor]); // eslint-disable-line react-hooks/exhaustive-deps

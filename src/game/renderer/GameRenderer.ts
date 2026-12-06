@@ -3045,7 +3045,7 @@ export class GameRenderer {
         ctx.globalAlpha = 1;
       }
 
-      // Kemik Büyücü raising: a violet circle grows under it for the length of
+      // Kemik Büyücüsü raising: a violet circle grows under it for the length of
       // the cast — the cue to interrupt.
       if (monster.casting && monster.type === 'bone_mage') {
         const grow = 4 + (this.animFrame % 8);

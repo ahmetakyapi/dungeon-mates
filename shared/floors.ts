@@ -64,7 +64,7 @@ export const FLOOR_PATHS: Record<FloorPathId, FloorPathDef> = {
   steady: {
     id: 'steady', name: 'Kervan Yolu', color: '#c9b48a',
     tagline: 'Bilinen yol: sürpriz yok, kayıp yok',
-    pros: ['Kat olduğu gibi', 'Kat arası yenilenme %25 fazla'],
+    pros: ['Kat değişmez', 'Kat arası yenilenme %25 fazla'],
     cons: [],
     monsterHp: 1, monsterDamage: 1, eliteChance: 1, gold: 1, xp: 1, potionDrop: 1,
     relicOnClear: false, minSecrets: 0, guaranteedSetPiece: false, guaranteedWisp: false,
@@ -73,7 +73,7 @@ export const FLOOR_PATHS: Record<FloorPathId, FloorPathDef> = {
     id: 'blood', name: 'Kanlı Geçit', color: '#e5484d',
     tagline: 'Kısa yol, keskin dişler',
     pros: ['Altın %50, XP %25 fazla', 'Kat bitince herkese tılsım'],
-    cons: ['Canavarlar %20 dayanıklı, %15 sert', 'Elitler daha sık'],
+    cons: ['Canavarlar %20 daha dayanıklı, %15 daha sert', 'Elitler daha sık'],
     monsterHp: 1.2, monsterDamage: 1.15, eliteChance: 1.6, gold: 1.5, xp: 1.25, potionDrop: 1,
     relicOnClear: true, minSecrets: 0, guaranteedSetPiece: false, guaranteedWisp: false,
   },

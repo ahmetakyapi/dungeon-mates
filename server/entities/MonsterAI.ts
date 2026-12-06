@@ -1031,7 +1031,7 @@ export function updateBomber(
   return null;
 }
 
-// --- Bone mage (Kemik Büyücü): keeps its distance and raises the dead ---
+// --- Bone mage (Kemik Büyücüsü): keeps its distance and raises the dead ---
 // A ranged caster with a second job. Every so often it stops shooting and
 // channels a raise; the cast is long and visible, and enough damage breaks it.
 // Leave it alone and the room slowly fills with skeletons — so it reorders

@@ -38,7 +38,7 @@ export const MONSTER_STATS: Record<MonsterType, {
   // --- İçerik paketi: davranışı farklı beş canavar (bkz. MONSTER_BEHAVIOR) ---
   // Fitilci: koşar, dibinde patlar. Düşük can — patlamadan önce indirmek ödül.
   bomber: { hp: 40, attack: 30, defense: 2, speed: 2.5, xp: 9, color: '#f59e0b', size: 0.8 },
-  // Kemik Büyücü: mesafe tutar, kemik oku atar, iskelet diriltir.
+  // Kemik Büyücüsü: mesafe tutar, kemik oku atar, iskelet diriltir.
   bone_mage: { hp: 70, attack: 20, defense: 4, speed: 1.5, xp: 18, color: '#c4b5fd', size: 1.0 },
   // Kalkanlı Muhafız: önden gelen hasarı keser, arkadan ya da toparlanırken vurulur.
   shield_bearer: { hp: 130, attack: 28, defense: 12, speed: 1.45, xp: 24, color: '#64748b', size: 1.2 },
@@ -66,7 +66,7 @@ export const MONSTER_STATS: Record<MonsterType, {
   // Karanlık Çırak: bir canavara koruma bağı kurar.
   cultist: { hp: 74, attack: 18, defense: 4, speed: 1.7, xp: 22, color: '#7c3aed', size: 0.9 },
   // Ateşin Kalbi (iblisler, elementaller)
-  // Ejder Soylu Çağırıcı: oyuncuların ayağının altında alev sütunu açar.
+  // Ejder Çağırıcı: oyuncuların ayağının altında alev sütunu açar.
   evoker: { hp: 100, attack: 30, defense: 6, speed: 1.5, xp: 28, color: '#f87171', size: 1.0 },
   // Hiçlik Sülüğü: bağ kurup mana emer.
   void_leech: { hp: 92, attack: 20, defense: 5, speed: 2.0, xp: 26, color: '#a78bfa', size: 0.95 },

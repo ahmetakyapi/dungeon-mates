@@ -70,7 +70,7 @@ export function drawBomber(ctx: CanvasRenderingContext2D, x: number, y: number, 
 }
 
 // ---------------------------------------------------------------------------
-// Kemik Büyücü (bone mage) — 16×16. Hooded skull, violet robe, a staff topped
+// Kemik Büyücüsü (bone mage) — 16×16. Hooded skull, violet robe, a staff topped
 // with a skull-light. Attacking / casting: both arms up, the light flares.
 export function drawBoneMage(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number, attacking: boolean): void {
   const idle = frame >= CONTENT_IDLE_BASE;
@@ -326,7 +326,7 @@ export function drawFireImp(ctx: CanvasRenderingContext2D, x: number, y: number,
 // ---------------------------------------------------------------------------
 // Projectiles — drawn centred on (x, y), like the others in SpriteRenderer.
 
-/** Kemik Büyücü: a small bone, tumbling end over end. */
+/** Kemik Büyücüsü: a small bone, tumbling end over end. */
 export function drawBoneBolt(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number): void {
   const spin = frame % 4;
   ctx.globalAlpha = 0.35;

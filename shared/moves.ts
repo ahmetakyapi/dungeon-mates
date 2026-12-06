@@ -136,7 +136,7 @@ export const WEAPON_FINISHERS: Readonly<Record<string, Partial<FinisherDef>>> = 
   warrior_spear: { name: 'Uzun Hamle', text: 'Üçüncü hamle iki kat ileri uzanır ve hattaki herkesi deler.', lifeMult: 1.8, pierce: 3, radiusMult: 1, lunge: 0.5, stunTicks: 6 },
   mage_frost_staff: { name: 'Buz Saçağı', text: 'Üçüncü atış iki yana üşüten buz kıvılcımları saçar.' },
   mage_storm_tome: { name: 'Zincir Fırtınası', text: 'Üçüncü yıldırım iki düşmana daha sıçrar.', shots: null, chainJumps: 2, damageMult: 1.35 },
-  archer_crossbow: { name: 'Kale Delen', text: 'Üçüncü cıvata sırayla beş düşmanı deler.', pierce: 3, damageMult: 1.45, speedMult: 1.2 },
+  archer_crossbow: { name: 'Kale Delen', text: 'Üçüncü ok sırayla beş düşmanı deler.', pierce: 3, damageMult: 1.45, speedMult: 1.2 },
   archer_twin_bow: { name: 'Üçlü Çekiş', text: 'Üçüncü çekişte araya bir ok daha bırakır.', pierce: 1, damageMult: 1.25, shots: { count: 1, spread: 0, damageMult: 0.9, type: 'arrow' } },
   healer_sun_mace: { name: 'Güneş Çarpması', text: 'Üçüncü darbe uzun sersemletir ve çevresine ışık saçar.', stunTicks: 16, radiusMult: 1.3, lunge: 0.25, burst: { radius: 1.7, damageMult: 0.6 } },
   healer_lantern: { name: 'Şafak Işığı', text: 'Üçüncü ışık iki kat iyileştirir ve küçük bir patlamayla söner.', healMult: 2.2, damageMult: 1.3 },
@@ -281,7 +281,7 @@ export const SKILL_LINKS = {
 export const CLASS_LINKS: Record<PlayerClass, { name: string; text: string }> = {
   warrior: { name: 'Savuşturma', text: 'Kalkanı darbe inmeden hemen önce kaldırırsan darbe savuşur, saldıranlar sersemler ve sıradaki vuruşun kritik Ağır Darbe olur. Kalkan açıkken Yer Sarsıntısı daha geniş vurur.' },
   mage: { name: 'Arkan Sıçrayışı', text: 'Işınlanma Arkan Birikimi\'ni doldurur: çıktığın yerden atacağın ilk ateş topu güçlü olur.' },
-  archer: { name: 'Çakılı Hedef', text: 'Tuzağın yere çaktığı düşmana bütün okların %50 daha sert vurur; Ok Yağmuru ve Delici Salvo dahil.' },
+  archer: { name: 'Çakılı Hedef', text: 'Tuzağın yere çaktığı düşmana bütün okların %50 daha sert vurur, Ok Yağmuru ve Delici Salvo da dahil.' },
   healer: { name: 'Işık Patlaması', text: 'Kutsal Kalkan darbeyi emerek kırılırsa patlar: çevredeki düşmanlara kutsal hasar verir ve onları sersemletir.' },
   rogue: { name: 'Gölge İşareti', text: 'Gölge Adımı\'nın biçtiği düşmanlar işaretlenir. Çapraz Kesik ya da Bıçak Fırtınası işaretliyi infaz eder: %60 fazla hasar, Gölge Adımı\'nın beklemesi kısalır.' },
   alchemist: { name: 'Kaynatma', text: 'Kaynayan Şişe ya da Buz Şişesi kendi asit havuzuna düşerse havuz kaynar: süresi uzar ve hemen sert bir kez vurur.' },

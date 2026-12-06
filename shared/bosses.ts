@@ -74,10 +74,10 @@ export const BOSS_PHASE_NAMES: Partial<Record<MonsterType, readonly string[]>> =
   boss_spider_queen: ['Kraliçenin Ağı', 'Ağ Tarlası', 'Tavandan İniş', 'Zehirli Taç'],
   boss_stone_warden: ['Taş Bahçe', 'Mühür Taşları', 'Toprak Dalgası', 'Bahçe Çöküyor'],
   boss_flame_knight: ['Kor Kılıç', 'Kor Mührü', 'Kor Kasırgası', 'Söndürülemez'],
-  boss_demon: ['Taht Salonu', 'Ateş-i Kadim', 'Haç Alevi', 'Kadim Halkalar', 'Son Nefes'],
+  boss_demon: ['Taht Salonu', 'Ateş-i Kadim', 'Çapraz Alev', 'Kadim Halkalar', 'Son Nefes'],
   boss_goblin_king: ['Yağmacı', 'Yağma Çağrısı', 'Son Yağma'],
   boss_hag: ['Kazan Lekesi', 'Üçlü Lanet', 'Kukla Pazarı', 'Kazan Taşıyor'],
-  boss_spriggan: ['Kök Mızrağı', 'Tohum', 'Spor Bulutu', 'Diken Taç'],
+  boss_spriggan: ['Kök Mızrağı', 'Tohum', 'Spor Bulutu', 'Dikenli Taç'],
   boss_cinder_dragon: ['Alev Nefesi', 'Kanat Çırpışı', 'Kor Yağmuru', 'Gök Yanıyor'],
 };
 
@@ -416,7 +416,7 @@ const BASE_PHASE_LINES: Partial<Record<MonsterType, Readonly<Record<number, stri
   },
   boss_spider_queen: {
     1: 'Ağlarım... her yere yayılacak!',
-    2: 'Hat düşmeyecek. Ben düşmeden olmaz.',
+    2: 'Karantina bozulmayacak. Ben düşmeden olmaz.',
   },
   boss_forge_guardian: {
     1: 'Ocak kızışıyor!',
@@ -434,7 +434,7 @@ const BASE_PHASE_LINES: Partial<Record<MonsterType, Readonly<Record<number, stri
     1: 'Çocuklar! Yağma var!',
   },
   boss_hag: {
-    1: 'Yerinde duran falına bakar.',
+    1: 'Kıpırdamayanın falına ben bakarım.',
     2: 'Kuklalarım, pazar açıldı!',
   },
   boss_spriggan: {

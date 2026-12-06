@@ -212,7 +212,7 @@ export const CLASS_SKILLS: Record<PlayerClass, {
     ability: { name: 'Kalkan Duvarı', short: 'Kalkan', icon: '🛡', description: '4 saniye boyunca hasarı %70 azaltır ve yakındaki düşmanları üstüne çeker. Darbe inmeden hemen önce kaldırırsan savuşturur.' },
     secondary: { name: 'Yer Sarsıntısı', short: 'Sarsıntı', icon: '💥', description: 'Nişan yönünde kısa bir sıçrayışla yere çakılır: çevredeki düşmanlara hasar verir, onları 1,2 saniye sersemletir ve üstüne çeker.' },
     ultimate: { name: 'Öfke Hücumu', short: 'Hücum', icon: '⚔', description: 'Öne doğru art arda beş kılıç darbesi savurur.' },
-    passive: { name: 'Sarsılmaz Saf', icon: '🧱', description: 'Her zaman %10 daha az hasar alır; 3 kare içinde bir takım arkadaşı varsa %20. Vuruşları iki kat tehdit üretir, düşman ona döner.' },
+    passive: { name: 'Sarsılmaz Saf', icon: '🧱', description: 'Her zaman %10 daha az hasar alır; 3 kare içinde bir takım arkadaşı varsa %20. Düşmanların dikkatini iki kat çeker, saldırıları üstüne alır.' },
   },
   mage: {
     tagline: 'Uzaktan patlatır; kalabalığı tek büyüyle eritir.',

@@ -255,7 +255,7 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
 - **Kat keşfi** (`shared/floors.ts`, `server/FloorDirector.ts`, GameRoom'da yalnız kancalar): gizli kasalar
   (`server/dungeon/SecretRooms.ts`, saf: oda duvarının ardına oyulur, çatlak karo `wall` kalır; vuruşla ya da R ile
   açılır, içinde altın + Kayıp Sayfa), Kayıp Sayfalar (`lore.ts` → `LORE_PAGES`, perde başına 5), perde odası
-  (Lahitler / Kristal Mağara / Körük Salonu), kat hedefi, Gezgin Ruh, temiz alanda yol rüzgârı (hız). Kat arası
+  (Lahit Odası / Kristal Mağarası / Kor Bacaları), kat hedefi, Gezgin Ruh, temiz alanda yol rüzgârı (hız). Kat arası
   dükkânda **yol seçimi** (Kervan Yolu, Kanlı Geçit, Fısıltı Patikası; `player:pick_path`, oy, eşitlikte oda sahibi).
   Botsuz solo **Yalnız Kurt** (`LONE_WOLF`), rütbe ödülü **Başlangıç Lütfu** (`MetaBonusPayload.startBoon`).
   Durum `GameState.floor`, duyuru `game:floor_note`, teklif `game:path_offer`; sayaçlar `RunPartyFacts.floors`.
@@ -328,7 +328,7 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   (`BOT_RUNS=n` denge koşusu sayısı, `BOT_DEBUG=1` takılan koşunun dökümü).
 - **Takım sistemleri** (2+ oyuncu, botlar sayılır; tek kişide `GameState.coop` hiç gönderilmez): veri ve sayılar
   `shared/coop.ts`, kurallar `server/CoopDirector.ts` (GameRoom'da yalnız `[coop]` etiketli kancalar). **Uyumlar**:
-  zemin alanından geçen mermi (Kor/Buz/Zehir Mermi, Sisli Nişan), Şifa Dalgası arındırır (Arınma), iki yönden
+  zemin alanından geçen mermi (Kor/Buz/Zehir Mermisi, Sisli Nişan), Şifa Dalgası arındırır (Arınma), iki yönden
   isabet (Çapraz Ateş), iki oyuncunun yeteneği yakın anda (Ortak Hamle — sınıf çiftinin adı `JOINT_MOVES`),
   ikili canlandırma (Omuz Omuza); duyuru `coop.fx` (`seq`). **İşaret ve söz**: tek istemci olayı `coop:action`
   (`ping` · `emote` · `roll` · `vote` · `give`), sunucuda jeton kovası; G'ye dokun / orta tık bağlamsal işaret, G'yi

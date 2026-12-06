@@ -114,7 +114,7 @@ export const ATTACK_PROFILES: Record<MonsterType, AttackProfile> = {
     cooldownTicks: t(1.0), range: 1.5, telegraph: TELEGRAPH_CIRCLE, arc: 0,
     poise: 0, windupMoveMult: 0,
   },
-  // Kemik Büyücü — kemik oku; diriltme büyüsü ayrıca MONSTER_BEHAVIOR.bone_mage.
+  // Kemik Büyücüsü — kemik oku; diriltme büyüsü ayrıca MONSTER_BEHAVIOR.bone_mage.
   bone_mage: { ...CASTER, windupTicks: t(0.6), cooldownTicks: t(1.9) },
   // Kalkanlı Muhafız — uzun toparlanma: kalkan o sırada iner, karşı-atak penceresi.
   shield_bearer: {
@@ -142,7 +142,7 @@ export const ATTACK_PROFILES: Record<MonsterType, AttackProfile> = {
   naga: { ...STANDARD, windupTicks: t(0.45), range: 1.5, poise: 16 },
   // Karanlık Çırak — bağ kuracak kimse kalmayınca ruh oku atar.
   cultist: { ...CASTER, windupTicks: t(0.6), cooldownTicks: t(2.0), range: 6, poise: 8 },
-  // Ejder Soylu Çağırıcı — kor oku; alev sütunu MONSTER_BEHAVIOR.evoker.
+  // Ejder Çağırıcı — kor oku; alev sütunu MONSTER_BEHAVIOR.evoker.
   evoker: { ...CASTER, windupTicks: t(0.55), cooldownTicks: t(1.7), range: 6.5, poise: 12 },
   // Hiçlik Sülüğü — bağı kopunca dokunaçla vurur.
   void_leech: { ...STANDARD, windupTicks: t(0.45), cooldownTicks: t(1.1), range: 1.4, poise: 12 },

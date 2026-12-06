@@ -63,7 +63,7 @@ const GAME_TIPS: Record<number, readonly string[]> = {
   ],
   7: [
     'Taş Bahçeler: Taşa dönmüş bitkiler ve gargoyle\'lar.',
-    'Gargoyle\'lar taş gibi dayanıklı, Savaşçı önde gitsin.',
+    'Gargoyller taş gibi dayanıklı, Savaşçı önde gitsin.',
     'Fantomlar bir anda görünmez olabilir, gözünü dört aç.',
     'Zephara\'nın bahçeleri bir zamanlar şehrin gururuydu.',
   ],

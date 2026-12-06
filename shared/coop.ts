@@ -50,14 +50,14 @@ export type SynergyInfo = {
 };
 
 export const SYNERGY_INFO: Record<SynergyId, SynergyInfo> = {
-  kor_mermi: { name: 'Kor Mermi', color: '#ff8a3d', text: 'Dostun alevinden geçen mermi ateş alır ve sertleşir' },
-  buz_mermi: { name: 'Buz Mermi', color: '#7dd3fc', text: 'Dostun buzundan geçen mermi dondurur' },
-  zehir_mermi: { name: 'Zehir Mermi', color: '#a3e635', text: 'Dostun asidinden geçen mermi zehirler' },
+  kor_mermi: { name: 'Kor Mermisi', color: '#ff8a3d', text: 'Dostun alevinden geçen mermi ateş alır ve sertleşir' },
+  buz_mermi: { name: 'Buz Mermisi', color: '#7dd3fc', text: 'Dostun buzundan geçen mermi dondurur' },
+  zehir_mermi: { name: 'Zehir Mermisi', color: '#a3e635', text: 'Dostun asidinden geçen mermi zehirler' },
   sisli_nisan: { name: 'Sisli Nişan', color: '#c4b5fd', text: 'Dostun sisinden atılan mermi kritik vurur' },
-  arinma: { name: 'Arınma', color: '#fde68a', text: 'Şifa dalgası dostları arındırır ve kalkanlar' },
-  capraz_ates: { name: 'Çapraz Ateş', color: '#fca5a5', text: 'İki yandan vurulan canavar sendeler, fazladan yara alır' },
+  arinma: { name: 'Arınma', color: '#fde68a', text: 'Şifa Dalgası dostları arındırır ve kalkan verir' },
+  capraz_ates: { name: 'Çapraz Ateş', color: '#fca5a5', text: 'İki yandan vurulan canavar sendeler ve fazladan hasar alır' },
   ortak_hamle: { name: 'Ortak Hamle', color: '#f5c04a', text: 'İki yetenek aynı anda: ikiliye özgü birleşik vuruş' },
-  omuz_omuza: { name: 'Omuz Omuza', color: '#86efac', text: 'İki kişi aynı anda canlandırınca kanal hızlanır' },
+  omuz_omuza: { name: 'Omuz Omuza', color: '#86efac', text: 'İki kişi birlikte canlandırınca kaldırma hızlanır' },
 };
 
 /** Dostun zemin alanı → mermiye geçen uyum. */
@@ -259,7 +259,7 @@ export type TeamGoalInfo = { name: string; text: (target: number) => string };
 
 export const TEAM_GOAL_INFO: Record<TeamGoalId, TeamGoalInfo> = {
   flawless: { name: 'Kimse Düşmesin', text: () => 'Katı kimse yere düşmeden bitirin' },
-  elite_hunt: { name: 'Seçkin Avı', text: (n) => `${n} seçkini en az iki kişi vurarak ${TEAM_GOAL_TUNING.eliteWindowSec} sn içinde indirin` },
+  elite_hunt: { name: 'Elit Avı', text: (n) => `${n} eliti en az iki kişi vurarak ${TEAM_GOAL_TUNING.eliteWindowSec} sn içinde indirin` },
   together: { name: 'Omuz Omuza', text: (n) => `${n} odayı herkes içerideyken temizleyin` },
   synergy: { name: 'Uyum', text: (n) => `${n} takım uyumu tetikleyin` },
   coop_room: { name: 'Mühür Ustası', text: () => 'Katın takım odasını açın' },
@@ -292,7 +292,7 @@ export const TEAM_REWARD_IDS: readonly TeamRewardId[] = ['kese', 'pinar', 'bilgi
 export const TEAM_REWARD_INFO: Record<TeamRewardId, { name: string; text: string; color: string }> = {
   kese: { name: 'Ortak Kese', text: 'Herkese altın', color: '#facc15' },
   pinar: { name: 'Şifa Pınarı', text: 'Tam can, mana ve kalkan', color: '#86efac' },
-  bilgi: { name: 'Bilgelik', text: 'Herkese deneyim', color: '#a5b4fc' },
+  bilgi: { name: 'Bilgelik', text: 'Herkese XP', color: '#a5b4fc' },
 };
 export const TEAM_REWARD_TUNING = {
   /** Kese: kat altın değerinin bu katı, kişi başı. */
@@ -361,7 +361,7 @@ export const COOP_ROOM_KINDS: readonly CoopRoomKind[] = ['twin', 'sync'];
 
 export const COOP_ROOM_INFO: Record<CoopRoomKind, { name: string; rule: string }> = {
   twin: { name: 'İkiz Mühür', rule: 'İki mühür taşına aynı anda basın ve tutun' },
-  sync: { name: 'Eş Kollar', rule: 'İki kolu aynı anda çekin (R) — üç tur' },
+  sync: { name: 'Eş Kollar', rule: 'İki kolu aynı anda çekin (R), üç tur' },
 };
 
 export const COOP_ROOM_TUNING = {

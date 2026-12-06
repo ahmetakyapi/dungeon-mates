@@ -133,7 +133,7 @@ export const GAME_MODES: Record<GameModeId, GameModeDef> = {
   },
   abyss: {
     id: 'abyss', name: 'Derin Zindan', color: '#8b5cf6',
-    description: 'Karanmir düştü; Ateş-i Kadim\'in kökü daha aşağıda. Beş kat, hiçlik düzeninde üç boss.',
+    description: 'Karanmir düştü; Ateş-i Kadim\'in kökü daha aşağıda. Beş kat, hiçlik yarıkları açan üç boss.',
     rules: `${ABYSS_LAST_FLOOR - ABYSS_FIRST_FLOOR + 1} kat · ${ABYSS_BOSS_FLOORS.length} boss · seviye ${ABYSS_START_LEVEL} ile başla · Karanmir'i yenince açılır`,
   },
   weekly: {

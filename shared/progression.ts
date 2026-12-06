@@ -454,7 +454,7 @@ export type MarkUnlock = { id: MarkId; name: string; unlock: TitleUnlock };
 export const MARK_UNLOCKS: readonly MarkUnlock[] = [
   { id: 'torch_trail', name: 'Meşale İzi', unlock: { kind: 'rank', level: 3 } },
   { id: 'crypt_hood', name: 'Lahit Başlığı', unlock: { kind: 'achievement', id: 'setpieces_8' } },
-  { id: 'crystal_aura', name: 'Kristal Hâle', unlock: { kind: 'rank', level: 12 } },
+  { id: 'crystal_aura', name: 'Kristal Hale', unlock: { kind: 'rank', level: 12 } },
   { id: 'forge_trim', name: 'Kor Süsü', unlock: { kind: 'rank', level: 18 } },
   { id: 'archivist_quill', name: 'Arşivci Kalemi', unlock: { kind: 'achievement', id: 'lore_5' } },
   { id: 'blood_mark', name: 'Kan Nişanı', unlock: { kind: 'achievement', id: 'blood_10' } },
