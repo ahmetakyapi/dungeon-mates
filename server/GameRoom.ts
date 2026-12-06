@@ -384,6 +384,8 @@ export class GameRoom {
   private bossFightStartTick = 0;
   /** [threshold] Next tick each room may answer a doorway attacker. */
   private readonly thresholdAt = new Map<number, number>();
+  /** [threshold] Next tick each attacker may get another threshold answer. */
+  private readonly thresholdAttackerAt = new Map<string, number>();
   private detonateDepth = 0;
 
   // Reusable buffers to avoid per-tick allocations
@@ -2223,6 +2225,7 @@ export class GameRoom {
   private generateFloor(floor: number): void {
     this.bossRoomOpened = false;
     this.thresholdAt.clear();
+    this.thresholdAttackerAt.clear();
     // Scale each floor for the party that is actually here, not the one that started.
     this.playerCount = Math.max(1, Math.min(4, this.players.size));
     // Clear existing monsters, projectiles, loot, opened chests
@@ -3357,6 +3360,11 @@ export class GameRoom {
             if (owner) {
               owner.state.totalDamageDealt += actualDamage;
               owner.applyLifesteal(actualDamage);
+              // [skill] A landed basic pays back its mana (shared/classes.ts → BASIC_MANA_REFUND).
+              if (projectile.manaRefund > 0) {
+                owner.state.mana = Math.min(owner.state.maxMana, owner.state.mana + projectile.manaRefund);
+                projectile.manaRefund = 0;
+              }
               // Şifacı — Şifalı Dokunuş.
               // Follows the healer's basic attack, whatever weapon throws it.
               const healerBasic = projType === 'holy_bolt' || projectile.weapon?.class === 'healer';
@@ -4406,23 +4414,37 @@ export class GameRoom {
    * answers with a telegraphed circle under the attacker — one per room per cooldown.
    */
   private thresholdAnswer(monster: Monster): void {
-    if (monster.provokedTicks <= 0 || !monster.provokerId || !monster.state.alive) return;
+    if (monster.provokedTicks <= 0 || !monster.state.alive) return;
     const boss = isBossMonster(monster.state.type);
     const room = this.rooms.find((r) => r.id === monster.roomId);
     if (!room) return;
     if (boss && room.isBossRoom && this.bossRoomOpened) this.startBossFight();
-    const attacker = this.players.get(monster.provokerId);
-    if (!attacker || !attacker.state.alive) return;
-    const pos = attacker.state.position;
-    if (this.getRoomAtPosition(pos) === room.id) return;
     if (!boss && !room.locked) return;
-    const dx = pos.x - monster.state.position.x;
-    const dy = pos.y - monster.state.position.y;
+    if (this.tick < (this.thresholdAt.get(room.id) ?? 0)) return;
     const T = THRESHOLD_TUNING;
-    if (dx * dx + dy * dy < T.minDist * T.minDist) return;
-    const next = this.thresholdAt.get(room.id) ?? 0;
-    if (this.tick < next) return;
-    this.thresholdAt.set(room.id, this.tick + (boss ? T.bossCooldownTicks : T.cooldownTicks));
+    // Every recent outside attacker counts (co-op): fixed slots on the monster,
+    // a cooldown per attacker here — the one waiting longest is answered first.
+    let pick: Player | null = null;
+    let pickNext = Infinity;
+    for (let i = 0; i < monster.provokerIds.length; i++) {
+      const id = monster.provokerIds[i];
+      if (!id || monster.provokerTicks[i] <= 0) continue;
+      const attacker = this.players.get(id);
+      if (!attacker || !attacker.state.alive) continue;
+      const pos = attacker.state.position;
+      if (this.getRoomAtPosition(pos) === room.id) continue;
+      const dx = pos.x - monster.state.position.x;
+      const dy = pos.y - monster.state.position.y;
+      if (dx * dx + dy * dy < T.minDist * T.minDist) continue;
+      const next = this.thresholdAttackerAt.get(id) ?? 0;
+      if (this.tick < next || next >= pickNext) continue;
+      pick = attacker;
+      pickNext = next;
+    }
+    if (!pick) return;
+    const pos = pick.state.position;
+    this.thresholdAt.set(room.id, this.tick + T.roomStaggerTicks);
+    this.thresholdAttackerAt.set(pick.state.id, this.tick + (boss ? T.bossCooldownTicks : T.attackerCooldownTicks));
     monster.dangerRequests.push({
       kind: boss ? 'void' : 'rock', shape: DANGER_CIRCLE, x: pos.x, y: pos.y,
       radius: T.radius, armTicks: T.armTicks,

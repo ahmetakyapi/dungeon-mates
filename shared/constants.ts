@@ -71,9 +71,13 @@ export const CROWD_BY_PLAYERS: Record<number, number> = { 1: 0.85, 2: 1.15, 3: 1
  * Parti boyu ölçeği (Monster.scaleForPlayerCount): fazladan her oyuncu için can ve
  * saldırı payı. Sıradan canavar paketin büyümesiyle (CROWD_BY_PLAYERS) birlikte
  * okunur — ikisinin çarpımı 4 kişide tek kişiye yakın oda süresi verecek kadar.
- * Boss yalnızdır: canı takımın toplam hasarına yetişmeli.
+ * Boss yalnızdır: canı takımın toplam hasarına yetişmeli. Boss'un saldırısı ise
+ * takımla az büyür (`bossAttack`): kalabalık takım daha çok mekanik görür
+ * (shared/bosses.ts → partyExtra), her oyuncuya düşen darbe ağırlaşmaz — eski
+ * 0.15 payında 4 kişide boss'un kıvılcımı en kırılgan sınıfın canının yarısını
+ * alıyordu (check:bossfight).
  */
-export const PARTY_SCALE = { monsterHp: 0.2, bossHp: 1.2, attack: 0.15 } as const;
+export const PARTY_SCALE = { monsterHp: 0.2, bossHp: 0.7, attack: 0.15, bossAttack: 0.05 } as const;
 /**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),
  * parti boyu başına (2-3 kişinin paketi ve XP payı 4 kişiden farklı büyür).
@@ -116,13 +120,32 @@ export const SOLO_MOB_HP_BY_FLOOR: readonly number[] = [0.7, 0.62, 0.66, 0.7, 0.
  * tek kişi partiden öndedir, geç katlarda tılsım birikimi farkı kapatır — pay
  * check:power'ın boss bandına (ara boss 60-100 sn, final 120-180 sn) göre.
  */
-export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.85, 0.7, 0.85, 0.98, 0.85, 1.14, 1.08, 0.85, 1.17];
+/**
+ * Tek kişide boss'un saldırı payı: yalnız oyuncu boss'un bütün dikkatini ve
+ * her darbesini tek başına karşılar (takımda saldırılar dağılır, düşeni biri
+ * kaldırır). Gerçek dövüşte (check:bossfight) tek kişi 5. kat boss'unda
+ * koşuların çoğunda düşüyordu.
+ */
+export const SOLO_BOSS_ATTACK = 0.8;
+export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.85, 0.7, 0.85, 0.85, 1.2, 1.14, 1.08, 1.4, 1.2];
 
 /**
- * Kat boss'unun (Bekçi değil) kat başına can payı: güç eğrisi tılsım ve uyumla
- * yükseldikçe ara boss'lar 45-90 sn, Karanmir belirgin en uzun dövüş kalsın diye.
+ * Boss'un kat başına can payı — kat boss'u da, o katın Bekçi'si de (2/4/6/9).
+ * Gerçek dövüş simülasyonuna (check:bossfight) göre: 4 kişi Normal'de ara
+ * boss'lar ve Bekçiler 60-110 sn, Karanmir 120-180 sn; 1-2 kişinin süresi 4
+ * kişinin ±%35'i. Bekçilerin payı büyük: eski 20-70 sn bandında 4 kişilik takım
+ * Gorbak'ı yarım dakikada eritiyordu. 10'dan derin katlar son değeri kullanır.
  */
-export const BOSS_FLOOR_HP: readonly number[] = [1, 1, 1.06, 1, 1.05, 1, 1.08, 1.27, 1, 1.2];
+export const BOSS_FLOOR_HP: readonly number[] = [1, 2.3, 1.06, 1.7, 1.2, 2, 1.08, 1.27, 1.4, 1.45];
+
+/**
+ * Boss'ların (Bekçiler dahil) saldırısına kat başına pay: erken katlarda oyuncu
+ * kırılgan (2. katta en kırılgan sınıf ~86 can), telegraflı bir boss darbesi
+ * canın yarısını almasın — iki hata ölüm değil, öğretici bir uyarı olsun. Geç
+ * katlarda tam güç. Gerçek dövüş simülasyonu (check:bossfight) 2. kat
+ * Bekçi'sinin takımları sildiğini gösterdi; bu eğri ona göre.
+ */
+export const BOSS_FLOOR_ATTACK: readonly number[] = [1, 0.7, 0.75, 0.82, 0.88, 0.92, 0.95, 1, 1, 1];
 
 export function mobFloorCurve(floor: number): { hp: number; attack: number } {
   const i = Math.max(0, Math.min(MOB_FLOOR_CURVE.hp.length - 1, Math.floor(floor) - 1));
@@ -149,14 +172,23 @@ export const XP_SHARE_BY_PLAYERS: Record<number, number> = { 1: 1, 2: 0.98, 3: 0
  * güncellenir ve onu algı menzilinde sayar (kovalar, menzilli olan ateş eder).
  * Kilitli odasının dışından (kapı eşiğinden, koridordan) vurulan canavarın ve
  * odasının dışından vurulan her boss'un odası cevap verir: saldıranın ayağına
- * telegraflı bir çember düşer (oda başına `cooldownTicks`'te bir). Boss'a
+ * telegraflı bir çember düşer (saldıran başına `attackerCooldownTicks`'te — boss'ta
+ * `bossCooldownTicks` — bir; co-op'ta dışarıdaki her saldıran sırayla cevap alır). Boss'a
  * dışarıdan değen ilk hasar boss dövüşünü de başlatır.
  */
 export const THRESHOLD_TUNING = {
   provokeTicks: 100,
+  /**
+   * Son dışarıdan vuranlar canavar başına bu kadar sabit yuvada tutulur (co-op'ta
+   * her saldıran ayrı cevap alır; tick başına bellek ayırma yok).
+   */
+  provokerSlots: 4,
+  /** Aynı saldırana iki eşik cevabı arasında en az bu kadar tick (her odadan). */
+  attackerCooldownTicks: 50,
+  /** Aynı odanın iki cevabı arasında en az bu kadar tick (iki saldırana aynı anda düşmesin). */
+  roomStaggerTicks: 10,
   /** Saldıran canavara en az bu kadar uzaksa (kare) cevap gelir. */
   minDist: 2.5,
-  cooldownTicks: 60,
   bossCooldownTicks: 40,
   armTicks: 22,
   radius: 1.5,

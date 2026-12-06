@@ -414,6 +414,11 @@ type RunResult = {
   lavaTicks: number;
   botOpenedRoom: number;
   stairsByBot: number;
+  /** Party's mean level and relic count on arriving at each floor (index = floor). */
+  levelAt: number[];
+  relicsAt: number[];
+  /** Bot classes, in join order (matches botDamage). */
+  botClasses: PlayerClass[];
 };
 
 /**
@@ -426,7 +431,15 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
   const result: RunResult = {
     floorsCleared: 0, reachedFloor: startFloor, outcome: 'timeout', ticks: 0,
     humanDamage: 0, botDamage: [], humanDeaths: 0, botDeaths: 0, lavaTicks: 0,
-    botOpenedRoom: 0, stairsByBot: 0,
+    botOpenedRoom: 0, stairsByBot: 0, levelAt: [], relicsAt: [], botClasses: [],
+  };
+  const noteFloor = (): void => {
+    const f = floorOf(room);
+    if (result.levelAt[f] !== undefined) return;
+    const ps = [...playersOf(room).values()];
+    const fx = room['relics'] as RelicEffects;
+    result.levelAt[f] = ps.reduce((a, p) => a + p.state.level, 0) / ps.length;
+    result.relicsAt[f] = ps.reduce((a, p) => a + fx.relicsOf(p).length, 0) / ps.length;
   };
   const humanRooms = room['humanRooms'] as Set<number>;
   for (let t = 0; t < maxTicks; t++) {
@@ -439,6 +452,7 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
       human.shop();
       continue;
     }
+    noteFloor();
     human.step();
     if (process.env.BOT_TRACE && t % Number(process.env.BOT_TRACE) === 0) {
       const ps = [...playersOf(room).values()].map((p) => `${p.state.class.slice(0, 3)}${p.state.alive ? '' : '†'} ${Math.round(p.state.hp)} @${p.state.position.x.toFixed(0)},${p.state.position.y.toFixed(0)}`).join(' | ');
@@ -515,6 +529,7 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
   result.humanDeaths = me.totalDeaths;
   for (const bot of botsOf(room).values()) {
     result.botDamage.push(bot.player.state.totalDamageDealt);
+    result.botClasses.push(bot.player.state.class);
     result.botDeaths += bot.player.totalDeaths;
     result.lavaTicks += bot.stats.lavaTicks;
   }
@@ -1071,12 +1086,13 @@ section('Balance: floors 1-3 with the floor-3 boss (Normal, 1 human + 3 bots)');
     topBotVsHuman += Math.max(...r.botDamage) / Math.max(1, r.humanDamage);
     stairsByBot += r.stairsByBot;
     opened += r.botOpenedRoom;
-    console.log(`    run ${i + 1}: human ${cls.padEnd(9)} ${r.outcome.padEnd(7)} floors ${r.floorsCleared}/3 in ${(r.ticks / TICK_RATE / 60).toFixed(1)} min · human ${Math.round(r.humanDamage)} dmg, bots ${r.botDamage.map((d) => Math.round(d)).join(' / ')} · deaths human ${r.humanDeaths}, bots ${r.botDeaths}`);
+    console.log(`    run ${i + 1}: human ${cls.padEnd(9)} ${r.outcome.padEnd(7)} floors ${r.floorsCleared}/3 in ${(r.ticks / TICK_RATE / 60).toFixed(1)} min · human ${Math.round(r.humanDamage)} dmg, bots ${r.botDamage.map((d, k) => `${r.botClasses[k]} ${Math.round(d)}`).join(' / ')} · deaths human ${r.humanDeaths}, bots ${r.botDeaths} · level/relics f2 ${r.levelAt[2]?.toFixed(1)}/${r.relicsAt[2]?.toFixed(1)} f3 ${r.levelAt[3]?.toFixed(1)}/${r.relicsAt[3]?.toFixed(1)}`);
   }
   const rate = cleared / runs;
   const avgBot = botDmg / 3 / Math.max(1, humanDmg);
   check('clears floors 1-3 most of the time', rate > 0.5, `${cleared}/${runs} runs (${pct(rate)}), ${(floorsSum / runs).toFixed(1)} floors on average`);
   check('a bot deals about what the human does, not far more', avgBot < 1.35, `average bot = ${pct(avgBot)} of the human's damage; best bot = ${pct(topBotVsHuman / runs)}`);
+  check('the best bot stays within ~150% of the human on average', topBotVsHuman / runs <= 1.5, pct(topBotVsHuman / runs));
   check('bots are not passengers either', avgBot > 0.35, pct(avgBot));
   check('across every run: no bot took the stairs or opened a room', stairsByBot === 0 && opened === 0, `stairs ${stairsByBot}, rooms ${opened}`);
 }

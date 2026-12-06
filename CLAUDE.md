@@ -34,7 +34,7 @@ npm run build          # Next production build
 npm run build:server   # tsc -p tsconfig.server.json → dist/server
 npm run start:server   # node dist/server/index.js
 npx tsc --noEmit       # tip kontrolü — her değişiklikten sonra
-npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes · content · maps · modes · weapons · challenges · bots · power · events · puzzles · coopsys · floors · combo · enemies · leaderboard · crowd
+npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes · content · maps · modes · weapons · challenges · bots · power · bossfight · events · puzzles · coopsys · floors · combo · enemies · leaderboard · crowd
 ```
 
 `check:*` betikleri `scripts/` altında, sunucusuz çalışır; `check:smoke` ayrıca
@@ -205,13 +205,18 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   etiketleri ve taşınan silahın evrim tılsımı daha ağır çekilir (`tagAffinity`, `classAffinity`,
   `evolutionAffinity`). Sayılar `BUILD_TUNING` / `RELIC_TUNING`; değişiklikten sonra
   `npm run check:power` (veri + akış + 1-4 oyuncu × 4 zorluk güç eğrisi + tek tılsım sınırı; boss süreleri —
-  ara boss 60-100 sn, final 120-180 sn ve en uzun ara boss'un ≥1.3 katı, Bekçi 20-70 sn; kaçmayan/yerinde duran takım
+  model `check:bossfight`'a kalibre: 4 kişi ara boss 54-110 sn, Bekçi 40-110, final 120-180 ve en uzun ara boss'un ≥1.3 katı;
+  Kolay eğrisi hafifçe yükselir; kaçmayan/yerinde duran takım
   boss'ta canının ≥ yarısını kaybeder —, tek vuruşta ölmeme, beceri — tek kişi Normal oda kaybı 1-3. katta %6-12,
   8-10. katta %15-25, kaçan oyuncu ≤0.6×, 2. kat sıçraması yok —,
   sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil), odaklı (Uyum planlı) build plansız build'e göre 10. katta
   ortalama ≥1.25×, her sınıf ≥1.15× güç; teklif uyumu; pürüzsüz eğri — oda kaybı kat kat düşmez (≤%15), uçurum
   ≤1.6×, 10. kat 1. kattan belirgin sert, 4 kişi tek kişinin ±%35'inde, TTK kat arası ≤1.6×).
-  `POWER_VERBOSE=1` sınıf ayrıntısını ve odak dökümünü yazar.
+  `POWER_VERBOSE=1` sınıf ayrıntısını ve odak dökümünü yazar. **Gerçek boss dövüşü**: `npm run check:bossfight`
+  (`scripts/bossfight-sim.ts`, gerçek GameRoom; takım kat seviyesi/tılsımıyla boss ya da Bekçi odasına konur, "insan" da
+  bir BotController'la oynar) — bağlayıcı bantlar: 4 kişi Normal ara boss + Bekçi 60-110 sn, final 120-180 sn, 4 kişinin
+  süresi 1-2 kişinin ±%35'i, 2. kat Bekçi'si koşuların çoğunda takımı silmez (`FIGHT_RUNS`, `FIGHT_FLOORS`, `FIGHT_PARTIES`,
+  `FIGHT_VERBOSE`). Boss sayılarını değiştirince bunu da koş.
 - **Yer alanları**: `GameState.zones` (asit havuzu, fitilli karışım, alev, tuzak, sis, buz ve
   birkaç tick yaşayan görsel işaretler) — sunucuda `server/SkillEffects.ts`, istemcide
   `renderer/ClassFx.ts` (durum farkı) + `renderer/SkillFx.ts` (ikinci yetenek çizimleri). Bu yetenekler için ayrı socket
@@ -250,17 +255,19 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   yayılır; oyuncu sayısı ölçeği bunun üstüne çarpılır. Çarpan bileşene elle yazılmaz. Sayıların
   yanında davranış da değişir (`telegraphMult` — taban `TELEGRAPH_MIN_TICKS`, `abilityHaste`,
   `attackCooldownMult`, `bossExtra`, `eliteSecondAffix`, `eliteAddChance`); canavara bir kez
-  `Monster.applyTier` ile uygulanır (`ContentDirector.afterMonsterUpdate`). Beceri ağırlığı: telegrafı uzun
+  `Monster.applyTier` ile uygulanır (`ContentDirector.afterMonsterUpdate`; Kolay'ın kat rampası `difficultyFloorDamage`
+  — saldırı 1. katta ×0.85, kat başına +0.03 — da orada, bir kez). Beceri ağırlığı: telegrafı uzun
   darbeler, boss alanları ve kurulan tehlikeler `heavyHitMult` (Normal 1.15 · Kâbus 1.35), kısa telegraflı sıyırma
   vuruşları `chipHitMult` (0.9 · 0.82) — aradaki doğrusal geçiş `telegraphHitMult` (`TELEGRAPH_WEIGHT` 6→12 tick);
   yerinde durup yiyen cezalanır. **Kâbus'a özgü kural** `deathMark` — **Lanet İzi**: ölen her oda canavarı (boss ve
   çağrılan değil) yerinde telegraflı bir çember bırakır, kısa süre sonra patlar (`ContentDirector.onMonsterKilled`;
   açıklama seçicide).
 - **Kat ve takım eğrisi** (`shared/constants.ts`, `Monster.scaleForFloor/ForSolo/ForPlayerCount`): sıradan canavar
-  kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı), story boss'larına `BOSS_FLOOR_HP` (Bekçiler hariç), tek kişide
-  `SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP_BY_FLOOR`, takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
-  `PARTY_SCALE_BY_FLOOR` (boss'lar oyuncu başına `PARTY_SCALE.bossHp` 1.2 pay). Sayılar `check:power`'ın eğri denetimlerine göre
-  ayarlı — değiştirince yeniden koş.
+  kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı), her boss'a (Bekçi dahil) `BOSS_FLOOR_HP` + `BOSS_FLOOR_ATTACK`, tek kişide
+  `SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP_BY_FLOOR` / `SOLO_BOSS_ATTACK`, takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
+  `PARTY_SCALE_BY_FLOOR` (boss'lar ek oyuncu başına `PARTY_SCALE.bossHp` 0.7 can, `bossAttack` 0.05 saldırı). Sayılar
+  `check:bossfight` (gerçek dövüş) ve `check:power`'ın eğri denetimlerine göre ayarlı — değiştirince ikisini de koş.
+  Temel saldırının mana bedeli isabette `BASIC_MANA_REFUND` oranında geri döner (`Projectile.manaRefund`; ıskalayan öder).
 - **Oda türleri** (`RoomCategory`, `shared/rooms.ts`): hazine, dinlenme, tuzak, **Sunak**
   (üç kutsamadan biri — `shared/blessings.ts`), **Meydan** (mangalı yak, üç dalga),
   **Şampiyon** (adlı, iki özellikli elit; yalnız boss'suz katlarda). Sunak ve mangal tile
@@ -290,10 +297,13 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   bir güç küresi; `MonsterState.phaseShift`, HUD `hud/BossPhaseCard.tsx`; kamera aynı alanı okuyabilir);
   son faz **Çaresizlik** (`desperate`, `desperation*`); ara faz geçişleri de saatleri `phaseHasteStep` (×1.12)
   hızlandırır. **Durana ceza** (`BossSignatures.bossPressure`, `BOSS_TUNING.still*`): faz 1'den itibaren 3 sn
-  (Çaresizlikte 2 sn) yerinden ~1 karo oynamayan oyuncunun ayağına telegraflı çember. **Kapı eşiği**
+  (Çaresizlikte 2 sn) yerinden ~1 karo oynamayan oyuncunun ayağına telegraflı çember; **Uzak Erişim** (`reach*`): aynı
+  fazlardan `reachCooldown`'da bir, `reachMinDist` (6) kareden uzaktaki en uzak oyuncuya (yakında hedef alınmamış olan önce)
+  boss'tan uzanan telegraflı şerit + ayağına biraz sonra çember — uzaktan uçurtan da okumak zorunda. **Kapı eşiği**
   (`THRESHOLD_TUNING`, GameRoom `[threshold]`): oyuncu hasarı alan canavar 5 sn uyanık kalır (uzaktaysa da
   güncellenir, saldıranı algı menzilinde sayar); boss'a değen ilk hasar boss dövüşünü başlatır; kilitli odasının
-  ya da boss odasının dışından vuranın ayağına oda başına aralıklı telegraflı çember düşer. Faz başına imza hamleleri
+  ya da boss odasının dışından vuranın ayağına telegraflı çember düşer — son dışarıdan vuranlar canavarda sabit yuvalarda
+  (`provokerIds`/`provokerTicks`, `provokerSlots` 4), her saldıran kendi bekleme süresiyle (`attackerCooldownTicks`) sırayla cevap alır. Faz başına imza hamleleri
   `server/entities/BossSignatures.ts` (halka, süpürme şeridi, damga, bağlı yardımcılar); fazlalık
   `BossMechanics.bossExtra` = takım + zorluk + Derin Zindan. **Açık pencereleri** (`server/entities/BossPoise.ts`,
   sayılar `BOSS_POISE`): büyük hamle bitince (imza/faz saati yeniden kurulur, alan saldırısı iner, hücum biter,
@@ -412,7 +422,8 @@ Değişiklikten sonra `npm run check:combo` ve `check:power`.
   `?bots=n` ile botlu başlar ve o zaman oda co-op kurallarıyla oynar. Bot gerçek bir `Player`'dır
   (`PlayerState.isBot`, kimlik `bot_…`), her tick'te istemcinin göndereceği girdiyi üretir; hile yok,
   aynı bekleme süresi/mana/çarpışma. Botlar insanların açmadığı odaya girmez, merdiveni kendi
-  başına kullanmaz, insan kalmayınca oda kapanır. Sayılar `BOT_TUNING`'de. İstemci:
+  başına kullanmaz, insan kalmayınca oda kapanır, kilitli dövüş odasından kaçarak çıkmaz. Ustalık dalı `BOT_TALENT_BRANCH`
+  (dengeli hasar dağılımı için: Savaşçı Komutan, Büyücü Buz, Okçu İzci, Simyacı Damıtıcı). Sayılar `BOT_TUNING`'de. İstemci:
   `game/BotControls.tsx` (+ `BotChip`). Değişiklikten sonra `npm run check:bots`
   (`BOT_RUNS=n` denge koşusu sayısı, `BOT_DEBUG=1` takılan koşunun dökümü). Koşular birbirinden
   bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectileIds`, `resetZoneIds`,

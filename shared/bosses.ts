@@ -414,6 +414,22 @@ export const BOSS_TUNING = {
   stillRadius: 1.3,
   stillArmTicks: 20,
   stillDamageMult: 0.85,
+  /**
+   * Uzak Erişim: faz `stillMinPhase`'ten itibaren boss `reachCooldown` tick'te bir,
+   * `reachMinDist` karesinden uzakta (ama `stillReach` içinde) kalan oyuncuya —
+   * en uzaktakine, son hedef alınmamış olana önce (`reachTargetCooldown`) — boss'tan
+   * ona uzanan telegraflı bir şerit ve ayağına biraz sonra inen bir çember atar.
+   * Uzaktan uçurtan da okuyup yana çekilmek zorunda; yakında duran bu hamleyi görmez.
+   */
+  reachCooldown: 150,
+  reachCooldownDesperate: 100,
+  reachMinDist: 6,
+  reachTargetCooldown: 300,
+  reachArmTicks: 26,
+  reachHalfWidth: 0.7,
+  reachCircleRadius: 1.4,
+  reachCircleDelay: 10,
+  reachDamageMult: 0.8,
   desperationAttackMult: 1.15,
   desperationSpeedMult: 1.2,
   /** Derin Zindan boss'u: hiçlik çatlakları. */

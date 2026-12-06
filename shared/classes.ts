@@ -167,6 +167,16 @@ export const SECONDARY_TUNING = {
 } as const;
 
 // --- Sınıf Pasifleri ---
+/**
+ * Manalı temel saldırı (Büyücü ateş topu, Şifacı kutsal ok, Simyacı şişe)
+ * isabet edince bedelinin bu kadarını geri verir; ıska geçen bedeli yakar.
+ * Eskiden takımda mana yenilenmesi saniyede 0,6 iken ateş topu 12 mana
+ * tutuyordu: boss dövüşünde (öldürme yok, mana yok) büyücü dövüşün %90'ında
+ * seyirciydi (check:bossfight). Şimdi nişan alan büyücü ateş eder, ıskalayan
+ * manasını tüketir.
+ */
+export const BASIC_MANA_REFUND = 1;
+
 export const PASSIVE_TUNING = {
   /** Savaşçı — Sarsılmaz Saf */
   warrior: { soloReduction: 0.1, allyReduction: 0.2, allyRadius: 3, threatMult: 2 },

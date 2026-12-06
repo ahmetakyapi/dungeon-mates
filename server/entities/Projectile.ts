@@ -58,6 +58,8 @@ export class Projectile {
    * shots). `server/WeaponEffects.ts` reads it to apply the weapon's special.
    */
   public weapon: WeaponDef | null = null;
+  /** Mana handed back to the owner when this basic lands (once; Player.createAttack). */
+  public manaRefund = 0;
   /** Overrides the damage type GameRoom derives from the projectile type. */
   public damageType: DamageType | null = null;
   /**

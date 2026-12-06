@@ -43,14 +43,22 @@ export function pickBotClass(taken: readonly PlayerClass[]): PlayerClass {
   return BOT_CLASS_FILL_ORDER[taken.length % BOT_CLASS_FILL_ORDER.length];
 }
 
-/** Botun yetenek dalı: takıma yarayan, kendini ayakta tutan dal. */
+/**
+ * Botun yetenek dalı: takıma yarayan, kendini ayakta tutan dal — ve botlar
+ * arasında hasarı dengeli olan. Eskiden okçu botu Keskin Nişancı (kritik
+ * dalı, 7. seviyede %57 kritik × 2,4) alırken savaşçı Kale (0 saldırı) ve
+ * simyacı Otacı (+4 saldırı) alıyordu: gerçek dövüşte en iyi bot insanın
+ * 3,5 katı, en zayıfı onda biri vuruyordu (check:bossfight). Şimdi her bot
+ * orta yolda: savaşçı Komutan (saldırı + savunma + takım), büyücü Buz Ustası
+ * (kontrol + savunma), okçu İzci (kaçınma + hız), simyacı Damıtıcı.
+ */
 export const BOT_TALENT_BRANCH: Record<PlayerClass, TalentBranch> = {
-  warrior: 'branch_a',   // Kale
-  mage: 'branch_c',      // Arkanist — mana biterse büyücü seyirci kalır
-  archer: 'branch_a',    // Keskin Nişancı
+  warrior: 'branch_c',   // Komutan
+  mage: 'branch_b',      // Buz Ustası
+  archer: 'branch_c',    // İzci
   healer: 'branch_a',    // Kutsal Işık
   rogue: 'branch_b',     // Gölge
-  alchemist: 'branch_b', // Otacı
+  alchemist: 'branch_c', // Damıtıcı
 } as const;
 
 /** Sunakta botun tercih sırası. Bedelli kutsamalar (pact) listede yok: bot onları almaz. */

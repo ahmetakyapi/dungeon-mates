@@ -30,6 +30,7 @@
     "check:challenges": "tsx scripts/challenge-check.ts",
     "check:bots": "tsx scripts/bot-check.ts",
     "check:power": "tsx scripts/power-curve.ts",
+    "check:bossfight": "tsx scripts/bossfight-sim.ts",
     "check:events": "tsx scripts/event-check.ts",
     "check:puzzles": "tsx scripts/puzzle-check.ts",
     "check:frames": "tsx scripts/frame-check.ts",

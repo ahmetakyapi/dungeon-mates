@@ -50,6 +50,7 @@ import {
   BOSS_TUNING,
   BOSS_PHASE_SHIFT_DAMAGE_TAKEN,
   type DifficultyDef,
+  difficultyFloorDamage,
   type RealEliteAffix,
   MONSTER_ROLE,
   MONSTER_FLEE_HP,
@@ -57,10 +58,12 @@ import {
   PARTY_SCALE,
   isMiniBoss,
   BOSS_FLOOR_HP,
+  BOSS_FLOOR_ATTACK,
   PARTY_SCALE_BY_FLOOR,
   PARTY_SIZE_WEIGHT,
   SOLO_MOB_HP_BY_FLOOR,
   SOLO_BOSS_HP_BY_FLOOR,
+  SOLO_BOSS_ATTACK,
   mobFloorCurve,
 } from '../../shared/types';
 import type { MonsterNav } from './MonsterNav';
@@ -358,9 +361,17 @@ export class Monster implements MonsterContext {
   private abyssCd = 120;
   /** [threshold] Ticks left awake after a player's hit, and who hit it last. */
   public provokedTicks = 0;
+  /** The difficulty's floor ramp has been folded into scaledAttack (applyTier). */
+  private floorRampApplied = false;
   /** In a boss room that has not opened yet: asleep and untouchable. */
   public sealed = false;
   public provokerId: string | null = null;
+  /**
+   * [threshold] Recent attackers in fixed slots (THRESHOLD_TUNING.provokerSlots):
+   * id and ticks left. Filled in place — no allocation per hit or tick.
+   */
+  public readonly provokerIds: (string | null)[] = new Array<string | null>(THRESHOLD_TUNING.provokerSlots).fill(null);
+  public readonly provokerTicks: number[] = new Array<number>(THRESHOLD_TUNING.provokerSlots).fill(0);
 
   // --- Elite traits (Erimiş, Göz Kırpan, Öfkeli) ---
   private traitTimer = 0;
@@ -508,13 +519,14 @@ export class Monster implements MonsterContext {
     // Ordinary monsters ride the mob floor curve on top (shared/constants.ts → MOB_FLOOR_CURVE).
     const isBoss = this.monsterType.startsWith('boss_');
     const curve = floor >= 1 && !isBoss ? mobFloorCurve(floor) : null;
-    // Story bosses (not Bekçi) carry their own floor share (BOSS_FLOOR_HP).
-    const bossHp = floor >= 1 && isBoss && !isMiniBoss(this.monsterType)
-      ? BOSS_FLOOR_HP[Math.min(BOSS_FLOOR_HP.length, floor) - 1] : 1;
+    // Every boss, Bekçi included, carries its floor's share (BOSS_FLOOR_HP).
+    const bossHp = floor >= 1 && isBoss ? BOSS_FLOOR_HP[Math.min(BOSS_FLOOR_HP.length, floor) - 1] : 1;
     const scaledHp = Math.floor(this.state.maxHp * hpMultiplier * (curve?.hp ?? 1) * bossHp);
     this.state.maxHp = scaledHp;
     this.state.hp = scaledHp;
-    this.scaledAttack = Math.floor(MONSTER_STATS[this.monsterType].attack * attackMultiplier * (curve?.attack ?? 1));
+    // Every boss (Bekçi too) rides the boss attack curve (BOSS_FLOOR_ATTACK).
+    const bossAtk = floor >= 1 && isBoss ? BOSS_FLOOR_ATTACK[Math.min(BOSS_FLOOR_ATTACK.length, floor) - 1] : 1;
+    this.scaledAttack = Math.floor(MONSTER_STATS[this.monsterType].attack * attackMultiplier * (curve?.attack ?? 1) * bossAtk);
     // Defense scales alongside attack — otherwise late-game player damage faces
     // floor-1 mitigation and every hit collapses to raw damage.
     this.scaledDefense = Math.floor(MONSTER_STATS[this.monsterType].defense * attackMultiplier);
@@ -528,6 +540,7 @@ export class Monster implements MonsterContext {
     const soloHp = Math.floor(this.state.maxHp * soloScale);
     this.state.maxHp = soloHp;
     this.state.hp = soloHp;
+    if (isBoss) this.scaledAttack = Math.floor(this.scaledAttack * SOLO_BOSS_ATTACK);
   }
 
   scaleForPlayerCount(playerCount: number): void {
@@ -543,7 +556,7 @@ export class Monster implements MonsterContext {
     const share = isBoss ? 1 : table[f - 1];
     const extra = isBoss ? playerCount - 1 : PARTY_SIZE_WEIGHT[this.partySize] ?? playerCount - 1;
     const hpScale = 1 + extra * (isBoss ? PARTY_SCALE.bossHp : PARTY_SCALE.monsterHp * share);
-    const atkScale = 1 + extra * PARTY_SCALE.attack * share;
+    const atkScale = 1 + extra * (isBoss ? PARTY_SCALE.bossAttack : PARTY_SCALE.attack * share);
     this.state.maxHp = Math.floor(this.state.maxHp * hpScale);
     this.state.hp = this.state.maxHp;
     // Compound onto the already floor-scaled attack. Recomputing from base stats
@@ -639,7 +652,20 @@ export class Monster implements MonsterContext {
     if (amount > 0) {
       this.provokedTicks = THRESHOLD_TUNING.provokeTicks;
       this.provokerId = playerId;
+      this.noteProvoker(playerId);
     }
+  }
+
+  /** [threshold] Put a hitter in its slot (or the emptiest / oldest one). */
+  private noteProvoker(playerId: string): void {
+    const ids = this.provokerIds;
+    let slot = ids.indexOf(playerId);
+    if (slot < 0) {
+      slot = 0;
+      for (let i = 1; i < ids.length; i++) if (this.provokerTicks[i] < this.provokerTicks[slot]) slot = i;
+    }
+    ids[slot] = playerId;
+    this.provokerTicks[slot] = THRESHOLD_TUNING.provokeTicks;
   }
 
   /** Decay all threat so a monster eventually forgets an absent attacker. */
@@ -697,6 +723,12 @@ export class Monster implements MonsterContext {
    */
   applyTier(tier: DifficultyDef): void {
     this.tierApplied = tier;
+    // Kat rampası (Kolay): once per monster, on the floor it spawned on.
+    if (!this.floorRampApplied && this.spawnFloor >= 1) {
+      this.floorRampApplied = true;
+      const ramp = difficultyFloorDamage(tier, this.spawnFloor);
+      if (ramp !== 1) this.scaledAttack = Math.max(1, Math.round(this.scaledAttack * ramp));
+    }
     this.windupMult = tier.telegraphMult;
     this.cooldownMult = tier.attackCooldownMult * (this.berserkOn ? BERSERK_COOLDOWN_MULT : 1);
     // The clock steps at most twice per tick (tickAbilityCooldowns), so stay under 2.
@@ -889,7 +921,12 @@ export class Monster implements MonsterContext {
     tiles: TileType[][],
   ): { targetId: string; damage: number } | null {
     if (!this.state.alive) return null;
-    if (this.provokedTicks > 0) this.provokedTicks -= 1;
+    if (this.provokedTicks > 0) {
+      this.provokedTicks -= 1;
+      for (let i = 0; i < this.provokerTicks.length; i++) {
+        if (this.provokerTicks[i] > 0 && --this.provokerTicks[i] === 0) this.provokerIds[i] = null;
+      }
+    }
 
     // Yavaşlama efekti tick
     if (this.slowTicks > 0) {
@@ -1061,7 +1098,7 @@ export class Monster implements MonsterContext {
     const result = this.runAI(nearest, players, tiles);
     if (nearest && !this.hidden && this.monsterType.startsWith('boss_')) {
       bossSignature(this, nearest, players, tiles);
-      bossPressure(this, players);
+      bossPressure(this, players, tiles);
     }
     if (this.abyssal && this.abyssCd <= 0 && nearest) {
       this.abyssCd = BOSS_TUNING.abyssRiftCooldown;

@@ -1391,6 +1391,14 @@ export class BotController {
   /** Is (x, y) inside a room bots must stay out of — other than the one they are in? */
   private blockedRoomAt(w: BotWorld, x: number, y: number, fromX: number, fromY: number): boolean {
     const rid = w.roomGrid[Math.floor(y)]?.[Math.floor(x)];
+    // [threshold] A locked fight is fought inside it: a kiting bot that backs out
+    // of the door only draws the room's answer (a circle under its feet) and
+    // leaves the party a gun short. Leaving is allowed again once it is cleared.
+    const from = w.roomGrid[Math.floor(fromY)]?.[Math.floor(fromX)];
+    if (from !== undefined && from >= 0 && from !== rid) {
+      const fight = w.rooms[from];
+      if (fight && fight.locked && !fight.cleared && !fight.isStartRoom) return true;
+    }
     if (rid === undefined || rid < 0) return false;
     if (w.roomBlocked[rid] !== 1 && w.puzzleBlocked?.[rid] !== 1) return false;
     return w.roomGrid[Math.floor(fromY)]?.[Math.floor(fromX)] !== rid;

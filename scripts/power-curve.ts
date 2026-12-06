@@ -42,6 +42,7 @@ import {
   COMBO_TIERS, COMBO_TUNING, CLASS_WEAPONS, chainDamageFactor,
   ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, SECONDARY_TUNING, BOSS_POISE, BOSS_TUNING, WEAPON_TUNING, MINI_BOSS_BY_FLOOR,
   waveMonsterCount, MONSTER_XP_MULT, XP_SHARE_BY_PLAYERS, TELEGRAPH_WEIGHT, BOSS_PHASES,
+  difficultyFloorDamage,
 } from '../shared/types';
 import {
   BOSS_CHARGE_DAMAGE_MULT, DEMON_CHARGE_DAMAGE_MULT, DEMON_PHASE_ATTACK_MULT, FLAME_SPIN_DAMAGE_MULT, FORGE_OVERHEAT_ATTACK_MULT, FORGE_SLAM_DAMAGE_MULT, SUNBURST_DAMAGE_MULT,
@@ -345,11 +346,14 @@ const MODEL = {
   /**
    * Boss fights: share of the fight a typical player is hitting the boss — the
    * rest goes to dodging patterns, adds, phase roars and walking back in.
-   * Measured against check:bots (floor-3 boss, 1 human + 3 bots: the sim's
-   * fights ran ~4× the raw model time); set a little above that for players
-   * better than the scripted human.
+   * Calibrated against the real fights in check:bossfight (scripts/bossfight-sim.ts:
+   * the actual GameRoom, a bot-piloted "human" + bots, Normal): a bigger party
+   * spends more of the fight spread out, reviving and out of reach, so uptime
+   * falls with party size. Bekçi fights (champion room, adds, the gang) another
+   * `miniUptimeMult` lower.
    */
-  bossUptime: 0.3,
+  bossUptimeByParty: { 1: 0.4, 2: 0.33, 3: 0.25, 4: 0.18 } as Record<number, number>,
+  miniUptimeMult: 0.8,
   /** While a boss reels (exhausted / poise broken) the party is on it this much. */
   reelUptime: 0.8,
 };
@@ -732,13 +736,14 @@ type Row = {
 
 /**
  * Boss fight length from the raw "everyone hits it all the time" time: the
- * party is on the boss MODEL.bossUptime of the fight, except while it reels
+ * party is on the boss MODEL.bossUptimeByParty of the fight, except while it reels
  * (BOSS_POISE: exhaustion after big moves, poise breaks), when it is on it
  * MODEL.reelUptime and the boss takes more. Solved by a few fixed-point steps
  * because the number of poise breaks depends on how long the fight is.
  */
-function bossFightSec(rawSec: number, mini: boolean): number {
+function bossFightSec(rawSec: number, mini: boolean, party: number): number {
   if (rawSec <= 0) return 0;
+  const uptime = MODEL.bossUptimeByParty[party] * (mini ? MODEL.miniUptimeMult : 1);
   const P = BOSS_POISE;
   const exhaustShare = 0.85 * P.exhaustTicks / (P.exhaustGapTicks + P.exhaustTicks);
   // Poise breaks over one boss health bar: weighted damage (finishers, crits) fills the bar.
@@ -754,13 +759,13 @@ function bossFightSec(rawSec: number, mini: boolean): number {
   }
   // A break buys immunity first: at most one per (break + immune) span.
   const breakSpan = (P.breakTicks + P.breakImmuneTicks + P.breakTicks) / TICK_RATE;
-  let sec = rawSec / MODEL.bossUptime;
+  let sec = rawSec / uptime;
   for (let i = 0; i < 6; i++) {
     const n = Math.min(breaks, Math.floor(sec / breakSpan));
     const breakShare = Math.min(0.4, n * (P.breakTicks / TICK_RATE) / Math.max(1, sec));
     const reel = Math.min(0.6, exhaustShare + breakShare);
     const bonus = (exhaustShare * P.exhaustDamageTaken + breakShare * P.breakDamageTaken) / Math.max(1e-6, reel);
-    const factor = (1 - reel) * MODEL.bossUptime + reel * MODEL.reelUptime * bonus;
+    const factor = (1 - reel) * uptime + reel * MODEL.reelUptime * bonus;
     sec = rawSec / factor;
   }
   return sec;
@@ -791,19 +796,19 @@ function curve(party: number, diff: DifficultyId, floors: FloorStats[], seeds = 
     const loss = (kind: BuildKind, gross = false, hitTaken: number = MODEL.hitTaken): number => avg(kind, (s) => {
       const engaged = Math.min(MODEL.engagedPerPlayer, fs.roomMobs / party);
       const weight = D.chipHitMult + (D.heavyHitMult - D.chipHitMult) * fs.heavyShare;
-      const incoming = engaged * fs.mobDps * D.monsterDamage * weight * hitTaken;
+      const incoming = engaged * fs.mobDps * D.monsterDamage * difficultyFloorDamage(D, f) * weight * hitTaken;
       const sec = roomEhp / (s.dps * party);
       const lost = incoming * sec * (s.maxHp / s.ehp) - s.sustain * sec;
       return gross ? lost / s.maxHp : Math.max(0, lost / s.maxHp - MODEL.roomHeal);
     });
-    const bossSec = fs.bossEhp > 0 ? bossFightSec(fs.bossEhp * D.monsterHp / (dps * party), false) : 0;
+    const bossSec = fs.bossEhp > 0 ? bossFightSec(fs.bossEhp * D.monsterHp / (dps * party), false, party) : 0;
     // A careless party: never dodges the boss's swings (split over the party) and
     // stands still, so Durana ceza drops a circle on each player every stillTicks
     // once the first phase is gone (BOSS_TUNING.still*).
     let bossCareless = 0;
     if (bossSec > 0 && fs.bossType) {
       const ehp = avg('typical', (s) => s.ehp);
-      const heavy = D.monsterDamage * D.heavyHitMult;
+      const heavy = D.monsterDamage * difficultyFloorDamage(D, f) * D.heavyHitMult;
       const swings = fs.bossDps * heavy * MODEL.hitTakenCareless / party * bossSec;
       const laterShare = 1 - (BOSS_PHASES[fs.bossType]?.[0] ?? 1);
       const circles = bossSec * laterShare / (Math.max(BOSS_TUNING.stillTicks, BOSS_TUNING.stillCooldown) / TICK_RATE);
@@ -821,7 +826,7 @@ function curve(party: number, diff: DifficultyId, floors: FloorStats[], seeds = 
       ttkMob: mobEhp / dps, roomSec, roomLoss: loss('typical'), roomGross: loss('typical', true), roomLossBare: loss('bare'),
       roomLossDodge: loss('typical', false, MODEL.hitTakenDodging), bossCareless,
       bossSec,
-      miniSec: fs.miniEhp > 0 ? bossFightSec(fs.miniEhp * D.monsterHp / (dps * party), true) : 0,
+      miniSec: fs.miniEhp > 0 ? bossFightSec(fs.miniEhp * D.monsterHp / (dps * party), true, party) : 0,
     });
   }
   return rows;
@@ -873,24 +878,32 @@ if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map(
   // before the first big talents); the build layer must not make them harder.
   check('erken katları kalıntı katmanı zorlaştırmaz (1-4. kat olağan ≤ çıplak + 3 puan)', n1.slice(0, 4).every((r) => r.roomLoss <= r.roomLossBare + 0.03));
   // Boss fights (bossFightSec: uptime, punish windows). Mid bosses are a real
-  // fight, the final one the longest of the run; Bekçi shorter than both.
-  const bossBand = (floors: number[], lo: number, hi: number, pick: (r: Row) => number): [boolean, string] => {
+  // fight, the final one the longest of the run. The binding bands live in
+  // check:bossfight (the real GameRoom fight: 4 players, Normal — mid boss and
+  // Bekçi 60-110 s, final 120-180 s); this model is calibrated to it and checked
+  // with a little slack. The old model bands (Bekçi 20-70 s, mid 60-100 s for
+  // every party size) were wrong: the real fights showed the floor-2 Bekçi ran
+  // ~2× the model and a lone player's fight runs shorter than a party's.
+  const bossBand = (floors: number[], lo4: number, hi4: number, lo: number, hi: number, pick: (r: Row) => number): [boolean, string] => {
     let ok = true;
     const parts: string[] = [];
     for (const f of floors) {
       const xs = [1, 2, 3, 4].map((n) => pick(curves[`${n}:normal`][f - 1]));
-      if (xs.some((x) => x > 0 && (x < lo || x > hi))) ok = false;
+      xs.forEach((x, i) => {
+        const [a, b] = i === 3 ? [lo4, hi4] : [lo, hi];
+        if (x > 0 && (x < a || x > b)) ok = false;
+      });
       parts.push(`k${f} ${xs.map((x) => x.toFixed(0)).join('/')}`);
     }
     return [ok, parts.join(' · ')];
   };
-  const [midOk, midText] = bossBand([3, 5, 7, 8], 60, 100, (r) => r.bossSec);
-  check('ara boss dövüşleri 60-100 sn (3/5/7/8. kat, 1-4 oyuncu, Normal)', midOk, midText);
-  const [lateOk, lateText] = bossBand([10], 120, 180, (r) => r.bossSec);
-  check('10. kat boss dövüşü 120-180 sn (1-4 oyuncu, Normal)', lateOk, lateText);
+  const [midOk, midText] = bossBand([3, 5, 7, 8], 54, 110, 40, 130, (r) => r.bossSec);
+  check('ara boss dövüşleri: 4 kişi 54-110 sn, 1-3 kişi 40-130 sn (3/5/7/8. kat, Normal)', midOk, midText);
+  const [lateOk, lateText] = bossBand([10], 120, 180, 110, 200, (r) => r.bossSec);
+  check('10. kat boss dövüşü: 4 kişi 120-180 sn, 1-3 kişi 110-200 sn (Normal)', lateOk, lateText);
   const miniFloors = Object.keys(MINI_BOSS_BY_FLOOR).map(Number);
-  const [miniOk, miniText] = bossBand(miniFloors, 20, 70, (r) => r.miniSec);
-  check('Bekçi dövüşleri 20-70 sn (1-4 oyuncu, Normal)', miniOk, miniText);
+  const [miniOk, miniText] = bossBand(miniFloors, 40, 110, 40, 130, (r) => r.miniSec);
+  check('Bekçi dövüşleri: 4 kişi 40-110 sn, 1-3 kişi 40-130 sn (Normal)', miniOk, miniText);
   const escalate = [1, 2, 3, 4].every((n) => {
     const c = curves[`${n}:normal`];
     return c[9].bossSec > Math.max(c[2].bossSec, c[4].bossSec, c[6].bossSec, c[7].bossSec) * 1.3;
@@ -954,6 +967,16 @@ if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map(
   const diffOrder = DIFFICULTY_ORDER.every((d, i) => i === 0 || curves[`1:${d}`][9].roomLoss >= curves[`1:${DIFFICULTY_ORDER[i - 1]}`][9].roomLoss - 0.02)
     && curves['1:nightmare'][9].roomLoss > curves['1:easy'][9].roomLoss + 0.1;
   check('zorluk sırası tutar (10. kat can kaybı)', diffOrder, DIFFICULTY_ORDER.map((d) => `${d} ${(curves[`1:${d}`][9].roomLoss * 100).toFixed(0)}%`).join(' '));
+  // Kolay rises gently too (difficultyFloorDamage ramp): low early, a few points
+  // more late, no floor-to-floor drop worth naming.
+  const easyRise = [1, 2, 3, 4].every((n) => {
+    const c = curves[`${n}:easy`].map((r) => r.roomLoss);
+    const early = (c[0] + c[1] + c[2]) / 3;
+    const late = (c[7] + c[8] + c[9]) / 3;
+    return late >= early + 0.05 && late <= 0.2 && c.every((x, i) => i === 0 || x >= c[i - 1] - 0.04);
+  });
+  check('Kolay eğrisi hafifçe yükselir (1-4 oyuncu: 8-10. kat 1-3. kattan ≥ 5 puan yüksek, ≤ %20, kat arası düşüş ≤ 4 puan)', easyRise,
+    [1, 2, 3, 4].map((n) => `${n}p ${curves[`${n}:easy`].map((r) => (r.roomLoss * 100).toFixed(0)).join('/')}`).join(' · '));
   const nm = curves['1:nightmare'][9];
   check('Kâbus 10. kat çok sert ama mümkün (odada ≤ %160)', nm.roomLoss <= 1.6, `${(nm.roomLoss * 100).toFixed(0)}%`);
   const party4 = curves['4:normal'][9].bossSec / curves['1:normal'][9].bossSec;

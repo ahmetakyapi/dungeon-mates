@@ -16,6 +16,7 @@ import {
   SECONDARY_MANA_COSTS,
   SECONDARY_TUNING,
   PASSIVE_TUNING,
+  BASIC_MANA_REFUND,
   PLAYER_SPEED,
   TICK_RATE,
   DEF_K,
@@ -891,6 +892,9 @@ export class Player {
       this.state.id, this.state.class, this.state.attack, this.state.position, dir,
       this.getWeapon(), this.extraProjectiles, step,
     );
+    // [skill] A landed basic pays its mana back (GameRoom, BASIC_MANA_REFUND):
+    // only the main projectile carries it, so a double shot cannot profit.
+    projectile.manaRefund = Math.round(manaCost * BASIC_MANA_REFUND);
 
     if (this.state.class === 'mage') {
       // Arkan Birikimi — every Nth cast is the big one.

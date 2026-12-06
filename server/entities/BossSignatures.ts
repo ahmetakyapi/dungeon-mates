@@ -98,8 +98,10 @@ function brands(
 }
 
 /** Durana ceza bookkeeping, per boss and player: where they stood, how long, cooldown. */
-type StillTrack = { x: number; y: number; ticks: number; cd: number };
+type StillTrack = { x: number; y: number; ticks: number; cd: number; reachCd: number };
 const STILL = new WeakMap<object, Map<string, StillTrack>>();
+/** Uzak Erişim clock per boss (ticks until the next reach). */
+const REACH = new WeakMap<object, { cd: number }>();
 
 /**
  * Durana ceza (BOSS_TUNING.still*): from phase `stillMinPhase`, a player who has
@@ -107,7 +109,7 @@ const STILL = new WeakMap<object, Map<string, StillTrack>>();
  * circle under their feet. Runs every tick for every boss after its signature
  * moves; no allocation once each player has an entry.
  */
-export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef>): void {
+export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef>, tiles: TileType[][]): void {
   if (m.state.bossPhase < T.stillMinPhase) return;
   let track = STILL.get(m);
   if (!track) { track = new Map(); STILL.set(m, track); }
@@ -117,8 +119,9 @@ export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef
   for (const p of players) {
     if (!p.alive) continue;
     let t = track.get(p.id);
-    if (!t) { t = { x: p.position.x, y: p.position.y, ticks: 0, cd: 0 }; track.set(p.id, t); }
+    if (!t) { t = { x: p.position.x, y: p.position.y, ticks: 0, cd: 0, reachCd: 0 }; track.set(p.id, t); }
     if (t.cd > 0) t.cd -= 1;
+    if (t.reachCd > 0) t.reachCd -= 1;
     const bx = p.position.x - m.state.position.x;
     const by = p.position.y - m.state.position.y;
     const dx = p.position.x - t.x;
@@ -136,6 +139,55 @@ export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef
       armTicks: T.stillArmTicks, damage: dmg(m, T.stillDamageMult), damageType: 'fire', knockback: 3,
     });
   }
+  reachFar(m, players, tiles, track, patience === T.stillTicksDesperate);
+}
+
+/**
+ * Uzak Erişim (BOSS_TUNING.reach*): the answer to kiting at the room's edge.
+ * Every `reachCooldown` the boss picks the farthest player beyond `reachMinDist`
+ * — one not picked within `reachTargetCooldown` first — and throws a telegraphed
+ * lane from itself to them, then a circle on their spot a beat later. Stepping
+ * sideways out of both is the read. No allocation: one pass over the players.
+ */
+function reachFar(
+  m: MonsterContext, players: ReadonlyArray<PlayerRef>, tiles: TileType[][],
+  track: Map<string, StillTrack>, desperate: boolean,
+): void {
+  let clock = REACH.get(m);
+  if (!clock) { clock = { cd: T.reachCooldown }; REACH.set(m, clock); }
+  if (clock.cd > 0) { clock.cd -= 1; return; }
+  const x = m.state.position.x;
+  const y = m.state.position.y;
+  const minSq = T.reachMinDist * T.reachMinDist;
+  const maxSq = T.stillReach * T.stillReach;
+  let pick: PlayerRef | null = null;
+  let pickFresh = false;
+  let pickD = -1;
+  for (const p of players) {
+    if (!p.alive) continue;
+    const dx = p.position.x - x;
+    const dy = p.position.y - y;
+    const d = dx * dx + dy * dy;
+    if (d < minSq || d > maxSq) continue;
+    const t = track.get(p.id);
+    const fresh = !t || t.reachCd <= 0;
+    // A player not reached lately beats a closer-to-the-edge one who was.
+    if (pick && (pickFresh && !fresh || (pickFresh === fresh && d <= pickD))) continue;
+    pick = p; pickFresh = fresh; pickD = d;
+  }
+  if (!pick) return; // nobody far away: check again next tick
+  clock.cd = desperate ? T.reachCooldownDesperate : T.reachCooldown;
+  const t = track.get(pick.id);
+  if (t) t.reachCd = T.reachTargetCooldown;
+  const dist = Math.sqrt(pickD);
+  const damage = dmg(m, T.reachDamageMult);
+  lane(m, tiles, x, y, Math.atan2(pick.position.y - y, pick.position.x - x), {
+    kind: 'void', length: dist + 1.5, halfWidth: T.reachHalfWidth, armTicks: T.reachArmTicks, damage,
+  });
+  m.dangerRequests.push({
+    kind: 'void', shape: DANGER_CIRCLE, x: pick.position.x, y: pick.position.y, radius: T.reachCircleRadius,
+    armTicks: T.reachArmTicks + T.reachCircleDelay, damage, knockback: 3,
+  });
 }
 
 export function bossSignature(

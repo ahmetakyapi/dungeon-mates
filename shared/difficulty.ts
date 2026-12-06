@@ -63,7 +63,20 @@ export type DifficultyDef = {
    * vurmaya devam eden cezalanır. Sunucu: ContentDirector.onMonsterKilled.
    */
   deathMark: { radius: number; armTicks: number; damageMult: number } | null;
+  /**
+   * Kat rampası: canavar saldırısı 1. katta `damageFloorStart` katıyla başlar ve
+   * her katta `damageRampPerFloor` artar (`difficultyFloorDamage`). Kolay düz
+   * kalmasın diye — ilk katlar daha da yumuşak, sonlara doğru hafifçe sertleşir.
+   * Diğer kademelerde 1 / 0 (eğriyi MOB_FLOOR_CURVE taşır).
+   */
+  damageFloorStart: number;
+  damageRampPerFloor: number;
 };
+
+/** Zorluğun kat rampası (canavar saldırısına bir kez, `Monster.applyTier`'da). */
+export function difficultyFloorDamage(def: DifficultyDef, floor: number): number {
+  return def.damageFloorStart + def.damageRampPerFloor * Math.max(0, floor - 1);
+}
 
 /** Hiçbir kademede, hiçbir saldırının telegrafı bundan kısa olamaz (tick). */
 export const TELEGRAPH_MIN_TICKS = 6;
@@ -76,6 +89,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     gold: 0.9, xp: 0.9, soloLives: 3, potionDrop: 1.25, shardMult: 0.75,
     telegraphMult: 1.2, abilityHaste: 0.8, attackCooldownMult: 1.2, bossExtra: 0,
     eliteSecondAffix: 0, eliteAddChance: 0, heavyHitMult: 1, chipHitMult: 0.95, deathMark: null,
+    damageFloorStart: 0.85, damageRampPerFloor: 0.03,
   },
   normal: {
     id: 'normal', name: 'Normal', color: '#facc15',
@@ -84,6 +98,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     gold: 1, xp: 1, soloLives: 2, potionDrop: 1, shardMult: 1,
     telegraphMult: 1, abilityHaste: 1, attackCooldownMult: 1, bossExtra: 0,
     eliteSecondAffix: 0.08, eliteAddChance: 0, heavyHitMult: 1.15, chipHitMult: 0.9, deathMark: null,
+    damageFloorStart: 1, damageRampPerFloor: 0,
   },
   hard: {
     id: 'hard', name: 'Zor', color: '#f97316',
@@ -92,6 +107,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     gold: 1.25, xp: 1.1, soloLives: 2, potionDrop: 0.9, shardMult: 1.5,
     telegraphMult: 0.88, abilityHaste: 1.2, attackCooldownMult: 0.85, bossExtra: 0,
     eliteSecondAffix: 0.3, eliteAddChance: 0.25, heavyHitMult: 1.25, chipHitMult: 0.86, deathMark: null,
+    damageFloorStart: 1, damageRampPerFloor: 0,
   },
   nightmare: {
     id: 'nightmare', name: 'Kâbus', color: '#ef4444',
@@ -101,6 +117,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     telegraphMult: 0.78, abilityHaste: 1.4, attackCooldownMult: 0.72, bossExtra: 1,
     eliteSecondAffix: 0.55, eliteAddChance: 0.5, heavyHitMult: 1.35, chipHitMult: 0.82,
     deathMark: { radius: 1.3, armTicks: 18, damageMult: 0.75 },
+    damageFloorStart: 1, damageRampPerFloor: 0,
   },
 } as const;
 
