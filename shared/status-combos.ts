@@ -22,7 +22,7 @@ export type CombatLabel = StatusCombo | 'block' | 'barrier' | 'miss'
   | 'perfect' | 'parry' | 'execute' | 'ward_burst' | 'catalyst';
 
 export const STATUS_COMBOS: Record<StatusCombo, { name: string; description: string; color: string }> = {
-  shatter: { name: 'Kırılma!', description: 'Üşümüş ya da donmuş hedefe fiziksel vuruş', color: '#bae6fd' },
+  shatter: { name: 'Kırılma!', description: 'Üşüyen ya da donmuş hedefe fiziksel vuruş', color: '#bae6fd' },
   detonate: { name: 'Patlama!', description: 'Zehirli hedefe ateş vuruşu', color: '#fb923c' },
   freeze: { name: 'Donma!', description: 'Yanan hedefe buz vuruşu', color: '#7dd3fc' },
 };

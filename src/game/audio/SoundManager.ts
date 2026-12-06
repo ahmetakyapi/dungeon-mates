@@ -28,6 +28,7 @@ import { actThemeFor, bossThemeFor, type StingerId, type ThemeId } from './music
 import type { GamePhase, GameState } from '../../../shared/types';
 import { COOP_ROOM_DONE } from '../../../shared/coop';
 import { CHAIN_LENGTH } from '../../../shared/moves';
+import { POWER_UP_ORDER } from '../../../shared/powerups';
 import type { WeaponKind, WeaponRarity } from '../../../shared/weapons';
 
 /**
@@ -115,6 +116,10 @@ export class SoundManager {
   // Hamleler: rising edges read from the state (no socket event).
   private wasFocus = 0;
   private lastAttackSeen = 0;
+  /** Güç Küreleri: bitmask of the local player's active powers last sync. */
+  private powerMask = 0;
+  /** Boss phase-change beat already voiced for this boss phase. */
+  private phaseShiftKey = '';
   private lastHeartbeatMs = 0;
 
   // Ambience.
@@ -405,6 +410,26 @@ export class SoundManager {
     if (me.lastAttackTime !== this.lastAttackSeen) {
       if (this.lastAttackSeen !== 0 && me.chain === CHAIN_LENGTH && me.alive) this.playFinisher();
       this.lastAttackSeen = me.lastAttackTime;
+    }
+    // Güç Küreleri: a rising chime when a power arrives, a soft fall when it ends.
+    let mask = 0;
+    const powers = me.powers;
+    if (powers) for (let i = 0; i < POWER_UP_ORDER.length; i++) if (powers[POWER_UP_ORDER[i]] !== undefined) mask |= 1 << i;
+    if (mask !== this.powerMask) {
+      if (mask & ~this.powerMask) this.playPowerUp();
+      else if (this.powerMask & ~mask) this.playPowerDown();
+      this.powerMask = mask;
+    }
+    // Boss phase change: a roar under the title card (the music cue comes from game:boss_phase).
+    for (const id in state.monsters) {
+      const m = state.monsters[id];
+      if (m.phaseShift === undefined || !m.alive) continue;
+      const key = `${id}:${m.bossPhase}`;
+      if (key !== this.phaseShiftKey) {
+        this.phaseShiftKey = key;
+        this.playBossRoar(m.position.x, m.position.y, m.desperate === true);
+      }
+      break;
     }
     // Heartbeat under low health, faster as it drops.
     if (me.alive && dir.lowHealth > 0.3) {
@@ -1053,6 +1078,42 @@ export class SoundManager {
     tone(k, out, t, 'triangle', 1976 * p, 1976 * p, 0.06, 0.07);
     fm(k, out, t + 0.05, 2637 * p, 2.0, 0.6, 0.18, 0.04);
     this.done(v, tone(k, out, t + 0.05, 'triangle', 2637 * p, 2637 * p, 0.16, 0.07));
+  }
+
+  /** Güç Küresi alındı: hızlı yükselen arpej + parıltı. */
+  playPowerUp(): void {
+    const v = this.begin('powerUp', 200, { variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const root = this.keyNote(0, 1);
+    let end = t;
+    const arp = [0, 7, 12, 19];
+    for (let i = 0; i < arp.length; i++) end = Math.max(end, playInstrument(k, 'bell', out, t + i * 0.05, root + arp[i], 0.35, 0.45));
+    end = Math.max(end, noiseSwell(k, out, t, 0.25, 0.05, 'highpass', 4000, 9000));
+    this.done(v, end);
+  }
+
+  /** Güç bitti: yumuşak, inen iki nota. */
+  playPowerDown(): void {
+    const v = this.begin('powerDown', 300, { variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const root = this.keyNote(0, 0);
+    let end = playInstrument(k, 'pluck', out, t, root + 7, 0.2, 0.35);
+    end = Math.max(end, playInstrument(k, 'pluck', out, t + 0.09, root, 0.3, 0.3));
+    this.done(v, end);
+  }
+
+  /** Boss faz geçişi: alçak kükreme, gürleme; Çaresizlikte daha sert. */
+  playBossRoar(x?: number, y?: number, desperate = false): void {
+    const v = this.begin('bossRoar', 900, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    tone(k, out, t, 'sawtooth', desperate ? 120 : 95, 40, 0.9, 0.22);
+    tone(k, out, t, 'sine', 60, 28, 1.1, 0.5);
+    noise(k, out, t, 0.8, 0.22, 'lowpass', 500, 0.9, 180, 0.03);
+    const end = noiseSwell(k, out, t + 0.05, 0.7, 0.1, 'bandpass', 300, 1200);
+    this.done(v, Math.max(t + 1.1, end));
   }
 
   playHealthPotion(): void {

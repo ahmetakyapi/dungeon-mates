@@ -66,32 +66,32 @@ export type FloorLore = {
 export const FLOOR_LORE: Readonly<Record<number, FloorLore>> = {
   1: {
     name: 'Yıkık Kapılar',
-    lore: 'Zephara\'nın kapıları içeriden sürgülenmiş. Kimse girmesin diye değil — kimse çıkmasın diye.',
+    lore: 'Zephara\'nın kapıları içeriden sürgülenmiş. Kimse girmesin diye değil, kimse çıkmasın diye.',
     reveal: 'Sürgüler içeriden çekilmiş. Bunu yapan biri, kendini de içeride bıraktığını biliyordu.',
     icon: '🚪',
   },
   2: {
     name: 'Sessiz Sokaklar',
     lore: 'Evler boş, sofralar kurulu. İskeletler hâlâ nöbet yerlerinde duruyor.',
-    reveal: 'Nöbetçiler kaçmamış. Altı yüz yıldır aynı köşeleri tutuyorlar — kimse onlara "bitti" demedi.',
+    reveal: 'Nöbetçiler kaçmamış. Altı yüz yıldır aynı köşeleri tutuyorlar, çünkü kimse onlara "bitti" demedi.',
     icon: '🏚️',
   },
   3: {
     name: 'Demircinin Ocağı',
     lore: 'Dökümhaneler soğumuş. Çekiç sesleri kesileli çok olmuş, ama ocak hâlâ sıcak.',
-    reveal: 'Son döküm bir silah değildi. Bir zincirdi — ve ölçüleri bir insanın bileğine göreydi.',
+    reveal: 'Son döküm bir silah değildi. Bir zincirdi ve bir insanın bileğine göre ölçülmüştü.',
     icon: '🔨',
   },
   4: {
-    name: 'Terkedilmiş Pazar',
+    name: 'Terk Edilmiş Pazar',
     lore: 'Tezgâhlar devrilmiş, altınlar yerde. Kimse eğilip almamış.',
-    reveal: 'Altına kimsenin dokunmaması tesadüf değil. Burada para değerini kaybetmeden önce insanlar kaybetti.',
+    reveal: 'Altına kimsenin dokunmaması tesadüf değil. Burada para değerini yitirmeden önce insanlar kendini yitirdi.',
     icon: '⚖️',
   },
   5: {
     name: 'Dokuyucunun Evi',
     lore: 'Selvira\'nın karantina hattı. Ağlar duvar değil, mühür. Bir fısıltı: "Geçmeyin."',
-    reveal: 'Selvira düşman değildi. Aşağıyı yukarıdan ayırmakla görevliydi ve görevini hâlâ bırakmadı. Onu geçmek, onu ikna etmek değil — yenmek zorunda kalmaktı.',
+    reveal: 'Selvira düşman değildi. Aşağıyı yukarıdan ayırmakla görevliydi ve görevini hâlâ bırakmadı. Onu ikna etmenin yolu yoktu; geçmek için yenmek gerekiyordu.',
     icon: '🕸️',
   },
   6: {
@@ -102,14 +102,14 @@ export const FLOOR_LORE: Readonly<Record<number, FloorLore>> = {
   },
   7: {
     name: 'Taş Bahçeler',
-    lore: 'Bir zamanlar burada çiçek açardı. Şimdi her şey taş — ve heykeller kaçarken donmuş.',
+    lore: 'Bir zamanlar burada çiçek açardı. Şimdi her şey taş; heykeller kaçarken donup kalmış.',
     reveal: 'Heykeller aşağı bakmıyor. Hepsi yukarı, kapıya doğru koşuyordu. Taş kesilmeleri lanet değil, merhametti: yayılmadan durduruldular.',
     icon: '🗿',
   },
   8: {
     name: 'Lav Nehirleri',
     lore: 'Sıcaklık dayanılmaz. Magmanın arasından tek bir yol geçiyor.',
-    reveal: 'Bu lav yerin altından gelmiyor. Yukarıdan, taht salonundan akıyor. Ateş-i Kadim hâlâ yanıyor — ve taşıyıcısını da yakıyor.',
+    reveal: 'Bu lav yerin altından gelmiyor. Yukarıdan, taht salonundan akıyor. Ateş-i Kadim hâlâ yanıyor ve taşıyanı da yakıyor.',
     icon: '🌋',
   },
   9: {
@@ -239,9 +239,9 @@ export const PROLOGUE: readonly string[] = [
   'Ateş-i Kadim altı yüz yıl Zephara\'yı ısıttı.',
   'Sonra sönmeye başladı.',
   '"Hesaplarım doğru. İki yüz yıl içinde bu şehir karanlığa gömülecek."',
-  'Kral Karanmir onu söndürmeye bırakmadı. Kendine bağladı.',
+  'Kral Karanmir sönmesine izin vermedi. Ateşi kendine bağladı.',
   'Ateş yanmaya devam etti. Bedelini şehir ödedi.',
-  'Zephara uyandığında halkı insan değildi — kralı ise ne diri ne ölü.',
+  'Zephara uyandığında halkı artık insan değildi, kralı da ne diriydi ne ölü.',
   'Kapılar içeriden sürgülendi.',
   'Altı yüz yıl kimse inmedi. Bugüne kadar.',
 ];
@@ -262,7 +262,7 @@ export const CALLING: readonly string[] = [
 /** Zafer sonrası kapanış — soruyu açık bırakır. */
 export const EPILOGUE: readonly string[] = [
   'Karanmir düştü. Ateş sönmedi.',
-  'Şimdi sende yanıyor — sıcak, ağır ve sabırsız.',
+  'Şimdi sende yanıyor: sıcak, ağır ve sabırsız.',
   'Yukarı çıkan merdiven altı yüz yıldır ilk kez boş.',
   'Onu ne yapacağın sana kalmış.',
 ];
@@ -271,7 +271,7 @@ export const EPILOGUE: readonly string[] = [
 export const MERCHANT_LINES: Readonly<Record<ActId, string>> = {
   1: 'Yukarıdan gelen ilk müşterim. Altının varsa, Zephara\'nın kalıntılarından bir şeyler bulurum.',
   2: 'Selvira\'yı geçtiniz demek. O hattı ben de aşamamıştım. Aşağısı artık sizin sorununuz.',
-  3: 'Bu kadar aşağı inen olmamıştı. Alabildiğinizi alın — geri dönerseniz anlatırsınız.',
+  3: 'Bu kadar aşağı inen olmamıştı. Alabildiğinizi alın; geri dönerseniz anlatırsınız.',
 };
 
 export function merchantLine(rawFloor: number): string {
@@ -289,7 +289,7 @@ export function actForFloor(floor: number): Act {
 
 /** Sonsuz Derinlik: tüccarın 10. kattan sonraki tek cümlesi. */
 export const MERCHANT_ENDLESS_LINE =
-  'Karanmir\'den sonrası haritada yok. Ben de neden hâlâ buradayım bilmiyorum — ama tezgâh açık.';
+  'Karanmir\'den sonrası haritada yok. Neden hâlâ burada olduğumu ben de bilmiyorum. Ama tezgâh açık.';
 
 /** Her turun (10 kat) adı: 11-20 "Yankı", 21-30 "İkinci Yankı"… */
 const LOOP_ORDINALS: readonly string[] = ['', 'İkinci ', 'Üçüncü ', 'Dördüncü ', 'Beşinci ', 'Altıncı ', 'Yedinci ', 'Sekizinci ', 'Dokuzuncu '];
@@ -299,15 +299,16 @@ const LOOP_ORDINALS: readonly string[] = ['', 'İkinci ', 'Üçüncü ', 'Dörd�
  * Derinlik'in sonraki katları için ad ve metin üretilir: zindan aynı yerleri
  * daha derinde, bozularak yeniden kurar ("Yıkık Kapılar · Yankı").
  */
-export function floorLore(floor: number): FloorLore {
+export function floorLore(floor: number, mode?: string): FloorLore {
   const direct = FLOOR_LORE[floor];
   if (direct) return direct;
+  if (mode === 'abyss' && ABYSS_FLOOR_LORE[floor]) return ABYSS_FLOOR_LORE[floor];
   const base = FLOOR_LORE[themeFloorOf(floor)] ?? FLOOR_LORE[1];
   const loop = loopOf(floor);
   const ordinal = LOOP_ORDINALS[loop - 1] ?? `${loop}. `;
   return {
     name: `${base.name} · ${ordinal}Yankı`,
-    lore: `Derinlik ${floor}. Ateş burada aynı yeri yeniden kuruyor — ${base.name}, ama daha eski ve daha öfkeli.`,
+    lore: `Derinlik ${floor}. Ateş burada aynı yeri yeniden kuruyor: ${base.name}, ama daha eski ve daha öfkeli.`,
     reveal: 'Aşağıda yeni bir şey yok. Yalnızca aynı şehrin, kendini unutmamak için tekrar ettiği katlar var.',
     icon: base.icon,
   };
@@ -409,3 +410,31 @@ export function lorePagesForFloor(floor: number): readonly LorePage[] {
   const act = actForFloor(floor).id;
   return LORE_PAGES.filter((p) => p.act === act);
 }
+
+/**
+ * Çaresizlik: her boss'un canının son diliminde söylediği tek satır
+ * (shared/bosses.ts → BOSS_PHASE_LINES son faza buradan bağlanır).
+ */
+export const BOSS_LAST_STAND_LINES: Readonly<Record<string, string>> = {
+  boss_forge_guardian: 'Ocak sönmeyecek! Son dökümü sizinle yapacağım!',
+  boss_spider_queen: 'Yumurtalarım... ağlarım... hepsi benimle yanacak!',
+  boss_stone_warden: 'Bahçe çöküyor. Altında kalan kalır.',
+  boss_flame_knight: 'Zırh eriyor. Ateş kalıyor. Söndüremezsiniz!',
+  boss_demon: 'Ateş-i Kadim beni bırakmıyor... O zaman hepimiz yanarız!',
+  boss_goblin_king: 'Son yağma! Kim kaparsa onun!',
+  boss_hag: 'Kazan taşıyor, çocuklar. Kaçın bakalım!',
+  boss_spriggan: 'Dikenlerim taç olsun! Bahçe benimle ölmez!',
+  boss_cinder_dragon: 'Gök benim! Gök yanıyor!',
+};
+
+/**
+ * Derin Zindan: Karanmir düştükten sonra açılan beş kat (16-20). Ateş-i
+ * Kadim'in kökü: zindanın en eski yerleri, Ateş'in kendini hatırladığı biçimde.
+ */
+export const ABYSS_FLOOR_LORE: Readonly<Record<number, FloorLore>> = {
+  16: { name: 'Kök Mağarası', lore: 'Karanmir\'in tahtının altında bir kapı vardı. Açıldı.', reveal: 'Duvarlar sıcak; taşın içinde bir nabız atıyor.', icon: '🕳️' },
+  17: { name: 'Mühürlü Bahçe', lore: 'Taş Muhafız\'ın bahçesinin aslı. Heykeller burada daha eski.', reveal: 'Mühürler kırılmış — biri, ya da bir şey, buradan çıkmış.', icon: '🗿' },
+  18: { name: 'Kor Damarı', lore: 'Ateş-i Kadim\'in yeryüzüne çıkmadan önce aktığı yatak.', reveal: 'Alev Şövalyesi\'nin zırhı buradan dövülmüş.', icon: '🔥' },
+  19: { name: 'Küllerin Sessizliği', lore: 'Burada ses yanıyor. Konuşulan her söz kor olup düşüyor.', reveal: 'Azhar\'ın küllerinin geldiği yer burası.', icon: '🌫️' },
+  20: { name: 'Ateş-i Kadim\'in Kalbi', lore: 'Ateş\'in kendisi. Karanmir onu taşıdı — şimdi o seni tartıyor.', reveal: 'Söndürmek mi, taşımak mı? Önce dayanman lazım.', icon: '❤️‍🔥' },
+};

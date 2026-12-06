@@ -25,7 +25,7 @@ const SCENE_DIALOGUE: Record<Scene, readonly string[]> = {
   darkness: [],
   king: [
     'Ateş sönüyor. Hesaplarım doğru. İki yüz yıl içinde Zephara karanlığa gömülecek.',
-    'Kimse dinlemiyor. Ama ben görüyorum — her gün biraz daha soğuk, biraz daha karanlık.',
+    'Kimse dinlemiyor. Ama ben görüyorum: her gün biraz daha soğuk, biraz daha karanlık.',
     'Başka yol yok. Bedenimi yakıt olarak sunacağım. Halkım için... her şey halkım için.',
   ],
   ritual: [
@@ -39,14 +39,14 @@ const SCENE_DIALOGUE: Record<Scene, readonly string[]> = {
   ],
   corruption: [
     'Zephara\'nın halkı uyandığında insan değildi artık.',
-    'Kral Karanmir tahtında oturdu — ne tamamen diri, ne tamamen ölü.',
+    'Kral Karanmir tahtında kaldı: ne tam diri, ne tam ölü.',
     'Altı yüz yıl boyunca... her saniyesini hatırlayarak, acı çekerek.',
   ],
   present: [
     'Altı yüz yıl geçti.',
-    'Zephara bir mezar oldu — halkı canavar, kralı lanet.',
+    'Zephara bir mezara döndü. Halkı canavar, kralı lanet.',
     'Ama bugün, kapılar yeniden açılıyor.',
-    'Ve sen... ilk adımı atan kişisin.',
+    'Ve ilk adımı... sen atıyorsun.',
   ],
 } as const;
 
@@ -775,7 +775,7 @@ const BG_CLASS: Record<Scene, string> = {
 
 const SCENE_LABELS: Record<Scene, string> = {
   darkness: 'Altı Yüz Yıl Önce',
-  king: 'Taht Salonu — Zephara',
+  king: 'Taht Salonu · Zephara',
   ritual: 'Ateş-i Kadim\'in Çekirdeği',
   catastrophe: 'Ritüelin Gecesi',
   corruption: 'Felaketin Ardından',

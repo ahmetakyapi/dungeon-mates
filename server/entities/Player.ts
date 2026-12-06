@@ -248,6 +248,9 @@ export class Player {
   private skill2CooldownTicks = 0;
   /** Kutsal Kalkan: remaining absorb and its clock. */
   private barrierHp = 0;
+  /** Güç Küreleri (server/PowerUpDirector.ts): Öfke ve Kritik Fırtınası. */
+  public powerAttackMult = 1;
+  public powerCrit = 0;
   private barrierTicks = 0;
   /** Sis Bombası: next hit is a guaranteed crit while this runs. */
   private ambushTicks = 0;
@@ -521,7 +524,7 @@ export class Player {
 
   /** Basic attack cooldown in ticks, weapon included. */
   getAttackCooldownTicks(): number {
-    const ms = CLASS_STATS[this.state.class].attackCooldown * this.getWeapon().cooldownMult;
+    const ms = CLASS_STATS[this.state.class].attackCooldown * this.getWeapon().cooldownMult * this.powerAttackMult;
     return Math.ceil(ms / (1000 / TICK_RATE));
   }
 
@@ -1415,7 +1418,7 @@ export class Player {
   /** Total crit chance and crit multiplier right now (power-curve model, bots, UI). */
   getCritStats(): { chance: number; multiplier: number } {
     const baseCrit = this.state.class === 'rogue' ? ROGUE_BASE_CRIT : 0;
-    const chance = baseCrit + this.talentBonuses.critChance + this.auraBuffs.critChance + this.blessingMods.critChance + this.metaBonuses.critChance;
+    const chance = baseCrit + this.talentBonuses.critChance + this.auraBuffs.critChance + this.blessingMods.critChance + this.metaBonuses.critChance + this.powerCrit;
     return { chance: Math.min(1, chance), multiplier: this.talentBonuses.critMultiplier };
   }
 
@@ -1997,7 +2000,7 @@ export class Player {
       return { isCrit: true, multiplier: this.talentBonuses.critMultiplier };
     }
     const baseCrit = this.state.class === 'rogue' ? ROGUE_BASE_CRIT : 0;
-    const totalCrit = baseCrit + this.talentBonuses.critChance + this.auraBuffs.critChance + this.blessingMods.critChance + this.metaBonuses.critChance;
+    const totalCrit = baseCrit + this.talentBonuses.critChance + this.auraBuffs.critChance + this.blessingMods.critChance + this.metaBonuses.critChance + this.powerCrit;
     if (totalCrit > 0 && Math.random() < totalCrit) {
       return { isCrit: true, multiplier: this.talentBonuses.critMultiplier };
     }

@@ -18,19 +18,72 @@
 
 import type { MonsterType } from './monsters';
 import { BOSS_RUSH_FLOORS, STORY_FLOORS } from './modes';
+import { BOSS_LAST_STAND_LINES } from './lore';
 
 /** Can oranı bu eşiklerin altına indikçe bossPhase 1, 2, 3… olur. */
 export const BOSS_PHASES: Partial<Record<MonsterType, readonly number[]>> = {
-  boss_forge_guardian: [0.66, 0.33],
-  boss_spider_queen: [0.66, 0.33],
-  boss_stone_warden: [0.65, 0.35],
-  boss_flame_knight: [0.6, 0.3],
-  boss_demon: [0.75, 0.5, 0.25],
-  boss_goblin_king: [0.5],
-  boss_hag: [0.66, 0.33],
-  boss_spriggan: [0.66, 0.33],
-  boss_cinder_dragon: [0.7, 0.35],
+  boss_forge_guardian: [0.66, 0.33, 0.12],
+  boss_spider_queen: [0.66, 0.33, 0.12],
+  boss_stone_warden: [0.65, 0.35, 0.12],
+  boss_flame_knight: [0.6, 0.3, 0.12],
+  boss_demon: [0.75, 0.5, 0.25, 0.1],
+  boss_goblin_king: [0.5, 0.15],
+  boss_hag: [0.66, 0.33, 0.12],
+  boss_spriggan: [0.66, 0.33, 0.12],
+  boss_cinder_dragon: [0.7, 0.35, 0.12],
 };
+
+/**
+ * Son faz her boss için "Çaresizlik": canının son dilimi. Burada boss imza
+ * hamlesini döngüye sokar, hızlanır — dövüşün en zor ve en kısa anı. Faz
+ * numarası `bossPhaseCount(type) - 1`.
+ */
+export function isDesperationPhase(type: MonsterType, phase: number): boolean {
+  const steps = BOSS_PHASES[type];
+  return !!steps && steps.length >= 2 && phase >= steps.length;
+}
+
+/**
+ * Faz geçişi: boss kükrer, çevresini iter, yardımcılarını çağırır ve bu kadar
+ * tick'lik bir an boyunca gelen hasarın yalnız `BOSS_PHASE_SHIFT_DAMAGE_TAKEN`
+ * kadarını alır — patlama hasarıyla bir fazı atlamak mümkün olmasın. İstemci
+ * (`MonsterState.phaseShift`) bu anı başlık kartı ve kamera vuruşu için okur.
+ */
+export const BOSS_PHASE_SHIFT_TICKS = 30;
+export const BOSS_PHASE_SHIFT_DAMAGE_TAKEN = 0.25;
+export const BOSS_ROAR_RADIUS = 2.8;
+export const BOSS_ROAR_ARM_TICKS = 16;
+export const BOSS_ROAR_DAMAGE_MULT = 0.5;
+
+/** Faz geçişinde çağrılan yardımcılar (takım fazlalığı kadar bir fazlası). */
+export const BOSS_PHASE_ADDS: Partial<Record<MonsterType, { type: MonsterType; count: number }>> = {
+  boss_forge_guardian: { type: 'skeleton', count: 2 },
+  boss_spider_queen: { type: 'grave_hound', count: 2 },
+  boss_stone_warden: { type: 'crystal_golem', count: 1 },
+  boss_flame_knight: { type: 'ember_elemental', count: 1 },
+  boss_demon: { type: 'dark_knight', count: 1 },
+  boss_goblin_king: { type: 'goblin', count: 1 },
+  boss_hag: { type: 'dark_nun', count: 1 },
+  boss_spriggan: { type: 'deep_spawner', count: 1 },
+  boss_cinder_dragon: { type: 'heresiarch', count: 1 },
+};
+
+/** Faz başlık kartı: "II · Ağ Tarlası". İndeks = bossPhase. */
+export const BOSS_PHASE_NAMES: Partial<Record<MonsterType, readonly string[]>> = {
+  boss_forge_guardian: ['Ocak Uyanıyor', 'Kıvılcım Yağmuru', 'Ocak Hattı', 'Son Döküm'],
+  boss_spider_queen: ['Kraliçenin Ağı', 'Ağ Tarlası', 'Tavandan İniş', 'Zehirli Taç'],
+  boss_stone_warden: ['Taş Bahçe', 'Mühür Taşları', 'Toprak Dalgası', 'Bahçe Çöküyor'],
+  boss_flame_knight: ['Kor Kılıç', 'Kor Mührü', 'Kor Kasırgası', 'Söndürülemez'],
+  boss_demon: ['Taht Salonu', 'Ateş-i Kadim', 'Haç Alevi', 'Kadim Halkalar', 'Son Nefes'],
+  boss_goblin_king: ['Yağmacı', 'Yağma Çağrısı', 'Son Yağma'],
+  boss_hag: ['Kazan Lekesi', 'Üçlü Lanet', 'Kukla Pazarı', 'Kazan Taşıyor'],
+  boss_spriggan: ['Kök Mızrağı', 'Tohum', 'Spor Bulutu', 'Diken Taç'],
+  boss_cinder_dragon: ['Alev Nefesi', 'Kanat Çırpışı', 'Kor Yağmuru', 'Gök Yanıyor'],
+};
+
+export function bossPhaseName(type: MonsterType, phase: number): string {
+  return BOSS_PHASE_NAMES[type]?.[phase] ?? '';
+}
 
 /** Bu can oranındaki faz numarası. */
 export function bossPhaseAt(type: MonsterType, hpRatio: number): number {
@@ -56,7 +109,11 @@ export const BOSS_ENRAGE_MAX_STACKS = 10;
 /** Bekçilerin sayacı daha kısa: can havuzları da küçük. */
 export const MINIBOSS_ENRAGE_AFTER_TICKS = 2200;
 
-/** Üç ve dört kişilik takımda mekaniğe eklenen fazlalık (alan, yardımcı…). */
+/**
+ * Takımın yardımcı/alan fazlalığı: kalabalık takım daha çok can değil, daha çok
+ * iş görür — iki "Mühür Taşı" yerine üç, iki damga yerine üç. Zorluk
+ * (`DifficultyDef.bossExtra`) ve Derin Zindan bunun üstüne biner.
+ */
 export function partyExtra(partySize: number): number {
   return partySize >= 4 ? 2 : partySize >= 3 ? 1 : 0;
 }
@@ -230,6 +287,59 @@ export const BOSS_TUNING = {
   },
   /** Bütün alan mekaniklerinde kalıcı alev/zehir hasarının aralığı. */
   lingerTickInterval: 10,
+
+  // --- Üçüncü tur: imza hamleleri ve Çaresizlik ---
+  /** Ocak Muhafızı: her ezişten sonra dışa yürüyen iki halka (Örs Dalgası). */
+  forgeWaveRings: 2,
+  forgeWaveDamageMult: 0.65,
+  /** Ocak Muhafızı faz 2+: dönen döküm şeridi (saat yelkovanı gibi). */
+  forgeSweepCooldown: 220,
+  forgeSweepArms: 8,
+  forgeSweepStepTicks: 5,
+  forgeSweepLength: 7.5,
+  /** Selvira faz 1+: yumurta keseleri — kırılmazsa yavru döker. */
+  queenSacCooldown: 330,
+  queenSacCount: 2,
+  /** Selvira Çaresizlik: dönen zehir şeritleri. */
+  queenVenomCooldown: 150,
+  queenVenomArms: 6,
+  /** Taş Muhafız faz 1+: Mühür Taşları yaşadıkça kalkanı kalkmaz. */
+  wardenSealCount: 2,
+  wardenSealHpMult: 0.55,
+  wardenSealReplantTicks: 600,
+  /** Taş Muhafız faz 2+: Toprak Dalgası. */
+  wardenWaveCooldown: 210,
+  wardenWaveRings: 3,
+  /** Alev Şövalyesi faz 1+: Kor Mührü (oyuncunun peşinden yürüyen damga). */
+  knightBrandCooldown: 260,
+  knightBrandRadius: 2.2,
+  knightBrandArmTicks: 54,
+  knightBrandLockTicks: 14,
+  /** Alev Şövalyesi faz 2+: Kor Kasırgası — dönen üç kol. */
+  knightCycloneCooldown: 240,
+  knightCycloneArms: 3,
+  knightCycloneSteps: 6,
+  knightCycloneStepTicks: 5,
+  /** Karanmir faz 2+: Ateş-i Kadim Damgası. */
+  demonBrandCooldown: 240,
+  /** Karanmir faz 3+: Kadim Halkalar. */
+  demonWaveCooldown: 200,
+  demonWaveRings: 4,
+  /** Karanmir Çaresizlik (Son Nefes): her şey hızlanır, gök yağar. */
+  demonLastRainInterval: 44,
+  demonLastSweepCooldown: 130,
+  /** Gorbak Reis: varil yuvarla. */
+  goblinBarrelCooldown: 170,
+  goblinBarrelLength: 9,
+  /** Bekçilerin Çaresizlik imzası — ortak çember dalgası. */
+  keeperWaveCooldown: 170,
+  /** Çaresizlikte bütün mekanik bekleme sürelerinin akış hızı. */
+  desperationHaste: 1.35,
+  desperationAttackMult: 1.2,
+  desperationSpeedMult: 1.2,
+  /** Derin Zindan boss'u: hiçlik çatlakları. */
+  abyssRiftCooldown: 220,
+  abyssRiftArms: 3,
 } as const;
 
 // --- Kim nerede ---
@@ -298,7 +408,7 @@ export const BOSS_MINION: Partial<Record<MonsterType, MonsterType>> = {
 };
 
 /** Faz geçişinde boss'un söylediği tek satır (faz numarasına göre). */
-export const BOSS_PHASE_LINES: Partial<Record<MonsterType, Readonly<Record<number, string>>>> = {
+const BASE_PHASE_LINES: Partial<Record<MonsterType, Readonly<Record<number, string>>>> = {
   boss_demon: {
     1: 'Acı... her yeri sarıyor...',
     2: 'Ateş! Daha fazla ateş!',
@@ -336,6 +446,18 @@ export const BOSS_PHASE_LINES: Partial<Record<MonsterType, Readonly<Record<numbe
     2: 'Gök yanıyor!',
   },
 };
+
+/** Faz satırları; son faz (Çaresizlik) satırı shared/lore.ts'ten gelir. */
+export const BOSS_PHASE_LINES: Partial<Record<MonsterType, Readonly<Record<number, string>>>> = (() => {
+  const out: Partial<Record<MonsterType, Record<number, string>>> = {};
+  for (const type of Object.keys(BOSS_PHASES) as MonsterType[]) {
+    const lines: Record<number, string> = { ...(BASE_PHASE_LINES[type] ?? {}) };
+    const last = BOSS_LAST_STAND_LINES[type];
+    if (last) lines[bossPhaseCount(type) - 1] = last;
+    out[type] = lines;
+  }
+  return out;
+})();
 
 /** Boss Koşusu aşamasının kat numarası geçerli mi (denetimler için). */
 export function bossRushPoolComplete(): boolean {

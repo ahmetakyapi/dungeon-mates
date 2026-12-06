@@ -7,7 +7,7 @@
 //
 // Takas edici modifiye ediciler bunu değiştiriyor. Bir tarafı verip bir tarafı
 // alıyorlar, yani katı yalnızca zorlaştırmıyor, o katta nasıl oynadığını
-// değiştiriyorlar: Cam Kanon'da her dövüş kimin önce vurduğuna dönüşüyor,
+// değiştiriyorlar: Bıçak Sırtı'nda her dövüş kimin önce vurduğuna dönüşüyor,
 // Sürü'de tek hedefli build'ler tıkanırken alan hasarı parlıyor. Bir run'ın
 // diğerinden farklı hissetmesini sağlayan şey bu.
 // ==========================================
@@ -38,13 +38,13 @@ export const FLOOR_MODIFIERS: Record<FloorModifierId, FloorModifier> = {
   reduced_healing: { id: 'reduced_healing', name: 'Zayıf İyileşme', description: 'İksirler %50 daha az iyileştirir', kind: 'curse' },
   darkness: { id: 'darkness', name: 'Karanlık', description: 'Görüş mesafesi azaldı', kind: 'curse' },
   haste_monsters: { id: 'haste_monsters', name: 'Hızlı Düşmanlar', description: 'Canavarlar %30 daha hızlı', kind: 'curse' },
-  fragile: { id: 'fragile', name: 'Kırılgan', description: 'Alınan hasar %20 artırıldı', kind: 'curse' },
+  fragile: { id: 'fragile', name: 'Kırılgan', description: 'Aldığın hasar %20 artar', kind: 'curse' },
   drought: { id: 'drought', name: 'Kuraklık', description: 'Mana yenilenmesi yarıya indi', kind: 'curse' },
-  burning_ground: { id: 'burning_ground', name: 'Yanan Zemin', description: 'Rastgele zeminler tutuşuyor', kind: 'curse' },
+  burning_ground: { id: 'burning_ground', name: 'Yanan Zemin', description: 'Zemin yer yer tutuşur', kind: 'curse' },
 
   // --- takaslar: bir şey verir, bir şey alır ---
   glass_cannon: {
-    id: 'glass_cannon', name: 'Cam Kanon', kind: 'tradeoff',
+    id: 'glass_cannon', name: 'Bıçak Sırtı', kind: 'tradeoff',
     description: 'Verdiğin hasar %45 artar, aldığın hasar %35 artar',
   },
   swarm: {
@@ -53,7 +53,7 @@ export const FLOOR_MODIFIERS: Record<FloorModifierId, FloorModifier> = {
   },
   frenzy: {
     id: 'frenzy', name: 'Cinnet', kind: 'tradeoff',
-    description: 'Canavarlar %35 daha hızlı saldırır, %30 daha az vurur',
+    description: 'Canavarlar %35 daha hızlı saldırır ama %30 daha zayıf vurur',
   },
   brittle_foes: {
     id: 'brittle_foes', name: 'Çatlak Kabuk', kind: 'tradeoff',

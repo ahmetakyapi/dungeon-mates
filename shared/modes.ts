@@ -22,6 +22,10 @@
 //                               temizlik süre kazandırır (shared/time-rush.ts).
 //   cursed   Lanetli Sefer    : on kat, seferden önce lanet seçilir; ısı ödülü
 //                               büyütür (shared/curses.ts).
+//   abyss    Derin Zindan     : Karanmir yenilince açılır. 16-20. katlar (tema 6-10
+//                               döner), üç boss (Taş Muhafız, Alev Şövalyesi,
+//                               Karanmir) "hiçlik" düzeninde: ilk fazı atlar, hiçlik
+//                               çatlakları açar, fazları hızlıdır. Seviye 10 ile başla.
 // ==========================================
 
 import type { DifficultyId } from './difficulty';
@@ -29,7 +33,7 @@ import { HORDE_WAVES, HORDE_ELITE_EVERY, HORDE_BOSS_EVERY } from './horde';
 import { TIMERUSH_FLOORS, TIMERUSH_START_SEC } from './time-rush';
 import { CURSE_REWARD_PER_HEAT } from './curses';
 
-export type GameModeId = 'story' | 'endless' | 'bossrush' | 'horde' | 'timerush' | 'cursed' | 'daily' | 'weekly';
+export type GameModeId = 'story' | 'endless' | 'bossrush' | 'horde' | 'timerush' | 'cursed' | 'daily' | 'weekly' | 'abyss';
 
 export type GameModeDef = {
   id: GameModeId;
@@ -66,6 +70,21 @@ export const BOSS_RUSH_LEVEL_BY_FLOOR: Readonly<Record<number, number>> = { 3: 5
 /** Başlangıçta ve her boss'tan sonra verilen altın (dükkân için). */
 export const BOSS_RUSH_START_GOLD = 150;
 export const BOSS_RUSH_STAGE_GOLD = 110;
+
+// --- Derin Zindan (oyun sonrası) ---
+/** Derin Zindan'ın katları: tema katı `themeFloorOf` ile 6-10'a döner. */
+export const ABYSS_FIRST_FLOOR = 16;
+export const ABYSS_LAST_FLOOR = 20;
+/** Boss katları: tema 7 (Taş Muhafız), 8 (Alev Şövalyesi), 10 (Karanmir, final). */
+export const ABYSS_BOSS_FLOORS: readonly number[] = [17, 18, 20];
+export const ABYSS_START_LEVEL = 10;
+export const ABYSS_START_GOLD = 220;
+/** 10. katın değerleri üstüne: ilk Derin katta bu çarpan, sonra kat başına artış. */
+export const ABYSS_HP_MULT = 1.3;
+export const ABYSS_HP_STEP = 0.08;
+export const ABYSS_ATTACK_MULT = 1.18;
+export const ABYSS_ATTACK_STEP = 0.05;
+export const ABYSS_MODIFIERS = 2;
 
 // --- Günlük Sefer ---
 export const DAILY_DIFFICULTY: DifficultyId = 'hard';
@@ -109,8 +128,13 @@ export const GAME_MODES: Record<GameModeId, GameModeDef> = {
   daily: {
     id: 'daily', name: 'Günlük Sefer', color: '#38bdf8',
     description: 'Bugünün zindanı herkes için aynı. Bir gün, bir harita.',
-    rules: `${STORY_FLOORS} kat · tarihe bağlı harita ve modifiye ediciler · zorluk sabit`,
+    rules: `${STORY_FLOORS} kat · tarihe bağlı harita ve kat etkileri · zorluk sabit`,
     fixedDifficulty: DAILY_DIFFICULTY,
+  },
+  abyss: {
+    id: 'abyss', name: 'Derin Zindan', color: '#8b5cf6',
+    description: 'Karanmir düştü; Ateş-i Kadim\'in kökü daha aşağıda. Beş kat, hiçlik düzeninde üç boss.',
+    rules: `${ABYSS_LAST_FLOOR - ABYSS_FIRST_FLOOR + 1} kat · ${ABYSS_BOSS_FLOORS.length} boss · seviye ${ABYSS_START_LEVEL} ile başla · Karanmir'i yenince açılır`,
   },
   weekly: {
     id: 'weekly', name: 'Haftalık Sefer', color: '#34d399',
@@ -120,7 +144,10 @@ export const GAME_MODES: Record<GameModeId, GameModeDef> = {
   },
 } as const;
 
-export const MODE_ORDER: readonly GameModeId[] = ['story', 'endless', 'bossrush', 'horde', 'timerush', 'cursed', 'daily', 'weekly'];
+export const MODE_ORDER: readonly GameModeId[] = ['story', 'endless', 'bossrush', 'horde', 'timerush', 'cursed', 'daily', 'weekly', 'abyss'];
+
+/** Hikâyeyi bitirmeden seçilemeyen modlar (ModePicker kilidi; sunucu da reddetmez, kilit yereldir). */
+export const POSTGAME_MODES: ReadonlySet<GameModeId> = new Set<GameModeId>(['abyss']);
 export const DEFAULT_MODE: GameModeId = 'story';
 
 export function isGameModeId(value: unknown): value is GameModeId {
@@ -148,12 +175,14 @@ export function loopOf(floor: number): number {
 }
 
 export function firstFloor(mode: GameModeId): number {
+  if (mode === 'abyss') return ABYSS_FIRST_FLOOR;
   return mode === 'bossrush' ? BOSS_RUSH_FLOORS[0] : 1;
 }
 
 /** Bu kattan sonra gelen kat; sefer burada bitiyorsa null. */
 export function nextFloor(mode: GameModeId, floor: number): number | null {
   if (mode === 'endless') return floor + 1;
+  if (mode === 'abyss') return floor < ABYSS_LAST_FLOOR ? floor + 1 : null;
   // Kuşatma tek meydandır: kat ilerlemesi yok, sefer dalgalarla biter.
   if (mode === 'horde') return null;
   if (mode === 'timerush') return floor < TIMERUSH_FLOORS ? floor + 1 : null;
@@ -173,15 +202,18 @@ export function isBossFloor(mode: GameModeId, floor: number): boolean {
   if (mode === 'bossrush') return true;
   if (mode === 'horde') return false;
   if (mode === 'timerush') return floor === TIMERUSH_FLOORS;
+  if (mode === 'abyss') return ABYSS_BOSS_FLOORS.includes(floor);
   if (floor <= STORY_FLOORS) return STORY_BOSS_FLOORS.includes(floor);
   return mode === 'endless' && floor % ENDLESS_BOSS_EVERY === 0;
 }
 
 /** 10. katın değerleri üstüne binen sonsuz mod çarpanları (kat ≤ 10 için 1). */
-export function endlessHpMult(floor: number): number {
+export function endlessHpMult(floor: number, mode?: GameModeId): number {
+  if (mode === 'abyss') return ABYSS_HP_MULT + Math.max(0, floor - ABYSS_FIRST_FLOOR) * ABYSS_HP_STEP;
   return floor <= STORY_FLOORS ? 1 : Math.pow(ENDLESS_HP_GROWTH, floor - STORY_FLOORS);
 }
-export function endlessAttackMult(floor: number): number {
+export function endlessAttackMult(floor: number, mode?: GameModeId): number {
+  if (mode === 'abyss') return ABYSS_ATTACK_MULT + Math.max(0, floor - ABYSS_FIRST_FLOOR) * ABYSS_ATTACK_STEP;
   return floor <= STORY_FLOORS ? 1 : Math.pow(ENDLESS_ATTACK_GROWTH, floor - STORY_FLOORS);
 }
 
@@ -190,6 +222,7 @@ export function modifierCount(mode: GameModeId, floor: number): number {
   if (mode === 'bossrush' || mode === 'horde' || mode === 'timerush') return 0;
   // Haftalık Sefer: kat başına çekiliş yok, haftanın sabit üçlüsü geçerli.
   if (mode === 'weekly') return 0;
+  if (mode === 'abyss') return ABYSS_MODIFIERS;
   if (floor > STORY_FLOORS) {
     return Math.min(
       ENDLESS_MODIFIER_CAP,
@@ -207,6 +240,7 @@ export function bossRushStage(floor: number): number {
 /** HUD ve oyun sonu için ilerleme etiketi: "Kat 3/10", "Derinlik 14", "Boss 2/5". */
 export function floorLabel(mode: GameModeId, floor: number): string {
   if (mode === 'endless') return `Derinlik ${floor}`;
+  if (mode === 'abyss') return `Derin Kat ${floor - ABYSS_FIRST_FLOOR + 1}/${ABYSS_LAST_FLOOR - ABYSS_FIRST_FLOOR + 1}`;
   if (mode === 'horde') return 'Kuşatma';
   if (mode === 'timerush') return `Kat ${floor}/${TIMERUSH_FLOORS}`;
   if (mode === 'bossrush') return `Boss ${Math.max(1, bossRushStage(floor))}/${BOSS_RUSH_FLOORS.length}`;
@@ -217,6 +251,9 @@ export function floorLabel(mode: GameModeId, floor: number): string {
 export function floorProgress(mode: GameModeId, floor: number): { step: number; total: number } {
   if (mode === 'bossrush') return { step: Math.max(1, bossRushStage(floor)), total: BOSS_RUSH_FLOORS.length };
   if (mode === 'horde') return { step: 1, total: 1 };
+  if (mode === 'abyss') {
+    return { step: Math.max(1, floor - ABYSS_FIRST_FLOOR + 1), total: ABYSS_LAST_FLOOR - ABYSS_FIRST_FLOOR + 1 };
+  }
   if (mode === 'timerush') return { step: Math.min(TIMERUSH_FLOORS, floor), total: TIMERUSH_FLOORS };
   return { step: themeFloorOf(floor), total: STORY_FLOORS };
 }

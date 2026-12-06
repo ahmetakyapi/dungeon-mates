@@ -32,7 +32,7 @@ export const CURSES: Record<CurseId, CurseDef> = {
   dry_flasks: { id: 'dry_flasks', name: 'Kuru Matara', description: 'İksirler kademe başına %30 daha az doldurur', maxRank: 2, heat: 1, color: '#f472b6' },
   elite_shadow: { id: 'elite_shadow', name: 'Seçkin Gölge', description: 'Elit çıkma şansı kademe başına ×1,5', maxRank: 2, heat: 1, color: '#c084fc' },
   swift_foes: { id: 'swift_foes', name: 'Çevik Düşman', description: 'Canavarlar kademe başına %10 daha hızlı', maxRank: 2, heat: 1, color: '#38bdf8' },
-  endless_waves: { id: 'endless_waves', name: 'Bitmeyen Dalga', description: 'Savaş odalarına bir takviye dalgası daha', maxRank: 1, heat: 2, color: '#a3e635' },
+  endless_waves: { id: 'endless_waves', name: 'Bitmeyen Dalga', description: 'Savaş odalarına fazladan bir takviye dalgası', maxRank: 1, heat: 2, color: '#a3e635' },
   leaky_purse: { id: 'leaky_purse', name: 'Delik Kese', description: 'Düşen altın kademe başına %25 az', maxRank: 2, heat: 1, color: '#facc15' },
   sleepless: { id: 'sleepless', name: 'Uykusuz', description: 'Katlar arasında can ve mana yenilenmez', maxRank: 1, heat: 1, color: '#94a3b8' },
 };

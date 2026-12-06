@@ -95,7 +95,7 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
             <Icon name="scale" size={32} />
           </span>
           <div className="min-w-0 flex-1 basis-[240px]">
-            <h2 id="shop-title" className="gu-title gu-title--md">Vezneci Arin</h2>
+            <h2 id="shop-title" className="gu-title gu-title--md">Tüccar Arin</h2>
             <p className="gu-text mt-1.5 italic">&ldquo;{merchantLine(floor)}&rdquo;</p>
           </div>
           <div className="flex items-center gap-2">

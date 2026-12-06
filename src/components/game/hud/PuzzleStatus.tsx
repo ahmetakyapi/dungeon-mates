@@ -123,7 +123,7 @@ export function PuzzleStatus({ room, state: s, tick }: PuzzleStatusProps) {
         {s.status === PUZZLE_FAILED && (
           <p className="mt-0.5 flex items-center gap-2 text-[14px] text-[color:var(--gu-dim)]">
             <Icon name="lock" size={16} color="#9ca3af" />
-            Fırsat kaçtı — sandık mühürlendi, yolun açık
+            Fırsat kaçtı, sandık mühürlendi. Yolun açık.
           </p>
         )}
       </Panel>

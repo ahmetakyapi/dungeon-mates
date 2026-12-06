@@ -29,6 +29,12 @@ import {
   bossPhaseAt,
   isMiniBoss,
   partyExtra,
+  isDesperationPhase,
+  BOSS_PHASE_SHIFT_TICKS,
+  BOSS_PHASE_ADDS,
+  BOSS_ROAR_RADIUS,
+  BOSS_ROAR_ARM_TICKS,
+  BOSS_ROAR_DAMAGE_MULT,
   type DangerKind,
   type DamageType,
 } from '../../shared/types';
@@ -52,8 +58,7 @@ type PlayerRef = { id: string; position: Vec2; alive: boolean };
  */
 export function bossTick(m: MonsterContext, engaged: boolean): number {
   const type = m.state.type as MonsterType;
-  const phase = bossPhaseAt(type, m.state.hp / m.state.maxHp);
-  if (phase > m.state.bossPhase) m.state.bossPhase = phase;
+  bossPhaseUpdate(m);
 
   if (engaged) m.combatTicks += 1;
   const after = isMiniBoss(type) ? MINIBOSS_ENRAGE_AFTER_TICKS : BOSS_ENRAGE_AFTER_TICKS;
@@ -70,6 +75,76 @@ export function bossTick(m: MonsterContext, engaged: boolean): number {
     }
   }
   return m.state.bossPhase;
+}
+
+/**
+ * Advance the phase from health (never backwards). Runs every tick from
+ * Monster.step for every boss — before an attack in flight can return early —
+ * and again from bossTick (idempotent).
+ */
+export function bossPhaseUpdate(m: MonsterContext): void {
+  const type = m.state.type as MonsterType;
+  let phase = bossPhaseAt(type, m.state.hp / m.state.maxHp);
+  // Derin Zindan bosses skip the opening phase: they start where the story fight got hard.
+  if (m.abyssal && phase < 1) phase = 1;
+  if (phase <= m.state.bossPhase) return;
+  const first = m.state.bossPhase === 0 && phase === 1 && m.abyssal && m.combatTicks === 0;
+  m.state.bossPhase = phase;
+  if (!first) phaseShift(m, type, phase);
+}
+
+/**
+ * The phase-change beat: the boss plants and roars (a short ring pushes the
+ * party out of melee), calls its phase adds, leaves a power-up orb, and — on
+ * the last phase — speeds every clock up (Çaresizlik).
+ */
+function phaseShift(m: MonsterContext, type: MonsterType, phase: number): void {
+  m.phaseShiftTicks = BOSS_PHASE_SHIFT_TICKS;
+  m.dangerRequests.push({
+    kind: 'void', shape: DANGER_CIRCLE, x: m.state.position.x, y: m.state.position.y,
+    radius: BOSS_ROAR_RADIUS, armTicks: BOSS_ROAR_ARM_TICKS,
+    damage: Math.floor(m.scaledAttack * BOSS_ROAR_DAMAGE_MULT), damageType: 'fire',
+  });
+  const adds = BOSS_PHASE_ADDS[type];
+  if (adds) {
+    const count = adds.count + bossExtra(m);
+    for (let i = 0; i < count; i++) {
+      m.summonRequests.push({
+        type: adds.type, count: 1, hpMult: isMiniBoss(type) ? 0.7 : 0.85,
+        elite: Math.random() < m.tierEliteAddChance,
+      });
+    }
+  }
+  m.powerDrops += 1;
+  if (isDesperationPhase(type, phase) && !m.desperate) {
+    m.desperate = true;
+    m.abilityHaste = Math.min(1.95, m.abilityHaste * BOSS_TUNING.desperationHaste);
+    m.scaledAttack = Math.floor(m.scaledAttack * BOSS_TUNING.desperationAttackMult);
+    if (m.enrageBaseAttack > 0) m.enrageBaseAttack = Math.floor(m.enrageBaseAttack * BOSS_TUNING.desperationAttackMult);
+    m.floorSpeedMultiplier *= BOSS_TUNING.desperationSpeedMult;
+  }
+}
+
+/**
+ * How many extra shapes / adds a pattern gets: party size, the difficulty tier
+ * (Kâbus +1) and Derin Zindan (+1). Never more read time lost — only more work.
+ */
+export function bossExtra(m: MonsterContext): number {
+  return partyExtra(m.partySize) + m.tierBossExtra + (m.abyssal ? 1 : 0);
+}
+
+/**
+ * Derin Zindan remix: void rifts open from the boss in a slow rotating fan —
+ * on top of whatever the boss is doing. They are long and thin and the gaps
+ * are wide; the point is to make every other pattern harder to dodge lazily.
+ */
+export function abyssRifts(m: MonsterContext, tiles: TileType[][]): void {
+  const base = Math.random() * Math.PI * 2;
+  const arms = BOSS_TUNING.abyssRiftArms + (m.desperate ? 1 : 0);
+  lanesFrom(m, tiles, arms, base, {
+    kind: 'void', length: 9, halfWidth: 0.45, armTicks: 26,
+    damage: Math.floor(m.scaledAttack * 0.6), damageType: 'fire',
+  });
 }
 
 type BlastOpts = {

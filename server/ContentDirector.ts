@@ -17,17 +17,23 @@
 import { nanoid } from 'nanoid';
 import type { Monster } from './entities/Monster';
 import type { Player } from './entities/Player';
-import type { DangerRequest } from './entities/MonsterAI';
+import { type DangerRequest, scaleTelegraph } from './entities/MonsterAI';
+import { PowerUpDirector } from './PowerUpDirector';
 import {
   MONSTER_BEHAVIOR,
   MONSTER_ROLE,
   DANGER_CIRCLE,
   DANGER_LINE,
+  DANGER_RING,
   dangerContains,
   isBossMonster,
+  canBeElite,
+  themeFloorOf,
+  type LootState,
   bossLore,
   type DangerState,
   type DamageType,
+  type DifficultyDef,
   type DungeonRoom,
   type MonsterType,
   type TileType,
@@ -57,7 +63,17 @@ export interface ContentHost {
   dropTreasure(pos: Vec2, goldMult: number, withBoost: boolean): void;
   announce(text: string): void;
   bossSay(monsterId: string, bossType: string, line: string, phase: number): void;
+  /** The room's difficulty tier: telegraph length, ability haste, boss extras. */
+  difficulty(): DifficultyDef;
+  /** Show a green heal number over a monster. */
+  healNumber(monsterId: string, amount: number): void;
+  /** Loot on the ground (Mıknatıs pulls gold). */
+  lootItems(): Map<string, LootState> | undefined;
 }
+
+/** Player knockback decay per tick (Player.ts) — the hook pull is solved against it. */
+const PLAYER_KB_DECAY = 0.82;
+const HOOK_PULL_TICKS = 8;
 
 type Danger = {
   state: DangerState;
@@ -88,9 +104,19 @@ export class ContentDirector {
   /** Bekçi rooms whose intro line has been spoken. */
   private readonly introduced = new Set<string>();
 
-  constructor(private readonly host: ContentHost) {}
+  /** Güç Küreleri: drops from elites, champions and boss phase changes. */
+  readonly powerups: PowerUpDirector;
+
+  constructor(private readonly host: ContentHost) {
+    this.powerups = new PowerUpDirector({
+      players: host.players,
+      monsters: host.monsters,
+      lootItems: () => host.lootItems(),
+    });
+  }
 
   clear(): void {
+    this.powerups.clear();
     this.dangers.clear();
     this.record = {};
     this.recordDirty = false;
@@ -125,12 +151,16 @@ export class ContentDirector {
     const dirX = req.dirX ?? 1;
     const dirY = req.dirY ?? 0;
     const mag = Math.sqrt(dirX * dirX + dirY * dirY) || 1;
-    const arm = Math.max(1, Math.floor(req.armTicks));
+    // Difficulty scales how long a damaging shape is shown before it hits —
+    // never below the floor in shared/difficulty.ts (TELEGRAPH_MIN_TICKS).
+    const harmful = (req.damage ?? 0) > 0;
+    const baseArm = Math.max(1, Math.floor(req.armTicks));
+    const arm = harmful ? scaleTelegraph(baseArm, this.host.difficulty().telegraphMult) : baseArm;
     const linger = Math.max(0, Math.floor(req.lingerTicks ?? 0));
     const state: DangerState = {
       id: `dz_${nanoid(8)}`,
       kind: req.kind,
-      shape: line ? DANGER_LINE : DANGER_CIRCLE,
+      shape: line ? DANGER_LINE : req.shape === DANGER_RING ? DANGER_RING : DANGER_CIRCLE,
       position: { x: req.x, y: req.y },
       radius: req.radius,
       dirX: line ? dirX / mag : 0,
@@ -141,6 +171,11 @@ export class ContentDirector {
       lingerLeft: linger,
       lingerTotal: linger,
     };
+    if (req.shape === DANGER_RING) state.inner = Math.max(0, Math.min(req.radius - 0.2, req.inner ?? 0));
+    if (req.followId) {
+      state.followId = req.followId;
+      state.lockAt = Math.max(1, Math.floor(req.lockTicks ?? 10));
+    }
     this.dangers.set(state.id, {
       state, ownerId,
       damage: Math.max(0, Math.floor(req.damage ?? 0)),
@@ -161,6 +196,7 @@ export class ContentDirector {
   /** Per tick, after the monsters have moved: arm, hit, linger, expire. */
   update(): void {
     this.tickCount += 1;
+    this.powerups.update();
     if (this.tickCount % SUPPORT_INTERVAL === 0) this.updateSupport();
     if (this.dangers.size === 0) return;
 
@@ -168,6 +204,15 @@ export class ContentDirector {
       const s = d.state;
       if (s.armLeft > 0) {
         s.armLeft -= 1;
+        // Brand: walks with its player until the lock, then stays put.
+        if (s.followId !== undefined && s.armLeft > (s.lockAt ?? 0)) {
+          const p = this.host.players.get(s.followId);
+          if (p && p.state.alive) {
+            s.position.x = p.state.position.x;
+            s.position.y = p.state.position.y;
+            this.recordDirty = true;
+          }
+        }
         if (s.armLeft > 0) continue;
         // The hit: whoever is inside the shape right now.
         this.strike(d, d.damage, true);
@@ -227,6 +272,25 @@ export class ContentDirector {
 
   /** Called for every active monster right after its update(). */
   afterMonsterUpdate(monster: Monster): void {
+    const tier = this.host.difficulty();
+    if (monster.tierApplied !== tier) monster.applyTier(tier);
+    if (monster.allyHeals.length > 0) {
+      for (const heal of monster.allyHeals) this.healAllies(monster, heal.x, heal.y, heal.radius, heal.fraction);
+      monster.allyHeals = [];
+    }
+    if (monster.powerDrops > 0) {
+      const room = this.host.findRoom(monster.roomId);
+      for (let i = 0; i < monster.powerDrops; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const at = { x: monster.state.position.x + Math.cos(angle) * 3, y: monster.state.position.y + Math.sin(angle) * 3 };
+        this.powerups.drop(room ? this.host.safePoint(room, at) : monster.state.position);
+      }
+      monster.powerDrops = 0;
+    }
+    if (monster.hookPulls.length > 0) {
+      for (const pull of monster.hookPulls) this.pullPlayer(monster, pull.playerId, pull.x, pull.y, pull.damage);
+      monster.hookPulls = [];
+    }
     if (monster.dangerRequests.length > 0) {
       for (const req of monster.dangerRequests) this.spawnDanger(req, monster.state.id);
       monster.dangerRequests = [];
@@ -265,6 +329,7 @@ export class ContentDirector {
               add.state.maxHp = Math.max(1, Math.floor(add.state.maxHp * req.hpMult));
               add.state.hp = add.state.maxHp;
             }
+            if (req.elite && canBeElite(req.type)) add.makeElite(themeFloorOf(this.host.getFloor()));
             if (req.bound) {
               add.summonerId = monster.state.id;
               add.state.tetherId = monster.state.id;
@@ -280,6 +345,40 @@ export class ContentDirector {
       this.introduced.add(monster.state.id);
       this.introduceMiniBoss(monster);
     }
+  }
+
+  /** Kara Rahibe's prayer: every monster in the circle closes some wounds. Never a boss. */
+  private healAllies(source: Monster, x: number, y: number, radius: number, fraction: number): void {
+    for (const m of this.host.monsters.values()) {
+      if (!m.state.alive || m.roomId !== source.roomId || isBossMonster(m.state.type)) continue;
+      if (m.state.hp >= m.state.maxHp) continue;
+      const dx = m.state.position.x - x;
+      const dy = m.state.position.y - y;
+      if (dx * dx + dy * dy > radius * radius) continue;
+      const amount = Math.min(m.state.maxHp - m.state.hp, Math.ceil(m.state.maxHp * fraction));
+      m.state.hp += amount;
+      this.host.healNumber(m.state.id, amount);
+    }
+  }
+
+  /**
+   * Zincirli Dev's chain: hurt the player and drag them toward (x, y). A dodge
+   * roll (or any CC immunity) slips the chain entirely.
+   */
+  private pullPlayer(source: Monster, playerId: string, x: number, y: number, damage: number): void {
+    const p = this.host.players.get(playerId);
+    if (!p || !p.state.alive || !p.canBeCrowdControlled()) return;
+    const landed = this.host.hurtPlayer(p, damage, source.state.id, {
+      fromX: source.state.position.x, fromY: source.state.position.y, shake: 0.6,
+    });
+    if (!landed || !p.state.alive) return;
+    const dx = x - p.state.position.x;
+    const dy = y - p.state.position.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 0.3) return;
+    // Solve the knockback speed that covers `dist` in HOOK_PULL_TICKS ticks.
+    const strength = dist * 20 * (1 - PLAYER_KB_DECAY) / (1 - Math.pow(PLAYER_KB_DECAY, HOOK_PULL_TICKS));
+    p.applyKnockback(dx, dy, strength, HOOK_PULL_TICKS);
   }
 
   /** A Bekçi outside a boss room has no intro card — it speaks instead. */
@@ -302,6 +401,10 @@ export class ContentDirector {
     for (const m of this.host.monsters.values()) {
       if (!m.state.alive) continue;
       const type = m.state.type;
+      if (type === 'dark_nun') {
+        this.pickHealTarget(m);
+        continue;
+      }
       if (type !== 'cursed_skull' && type !== 'cultist') continue;
 
       let best: Monster | null = null;
@@ -331,9 +434,32 @@ export class ContentDirector {
     }
   }
 
+  /** Kara Rahibe looks for the most wounded ally (not a boss, not another support). */
+  private pickHealTarget(m: Monster): void {
+    const cfg = MONSTER_BEHAVIOR.dark_nun;
+    let best: Monster | null = null;
+    let bestRatio: number = cfg.healThreshold;
+    for (const other of this.host.monsters.values()) {
+      if (other === m || !other.state.alive || other.roomId !== m.roomId || other.hidden) continue;
+      if (isBossMonster(other.state.type)) continue;
+      const ratio = other.state.hp / Math.max(1, other.state.maxHp);
+      if (ratio >= bestRatio) continue;
+      const dx = other.state.position.x - m.state.position.x;
+      const dy = other.state.position.y - m.state.position.y;
+      if (dx * dx + dy * dy > 12 * 12) continue;
+      bestRatio = ratio;
+      best = other;
+    }
+    m.supportTarget = best;
+  }
+
   /** Death hooks for the new types. Runs once per kill. */
   onMonsterKilled(monster: Monster): void {
     const type = monster.state.type;
+    if (!isBossMonster(type) && !monster.summonerId) {
+      this.powerups.rollDrop(monster.state.position,
+        monster.state.championName ? 'champion' : monster.state.isElite ? 'elite' : 'normal');
+    }
     if (type === 'plague_zombie') {
       const cfg = MONSTER_BEHAVIOR.plague_zombie;
       this.spawnDanger({

@@ -27,11 +27,16 @@ export type DangerKind =
   | 'rock'    // göçük — sersemletir
   | 'root'    // kök — yere bağlar
   | 'hex'     // lanet lekesi — yavaşlatır, yakar
-  | 'burrow'; // yerin altından / tavandan gelen şey
+  | 'burrow'  // yerin altından / tavandan gelen şey
+  | 'brand'   // damga: bir oyuncunun peşinden yürür, sonra onun üstünde patlar
+  | 'crystal' // kristal dalgası — halka halka dışarı yürür
+  | 'void';   // Ateş-i Kadim'in kökü (Derin Zindan): hiçlik çatlağı
 
 export const DANGER_CIRCLE = 0;
 export const DANGER_LINE = 1;
-export type DangerShape = typeof DANGER_CIRCLE | typeof DANGER_LINE;
+/** Halka: `radius` dış, `inner` iç yarıçap. İçi güvenli — dalganın arasında durulur. */
+export const DANGER_RING = 2;
+export type DangerShape = typeof DANGER_CIRCLE | typeof DANGER_LINE | typeof DANGER_RING;
 
 export type DangerState = {
   id: string;
@@ -51,6 +56,15 @@ export type DangerState = {
   /** Vurduktan sonra yerde kalacağı süre (kalan / toplam); 0 = kalmaz. */
   lingerLeft: number;
   lingerTotal: number;
+  /** Halkanın iç yarıçapı (yalnız DANGER_RING). */
+  inner?: number;
+  /**
+   * Damga: bu oyuncunun peşinden yürür; kurulmanın son `lockLeft` tick'inde
+   * durur ki kaçma payı kalsın. İstemci yalnız çizer.
+   */
+  followId?: string;
+  /** Takip bu tick sayısı kalınca biter (armLeft ≤ lockAt). */
+  lockAt?: number;
 };
 
 /** Bir noktanın alanın içinde olup olmadığı — sunucu ve denetimler aynı testi kullanır. */
@@ -58,6 +72,11 @@ export function dangerContains(d: DangerState, x: number, y: number): boolean {
   const dx = x - d.position.x;
   const dy = y - d.position.y;
   if (d.shape === DANGER_CIRCLE) return dx * dx + dy * dy <= d.radius * d.radius;
+  if (d.shape === DANGER_RING) {
+    const sq = dx * dx + dy * dy;
+    const inner = d.inner ?? 0;
+    return sq <= d.radius * d.radius && sq >= inner * inner;
+  }
   const along = dx * d.dirX + dy * d.dirY;
   if (along < 0 || along > d.length) return false;
   const across = Math.abs(-dx * d.dirY + dy * d.dirX);
@@ -75,4 +94,7 @@ export const DANGER_COLORS: Record<DangerKind, { arm: string; core: string; glow
   root: { arm: '#4ade80', core: '#86efac', glow: '#bbf7d0' },
   hex: { arm: '#c084fc', core: '#e9d5ff', glow: '#f5d0fe' },
   burrow: { arm: '#d97706', core: '#fbbf24', glow: '#fde68a' },
+  brand: { arm: '#dc2626', core: '#fb7185', glow: '#fecdd3' },
+  crystal: { arm: '#38bdf8', core: '#bae6fd', glow: '#f0f9ff' },
+  void: { arm: '#7c3aed', core: '#c4b5fd', glow: '#ede9fe' },
 };

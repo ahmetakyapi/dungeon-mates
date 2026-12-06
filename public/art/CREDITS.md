@@ -10,6 +10,23 @@ Kaynak: opengameart.org/users/justin-nichol
 Değişiklik: arka plan ve arkadaki disk kaldırıldı, kırpıldı, küçültüldü; bazı
 görsellerde renk tonu değiştirildi.
 
+Üçüncü canavar paketi, aynı yazarın "Cute Monsters" setlerinden (A-E, F-O, P-Z;
+CC-BY 4.0 / CC-BY 3.0, opengameart.org/users/justin-nichol):
+
+| Dosya | Kaynak görsel |
+|---|---|
+| `mon_grave_hound.webp` | Werewolf Cub |
+| `mon_dark_nun.webp` | Cabalist Nun |
+| `mon_chain_jailer.webp` | Sky Giant |
+| `mon_goblin_bombardier.webp` | Goblin Boomer |
+| `mon_deep_spawner.webp` | Deep Spawn |
+| `mon_rift_assassin.webp` | Deep Elf Assassin |
+| `mon_crystal_golem.webp` | Crystal Golem |
+| `mon_heresiarch.webp` | Heresiarch |
+| `mon_ember_elemental.webp` | Fire Elemental |
+
+Değişiklik: gri arka plan ve turuncu disk kaldırıldı, kırpıldı, 320 px'e küçültüldü.
+
 ## Zemin, Duvar ve Lav Dokuları (`world/`)
 
 Hepsi CC0 (kamu malı):

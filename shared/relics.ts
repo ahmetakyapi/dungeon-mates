@@ -210,7 +210,7 @@ export const RELICS: Readonly<Record<RelicId, RelicDef>> = {
   buz_kalbi: {
     id: 'buz_kalbi', name: 'Buz Kalbi', rarity: 'rare', tags: ['ice', 'shield'], icon: 'gem',
     effect: (r) => ({ stats: { defense: int(R(4, r)) }, procs: { chillOnHit: R(0.05, r), vsChilledPct: R(0.1, r) } }),
-    describe: (r) => `+${int(R(4, r))} savunma; vuruşların ${pct(R(0.05, r))} ihtimalle üşütür, üşümüş ya da donmuş düşmana hasarın ${pct(R(0.1, r))} artar`,
+    describe: (r) => `+${int(R(4, r))} savunma; vuruşların ${pct(R(0.05, r))} ihtimalle üşütür, üşüyen ya da donmuş düşmana hasarın ${pct(R(0.1, r))} artar`,
   },
   kis_ruhu: {
     id: 'kis_ruhu', name: 'Kış Ruhu', rarity: 'epic', tags: ['ice'], icon: 'moon',
@@ -220,7 +220,7 @@ export const RELICS: Readonly<Record<RelicId, RelicDef>> = {
   buzul_zirhi: {
     id: 'buzul_zirhi', name: 'Buzul Zırhı', rarity: 'rare', tags: ['ice', 'shield'], icon: 'armor',
     effect: (r) => ({ procs: { barrierEvery: 180, barrierPct: R(0.05, r), frostPulse: true } }),
-    describe: (r) => `9 saniyede bir canının ${pct(R(0.05, r))} oranında kalkan; kalkan gelirken yakındakileri üşütür`,
+    describe: (r) => `9 saniyede bir canının ${pct(R(0.05, r))} oranında kalkan kazanırsın; kalkan gelince yakındakiler üşür`,
   },
 
   // --- Zehir ---
@@ -259,7 +259,7 @@ export const RELICS: Readonly<Record<RelicId, RelicDef>> = {
   kan_kokusu: {
     id: 'kan_kokusu', name: 'Kan Kokusu', rarity: 'rare', tags: ['crit'], icon: 'drop',
     effect: (r) => ({ stats: { critChance: R(0.03, r) }, procs: { critHealPct: R(0.01, r) } }),
-    describe: (r) => `Kritik şansın ${pct(R(0.03, r))} artar; her kritik canının ${pct(R(0.01, r))}'ini yeniler`,
+    describe: (r) => `Kritik şansın ${pct(R(0.03, r))} artar; her kritik canını ${pct(R(0.01, r))} yeniler`,
   },
   olum_fermani: {
     id: 'olum_fermani', name: 'Ölüm Fermanı', rarity: 'epic', tags: ['crit'], icon: 'skull',
@@ -268,15 +268,15 @@ export const RELICS: Readonly<Record<RelicId, RelicDef>> = {
   },
   sans_zari: {
     id: 'sans_zari', name: 'Şans Zarı', rarity: 'legendary', tags: ['crit'], icon: 'star',
-    effect: (r) => ({ stats: { critChance: R(0.06, r), critMultiplier: R(0.25, r) } }),
-    describe: (r) => `Kritik şansın ${pct(R(0.06, r))}, kritik hasarın ${pct(R(0.25, r))} artar`,
+    effect: (r) => ({ stats: { critChance: R(0.06, r), critMultiplier: R(0.2, r) } }),
+    describe: (r) => `Kritik şansın ${pct(R(0.06, r))}, kritik hasarın ${pct(R(0.2, r))} artar`,
   },
 
   // --- Çağrı ---
   ruh_feneri: {
     id: 'ruh_feneri', name: 'Ruh Feneri', rarity: 'rare', tags: ['summon'], icon: 'ghost',
     effect: (r) => ({ procs: { wisps: 1, wispPower: R(0.13, r) } }),
-    describe: (r) => `Yanında bir ruh uçar ve yakındaki düşmana saldırır; temel saldırı hasarının ${pct(R(0.13, r))} oranında ek hasar`,
+    describe: (r) => `Yanında bir ruh uçar ve yakındaki düşmana saldırır; temel saldırının ${pct(R(0.13, r))} oranında vurur`,
   },
   kemik_muska: {
     id: 'kemik_muska', name: 'Kemik Muska', rarity: 'common', tags: ['summon'], icon: 'spark',
@@ -286,12 +286,12 @@ export const RELICS: Readonly<Record<RelicId, RelicDef>> = {
   golge_ikiz: {
     id: 'golge_ikiz', name: 'Gölge İkiz', rarity: 'epic', tags: ['summon', 'crit'], icon: 'user',
     effect: (r) => ({ procs: { wisps: 1, wispPower: R(0.08, r), wispCrit: true } }),
-    describe: (r) => `Bir ruh daha; ruhların senin kritik şansınla vurur, ruh hasarı temel saldırının ${pct(R(0.08, r))} oranında artar`,
+    describe: (r) => `Bir ruh daha; ruhlar senin kritik şansınla vurur, ruh hasarı temel saldırının ${pct(R(0.08, r))} oranında artar`,
   },
   ates_cini: {
     id: 'ates_cini', name: 'Ateş Cini', rarity: 'rare', tags: ['summon', 'fire'], icon: 'campfire',
     effect: (r) => ({ procs: { wisps: 1, wispPower: R(0.07, r), wispFire: true } }),
-    describe: (r) => `Bir ruh daha; ruhların ateşle vurup tutuşturur, ruh hasarı temel saldırının ${pct(R(0.07, r))} oranında artar`,
+    describe: (r) => `Bir ruh daha; ruhlar ateşle vurup tutuşturur, ruh hasarı temel saldırının ${pct(R(0.07, r))} oranında artar`,
   },
 
   // --- Kalkan ---
@@ -335,7 +335,7 @@ export const RELICS: Readonly<Record<RelicId, RelicDef>> = {
   kum_saati: {
     id: 'kum_saati', name: 'Kum Saati', rarity: 'epic', tags: ['speed', 'mana'], icon: 'clock',
     effect: (r) => ({ stats: { killRefund: R(0.1, r), ultimateCdr: R(0.08, r) } }),
-    describe: (r) => `Öldürmeler yeteneklerini çabuklaştırır; nihai yeteneğin ${pct(R(0.08, r))} daha sık`,
+    describe: (r) => `Öldürdükçe bekleme süreleri kısalır; ulti ${pct(R(0.08, r))} daha sık gelir`,
   },
   golge_pelerini: {
     id: 'golge_pelerini', name: 'Gölge Pelerini', rarity: 'rare', tags: ['speed'], icon: 'eye',
@@ -379,7 +379,7 @@ export const RELICS: Readonly<Record<RelicId, RelicDef>> = {
   can_bagi: {
     id: 'can_bagi', name: 'Can Bağı', rarity: 'epic', tags: ['coop'], icon: 'heart', partyOnly: true,
     effect: (r) => ({ procs: { killHealAllies: R(0.025, r), nearAllyDamageTaken: -R(0.06, r) } }),
-    describe: (r) => `Öldürünce yakındaki dostlar canının ${pct(R(0.025, r))}'ini yeniler; dost yanındayken ${pct(R(0.06, r))} az hasar alırsın`,
+    describe: (r) => `Öldürünce yakındaki dostların canı ${pct(R(0.025, r))} dolar; dost yanındayken ${pct(R(0.06, r))} az hasar alırsın`,
   },
   ortak_ocak: {
     id: 'ortak_ocak', name: 'Ortak Ocak', rarity: 'legendary', tags: ['coop', 'shield'], icon: 'home', partyOnly: true,
@@ -401,20 +401,20 @@ export type SetBonus = { need: 2 | 3; effect: RelicEffectBlock; text: string };
 
 export const SET_BONUSES: Record<RelicTag, readonly [SetBonus, SetBonus]> = {
   fire: [
-    { need: 2, effect: { procs: { fireDamagePct: 0.1, burnOnHit: 0.05 } }, text: 'Ateş hasarı %10, tutuşturma %5 artar' },
+    { need: 2, effect: { procs: { fireDamagePct: 0.1, burnOnHit: 0.05 } }, text: 'Ateş hasarı %10, tutuşturma şansı %5 artar' },
     { need: 3, effect: { procs: { burningExplode: true } }, text: 'Yanan düşman ölünce patlar' },
   ],
   ice: [
-    { need: 2, effect: { procs: { chillOnHit: 0.06, vsChilledPct: 0.08 } }, text: 'Üşütme %6, üşümüşe hasar %8 artar' },
-    { need: 3, effect: { procs: { freezeOnChilled: 0.15 }, pct: { combo: 0.2 } }, text: 'Üşümüşe isabet %15 dondurur, kombolar %20 sert' },
+    { need: 2, effect: { procs: { chillOnHit: 0.06, vsChilledPct: 0.08 } }, text: 'Üşütme şansı %6, üşüyene hasar %8 artar' },
+    { need: 3, effect: { procs: { freezeOnChilled: 0.15 }, pct: { combo: 0.2 } }, text: 'Üşüyene vuruş %15 ihtimalle dondurur, kombolar %20 sert' },
   ],
   poison: [
-    { need: 2, effect: { procs: { poisonOnHit: 0.06, vsPoisonedPct: 0.08 } }, text: 'Zehirleme %6, zehirliye hasar %8 artar' },
-    { need: 3, effect: { procs: { poisonSpread: true, vsPoisonedPct: 0.08 } }, text: 'Zehir ölümle yayılır, zehirliye hasar %8 daha' },
+    { need: 2, effect: { procs: { poisonOnHit: 0.06, vsPoisonedPct: 0.08 } }, text: 'Zehirleme şansı %6, zehirliye hasar %8 artar' },
+    { need: 3, effect: { procs: { poisonSpread: true, vsPoisonedPct: 0.08 } }, text: 'Zehirli ölünce zehir yayılır, zehirliye hasar %8 daha' },
   ],
   crit: [
     { need: 2, effect: { stats: { critChance: 0.05 } }, text: 'Kritik şansı %5 artar' },
-    { need: 3, effect: { stats: { critMultiplier: 0.3 }, procs: { critMana: 2 } }, text: 'Kritik hasarı %30 artar, kritik 2 mana verir' },
+    { need: 3, effect: { stats: { critMultiplier: 0.3 }, procs: { critMana: 2 } }, text: 'Kritik hasarı %30 artar, her kritik 2 mana verir' },
   ],
   summon: [
     { need: 2, effect: { procs: { wisps: 1, wispPower: 0.03 } }, text: 'Bir ruh daha' },
@@ -425,16 +425,16 @@ export const SET_BONUSES: Record<RelicTag, readonly [SetBonus, SetBonus]> = {
     { need: 3, effect: { stats: { thornsDamage: 8 }, procs: { barrierEvery: 200, barrierPct: 0.06 } }, text: '10 saniyede bir kalkan, sana vurana 8 hasar' },
   ],
   speed: [
-    { need: 2, effect: { pct: { speed: 0.05 }, stats: { dodgeChance: 0.04 } }, text: 'Hız %5, sıyrılma %4 artar' },
+    { need: 2, effect: { pct: { speed: 0.05 }, stats: { dodgeChance: 0.04 } }, text: 'Hız %5, sıyrılma şansı %4 artar' },
     { need: 3, effect: { procs: { movingPct: 0.1 } }, text: 'Hareket ederken hasar %10 artar' },
   ],
   mana: [
     { need: 2, effect: { stats: { maxMana: 20, manaCostReduction: 0.08 } }, text: '+20 mana, yetenekler %8 ucuz' },
-    { need: 3, effect: { stats: { abilityDamageBonus: 0.2, ultimateCdr: 0.1 } }, text: 'Yetenek hasarı %20, nihai %10 sık' },
+    { need: 3, effect: { stats: { abilityDamageBonus: 0.2, ultimateCdr: 0.1 } }, text: 'Yetenek hasarı %20 artar, ulti %10 daha sık' },
   ],
   coop: [
-    { need: 2, effect: { stats: { auraBoost: 0.3 } }, text: 'Sınıf halen %30 geniş' },
-    { need: 3, effect: { procs: { allyAttackPct: 0.05, allyRegen: 1 } }, text: 'Yakındaki dostlara %5 saldırı ve can yenileme' },
+    { need: 2, effect: { stats: { auraBoost: 0.3 } }, text: 'Sınıf aurası %30 daha geniş' },
+    { need: 3, effect: { procs: { allyAttackPct: 0.05, allyRegen: 1 } }, text: 'Yakındaki dostlar %5 saldırı ve can yenilenmesi kazanır' },
   ],
 };
 
@@ -464,7 +464,7 @@ export const EVOLUTIONS: Readonly<Record<EvolutionId, EvolutionDef>> = {
   },
   kis_asasi: {
     id: 'kis_asasi', name: 'Kış Asası', weaponId: 'mage_frost_staff', relicId: 'buz_kalbi', color: '#bae6fd',
-    damagePct: 0.1, description: 'Üşümüş düşmana isabet onu dondurur; donmuşa hasar artar',
+    damagePct: 0.1, description: 'Üşüyen düşmana isabet onu dondurur; donmuş düşmana hasar artar',
   },
   firtina_arbaleti: {
     id: 'firtina_arbaleti', name: 'Fırtına Arbaleti', weaponId: 'archer_crossbow', relicId: 'kartal_gozu', color: '#fde047',
@@ -480,7 +480,7 @@ export const EVOLUTIONS: Readonly<Record<EvolutionId, EvolutionDef>> = {
   },
   safak_feneri: {
     id: 'safak_feneri', name: 'Şafak Feneri', weaponId: 'healer_lantern', relicId: 'bekci_feneri', color: '#fef08a',
-    damagePct: 0.1, description: 'Her isabet en yaralı dosta canının %3 oranında kalkan da verir',
+    damagePct: 0.1, description: 'Her isabet en yaralı dosta, canının %3 oranında kalkan da verir',
   },
   cehennem_kazani: {
     id: 'cehennem_kazani', name: 'Cehennem Kazanı', weaponId: 'alchemist_bomb', relicId: 'barut_fici', color: '#fb923c',
@@ -527,7 +527,7 @@ export const BOONS: Record<BoonId, { id: BoonId; name: string; icon: string; des
   guc: { id: 'guc', name: 'Güç', icon: 'swords', description: 'Saldırı gücün %5 artar', effect: { pct: { attack: 0.05 } } },
   dayaniklilik: { id: 'dayaniklilik', name: 'Dayanıklılık', icon: 'heart', description: 'Maksimum canın %8 artar', effect: { pct: { maxHp: 0.08 } } },
   odak: { id: 'odak', name: 'Odak', icon: 'target', description: 'Kritik şansın %3 artar', effect: { stats: { critChance: 0.03 } } },
-  hazine: { id: 'hazine', name: 'Hazine', icon: 'coin', description: 'Hemen altın kazanırsın (kata göre)', effect: {} },
+  hazine: { id: 'hazine', name: 'Hazine', icon: 'coin', description: 'Hemen altın kazanırsın (miktar kata göre)', effect: {} },
 };
 export const BOON_IDS = Object.keys(BOONS) as BoonId[];
 
@@ -640,7 +640,7 @@ export const OFFER_SOURCE_LABEL: Record<BuildOfferSource, string> = {
   treasure: 'Hazine Tılsımı',
   champion: 'Şampiyon Ganimeti',
   boss: 'Boss Ganimeti',
-  altar: 'Sunağın Armağanı',
+  altar: 'Sunak Armağanı',
 };
 
 /** İstemciye giden etkin teklif (oyun durumunda, oyuncu başına). */

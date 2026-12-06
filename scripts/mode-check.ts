@@ -13,7 +13,7 @@ import { Monster } from '../server/entities/Monster';
 import type { Player } from '../server/entities/Player';
 import type { RelicEffects } from '../server/RelicEffects';
 import {
-  GAME_MODES, MODE_ORDER, DEFAULT_MODE, isGameModeId, themeFloorOf, nextFloor, isBossFloor, isFinalFloor,
+  GAME_MODES, firstFloor, MODE_ORDER, DEFAULT_MODE, isGameModeId, themeFloorOf, nextFloor, isBossFloor, isFinalFloor,
   floorLabel, modifierCount, endlessHpMult, floorLore, FLOOR_LORE, BOSS_RUSH_FLOORS, BOSS_RUSH_LEVEL_BY_FLOOR,
   BOSS_RUSH_START_GOLD, DAILY_DIFFICULTY, isBossMonster, dailyKey, createRng, hashSeed,
   type GameModeId, type GameState, type TileType, type RunSummary, type PlayerClass, type LayoutId,
@@ -129,7 +129,11 @@ function spawnProblems(room: GameRoom): number {
 // ---------------------------------------------------------------------------
 section('Mode data');
 {
-  check('eight modes, Sefer is the default', MODE_ORDER.length === 8 && DEFAULT_MODE === 'story' && MODE_ORDER.every((id) => !!GAME_MODES[id]?.name && !!GAME_MODES[id].rules));
+  check('nine modes, Sefer is the default', MODE_ORDER.length === 9 && DEFAULT_MODE === 'story' && MODE_ORDER.every((id) => !!GAME_MODES[id]?.name && !!GAME_MODES[id].rules));
+  check('Derin Zindan: floors 16-20, boss on 17/18/20, final on 20, themes loop to 6-10',
+    firstFloor('abyss') === 16 && nextFloor('abyss', 19) === 20 && nextFloor('abyss', 20) === null
+    && isBossFloor('abyss', 17) && isBossFloor('abyss', 18) && isBossFloor('abyss', 20) && !isBossFloor('abyss', 16)
+    && themeFloorOf(16) === 6 && themeFloorOf(20) === 10 && floorLabel('abyss', 16) === 'Derin Kat 1/5');
   check('mode ids are unique and listed once', new Set(MODE_ORDER).size === MODE_ORDER.length && Object.keys(GAME_MODES).length === MODE_ORDER.length);
   check('Kuşatma is a single arena: no next floor, no boss floor, no modifiers',
     nextFloor('horde', 1) === null && !isBossFloor('horde', 1) && modifierCount('horde', 1) === 0 && floorLabel('horde', 1) === 'Kuşatma');

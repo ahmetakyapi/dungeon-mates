@@ -60,9 +60,9 @@ const THEMES: Record<number, FloorTheme> = {
     accent: '#a3794a',
     light: '#ffa640',
   },
-  // 4 — Terkedilmiş Pazar: ahşap ve kumaş, daha sıcak
+  // 4 — Terk Edilmiş Pazar: ahşap ve kumaş, daha sıcak
   4: {
-    name: 'Terkedilmiş Pazar',
+    name: 'Terk Edilmiş Pazar',
     floor: ['#352a24', '#493a30', '#5d4b3d', '#725d4c'],
     wall: ['#40332a', '#564437', '#6c5645', '#836a56'],
     mortar: '#2a211a',

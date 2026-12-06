@@ -61,7 +61,7 @@ function SlideDungeon() {
       <Row icon="skull" color="var(--gu-danger-hi)" title="Odayı Temizle">Bir odaya girince kapılar mühürlenir; canavarlar bitince açılır.</Row>
       <Row icon="stairs" color="#9fe0ff" title="Merdiveni Bul">Odalar temizlenince merdiven açılır. {STORY_FLOORS} kat aşağıda Kral Karanmir bekliyor.</Row>
       <Row icon="map" title="Haritaya Bak">Harita gezdikçe açılır. Turuncu yanıp sönen yerler, henüz girmediğin geçitlerdir.</Row>
-      <Row icon="coin" color="var(--gu-gold)" title="Altın Biriktir">Kat aralarında Vezneci Arin iksir ve kalıcı yükseltme satar.</Row>
+      <Row icon="coin" color="var(--gu-gold)" title="Altın Biriktir">Kat aralarında Tüccar Arin iksir ve kalıcı yükseltme satar.</Row>
       <Row icon="flame" color="var(--gu-gold)" title="Sunak ve Meydan">Sunakta üç kutsamadan birini alırsın. Mangalı yakarsan üç dalga gelir, ödülü büyüktür.</Row>
       <Row icon="crown" color="var(--gu-danger-hi)" title="Bosslar">{BOSS_FLOORS_TEXT}. katlarda. Yerdeki kırmızı alan, darbenin düşeceği yerdir.</Row>
     </ul>

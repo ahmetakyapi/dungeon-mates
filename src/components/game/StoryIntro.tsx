@@ -28,10 +28,10 @@ type Particle = {
 
 const STORY_LINES = [
   'Yerin yedi kat altında, güneşin ulaşamadığı bir şehir vardı.',
-  'Zephara — Ateş-i Kadim\'in ışığıyla parlayan bir medeniyet.',
+  'Zephara: Ateş-i Kadim\'in ışığıyla parlayan bir medeniyet.',
   'Kral Karanmir, sönen ateşi kurtarmak için bedenini yakıt olarak sundu.',
   'Ritüel başarısız oldu. Ateş yenilendi ama dönüştü. Halk canavar oldu. Kral... başka bir şeye.',
-  'Altı yüz yıl sonra kapılar tekrar açılıyor. Ve sen, ilk adımı atan kişisin.',
+  'Altı yüz yıl sonra kapılar tekrar açılıyor. İlk adımı atan sensin.',
 ] as const;
 
 

@@ -34,6 +34,7 @@
     "check:puzzles": "tsx scripts/puzzle-check.ts",
     "check:frames": "tsx scripts/frame-check.ts",
     "check:coopsys": "tsx scripts/coop-check.ts",
+    "check:enemies": "tsx scripts/enemy-check.ts",
     "build:bench": "NEXT_PUBLIC_WS_URL=http://localhost:3411 next build",
     "bench": "node scripts/perf-bench.mjs",
     "check:floors": "tsx scripts/floor-check.ts"

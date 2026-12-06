@@ -30,6 +30,26 @@ import {
   SUMMONER_COOLDOWN_TICKS,
   DUNGEON_WIDTH,
   DUNGEON_HEIGHT,
+  ELITE_AFFIX_POOL,
+  MOLTEN_TRAIL_INTERVAL,
+  MOLTEN_TRAIL_RADIUS,
+  MOLTEN_TRAIL_LINGER_TICKS,
+  MOLTEN_TRAIL_DAMAGE_MULT,
+  BLINK_AFFIX_COOLDOWN_TICKS,
+  BLINK_AFFIX_ARM_TICKS,
+  BLINK_AFFIX_RADIUS,
+  BLINK_AFFIX_DAMAGE_MULT,
+  BLINK_AFFIX_MIN_DIST,
+  BERSERK_HP_THRESHOLD,
+  BERSERK_ATTACK_MULT,
+  BERSERK_SPEED_MULT,
+  BERSERK_COOLDOWN_MULT,
+  BERSERK_SIZE_MULT,
+  DANGER_CIRCLE,
+  BOSS_TUNING,
+  BOSS_PHASE_SHIFT_DAMAGE_TAKEN,
+  type DifficultyDef,
+  type RealEliteAffix,
 } from '../../shared/types';
 
 import {
@@ -40,6 +60,8 @@ import {
   type SummonRequest,
   type ManaDrain,
   type SupportTarget,
+  type AllyHeal,
+  type HookPull,
   resolvePendingAoe,
   DETECTION_RANGE,
   ATTACK_RANGE,
@@ -101,13 +123,29 @@ import {
   updateBossHag,
   updateBossSpriggan,
   updateBossCinderDragon,
+  abyssRifts,
+  bossPhaseUpdate,
 } from './BossMechanics';
+import { bossSignature } from './BossSignatures';
+import {
+  updateGraveHound,
+  updateDarkNun,
+  updateChainJailer,
+  updateGoblinBombardier,
+  updateDeepSpawner,
+  updateRiftAssassin,
+  updateCrystalGolem,
+  updateHeresiarch,
+  updateEmberElemental,
+} from './EnemyAI';
 
 const MONSTER_RADIUS_BASE = 0.4;
 
 /** Types that drive `state.casting` through the generic cast counter. */
 const CAST_DRIVEN: ReadonlySet<MonsterType> = new Set<MonsterType>([
   'minotaur', 'deep_ranger', 'naga', 'cultist', 'evoker', 'void_leech',
+  'grave_hound', 'dark_nun', 'chain_jailer', 'goblin_bombardier', 'deep_spawner', 'rift_assassin',
+  'crystal_golem', 'heresiarch', 'ember_elemental',
   'boss_goblin_king', 'boss_hag', 'boss_spriggan', 'boss_cinder_dragon',
 ]);
 /** After a broken cast or channel, how long before the ability is tried again. */
@@ -115,6 +153,8 @@ const CAST_BREAK_COOLDOWN: Partial<Record<MonsterType, number>> = {
   deep_ranger: MONSTER_BEHAVIOR.deep_ranger.cooldownTicks,
   cultist: MONSTER_BEHAVIOR.cultist.wardBreakCooldownTicks,
   void_leech: MONSTER_BEHAVIOR.void_leech.tetherCooldownTicks,
+  dark_nun: MONSTER_BEHAVIOR.dark_nun.healCooldownTicks / 2,
+  deep_spawner: MONSTER_BEHAVIOR.deep_spawner.broodCooldownTicks / 2,
 };
 
 // How far a monster may drift from its spawn before it walks home (squared, tiles).
@@ -271,6 +311,37 @@ export class Monster implements MonsterContext {
   public wardTicks = 0;
   /** Inside a cursed skull's ring. */
   public empowerTicks = 0;
+
+  // --- Content pack 3 ---
+  /** Kara Rahibe heals and Zincirli Dev pulls, consumed by ContentDirector. */
+  public allyHeals: AllyHeal[] = [];
+  public hookPulls: HookPull[] = [];
+
+  // --- Difficulty tier (applied once by ContentDirector) ---
+  public windupMult = 1;
+  public cooldownMult = 1;
+  public abilityHaste = 1;
+  private hasteAcc = 0;
+  public tierBossExtra = 0;
+  public tierApplied: DifficultyDef | null = null;
+  /** Derin Zindan boss: remixed patterns, faster phases. */
+  public abyssal = false;
+  public phaseShiftTicks = 0;
+  public powerDrops = 0;
+  public tierEliteAddChance = 0;
+  public desperate = false;
+  public sigCd = 90;
+  public sigCd2 = 140;
+  public sigCd3 = 60;
+  private abyssCd = 120;
+
+  // --- Elite traits (Erimiş, Göz Kırpan, Öfkeli) ---
+  private traitTimer = 0;
+  private blinkAffixCd = BLINK_AFFIX_COOLDOWN_TICKS / 2;
+  private berserkOn = false;
+  /** Göz Kırpan: arriving at abilityVec when this reaches 0 (−1 = not blinking). */
+  private blinkArrive = -1;
+  private blinkAt: Vec2 = { x: 0, y: 0 };
 
   // --- Elite affix state ---
   /** Shielded affix: remaining barrier, and ticks until it is woven again. */
@@ -491,6 +562,11 @@ export class Monster implements MonsterContext {
       case 'splitting':
         // Handled at damage/death/tick time in GameRoom.
         break;
+      case 'molten':
+      case 'blinking':
+      case 'berserk':
+        // Handled per tick in updateEliteTraits.
+        break;
     }
   }
 
@@ -512,8 +588,25 @@ export class Monster implements MonsterContext {
     }
   }
 
-  /** Decrement every ability cooldown. Runs unconditionally each tick. */
+  /**
+   * Decrement every ability cooldown. Runs unconditionally each tick. The
+   * difficulty's abilityHaste makes the clocks run faster (Zor, Kâbus) or
+   * slower (Kolay): some ticks count twice, some not at all.
+   */
   private tickAbilityCooldowns(): void {
+    this.hasteAcc += this.abilityHaste - 1;
+    let steps = 1;
+    if (this.hasteAcc >= 1) { steps = 2; this.hasteAcc -= 1; }
+    else if (this.hasteAcc <= -1) { steps = 0; this.hasteAcc += 1; }
+    for (let i = 0; i < steps; i++) this.tickAbilityClocks();
+    // Shielded affix: weave the barrier again once the recharge runs out.
+    if (this.barrierMax > 0 && this.barrierHp <= 0) {
+      this.barrierCooldown -= 1;
+      if (this.barrierCooldown <= 0) this.barrierHp = this.barrierMax;
+    }
+  }
+
+  private tickAbilityClocks(): void {
     if (this.summonCooldown > 0) this.summonCooldown -= 1;
     if (this.webCooldown > 0) this.webCooldown -= 1;
     if (this.slamCooldown > 0) this.slamCooldown -= 1;
@@ -526,11 +619,105 @@ export class Monster implements MonsterContext {
     if (this.abilityCd > 0) this.abilityCd -= 1;
     if (this.abilityCd2 > 0) this.abilityCd2 -= 1;
     if (this.abilityCd3 > 0) this.abilityCd3 -= 1;
-    // Shielded affix: weave the barrier again once the recharge runs out.
-    if (this.barrierMax > 0 && this.barrierHp <= 0) {
-      this.barrierCooldown -= 1;
-      if (this.barrierCooldown <= 0) this.barrierHp = this.barrierMax;
+    if (this.blinkAffixCd > 0) this.blinkAffixCd -= 1;
+    if (this.sigCd > 0) this.sigCd -= 1;
+    if (this.sigCd2 > 0) this.sigCd2 -= 1;
+    if (this.sigCd3 > 0) this.sigCd3 -= 1;
+    if (this.abyssCd > 0) this.abyssCd -= 1;
+  }
+
+  /**
+   * Apply a difficulty tier once (ContentDirector calls this on the monster's
+   * first tick). Behaviour, not numbers: telegraph length, how often special
+   * moves come, how soon the next swing follows. Health and damage multipliers
+   * stay where they were (GameRoom).
+   */
+  applyTier(tier: DifficultyDef): void {
+    this.tierApplied = tier;
+    this.windupMult = tier.telegraphMult;
+    this.cooldownMult = tier.attackCooldownMult * (this.berserkOn ? BERSERK_COOLDOWN_MULT : 1);
+    // The clock steps at most twice per tick (tickAbilityCooldowns), so stay under 2.
+    this.abilityHaste = Math.min(1.95, tier.abilityHaste * (this.desperate ? BOSS_TUNING.desperationHaste : 1)
+      * (this.abyssal ? 1.15 : 1));
+    this.tierBossExtra = tier.bossExtra;
+    this.tierEliteAddChance = tier.eliteAddChance;
+    // Zor / Kâbus: elites may carry a second affix.
+    if (this.state.isElite && !this.state.eliteAffix2 && this.state.eliteAffix && Math.random() < tier.eliteSecondAffix) {
+      const first = this.state.eliteAffix;
+      for (let i = 0; i < 6; i++) {
+        const pick: RealEliteAffix = ELITE_AFFIX_POOL[Math.floor(Math.random() * ELITE_AFFIX_POOL.length)];
+        if (pick === first || pick === 'summoner' || pick === 'splitting') continue;
+        this.state.eliteAffix2 = pick;
+        this.applyAffix(pick);
+        break;
+      }
     }
+  }
+
+  /**
+   * Erimiş, Göz Kırpan, Öfkeli. Returns true when the trait owns this tick
+   * (a blink in flight), so the AI does not run.
+   */
+  private updateEliteTraits(
+    nearest: { id: string; position: Vec2; distance: number } | null,
+    tiles: TileType[][],
+  ): boolean {
+    if (this.hasAffix('berserk') && !this.berserkOn && this.state.hp <= this.state.maxHp * BERSERK_HP_THRESHOLD) {
+      this.berserkOn = true;
+      this.scaledAttack = Math.floor(this.scaledAttack * BERSERK_ATTACK_MULT);
+      this.floorSpeedMultiplier *= BERSERK_SPEED_MULT;
+      this.cooldownMult *= BERSERK_COOLDOWN_MULT;
+      this.radius *= BERSERK_SIZE_MULT;
+      this.state.enraged = true;
+    }
+    if (this.hasAffix('molten')) {
+      this.traitTimer += 1;
+      const moving = Math.abs(this.state.velocity.x) + Math.abs(this.state.velocity.y) > 0.01;
+      if (moving && this.traitTimer >= MOLTEN_TRAIL_INTERVAL) {
+        this.traitTimer = 0;
+        this.dangerRequests.push({
+          kind: 'fire', shape: DANGER_CIRCLE, x: this.state.position.x, y: this.state.position.y,
+          radius: MOLTEN_TRAIL_RADIUS, armTicks: 8, lingerTicks: MOLTEN_TRAIL_LINGER_TICKS, damage: 0,
+          tickDamage: Math.max(1, Math.floor(this.scaledAttack * MOLTEN_TRAIL_DAMAGE_MULT)), tickInterval: 10,
+          damageType: 'fire',
+        });
+      }
+    }
+    if (this.hasAffix('blinking')) {
+      if (this.blinkArrive >= 0) {
+        this.blinkArrive -= 1;
+        this.state.velocity.x = 0;
+        this.state.velocity.y = 0;
+        if (this.blinkArrive > 0) return true;
+        this.blinkArrive = -1;
+        this.phaseActive = false;
+        if (this.canStandAt(this.blinkAt.x, this.blinkAt.y, tiles)) {
+          this.state.position.x = this.blinkAt.x;
+          this.state.position.y = this.blinkAt.y;
+        }
+        this.attackCooldown = Math.max(this.attackCooldown, 6);
+        return true;
+      }
+      if (this.blinkAffixCd <= 0 && nearest && nearest.distance >= BLINK_AFFIX_MIN_DIST && nearest.distance <= DETECTION_RANGE + 2
+        && this.state.attackPhase === 'idle' && this.castTicks <= 0 && !this.hidden) {
+        const tx = nearest.position.x;
+        const ty = nearest.position.y;
+        if (this.canStandAt(tx, ty, tiles)) {
+          this.blinkAffixCd = BLINK_AFFIX_COOLDOWN_TICKS;
+          this.blinkAt.x = tx;
+          this.blinkAt.y = ty;
+          this.blinkArrive = BLINK_AFFIX_ARM_TICKS;
+          // The ring where it lands IS the hit: step out of it.
+          this.dangerRequests.push({
+            kind: 'hex', shape: DANGER_CIRCLE, x: tx, y: ty, radius: BLINK_AFFIX_RADIUS,
+            armTicks: BLINK_AFFIX_ARM_TICKS, damage: Math.floor(this.scaledAttack * BLINK_AFFIX_DAMAGE_MULT), knockback: 4,
+          });
+          return true;
+        }
+        this.blinkAffixCd = 30;
+      }
+    }
+    return false;
   }
 
   /** Can this monster's body occupy (x, y)? Exposed for blink destinations. */
@@ -705,6 +892,10 @@ export class Monster implements MonsterContext {
     if (this.dangerRequests.length > 0) this.dangerRequests = [];
     if (this.summonRequests.length > 0) this.summonRequests = [];
     if (this.manaDrains.length > 0) this.manaDrains = [];
+    if (this.allyHeals.length > 0) this.allyHeals = [];
+    if (this.hookPulls.length > 0) this.hookPulls = [];
+    // Boss phase from health — before an attack in flight can return early.
+    if (this.isBoss()) bossPhaseUpdate(this);
 
     // Ability cooldowns tick every frame, including while an attack is in flight.
     // They used to live inside each AI function, which the attack state machine now
@@ -786,6 +977,28 @@ export class Monster implements MonsterContext {
       }
     }
 
+    if (this.state.isElite && this.updateEliteTraits(nearest, tiles)) return null;
+    // Boss phase change: the roar beat. It plants, the arena reacts.
+    if (this.phaseShiftTicks > 0) {
+      this.phaseShiftTicks -= 1;
+      this.state.velocity.x = 0;
+      this.state.velocity.y = 0;
+      return null;
+    }
+    const result = this.runAI(nearest, players, tiles);
+    if (nearest && !this.hidden && this.monsterType.startsWith('boss_')) bossSignature(this, nearest, players, tiles);
+    if (this.abyssal && this.abyssCd <= 0 && nearest) {
+      this.abyssCd = BOSS_TUNING.abyssRiftCooldown;
+      abyssRifts(this, tiles);
+    }
+    return result;
+  }
+
+  private runAI(
+    nearest: { id: string; position: Vec2; distance: number } | null,
+    players: ReadonlyArray<{ id: string; position: Vec2; alive: boolean }>,
+    tiles: TileType[][],
+  ): { targetId: string; damage: number } | null {
     switch (this.monsterType) {
       case 'slime':
         return updateSlime(this, nearest, tiles);
@@ -847,6 +1060,24 @@ export class Monster implements MonsterContext {
         return updateEvoker(this, nearest, players, tiles);
       case 'void_leech':
         return updateVoidLeech(this, nearest, players, tiles);
+      case 'grave_hound':
+        return updateGraveHound(this, nearest, players, tiles);
+      case 'dark_nun':
+        return updateDarkNun(this, nearest, tiles);
+      case 'chain_jailer':
+        return updateChainJailer(this, nearest, players, tiles);
+      case 'goblin_bombardier':
+        return updateGoblinBombardier(this, nearest, players, tiles);
+      case 'deep_spawner':
+        return updateDeepSpawner(this, nearest, tiles);
+      case 'rift_assassin':
+        return updateRiftAssassin(this, nearest, players, tiles);
+      case 'crystal_golem':
+        return updateCrystalGolem(this, nearest, tiles);
+      case 'heresiarch':
+        return updateHeresiarch(this, nearest, players, tiles);
+      case 'ember_elemental':
+        return updateEmberElemental(this, nearest, tiles);
       case 'boss_goblin_king':
         return updateBossGoblinKing(this, nearest, players, tiles);
       case 'boss_hag':
@@ -1056,7 +1287,8 @@ export class Monster implements MonsterContext {
   /** Returns true if the wraith is currently phased (invulnerable). */
   isPhased(): boolean {
     if (this.hidden) return true;
-    return (this.monsterType === 'wraith' || this.monsterType === 'fire_imp' || this.monsterType === 'boss_hag')
+    return (this.monsterType === 'wraith' || this.monsterType === 'fire_imp' || this.monsterType === 'boss_hag'
+      || this.monsterType === 'rift_assassin')
       && this.phaseActive;
   }
 
@@ -1111,6 +1343,9 @@ export class Monster implements MonsterContext {
 
     // Wraith is invulnerable while phased
     if (this.isPhased()) return 0;
+
+    // Boss phase change: a roar, not a free burst window.
+    if (this.phaseShiftTicks > 0) damage = Math.floor(damage * BOSS_PHASE_SHIFT_DAMAGE_TAKEN);
 
     // Stone Warden rock shield — %70 damage reduction
     if (this.shieldActive) {
@@ -1262,11 +1497,14 @@ export class Monster implements MonsterContext {
       : CAST_DRIVEN.has(this.monsterType)
         ? this.castTicks > 0 || this.channeling || this.pendingAoe !== null
         : this.webCooldown <= 0 || this.slamCooldown <= 0 || this.spinCooldown <= 0;
-    this.state.enraged = this.enrageStacks > 0
+    this.state.enraged = this.enrageStacks > 0 || this.berserkOn
       || (this.monsterType === 'boss_forge_guardian' && this.state.hp < this.state.maxHp * FORGE_OVERHEAT_HP);
     this.state.hidden = this.hidden ? true : undefined;
     this.state.warded = this.wardTicks > 0 ? true : undefined;
     this.state.empowered = this.empowerTicks > 0 ? true : undefined;
+    this.state.phaseShift = this.phaseShiftTicks > 0 ? this.phaseShiftTicks : undefined;
+    this.state.desperate = this.desperate ? true : undefined;
+    this.state.abyssal = this.abyssal ? true : undefined;
     return this.state;
   }
 }

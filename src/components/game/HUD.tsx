@@ -13,6 +13,8 @@ import { WeaponHud, WeaponIcon } from './hud/WeaponHud';
 import { MoveHud } from './hud/MoveHud';
 import { FloorHeader } from './hud/FloorHeader';
 import { ModeHud } from './hud/ModeHud';
+import { PowerHud } from './hud/PowerHud';
+import { BossPhaseCard } from './hud/BossPhaseCard';
 import { AbilityBar, type AbilitySlot } from './hud/AbilityBar';
 import { BossBar, PartyFrames, PlayerFrame, findBoss, findMiniBoss } from './hud/Frames';
 import { Panel, Icon, SkillIcon, type IconName } from './ui';
@@ -451,6 +453,9 @@ export function HUD({
       )}
 
       <WeaponHud player={player} loot={gameState.loot} isTouchDevice={isTouchDevice} />
+      {/* Güç Küreleri: active powers, above the action bar */}
+      <div className="gh-pow-wrap" data-touch={isTouchDevice ? '' : undefined}><PowerHud player={player} /></div>
+      <BossPhaseCard gameState={gameState} />
 
       {/* Bottom-right: kill feed */}
       {!isTouchDevice && (
@@ -527,7 +532,7 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
           <p className="gu-text gu-blink text-[color:var(--gu-parch)]">Yeniden doğuyorsun</p>
         )}
         {!isSolo && !lastStand && (
-          <p className="gu-label border-t border-[color:var(--gu-line)] pt-2.5">Yanına gelen bir arkadaşın R tuşunu basılı tutarak seni daha erken kaldırabilir.</p>
+          <p className="gu-label border-t border-[color:var(--gu-line)] pt-2.5">Yanına gelen bir arkadaşın R tuşuna basılı tutarak seni daha erken kaldırabilir.</p>
         )}
         {lastStand && (
           <p className="gu-label border-t border-[color:var(--gu-line)] pt-2">

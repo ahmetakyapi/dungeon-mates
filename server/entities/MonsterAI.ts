@@ -14,6 +14,7 @@ import {
   TICK_RATE,
   DUNGEON_WIDTH,
   DUNGEON_HEIGHT,
+  TELEGRAPH_MIN_TICKS,
   type DangerKind,
   type DangerShape,
   type DamageType,
@@ -91,6 +92,11 @@ export type DangerRequest = {
   poison?: boolean;
   damageType?: DamageType;
   knockback?: number;
+  /** Halka (DANGER_RING) iç yarıçapı. */
+  inner?: number;
+  /** Damga: bu oyuncuyu izle; son `lockTicks` tick'te dur. */
+  followId?: string;
+  lockTicks?: number;
 };
 
 export type SummonRequest = {
@@ -103,9 +109,17 @@ export type SummonRequest = {
   /** Spawn at this point instead of around the summoner. */
   x?: number;
   y?: number;
+  /** Promote the summoned monster to an elite (phase-change adds on Zor/Kâbus). */
+  elite?: boolean;
 };
 
 export type ManaDrain = { playerId: string; mana: number; dryDamage: number };
+
+/** Kara Rahibe: heal every monster within `radius` of (x, y) by `fraction` of its max HP. */
+export type AllyHeal = { x: number; y: number; radius: number; fraction: number };
+
+/** Zincirli Dev: drag this player to (x, y) and hurt them on arrival. */
+export type HookPull = { playerId: string; x: number; y: number; damage: number };
 
 /** The ally a support monster is working on (set by ContentDirector). */
 export type SupportTarget = {
@@ -234,6 +248,31 @@ export interface MonsterContext {
   supportTarget: SupportTarget | null;
   tetherPlayerId: string | null;
 
+  // Content pack 3 + difficulty tiers — see the field docs on Monster
+  allyHeals: AllyHeal[];
+  hookPulls: HookPull[];
+  /** Difficulty: telegraph (windup) length and basic-attack cooldown multipliers. */
+  windupMult: number;
+  cooldownMult: number;
+  /** Extra boss mechanic count on top of party size (difficulty, Derin Zindan). */
+  tierBossExtra: number;
+  /** Derin Zindan boss: remixed patterns (see BossMechanics). */
+  abyssal: boolean;
+  /** Boss phase change: ticks of the roar beat left (AI holds, damage taken is cut). */
+  phaseShiftTicks: number;
+  /** Power-up orbs this boss wants dropped at its feet (phase changes). */
+  powerDrops: number;
+  /** Difficulty: chance that phase-change adds arrive as elites. */
+  tierEliteAddChance: number;
+  /** Difficulty ability haste, kept so desperation can multiply on top of it. */
+  abilityHaste: number;
+  /** Entered the last phase (Çaresizlik) — the per-boss speed-up has been applied. */
+  desperate: boolean;
+  /** Signature-move clocks for the third boss pass (meaning per boss). */
+  sigCd: number;
+  sigCd2: number;
+  sigCd3: number;
+
   // Movement helpers — bound methods from Monster class
   moveToward(target: Vec2, speed: number, tiles: TileType[][]): void;
   tryMove(vx: number, vy: number, tiles: TileType[][]): void;
@@ -261,8 +300,9 @@ export function tryAttack(
   if (target.distance > profile.range || m.attackCooldown > 0) return null;
 
   m.state.attackPhase = 'windup';
-  m.attackPhaseTicks = profile.windupTicks;
-  m.attackPhaseDuration = profile.windupTicks;
+  const windup = scaleTelegraph(profile.windupTicks, m.windupMult);
+  m.attackPhaseTicks = windup;
+  m.attackPhaseDuration = windup;
   m.pendingAttackTargetId = target.id;
   m.pendingAttackDamage = damage;
   m.windupDamageTaken = 0;
@@ -359,6 +399,7 @@ export function startBossAoe(
     stunTicks?: number;
   },
 ): void {
+  const windup = scaleTelegraph(opts.windupTicks, m.windupMult);
   m.pendingAoe = {
     kind: opts.kind,
     radius: opts.radius,
@@ -367,8 +408,8 @@ export function startBossAoe(
     dirY: opts.dirY ?? m.state.telegraphDirY,
     arc: opts.arc ?? 0,
     stunTicks: opts.stunTicks ?? 0,
-    ticksLeft: opts.windupTicks,
-    windupTotal: opts.windupTicks,
+    ticksLeft: windup,
+    windupTotal: windup,
   };
   m.state.telegraphKind = opts.kind;
   m.state.telegraphRadius = opts.radius;
@@ -426,7 +467,17 @@ export function endAttack(m: MonsterContext, cooldownTicks: number): void {
   m.pendingAttackTargetId = null;
   m.pendingAttackDamage = 0;
   m.windupDamageTaken = 0;
-  m.attackCooldown = cooldownTicks;
+  m.attackCooldown = Math.round(cooldownTicks * m.cooldownMult);
+}
+
+/**
+ * Difficulty-scaled telegraph length. Shorter on Zor / Kâbus, longer on Kolay,
+ * and never below TELEGRAPH_MIN_TICKS unless the base itself was shorter.
+ */
+export function scaleTelegraph(ticks: number, mult: number): number {
+  const scaled = Math.round(ticks * mult);
+  if (mult >= 1) return Math.max(1, scaled);
+  return Math.max(scaled, Math.min(ticks, TELEGRAPH_MIN_TICKS));
 }
 
 // --- Slime: slow, random wander ---

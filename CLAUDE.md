@@ -34,7 +34,7 @@ npm run build          # Next production build
 npm run build:server   # tsc -p tsconfig.server.json → dist/server
 npm run start:server   # node dist/server/index.js
 npx tsc --noEmit       # tip kontrolü — her değişiklikten sonra
-npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes · content · maps · modes · weapons · challenges · bots · power · events · puzzles · coopsys · floors · combo
+npm run check:<ad>     # combat · smoke · decals · hazards · revive · shop · modifiers · audio · boss · lobby · classes · content · maps · modes · weapons · challenges · bots · power · events · puzzles · coopsys · floors · combo · enemies
 ```
 
 `check:*` betikleri `scripts/` altında, sunucusuz çalışır; `check:smoke` ayrıca
@@ -164,21 +164,30 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   birkaç tick yaşayan görsel işaretler) — sunucuda `server/SkillEffects.ts`, istemcide
   `renderer/ClassFx.ts` (durum farkı) + `renderer/SkillFx.ts` (ikinci yetenek çizimleri). Bu yetenekler için ayrı socket
   olayı yok; görsel ve ses durum farkından türetilir.
-- **Canavarlar**: 29 normal (ikisi yalnız çağrılır: Yutan, Kaos Kırıntısı — `SUMMON_ONLY_MONSTERS`)
-  + 9 boss — `shared/monsters.ts` (`MonsterType`, kat havuzu `MONSTER_POOL_BY_FLOOR`, davranış
-  sabitleri `MONSTER_BEHAVIOR`, rol `MONSTER_ROLE`). Odalar `composePack` ile karılır (en çok bir
-  destek, arka saf varsa bir ön saf). Yeni tür: istatistik + `ATTACK_PROFILES` +
+- **Canavarlar**: 38 normal (ikisi yalnız çağrılır: Yutan, Kaos Kırıntısı — `SUMMON_ONLY_MONSTERS`)
+  + 9 boss — `shared/monsters.ts` (`MonsterType`, kat havuzu `MONSTER_POOL_BY_FLOOR` / `monsterPoolFor`,
+  davranış sabitleri `MONSTER_BEHAVIOR`, rol `MONSTER_ROLE`, grup doğanlar `MONSTER_GROUP_SIZE`).
+  Üçüncü paket (YZ `server/entities/EnemyAI.ts`): Mezar Kurdu (sürü, şerit atılışı), Kara Rahibe
+  (kesilebilir şifa duası), Goblin Topçu (üç havan), Zincirli Dev (zincirle çeker), Derin Döl (yavru),
+  Gölge Suikastçı (gölgeden arkaya), Kristal Dev (dışarı yürüyen halkalar), Sapkın Başrahip (oyuncuyla
+  yürüyen damga), Kor Elementali (yanan iz + nabız). Odalar `composePack` ile karılır (en çok bir
+  destek, arka saf paketin yarısını geçmez ve önünde ön saf olur, sürü dışı bir tür odada en çok iki
+  kez; tekrarın yerine sürü gelmez). Yeni tür: istatistik + `ATTACK_PROFILES` +
   `monster-names.ts` + rol + havuz + görsel (`public/art/tokens/mon_<tür>.webp`; yoksa
-  `ContentFx.drawFallbackMonster` gövdesi), YZ `server/entities/ContentAI.ts`, sonra
-  `npm run check:content`.
+  `ContentFx.drawFallbackMonster` gövdesi), YZ `ContentAI.ts` / `EnemyAI.ts`, sonra
+  `npm run check:content` ve `check:enemies`.
 - **Tehlike alanları** (`GameState.dangers`, `shared/dangers.ts`): canavar tarafının zemin
   alanları — kurulur (hasarsız, kaçma penceresi), vurur, bazıları yerde kalır. YZ yalnız istek
-  bırakır (`dangerRequests` / `summonRequests` / `manaDrains`); `server/ContentDirector.ts`
+  bırakır (`dangerRequests` / `summonRequests` / `manaDrains` / `allyHeals` / `hookPulls`); `server/ContentDirector.ts`
   uygular (ölüm kancaları, destek bağları, Yutan sandığı da orada). İstemci
-  `renderer/ContentFx.ts` — şekil sunucunun sınadığıyla aynı (`dangerContains`).
+  `renderer/ContentFx.ts` — şekil sunucunun sınadığıyla aynı (`dangerContains`: daire, şerit, halka;
+  damga `followId` ile oyuncuyla yürür, `lockAt`'ta durur).
 - **Zorluk**: dört kademe (Kolay, Normal, Zor, Kâbus) — `shared/difficulty.ts`. Oda sahibi
   lobide ya da sınıf seçiminde belirler (`room:set_difficulty`), `GameState.difficulty` ile
-  yayılır; oyuncu sayısı ölçeği bunun üstüne çarpılır. Çarpan bileşene elle yazılmaz.
+  yayılır; oyuncu sayısı ölçeği bunun üstüne çarpılır. Çarpan bileşene elle yazılmaz. Sayıların
+  yanında davranış da değişir (`telegraphMult` — taban `TELEGRAPH_MIN_TICKS`, `abilityHaste`,
+  `attackCooldownMult`, `bossExtra`, `eliteSecondAffix`, `eliteAddChance`); canavara bir kez
+  `Monster.applyTier` ile uygulanır (`ContentDirector.afterMonsterUpdate`).
 - **Oda türleri** (`RoomCategory`, `shared/rooms.ts`): hazine, dinlenme, tuzak, **Sunak**
   (üç kutsamadan biri — `shared/blessings.ts`), **Meydan** (mangalı yak, üç dalga),
   **Şampiyon** (adlı, iki özellikli elit; yalnız boss'suz katlarda). Sunak ve mangal tile
@@ -193,7 +202,7 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   kurallar `server/PuzzleDirector.ts` (`GameState.puzzles`), istemci `renderer/PuzzleFx.ts` +
   `hud/PuzzleStatus.tsx`. Botlar başlatmaz, iterek/basarak bozmaz, süren odadan çıkar,
   Basınç Taşları'nda boştaki taşı tutar. Değişiklikten sonra `npm run check:puzzles`.
-- **Elit özellikleri** `shared/elites.ts`, **durum komboları** (Kırılma, Patlama)
+- **Elit özellikleri** `shared/elites.ts` (11; yeni: Erimiş, Göz Kırpan, Öfkeli), **durum komboları** (Kırılma, Patlama)
   `shared/status-combos.ts`, **sefer istatistikleri ve ödüller** `shared/run-stats.ts`
   (`game:run_summary`).
 - **Bosslar**: kat 3 Demirci Koruyucu, 5 Selvira (Örümcek Kraliçe), 7 Taş Muhafız,
@@ -203,8 +212,18 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   (`partyExtra`), ayarlar (`BOSS_TUNING`), kat eşlemesi (`STORY_BOSS_BY_FLOOR`,
   `MINI_BOSS_BY_FLOOR`), Boss Koşusu / Sonsuz Derinlik havuzları (`BOSS_RUSH_POOL`,
   `ENDLESS_BOSS_POOL`). Mekanikler `server/entities/BossAI.ts` + `BossMechanics.ts`; Bekçi
-  anlatısı `lore.ts` → `MINI_BOSS_LORE` (`bossLore(tür)` ikisini de okur). Değişiklikten sonra
-  `npm run check:boss`.
+  anlatısı `lore.ts` → `MINI_BOSS_LORE` (`bossLore(tür)` ikisini de okur). Faz geçişi bir an
+  (`BOSS_PHASE_SHIFT_TICKS`: YZ durur, hasar ×0.25, kükreme halkası, `BOSS_PHASE_ADDS` yardımcıları,
+  bir güç küresi; `MonsterState.phaseShift`, HUD `hud/BossPhaseCard.tsx`; kamera aynı alanı okuyabilir);
+  son faz **Çaresizlik** (`desperate`, `desperation*`). Faz başına imza hamleleri
+  `server/entities/BossSignatures.ts` (halka, süpürme şeridi, damga, bağlı yardımcılar); fazlalık
+  `BossMechanics.bossExtra` = takım + zorluk + Derin Zindan. Değişiklikten sonra `npm run check:boss`
+  ve `check:enemies`.
+- **Güç Küreleri** (`shared/powerups.ts`, `server/PowerUpDirector.ts`): Öfke, Rüzgâr, Mıknatıs, Kalkan
+  Küresi, Kritik Fırtınası, Zaman Yavaşlatma; süreli. Elit/şampiyon/boss fazı düşürür (`POWER_TUNING`),
+  alan yakındaki takım arkadaşlarıyla kısaltılmış süreyle paylaşır. Durum `GameState.powerups`
+  (yerdeki küreler) + `PlayerState.powers`; istemci `renderer/PowerFx.ts`, `hud/PowerHud.tsx`, ses
+  durum farkından. Botlar yalnız bir insan paylaşım alanındaysa ya da küre sönüyorsa alır.
 - **Kat düzenleri** (`LayoutId`, `shared/layouts.ts`): Odalar, Mağara, Büyük Salon, Dehliz,
   Adalar, Halka, Arena. Kat başına ağırlıklı seçim `LAYOUT_WEIGHTS_BY_FLOOR`; üretici
   `server/dungeon/DungeonGenerator.ts` her düzende aynı sözleşmeyi verir (dikdörtgen oda ayak
@@ -217,7 +236,10 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   `GameState.mode` ile yayılır. Kat ilerleyişi (`nextFloor`, `isFinalFloor`, `isBossFloor`,
   `themeFloorOf`) oradan okunur; "10" elle yazılmaz. 10'dan derin katların adı `floorLore`.
   Günlük Sefer'de harita, kat etkileri ve oda dağıtımı `shared/rng.ts` tohumuyla (UTC gün)
-  üretilir, dövüş `Math.random` kalır. Değişiklikten sonra `npm run check:modes`.
+  üretilir, dövüş `Math.random` kalır. **Derin Zindan** (`abyss`, `POSTGAME_MODES`): Karanmir
+  yenilince açılır (`ModePicker`), 16-20. katlar (tema 6-10), bosslar 17/18/20 ilk fazı atlar ve
+  boşluk yarıkları açar (`abyssal`), seviye 10 + altınla başlar (`ABYSS_*`). Değişiklikten sonra
+  `npm run check:modes`.
 - **Kuşatma / Hız Koşusu / Lanetli Sefer** (`server/ModeDirector.ts`): Kuşatma tek sekizgen meydanda
   20 dalga (`shared/horde.ts`; işaretli doğma, her 3 dalgada elit, her 5'te boss, XP taşları, skor dalga +
   süre, faz `boss`'a geçmez). Hız Koşusu 5 kat + genel saat (`shared/time-rush.ts`; oda/temiz/kat bonusu,
@@ -287,7 +309,7 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   `DM_SPAWN=minotaur,boss_hag@0.4` (başlangıç odasına bu türler; `@` can oranı), `DM_GOD=1`
   (takım her tick tam can), `DM_RELICS=kor_tasi:3,ruh_feneri` (başta bu tılsımlar),
   `DM_BUILD_OFFER=treasure` (başta bir tılsım teklifi) `DM_ROOM=<bulmaca türü>` (her katta başlangıca en yakın sığan
-  odaya o bulmaca), `DM_PATH=whisper|blood|steady` (oylama yoksa her katın yolu) sunucu ortam değişkenleri.
+  odaya o bulmaca), `DM_PATH=whisper|blood|steady` (oylama yoksa her katın yolu), `DM_LEVEL=n` (herkes n. seviyeden başlar) sunucu ortam değişkenleri.
 - **Anlatının tek kaynağı `shared/lore.ts`**: perdeler (Yüzey 1-4, Derinlikler 5-7,
   Ateşin Kalbi 8-10), kat adları, boss replikleri, prolog/epilog, tüccar. Kat adı,
   boss adı ya da hikâye metni bileşene elle yazılmaz, oradan okunur. Kralın adı

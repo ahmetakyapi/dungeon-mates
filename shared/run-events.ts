@@ -43,7 +43,7 @@ export type FloorEventDef = {
 export const FLOOR_EVENTS: Record<FloorEventId, FloorEventDef> = {
   blood_moon: {
     id: 'blood_moon', name: 'Kan Ayı', color: '#ef4444',
-    description: 'Canavarlar %25 sert vurur, altın iki kat',
+    description: 'Canavarlar %25 daha sert vurur, altın iki kat',
     monsterDamage: 1.25, monsterHp: 1, gold: 2, eliteChance: 1, xp: 1, potionDrop: 1, goblin: false,
   },
   gold_fever: {
@@ -58,7 +58,7 @@ export const FLOOR_EVENTS: Record<FloorEventId, FloorEventDef> = {
   },
   bounty_spring: {
     id: 'bounty_spring', name: 'Bereket Pınarı', color: '#4ade80',
-    description: 'İksirler iki kat sık düşer, canavarlar %10 dayanıklı',
+    description: 'İksirler iki kat sık düşer, canavarlar %10 daha dayanıklı',
     monsterDamage: 1, monsterHp: 1.1, gold: 1, eliteChance: 1, xp: 1, potionDrop: 2, goblin: false,
   },
 };

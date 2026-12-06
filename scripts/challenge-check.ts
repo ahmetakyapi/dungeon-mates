@@ -547,7 +547,7 @@ function leaveShop(room: GameRoom): void {
 // ---------------------------------------------------------------------------
 section('Haftalık Sefer: the fifth mode');
 {
-  check('eight modes, the weekly run among them', MODE_ORDER.length === 8 && MODE_ORDER.includes('weekly') && GAME_MODES.weekly.fixedDifficulty === WEEKLY_DIFFICULTY);
+  check('nine modes, the weekly run among them', MODE_ORDER.length === 9 && MODE_ORDER.includes('weekly') && GAME_MODES.weekly.fixedDifficulty === WEEKLY_DIFFICULTY);
   check('no per-floor modifier roll in the weekly run', [1, 4, 7, 10].every((f) => modifierCount('weekly', f) === 0));
   const week = isoWeekKey();
   const muts = weeklyMutators(week);

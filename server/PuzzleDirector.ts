@@ -394,13 +394,13 @@ export class PuzzleDirector {
     const info = PUZZLE_INFO[l.kind];
     if (!won) {
       s.tier = 0;
-      this.host.announce(`${info.name}: fırsat kaçtı — sandık mühürlendi.`);
+      this.host.announce(`${info.name}: fırsat kaçtı, sandık mühürlendi.`);
       return;
     }
     const seconds = (this.tick - s.t0) / TICK_RATE;
     s.tier = puzzleTier(l.kind, seconds, s.hits, s.miss);
     this.reward(run);
-    this.host.announce(`${info.name} çözüldü — ${PUZZLE_TIER_NAMES[s.tier]} sandık (${seconds.toFixed(1)} sn).`);
+    this.host.announce(`${info.name} çözüldü: ${PUZZLE_TIER_NAMES[s.tier]} sandık (${seconds.toFixed(1).replace('.', ',')} sn).`);
   }
 
   private reward(run: Run): void {

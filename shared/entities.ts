@@ -19,6 +19,7 @@ import type { TitleId } from './progression';
 import type { CosmeticId } from './cosmetics';
 import type { DangerState } from './dangers';
 import type { BuildOfferState } from './relics';
+import type { PlayerPowers, PowerOrbState } from './powerups';
 import type { PuzzleLayout, PuzzleState } from './puzzles';
 import type { CoopState } from './coop';
 import type { FloorState } from './floors';
@@ -110,6 +111,8 @@ export type PlayerState = {
   auraFrom: string; // bitmask-like string "warrior,mage" for cheap serialization
   /** İkinci yetenek (sağ tık / C) bekleme süresi. Azami: SECONDARY_MAX_COOLDOWNS. */
   skill2CooldownTicks?: number;
+  /** Güç Küreleri: etkin takviyeler ve kalan tick'leri (shared/powerups.ts). */
+  powers?: PlayerPowers;
   /** Kutsal Kalkan'ın kalan emme gücü; 0 / tanımsız = kalkan yok. */
   barrierHp?: number;
   /** Sis Bombası sonrası: sıradaki vuruş kesin kritik. */
@@ -204,6 +207,12 @@ export type MonsterState = {
   empowered?: boolean;
   /** Boss'un yumuşak öfke yığını (0 = yok). */
   enrageStacks?: number;
+  /** Boss phase change in progress: ticks of the roar beat left (title card, camera beat). */
+  phaseShift?: number;
+  /** Boss in its last phase (Çaresizlik). */
+  desperate?: boolean;
+  /** Derin Zindan boss (remixed patterns). */
+  abyssal?: boolean;
 };
 
 // --- Damage / Event Metadata ---
@@ -310,6 +319,8 @@ export type GameState = {
   zones?: Record<string, GroundZoneState>;
   /** Canavarların tehlike alanları (shared/dangers.ts). Boşken hiç gönderilmez. */
   dangers?: Record<string, DangerState>;
+  /** Yerdeki güç küreleri (shared/powerups.ts). */
+  powerups?: Record<string, PowerOrbState>;
   /** Bulmaca odalarının canlı durumu, oda id'sine göre (shared/puzzles.ts). Katta yoksa gönderilmez. */
   puzzles?: Record<number, PuzzleState>;
   dungeon: {

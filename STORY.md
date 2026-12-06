@@ -136,7 +136,7 @@ Zephara'nın madenleri ve hammadde kaynakları. Bir zamanlar çekiç sesleri ve 
 
 ---
 
-**Kat 4 — Terkedilmiş Pazar**
+**Kat 4 — Terk Edilmiş Pazar**
 Zephara'nın ticaret merkezi. Devrilmiş tezgahlar, saçılmış altınlar, kırık teraziler. Gölgeler tuhaf hareket ediyor — sanki tezgah sahipleri hâlâ alışveriş yapıyormuş gibi. Burada lanet daha yoğun; daha güçlü düşmanlar belirmeye başlıyor.
 
 > *"Altınlara dokunma. Zephara'da her şeyin bir bedeli var — özellikle bedava görünenlerin."*

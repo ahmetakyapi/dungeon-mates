@@ -12,7 +12,7 @@
 
 import { softDot } from './WorldFx';
 import type { DangerState, GameState, MonsterState } from '../../../shared/types';
-import { TILE_SIZE, DANGER_LINE, DANGER_COLORS } from '../../../shared/types';
+import { TILE_SIZE, DANGER_LINE, DANGER_RING, DANGER_COLORS } from '../../../shared/types';
 import { GROUND_OFFSET_X, GROUND_OFFSET_Y } from './SkillFx';
 
 const TAU = Math.PI * 2;
@@ -93,6 +93,33 @@ function drawDanger(
     ctx.strokeStyle = edge;
     ctx.lineWidth = 1;
     ctx.strokeRect(0.5, -r + 0.5, len - 1, r * 2 - 1);
+  } else if (d.shape === DANGER_RING) {
+    // Halka: iç daire güvenli. Dolgu içten dışa kalınlaşır; dış kenara değince vurur.
+    const ri = (d.inner ?? 0) * TILE_SIZE;
+    ctx.globalAlpha = fillAlpha;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, TAU);
+    ctx.arc(sx, sy, ri, 0, TAU, true);
+    ctx.fill();
+    if (arming) {
+      ctx.globalAlpha = fillAlpha + 0.2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, ri + (r - ri) * p, 0, TAU);
+      ctx.arc(sx, sy, ri, 0, TAU, true);
+      ctx.fill();
+      ctx.setLineDash(DASH_ARM);
+      ctx.lineDashOffset = -frame * 0.6;
+    }
+    ctx.globalAlpha = edgeAlpha;
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(sx, sy, ri, 0, TAU);
+    ctx.stroke();
   } else {
     ctx.globalAlpha = fillAlpha;
     ctx.fillStyle = fill;
@@ -123,6 +150,21 @@ function drawDanger(
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, TAU);
     ctx.stroke();
+    // Damga: dönen dört çentik; kilitlenince (artık takip etmiyor) dolu çarpı.
+    if (d.kind === 'brand' && arming) {
+      const locked = d.lockAt !== undefined && d.armLeft <= d.lockAt;
+      ctx.setLineDash(NO_DASH);
+      ctx.globalAlpha = locked ? 0.95 : 0.7;
+      ctx.strokeStyle = locked ? pal.glow : pal.core;
+      const spin = locked ? 0 : frame * 0.08;
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = spin + (i * TAU) / 4;
+        ctx.moveTo(sx + Math.cos(a) * r * 0.35, sy + Math.sin(a) * r * 0.35);
+        ctx.lineTo(sx + Math.cos(a) * r * 0.75, sy + Math.sin(a) * r * 0.75);
+      }
+      ctx.stroke();
+    }
   }
   ctx.setLineDash(NO_DASH);
   ctx.lineDashOffset = 0;
@@ -178,6 +220,13 @@ export function renderDangerEdges(
       ctx.rotate(Math.atan2(d.dirY, d.dirX));
       ctx.strokeRect(0.5, -r + 0.5, d.length * TILE_SIZE - 1, r * 2 - 1);
       ctx.restore();
+    } else if (d.shape === DANGER_RING) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, TAU);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sx, sy, (d.inner ?? 0) * TILE_SIZE, 0, TAU);
+      ctx.stroke();
     } else {
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, TAU);
@@ -188,6 +237,7 @@ export function renderDangerEdges(
 }
 
 const LINK_COLOR: Readonly<Record<string, string>> = {
+  dark_nun: '#86efac',
   void_leech: '#c084fc',
   cultist: '#a78bfa',
   mushroom: '#4ade80',

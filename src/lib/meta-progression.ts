@@ -132,7 +132,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   provisions: {
     id: 'provisions', tier: 2,
     name: 'Erzak',
-    description: 'Her derece sefere +20 altınla başlatır',
+    description: 'Her derece sefere +20 altınla başlarsın',
     emoji: '🎒',
     maxRank: 4,
     costPerRank: 7,
@@ -156,7 +156,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
   resolve: {
     id: 'resolve', tier: 2,
     name: 'Küllerden',
-    description: 'Her derece canlandırıldığında +%5 can',
+    description: 'Her derece kaldırıldığında +%5 can',
     emoji: '🔥',
     maxRank: 3,
     costPerRank: 12,

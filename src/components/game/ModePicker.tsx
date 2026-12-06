@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { GAME_MODES, MODE_ORDER, DIFFICULTIES, dailyKey } from '../../../shared/types';
+import { GAME_MODES, MODE_ORDER, DIFFICULTIES, POSTGAME_MODES, STORY_FLOORS, BOSS_RUSH_FLOORS, dailyKey } from '../../../shared/types';
 import type { CurseLoadout, GameModeId } from '../../../shared/types';
 import { loadMeta, type MetaState } from '@/lib/meta-progression';
 import { loadModeRecords, type ModeRecords } from '@/lib/mode-records';
@@ -35,7 +35,14 @@ function personalBest(meta: MetaState | null, mode: GameModeId, records: ModeRec
     return today.outcome === 'victory' ? 'Bugünün seferini tamamladın' : `Bugünkü en iyin: Kat ${today.floors}`;
   }
   if (mode === 'weekly') return 'Mutatörler ve en iyi sonucun Mücadeleler panelinde';
+  if (mode === 'abyss') return '';
   return meta.bestFloor > 0 ? `En iyi kat: ${Math.min(10, meta.bestFloor)}/10` : '';
+}
+
+/** Derin Zindan opens once Karanmir has fallen: a story win, or a full Boss Koşusu. */
+function postgameOpen(meta: MetaState | null): boolean {
+  if (!meta) return false;
+  return (meta.victories > 0 && meta.bestFloor >= STORY_FLOORS) || meta.bestBossRush >= BOSS_RUSH_FLOORS.length;
 }
 
 /**
@@ -50,6 +57,7 @@ export function ModePicker({ value, canEdit, onChange, compact = false, classNam
   const [records, setRecords] = useState<ModeRecords | null>(null);
   useEffect(() => { setMeta(loadMeta()); setRecords(loadModeRecords()); }, []);
   const best = personalBest(meta, value, records);
+  const postgame = postgameOpen(meta);
 
   return (
     <div className={`w-full ${className}`}>
@@ -62,18 +70,20 @@ export function ModePicker({ value, canEdit, onChange, compact = false, classNam
         {MODE_ORDER.map((id) => {
           const def = GAME_MODES[id];
           const selected = id === value;
+          const locked = POSTGAME_MODES.has(id) && !postgame && !selected;
           return (
             <button
               key={id}
               type="button"
               role="radio"
               aria-checked={selected}
-              disabled={!canEdit}
-              onClick={() => { if (canEdit && !selected) onChange(id); }}
+              disabled={!canEdit || locked}
+              title={locked ? 'Karanmir\'i yenince açılır' : undefined}
+              onClick={() => { if (canEdit && !selected && !locked) onChange(id); }}
               className="gu-seg-btn"
-              style={{ ['--c' as string]: def.color, minHeight: compact ? 36 : undefined } as CSSProperties}
+              style={{ ['--c' as string]: def.color, minHeight: compact ? 36 : undefined, opacity: locked ? 0.45 : undefined } as CSSProperties}
             >
-              {def.name}
+              {def.name}{locked ? ' · Kilitli' : ''}
             </button>
           );
         })}

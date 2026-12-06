@@ -106,7 +106,7 @@ io.on('connection', (socket) => {
       return;
     }
     if (currentRoomCode) {
-      socket.emit('room:error', { message: 'Zaten bir odasın' });
+      socket.emit('room:error', { message: 'Zaten bir odadasın' });
       return;
     }
 
@@ -138,7 +138,7 @@ io.on('connection', (socket) => {
       return;
     }
     if (currentRoomCode) {
-      socket.emit('room:error', { message: 'Zaten bir odasın' });
+      socket.emit('room:error', { message: 'Zaten bir odadasın' });
       return;
     }
 
@@ -182,7 +182,7 @@ io.on('connection', (socket) => {
       return;
     }
     if (currentRoomCode) {
-      socket.emit('room:error', { message: 'Zaten bir odasın' });
+      socket.emit('room:error', { message: 'Zaten bir odadasın' });
       return;
     }
     if (!isValidRoomCode(roomCode)) {

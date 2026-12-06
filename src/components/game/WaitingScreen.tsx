@@ -20,7 +20,7 @@ const GAME_TIPS = [
   'Her katta canavarlar güçlenir. Dükkânı boş geçme.',
   'Boss vurmadan önce yerde saldırı alanı belirir. Kırmızıyı görünce çekil.',
   'Merdiven, kattaki odalar temizlenince açılır.',
-  'Altını biriktir: kat aralarında Vezneci Arin iksir ve kalıcı yükseltme satar.',
+  'Altını biriktir: kat aralarında Tüccar Arin iksir ve kalıcı yükseltme satar.',
   'E tuşu sınıfının yeteneğidir; bekleme süresi alttaki çubukta görünür.',
   'Q ile takla at. Takla sırasında hasar almazsın.',
   'M tuşu haritayı büyütür; gidilmemiş geçitler turuncu yanıp söner.',

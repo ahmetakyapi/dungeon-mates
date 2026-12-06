@@ -76,11 +76,11 @@ export const PUZZLE_INFO: Record<PuzzleKind, PuzzleInfo> = {
   },
   blocks: {
     name: 'Taş İtme', family: 'puzzle', limitSec: 70, parSec: 28, minLong: 7, minShort: 6,
-    rule: 'Blokları işaretli taşlara it — başlangıç taşında R ile sıfırla',
+    rule: 'Blokları işaretli taşlara it, başlangıç taşında R ile sıfırla',
   },
   braziers: {
     name: 'Mangal Sırası', family: 'puzzle', limitSec: 45, parSec: 16, minLong: 7, minShort: 5,
-    rule: 'Yazıttaki rün sırasıyla mangalları yak — üç yanlışta söner',
+    rule: 'Yazıttaki rün sırasıyla mangalları yak, üç yanlışta söner',
   },
   mirror: {
     name: 'Işık Aynası', family: 'puzzle', limitSec: 50, parSec: 16, minLong: 7, minShort: 6,
@@ -88,11 +88,11 @@ export const PUZZLE_INFO: Record<PuzzleKind, PuzzleInfo> = {
   },
   memory: {
     name: 'Hafıza Karoları', family: 'puzzle', limitSec: 60, parSec: 24, minLong: 7, minShort: 5,
-    rule: 'Yanan karoları aynı sırayla ez — üç yanlışta biter',
+    rule: 'Yanan karoları aynı sırayla ez, üç yanlışta biter',
   },
   spikes: {
     name: 'Diken Koridoru', family: 'timing', limitSec: 30, parSec: 9, minLong: 9, minShort: 3,
-    rule: 'Dikenler ritimle kalkar — süre bitmeden karşıdaki kolu çek',
+    rule: 'Dikenler ritimle kalkar, süre bitmeden karşıdaki kolu çek',
   },
   flames: {
     name: 'Alev Çarkı', family: 'timing', limitSec: 30, parSec: 9, minLong: 7, minShort: 7,
@@ -100,11 +100,11 @@ export const PUZZLE_INFO: Record<PuzzleKind, PuzzleInfo> = {
   },
   boulders: {
     name: 'Kaya Yağmuru', family: 'timing', limitSec: 20, parSec: 0, minLong: 7, minShort: 7,
-    rule: 'Yirmi saniye odada kal — işaretli hatlardan kaya yuvarlanır',
+    rule: 'Yirmi saniye odada kal, işaretli hatlardan kaya yuvarlanır',
   },
   collapse: {
     name: 'Çöken Zemin', family: 'timing', limitSec: 0, parSec: 0, minLong: 9, minShort: 4,
-    rule: 'Zemin arkandan çöküyor — deliklere basmadan kola koş',
+    rule: 'Zemin arkandan çöküyor, deliklere basmadan kola koş',
   },
   turret: {
     name: 'Sekme Kulesi', family: 'timing', limitSec: 45, parSec: 22, minLong: 7, minShort: 7,
@@ -297,6 +297,8 @@ export const PUZZLE_MODE_MULT: Readonly<Record<GameModeId, number>> = {
   story: 1, endless: 0.85, bossrush: 0, daily: 1, weekly: 1,
   // Kuşatma üreticiyi hiç çağırmaz; Hız Koşusu'nda oda saati yer, daha seyrek.
   horde: 0, timerush: 0.6, cursed: 1,
+  // Derin Zindan: kısa ve sert; arada bir oda nefes aldırır.
+  abyss: 0.6,
 };
 /**
  * Tema katına göre tür ağırlıkları. İlk katlar düşünmeye, sonrakiler

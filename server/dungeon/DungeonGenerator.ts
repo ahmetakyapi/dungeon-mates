@@ -129,9 +129,9 @@ export const FLOOR_CONFIG: Record<number, { roomCountMin: number; roomCountMax: 
   5: { roomCountMin: 7, roomCountMax: 9, hpMultiplier: 2.4, attackMultiplier: 1.7, hasBoss: true },
   6: { roomCountMin: 8, roomCountMax: 10, hpMultiplier: 2.8, attackMultiplier: 1.9, hasBoss: false },
   7: { roomCountMin: 8, roomCountMax: 10, hpMultiplier: 3.2, attackMultiplier: 2.1, hasBoss: true },
-  8: { roomCountMin: 9, roomCountMax: 11, hpMultiplier: 3.7, attackMultiplier: 2.4, hasBoss: true },
-  9: { roomCountMin: 9, roomCountMax: 11, hpMultiplier: 4.2, attackMultiplier: 2.7, hasBoss: false },
-  10: { roomCountMin: 10, roomCountMax: 12, hpMultiplier: 5.0, attackMultiplier: 3.0, hasBoss: true },
+  8: { roomCountMin: 9, roomCountMax: 11, hpMultiplier: 3.9, attackMultiplier: 2.5, hasBoss: true },
+  9: { roomCountMin: 9, roomCountMax: 11, hpMultiplier: 4.6, attackMultiplier: 2.85, hasBoss: false },
+  10: { roomCountMin: 10, roomCountMax: 12, hpMultiplier: 5.5, attackMultiplier: 3.25, hasBoss: true },
 } as const;
 
 /** Layout attempts before giving up on the rolled archetype and using the classic one. */

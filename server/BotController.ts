@@ -45,8 +45,11 @@ import {
   TELEGRAPH_CONE,
   TELEGRAPH_LINE,
   DANGER_CIRCLE,
+  DANGER_RING,
   dangerContains,
   type DangerState,
+  type PowerOrbState,
+  POWER_TUNING,
   TICK_RATE,
   FOOT_DX,
   FOOT_DY,
@@ -106,6 +109,8 @@ export type BotWorld = {
   coopDuty?: (player: Player) => { x: number; y: number; interact: boolean } | null;
   /** [coop] "Saldır" işaretli canavarın kimliği (botlar ona döner). */
   pingFocus?: () => string | null;
+  /** Güç Küreleri on the floor (server/PowerUpDirector.ts). */
+  powerOrbs?: () => Iterable<PowerOrbState>;
 };
 
 const MAX_THREATS = 48;
@@ -291,6 +296,8 @@ export class BotController {
       this.doing = 'stairs'; // humans are waiting at the stairs
     } else if (this.seekLoot(w)) {
       this.doing = 'loot'; // fetching something nobody else wants
+    } else if (this.seekPowerOrb(w)) {
+      this.doing = 'loot'; // a power orb a human will share, or one about to fade
     } else {
       this.doing = 'follow';
       this.follow(w);
@@ -610,11 +617,27 @@ export class BotController {
     const py = st.position.y;
     for (const { state: d } of w.dangers()) {
       if (d.armLeft <= 0 && d.lingerLeft <= 0) continue;
+      // A brand that still walks with this bot: stepping out is impossible —
+      // take it away from the party instead (it locks a moment before it bursts).
+      if (d.followId === st.id && d.armLeft > (d.lockAt ?? 0)) {
+        if (this.leaveParty(w, d.radius + 1)) return true;
+        continue;
+      }
       if (!dangerContains(d, px, py)) continue;
       let ox: number;
       let oy: number;
       let need: number;
-      if (d.shape === DANGER_CIRCLE) {
+      if (d.shape === DANGER_RING) {
+        // Ring: the inside is safe. Go whichever way is shorter — in or out.
+        const dx = px - d.position.x;
+        const dy = py - d.position.y;
+        const len = Math.sqrt(dx * dx + dy * dy);
+        const ux = len > 0.01 ? dx / len : 1;
+        const uy = len > 0.01 ? dy / len : 0;
+        const inward = len - (d.inner ?? 0) + 0.3;
+        const outward = d.radius - len + 0.3;
+        if (inward < outward) { ox = -ux; oy = -uy; need = inward; } else { ox = ux; oy = uy; need = outward; }
+      } else if (d.shape === DANGER_CIRCLE) {
         const dx = px - d.position.x;
         const dy = py - d.position.y;
         const len = Math.sqrt(dx * dx + dy * dy);
@@ -652,6 +675,30 @@ export class BotController {
       return true;
     }
     return false;
+  }
+
+  /** Branded: walk away from the nearest teammate if one is within `radius`. */
+  private leaveParty(w: BotWorld, radius: number): boolean {
+    const st = this.player.state;
+    let best = radius * radius;
+    let ax = 0;
+    let ay = 0;
+    let found = false;
+    for (const p of w.players.values()) {
+      if (p === this.player || !p.state.alive) continue;
+      const dx = st.position.x - p.state.position.x;
+      const dy = st.position.y - p.state.position.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < best) { best = d2; ax = dx; ay = dy; found = true; }
+    }
+    if (!found) return false;
+    const len = Math.sqrt(ax * ax + ay * ay) || 1;
+    let ox = ax / len;
+    let oy = ay / len;
+    if (!this.openWay(w, st.position.x, st.position.y, ox, oy, 1.2)) { const t = ox; ox = -oy; oy = t; }
+    this.mx = ox;
+    this.my = oy;
+    return true;
   }
 
   /** A monster's shot already in the air and coming this way: step off its line. */
@@ -848,6 +895,35 @@ export class BotController {
     if (!best) return false;
     this.moveTo(w, best.position.x, best.position.y, 0.3);
     return true;
+  }
+
+  /**
+   * Güç Küresi: a bot only takes one when a human stands close enough to share
+   * the aura (POWER_TUNING.shareRadius) or the orb is about to fade unused.
+   */
+  private seekPowerOrb(w: BotWorld): boolean {
+    if (this.threatCount > 0 || !w.powerOrbs) return false;
+    const st = this.player.state;
+    const seekSq = BOT_TUNING.lootSeekRadius * BOT_TUNING.lootSeekRadius;
+    const shareSq = POWER_TUNING.shareRadius * POWER_TUNING.shareRadius;
+    for (const orb of w.powerOrbs()) {
+      const dx = orb.x - st.position.x;
+      const dy = orb.y - st.position.y;
+      if (dx * dx + dy * dy > seekSq) continue;
+      let shared = orb.ticksLeft < POWER_TUNING.orbBlinkTicks;
+      if (!shared) {
+        for (const p of w.players.values()) {
+          if (p.state.isBot || !p.state.alive) continue;
+          const hx = p.state.position.x - orb.x;
+          const hy = p.state.position.y - orb.y;
+          if (hx * hx + hy * hy <= shareSq * 0.6) { shared = true; break; }
+        }
+      }
+      if (!shared) continue;
+      this.moveTo(w, orb.x, orb.y, 0.2);
+      return true;
+    }
+    return false;
   }
 
   private follow(w: BotWorld): void {

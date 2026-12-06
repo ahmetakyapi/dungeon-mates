@@ -318,7 +318,7 @@ export function useGameLoop({
             ctx.font = '16px "Press Start 2P", monospace';
             ctx.textAlign = 'center';
             ctx.fillText(
-              'Bağlanılıyor...',
+              'Bağlanıyor…',
               canvas.width / 2,
               canvas.height / 2,
             );

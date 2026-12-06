@@ -373,7 +373,7 @@ export class EventDirector {
     prop.monsterIds = this.spawnRing(prop, ambushCount(party), 3.2, 1);
     prop.remaining = prop.monsterIds.length;
     this.host.emit({
-      kind: 'chest_ambush', title: 'Pusu', text: `${player.state.name} lanetli sandığı açtı — hepsini temizleyin`,
+      kind: 'chest_ambush', title: 'Pusu', text: `${player.state.name} lanetli sandığı açtı, hepsini temizleyin`,
       tone: 'danger', major: true, playerId: player.state.id, x: prop.x, y: prop.y,
     });
   }

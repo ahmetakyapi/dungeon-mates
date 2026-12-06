@@ -325,8 +325,8 @@ export function useGameSocket(): UseGameSocketReturn {
         // Only show error after 3+ failed attempts (~3-5 seconds)
         setError(
           err.message === 'timeout'
-            ? 'Sunucu yanıt vermiyor — otomatik yeniden deneniyor...'
-            : 'Sunucuya ulaşılamıyor — otomatik yeniden deneniyor...',
+            ? 'Sunucu yanıt vermiyor, yeniden deneniyor…'
+            : 'Sunucuya ulaşılamıyor, yeniden deneniyor…',
         );
       }
     });
@@ -345,7 +345,7 @@ export function useGameSocket(): UseGameSocketReturn {
     socket.io.on('reconnect_failed', () => {
       // All reconnection attempts exhausted — NOW set disconnected
       setConnectionState('disconnected');
-      setError('Sunucuya bağlanılamadı. Lütfen tekrar deneyin.');
+      setError('Sunucuya bağlanılamadı. Biraz sonra yeniden dene.');
     });
 
     // Room events

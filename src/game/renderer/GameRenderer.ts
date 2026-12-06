@@ -42,6 +42,7 @@ import { resetArtPose, monsterArtKey, artAspect } from './EntityArt';
 import { WEAPON_FAMILY } from './HeroWeapons';
 import { resolveWeapon } from '../../../shared/types';
 import { renderDangerEdges } from './ContentFx';
+import { renderPowerOrbs, renderPowerAuras } from './PowerFx';
 
 // Logical render resolution. The short side is fixed (it sets how big a hero
 // is on screen); the long side follows the screen's aspect ratio, so the frame
@@ -1606,6 +1607,8 @@ export class GameRenderer {
 
     // 5. Render loot
     this.renderLoot(ctx, lootArr, camX, camY);
+    // 5a. Güç Küreleri on the ground (shared/powerups.ts).
+    renderPowerOrbs(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
 
     // 5b. Death shards: debris on the ground layer, under the living.
     this.fx.renderShards(ctx, camX, camY);
@@ -1632,6 +1635,7 @@ export class GameRenderer {
     const heroOverlay = Math.min(devSX, devSY) >= this.renderScale * 1.5;
     if (!heroOverlay) this.renderPlayers(ctx, playersArr, state, camX, camY, localPlayerId, dt);
     renderRelicFx(ctx, playersArr, this.prevEntityPositions, camX, camY, this.animFrame); // wisps + evolved weapon (shared/relics.ts)
+    renderPowerAuras(ctx, playersArr, camX, camY, this.animFrame); // Güç Küreleri: rings, Rüzgâr trail
     // Second-skill marks on top of entities (ward shell, roots, blindness…).
     this.classFx.renderOverlays(ctx, playersArr, monstersArr, projectilesArr, camX, camY, this.animFrame);
     this.ps(5);

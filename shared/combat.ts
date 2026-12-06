@@ -149,6 +149,25 @@ export const ATTACK_PROFILES: Record<MonsterType, AttackProfile> = {
   // Kaos Dölü — çevresini döven dokunaçlar.
   chaos_spawn: { ...HEAVY, windupTicks: t(0.6), range: 1.8, poise: 24 },
   chaos_mite: SWIFT,
+  // --- Üçüncü içerik paketi (özel hamleler MONSTER_BEHAVIOR'da) ---
+  // Mezar Kurdu — hızlı ısırık; asıl tehdidi atılışı.
+  grave_hound: { ...SWIFT, windupTicks: t(0.3), cooldownTicks: t(0.8), poise: 8 },
+  // Kara Rahibe — iyileştirecek kimse yokken zayıf bir ruh oku.
+  dark_nun: { ...CASTER, windupTicks: t(0.6), cooldownTicks: t(2.0), range: 6, poise: 8 },
+  // Zincirli Dev — zincirden sonra gelen ağır gürz.
+  chain_jailer: { ...HEAVY, windupTicks: t(0.55), range: 1.9, poise: 34 },
+  // Goblin Topçu — dibine gireni bıçaklar (yavaş, zayıf); asıl işi havan.
+  goblin_bombardier: { ...STANDARD, windupTicks: t(0.5), cooldownTicks: t(1.2), range: 1.3, poise: 10 },
+  // Derin Döl — dokunaç tokadı.
+  deep_spawner: { ...HEAVY, windupTicks: t(0.6), range: 1.6, poise: 22 },
+  // Gölge Suikastçı — yüzeydeyken hızlı hançer; arkadan bıçağı ayrı.
+  rift_assassin: { ...STANDARD, windupTicks: t(0.3), cooldownTicks: t(0.75), poise: 12 },
+  // Kristal Dev — ağır yumruk; dalgası ayrı.
+  crystal_golem: { ...HEAVY, windupTicks: t(0.7), range: 1.9, poise: 40 },
+  // Sapkın Başrahip — kor oku; damgası ayrı.
+  heresiarch: { ...CASTER, windupTicks: t(0.55), cooldownTicks: t(1.8), range: 6.5, poise: 10 },
+  // Kor Elementali — yanan yumruk.
+  ember_elemental: { ...STANDARD, windupTicks: t(0.45), range: 1.5, poise: 20 },
   // Bekçiler
   boss_goblin_king: { ...BOSS_MELEE, windupTicks: t(0.45), range: 1.9 },
   // Morga Ana — menzilli: lanet oku atar.
@@ -178,6 +197,8 @@ export const RANGED_MONSTERS: ReadonlySet<MonsterType> = new Set<MonsterType>([
   'cultist',
   'evoker',
   'boss_hag',
+  'dark_nun',
+  'heresiarch',
 ]);
 
 /** Boss özel yeteneklerinin telegraf süresi — normal saldırılardan uzun. */

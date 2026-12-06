@@ -36,7 +36,7 @@ import {
   VOLATILE_DEATH_DAMAGE_MULT,
   VOLATILE_DEATH_RADIUS,
   VAMPIRIC_LIFESTEAL,
-  MONSTER_POOL_BY_FLOOR,
+  monsterPoolFor,
   composePack,
   isBossMonster,
   STORY_BOSS_BY_FLOOR,
@@ -113,6 +113,11 @@ import {
   modifierCount,
   STORY_FLOORS,
   BOSS_RUSH_LEVEL_BY_FLOOR,
+  ABYSS_FIRST_FLOOR,
+  ABYSS_LAST_FLOOR,
+  ABYSS_START_LEVEL,
+  ABYSS_START_GOLD,
+  MONSTER_GROUP_SIZE,
   BOSS_RUSH_START_GOLD,
   BOSS_RUSH_STAGE_GOLD,
   createRng,
@@ -469,6 +474,7 @@ export class GameRoom {
       // [coop] takım odası görevi ve "saldır" işareti
       coopDuty: (player) => this.coop.botDuty(player),
       pingFocus: () => this.coop.attackPingTarget(),
+      powerOrbs: () => this.content.powerups.orbList(), // [enemies]
     };
     this.skillHost = {
       monsters: this.monsters,
@@ -538,6 +544,10 @@ export class GameRoom {
       bossSay: (monsterId, bossType, dialogue, phase) => {
         this.io.to(this.roomCode).emit('game:boss_dialogue', { monsterId, bossType, dialogue, phase });
       },
+      // [enemies] difficulty tier and monster heal numbers
+      difficulty: () => this.diff,
+      healNumber: (monsterId, amount) => this.queueDamage(monsterId, amount, monsterId, { isHeal: true }),
+      lootItems: () => this.loot,
     });
     // --- Mod ve olay yönetmenleri (ModeDirector, EventDirector) ---
     const emitRunEvent = (e: RunEventPayload): void => {
@@ -890,7 +900,7 @@ export class GameRoom {
   /** Spawn a reinforcement wave inside an already-active room. */
   private spawnWave(room: DungeonRoom): void {
     const clampedPlayers = Math.max(1, Math.min(4, this.playerCount));
-    const pool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[1];
+    const pool = monsterPoolFor(this.themeFloor, this.mode === 'abyss');
     let count = Math.max(2, Math.round((2 + this.currentFloor * 0.3) * (clampedPlayers > 1 ? 1.4 : 1)));
 
     // Arena waves escalate, run on a clock, and the last one brings an elite.
@@ -1152,7 +1162,7 @@ export class GameRoom {
     this.io.to(this.roomCode).emit('chat:message', {
       playerId: by.state.id,
       name: 'Sistem',
-      text: `${by.state.name} sunağı uyandırdı — herkes bir kutsama seçiyor.`,
+      text: `${by.state.name} sunağı uyandırdı, herkes bir kutsama seçiyor.`,
     });
   }
 
@@ -1166,7 +1176,7 @@ export class GameRoom {
     this.io.to(this.roomCode).emit('chat:message', {
       playerId: by.state.id,
       name: 'Sistem',
-      text: `${by.state.name} meydan ateşini yaktı — ${ARENA_WAVES} dalga geliyor!`,
+      text: `${by.state.name} mangalı yaktı, ${ARENA_WAVES} dalga geliyor!`,
     });
   }
 
@@ -1184,7 +1194,7 @@ export class GameRoom {
 
   /** A pool pick that is allowed to carry an elite affix. */
   private pickEliteType(minBaseHp = 0): MonsterType {
-    const pool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[4];
+    const pool = monsterPoolFor(this.themeFloor, this.mode === 'abyss');
     for (let i = 0; i < 12; i++) {
       const type = pickWeightedMonster(pool);
       if (canBeElite(type) && MONSTER_STATS[type].hp >= minBaseHp) return type;
@@ -1975,6 +1985,8 @@ export class GameRoom {
     if (this.devStartFloor > 0) {
       this.currentFloor = this.mode === 'endless'
         ? this.devStartFloor
+        : this.mode === 'abyss' // [enemies]
+          ? Math.min(ABYSS_LAST_FLOOR, Math.max(ABYSS_FIRST_FLOOR, this.devStartFloor))
         : this.mode === 'bossrush'
           ? (BOSS_RUSH_LEVEL_BY_FLOOR[this.devStartFloor] ? this.devStartFloor : this.currentFloor)
           : Math.min(this.mode === 'timerush' ? TIMERUSH_FLOORS : this.mode === 'horde' ? 1 : STORY_FLOORS, this.devStartFloor);
@@ -1985,6 +1997,13 @@ export class GameRoom {
     this.floors.reset(); // Kat keşfi
     this.rollFloorModifiers();
     this.prepareBossRushStage(true);
+    // [enemies] DM_LEVEL=n (development only): start everyone at level n — late bosses with a fair party.
+    const devLevel = process.env.NODE_ENV !== 'production' ? Math.min(30, Math.floor(Number(process.env.DM_LEVEL) || 0)) : 0;
+    if (devLevel > 1) {
+      for (const player of this.players.values()) {
+        if (player.state.level < devLevel) player.addXp(Math.max(0, totalXpForLevel(devLevel) - player.state.xp));
+      }
+    }
 
     this.generateFloor(this.currentFloor);
     this.floors.onRunStart(); // Kat keşfi: Başlangıç Lütfu, Yalnız Kurt
@@ -2007,10 +2026,12 @@ export class GameRoom {
    * the shop, since there are no rooms to earn either in.
    */
   private prepareBossRushStage(first: boolean): void {
-    if (this.mode !== 'bossrush') return;
-    const level = BOSS_RUSH_LEVEL_BY_FLOOR[this.currentFloor] ?? 1;
+    // [enemies] Derin Zindan starts like a Boss Koşusu stage: a level and some gold.
+    const abyss = this.mode === 'abyss';
+    if (this.mode !== 'bossrush' && !(abyss && first)) return;
+    const level = abyss ? ABYSS_START_LEVEL : BOSS_RUSH_LEVEL_BY_FLOOR[this.currentFloor] ?? 1;
     for (const player of this.players.values()) {
-      player.state.gold += first ? BOSS_RUSH_START_GOLD : BOSS_RUSH_STAGE_GOLD;
+      player.state.gold += abyss ? ABYSS_START_GOLD : first ? BOSS_RUSH_START_GOLD : BOSS_RUSH_STAGE_GOLD;
       if (first) {
         // Silent on the first stage: startGame offers the picks after the phase change.
         if (player.state.level < level) player.addXp(Math.max(0, totalXpForLevel(level) - player.state.xp));
@@ -2031,6 +2052,8 @@ export class GameRoom {
       if (pool && pool.length > 0) return pool[Math.floor(this.mapRng() * pool.length)];
     }
     if (this.currentFloor <= STORY_FLOORS) return STORY_BOSS_BY_FLOOR[this.currentFloor] ?? 'boss_spider_queen';
+    // [enemies] Derin Zindan: the theme floor's story boss, remixed (Monster.abyssal).
+    if (this.mode === 'abyss') return STORY_BOSS_BY_FLOOR[this.themeFloor] ?? 'boss_stone_warden';
     // Sonsuz Derinlik past floor 10: any of the nine.
     return ENDLESS_BOSS_POOL[Math.floor(this.mapRng() * ENDLESS_BOSS_POOL.length)];
   }
@@ -2172,10 +2195,10 @@ export class GameRoom {
     // Past floor 10 (Sonsuz Derinlik) the theme loops but the numbers keep climbing.
     const base = FLOOR_CONFIG[STORY_FLOORS];
     this.floorHpMultiplier = floor > STORY_FLOORS
-      ? base.hpMultiplier * endlessHpMult(floor)
+      ? base.hpMultiplier * endlessHpMult(floor, this.mode)
       : dungeon.floorDifficulty.hpMultiplier;
     this.floorAttackMultiplier = floor > STORY_FLOORS
-      ? base.attackMultiplier * endlessAttackMult(floor)
+      ? base.attackMultiplier * endlessAttackMult(floor, this.mode)
       : dungeon.floorDifficulty.attackMultiplier;
     if (hasBoss) this.currentBossType = this.bossTypeForFloor();
     this.buildRoomSpawnTiles();
@@ -2272,7 +2295,7 @@ export class GameRoom {
         if (miniBoss && this.mapRng() < MINIBOSS_CHANCE) {
           this.createScaledMonster(miniBoss, { x: room.centerX + 0.5, y: room.centerY + 0.5 }, room);
           const escorts = MINIBOSS_GUARDS + (clampedPlayers >= 3 ? 1 : 0);
-          const escortPool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[1];
+          const escortPool = monsterPoolFor(this.themeFloor, this.mode === 'abyss');
           const escortTypes = composePack(escortPool, escorts);
           for (let i = 0; i < escorts; i++) {
             const angle = (i / escorts) * Math.PI * 2 + Math.PI / 2;
@@ -2290,7 +2313,7 @@ export class GameRoom {
         );
         champion.makeChampion(this.currentFloor);
         const guards = CHAMPION_GUARDS + (clampedPlayers >= 3 ? 1 : 0);
-        const guardPool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[1];
+        const guardPool = monsterPoolFor(this.themeFloor, this.mode === 'abyss');
         for (let i = 0; i < guards; i++) {
           const angle = (i / guards) * Math.PI * 2;
           this.createScaledMonster(pickWeightedMonster(guardPool), this.safePoint(room, {
@@ -2329,6 +2352,7 @@ export class GameRoom {
         // Boss per floor: BOSS_BY_FLOOR / bossTypeForFloor (mode aware).
         const bossType: MonsterType = this.currentBossType;
         const boss = new Monster(bossType, { x: room.centerX, y: room.centerY }, room.id);
+        boss.abyssal = this.mode === 'abyss'; // [enemies] Derin Zindan remix
         // Boss uses its own MONSTER_STATS HP, then scale for floor + players
         boss.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
         if (this.isSolo) boss.scaleForSolo();
@@ -2379,7 +2403,7 @@ export class GameRoom {
           Math.max(1, Math.round(baseCount * monsterMultiplier * swarmMult)),
         );
 
-        const pool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[4];
+        const pool = monsterPoolFor(this.themeFloor, this.mode === 'abyss');
         // A composed pack rather than independent rolls: supports are capped and
         // never arrive without something to stand behind (shared/monsters.ts).
         const pack = composePack(pool, scaledCount);
@@ -2391,13 +2415,14 @@ export class GameRoom {
           const mx = spot.x - 0.5;
           const my = spot.y - 0.5;
 
-          // Rats spawn in groups of 2-3
-          if (type === 'rat') {
-            const groupSize = 2 + Math.floor(Math.random() * 2); // 2-3
+          // Swarm types spawn in groups (MONSTER_GROUP_SIZE: rats, Mezar Kurdu) — [enemies]
+          const group = MONSTER_GROUP_SIZE[type];
+          if (group) {
+            const groupSize = group[0] + Math.floor(Math.random() * (group[1] - group[0] + 1));
             for (let r = 0; r < groupSize; r++) {
               const rx = mx + (Math.random() - 0.5) * 1.5;
               const ry = my + (Math.random() - 0.5) * 1.5;
-              const rat = new Monster('rat', this.safePoint(room, { x: rx + 0.5, y: ry + 0.5 }), room.id);
+              const rat = new Monster(type, this.safePoint(room, { x: rx + 0.5, y: ry + 0.5 }), room.id);
               rat.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier);
               if (this.isSolo) rat.scaleForSolo();
               rat.scaleForPlayerCount(clampedPlayers);
@@ -3092,7 +3117,7 @@ export class GameRoom {
       // Summoner elites call for help too, not just bosses.
       if (monster.hasAffix('summoner') && monster.summonCooldown <= 0) {
         monster.summonCooldown = SUMMONER_COOLDOWN_TICKS;
-        const pool = MONSTER_POOL_BY_FLOOR[this.themeFloor] ?? MONSTER_POOL_BY_FLOOR[1];
+        const pool = monsterPoolFor(this.themeFloor, this.mode === 'abyss');
         const helper = new Monster(pickWeightedMonster(pool), {
           x: monster.state.position.x + (Math.random() - 0.5) * 2,
           y: monster.state.position.y + (Math.random() - 0.5) * 2,
@@ -4339,6 +4364,7 @@ export class GameRoom {
       loot: this.getLootRecord(),
       zones: this.skills.getZonesRecord(),
       dangers: this.content.getDangersRecord(),
+      powerups: this.content.powerups.getRecord(), // [enemies] Güç Küreleri
       puzzles: this.puzzles.getRecord(),
       dungeon: this._cachedDungeon,
       currentRoomId: this.currentRoomId,

@@ -1,0 +1,457 @@
+/**
+ * Enemy checks — sunucusuz. The third enemy pass end to end: the nine new
+ * monsters, boss phases (phase-change beat, adds, Çaresizlik, signatures),
+ * difficulty scaling (telegraph floor, ability haste, extra shapes, elite
+ * density), Güç Küreleri, and the Derin Zindan mode.
+ *
+ * Data checks read shared/ directly; behaviour checks drive the real Monster,
+ * PowerUpDirector and GameRoom classes with a recording stand-in for Socket.IO.
+ *
+ *   npx tsx scripts/enemy-check.ts      (npm run check:enemies)
+ */
+import type { Server, Socket } from 'socket.io';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { GameRoom } from '../server/GameRoom';
+import { Monster } from '../server/entities/Monster';
+import { Player } from '../server/entities/Player';
+import { PowerUpDirector } from '../server/PowerUpDirector';
+import { scaleTelegraph } from '../server/entities/MonsterAI';
+import {
+  MONSTER_STATS, ATTACK_PROFILES, MONSTER_NAMES, MONSTER_ROLE, MONSTER_POOL_BY_FLOOR, firstSpawnFloor,
+  monsterPoolFor, ABYSS_POOL_EXTRA, composePack, canBeElite,
+  BOSS_PHASES, BOSS_PHASE_ADDS, BOSS_PHASE_NAMES, BOSS_PHASE_SHIFT_TICKS, BOSS_PHASE_SHIFT_DAMAGE_TAKEN,
+  bossPhaseName, isDesperationPhase, bossPhaseCount, BOSS_PHASE_LINES,
+  DIFFICULTIES, DIFFICULTY_ORDER, TELEGRAPH_MIN_TICKS,
+  ELITE_AFFIXES, ELITE_AFFIX_POOL,
+  DANGER_RING, DANGER_CIRCLE, dangerContains,
+  POWER_UPS, POWER_UP_ORDER, POWER_TUNING, pickPowerUp,
+  GAME_MODES, MODE_ORDER, POSTGAME_MODES, firstFloor, nextFloor, isBossFloor, isFinalFloor, themeFloorOf,
+  ABYSS_FIRST_FLOOR, ABYSS_LAST_FLOOR, ABYSS_BOSS_FLOORS, floorLore, ABYSS_FLOOR_LORE, STORY_BOSS_BY_FLOOR,
+  type MonsterType, type TileType, type DangerState, type LootState,
+} from '../shared/types';
+
+let failures = 0;
+const check = (name: string, cond: boolean, detail = '') => {
+  if (cond) { console.log(`  ok   ${name}`); return; }
+  failures++;
+  console.log(`  FAIL ${name}${detail ? ' — ' + detail : ''}`);
+};
+const section = (title: string) => console.log(`\n${title}`);
+
+const NEW: MonsterType[] = [
+  'grave_hound', 'dark_nun', 'chain_jailer', 'goblin_bombardier', 'deep_spawner',
+  'rift_assassin', 'crystal_golem', 'heresiarch', 'ember_elemental',
+];
+const STORY_BOSSES: MonsterType[] = ['boss_forge_guardian', 'boss_spider_queen', 'boss_stone_warden', 'boss_flame_knight', 'boss_demon'];
+const KEEPERS: MonsterType[] = ['boss_goblin_king', 'boss_hag', 'boss_spriggan', 'boss_cinder_dragon'];
+const ALL_BOSSES = [...STORY_BOSSES, ...KEEPERS];
+
+const openFloor = (size = 48): TileType[][] =>
+  Array.from({ length: size }, () => Array.from({ length: size }, () => 'floor' as TileType));
+const target = (x: number, y: number, id = 'p1') => ({ id, position: { x, y }, alive: true });
+
+// ---------------------------------------------------------------------------
+section('New monsters: catalogue');
+{
+  const credits = readFileSync(join(__dirname, '..', 'public', 'art', 'CREDITS.md'), 'utf8');
+  for (const t of NEW) {
+    const s = MONSTER_STATS[t];
+    const token = join(__dirname, '..', 'public', 'art', 'tokens', `mon_${t}.webp`);
+    const problems: string[] = [];
+    if (!(s && s.hp > 0 && s.attack > 0 && s.speed > 0)) problems.push('stats');
+    if (!ATTACK_PROFILES[t] || ATTACK_PROFILES[t].windupTicks < 6) problems.push('telegraphed attack');
+    if (!MONSTER_NAMES[t]?.name) problems.push('name');
+    if (!MONSTER_ROLE[t]) problems.push('role');
+    if (firstSpawnFloor(t) === 0) problems.push('pool');
+    if (!existsSync(token)) problems.push('token');
+    if (!credits.includes(`mon_${t}.webp`)) problems.push('credit');
+    check(`${t} (${MONSTER_NAMES[t]?.name}) is complete`, problems.length === 0, problems.join(', '));
+  }
+  const acts = new Set(NEW.map((t) => { const f = firstSpawnFloor(t); return f <= 4 ? 1 : f <= 7 ? 2 : 3; }));
+  check('new monsters reach all three acts', acts.size === 3);
+  check('floor 1 is still the tutorial floor', MONSTER_POOL_BY_FLOOR[1].every((e) => !NEW.includes(e.type)));
+  // composePack: back line capped at half the pack, no more than two of one non-swarm type.
+  let worstBack = 0; let worstSame = 0;
+  for (let floor = 2; floor <= 10; floor++) {
+    for (let i = 0; i < 200; i++) {
+      const pack = composePack(MONSTER_POOL_BY_FLOOR[floor], 6);
+      const back = pack.filter((t) => MONSTER_ROLE[t] === 'ranged' || MONSTER_ROLE[t] === 'support').length;
+      worstBack = Math.max(worstBack, back);
+      const counts = new Map<MonsterType, number>();
+      for (const t of pack) if (MONSTER_ROLE[t] !== 'swarm') counts.set(t, (counts.get(t) ?? 0) + 1);
+      for (const c of counts.values()) worstSame = Math.max(worstSame, c);
+    }
+  }
+  check('composePack keeps the back line to half a pack', worstBack <= 3, String(worstBack));
+  check('composePack never stacks three of one non-swarm type', worstSame <= 2, String(worstSame));
+}
+
+// ---------------------------------------------------------------------------
+section('New monsters: behaviour');
+{
+  // Each new monster, next to a player for 30 s, does its thing and every
+  // damaging ground shape it asks for is shown for at least the telegraph floor.
+  for (const t of NEW) {
+    const tiles = openFloor();
+    const m = new Monster(t, { x: 20, y: 20 }, 0);
+    const players = [target(23, 20), target(17, 22, 'p2')];
+    let acted = 0; let shortest = Infinity;
+    for (let i = 0; i < 600 && m.state.alive; i++) {
+      const res = m.update(players, tiles);
+      if (res || m.pendingProjectile || m.dangerRequests.length || m.summonRequests.length
+        || m.allyHeals.length || m.hookPulls.length || m.aoeHits.length || m.castTicks > 0 || m.state.attackPhase !== 'idle') acted++;
+      for (const d of m.dangerRequests) if ((d.damage ?? 0) > 0) shortest = Math.min(shortest, d.armTicks);
+      m.dangerRequests.length = 0;
+      m.summonRequests.length = 0;
+      m.allyHeals.length = 0;
+      m.hookPulls.length = 0;
+      m.pendingProjectile = null;
+    }
+    check(`${t} acts against a nearby party`, acted > 10, String(acted));
+    if (shortest !== Infinity) check(`${t} ground shapes are readable (≥${TELEGRAPH_MIN_TICKS} ticks)`, shortest >= TELEGRAPH_MIN_TICKS, String(shortest));
+  }
+  // Ring: the inside is safe, the band hurts, outside is safe.
+  const ring: DangerState = {
+    id: 'r', kind: 'crystal', shape: DANGER_RING, position: { x: 10, y: 10 }, radius: 3, inner: 2,
+    dirX: 1, dirY: 0, length: 0, armLeft: 0, armTotal: 10, lingerLeft: 0, lingerTotal: 0,
+  };
+  check('a ring hurts its band only', !dangerContains(ring, 10, 10) && dangerContains(ring, 12.5, 10) && !dangerContains(ring, 13.6, 10));
+}
+
+// --- Socket.IO stand-in ---
+const broadcasts: Array<{ event: string; data: unknown }> = [];
+const io: Server = Object.assign(Object.create(null), {
+  to: () => ({ emit: (event: string, data: unknown) => { broadcasts.push({ event, data: Array.isArray(data) ? data.slice() : data }); } }),
+});
+const socket = (id: string): Socket => Object.assign(Object.create(null), { id, emit: () => {}, join: () => {} });
+function soloRun(difficulty: 'easy' | 'normal' | 'hard' | 'nightmare' = 'normal') {
+  const room = new GameRoom(io, 'ENMY', () => {});
+  room.isSolo = true;
+  room.addPlayer(socket('s'), 'Tek');
+  room.skipToClassSelect();
+  room.handleSetDifficulty('s', difficulty);
+  room.handleClassSelect('s', 'warrior');
+  room.handleReady('s');
+  return room;
+}
+const tick = (room: GameRoom, n = 1) => { for (let i = 0; i < n; i++) room['gameTick'](); };
+/** Clear the floor, put the player and the given monsters in one room. */
+function arena(room: GameRoom, types: MonsterType[]): { player: Player; monsters: Monster[] } {
+  const rooms = room['rooms'];
+  const r = rooms.filter((x) => !x.isStartRoom).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  room['monsters'].clear();
+  for (const x of rooms) x.monsterIds = [];
+  const player = room['players'].get('s')!;
+  player.state.position.x = r.centerX + 2;
+  player.state.position.y = r.centerY;
+  const monsters = types.map((t, i) => room['createScaledMonster'](t, { x: r.centerX - 1 - i, y: r.centerY + (i % 2) }, r));
+  return { player, monsters };
+}
+
+section('New monsters: in a room');
+{
+  // Kara Rahibe heals a wounded ally (never a boss).
+  const room = soloRun();
+  const { player, monsters } = arena(room, ['dark_nun', 'skeleton']);
+  const [nun, skel] = monsters;
+  player.state.position.x = nun.state.position.x + 9; // far enough that nobody swings
+  skel.state.hp = Math.floor(skel.state.maxHp * 0.3);
+  const before = skel.state.hp;
+  for (let i = 0; i < 400 && skel.state.hp <= before; i++) {
+    skel.state.position.x = nun.state.position.x - 1;
+    skel.state.position.y = nun.state.position.y;
+    tick(room);
+  }
+  check('Kara Rahibe closes an ally\'s wounds', skel.state.hp > before, `${before} → ${skel.state.hp}`);
+}
+{
+  // Zincirli Dev drags whoever its chain catches.
+  const room = soloRun();
+  const { player, monsters } = arena(room, ['chain_jailer']);
+  const jailer = monsters[0];
+  let pulled = false;
+  for (let i = 0; i < 800 && !pulled; i++) {
+    // The mace's hit frames would (rightly) shrug off the chain; this test is about the chain.
+    player['immunityTicks'] = 0;
+    const before = Math.hypot(player.state.position.x - jailer.state.position.x, player.state.position.y - jailer.state.position.y);
+    tick(room);
+    const after = Math.hypot(player.state.position.x - jailer.state.position.x, player.state.position.y - jailer.state.position.y);
+    if (before - after > 0.25 && player.state.velocity.x === 0) pulled = true;
+    if (before - after > 0.4) pulled = true;
+    player.state.hp = player.state.maxHp;
+    if (i % 60 === 0) {
+      // A clear row of the room (shaped rooms have pillars), so nothing sits in the lane.
+      const r = room['rooms'].find((x) => x.id === jailer.roomId)!;
+      const tiles = room['tiles'];
+      let cx = r.centerX + 0.5;
+      let cy = r.centerY + 0.5;
+      for (let y = r.y + 1; y < r.y + r.height - 1; y++) {
+        for (let x = r.x + 4; x < r.x + r.width - 4; x++) {
+          let clear = true;
+          for (let k = -4; k <= 4 && clear; k++) for (let j = -1; j <= 1 && clear; j++) clear = tiles[y + j]?.[x + k] === 'floor';
+          if (clear) { cx = x + 0.5; cy = y + 0.5; y = Infinity; break; }
+        }
+      }
+      jailer.state.position.x = cx - 2.5; jailer.state.position.y = cy;
+      player.state.position.x = cx + 2.5; player.state.position.y = cy;
+      jailer.abilityCd = 0;
+      jailer.castTicks = 0;
+    }
+  }
+  check('Zincirli Dev pulls a player in', pulled);
+}
+{
+  // Sapkın Başrahip's brand walks with its player, then locks in place.
+  const tiles = openFloor();
+  const m = new Monster('heresiarch', { x: 20, y: 20 }, 0);
+  const players = [target(26, 20)];
+  let brand: { followId?: string; lockTicks?: number; armTicks: number } | null = null;
+  for (let i = 0; i < 600 && !brand; i++) {
+    m.update(players, tiles);
+    for (const d of m.dangerRequests) if (d.kind === 'brand') brand = d;
+    m.dangerRequests.length = 0;
+    m.pendingProjectile = null;
+  }
+  check('Sapkın Başrahip brands a player (follows, then locks before it bursts)',
+    !!brand && brand.followId === 'p1' && (brand.lockTicks ?? 0) > 0 && (brand.lockTicks ?? 0) < brand.armTicks);
+}
+
+// ---------------------------------------------------------------------------
+section('Elites');
+{
+  for (const id of ['molten', 'blinking', 'berserk'] as const) {
+    check(`new affix ${ELITE_AFFIXES[id].name} is in the pool`, ELITE_AFFIX_POOL.includes(id));
+  }
+  // Second affix on Kâbus/Zor, never on Kolay.
+  const count = (diff: 'easy' | 'normal' | 'hard' | 'nightmare') => {
+    let two = 0;
+    for (let i = 0; i < 400; i++) {
+      const m = new Monster('skeleton', { x: 5, y: 5 }, 0);
+      m.makeElite(9);
+      m.applyTier(DIFFICULTIES[diff]);
+      if (m.state.eliteAffix2) two++;
+    }
+    return two / 400;
+  };
+  const easy = count('easy'); const hard = count('hard'); const nightmare = count('nightmare');
+  check('elites carry a second affix more often the harder it gets', easy === 0 && hard > 0.15 && nightmare > hard,
+    `${easy.toFixed(2)} / ${hard.toFixed(2)} / ${nightmare.toFixed(2)}`);
+}
+
+// ---------------------------------------------------------------------------
+section('Difficulty');
+{
+  check('telegraphs: Kolay longer, Kâbus shorter, never under the floor',
+    scaleTelegraph(20, DIFFICULTIES.easy.telegraphMult) > 20 && scaleTelegraph(20, DIFFICULTIES.nightmare.telegraphMult) < 20
+    && scaleTelegraph(7, DIFFICULTIES.nightmare.telegraphMult) >= TELEGRAPH_MIN_TICKS
+    && scaleTelegraph(4, DIFFICULTIES.nightmare.telegraphMult) === 4);
+  check('difficulty order: haste and boss extras grow, cooldowns shrink',
+    DIFFICULTY_ORDER.every((d, i) => i === 0 || (DIFFICULTIES[d].abilityHaste >= DIFFICULTIES[DIFFICULTY_ORDER[i - 1]].abilityHaste
+      && DIFFICULTIES[d].attackCooldownMult <= DIFFICULTIES[DIFFICULTY_ORDER[i - 1]].attackCooldownMult
+      && DIFFICULTIES[d].bossExtra >= DIFFICULTIES[DIFFICULTY_ORDER[i - 1]].bossExtra)));
+  // A Kâbus monster's windup is really shorter than a Kolay one's.
+  const windup = (d: 'easy' | 'nightmare') => {
+    const m = new Monster('skeleton', { x: 10, y: 10 }, 0);
+    m.applyTier(DIFFICULTIES[d]);
+    const tiles = openFloor();
+    const players = [target(10.8, 10)];
+    for (let i = 0; i < 60; i++) {
+      m.update(players, tiles);
+      if (m.state.attackPhase === 'windup') return m.attackPhaseDuration;
+    }
+    return -1;
+  };
+  const we = windup('easy'); const wn = windup('nightmare');
+  check('a Kâbus windup is shorter than a Kolay one', we > 0 && wn > 0 && wn < we, `${we} vs ${wn}`);
+  // Room difficulty reaches every monster once (ContentDirector).
+  const room = soloRun('nightmare');
+  const { monsters } = arena(room, ['goblin']);
+  tick(room, 2);
+  check('the room\'s tier is applied to its monsters', monsters[0].tierApplied === DIFFICULTIES.nightmare);
+}
+
+// ---------------------------------------------------------------------------
+section('Bosses');
+{
+  for (const t of ALL_BOSSES) {
+    const steps = BOSS_PHASES[t] ?? [];
+    const n = bossPhaseCount(t);
+    check(`${t}: a last phase (Çaresizlik) under 20%`, steps.length >= 2 && steps[steps.length - 1] <= 0.2 && isDesperationPhase(t, n - 1));
+    check(`${t}: every phase has a title card name`, (BOSS_PHASE_NAMES[t]?.length ?? 0) >= n && Array.from({ length: n }, (_, i) => bossPhaseName(t, i)).every((s) => s.length > 2));
+    check(`${t}: phase-change adds defined`, !!BOSS_PHASE_ADDS[t] && MONSTER_STATS[BOSS_PHASE_ADDS[t]!.type] !== undefined);
+    check(`${t}: speaks on its last phase`, !!BOSS_PHASE_LINES[t]?.[n - 1]);
+  }
+  // The phase-change beat: plants, roars, cuts damage taken, calls adds, drops a power orb.
+  for (const t of ALL_BOSSES) {
+    const tiles = openFloor();
+    const m = new Monster(t, { x: 20, y: 20 }, 0);
+    m.scaleForPlayerCount(2);
+    const players = [target(22, 20), target(18, 21, 'p2')];
+    m.update(players, tiles);
+    const first = (BOSS_PHASES[t] ?? [0.5])[0];
+    m.state.hp = Math.floor(m.state.maxHp * (first - 0.02));
+    m.update(players, tiles);
+    const shift = m.phaseShiftTicks;
+    const adds = m.summonRequests.filter((r) => r.type === BOSS_PHASE_ADDS[t]?.type).length;
+    const roar = m.dangerRequests.some((d) => d.kind === 'void' && d.shape === DANGER_CIRCLE);
+    const hp = m.state.hp;
+    m.takeDamage(1000, 'normal', 'physical', 'p1');
+    const taken = hp - m.state.hp;
+    check(`${t}: phase change is a beat (roar, adds, orb, damage cut)`,
+      shift > 0 && shift <= BOSS_PHASE_SHIFT_TICKS && roar && adds >= (BOSS_PHASE_ADDS[t]?.count ?? 1) && m.powerDrops === 1
+      && taken < 1000 * BOSS_PHASE_SHIFT_DAMAGE_TAKEN + 50,
+      `shift ${shift}, roar ${roar}, adds ${adds}, orbs ${m.powerDrops}, taken ${taken}`);
+    // Last phase: Çaresizlik speeds the clocks up.
+    m.phaseShiftTicks = 0;
+    const steps = BOSS_PHASES[t]!;
+    const haste = m.abilityHaste;
+    m.state.hp = Math.max(1, Math.floor(m.state.maxHp * (steps[steps.length - 1] - 0.02)));
+    for (let i = 0; i < 6; i++) m.update(players, tiles); // past the hit-stop of the hit above
+    check(`${t}: Çaresizlik is faster`, m.desperate && m.abilityHaste > haste, `desperate ${m.desperate}, haste ${haste} → ${m.abilityHaste}`);
+  }
+  // Signatures: each story boss shows its own pattern once its phase is reached.
+  const signature = (t: MonsterType, phase: number, ticks: number, test: (m: Monster) => boolean): boolean => {
+    const tiles = openFloor();
+    const m = new Monster(t, { x: 20, y: 20 }, 0);
+    m.scaleForPlayerCount(2);
+    const players = [target(24, 20), target(16, 21, 'p2')];
+    const steps = BOSS_PHASES[t]!;
+    m.state.hp = Math.floor(m.state.maxHp * (steps[phase - 1] - 0.02));
+    m.update(players, tiles);
+    m.phaseShiftTicks = 0;
+    for (let i = 0; i < ticks; i++) {
+      m.update(players, tiles);
+      if (test(m)) return true;
+      m.dangerRequests.length = 0;
+      m.summonRequests.length = 0;
+      m.pendingProjectile = null;
+      m.state.hp = Math.max(m.state.hp, Math.floor(m.state.maxHp * (steps[phase - 1] - 0.05)));
+    }
+    return false;
+  };
+  check('Demirci Koruyucu: Örs Dalgası rings', signature('boss_forge_guardian', 1, 400, (m) => m.dangerRequests.some((d) => d.shape === DANGER_RING)));
+  check('Selvira: brood sacs (bound Derin Döl)', signature('boss_spider_queen', 1, 500, (m) => m.summonRequests.some((r) => r.type === 'deep_spawner' && r.bound)));
+  check('Taş Muhafız: Mühür Taşları raise the shield', signature('boss_stone_warden', 1, 300,
+    (m) => { const s = m.summonRequests.some((r) => r.type === 'crystal_golem' && r.bound); if (s) m.raisedAlive = 2; return m.raisedAlive > 0 && m.shieldActive; }));
+  check('Alev Şövalyesi: Kor Mührü brand follows a player', signature('boss_flame_knight', 1, 400, (m) => m.dangerRequests.some((d) => d.kind === 'brand' && !!d.followId)));
+  check('Karanmir: Kadim Halkalar', signature('boss_demon', 3, 400, (m) => m.dangerRequests.some((d) => d.shape === DANGER_RING)));
+  check('Karanmir: Son Nefes rains on the party', signature('boss_demon', 4, 300, (m) => m.dangerRequests.filter((d) => d.kind === 'fire' && d.shape === DANGER_CIRCLE).length >= 2));
+  check('Gorbak Reis: barrels roll down lanes', signature('boss_goblin_king', 1, 400, (m) => m.dangerRequests.some((d) => d.kind === 'blast' && d.shape === 1)));
+  // Kâbus adds one more phase-change add than Normal (bossExtra).
+  const addsAt = (d: 'normal' | 'nightmare') => {
+    const m = new Monster('boss_flame_knight', { x: 20, y: 20 }, 0);
+    m.applyTier(DIFFICULTIES[d]);
+    const players = [target(22, 20)];
+    m.update(players, openFloor());
+    m.state.hp = Math.floor(m.state.maxHp * 0.5);
+    m.update(players, openFloor());
+    return m.summonRequests.filter((r) => r.type === 'ember_elemental').length;
+  };
+  check('Kâbus: phase changes call one more add', addsAt('nightmare') === addsAt('normal') + 1, `${addsAt('normal')} → ${addsAt('nightmare')}`);
+  // In a real room the phase orb lands on the floor.
+  const room = soloRun();
+  const { player: hero, monsters } = arena(room, ['boss_goblin_king']);
+  const king = monsters[0];
+  tick(room, 2);
+  king.state.hp = Math.floor(king.state.maxHp * 0.45);
+  tick(room, 3);
+  const orbs = room['content'].powerups.getRecord();
+  // The orb lands ~3 tiles away; a hero standing there may already have picked it up.
+  const grabbed = Object.keys(hero.state.powers ?? {}).length > 0;
+  check('a boss phase change leaves a power orb', (!!orbs && Object.keys(orbs).length >= 1) || grabbed,
+    `orbs ${Object.keys(orbs ?? {}).length}, powers ${Object.keys(hero.state.powers ?? {}).join(',')}`);
+}
+
+// ---------------------------------------------------------------------------
+section('Güç Küreleri');
+{
+  check('six powers, all named and timed', POWER_UP_ORDER.length === 6 && POWER_UP_ORDER.every((id) => POWER_UPS[id].name.length > 2 && POWER_UPS[id].durationTicks > 0));
+  check('weighted pick covers every power', new Set(Array.from({ length: 200 }, (_, i) => pickPowerUp(i / 200))).size === 6);
+  const players = new Map<string, Player>();
+  const a = new Player('a', 'A', { x: 10, y: 10 });
+  const b = new Player('b', 'B', { x: 12, y: 10 });
+  const c = new Player('c', 'C', { x: 30, y: 30 });
+  for (const p of [a, b, c]) { p.selectClass('warrior'); players.set(p.state.id, p); }
+  const monsters = new Map<string, Monster>();
+  const mob = new Monster('skeleton', { x: 13, y: 10 }, 0);
+  monsters.set(mob.state.id, mob);
+  const loot = new Map<string, LootState>();
+  loot.set('g', { id: 'g', type: 'gold', position: { x: 15, y: 10 }, value: 5 });
+  const dir = new PowerUpDirector({ players, monsters, lootItems: () => loot });
+  const baseCd = a.getAttackCooldownTicks();
+  const baseCrit = a.getCritStats().chance;
+  dir.drop({ x: 10, y: 10 }, 'fury');
+  dir.update();
+  check('stepping on an orb grants its power', (a.state.powers?.fury ?? 0) > 0);
+  check('a teammate close by shares it, shorter', (b.state.powers?.fury ?? 0) > 0 && (b.state.powers?.fury ?? 0) < (a.state.powers?.fury ?? 0));
+  check('a teammate far away does not', c.state.powers?.fury === undefined);
+  check('Öfke: faster basic attacks', a.getAttackCooldownTicks() < baseCd, `${baseCd} → ${a.getAttackCooldownTicks()}`);
+  dir.grant(a, 'crit_storm', 40); dir.update();
+  check('Kritik Fırtınası: more crit', a.getCritStats().chance > baseCrit);
+  dir.grant(a, 'magnet', 40);
+  const gx = loot.get('g')!.position.x;
+  dir.update();
+  check('Mıknatıs: gold flows to the player', loot.get('g')!.position.x < gx);
+  dir.grant(a, 'time_slow', 40); dir.update();
+  check('Zaman Yavaşlatma: nearby monsters slow down', mob.slowMultiplier < 1);
+  dir.grant(a, 'aegis', 40);
+  check('Kalkan Küresi: a barrier', a.getBarrierHp() > 0);
+  dir.grant(c, 'gale', 3);
+  for (let i = 0; i < 5; i++) dir.update();
+  check('powers expire', c.state.powers === undefined);
+  dir.drop({ x: 40, y: 40 });
+  for (let i = 0; i < POWER_TUNING.orbLifetimeTicks + 2; i++) dir.update();
+  check('an orb nobody takes fades', !dir.getRecord());
+  // Elites drop them sometimes, champions always.
+  let champion = 0;
+  const host2 = new PowerUpDirector({ players: new Map(), monsters: new Map(), lootItems: () => undefined });
+  for (let i = 0; i < 6; i++) host2.rollDrop({ x: i, y: 0 }, 'champion');
+  for (const _ of host2.orbList()) champion++;
+  check('champions always drop an orb (up to the floor cap)', champion === POWER_TUNING.maxOrbs);
+}
+
+// ---------------------------------------------------------------------------
+section('Derin Zindan');
+{
+  check('a ninth mode, locked until the story is beaten', MODE_ORDER.includes('abyss') && POSTGAME_MODES.has('abyss') && GAME_MODES.abyss.name === 'Derin Zindan');
+  check('floors 16-20, bosses on 17/18/20, the last is final',
+    firstFloor('abyss') === ABYSS_FIRST_FLOOR && nextFloor('abyss', ABYSS_LAST_FLOOR) === null && isFinalFloor('abyss', ABYSS_LAST_FLOOR)
+    && ABYSS_BOSS_FLOORS.every((f) => isBossFloor('abyss', f)) && !isBossFloor('abyss', 16));
+  check('themes loop to the late acts', themeFloorOf(ABYSS_FIRST_FLOOR) === 6 && themeFloorOf(ABYSS_LAST_FLOOR) === 10);
+  check('its own floor names (lore.ts)', Object.keys(ABYSS_FLOOR_LORE).length === 5 && floorLore(18, 'abyss').name === ABYSS_FLOOR_LORE[18].name);
+  const pool = monsterPoolFor(6, true);
+  check('the pool mixes the abyss extras in, once each', ABYSS_POOL_EXTRA.every((e) => pool.some((w) => w.type === e.type))
+    && new Set(pool.map((w) => w.type)).size === pool.length && monsterPoolFor(6, true) === pool);
+  check('pool extras can be elites where expected', pool.some((w) => canBeElite(w.type)));
+  // A run: starts on 16 at level 10, the boss of floor 17 is the remixed Taş Muhafız.
+  const room = new GameRoom(io, 'ABYS', () => {});
+  room.isSolo = true;
+  room.addPlayer(socket('s'), 'Tek');
+  room.skipToClassSelect();
+  room.handleSetMode('s', 'abyss');
+  room.handleClassSelect('s', 'warrior');
+  room.handleReady('s');
+  const p = room['players'].get('s')!;
+  check('the run starts on floor 16 at level 10', room['currentFloor'] === 16 && p.state.level >= 10, `floor ${room['currentFloor']}, level ${p.state.level}`);
+  room['currentFloor'] = 17;
+  room['generateFloor'](17);
+  const boss = [...room['monsters'].values()].find((m) => m.state.type.startsWith('boss_') && room['rooms'].find((r) => r.id === m.roomId)?.isBossRoom);
+  check('floor 17: the remixed Taş Muhafız', boss?.state.type === STORY_BOSS_BY_FLOOR[7] && boss?.abyssal === true);
+  if (boss) {
+    const players = [target(boss.state.position.x + 3, boss.state.position.y)];
+    const tiles = room['tiles'];
+    let rifts = 0;
+    for (let i = 0; i < 300; i++) {
+      boss.update(players, tiles);
+      rifts += boss.dangerRequests.filter((d) => d.kind === 'void' && d.shape === 1).length;
+      boss.dangerRequests.length = 0;
+      boss.summonRequests.length = 0;
+    }
+    check('an abyssal boss skips its opening phase without a beat', boss.state.bossPhase >= 1);
+    check('an abyssal boss opens void rifts', rifts > 0, String(rifts));
+  }
+}
+
+console.log(failures === 0 ? '\nAll enemy checks passed.' : `\n${failures} enemy check(s) FAILED.`);
+process.exit(failures === 0 ? 0 : 1);
