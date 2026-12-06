@@ -20,7 +20,7 @@ import { PlayerTitle } from '@/components/game/challenges/PlayerTitle';
 import { ClassSelect } from '@/components/game/ClassSelect';
 import { LoadingScreen } from '@/components/game/LoadingScreen';
 import { WaitingScreen } from '@/components/game/WaitingScreen';
-import { PauseMenu } from '@/components/game/PauseMenu';
+import { PauseMenu, type PauseRun } from '@/components/game/PauseMenu';
 import { DisconnectOverlay } from '@/components/game/DisconnectOverlay';
 import { FloorTransition } from '@/components/game/FloorTransition';
 import { CinematicWipe } from '@/components/game/CinematicWipe';
@@ -45,7 +45,7 @@ import { CoopDock, CoopGoalSide, CoopStrip } from '@/components/game/coop/CoopSt
 import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
 import type { PlayerInput, GamePhase, PlayerState } from '../../../shared/types';
-import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay, resolveWeapon, WEAPON_BY_ID, WEAPON_PICKUP_RADIUS, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
+import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, WEAPON_BY_ID, WEAPON_PICKUP_RADIUS, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
 import type { CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
@@ -1351,6 +1351,23 @@ function GamePage() {
   }, [phase]);
 
   const openPauseMenu = useCallback(() => setShowPauseMenu(true), []);
+  // Pause menu's run card: snapshot when it opens (not re-rendered every tick).
+  const pauseRun = useMemo<PauseRun | undefined>(() => {
+    if (!showPauseMenu || !gameState || !playerId) return undefined;
+    const me = gameState.players[playerId];
+    if (!me) return undefined;
+    const floor = gameState.dungeon.currentFloor;
+    return {
+      floor,
+      floorName: floorLore(floor, gameState.mode).name,
+      className: CLASS_STATS[me.class].label,
+      classColor: CLASS_STATS[me.class].color,
+      level: me.level,
+      gold: me.gold,
+      seconds: Math.floor((Date.now() - gameStartTime.current) / 1000),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- snapshot on open only
+  }, [showPauseMenu]);
 
   const handleToggleFps = useCallback(() => {
     setShowFps(!showFps);
@@ -1698,6 +1715,9 @@ function GamePage() {
         onQualityChange={handleQualityChange}
         showFps={showFps}
         onToggleFps={handleToggleFps}
+        run={pauseRun}
+        coop={coopLive && hasHumanMates}
+        chat={!isSolo && !isTouchDevice && hasHumanMates}
       />
 
       {/* Floor transition */}

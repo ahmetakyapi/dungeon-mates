@@ -93,6 +93,20 @@ kartın tek satırı "Son Direniş · N sn · yanındakini … kaldır" olur (al
 Solo duraklatma: istemci isteği 2,5 sn'de bir yeniden bildirir (düşen olay kalıcı olmaz), kart/kutsama seçimi onaylanmazsa
 `usePickRetry` yeniden gönderir, sonra eli açar.
 
+**Duraklatma menüsü** (`PauseMenu.tsx` + `PauseMenu.module.css`, Esc ya da sağ üstteki çark): solda başlık ("Oyun Durdu";
+co-op'ta "Sefer Sürüyor"), sefer özeti (kat adı `floorLore`'dan, kat, sınıf + seviye, süre, altın; `GameClient` açılışta
+bir kez `pauseRun` olarak dondurur) ve eylemler (Devam Et tek birincil renk, Baştan Başla, Seferden Çık kırmızı; onay aynı
+yerde açılır). Sağda hafif sekmeler (alt çizgi, ok tuşları/Home/End ile gezilir, yalnız seçili sekme Tab sırasında) ve sıkı
+ızgara: Kontroller Hareket / Dövüş / Arayüz üç sütun (kap container query ile; dar olunca iki sütun, Dövüş iki satır kaplar),
+tuş ve ad yan yana, kısa not altında. Tuşlar gerçek bağlamalar: `InputManager` `KEY_BINDINGS` (Q takla, Shift basılı koş,
+Boşluk/sol tık, E, C/sağ tık, F, R, Tab), Minimap M, GameClient B/Esc; co-op'ta G işaret, V oy, Enter sohbet. Ulti seviyesi
+`shared/constants.ts` → `ULTIMATE_UNLOCK_LEVEL` (sunucu kuralı da oradan). Dokunmatikte tuş yerine dokunma haritası (ikon +
+ad + kısa not). Ses / Görüntü / Erişilebilirlik ayar başına bir kutu, iki sütun. Bütün sekme panelleri aynı ızgara hücresinde
+(seçili olmayan `visibility: hidden`): sekme değişince menü boyu oynamaz. 1280×720-1920×1080 ve iPhone 13 yatayda kaydırmasız
+(yatayda alt başlık gizli, düğmeler 38 px); dikte tek sütun, kart bütünüyle kayar. `Modal` Tab'ı kendisi taşır (GameClient'ın
+Tab = karakter sayfası dinleyicisi varsayılanı iptal ediyordu, menüde odak hiç ilerlemiyordu) ve görünmeyen/`tabIndex=-1`
+öğeleri atlar.
+
 **İlk eğitim** ("Temel Kontroller", `TutorialOverlay`) seferden önce açılır: co-op'ta lobide (sınıf seçiminde saat var), soloda sınıf
 seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıksa kapanır. Kısa ekranda (≤520px yükseklik)
 üç sütun, sıkı satırlar, kayan gövde altta solma + "Devamı aşağıda" düğmesi.
