@@ -17,9 +17,11 @@ installCanvasShims();
 // Radii at full size (portrait / tablet). Phone landscape is short (≈390 px)
 // and the controls covered over half its height, so they shrink there
 // (`applyControlScale`, one TouchControls instance at a time).
-const BASE_RADII = { joyOuter: 66, joyInner: 30, attack: 50, skill: 40, interact: 32, dodge: 34, ultimate: 34, skill2: 30 };
+const BASE_RADII = { joyOuter: 66, joyInner: 30, attack: 48, skill: 36, interact: 30, dodge: 32, ultimate: 36, skill2: 36 };
 /** Control scale on a phone held sideways. */
 const LANDSCAPE_SCALE = 0.8;
+/** Control scale on a narrow phone held upright. */
+const PORTRAIT_PHONE_SCALE = 0.84;
 let JOYSTICK_OUTER_RADIUS = BASE_RADII.joyOuter;
 let JOYSTICK_INNER_RADIUS = BASE_RADII.joyInner;
 const JOYSTICK_DEADZONE = 0.12;
@@ -386,8 +388,10 @@ export class TouchControls {
         return;
       }
 
-      // Attack button
-      if (this.hitTestCircle(x, y, this.attackBtnX, this.attackBtnY, ATTACK_BTN_RADIUS + BUTTON_HIT_EXTRA)) {
+      // The nearest button wins (measured from its edge), so the generous
+      // finger slop of neighbours on the thumb arc never steals a tap.
+      const hit = this.pickButton(x, y);
+      if (hit === 'attack') {
         this.state.attackId = t.identifier;
         this.attackPressed = true;
         this.attackDragOrigin = { x, y };
@@ -395,27 +399,20 @@ export class TouchControls {
         this.haptic(HAPTIC_STRONG);
         continue;
       }
-
-      // Skill button
-      if (this.hitTestCircle(x, y, this.skillBtnX, this.skillBtnY, SKILL_BTN_RADIUS + BUTTON_HIT_EXTRA)) {
+      if (hit === 'skill') {
         this.state.skillId = t.identifier;
         this.skillPressed = true;
         this.haptic(HAPTIC_DURATION);
         continue;
       }
-
-      // Interact button
-      if (this.hitTestCircle(x, y, this.dodgeBtnX, this.dodgeBtnY, DODGE_BTN_RADIUS + BUTTON_HIT_EXTRA)) {
+      if (hit === 'dodge') {
         if (this._dodgeCooldown === 0) {
           this.dodgePressed = true;
           this.dodgePressAnim = 1;
         }
         continue;
       }
-
-      // Second skill. Tighter hit slop than the others: it sits between dodge
-      // and the HUD, and a stray tap up there should not spend a cooldown.
-      if (this.hitTestCircle(x, y, this.skill2BtnX, this.skill2BtnY, SKILL2_BTN_RADIUS + 10)) {
+      if (hit === 'skill2') {
         if (this._skill2Cooldown === 0) {
           this.skill2Pressed = true;
           this.skill2PressAnim = 1;
@@ -423,14 +420,12 @@ export class TouchControls {
         }
         continue;
       }
-
-      if (this._ultimateReady && this.hitTestCircle(x, y, this.ultimateBtnX, this.ultimateBtnY, ULTIMATE_BTN_RADIUS + BUTTON_HIT_EXTRA)) {
+      if (hit === 'ultimate') {
         this.ultimatePressed = true;
         this.ultimatePressAnim = 1;
         continue;
       }
-
-      if (this._interactVisible && this.hitTestCircle(x, y, this.interactBtnX, this.interactBtnY, INTERACT_BTN_RADIUS + BUTTON_HIT_EXTRA)) {
+      if (hit === 'interact') {
         this.state.interactId = t.identifier;
         this.interactPressed = true;
         this.haptic(HAPTIC_DURATION);
@@ -844,9 +839,9 @@ export class TouchControls {
     ctx.save();
     if (ready) {
       ctx.beginPath();
-      ctx.arc(x, y, r + 4, 0, Math.PI * 2);
+      ctx.arc(x, y, r + 3, 0, Math.PI * 2);
       ctx.strokeStyle = glow;
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 3;
       ctx.stroke();
     }
     ctx.beginPath();
@@ -911,10 +906,21 @@ export class TouchControls {
 
   // --- Internal helpers ---
 
-  private hitTestCircle(tx: number, ty: number, cx: number, cy: number, radius: number): boolean {
-    const dx = tx - cx;
-    const dy = ty - cy;
-    return dx * dx + dy * dy <= radius * radius;
+  /** The button under a touch: the closest edge within the finger slop, or null. */
+  private pickButton(x: number, y: number): 'attack' | 'skill' | 'dodge' | 'skill2' | 'ultimate' | 'interact' | null {
+    let best: 'attack' | 'skill' | 'dodge' | 'skill2' | 'ultimate' | 'interact' | null = null;
+    let bestD = BUTTON_HIT_EXTRA;
+    const test = (id: typeof best, cx: number, cy: number, r: number): void => {
+      const d = Math.hypot(x - cx, y - cy) - r;
+      if (d < bestD) { bestD = d; best = id; }
+    };
+    test('attack', this.attackBtnX, this.attackBtnY, ATTACK_BTN_RADIUS);
+    test('skill', this.skillBtnX, this.skillBtnY, SKILL_BTN_RADIUS);
+    test('dodge', this.dodgeBtnX, this.dodgeBtnY, DODGE_BTN_RADIUS);
+    test('skill2', this.skill2BtnX, this.skill2BtnY, SKILL2_BTN_RADIUS);
+    if (this._ultimateReady) test('ultimate', this.ultimateBtnX, this.ultimateBtnY, ULTIMATE_BTN_RADIUS);
+    if (this._interactVisible) test('interact', this.interactBtnX, this.interactBtnY, INTERACT_BTN_RADIUS);
+    return best;
   }
 
   private updateJoystick(): void {
@@ -963,7 +969,10 @@ export class TouchControls {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     this.isLandscape = this.canvasWidth > this.canvasHeight && this.canvasHeight < 500;
-    applyControlScale(this.isLandscape ? LANDSCAPE_SCALE : 1);
+    // A phone held upright is narrow: full-size controls ran the skill arc
+    // into the joystick.
+    const narrowPortrait = !this.isLandscape && this.canvasWidth < 500;
+    applyControlScale(this.isLandscape ? LANDSCAPE_SCALE : narrowPortrait ? PORTRAIT_PHONE_SCALE : 1);
 
     // Safe area offsets
     const safeBottom = this.isLandscape ? 12 : 24;
@@ -978,38 +987,28 @@ export class TouchControls {
     this.attackBtnX = this.canvasWidth - ATTACK_BTN_RADIUS - rightPad;
     this.attackBtnY = this.canvasHeight - ATTACK_BTN_RADIUS - bottomPad;
 
-    // Skill button: arc layout, above and left of attack — easy thumb arc reach
-    const btnGap = this.isLandscape ? 12 : 16; // Space between button edges
-    this.skillBtnX = this.attackBtnX - ATTACK_BTN_RADIUS - SKILL_BTN_RADIUS - btnGap + 8;
-    this.skillBtnY = this.attackBtnY - ATTACK_BTN_RADIUS - SKILL_BTN_RADIUS - btnGap + 8;
-
-    // Interact button: left of attack — visible when near interactable
-    this.interactBtnX = this.attackBtnX - ATTACK_BTN_RADIUS - INTERACT_BTN_RADIUS - btnGap - 4;
-    this.interactBtnY = this.attackBtnY + 4;
-
-    // Dodge: directly above attack, within the same thumb arc — it is a reflex
-    // action so it must be reachable without moving the hand.
-    this.dodgeBtnX = this.attackBtnX;
-    this.dodgeBtnY = this.attackBtnY - ATTACK_BTN_RADIUS - DODGE_BTN_RADIUS - btnGap;
-
-    // Second skill: top of the attack column, above dodge.
-    this.skill2BtnX = this.attackBtnX;
-    this.skill2BtnY = this.dodgeBtnY - DODGE_BTN_RADIUS - SKILL2_BTN_RADIUS - btnGap + 4;
-
-    // Ultimate: above the skill button, furthest from the thumb rest since it is
-    // the least frequently used and the most costly to misfire.
-    this.ultimateBtnX = this.skillBtnX;
-    this.ultimateBtnY = this.skillBtnY - SKILL_BTN_RADIUS - ULTIMATE_BTN_RADIUS - btnGap + 4;
-
-    // Phone landscape is too short for two stacked columns: the top buttons ran
-    // into the minimap and the challenge chip. Spread the rarer actions
-    // sideways instead, so nothing sits in the top third of the screen.
-    if (this.isLandscape) {
-      this.ultimateBtnX = this.skillBtnX - SKILL_BTN_RADIUS - ULTIMATE_BTN_RADIUS - 18;
-      this.ultimateBtnY = this.skillBtnY - 28;
-      this.skill2BtnX = this.interactBtnX - INTERACT_BTN_RADIUS - SKILL2_BTN_RADIUS - 18;
-      this.skill2BtnY = this.attackBtnY - 6;
-    }
+    // One thumb arc round the attack button (its centre is the pivot): the
+    // skills sit on an inner ring from the left round to straight up — E, C,
+    // dodge — spaced so their discs never touch; the ultimate sits on an outer
+    // ring between E and C, the contextual interact button on the outer ring
+    // to the left. Same skill size for E, C and F, dodge a touch smaller.
+    const ring = ATTACK_BTN_RADIUS + SKILL_BTN_RADIUS + (this.isLandscape ? 26 : 30);
+    // Edge to edge, counting the ready halo on both discs.
+    const minGap = this.isLandscape ? 18 : 22;
+    const step = 2 * Math.asin(Math.min(0.95, (SKILL_BTN_RADIUS + minGap / 2) / ring));
+    const up = -Math.PI / 2;
+    const place = (angle: number, radius: number): [number, number] => [
+      this.attackBtnX + Math.cos(angle) * radius,
+      this.attackBtnY + Math.sin(angle) * radius,
+    ];
+    [this.dodgeBtnX, this.dodgeBtnY] = place(up, ATTACK_BTN_RADIUS + DODGE_BTN_RADIUS + (this.isLandscape ? 20 : 24));
+    [this.skill2BtnX, this.skill2BtnY] = place(up - step, ring);
+    [this.skillBtnX, this.skillBtnY] = place(up - 2 * step, ring);
+    const outer = ring + 2 * SKILL_BTN_RADIUS + minGap;
+    [this.ultimateBtnX, this.ultimateBtnY] = place(up - 1.5 * step, outer);
+    [this.interactBtnX, this.interactBtnY] = place(Math.PI, outer);
+    // Never below the attack button's line (the screen edge is there).
+    if (this.skillBtnY > this.attackBtnY) this.skillBtnY = this.attackBtnY;
 
     // Joystick base: bottom-left — centered in left thumb zone
     this.joystickBaseX = safeLeft + JOYSTICK_OUTER_RADIUS + 22;
