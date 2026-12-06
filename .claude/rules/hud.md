@@ -39,6 +39,13 @@ Kat adı telefonda ikinci satıra iner (kırpılmaz). Koç kartı yatay telefond
 uzanır, küçük ve iki satır; dik telefonda tam genişlikte kontrollerin hemen üstünde (R istemiyle çakışırsa bir basamak yukarı).
 Koç kartının kamera güvenli alanıyla ilişkisi (`hudBand.card`): `.claude/rules/rendering.md` → Kamera.
 
+**Harita** (`hud/Minimap.tsx`, `game/minimap/MinimapModel.ts`, `[guide]`): görülen temizlenmemiş oda kor-kırmızı dolgu,
+nabız atan kenar çizgisi ve pençe izi rozeti (`uncleared`; canlı sayı omzunda küçük kabarcık); girilip temizlenen oda sakin,
+koyu, küçük yeşil onay (`cleared`); boss odası ve merdiven kendi rozetleriyle. Rehberin rotası (`game/guide-state.ts`) görülen
+zeminde nokta dizisi; köşe penceresinin kenar oku rehberin hedefine (oda → boss kapısı → bütün odalar bitince merdiven; eskiden
+merdiven görülür görülmez, odalar bitmeden merdiveni gösteriyordu). M penceresinde "Yön İşaretleri" anahtarı ve "Temizlenmemiş
+Oda / Temizlenen Oda / Sıradaki Hedefe Yol" açıklamaları. Köşe kutusu her ~0,8 sn `hudBand.map`'e yazılır.
+
 Takım kararları (`CoopDock`) ve bekleyen kart seçimi çipi (`BuildPickChip`) sol sütunda: `.claude/rules/coop.md`.
 
 **Telefonda dövüşte geçici kartlar** (`html[data-dm-combat]`): Kayıp Sayfa telefonda dövüş sırasında kart değil, kat notu

@@ -5,6 +5,7 @@ import {
   VISION_RADIUS, VISION_RADIUS_DARKNESS, revealFrom,
 } from './sight';
 import { drawBadge, iconColor, roomMark } from './icons';
+import { GUIDE_BOSS, GUIDE_NONE, GUIDE_ROOM, GUIDE_STAIRS, guideEnabled, guideState } from '../guide-state';
 
 /**
  * The minimap's memory and its painter.
@@ -358,8 +359,10 @@ export class MinimapModel {
       if (i === this.hereRoom) fill = mix(theme.floor[3], '#ffe2b0', 0.34);
       else if (r.isBossRoom && !r.cleared) fill = mix(base, danger, 0.42);
       else if (mk && mk.key !== 'start' && !mk.done) fill = mix(base, iconColor(mk.key), 0.3);
-      else if (!r.cleared && !r.isStartRoom) fill = mix(base, danger, 0.26);
+      // [guide] Still to clear: a clear ember-red; cleared and walked: calm and dim.
+      else if (!r.cleared && !r.isStartRoom) fill = mix(base, danger, 0.44);
       else if (this.roomVisited[i] === 0) fill = mix(base, BG, 0.25);
+      else if (!r.isStartRoom) fill = mix(base, BG, 0.34);
       fills[i] = fill;
     }
 
@@ -473,8 +476,12 @@ export class MinimapModel {
       if (mk && !(mk.key === 'start' && i === this.hereRoom)) {
         drawBadge(ctx, mk.key, cx, cy, badgeR, mk.done,
           mk.key === 'boss' && colorSafe && !mk.done ? DANGER_SAFE : undefined);
-      } else if (!r.cleared && this.roomAlive[i] > 0 && i !== this.hereRoom) {
-        this.countPill(ctx, this.roomAlive[i], cx, cy, br, danger);
+      } else if (!r.cleared && !r.isStartRoom && i !== this.hereRoom) {
+        // [guide] Claw-mark badge; the live count (when known) in a bubble on its shoulder.
+        drawBadge(ctx, 'uncleared', cx, cy, badgeR, false, colorSafe ? DANGER_SAFE : undefined);
+        if (this.roomAlive[i] > 0) this.countPill(ctx, this.roomAlive[i], cx + badgeR * 0.95, cy - badgeR * 0.95, Math.max(3, br * 0.62), danger);
+      } else if (r.cleared && !r.isStartRoom && this.roomVisited[i] === 1 && i !== this.hereRoom) {
+        drawBadge(ctx, 'cleared', cx, cy, Math.max(3, Math.round(br * 0.78)), false);
       }
     }
   }
@@ -680,8 +687,10 @@ export class MinimapView {
 
     // Signature of everything this pass would draw.
     let sig = (model.version * 131 + model.visVersion * 7 + S * 7 + (colorSafe ? 3 : 0) + originX * 3 + originY * 1013) | 0;
-    const animated = model.frontierCount > 0;
+    const animated = model.frontierCount > 0 || model.hasUncleared;
     if (animated && pulse) sig = (sig + 977) | 0;
+    const guideOn = guideEnabled();
+    sig = (sig * 41 + (guideOn ? guideState.version : -1)) | 0;
     for (const id in state.players) {
       const p = state.players[id];
       sig = (sig * 31 + Math.floor(p.position.x * S) + Math.floor(p.position.y * S) * 1009
@@ -748,6 +757,44 @@ export class MinimapView {
         if (cx < -S || cy < -S || cx > vw + S || cy > vh + S) continue;
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // [guide] Rooms still to clear: a pulsing ember outline (not the one you stand in).
+    if (model.hasUncleared) {
+      const rooms = state.dungeon.rooms;
+      ctx.lineWidth = Math.max(1, Math.round(dpr * (pulse ? 1.8 : 1.3)));
+      ctx.strokeStyle = colorSafe ? DANGER_SAFE : pulse ? '#ff9a6a' : DANGER;
+      ctx.globalAlpha = pulse ? 0.95 : 0.7;
+      const o = ctx.lineWidth / 2;
+      for (let i = 0; i < rooms.length && i < MAX_ROOMS; i++) {
+        const r = rooms[i];
+        if (r.cleared || r.isStartRoom || model.roomSeen[i] === 0 || i === model.hereRoom) continue;
+        const x0 = originX + r.x * S, y0 = originY + r.y * S;
+        if (x0 > vw || y0 > vh || x0 + r.width * S < 0 || y0 + r.height * S < 0) continue;
+        ctx.strokeRect(x0 + o, y0 + o, r.width * S - o * 2, r.height * S - o * 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // [guide] The route the in-world chevron follows, as dots over ground already seen.
+    if (guideOn && guideState.kind !== GUIDE_NONE && guideState.routeN > 1) {
+      const color = guideState.kind === GUIDE_STAIRS ? iconColor('stairs') : guideState.kind === GUIDE_BOSS ? iconColor('boss') : iconColor('uncleared');
+      const rr = Math.max(1.2 * dpr, S * 0.2);
+      const step = S >= 9 ? 1 : 2;
+      for (let k = 1; k < guideState.routeN; k += step) {
+        const tx = guideState.routeX[k], ty = guideState.routeY[k];
+        if (tx < 0 || ty < 0 || tx >= dw || ty >= model.dh || model.seen[ty * dw + tx] === 0) continue;
+        const cx = originX + tx * S + S / 2, cy = originY + ty * S + S / 2;
+        if (cx < -S || cy < -S || cx > vw + S || cy > vh + S) continue;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rr + dpr * 0.8, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(5,6,11,0.8)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+        ctx.fillStyle = color;
         ctx.fill();
       }
     }
@@ -830,13 +877,17 @@ export class MinimapView {
       }
     }
 
-    // Where to go next, when it is off the corner window: the stairs once seen,
-    // otherwise the boss room once it has been glimpsed.
+    // Where to go next, when it is off the corner window. [guide] The guide's own
+    // objective (the room to clear, the boss gate, the stairs once every room is
+    // done); with the guide off, the stairs (only once they open) or a glimpsed boss room.
     if (this.mode === 'corner') {
       let gx = -1;
       let gy = -1;
       let key: string | null = null;
-      if (model.stairsAt >= 0) {
+      if (guideOn && guideState.kind !== GUIDE_NONE) {
+        gx = guideState.x + 0.5; gy = guideState.y + 0.5;
+        key = guideState.kind === GUIDE_STAIRS ? 'stairs' : guideState.kind === GUIDE_BOSS ? 'boss' : guideState.kind === GUIDE_ROOM ? 'uncleared' : null;
+      } else if (model.stairsAt >= 0 && !model.hasUncleared && state.dungeon.rooms.every((r) => r.cleared || r.isStartRoom)) {
         gx = (model.stairsAt % dw) + 0.5; gy = Math.floor(model.stairsAt / dw) + 0.5; key = 'stairs';
       } else {
         const rooms = state.dungeon.rooms;

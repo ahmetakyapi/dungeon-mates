@@ -744,6 +744,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.9), inset 0 0 40px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--gh-edge);
 }
 .gu-mapdlg-legend { min-width: 0; }
+.gu-mapdlg-guide { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); box-shadow: inset 0 0 0 1px var(--gh-edge); }
 .gu-mapdlg-legend-title { margin: 0 0 8px; font: 600 12.5px/1 var(--font-body), system-ui, sans-serif; letter-spacing: 0.04em; color: var(--gh-gold); }
 .gu-mapdlg-legend-title:not(:first-child) { margin-top: 16px; }
 .gu-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 14px; }

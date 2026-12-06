@@ -68,6 +68,12 @@ export const MAP_ICONS: Record<string, MapIcon> = {
   sp_crypt: { d: 'M7 3h10l2 4v13H5V7Zm4 4v3H8v2h3v6h2v-6h3v-2h-3V7Z', color: '#d6c29a', label: 'Lahit Odası', evenOdd: true },
   sp_crystal: { d: 'M12 2 16 8 14 21h-4L8 8Zm-6.5 6L8 11l-1 8H4.5L3.5 11Zm13 0 2 3-1 8H17l-1-8Z', color: '#7fd6ff', label: 'Kristal Mağarası' },
   sp_forge: { d: 'M12 2.5c3 3.5 6 6.4 6 10.5a6 6 0 0 1-12 0c0-2.4 1.2-4 2.4-5.4.3 1.8 1.2 3 2.5 3.4C10.3 8.3 11 5.4 12 2.5Z', color: '#ff8a3d', label: 'Kor Bacaları' },
+  // [guide] A room that still holds monsters (claw marks), and a cleared one (a check).
+  uncleared: {
+    d: 'M7.6 3.5h2.6L7.4 20.5H4.8Zm5.2 0h2.6l-2.8 17h-2.6Zm5.2 0h2.6l-2.8 17h-2.6Z',
+    color: '#ff8a5c', label: 'Temizlenmemiş Oda',
+  },
+  cleared: { d: 'M3.6 12.6 6 10.2l3.9 3.9 8.1-8.1 2.4 2.4L9.9 18.9Z', color: '#7fb48c', label: 'Temizlenen Oda' },
   /** Anything without its own icon. */
   generic: { d: 'M12 4l8 8-8 8-8-8Z' },
 };
