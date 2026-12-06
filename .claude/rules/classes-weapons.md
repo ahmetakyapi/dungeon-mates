@@ -44,7 +44,7 @@ ayrılmamış: `CoopDirector.mayTakeLoot`) bir silahın `WEAPON_PICKUP_RADIUS` (
 nadirlik, eşitse tek hedefte saniyedeki hasar `weaponDps`) ele geçer, eskisi **envantere** (`PlayerState.weaponBag`,
 `WEAPON_BAG_SIZE` 3, katlar arası taşınır, sınıf seçimiyle boşalır); değilse doğrudan envantere. Yere bir şey bırakılmaz.
 Dükkândan alınan silah ele geçer, eskisi envantere. **Oto toplama** (`shared/loot.ts`): silah dışındaki ganimet (altın, iksir, güçlendirme) ayaktaki insana
-`LOOT_MAGNET` (2,4 karo, 0,15 karo/tick'ten başlayıp tick başına +0,03 hızlanır) ile çekilir, alma olağan `tryPickupLoot`. **İksir kuralı**
+`LOOT_MAGNET` (2,4 karo, 0,15 karo/tick'ten başlayıp tick başına +0,03 hızlanır) ile çekilir, alma olağan `tryPickupLoot`; Güç/Hız Artışı paylaşılır: ayaktaki bir arkadaş ona insandan yakınsa çekilmez (`mateCloser`; yoksa botların hasar payı %39'dan %34'e düşüyordu). **İksir kuralı**
 (`lootWanted`): can iksiri yalnız can eksikken, mana iksiri yalnız mana eksikken çekilir ve alınır (dolu iksir yerde kalır,
 ihtiyacı olan takım arkadaşına ya da sonraya); diğerleri her zaman. Botlar mıknatıs kullanmaz. Envanterden kuşanma `player:equip_weapon` (`LootDirector.equipFromBag`,
 hız sınırı + `WEAPON_SWAP_COOLDOWN_TICKS`); evrim elindeki silahı izler (`checkEvolution`). Botlar silahı kendiliğinden almaz.

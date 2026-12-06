@@ -82,6 +82,9 @@ export class LootDirector {
         const dSq = dx * dx + dy * dy;
         if (dSq < bestSq) { bestSq = dSq; best = p; }
       }
+      // Güçlendirme paylaşılır: arkadaş ona insandan yakınsa çekilmez (yoksa insan bütün
+      // Güç/Hız Artışlarını uzaktan kapar, botların hasar payı %39'dan %34'e düşüyordu).
+      if (best && (item.type === 'damage_boost' || item.type === 'speed_boost') && this.mateCloser(best, item.position, bestSq)) best = null;
       if (!best) {
         if (this.pull.size > 0) this.pull.delete(id);
         continue;
@@ -97,6 +100,17 @@ export class LootDirector {
     if (this.pull.size > this.host.loot.size + 32) {
       for (const id of this.pull.keys()) if (!this.host.loot.has(id)) this.pull.delete(id);
     }
+  }
+
+  /** `who` dışında ayaktaki biri bu noktaya `dSq`'dan yakın mı? */
+  private mateCloser(who: Player, pos: { x: number; y: number }, dSq: number): boolean {
+    for (const p of this.host.players.values()) {
+      if (p === who || !p.state.alive || p.ghost) continue;
+      const dx = p.state.position.x - pos.x;
+      const dy = p.state.position.y - pos.y;
+      if (dx * dx + dy * dy < dSq) return true;
+    }
+    return false;
   }
 
   // -------------------------------------------------------------------------

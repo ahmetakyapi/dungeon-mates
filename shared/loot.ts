@@ -19,7 +19,7 @@ export const LOOT_TABLE: Record<LootType, { chance: number; value: number; label
 /**
  * Oto toplama (`server/LootDirector.ts`): ayaktaki bir insanın `radius` karo yakınındaki
  * altın, iksir ve güçlendirme ona doğru çekilir (hız `startSpeed`'den her tick `accel` artar,
- * karo/tick), sonra olağan alma yarıçapında (`Player.tryPickupLoot`, 0,8 karo) alınır.
+ * karo/tick; Güç/Hız Artışı, ayaktaki bir arkadaş ona insandan yakınsa çekilmez), sonra olağan alma yarıçapında (`Player.tryPickupLoot`, 0,8 karo) alınır.
  * İksir kuralı: Can İksiri yalnız can eksikken, Mana İksiri yalnız mana eksikken çekilir ve
  * alınır; doluyken yerde kalır (sonra dönüp alınır ya da yaralı arkadaşa kalır). Botlar
  * çekmez, kendi kuralıyla toplar (`BotController.wantsLoot`).
