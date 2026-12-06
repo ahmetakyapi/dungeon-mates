@@ -28,7 +28,8 @@ CC-BY 4.0 / CC-BY 3.0, opengameart.org/users/justin-nichol):
 Değişiklik: gri arka plan ve turuncu disk kaldırıldı, kırpıldı, 320 px'e küçültüldü.
 
 Bütün `tokens/` görsellerinde (6 Aralık 2026) çıkartma tarzı beyaz kenar
-kaldırıldı ve kenar renkleri içeriden temizlendi (`scripts/defringe-tokens.py`).
+kaldırıldı ve kenar renkleri içeriden temizlendi (`scripts/defringe-tokens.py`); ikinci
+geçişte bacak/kol aralarında kalan beyaz kâğıt boşluklar koyu dikişe çevrildi, açık saçaklar kesildi.
 Oyunda yüklenirken ince koyu bir dış çizgi, hafif kontrast artışı ve alt kenarda
 yumuşak solma eklenir (`renderer/EntityArt.ts`); dosyalar türev çalışmadır,
 lisans ve yazar bilgileri yukarıdaki gibi geçerlidir.
