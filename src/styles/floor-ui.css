@@ -13,7 +13,7 @@
 .fl-hint-close:focus-visible { outline: 2px solid var(--gu-focus); outline-offset: 2px; }
 
 /* --- Kat notları (çipler) --- */
-.fl-notes { position: absolute; left: 50%; bottom: 31%; transform: translateX(-50%); z-index: 16; pointer-events: none; display: flex; flex-direction: column-reverse; align-items: center; gap: 6px; max-width: calc(100vw - 24px); }
+.fl-notes { position: absolute; left: 50%; bottom: 15%; transform: translateX(-50%); z-index: 16; pointer-events: none; display: flex; flex-direction: column-reverse; align-items: center; gap: 6px; max-width: calc(100vw - 24px); }
 .fl-chip { max-width: min(560px, calc(100vw - 24px)); }
 .fl-chip small { overflow: hidden; text-overflow: ellipsis; }
 
@@ -105,4 +105,12 @@
 .rh-tag { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, var(--c, var(--gu-gold)) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--gu-gold)) 40%, transparent); font: 600 13.5px/1 var(--font-body), system-ui, sans-serif; color: var(--gu-parch); }
 @media (prefers-reduced-motion: reduce) {
   .cx-card, .cx-card[data-seen]:hover { transition: none; transform: none; }
+}
+
+/* Phone held sideways: the middle is the playfield and the bottom corners are
+   the touch controls, so floor notes and the coach sit low in the gap between them. */
+@media (max-height: 499px) and (orientation: landscape) {
+  .fl-notes { top: auto; bottom: 4%; width: auto; max-width: 40vw; }
+  .fl-chip { max-width: 40vw; padding-top: 4px; padding-bottom: 4px; }
+  .fl-coach { top: auto; bottom: 4%; max-width: 40vw; }
 }

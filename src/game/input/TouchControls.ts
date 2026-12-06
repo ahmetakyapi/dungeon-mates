@@ -14,17 +14,34 @@ import { installCanvasShims } from '../compat';
 
 installCanvasShims();
 
-const JOYSTICK_OUTER_RADIUS = 66;
-const JOYSTICK_INNER_RADIUS = 30;
+// Radii at full size (portrait / tablet). Phone landscape is short (≈390 px)
+// and the controls covered over half its height, so they shrink there
+// (`applyControlScale`, one TouchControls instance at a time).
+const BASE_RADII = { joyOuter: 66, joyInner: 30, attack: 50, skill: 40, interact: 32, dodge: 34, ultimate: 34, skill2: 30 };
+/** Control scale on a phone held sideways. */
+const LANDSCAPE_SCALE = 0.8;
+let JOYSTICK_OUTER_RADIUS = BASE_RADII.joyOuter;
+let JOYSTICK_INNER_RADIUS = BASE_RADII.joyInner;
 const JOYSTICK_DEADZONE = 0.12;
 const JOYSTICK_EASE = 0.5; // Faster response for snappy movement
 
-const ATTACK_BTN_RADIUS = 50;
-const SKILL_BTN_RADIUS = 40;
-const INTERACT_BTN_RADIUS = 32;
-const DODGE_BTN_RADIUS = 34;
-const ULTIMATE_BTN_RADIUS = 34;
-const SKILL2_BTN_RADIUS = 30;
+let ATTACK_BTN_RADIUS = BASE_RADII.attack;
+let SKILL_BTN_RADIUS = BASE_RADII.skill;
+let INTERACT_BTN_RADIUS = BASE_RADII.interact;
+let DODGE_BTN_RADIUS = BASE_RADII.dodge;
+let ULTIMATE_BTN_RADIUS = BASE_RADII.ultimate;
+let SKILL2_BTN_RADIUS = BASE_RADII.skill2;
+
+function applyControlScale(k: number): void {
+  JOYSTICK_OUTER_RADIUS = Math.round(BASE_RADII.joyOuter * k);
+  JOYSTICK_INNER_RADIUS = Math.round(BASE_RADII.joyInner * k);
+  ATTACK_BTN_RADIUS = Math.round(BASE_RADII.attack * k);
+  SKILL_BTN_RADIUS = Math.round(BASE_RADII.skill * k);
+  INTERACT_BTN_RADIUS = Math.round(BASE_RADII.interact * k);
+  DODGE_BTN_RADIUS = Math.round(BASE_RADII.dodge * k);
+  ULTIMATE_BTN_RADIUS = Math.round(BASE_RADII.ultimate * k);
+  SKILL2_BTN_RADIUS = Math.round(BASE_RADII.skill2 * k);
+}
 const BUTTON_HIT_EXTRA = 28; // Generous fat finger tolerance
 
 const HAPTIC_DURATION = 12;
@@ -946,6 +963,7 @@ export class TouchControls {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     this.isLandscape = this.canvasWidth > this.canvasHeight && this.canvasHeight < 500;
+    applyControlScale(this.isLandscape ? LANDSCAPE_SCALE : 1);
 
     // Safe area offsets
     const safeBottom = this.isLandscape ? 12 : 24;
@@ -953,7 +971,7 @@ export class TouchControls {
     const safeLeft = 16;
 
     // Bottom padding — keep controls well above screen edge for comfortable thumb reach
-    const bottomPad = safeBottom + 28;
+    const bottomPad = safeBottom + (this.isLandscape ? 14 : 28);
     const rightPad = safeRight + 12;
 
     // Attack button: large, bottom-right — primary action, most accessible thumb position
@@ -961,7 +979,7 @@ export class TouchControls {
     this.attackBtnY = this.canvasHeight - ATTACK_BTN_RADIUS - bottomPad;
 
     // Skill button: arc layout, above and left of attack — easy thumb arc reach
-    const btnGap = 16; // Space between button edges
+    const btnGap = this.isLandscape ? 12 : 16; // Space between button edges
     this.skillBtnX = this.attackBtnX - ATTACK_BTN_RADIUS - SKILL_BTN_RADIUS - btnGap + 8;
     this.skillBtnY = this.attackBtnY - ATTACK_BTN_RADIUS - SKILL_BTN_RADIUS - btnGap + 8;
 

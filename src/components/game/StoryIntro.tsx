@@ -71,11 +71,12 @@ export function StoryIntro({ onComplete, floor }: StoryIntroProps) {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
+        e.stopImmediatePropagation();
         handleSkip();
       }
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
   }, [handleSkip]);
 
   // Floor intro: auto-advance after 4s

@@ -193,6 +193,35 @@ export function HUD({
     return n;
   }, [rooms, hereIndex, gameState.monsters]);
 
+  // In a fight the secondary panels (challenge list, floor-goal detail, coach
+  // hints, team-room detail) fold into compact chips so the middle of the
+  // screen stays the game's. Flag on <html> so panels outside the HUD can follow
+  // (styles: game-ui.css `html[data-dm-combat]`). Released ~2.5 s after the
+  // last awake monster nearby, so it doesn't flicker between swings.
+  const awakeNear = useMemo(() => {
+    if (isBossPhase) return true;
+    const px = player.position.x, py = player.position.y;
+    for (const id in gameState.monsters) {
+      const m = gameState.monsters[id];
+      if (!m.alive || m.targetPlayerId === null) continue;
+      const dx = m.position.x - px, dy = m.position.y - py;
+      if (dx * dx + dy * dy < 144) return true;
+    }
+    return false;
+  }, [isBossPhase, gameState.monsters, player.position.x, player.position.y]);
+  const [inCombat, setInCombat] = useState(false);
+  useEffect(() => {
+    if (awakeNear) { setInCombat(true); return; }
+    const t = window.setTimeout(() => setInCombat(false), 2500);
+    return () => window.clearTimeout(t);
+  }, [awakeNear]);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (inCombat) root.setAttribute('data-dm-combat', '');
+    else root.removeAttribute('data-dm-combat');
+    return () => root.removeAttribute('data-dm-combat');
+  }, [inCombat]);
+
   // Kuşatma'nın boss dalgası faz değiştirmez (yükleme ekranı açılmasın); çubuk yine görünür.
   const boss = isBossPhase || mode === 'horde' ? findBoss(gameState) : findMiniBoss(gameState, player.position);
 
@@ -371,6 +400,7 @@ export function HUD({
       style={themeVars}
       data-touch={isTouchDevice ? '' : undefined}
       data-layout={layout}
+      data-combat={inCombat ? '' : undefined}
     >
       {/* Top-left: you, then (on an upright phone) the floor, then the party */}
       <div className="gu-hud-tl">
@@ -512,14 +542,16 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
 }) {
   return (
     <div
-      className={`pointer-events-none absolute inset-0 z-40 flex justify-center px-4 ${lastStand ? 'items-start pt-[22vh]' : 'items-center'}`}
+      className={`pointer-events-none absolute inset-0 z-40 flex justify-center px-4 ${lastStand ? (touch ? 'items-start pt-[13vh]' : 'items-start pt-[22vh]') : 'items-center'}`}
       style={{ background: lastStand
         ? 'radial-gradient(ellipse 80% 70% at 50% 50%, rgba(60, 8, 10, 0.12), rgba(10, 2, 4, 0.5))'
         : 'radial-gradient(ellipse 70% 60% at 50% 50%, rgba(60, 8, 10, 0.35), rgba(10, 2, 4, 0.62))' }}
       role="status"
     >
-      <Panel tone="danger" className={`gu-pop flex w-full flex-col items-center text-center ${lastStand ? 'max-w-[360px] gap-1.5 px-5 pb-3 pt-3' : 'max-w-[400px] gap-2.5 px-6 pb-5 pt-5'}`}>
-        <Icon name="skull" size={34} color="var(--gu-danger-hi)" />
+      {/* On a phone the card is a compact strip: the playfield (and the
+          teammates coming to lift you) must stay visible around it. */}
+      <Panel tone="danger" className={`gu-pop flex w-full flex-col items-center text-center ${lastStand ? (touch ? 'max-w-[300px] gap-1 px-4 pb-2 pt-2' : 'max-w-[360px] gap-1.5 px-5 pb-3 pt-3') : 'max-w-[400px] gap-2.5 px-6 pb-5 pt-5'}`}>
+        {!(lastStand && touch) && <Icon name="skull" size={34} color="var(--gu-danger-hi)" />}
         <p className="gu-title gu-title--md">Yere Düştün</p>
         {lastKiller && <p className="gu-text -mt-1">Seni {lastKiller} indirdi.</p>}
         {respawnCountdown > 0 ? (
@@ -534,11 +566,12 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
         {!isSolo && !lastStand && (
           <p className="gu-label border-t border-[color:var(--gu-line)] pt-2.5">Yanına gelen bir arkadaşın R tuşuna basılı tutarak seni daha erken kaldırabilir.</p>
         )}
-        {lastStand && (
+        {lastStand && !touch && (
           <p className="gu-label border-t border-[color:var(--gu-line)] pt-2">
-            Son Nefes: arkadaşına doğru sürün, {touch ? 'işaret düğmesiyle' : 'G ya da orta tıkla'} yardım iste. İki arkadaş birlikte daha hızlı kaldırır.
+            Son Nefes: arkadaşına doğru sürün, G ya da orta tıkla yardım iste. İki arkadaş birlikte daha hızlı kaldırır.
           </p>
         )}
+        {lastStand && touch && <p className="gu-label">Arkadaşına sürün, işaret düğmesiyle yardım iste</p>}
       </Panel>
     </div>
   );

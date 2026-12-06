@@ -38,7 +38,7 @@ import { renderFloorGround, renderFloorObjects } from './FloorFx';
 import { VISION_RADIUS, VISION_RADIUS_DARKNESS } from '../minimap/sight';
 import { DecalSystem, DECAL_BLOOD, DECAL_SCORCH, DECAL_FROST, DECAL_CRATER } from './DecalSystem';
 import { CombatFx, SMEAR_ARC, SMEAR_THRUST } from './CombatFx';
-import { resetArtPose, monsterArtKey, artAspect } from './EntityArt';
+import { resetArtPose, monsterArtKey, artAspect, setArtDensity } from './EntityArt';
 import { WEAPON_FAMILY } from './HeroWeapons';
 import { resolveWeapon } from '../../../shared/types';
 import { renderDangerEdges } from './ContentFx';
@@ -296,6 +296,9 @@ const RING_COLOR: Readonly<Record<string, string>> = {
 const CLASS_SPARK: Readonly<Record<string, string>> = {
   warrior: '#f87171', mage: '#c084fc', archer: '#4ade80', healer: '#facc15', rogue: '#22d3ee', alchemist: '#a3e635',
 };
+/** Teammate ring / name-pill colours by party slot (the local hero keeps gold). */
+const PARTY_RING_COLORS: readonly string[] = ['#38bdf8', '#f472b6', '#4ade80', '#c084fc'];
+const PARTY_TAG_EDGE: readonly string[] = ['rgba(56,189,248,0.6)', 'rgba(244,114,182,0.6)', 'rgba(74,222,128,0.6)', 'rgba(192,132,252,0.6)'];
 /** Incorporeal monsters dissolve upward instead of shattering onto the floor. */
 const GHOST_DEATH = new Set<string>(['wraith', 'phantom', 'frost_spirit', 'void_leech', 'cursed_skull']);
 const DIR_ANGLE: Readonly<Record<Direction, number>> = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
@@ -1614,7 +1617,8 @@ export class GameRenderer {
     this.fx.renderShards(ctx, camX, camY);
 
     this.ps(3);
-    // 6. Render monsters
+    // 6. Render monsters (painted art picks its pre-halved level from the frame's density)
+    setArtDensity(this.renderScale * this.camera.zoom);
     this.renderMonsters(ctx, monstersArr, camX, camY, dt);
     // 6b. Puzzle room objects that stand up: blocks, braziers, mirrors, flame wheel, boulders, turret.
     renderPuzzleObjects(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
@@ -2406,10 +2410,15 @@ export class GameRenderer {
 
     // Upright phone: player frame, floor header and map cover the top third, so the hero sits lower.
     this.camera.setVerticalBias(this.isMobile && h > w * 1.3 ? 0.04 : 0);
+    // Phone held sideways: the joystick and the button arc cover the bottom
+    // corners, so the hero is framed a little higher and the party fit uses
+    // the open middle.
+    const sideways = this.isMobile && w > h && h < 500;
+    this.camera.setControlInsets(sideways ? 0.14 : 0, sideways ? 0.12 : 0);
     // [camera-guide] Resting (exploration) zoom per device. The camera pulls
     // back from it in fights (×0.93 / ×0.88), boss arenas (×0.86) and to keep
     // teammates in shot; see Camera.ts and CLAUDE.md for the numbers.
-    this.camera.setBaseZoom(!this.isMobile ? 1.12 : h > w * 1.3 ? 1.1 : 1.16);
+    this.camera.setBaseZoom(!this.isMobile ? 1.12 : h > w * 1.3 ? 1.1 : sideways ? 1.06 : 1.16);
     if (this.isMobile) {
       const dpr = Math.min(this.devicePixelRatio, 2);
       this.canvasDpr = dpr;
@@ -3456,6 +3465,22 @@ export class GameRenderer {
       offX *= motion;
       offY *= motion;
 
+      // Teammates: a ring in their party colour under the feet, so four heroes
+      // in a knot of monsters stay tellable apart (the name pill matches it).
+      if (player.id !== localPlayerId) {
+        const ring = PARTY_RING_COLORS[i % PARTY_RING_COLORS.length];
+        const rcx = sx + TILE_SIZE / 2, rcy = sy + TILE_SIZE - 1;
+        ctx.globalAlpha = 0.24;
+        ctx.fillStyle = ring;
+        ctx.beginPath();
+        ctx.ellipse(rcx, rcy, 9.5, 4.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = ring;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       // Local player pulsing ground indicator (bright golden circle)
       if (player.id === localPlayerId) {
         const indicatorPulse = 0.15 + Math.sin(this.animFrame * 0.2) * 0.06;
@@ -3693,6 +3718,7 @@ export class GameRenderer {
         this.tagX[k] = sx + TILE_SIZE / 2;
         this.tagY[k] = sy - HERO_HEAD_ROOM - 8;
         this.tagPlayer[k] = player;
+        this.tagSlot[k] = i;
       }
       this.drawHealthBar(ctx, sx, sy + TILE_SIZE + 1, TILE_SIZE, player.hp, player.maxHp, player.id);
       this.drawManaBar(ctx, sx, sy + TILE_SIZE + 5, TILE_SIZE, player.mana, player.maxMana);
@@ -3720,7 +3746,7 @@ export class GameRenderer {
       for (let k = 0; k < this.tagCount; k++) {
         const p = this.tagPlayer[k];
         if (!p || (p.id === localPlayerId) !== (pass === 0)) continue;
-        this.drawNameTag(this.tagX[k], this.tagY[k], p.name, p.id === localPlayerId, p.level);
+        this.drawNameTag(this.tagX[k], this.tagY[k], p.name, p.id === localPlayerId, p.level, this.tagSlot[k]);
       }
     }
     for (let k = 0; k < this.tagCount; k++) this.tagPlayer[k] = null;
@@ -3732,13 +3758,14 @@ export class GameRenderer {
   private readonly tagX = new Float32Array(MAX_NAME_TAGS);
   private readonly tagY = new Float32Array(MAX_NAME_TAGS);
   private readonly tagPlayer: (PlayerState | null)[] = new Array(MAX_NAME_TAGS).fill(null);
+  private readonly tagSlot = new Uint8Array(MAX_NAME_TAGS);
 
   /** Queue one name pill (WorldText); the level rides along as a dim suffix. */
-  private drawNameTag(x: number, y: number, name: string, isLocal: boolean, level?: number): void {
+  private drawNameTag(x: number, y: number, name: string, isLocal: boolean, level?: number, slot = 0): void {
     this.worldText.push(
       TextKind.Tag, x, y, 4.2, name,
       isLocal ? '#ffd9a0' : '#f1e7d0',
-      'rgba(148,163,184,0.28)',
+      isLocal ? 'rgba(148,163,184,0.28)' : PARTY_TAG_EDGE[slot % PARTY_TAG_EDGE.length],
       1,
       level && level > 1 ? this.levelTag(level) : '',
       isLocal ? 1 : 0,

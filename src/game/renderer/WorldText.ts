@@ -63,6 +63,8 @@ const KIND_EM = [1, 1, 1.02, 0.94, 1, 1, 1, 1];
 const PLATE = 'rgba(14,12,15,0.8)';
 const PLATE_LOCAL = 'rgba(40,24,12,0.86)';
 const PLATE_EDGE = 'rgba(201,164,104,0.36)';
+/** The edge GameRenderer passed before tags had party colours: means "plain". */
+const TAG_EDGE_PLAIN = 'rgba(148,163,184,0.28)';
 const PLATE_EDGE_LOCAL = 'rgba(255,184,92,0.72)';
 const PLATE_SHEEN = 'rgba(255,236,200,0.07)';
 const SUB_TONE = 'rgba(179,171,158,0.92)';
@@ -291,7 +293,9 @@ export class WorldText {
     roundRect(ctx, x0, y0, total, h, r);
     ctx.fill();
     ctx.lineWidth = Math.max(1, Math.round(dpr));
-    ctx.strokeStyle = local ? PLATE_EDGE_LOCAL : PLATE_EDGE;
+    // A teammate's pill may carry its party colour as the edge (GameRenderer PARTY_TAG_EDGE).
+    const edge = this.edge[i];
+    ctx.strokeStyle = local ? PLATE_EDGE_LOCAL : edge.startsWith('rgba(') && edge !== TAG_EDGE_PLAIN ? edge : PLATE_EDGE;
     ctx.stroke();
     ctx.fillStyle = PLATE_SHEEN;
     roundRect(ctx, x0 + r * 0.5, y0 + Math.max(1, Math.round(dpr)), total - r, Math.max(1, Math.round(dpr)), 0);

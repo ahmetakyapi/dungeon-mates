@@ -1112,3 +1112,24 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   .gh-phase { animation: gh-phase-fade 2600ms linear both; }
   @keyframes gh-phase-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 }
+
+/* Room entry chip: the local hero's first step into a room. Small, high, gone
+   in ~1 s; never over the middle of the screen (GameClient). */
+.gh-room-flash {
+  display: inline-flex; align-items: baseline; gap: 4px;
+  padding: 4px 12px; border-radius: 999px;
+  font: 600 14px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gh-text);
+  background: rgba(18, 14, 13, 0.82); box-shadow: 0 0 0 1px rgba(212, 173, 104, 0.45);
+}
+.gh-room-flash b { color: var(--gu-torch); font-weight: 700; }
+.gh-room-flash-of { color: rgba(241, 231, 208, 0.6); font-size: 12.5px; }
+
+/* In a fight (HUD sets html[data-dm-combat]): secondary panels fold to chips,
+   so the playfield is not read through a stack of cards. Combat-critical HUD
+   (bars, skills, boss, downed, votes) is untouched. */
+html[data-dm-combat] [data-challenge-tracker] ul,
+html[data-dm-combat] [data-challenge-tracker] button > span:not(:last-child) { display: none; }
+html[data-dm-combat] .fl-objective { padding-top: 4px; padding-bottom: 4px; }
+html[data-dm-combat] .fl-objective-text small { display: none; }
+.fl-coach { transition: opacity 0.25s var(--gu-ease); }
+html[data-dm-combat] .fl-coach { opacity: 0; }

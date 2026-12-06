@@ -59,11 +59,15 @@ src/game/      renderer/ (GameRenderer, SpriteRenderer, ParticleSystem, Camera, 
 ```
 
 Canvas mantıksal çözünürlüğü kısa kenarda masaüstü 270, telefon 240, uzun kenar en çok 640
-(`fitLogicalFrame`, `GameRenderer.ts`); taban yakınlık masaüstü 1.12, telefon dikey 1.1, yatay 1.16.
+(`fitLogicalFrame`, `GameRenderer.ts`); taban yakınlık masaüstü 1.12, telefon dikey 1.1, yatay 1.06
+(yatay telefonda dokunma düğmeleri %80 boyda; kamera `setControlInsets` ile kahramanı biraz yukarıda tutar,
+takım sığdırmasını düğmesiz alana göre yapar).
 
 **Kamera** (`renderer/Camera.ts`, merkez tabanlı: `cx/cy` ekran ortasındaki dünya noktası, yakınlık
-merkez etrafında): hız öngörüsü + nişan eğilimi, 6×5 px ölü bölge, takım çerçevesi (`addFramePoint`,
-15 karo), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.86), oda girişinde yumuşak geçiş
+merkez etrafında): hız öngörüsü + nişan eğilimi, 6×5 px ölü bölge, takım çerçevesi (`addFramePoint`:
+15 karoya kadar normal taban, 30 karoya kadar `FRAME_RANGE_WIDE` — takım dağılınca yakınlık taban yakınlığın
+%60'ına kadar yavaşça açılır, grup sığıyorsa ortası çerçevelenir, sığmıyorsa yerel kahraman önce; daha uzaktakine
+kenar oku), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.86), oda girişinde yumuşak geçiş
 (`setRoom`), arena/boss çerçevesi (`setArena`, `setBossPoint`), harita kenarında sınırlı taşma,
 sarsıntı bütçesi (`SHAKE_BUDGET`; azaltılmış harekette sarsıntı/itme/vuruş yok). Sahne vuruşu:
 `renderer.cameraBeat(kind)` → `camera.beat('phase'|'slam'|'reveal'|'victory'|'wide')` (kısa yakınlaşma
@@ -76,6 +80,13 @@ BFS mesafe alanıyla ayak altında ok (yalnız sakinken), keşfedilmemiş kapı 
 ipuçları (WASD / Boşluk / Q; `dm-guide-hints-v1`, bir kez). Etkileşim vurgusu zemin parıltısı + ince çerçeve.
 **Dokular**: zemin parçaları (`GroundCache`) pişirmede perde başına ikinci malzemeyle (`wear_*`)
 dünyaya bağlı yumuşak maskeyle karıştırılır (`PaintedWorld.blendWear`, yalnız pişirmede).
+
+**Canavar görselleri**: `public/art/tokens/` dosyalarının beyaz çıkartma kenarı çevrimdışı temizlendi
+(`python3 scripts/defringe-tokens.py`, tekrar çalıştırmak güvenli). `EntityArt` yüklerken ince koyu dış çizgi,
+hafif kontrast ve alt kenarda eğrisel solma pişirir (tuval dolgusu `padX/padY`), yarıya inen kopyalar
+(`bodyMips`) hazırlar; çizim karenin yoğunluğuna (`setArtDensity`, renderer: `renderScale × zoom`) göre
+uygun kopyayı seçer (tek adımda büyük küçültme bloklaşıyordu). Takım arkadaşlarının ayağında parti renginde
+halka (`PARTY_RING_COLORS`), ad etiketinin kenarı aynı renkte; yerel kahraman altın.
 
 **Vuruş hissi** (istemci, durum farkından türetilir): varlık başına tepki saati
 (`EntityReact`: vuruş anı/yönü, dönüş, saldırı, doğuş, son yerel vuruş) →
@@ -340,6 +351,12 @@ Botlar Savuşturma yapar. Değişiklikten sonra `npm run check:combo` ve `check:
   kilitlemez; botlar diğer taşa/kola geçer (`CoopDirector.botDuty`). Sefer sonu ödülleri `RunSummary.coop`
   (`computeTeamAwards`, sunucu sayaçları). İstemci `renderer/CoopFx.ts`, `components/game/coop/` (şerit, çark,
   özet), ses `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:coopsys`.
+- **HUD sadeliği**: dövüşte (yakında uyanık canavar ya da boss fazı; son canavardan ~2,5 sn sonra biter) HUD
+  `html[data-dm-combat]` koyar: mücadele listesi ve kat hedefinin ayrıntısı çipe katlanır, koç ipucu gizlenir
+  (`game-ui.css`). "Oda N/M" yalnız yerel kahramanın o kattaki ilk girişinde, küçük ve üstte, boss'ta ve
+  telefonda hiç (sayı haritanın "girilen oda" sayısı). Takım arkadaşı duyurusu ("X düştü!") solda parti
+  çerçevelerinin altında; kat notları altta (yatay telefonda iki kontrol arasında). Yatay telefonda yere düşme
+  kartı kısa şerit. Önsöz / hikâye / boss girişi Enter'ı yakalama aşamasında tüketir (sohbet açılmaz).
 - **Davet bağlantısı** `/game?room=KOD` (isim yok) → `JoinPrompt` isim sorar. Oyuncu adı
   `src/lib/player-name.ts`'te saklanır; solo, "Tekrar Oyna" ve landing formu oradan okur.
 

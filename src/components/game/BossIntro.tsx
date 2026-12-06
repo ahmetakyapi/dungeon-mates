@@ -59,10 +59,11 @@ export function BossIntro({ onComplete, floor, bossType, mode }: BossIntroProps)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') onComplete();
+      // Capture + stop: this Enter skips the intro and must not open the chat.
+      if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); onComplete(); }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onComplete]);
 
   return (

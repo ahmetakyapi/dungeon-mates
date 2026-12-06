@@ -9,32 +9,110 @@ import { MONSTER_STATS } from '../../../shared/types';
 
 type Token = {
   body: HTMLCanvasElement | null; flash: HTMLCanvasElement | null; ready: boolean; aspect: number;
+  /** Outline padding as a fraction of the painting's width / height (the baked canvas is larger). */
+  padX: number; padY: number;
   /** Solid-colour silhouettes (status tints, wind-up glow, elite aura), baked on first use. */
   tints: Map<string, HTMLCanvasElement>;
+  /**
+   * Pre-halved copies of body / flash ([0] = full size). A 320 px painting
+   * drawn ~60-90 device px tall in one bilinear step aliased into blocks;
+   * drawing from the level just above the target size keeps it clean.
+   */
+  bodyMips: HTMLCanvasElement[];
+  flashMips: HTMLCanvasElement[];
 };
+
+/** Device px per logical px of the frame the art is drawn into (renderer: renderScale x zoom). */
+let artDensity = 3;
+/** The renderer tells the art how dense the frame is, once per frame. */
+export function setArtDensity(d: number): void {
+  artDensity = d > 0 ? d : 3;
+}
+
+function buildMips(src: HTMLCanvasElement): HTMLCanvasElement[] {
+  const out: HTMLCanvasElement[] = [src];
+  let cur = src;
+  while (cur.height > 56 && out.length < 4) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(cur.width / 2));
+    c.height = Math.max(1, Math.round(cur.height / 2));
+    const g = c.getContext('2d');
+    if (!g) break;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(cur, 0, 0, c.width, c.height);
+    out.push(c);
+    cur = c;
+  }
+  return out;
+}
+
+/** The smallest level still at least as tall as `devH` device px. */
+function pickMip(levels: HTMLCanvasElement[], devH: number): HTMLCanvasElement {
+  let best = levels[0];
+  for (let i = 1; i < levels.length; i++) {
+    if (levels[i].height >= devH) best = levels[i];
+    else break;
+  }
+  return best;
+}
 
 const tokens = new Map<string, Token>();
 let enabled = false;
 let started = false;
 
+/** Dark rim drawn round every painting so it reads on the dark floors. */
+const OUTLINE_COLOR = 'rgba(10,7,6,0.92)';
+/** Contrast lift: the paintings are soft and several (rats, wraiths) sit close to the floor tone. */
+const ART_FILTER = 'brightness(1.05) contrast(1.12) saturate(1.1)';
+const OUTLINE_DIRS = 12;
+
 /**
- * The paintings end in a hard curved cut where the artist clipped them to a
- * badge. Fade the last stretch out so the figure sinks into its ground shadow
- * instead of ending on an edge.
+ * Bake the painting for the game: a padded canvas with a thin dark outline
+ * behind the figure and a small contrast lift. The white sticker rim of the
+ * source files is removed offline (scripts/defringe-tokens.py).
+ *
+ * The paintings end in a curved cut where the artist clipped them to a badge.
+ * The lowest stretch fades out on a curve (deeper in the middle, where the cut
+ * is) so the figure sinks into its ground shadow instead of ending on an edge.
  */
-function bakeBody(img: HTMLImageElement): HTMLCanvasElement | null {
+function bakeBody(img: HTMLImageElement, pad: number): HTMLCanvasElement | null {
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
   const c = document.createElement('canvas');
-  c.width = img.naturalWidth;
-  c.height = img.naturalHeight;
+  c.width = iw + pad * 2;
+  c.height = ih + pad * 2;
   const g = c.getContext('2d');
   if (!g) return null;
-  g.drawImage(img, 0, 0);
-  const fade = g.createLinearGradient(0, c.height * 0.8, 0, c.height);
-  fade.addColorStop(0, 'rgba(0,0,0,0)');
-  fade.addColorStop(1, 'rgba(0,0,0,0.92)');
+  // Silhouette in the outline colour, stamped round a circle.
+  const sil = document.createElement('canvas');
+  sil.width = iw;
+  sil.height = ih;
+  const sg = sil.getContext('2d');
+  if (sg) {
+    sg.drawImage(img, 0, 0);
+    sg.globalCompositeOperation = 'source-in';
+    sg.fillStyle = OUTLINE_COLOR;
+    sg.fillRect(0, 0, iw, ih);
+    const r = Math.max(1, pad - 1);
+    for (let i = 0; i < OUTLINE_DIRS; i++) {
+      const a = (i / OUTLINE_DIRS) * Math.PI * 2;
+      g.drawImage(sil, pad + Math.cos(a) * r, pad + Math.sin(a) * r);
+    }
+  }
+  if ('filter' in g) g.filter = ART_FILTER;
+  g.drawImage(img, pad, pad);
+  if ('filter' in g) g.filter = 'none';
+  // Curved bottom fade: an ellipse of erasing, strongest at the centre bottom.
   g.globalCompositeOperation = 'destination-out';
+  const fadeTop = pad + ih * 0.74;
+  const fade = g.createLinearGradient(0, fadeTop, 0, c.height);
+  fade.addColorStop(0, 'rgba(0,0,0,0)');
+  fade.addColorStop(0.55, 'rgba(0,0,0,0.45)');
+  fade.addColorStop(1, 'rgba(0,0,0,0.96)');
   g.fillStyle = fade;
-  g.fillRect(0, c.height * 0.8, c.width, c.height * 0.2);
+  g.fillRect(0, fadeTop, c.width, c.height - fadeTop);
+  g.globalCompositeOperation = 'source-over';
   return c;
 }
 
@@ -56,12 +134,19 @@ function bakeFlash(body: HTMLCanvasElement): HTMLCanvasElement | null {
 
 function load(key: string): void {
   const img = new Image();
-  const token: Token = { body: null, flash: null, ready: false, aspect: 1, tints: new Map() };
+  const token: Token = { body: null, flash: null, ready: false, aspect: 1, padX: 0, padY: 0, tints: new Map(), bodyMips: [], flashMips: [] };
   tokens.set(key, token);
   img.onload = () => {
-    token.aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
-    token.body = bakeBody(img);
+    const iw = Math.max(1, img.naturalWidth);
+    const ih = Math.max(1, img.naturalHeight);
+    token.aspect = iw / ih;
+    const pad = Math.round(ih * 0.02) + 1;
+    token.padX = pad / iw;
+    token.padY = pad / ih;
+    token.body = bakeBody(img, pad);
     token.flash = token.body ? bakeFlash(token.body) : null;
+    token.bodyMips = token.body ? buildMips(token.body) : [];
+    token.flashMips = token.flash ? buildMips(token.flash) : [];
     token.ready = token.body !== null;
   };
   img.src = `/art/tokens/${key}.webp`;
@@ -90,7 +175,8 @@ export function drawEntityArt(
   if (!enabled) return false;
   const token = tokens.get(key);
   if (!token || !token.ready || !token.body) return false;
-  const src = flash && token.flash ? token.flash : token.body;
+  const devH = height * (1 + 2 * token.padY) * artDensity;
+  const src = flash && token.flashMips.length ? pickMip(token.flashMips, devH) : pickMip(token.bodyMips, devH);
 
   const t = frame + seed;
   const hop = moving ? Math.abs(Math.sin(t * 0.9)) * height * 0.07 : 0;
@@ -102,13 +188,16 @@ export function drawEntityArt(
 
   const h = height;
   const w = h * token.aspect;
+  const bw = w * (1 + 2 * token.padX);
+  const bh = h * (1 + 2 * token.padY);
   const smooth = ctx.imageSmoothingEnabled;
   ctx.save();
   ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.translate(cx + lunge, footY - hop);
   ctx.rotate(lean);
   ctx.scale((faceLeft ? -1 : 1) * sx, sy);
-  ctx.drawImage(src, -w / 2, -h, w, h);
+  ctx.drawImage(src, -bw / 2, -h - h * token.padY, bw, bh);
   ctx.restore();
   ctx.imageSmoothingEnabled = smooth;
   return true;
@@ -223,6 +312,11 @@ export function drawEntityArtPosed(
   const t = P.time + seed * 0.125;
   const h = height;
   const w = h * token.aspect;
+  // The baked canvas carries the outline padding round the painting.
+  const bw = w * (1 + 2 * token.padX);
+  const bh = h * (1 + 2 * token.padY);
+  const bx = -bw / 2;
+  const by = -h - h * token.padY;
 
   // Locomotion: a springy hop with squash at the landing, a breath at rest.
   let hop = 0;
@@ -286,8 +380,10 @@ export function drawEntityArtPosed(
 
   const smooth = ctx.imageSmoothingEnabled;
   const prevAlpha = ctx.globalAlpha;
+  const devH = bh * artDensity * Math.max(sx, sy);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.translate(cx + ox + P.offX, footY - hop + P.offY);
   ctx.rotate(rot + P.rot);
   ctx.scale(dir * sx, sy);
@@ -298,28 +394,28 @@ export function drawEntityArtPosed(
     if (aura) {
       ctx.globalAlpha = alpha * P.auraAlpha;
       const k = 1.12 + Math.sin(P.time * 4) * 0.025;
-      ctx.drawImage(aura, -w * k / 2, -h * k + h * 0.04, w * k, h * k);
+      ctx.drawImage(aura, bx * k, by * k + h * 0.04, bw * k, bh * k);
     }
   }
 
   ctx.globalAlpha = alpha * prevAlpha;
-  ctx.drawImage(token.body, -w / 2, -h, w, h);
+  ctx.drawImage(pickMip(token.bodyMips, devH), bx, by, bw, bh);
 
   if (wu > 0.05) {
     const glow = tintOf(token, P.glow);
     if (glow) {
       const pulse = wu > 0.75 ? 0.75 + Math.sin(P.time * 40) * 0.25 : 1;
       ctx.globalAlpha = alpha * wu * wu * 0.6 * pulse;
-      ctx.drawImage(glow, -w / 2, -h, w, h);
+      ctx.drawImage(glow, bx, by, bw, bh);
     }
   }
-  if (P.burn > 0) overlay(ctx, token, TINT_BURN, alpha * P.burn * (0.24 + Math.sin(P.time * 9) * 0.06), w, h);
-  if (P.poison > 0) overlay(ctx, token, TINT_POISON, alpha * P.poison * (0.22 + Math.sin(P.time * 5) * 0.05), w, h);
-  if (P.freeze > 0) overlay(ctx, token, TINT_FREEZE, alpha * P.freeze * 0.5, w, h);
-  if (P.enrage > 0) overlay(ctx, token, TINT_ENRAGE, alpha * P.enrage * (0.16 + Math.sin(P.time * 8) * 0.06), w, h);
-  if (P.flash > 0.01 && token.flash) {
+  if (P.burn > 0) overlay(ctx, token, TINT_BURN, alpha * P.burn * (0.24 + Math.sin(P.time * 9) * 0.06), bx, by, bw, bh);
+  if (P.poison > 0) overlay(ctx, token, TINT_POISON, alpha * P.poison * (0.22 + Math.sin(P.time * 5) * 0.05), bx, by, bw, bh);
+  if (P.freeze > 0) overlay(ctx, token, TINT_FREEZE, alpha * P.freeze * 0.5, bx, by, bw, bh);
+  if (P.enrage > 0) overlay(ctx, token, TINT_ENRAGE, alpha * P.enrage * (0.16 + Math.sin(P.time * 8) * 0.06), bx, by, bw, bh);
+  if (P.flash > 0.01 && token.flashMips.length) {
     ctx.globalAlpha = alpha * Math.min(1, P.flash);
-    ctx.drawImage(token.flash, -w / 2, -h, w, h);
+    ctx.drawImage(pickMip(token.flashMips, devH), bx, by, bw, bh);
   }
   ctx.restore();
   ctx.globalAlpha = prevAlpha;
@@ -327,12 +423,12 @@ export function drawEntityArtPosed(
   return true;
 }
 
-function overlay(ctx: CanvasRenderingContext2D, token: Token, color: string, a: number, w: number, h: number): void {
+function overlay(ctx: CanvasRenderingContext2D, token: Token, color: string, a: number, bx: number, by: number, bw: number, bh: number): void {
   if (a <= 0.01) return;
   const c = tintOf(token, color);
   if (!c) return;
   ctx.globalAlpha = a;
-  ctx.drawImage(c, -w / 2, -h, w, h);
+  ctx.drawImage(c, bx, by, bw, bh);
 }
 
 /** The baked painting for death shards, or null before it has loaded. */

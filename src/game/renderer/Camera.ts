@@ -62,10 +62,25 @@ const LOOK_SECONDS = 0.32;
 const LOOK_MAX = 2.4 * T;
 const LOOK_RATE = 3.5;
 const AIM_BIAS = 1.1 * T;
-/** Teammates further than this (world px) are not framed; they get an edge arrow. */
+/** Teammates within this (world px) are framed at the normal zoom floor. */
 export const FRAME_RANGE = 15 * T;
+/**
+ * Teammates up to this far are still framed: the view pulls back further (down
+ * to PARTY_ZOOM_FLOOR) to keep a spread-out party together. Beyond it they get
+ * an edge arrow (GameGuide) and the view stays on the local hero.
+ */
+export const FRAME_RANGE_WIDE = 30 * T;
 /** Hard zoom limits (context and pinch included; beats ride on top briefly). */
 const ZOOM_MIN = 0.8;
+/**
+ * Spread-party floor, as a share of the device's resting zoom (and never below
+ * PARTY_ZOOM_ABS): heroes stay ~60% of their resting size, still readable with
+ * their name ring. Reached smoothly, only while teammates are far apart.
+ */
+const PARTY_ZOOM_SHARE = 0.6;
+const PARTY_ZOOM_ABS = 0.62;
+/** Zooming OUT to fit the party is slower than zooming in (no pumping as people run about). */
+const ZOOM_OUT_RATE = 1.6;
 const ZOOM_MAX = 1.6;
 /** A jump this long (floor change, revive teleport) snaps instead of panning. */
 const SNAP_DIST = 14 * T;
@@ -99,6 +114,9 @@ export class Camera {
   private viewHeight: number;
   /** Share of the view height the hero sits below centre (upright phone: HUD on top). */
   private verticalBias = 0;
+  /** Touch controls: share of the view height covered at the bottom, of the width at each side. */
+  private insetBottom = 0;
+  private insetSide = 0;
 
   // Focus (local hero) and its motion
   private fx = 0;
@@ -191,6 +209,15 @@ export class Camera {
 
   setVerticalBias(share: number): void {
     this.verticalBias = share;
+  }
+
+  /**
+   * Touch controls cover the bottom corners (landscape phone): the hero is
+   * framed a little above centre and the party fit uses the uncovered area.
+   */
+  setControlInsets(bottomShare: number, sideShare: number): void {
+    this.insetBottom = Math.max(0, Math.min(0.4, bottomShare));
+    this.insetSide = Math.max(0, Math.min(0.3, sideShare));
   }
 
   setShakeMultiplier(m: number): void {
@@ -352,10 +379,13 @@ export class Camera {
 
     // --- what has to be in shot ---
     let minX = this.fx, maxX = this.fx, minY = this.fy, maxY = this.fy;
+    let spread = false;
     for (let i = 0; i < this.frameN; i++) {
       const px = this.frameX[i], py = this.frameY[i];
       const dx = px - this.fx, dy = py - this.fy;
-      if (dx * dx + dy * dy > FRAME_RANGE * FRAME_RANGE) continue;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > FRAME_RANGE_WIDE * FRAME_RANGE_WIDE) continue;
+      if (d2 > FRAME_RANGE * FRAME_RANGE) spread = true;
       if (px < minX) minX = px; if (px > maxX) maxX = px;
       if (py < minY) minY = py; if (py > maxY) maxY = py;
     }
@@ -378,16 +408,22 @@ export class Camera {
     // Group extent with a margin of ~3 tiles around it (heads, telegraphs).
     const spanX = maxX - minX + 6 * T;
     const spanY = maxY - minY + 6.5 * T;
-    const fit = Math.min(viewW / spanX, (viewH * (1 - this.verticalBias)) / spanY);
+    const fit = Math.min(
+      (viewW * (1 - this.insetSide)) / spanX,
+      (viewH * (1 - this.verticalBias - this.insetBottom)) / spanY,
+    );
     if (fit < want) want = fit;
-    const zMin = Math.min(ZOOM_MIN, this.baseZoom * this.userZoom);
+    const rest = this.baseZoom * this.userZoom;
+    const zMin = spread
+      ? Math.min(ZOOM_MIN, Math.max(PARTY_ZOOM_ABS, rest * PARTY_ZOOM_SHARE))
+      : Math.min(ZOOM_MIN, rest);
     want = Math.max(zMin, Math.min(ZOOM_MAX, want));
     if (this.beatDef) {
       this.beatT += dt;
       const d = this.beatDef;
       if (this.beatT >= d.attack + d.hold + d.release) this.beatDef = null;
     }
-    const kz = this.snapPending ? 1 : 1 - Math.exp(-dt * ZOOM_RATE);
+    const kz = this.snapPending ? 1 : 1 - Math.exp(-dt * (want < this._zoom ? ZOOM_OUT_RATE : ZOOM_RATE));
     this._zoom += (want - this._zoom) * kz;
     const zoom = this.zoom;
 
@@ -397,11 +433,15 @@ export class Camera {
     let tx = this.fx + this.lookX;
     let ty = this.fy + this.lookY;
     if (maxX > minX || maxY > minY) {
-      // Centre on the group, but never let the local hero leave the inner 70%.
+      // Centre on the group, but never let the local hero leave the inner 70%
+      // (inner 60% when the party is spread: the local hero comes first).
       const gx = (minX + maxX) / 2, gy = (minY + maxY) / 2;
-      tx = tx * 0.35 + gx * 0.65;
-      ty = ty * 0.35 + gy * 0.65;
-      const lim = 0.7;
+      // When the whole group fits at this zoom, frame it fully (its centre);
+      // when it does not, lean toward it and keep the local hero first.
+      const gw = fit >= want - 0.01 ? 1 : spread ? 0.5 : 0.65;
+      tx = tx * (1 - gw) + gx * gw;
+      ty = ty * (1 - gw) + gy * gw;
+      const lim = gw === 1 ? 0.88 : spread ? 0.6 : 0.7;
       tx = Math.max(this.fx - halfW * lim, Math.min(this.fx + halfW * lim, tx));
       ty = Math.max(this.fy - halfH * lim, Math.min(this.fy + halfH * lim, ty));
     }
@@ -417,6 +457,9 @@ export class Camera {
     }
     // Upright phone: the hero sits below centre (the HUD covers the top).
     ty -= halfH * 2 * this.verticalBias;
+    // Landscape phone: the touch buttons cover the bottom corners, so the hero
+    // sits a little above centre, in the open middle of the screen.
+    ty += halfH * this.insetBottom;
 
     // --- dead-zone, then ease ---
     if (this.snapPending) {

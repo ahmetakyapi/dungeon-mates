@@ -68,7 +68,8 @@ export function ChatBox({ messages, onSend, compact = false }: ChatBoxProps) {
   useEffect(() => {
     if (!compact) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || e.repeat || isTyping(e.target) || document.querySelector('.gu-scrim')) return;
+      // defaultPrevented: an overlay (prologue, boss intro, tutorial) used this Enter to skip.
+      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || isTyping(e.target) || document.querySelector('.gu-scrim')) return;
       e.preventDefault();
       setIsOpen(true);
       setUnread(0);

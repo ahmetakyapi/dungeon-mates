@@ -815,12 +815,15 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {
+        // Capture phase + stop: the same Enter must not also open the chat
+        // (ChatBox listens on window too) once the prologue is gone.
         e.preventDefault();
+        e.stopImmediatePropagation();
         handleSkip();
       }
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
   }, [handleSkip]);
 
   // Auto-skip safety

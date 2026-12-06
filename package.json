@@ -40,6 +40,7 @@
     "check:floors": "tsx scripts/floor-check.ts"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "@vercel/analytics": "^2.0.1",
     "framer-motion": "^11.0.0",
     "jpeg-js": "^0.4.4",

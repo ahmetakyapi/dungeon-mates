@@ -237,7 +237,7 @@ function GamePage() {
   const isInvite = !!roomParam && roomParam !== 'new' && !nameParam && modeParam !== 'solo';
   const [inviteName, setInviteName] = useState<string | null>(null);
   const awaitingName = isInvite && inviteName === null;
-  const [roomEntryFlash, setRoomEntryFlash] = useState<{ roomId: number; roomNum: number } | null>(null);
+  const [roomEntryFlash, setRoomEntryFlash] = useState<{ roomId: number; roomNum: number; total: number } | null>(null);
   const [showRoomCleared, setShowRoomCleared] = useState(false);
   const previousPhaseRef = useRef<GamePhase | null>(null);
   const previousFloorRef = useRef(1);
@@ -248,6 +248,8 @@ function GamePage() {
   const floorHistoryRef = useRef<Array<{ floor: number; kills: number; seconds: number }>>([]);
   const prevMonsterCountRef = useRef(0);
   const prevRoomIdRef = useRef<number | null>(null);
+  const visitedRoomsRef = useRef<Set<number>>(new Set());
+  const visitedFloorRef = useRef(-1);
   const prevHpRef = useRef<number | null>(null);
   const prevLevelRef = useRef<number | null>(null);
   const prevAttackingRef = useRef(false);
@@ -693,19 +695,40 @@ function GamePage() {
     }
   }, [roomClearedSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Room entry flash
+  // Room entry flash: only the LOCAL hero's own first entry into a room on this
+  // floor (the server's currentRoomId follows the busiest room, so in co-op it
+  // flashed whenever teammates moved, and its index did not match the map).
+  // The number is the map's "entered" count; never during a boss fight.
   useEffect(() => {
     if (!gameState) return;
-    const currentRoomId = gameState.currentRoomId;
-    if (prevRoomIdRef.current !== null && currentRoomId !== prevRoomIdRef.current) {
-      const roomIndex = gameState.dungeon.rooms.findIndex((r) => r.id === currentRoomId);
-      setRoomEntryFlash({ roomId: currentRoomId, roomNum: roomIndex + 1 });
-      const timer = setTimeout(() => setRoomEntryFlash(null), 1500);
-      prevRoomIdRef.current = currentRoomId;
-      return () => clearTimeout(timer);
+    const me = gameState.players[playerId];
+    if (!me) return;
+    const floor = gameState.dungeon.currentFloor;
+    if (visitedFloorRef.current !== floor) {
+      visitedFloorRef.current = floor;
+      visitedRoomsRef.current.clear();
+      prevRoomIdRef.current = null;
     }
-    prevRoomIdRef.current = currentRoomId;
-  }, [gameState?.currentRoomId, gameState]);
+    const rooms = gameState.dungeon.rooms;
+    const px = me.position.x, py = me.position.y;
+    let here: (typeof rooms)[number] | null = null;
+    for (let i = 0; i < rooms.length; i++) {
+      const r = rooms[i];
+      if (px >= r.x && px < r.x + r.width && py >= r.y && py < r.y + r.height) { here = r; break; }
+    }
+    if (!here || here.id === prevRoomIdRef.current) return;
+    const first = prevRoomIdRef.current === null;
+    prevRoomIdRef.current = here.id;
+    if (visitedRoomsRef.current.has(here.id)) return;
+    visitedRoomsRef.current.add(here.id);
+    if (first || phase === 'boss' || here.isBossRoom) return;
+    setRoomEntryFlash({ roomId: here.id, roomNum: visitedRoomsRef.current.size, total: rooms.length });
+  }, [gameState, playerId, phase]);
+  useEffect(() => {
+    if (!roomEntryFlash) return;
+    const timer = setTimeout(() => setRoomEntryFlash(null), 1200);
+    return () => clearTimeout(timer);
+  }, [roomEntryFlash]);
 
   // Level up sound
   useEffect(() => {
@@ -1387,14 +1410,16 @@ function GamePage() {
         />
       )}
 
-      {/* Teammate events — deaths and level-ups were previously invisible */}
+      {/* Teammate events — deaths and level-ups were previously invisible. Left,
+          under the party frames they are about: the centre belongs to the
+          playfield and the downed card ("Yere Düştün"), the bottom to floor notes. */}
       <AnimatePresence>
         {teammateNotice && (
           <motion.div
-            className="gu pointer-events-none absolute left-1/2 top-[30%] z-30 -translate-x-1/2"
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
+            className="gu pointer-events-none absolute left-3 top-[36%] z-30"
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -8 }}
             transition={{ duration: 0.25, ease: EASE }}
           >
             <Panel hud tone={teammateNotice.tone === 'danger' ? 'danger' : 'good'} className="flex items-center gap-2 px-3 py-1.5 text-[14px] font-semibold">
@@ -1414,19 +1439,19 @@ function GamePage() {
         <ChatBox messages={chatMessages} onSend={sendChat} compact />
       )}
 
-      {/* Room entry flash */}
+      {/* Room entry flash: small, under the floor header, never mid-screen */}
       <AnimatePresence>
-        {roomEntryFlash && (
+        {roomEntryFlash && phase !== 'boss' && !isTouchDevice && (
           <motion.div
             key={roomEntryFlash.roomId}
-            className="pointer-events-none absolute inset-x-0 top-1/3 z-[15] flex justify-center"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.3, ease: EASE }}
+            className="pointer-events-none absolute inset-x-0 top-[19%] z-[15] flex justify-center"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.25, ease: EASE }}
           >
-            <span className="gu-title gu-title--md" style={{ color: 'var(--gu-torch)' }}>
-              Oda {roomEntryFlash.roomNum}
+            <span className="gh-room-flash">
+              Oda <b className="gu-num">{roomEntryFlash.roomNum}</b><span className="gh-room-flash-of">/{roomEntryFlash.total}</span>
             </span>
           </motion.div>
         )}
