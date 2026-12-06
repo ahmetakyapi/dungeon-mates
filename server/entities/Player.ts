@@ -27,6 +27,7 @@ import {
   createBlessingMods,
   type BlessingMods,
   DEFAULT_WEAPON,
+  lootWanted,
   MELEE_WEAPON_KINDS,
   resolveWeapon,
   DOWN_TUNING,
@@ -592,6 +593,7 @@ export class Player {
     this.state.class = playerClass;
     // Every run starts with the class's own weapon; nothing carries over.
     this.state.weapon = DEFAULT_WEAPON[playerClass];
+    this.state.weaponBag = [];
     this.recalculateStats();
     this.state.hp = this.state.maxHp;
     this.state.mana = this.state.maxMana;
@@ -1313,8 +1315,9 @@ export class Player {
 
   tryPickupLoot(loot: LootState): boolean {
     if (!this.state.alive) return false;
-    // Weapons are a choice, not a pickup: they wait for an interact press.
-    if (loot.type === 'weapon') return false;
+    // Weapons go through LootDirector (auto-equip / bag); a potion is left on
+    // the ground while its bar is full (lootWanted).
+    if (!lootWanted(loot.type, this.state)) return false;
 
     const dx = this.state.position.x - loot.position.x;
     const dy = this.state.position.y - loot.position.y;

@@ -132,9 +132,7 @@ import {
   dailyKey,
   WEAPON_BY_ID,
   WEAPON_DROP_CHANCE,
-  WEAPON_PICKUP_RADIUS,
   WEAPON_SHOP_CHANCE,
-  WEAPON_SWAP_COOLDOWN_TICKS,
   rollWeaponDrop,
   weaponShopItem,
   type WeaponDropSource,
@@ -184,6 +182,7 @@ import { DungeonGenerator, MONSTER_MULTIPLIER_BY_PLAYERS, FLOOR_CONFIG } from '.
 import { PuzzleDirector } from './PuzzleDirector';
 import { CoopDirector } from './CoopDirector';
 import { FloorDirector } from './FloorDirector';
+import { LootDirector } from './LootDirector'; // [loot]
 import { isPuzzleKind, type PuzzleKind } from '../shared/puzzles';
 import { CLASS_COSMETICS, isCosmeticFor } from '../shared/cosmetics';
 import { archiveRun, runsAreRanked } from './RunArchive'; // [leaderboard]
@@ -448,6 +447,8 @@ export class GameRoom {
   private readonly coop: CoopDirector;
   /** Kat keşfi ve tempo: kasalar, sayfalar, perde odası, yol (server/FloorDirector.ts). */
   private readonly floors: FloorDirector;
+  /** [loot] Oto toplama, silahın kendiliğinden kuşanılması, envanter (server/LootDirector.ts). */
+  private readonly lootDir: LootDirector;
 
   constructor(io: Server, roomCode: string, onEmpty: (code: string) => void) {
     this.io = io;
@@ -676,6 +677,15 @@ export class GameRoom {
       chestOpened: (x, y) => this.io.to(this.roomCode).emit('game:chest_opened', { x, y }),
     });
     // --- /Bulmaca odaları ---
+    // --- [loot] Ganimet akışı (server/LootDirector.ts) ---
+    this.lootDir = new LootDirector({
+      loot: this.loot,
+      players: this.players,
+      getTick: () => this.tick,
+      mayTakeLoot: (player, lootId) => this.coop.mayTakeLoot(player, lootId),
+      onWeaponChanged: (player) => this.relics.checkEvolution(player),
+      spawnWeaponLoot: (id, pos) => this.spawnWeaponLoot(id, pos),
+    });
     // --- [coop] Takım sistemleri (server/CoopDirector.ts) ---
     this.coop = new CoopDirector({
       players: this.players,
@@ -1266,7 +1276,10 @@ export class GameRoom {
 
   private weaponsInPlay(): Set<string> {
     const ids = new Set<string>();
-    for (const p of this.players.values()) ids.add(p.getWeapon().id);
+    for (const p of this.players.values()) {
+      ids.add(p.getWeapon().id);
+      for (const id of p.state.weaponBag ?? []) ids.add(id); // [loot] envanterdekiler de
+    }
     for (const item of this.loot.values()) if (item.weaponId) ids.add(item.weaponId);
     return ids;
   }
@@ -1278,38 +1291,13 @@ export class GameRoom {
     this.loot.set(item.id, item);
   }
 
-  /**
-   * Interact next to a ground weapon of the player's class: equip it and leave
-   * the old one where the new one lay, so the swap can be undone.
-   */
-  private tryPickupWeapon(player: Player): boolean {
-    let bestId = '';
-    let best: LootState | null = null;
-    let bestSq = WEAPON_PICKUP_RADIUS * WEAPON_PICKUP_RADIUS;
-    for (const [lootId, item] of this.loot) {
-      if (item.type !== 'weapon' || !item.weaponId) continue;
-      if (WEAPON_BY_ID[item.weaponId]?.class !== player.state.class) continue;
-      if (!this.coop.mayTakeLoot(player, lootId)) continue; // [coop] zar sürüyor / başkasına ayrılmış
-      const dx = item.position.x - player.state.position.x;
-      const dy = item.position.y - player.state.position.y;
-      const dSq = dx * dx + dy * dy;
-      if (dSq <= bestSq) {
-        bestSq = dSq;
-        best = item;
-        bestId = lootId;
-      }
-    }
-    if (!best || !best.weaponId) return false;
-    // One press can reach the server twice (input packet + interact event); without
-    // a short lock the second would swap straight back.
-    if (this.tick < player.weaponSwapReadyTick) return true;
-    player.weaponSwapReadyTick = this.tick + WEAPON_SWAP_COOLDOWN_TICKS;
-    const previous = player.equipWeapon(best.weaponId);
-    if (!previous) return false;
-    this.relics.checkEvolution(player);
-    this.loot.delete(bestId);
-    this.spawnWeaponLoot(previous.id, best.position);
-    return true;
+  /** [loot] Envanterdeki silahı kuşan (`player:equip_weapon`); kural LootDirector'da. */
+  handleEquipWeapon(socketId: string, raw: unknown): boolean {
+    if (this.phase !== 'playing' && this.phase !== 'boss') return false;
+    const player = this.players.get(socketId);
+    if (!player) return false;
+    const id = raw && typeof raw === 'object' ? (raw as { weaponId?: unknown }).weaponId : undefined;
+    return this.lootDir.equipFromBag(player, id);
   }
 
   /** A weapon for the shop counter, or null (chance, and only what the party can use). */
@@ -1903,15 +1891,15 @@ export class GameRoom {
       return;
     }
 
-    // A weapon is bought by, and only by, a player of its class; it replaces the
-    // one in hand (there is no floor to drop the old one on between floors).
+    // A weapon is bought by, and only by, a player of its class; it goes to the
+    // hand and the old one to the inventory ([loot] LootDirector.giveWeapon).
     if (item.type === 'weapon') {
       const def = item.weaponId ? WEAPON_BY_ID[item.weaponId] : undefined;
       if (!def || def.class !== player.state.class || player.getWeapon().id === def.id) return;
+      if ((player.state.weaponBag ?? []).includes(def.id)) return;
       if (player.state.gold < item.cost) return;
       if (!player.buyShopItem(item.effect, item.cost)) return;
-      player.equipWeapon(def.id);
-      this.relics.checkEvolution(player);
+      this.lootDir.giveWeapon(player, def.id, true);
       this.shopStock = this.shopStock.filter((i) => i.id !== item.id);
       this.io.to(this.roomCode).emit('game:item_purchased', {
         playerId: socketId, itemId, remainingGold: player.state.gold,
@@ -2288,6 +2276,7 @@ export class GameRoom {
     // Bots start the floor knowing nothing: no room is open to them yet.
     this.humanRooms.clear();
     this.lootSeenAt.clear();
+    this.lootDir.reset(); // [loot]
     this.botWorld.stairsX = -1;
     this.botWorld.stairsY = -1;
     this.botWorld.stairsWaitTicks = 0;
@@ -3551,6 +3540,9 @@ export class GameRoom {
       this.projectiles.delete(projId);
     }
 
+    // [loot] Oto toplama mıknatısı + silahın kendiliğinden kuşanılması.
+    this.lootDir.update();
+
     // Loot pickup
     const lootToRemove = this._lootRemoveBuf;
     lootToRemove.length = 0;
@@ -3594,8 +3586,6 @@ export class GameRoom {
       if (!input?.interact) continue;
       input.interact = false; // Consume the interact input
 
-      // A weapon underfoot takes the press; chests and stairs wait for the next.
-      if (this.tryPickupWeapon(player)) continue;
       // Puzzle pieces (start stone, braziers, mirrors, lever) take the press next.
       if (this.puzzles.interact(player)) continue;
       // [coop] Eş Kollar'ın kolları.

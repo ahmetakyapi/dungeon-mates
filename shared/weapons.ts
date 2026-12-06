@@ -225,11 +225,89 @@ export const MELEE_WEAPON_KINDS: ReadonlySet<WeaponKind> = new Set<WeaponKind>([
 // Bulma — silahlar sefer içinde bulunur, sefer bitince sıfırlanır.
 // ==========================================
 
-/** Silahın yerden alınabildiği uzaklık (karo). */
+/**
+ * Silahın kendiliğinden alındığı uzaklık (karo): sınıfının, sana ait (co-op'ta zar
+ * sürmüyor, başkasına ayrılmamış) bir silahın bu kadar yanına yürüyünce alırsın.
+ * İstemcinin karşılaştırma kartı da (alınamayan silah için) bu uzaklıkta çıkar.
+ */
 export const WEAPON_PICKUP_RADIUS = 1.3;
 
-/** İki takas arasındaki en kısa süre (tick) — tek basış iki kez sayılmasın. */
+/** İki takas arasındaki en kısa süre (tick): envanterden ardı ardına basış iki kez sayılmasın. */
 export const WEAPON_SWAP_COOLDOWN_TICKS = 10;
+
+/**
+ * Silah envanteri (sefer boyu, katlar arası taşınır, sefer bitince boşalır). Kuşanılı
+ * silah dışında en çok bu kadar silah taşınır; her sınıfın üç silahı olduğu için
+ * bugün en çok iki yuva dolar. Taşan (olmaması gereken) en zayıf silah yere bırakılır.
+ */
+export const WEAPON_BAG_SIZE = 3;
+
+/**
+ * Kendiliğinden kuşanma. Yerdeki silah `minAgeTicks` boyunca yerde durduktan sonra
+ * alınır (düştüğü an görünür; co-op'ta zar/ayırma kararı önce verilir). Yeni silah
+ * kuşanılanından iyiyse (`isWeaponUpgrade`) ele geçer, eskisi envantere; değilse
+ * doğrudan envantere girer.
+ */
+export const WEAPON_AUTO_EQUIP = { minAgeTicks: 12 } as const;
+
+/** Özel etkinin kısa adı — karşılaştırma kartının "Özel" satırı. */
+export const WEAPON_SPECIAL_LABEL: Record<WeaponSpecial, string> = {
+  none: 'Yok',
+  cleave: 'Geniş Yay',
+  pierce: 'Delme',
+  burn: 'Yanma',
+  slow: 'Yavaşlatma',
+  chain: 'Sıçrama',
+  double: 'Çift Ok',
+  smite: 'Sersemletme',
+  heal_bolt: 'Dost Şifası',
+  bleed: 'Kanama',
+  ranged: 'Menzilli Atış',
+  splash_big: 'Geniş Patlama',
+};
+
+/** Nadirlik sırası: karşılaştırmanın ilk ölçütü (co-op zarında botlar da bunu kullanır). */
+export const WEAPON_RARITY_RANK: Record<WeaponRarity, number> = { common: 0, rare: 1, epic: 2 };
+
+/**
+ * Temel saldırının saniyedeki hasarı, sunucunun hesabıyla: vuruş = saldırı × hasar
+ * çarpanı (aşağı yuvarlanır, en az 1; `WeaponEffects`), bekleme = sınıf beklemesi ×
+ * bekleme çarpanı (`Player.getAttackCooldownTicks`). Çok hedefli etkiler (yay, delme,
+ * sıçrama, çift ok) sayılmaz: tek hedefteki değer.
+ */
+export function weaponDps(def: WeaponDef, attack: number, baseCooldownMs: number): number {
+  const hit = Math.max(1, Math.floor(attack * def.damageMult));
+  const seconds = Math.max(0.05, (baseCooldownMs * def.cooldownMult) / 1000);
+  return hit / seconds;
+}
+
+/**
+ * Yeni silah elindekinden iyi mi? Önce nadirlik (Ender > Sıradan, Destansı > Ender),
+ * eşitse tek hedefte saniyedeki hasar. Kendiliğinden kuşanma ve karşılaştırma kartının
+ * hükmü ("Daha Güçlü" / "Daha Zayıf") bunu okur.
+ */
+export function isWeaponUpgrade(next: WeaponDef, current: WeaponDef): boolean {
+  if (next.id === current.id) return false;
+  const r = WEAPON_RARITY_RANK[next.rarity] - WEAPON_RARITY_RANK[current.rarity];
+  if (r !== 0) return r > 0;
+  return next.damageMult / next.cooldownMult > current.damageMult / current.cooldownMult;
+}
+
+/**
+ * Envanteri temizle: yalnız bu sınıfın, kuşanılı olmayan, tekrarsız bilinen kimlikleri,
+ * en çok `WEAPON_BAG_SIZE`. Sunucu ve istemci aynı listeyi okur.
+ */
+export function sanitizeWeaponBag(cls: PlayerClass, equipped: string, bag: readonly unknown[] | undefined): string[] {
+  const out: string[] = [];
+  if (!bag) return out;
+  for (const id of bag) {
+    if (typeof id !== 'string' || id === equipped || out.includes(id)) continue;
+    if (WEAPON_BY_ID[id]?.class !== cls) continue;
+    out.push(id);
+    if (out.length >= WEAPON_BAG_SIZE) break;
+  }
+  return out;
+}
 
 /** Kaynağa göre silah düşme olasılığı. */
 export const WEAPON_DROP_CHANCE = {
