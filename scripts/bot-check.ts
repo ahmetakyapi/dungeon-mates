@@ -982,11 +982,15 @@ section('Loot manners');
   room['spawnLoot']('gold', { x: 12.5, y: 10.5 }, 10);
   room['spawnLoot']('gold', { x: 12.6, y: 12.4 }, 10);
   room['spawnLoot']('health_potion', { x: 12.4, y: 10.6 }, 20);
-  for (let t = 0; t < 3 * TICK_RATE; t++) { human.step(); tick(room); }
-  check('fresh gold under a bot stays for the human', lootOf(room).size === 3 && bots.every((b) => b.player.state.gold === 0));
+  for (let t = 0; t < Math.floor(BOT_TUNING.lootGoldAgeTicks / 2); t++) { human.step(); tick(room); }
+  // (Gold totals are no measure here: some seeds credit kill gold in the first ticks.)
+  const humanGold = me.state.gold;
+  check('fresh gold under a bot is not hoovered up at once', [...lootOf(room).values()].filter((l) => l.type === 'gold').length === 2,
+    `${lootOf(room).size} items on the floor`);
   for (let t = 0; t < BOT_TUNING.lootGoldAgeTicks + 3 * TICK_RATE; t++) { human.step(); tick(room); }
   const gold = [...lootOf(room).values()].filter((l) => l.type === 'gold').length;
-  check('gold the human ignored gets collected', gold === 0 && bots.some((b) => b.player.state.gold > 0));
+  check('gold left on the floor gets collected', gold === 0 && bots.some((b) => b.player.state.gold > 0));
+  check('…and the human gets a share of it (gold is split in a party)', me.state.gold > humanGold, `${humanGold} → ${me.state.gold} gold`);
   check('a healthy bot leaves the potion', [...lootOf(room).values()].some((l) => l.type === 'health_potion'));
   // Low enough that a healer bot's own Şifa Dalgası does not lift it past the potion line first.
   bots[0].player.state.hp = Math.floor(bots[0].player.state.maxHp * 0.25);

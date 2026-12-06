@@ -36,7 +36,10 @@ kapıdan geri çıkar (`blockedRoomAt` derinlik kuralı, `leaveClosedRoom`). Bos
 yana çekilir. Yerdeki tehlikeden çıkışın
 kendi tepki saati var (`groundId`; eskiden her tick sıfırlanıyor, bot ayağındaki çemberden hiç çıkmıyordu), duvar/köşede
 yanlara dener, bir vuruşun dışında beklerken ayağındaki şekil önce gelir. Ustalık dalı `BOT_TALENT_BRANCH`
-(dengeli hasar dağılımı için: Savaşçı Komutan, Büyücü Buz, Okçu İzci, Simyacı Damıtıcı). Sayılar `BOT_TUNING`'de. İstemci:
+(dengeli hasar dağılımı için: Savaşçı Komutan, Büyücü Buz, Okçu İzci, Simyacı Damıtıcı). **Ganimet**: takımda altın paylaşıldığı
+için (`CoopDirector.onLootPicked`) bot yerdeki altını `lootGoldAgeTicks` (1,5 sn) sonra, çevresinde tehdit yokken toplar
+(`lootSeekRadius` 7 karo, insandan en çok `lootLeaderRadius` 10 karo; eskiden 7 sn bekliyor, insan yürüyüp gidince yığınlar yerde
+kalıyordu); iksiri yalnız ihtiyacı varsa, aynı ölçüde muhtaç ve yakındaki insana `lootPotionYieldTicks` (7 sn) öncelik tanıyarak alır. Sayılar `BOT_TUNING`'de. İstemci:
 `game/BotControls.tsx` (+ `BotChip`). Değişiklikten sonra `npm run check:bots`
 (`BOT_RUNS=n` denge koşusu sayısı, `BOT_DEBUG=1` takılan koşunun dökümü). Koşular birbirinden
 bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectileIds`, `resetZoneIds`,

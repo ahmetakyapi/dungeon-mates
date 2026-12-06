@@ -227,6 +227,10 @@ export class BotController {
   /** A target there is no way to: left alone for a while instead of paced at through a wall. */
   private unreachable: Monster | null = null;
   private unreachableUntil = 0;
+  /** The loot item being fetched, since when; one it could not reach in time is left alone. */
+  private lootId = '';
+  private lootSince = 0;
+  private lootGaveUp = '';
   private shakeTicks = 0;
   private shakeX = 0;
   private shakeY = 0;
@@ -261,6 +265,8 @@ export class BotController {
     this.stuck = 0;
     this.shakeTicks = 0;
     this.kiteDir = -1;
+    this.lootId = '';
+    this.lootGaveUp = '';
   }
 
   // ===========================================================================
@@ -897,7 +903,7 @@ export class BotController {
         if (theirs > mine + 0.15 || theirs > 0.85) continue;
         const dx = p.state.position.x - loot.position.x;
         const dy = p.state.position.y - loot.position.y;
-        if (dx * dx + dy * dy <= 36 && age < BOT_TUNING.lootGoldAgeTicks) return false;
+        if (dx * dx + dy * dy <= 36 && age < BOT_TUNING.lootPotionYieldTicks) return false;
       }
       return true;
     }
@@ -937,15 +943,20 @@ export class BotController {
       if (this.leader) {
         const lx = item.position.x - this.leader.state.position.x;
         const ly = item.position.y - this.leader.state.position.y;
-        if (lx * lx + ly * ly > 64) continue;
+        if (lx * lx + ly * ly > BOT_TUNING.lootLeaderRadius * BOT_TUNING.lootLeaderRadius) continue;
       }
       if (w.tiles[Math.floor(item.position.y)]?.[Math.floor(item.position.x)] === 'lava') continue;
       if (this.blockedRoomAt(w, item.position.x, item.position.y, px, py)) continue;
+      if (item.id === this.lootGaveUp) continue;
       if (!this.wantsLoot(item, w)) continue;
       bestD = d2;
       best = item;
     }
     if (!best) return false;
+    // A drop it cannot get to (a pillar, a body in the doorway) is not worth standing
+    // in the way for: after `lootGiveUpTicks` on the same one, leave it to the humans.
+    if (best.id !== this.lootId) { this.lootId = best.id; this.lootSince = w.tick; }
+    else if (w.tick - this.lootSince > BOT_TUNING.lootGiveUpTicks) { this.lootGaveUp = best.id; this.lootId = ''; return false; }
     this.moveTo(w, best.position.x, best.position.y, 0.3);
     return true;
   }

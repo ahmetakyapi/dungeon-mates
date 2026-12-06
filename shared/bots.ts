@@ -138,11 +138,22 @@ export const BOT_TUNING = {
   reviveSeekRadius: 12,
   /** Kaldırırken durduğu mesafe (sunucu yarıçapı 1.8). */
   reviveStandRadius: 1.1,
-  /** Ganimet: insanın almadığı altını bu kadar sonra toplar. */
-  lootGoldAgeTicks: s(7),
+  /**
+   * Ganimet: yerdeki altını bu kadar sonra toplar. Takımda altın paylaşılır
+   * (`CoopDirector.onLootPicked`), botun aldığı altın insanın da cebine girer: kısa
+   * bekler (insan üstünden geçiyorsa o alsın), sonra dövüş bitince yığınları toplar —
+   * eskiden 7 sn bekliyor, insan yürüyüp gidince altın yerde kalıyordu (canlı denetim).
+   */
+  lootGoldAgeTicks: s(1.5),
   lootBoostAgeTicks: s(11),
+  /** İksire aynı ölçüde muhtaç ve yakındaki insana bu kadar süre öncelik tanır. */
+  lootPotionYieldTicks: s(7),
   /** Ganimete bu mesafeden yürür. */
-  lootSeekRadius: 6,
+  lootSeekRadius: 7,
+  /** …ve insandan en çok bu kadar uzaktaki ganimete (insan yürüyüp giderken geride kalanı da alır). */
+  lootLeaderRadius: 10,
+  /** Aynı ganimete bu kadar süre ulaşamazsa (sütun, kapıda biri) bırakır. */
+  lootGiveUpTicks: s(3),
   /** İksiri bu can / mana oranının altındaysa ister. */
   lootHealthRatio: 0.7,
   lootManaRatio: 0.5,
