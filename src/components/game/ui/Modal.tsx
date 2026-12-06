@@ -4,6 +4,11 @@ import { useEffect, useRef, type ReactNode } from 'react';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** Laid out, not visibility-hidden (stacked tab panels) and not tabindex=-1 (roving tabs). */
+function isTabbable(el: HTMLElement): boolean {
+  return el.offsetParent !== null && el.tabIndex >= 0 && getComputedStyle(el).visibility !== 'hidden';
+}
+
 type ModalProps = {
   open: boolean;
   /** Esc and a click on the scrim call this. Leave out for choices that must be made. */
@@ -47,14 +52,15 @@ export function Modal({ open, onClose, labelledBy, label, tone = 'stone', width 
         return;
       }
       if (e.key !== 'Tab' || freeTab || !dialog) return;
-      const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null);
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isTabbable);
       if (items.length === 0) { e.preventDefault(); return; }
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || active === dialog)) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
-      else if (!dialog.contains(active)) { e.preventDefault(); first.focus(); }
+      // Move focus here, not by the browser's default: a page-level Tab
+      // handler (GameClient's build-sheet toggle) may cancel the default.
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement as HTMLElement);
+      const n = items.length;
+      const next = i < 0 ? (e.shiftKey ? n - 1 : 0) : (i + (e.shiftKey ? n - 1 : 1)) % n;
+      items[next].focus();
     };
     // Capture, so Esc closes this dialog before the page's own Esc handler
     // (pause menu) sees the key.
