@@ -214,6 +214,8 @@ export function waveMonsterCount(floor: number, players: number): number {
  * seviye eğrisi eski kalabalıkla aynı kalsın diye.
  */
 export const MONSTER_XP_MULT = 1.4;
+/** Ultinin (F) açıldığı seviye: sunucu kuralı ve arayüz metni buradan okur. */
+export const ULTIMATE_UNLOCK_LEVEL = 5;
 /** Öldürmenin oyuncu başına XP payı, parti boyuna göre (nüfus çarpanıyla dengeli). */
 export const XP_SHARE_BY_PLAYERS: Record<number, number> = { 1: 1, 2: 0.98, 3: 0.84, 4: 0.77 };
 

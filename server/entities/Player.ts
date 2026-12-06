@@ -19,6 +19,7 @@ import {
   BASIC_MANA_REFUND,
   PLAYER_SPEED,
   TICK_RATE,
+  ULTIMATE_UNLOCK_LEVEL,
   DEF_K,
   TALENT_TREE,
   levelFromXp,
@@ -77,7 +78,6 @@ export type ServerUltimateResult =
   | { type: 'blade_storm'; projectiles: Projectile[] }
   | { type: 'grand_mixture'; position: Vec2; radius: number; damage: number; healAmount: number; fuseTicks: number };
 
-const ULTIMATE_UNLOCK_LEVEL = 5;
 // Ultimate cost is a fraction of the class's own mana pool. A flat 60 made the
 // ultimate literally uncastable for warrior (30 max mana) and archer (50 max, with
 // no maxMana talent anywhere in its tree) — two of four classes could never use it.
