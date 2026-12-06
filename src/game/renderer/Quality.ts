@@ -11,8 +11,8 @@
 //    frames is the ground truth: with a GPU canvas the draw calls return at
 //    once and the real cost shows up as late frames, not script time) and the
 //    renderer's own script time, in one-second windows:
-//      - down: two bad windows in a row (a quarter of frames late, or the
-//        average gap a third over budget); one window if it is far over;
+//      - down: two bad windows in a row (a fifth of frames late, or the
+//        average gap a quarter over budget); one window if it is 1.7× over;
 //      - up: several calm windows in a row with the script time well under the
 //        next tier's budget. A tier that is left again soon after an upgrade
 //        counts as a failed try: the wait before the next try doubles, and
@@ -69,6 +69,11 @@ const BASE_UP_WINDOWS = 5;
 const FAIL_FORGET_MS = 45000;
 /** Load must fall under this share of the crowd baseline to count as recovered. */
 const RECOVER_SHARE = 0.62;
+/** A window is bad past this share of late frames or this average gap (× the target gap). */
+const BAD_LATE_SHARE = 0.2;
+const BAD_GAP = 1.25;
+/** One window this far over the target gap drops a tier at once (~35 fps against a 60 Hz target). */
+const SEVERE_GAP = 1.7;
 
 export class QualityGovernor {
   tier: QualityTier;
@@ -145,8 +150,11 @@ export class QualityGovernor {
     }
 
     const idx = ORDER.indexOf(this.tier);
-    const bad = lateShare > 0.25 || avgGap > expected * 1.33;
-    const severe = avgGap > expected * 2.2;
+    // [perf] Drops come sooner than they used to (a quarter late / a third
+    // over / 2.2× for a one-window drop): a phone fight sat at 15-20 fps for
+    // seconds before the tier gave way.
+    const bad = lateShare > BAD_LATE_SHARE || avgGap > expected * BAD_GAP;
+    const severe = avgGap > expected * SEVERE_GAP;
     if (bad) {
       this.goodWindows = 0;
       this.badWindows++;

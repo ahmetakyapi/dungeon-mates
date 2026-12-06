@@ -17,6 +17,7 @@
     "check:boss": "tsx scripts/boss-check.ts",
     "check:bossfight": "tsx scripts/bossfight-sim.ts",
     "check:bots": "tsx scripts/bot-check.ts",
+    "check:camera": "tsx scripts/camera-check.ts",
     "check:challenges": "tsx scripts/challenge-check.ts",
     "check:classes": "tsx scripts/class-check.ts",
     "check:combo": "tsx scripts/combo-check.ts",

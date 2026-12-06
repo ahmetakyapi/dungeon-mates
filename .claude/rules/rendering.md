@@ -21,16 +21,25 @@ Canvas mantıksal çözünürlüğü kısa kenarda masaüstü 270, telefon 240, 
 (yatay telefonda dokunma düğmeleri %80 boyda; kamera `setControlInsets` ile kahramanı biraz yukarıda tutar,
 takım sığdırmasını düğmesiz alana göre yapar).
 
-**Kalite ve kare bütçesi** (`renderer/Quality.ts`): iki kötü pencerede bir kademe iner; geri çıkış histerezisli — inişten
+**Kalite ve kare bütçesi** (`renderer/Quality.ts`): kötü pencere = karelerin %20'si bütçenin 1,25 katından geç; iki kötü
+pencerede, çok kötü (1,7×) tek pencerede bir kademe iner (telefonda dövüş başında kademe ~1 sn'de düşer); geri çıkış histerezisli — inişten
 sonraki ilk pencerenin betik maliyeti "kalabalık tabanı" olur, yük onun %62'sinin altına düşünce (dövüş bitti) sakin sayılır;
 başarısız deneme 45 sn sonra unutulur (kademe oturum boyu kilitlenmez). Sis yalnız bir kahraman karo değiştirince, görüş ya da
 karolar değişince yeniden dökülür; yumuşak sis tamponu pencere/sis değişmedikçe yeniden bulanıklaştırılmaz; lav ışığı karo
 seti başına çeyrek çözünürlüklü dünya katmanına pişer (tek kopya); meşale havuzları görüş dışında çizilmez. Kare
 kopyalanmaz: offscreen tuval görünür tuvalin altına sayfaya konur ve CSS ile gerilir (`attachFrameLayer`; 1×'te
-`pixelated`), görünür tuval saydamdır ve yalnız yazıları ve kahraman üst geçişini taşır (her karede `clearRect`). Ölçüm:
+`pixelated`), görünür tuval saydamdır ve yalnız yazıları ve kahraman üst geçişini taşır (her karede `clearRect`). Bloom yalnız yüksek kademede (orta kademede kare başına geri okuma ~6 ms'ti). Işık haritası
+`renderScale < 2`'de yarım çözünürlükte; 3× ve üstünde tek büyütmeyle kare boyunda `lightFull`'a kopyalanır, multiply ve
+soft-light ölçeksiz kopyalar (`blitLightFull`). Düşük kademede telefonun görünür tuvali en çok 1,5 dpr, dokunma katmanı
+(`TouchControls.resizeOverlay`) en çok 2 dpr. `useGameLoop` başlatması `await`lerden sonra `disposed` bakar: temizlik
+yarışında ikinci renderer ve tam ekran 3× dokunma tuvali DOM'da kalıyordu (telefonda kare başına ~300 ms/sn).
+Ölçüm:
 `npm run build:bench` + `npm run bench` (`?perf=1` → `window.__dmPerf` bölüm süreleri). Kademeyi sabitlemek (geliştirmede ya da
 `?perf=1` ile): konsolda `window.__dmRenderer.lockQuality('low' | 'medium' | 'high')`, otomatiğe dönüş `lockQuality(null)`
-(oyuncu tarafı: duraklatma menüsündeki kalite seçimi aynı kilidi kullanır).
+(oyuncu tarafı: duraklatma menüsündeki kalite seçimi aynı kilidi kullanır). Sefer başlayınca renderer yeniden kurulduğu
+için bench kademeyi URL'den de sabitler (`?perf=1&quality=high`) ve ısınmadan sonra yeniden kilitler; tek kişide kart şeridi açıkken
+dünya durur, bench "Sonra Seç" ile şeridi kapatır (yoksa donmuş dünya ölçülüyordu). Kamera yakınlığı ve kademe inişi tarayıcısız
+denetlenir: `npm run check:camera`.
 
 ## Kamera
 
@@ -38,7 +47,9 @@ kopyalanmaz: offscreen tuval görünür tuvalin altına sayfaya konur ve CSS ile
 merkez etrafında): hız öngörüsü + nişan eğilimi, 6×5 px ölü bölge, takım çerçevesi (`addFramePoint`:
 15 karoya kadar normal taban, 30 karoya kadar `FRAME_RANGE_WIDE` — takım dağılınca yakınlık taban yakınlığın
 %60'ına kadar yavaşça açılır, grup sığıyorsa ortası çerçevelenir, sığmıyorsa yerel kahraman önce; daha uzaktakine
-kenar oku), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.86), oda girişinde yumuşak geçiş
+kenar oku), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.86; **takım dövüşü** `[camera-party]`: çerçevedeki
+arkadaş sayısı × dağılım oranında `CTX_*_PARTY`'ye iner — 4 kişide masaüstü dövüş ~0.80, boss ~0.75, taban `ZOOM_MIN_PARTY`;
+tek kişide değişmez; telefonda açılmanın ~yarısı, `PHONE_PARTY_STRENGTH` 0.55 → yatay ~0.86; ışık haritası en düşük yakınlıkta da görüşü kaplar, `LIGHT_MIN_ZOOM`), oda girişinde yumuşak geçiş
 (`setRoom`), arena/boss çerçevesi (`setArena`, `setBossPoint(x, y, tepe)` — boss kutusunun ortası ve boyanmış
 gövdenin tepesi; uzun boss başıyla birlikte takıma sığdırılır), harita kenarında sınırlı taşma,
 sarsıntı bütçesi (`SHAKE_BUDGET`; azaltılmış harekette sarsıntı/itme/vuruş yok). Sahne vuruşu:
@@ -67,7 +78,10 @@ dünyaya bağlı yumuşak maskeyle karıştırılır (`PaintedWorld.blendWear`, 
 hafif kontrast ve alt kenarda eğrisel solma pişirir (tuval dolgusu `padX/padY`), yarıya inen kopyalar
 (`bodyMips`) hazırlar; çizim karenin yoğunluğuna (`setArtDensity`, renderer: `renderScale × zoom`) göre
 uygun kopyayı seçer (tek adımda büyük küçültme bloklaşıyordu). Takım arkadaşlarının ayağında parti renginde
-halka (`PARTY_RING_COLORS`), ad etiketinin kenarı aynı renkte; yerel kahraman altın.
+halka (`PARTY_RING_COLORS`), ad etiketinin kenarı aynı renkte; yerel kahraman altın. Takım dövüşünde
+(`camera.partyFight`, yumuşatılmış `allyQuiet`) arkadaşların ad etiketi küçülür (WorldText alt sınırında kalır), solar
+(`ALLY_TAG_QUIET_*`) ve seviyesini bırakır, mana çubukları gizlenir; can çubuğu canı tam olan arkadaşta hiç çizilmez.
+Yerel kahramanınki değişmez.
 Pişirmede sol üstten sıcak kenar ışığı (`RIM_COLOR`) ve biraz daha parlak/doygun filtre (`ART_FILTER`): boyama
 canavarlar parlak vektör kahramanlarla aynı dünyada durur; ortam ışığı (`AMBIENT_BY_ACT` / `_BOSS`) bir kademe açık.
 

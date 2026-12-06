@@ -61,7 +61,7 @@ const LOGICAL_LONG_MAX = 640;
 // Quality presets. `low` is for weak phones and old laptops and must still look
 // like the game: the light map stays (one multiply pass, no soft-light lift),
 // so do hit sparks and death bursts (a small pool) and the low-HP / boss
-// vignettes; ambient particles, torch glow, bloom, grading, grain and heat
+// vignettes; ambient particles, torch glow, bloom (high only), grading, grain and heat
 // shimmer go, the frame is drawn at 1× and capped at 30 fps. Heroes are drawn
 // at screen resolution on top whenever the frame is coarser than the screen
 // (see `heroOverlay`), so the chibis stay crisp on every tier.
@@ -74,7 +74,9 @@ const QUALITY_PRESETS = {
   medium: {
     particles: true, ambientParticles: true, fogSimple: false, fpsCap: 60, fpsCapDesktop: 0, particleMax: 384,
     effects: true, lightMap: true, lightSoft: true, ambient: true,
-    bloom: 0.22, colorGrade: true, torchFlicker: true, shadowDynamic: false, grain: false,
+    // [perf] No bloom below high: its downsample reads the whole frame back,
+    // which on a CPU canvas forces the frame's raster mid-script (~12 ms at 2×).
+    bloom: 0, colorGrade: true, torchFlicker: true, shadowDynamic: false, grain: false,
   },
   high: {
     particles: true, ambientParticles: true, fogSimple: false, fpsCap: 60, fpsCapDesktop: 0, particleMax: 1024,
@@ -84,6 +86,11 @@ const QUALITY_PRESETS = {
 } as const;
 
 type QualityLevel = keyof typeof QUALITY_PRESETS;
+
+/** [camera-party] Share of the party-fight pull-back a phone takes (Camera.setPartyStrength). */
+const PHONE_PARTY_STRENGTH = 0.55;
+/** [perf] Phone, low tier: backing density of the visible (text + hero overlay) canvas. */
+const LOW_TIER_CANVAS_DPR = 1.5;
 
 // Bloom resolution — 1/4 of logical render size
 const BLOOM_SCALE = 0.25;
@@ -199,6 +206,15 @@ function isEntityMoving(v: Vec2 | undefined): boolean {
 
 /** Extra light-map border so the boss zoom-out never shows an unlit edge. */
 const LIGHT_MARGIN = 48;
+/**
+ * [camera-party] Lowest zoom the light map must still cover (party floor × a
+ * 'wide' beat): below ~0.8 a fixed 48 px margin left unlit strips at the edges.
+ */
+const LIGHT_MIN_ZOOM = 0.58;
+/** [perf] Light map resolution on the 1× (low tier) frame, see renderLightMap. */
+const LIGHT_LOW_SCALE = 0.5;
+/** [perf] From this frame density up the light map is magnified once (blitLightFull). */
+const LIGHT_PREBLIT_MIN_SCALE = 3;
 /** [perf] Lava glow world layer: px per world px, and the alpha it is baked at (the breath peaks at 0.56). */
 const LAVA_LIGHT_SCALE = 0.25;
 const LAVA_LIGHT_BAKE_ALPHA = 0.56;
@@ -221,6 +237,11 @@ const LOOT_LABEL_NEAR = 2.5;
 const LOOT_LABEL_FULL = 1.4;
 /** Allies closer than this (tiles) to the local hero are drawn see-through. */
 const ALLY_OVERLAP = 0.9;
+/** [camera-party] Teammates' name pills in a party fight: logical size and opacity. */
+const ALLY_TAG_QUIET_SIZE = 3.4;
+const ALLY_TAG_QUIET_ALPHA = 0.6;
+/** [camera-party] Easing rate (1/s) of the quiet state, so tags do not pop as a fight starts or ends. */
+const ALLY_QUIET_RATE = 3;
 /** [hit-feel] Opacity of a teammate's hit rings / glints / traces (2 heroes), and with 4 up. */
 const OTHERS_FX_DIM = 0.62;
 const OTHERS_FX_DIM_CROWD = 0.4;
@@ -770,6 +791,11 @@ export class GameRenderer {
     if (perfFlag) {
       this.perf = { sections: new Float64Array(PERF_SECTIONS.length), names: PERF_SECTIONS, frames: 0, renderMs: [] };
       Reflect.set(window, '__dmPerf', this.perf);
+      // `?perf=1&quality=high`: the tier is pinned from the start, on every
+      // renderer the page builds (the game page builds a new one when the run
+      // starts, so a lock set from the console after entering was lost).
+      const q = /[?&]quality=(low|medium|high)\b/.exec(window.location.search);
+      if (q) this.lockQuality(q[1] as QualityLevel);
     }
   }
 
@@ -1051,6 +1077,9 @@ export class GameRenderer {
     this.lightCanvas = null;
     this.lightCtx = null;
   }
+  /** Light map margins around the logical frame (world px), see renderLightMap. */
+  private lightMX = LIGHT_MARGIN;
+  private lightMY = LIGHT_MARGIN;
 
   /** Add a floating damage number */
   addDamageNumber(
@@ -1545,6 +1574,7 @@ export class GameRenderer {
     this.camera.setBounds(state.dungeon.width, state.dungeon.height);
     this.syncHudBand();
     this.camera.update(dt);
+    this.allyQuiet += ((this.camera.partyFight > 0.05 ? 1 : 0) - this.allyQuiet) * (1 - Math.exp(-dt * ALLY_QUIET_RATE)); // [camera-party]
     this.guide.update(state, localPlayerId, dt, this.threatNear); // [camera-guide]
 
     // Update particles
@@ -2678,8 +2708,13 @@ export class GameRenderer {
     // back from it in fights (×0.93 / ×0.88), boss arenas (×0.86) and to keep
     // teammates in shot; see Camera.ts and CLAUDE.md for the numbers.
     this.camera.setBaseZoom(!this.isMobile ? 1.12 : h > w * 1.3 ? 1.1 : sideways ? 1.06 : 1.16);
+    // [camera-party] Phones take ~half the party-fight pull-back (landscape fight ~0.86, boss ~0.80).
+    this.camera.setPartyStrength(this.isMobile ? PHONE_PARTY_STRENGTH : 1);
     if (this.isMobile) {
-      const dpr = Math.min(this.devicePixelRatio, 2);
+      // [perf] The visible canvas (words, hero overlay) is cleared and redrawn
+      // every frame and copied whole to the compositor: on the low tier it is
+      // backed at 1.5× instead of 2× (44% fewer pixels; text stays sharp enough).
+      const dpr = Math.min(this.devicePixelRatio, this.quality === 'low' ? LOW_TIER_CANVAS_DPR : 2);
       this.canvasDpr = dpr;
       const newW = Math.floor(w * dpr);
       const newH = Math.floor(h * dpr);
@@ -4257,8 +4292,14 @@ export class GameRenderer {
         this.tagPlayer[k] = player;
         this.tagSlot[k] = i;
       }
-      this.drawHealthBar(ctx, sx, sy + TILE_SIZE + 1, TILE_SIZE, player.hp, player.maxHp, player.id);
-      this.drawManaBar(ctx, sx, sy + TILE_SIZE + 5, TILE_SIZE, player.mana, player.maxMana);
+      // [camera-party] A full-HP ally needs no bar; in a party fight allies' mana bars go too
+      // (a teammate's mana is not yours to act on): four heroes read as four figures, not a stack of bars.
+      if (isLocal || player.hp < player.maxHp) {
+        this.drawHealthBar(ctx, sx, sy + TILE_SIZE + 1, TILE_SIZE, player.hp, player.maxHp, player.id);
+      }
+      if (isLocal || this.allyQuiet < 0.5) {
+        this.drawManaBar(ctx, sx, sy + TILE_SIZE + 5, TILE_SIZE, player.mana, player.maxMana);
+      }
 
       // Interaction indicator for local player near chests/stairs
       if (player.id === localPlayerId) {
@@ -4299,15 +4340,20 @@ export class GameRenderer {
 
   /** Queue one name pill (WorldText); the level rides along as a dim suffix. */
   private drawNameTag(x: number, y: number, name: string, isLocal: boolean, level?: number, slot = 0): void {
+    // [camera-party] In a party fight teammates' pills shrink (WorldText keeps them at its
+    // readable floor), fade and drop the level; yours stays as it is.
+    const q = isLocal ? 0 : this.allyQuiet;
     this.worldText.push(
-      TextKind.Tag, x, y, 4.2, name,
+      TextKind.Tag, x, y, 4.2 - (4.2 - ALLY_TAG_QUIET_SIZE) * q, name,
       isLocal ? '#ffd9a0' : '#f1e7d0',
       isLocal ? 'rgba(148,163,184,0.28)' : PARTY_TAG_EDGE[slot % PARTY_TAG_EDGE.length],
-      1,
-      level && level > 1 ? this.levelTag(level) : '',
+      1 - (1 - ALLY_TAG_QUIET_ALPHA) * q,
+      level && level > 1 && q < 0.5 ? this.levelTag(level) : '',
       isLocal ? 1 : 0,
     );
   }
+  /** [camera-party] 0..1, eased: teammates' tags and bars quiet down while a party fights. */
+  private allyQuiet = 0;
 
   private drawHealthBar(
     ctx: CanvasRenderingContext2D,
@@ -4566,16 +4612,27 @@ export class GameRenderer {
     darkness: boolean,
     bossPhase: boolean,
   ): void {
-    const w = this.logicalWidth + LIGHT_MARGIN * 2;
-    const h = this.logicalHeight + LIGHT_MARGIN * 2;
-    if (!this.lightCanvas) {
+    // [camera-party] The map covers the view at the lowest zoom on each axis.
+    const mx = Math.max(LIGHT_MARGIN, Math.ceil((this.logicalWidth * (1 / LIGHT_MIN_ZOOM - 1)) / 2) + 8);
+    const my = Math.max(LIGHT_MARGIN, Math.ceil((this.logicalHeight * (1 / LIGHT_MIN_ZOOM - 1)) / 2) + 8);
+    this.lightMX = mx;
+    this.lightMY = my;
+    const w = this.logicalWidth + mx * 2;
+    const h = this.logicalHeight + my * 2;
+    // [perf] The 1× frame (low tier) takes the map at half resolution: it is
+    // all soft pools, magnified with bilinear filtering anyway, and a quarter
+    // of the pixels to fill and blend on the weakest devices.
+    const ls = this.renderScale >= 2 ? 1 : LIGHT_LOW_SCALE;
+    const bw = Math.ceil(w * ls), bh = Math.ceil(h * ls);
+    if (!this.lightCanvas || this.lightCanvas.width !== bw || this.lightCanvas.height !== bh) {
       this.lightCanvas = document.createElement('canvas');
-      this.lightCanvas.width = w;
-      this.lightCanvas.height = h;
+      this.lightCanvas.width = bw;
+      this.lightCanvas.height = bh;
       this.lightCtx = this.lightCanvas.getContext('2d');
     }
     const l = this.lightCtx;
     if (!l) return;
+    l.setTransform(ls, 0, 0, ls, 0, 0);
 
     l.globalCompositeOperation = 'source-over';
     l.globalAlpha = 1;
@@ -4583,12 +4640,12 @@ export class GameRenderer {
     l.fillRect(0, 0, w, h);
     // Per-act split tone, screen-anchored (see Lighting.gradeLightMap).
     if (QUALITY_PRESETS[this.quality].colorGrade) {
-      gradeLightMap(l, actOfFloor(state.dungeon.currentFloor), bossPhase, LIGHT_MARGIN, LIGHT_MARGIN, this.logicalWidth, this.logicalHeight);
+      gradeLightMap(l, actOfFloor(state.dungeon.currentFloor), bossPhase, mx, my, this.logicalWidth, this.logicalHeight);
     }
     l.globalCompositeOperation = 'lighter';
 
-    const ox = LIGHT_MARGIN - camX;
-    const oy = LIGHT_MARGIN - camY;
+    const ox = mx - camX;
+    const oy = my - camY;
     const theme = this.sprites.getTheme();
 
     // Torches: a warm pool with a hot core, flickering on smooth time (the
@@ -4619,7 +4676,7 @@ export class GameRenderer {
     // Candles, crystals, mushrooms, braziers, lava rocks; stairs, chests, seals.
     addDecorLights(
       l, this.decor, this.features, ox, oy,
-      camX - LIGHT_MARGIN, camY - LIGHT_MARGIN, camX + w - LIGHT_MARGIN, camY + h - LIGHT_MARGIN,
+      camX - mx, camY - my, camX + w - mx, camY + h - my,
       this.worldTime, bossPhase,
     );
 
@@ -4672,7 +4729,7 @@ export class GameRenderer {
       const lavaBreath = 0.5 + Math.sin(this.worldTime * 1.1) * 0.06;
       const k = LAVA_LIGHT_SCALE;
       // Source rect clamped to the layer (Safari draws nothing for one that overhangs).
-      const sx0 = (camX - LIGHT_MARGIN) * k, sy0 = (camY - LIGHT_MARGIN) * k;
+      const sx0 = (camX - mx) * k, sy0 = (camY - my) * k;
       const sx1 = sx0 + w * k, sy1 = sy0 + h * k;
       const lw = lavaLayer.width, lh = lavaLayer.height;
       const cx0 = sx0 < 0 ? 0 : sx0, cy0 = sy0 < 0 ? 0 : sy0;
@@ -4689,19 +4746,69 @@ export class GameRenderer {
     // the fog edge read as staircases. Bilinear makes the falloff continuous.
     const prevSmooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
+    // [perf] Dense frames: the map is magnified once into a frame-sized buffer
+    // and both blends are 1:1 copies. Two magnifying blends were the costliest
+    // draws of the high tier on a CPU canvas (~8 ms a frame at 3×).
+    if (this.renderScale >= LIGHT_PREBLIT_MIN_SCALE && this.blitLightFull(ctx)) {
+      ctx.imageSmoothingEnabled = prevSmooth;
+      return;
+    }
     ctx.globalCompositeOperation = 'multiply';
-    ctx.drawImage(this.lightCanvas, -LIGHT_MARGIN, -LIGHT_MARGIN);
+    ctx.drawImage(this.lightCanvas, -mx, -my, w, h);
     // Multiply can only dim. A soft-light pass of the same map lifts what the
     // lights touch above the tile's own colour and warms it.
     // (Skipped on the low tier: soft-light is the costliest blend mode there is.)
     if (QUALITY_PRESETS[this.quality].lightSoft) {
       ctx.globalCompositeOperation = 'soft-light';
       ctx.globalAlpha = 0.5;
-      ctx.drawImage(this.lightCanvas, -LIGHT_MARGIN, -LIGHT_MARGIN);
+      ctx.drawImage(this.lightCanvas, -mx, -my, w, h);
       ctx.globalAlpha = 1;
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.imageSmoothingEnabled = prevSmooth;
+  }
+
+  /** [perf] Frame-sized copy of the light map (dense tiers), see blitLightFull. */
+  private lightFull: HTMLCanvasElement | null = null;
+  private lightFullCtx: CanvasRenderingContext2D | null = null;
+
+  /**
+   * [perf] Multiply + soft-light of the light map through a frame-sized buffer:
+   * one magnifying copy, then two unscaled blends in device space. Same
+   * picture as drawing the small map twice under the world transform.
+   */
+  private blitLightFull(ctx: CanvasRenderingContext2D): boolean {
+    const light = this.lightCanvas;
+    if (!light) return false;
+    const fw = this.offscreen.width, fh = this.offscreen.height;
+    if (!this.lightFull || this.lightFull.width !== fw || this.lightFull.height !== fh) {
+      if (!this.lightFull) this.lightFull = document.createElement('canvas');
+      this.lightFull.width = fw;
+      this.lightFull.height = fh;
+      this.lightFullCtx = this.lightFull.getContext('2d');
+    }
+    const lf = this.lightFull;
+    const g = this.lightFullCtx;
+    if (!g) return false;
+    // The world transform (see render): scale(rs) · zoom about the frame's centre.
+    const rs = this.renderScale, z = this.camera.zoom;
+    const hw = this.logicalWidth / 2, hh = this.logicalHeight / 2;
+    g.globalCompositeOperation = 'copy';
+    g.imageSmoothingEnabled = true;
+    const lw = this.logicalWidth + this.lightMX * 2, lh = this.logicalHeight + this.lightMY * 2;
+    g.drawImage(light, rs * (hw + (-this.lightMX - hw) * z), rs * (hh + (-this.lightMY - hh) * z), lw * rs * z, lh * rs * z);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(lf, 0, 0);
+    if (QUALITY_PRESETS[this.quality].lightSoft) {
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = 0.5;
+      ctx.drawImage(lf, 0, 0);
+    }
+    ctx.restore();
+    return true;
   }
 
   /**

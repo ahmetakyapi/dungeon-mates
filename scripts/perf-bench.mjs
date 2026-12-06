@@ -215,6 +215,12 @@ async function enterGame(page) {
   throw new Error('could not enter the game');
 }
 
+/** Closes the level-up card strip ("Sonra") if it is open. */
+async function deferCardStrip(page) {
+  const later = page.locator('[aria-label="Sonra Seç"]').first();
+  if (await later.isVisible().catch(() => false)) await later.click({ timeout: 2000 }).catch(() => {});
+}
+
 async function measureScene(browser, sceneName, deviceName, throttle, server) {
   const scene = SCENE_DEFS[sceneName];
   const ctx = await browser.newContext({ ...DEVICE_DEFS[deviceName] });
@@ -236,11 +242,21 @@ async function measureScene(browser, sceneName, deviceName, throttle, server) {
     if (e.response.payloadData.startsWith('42["game:state"') || e.response.payloadData.startsWith('42["game:frame"')) { stateBytes += len; stateFrames++; }
   });
 
-  const url = `http://localhost:${CLIENT_PORT}/game?mode=solo&bots=${scene.bots}&name=Bench&perf=1`;
+  const url = `http://localhost:${CLIENT_PORT}/game?mode=solo&bots=${scene.bots}&name=Bench&perf=1${QUALITY !== 'auto' ? `&quality=${QUALITY}` : ''}`;
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await enterGame(page);
   if (QUALITY !== 'auto') await page.evaluate((q) => window.__dmRenderer?.lockQuality(q), QUALITY);
-  await sleep(WARMUP * 1000);
+  // DM_LEVEL=20 queues level-up offers: the card strip opens and, with one
+  // human in the room, stops the world (solo pause; every scene used to be
+  // measured frozen). "Sonra" defers the offer for the rest of the scene.
+  for (let t = 0; t < WARMUP; t++) {
+    await deferCardStrip(page);
+    await sleep(1000);
+  }
+  await deferCardStrip(page);
+  // Again after the warm-up: the game page builds its renderer anew once the
+  // run starts, and a build without the `quality=` URL pin loses the first lock.
+  if (QUALITY !== 'auto') await page.evaluate((q) => window.__dmRenderer?.lockQuality(q), QUALITY);
   if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
   await sleep(1500);
 
