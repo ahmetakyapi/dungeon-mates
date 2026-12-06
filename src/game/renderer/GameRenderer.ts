@@ -39,7 +39,7 @@ import { renderFloorGround, renderFloorObjects } from './FloorFx';
 import { VISION_RADIUS, VISION_RADIUS_DARKNESS } from '../minimap/sight';
 import { DecalSystem, DECAL_BLOOD, DECAL_SCORCH, DECAL_FROST, DECAL_CRATER } from './DecalSystem';
 import { CombatFx, SMEAR_ARC, SMEAR_THRUST } from './CombatFx';
-import { resetArtPose, monsterArtKey, artAspect, setArtDensity, motionFamily, deathStyle, FAM_HEAVY, DEATH_SHATTER, DEATH_DISSOLVE, captureSolved, drawCapturedRing } from './EntityArt'; // [anim]
+import { resetArtPose, monsterArtKey, artAspect, setArtDensity, motionFamily, deathStyle, FAM_HEAVY, DEATH_SHATTER, DEATH_DISSOLVE, captureSolved, drawCapturedRing, deferArt, clearDeferred, deferredCount, drawDeferred } from './EntityArt'; // [anim] [hi-res]
 import { SoundManager } from '../audio/SoundManager'; // [anim] kill confirm
 import { WEAPON_FAMILY } from './HeroWeapons';
 import { resolveWeapon } from '../../../shared/types';
@@ -208,9 +208,15 @@ const LAVA_LIGHT_BAKE_ALPHA = 0.56;
 // pools, while every hero still carries a bright radius of their own.
 // [world-visual] Lifted a step (was #8a8db4 / #7f7cae / #a07e78, boss #958392,
 // darkness #5a5c7c): the floors read as lit stone, not night, on phones too.
-const AMBIENT_BY_ACT: readonly string[] = ['#9c9fc4', '#918ebd', '#b39089'];
-const AMBIENT_BOSS = '#a89aa6';
-const AMBIENT_DARKNESS = '#62658a';
+// [world-visual] And one more (was #9c9fc4 / #918ebd / #b39089, boss #a89aa6,
+// darkness #62658a), with a wider hero pool: on a landscape phone only a small
+// lit circle read; the torch pools still stand out against the stone.
+const AMBIENT_BY_ACT: readonly string[] = ['#acafd1', '#a19ecb', '#c2a198'];
+const AMBIENT_BOSS = '#b8aab5';
+const AMBIENT_DARKNESS = '#6b6e93';
+/** Radius (logical px) of the light every hero carries; under "Karanlık". */
+const HERO_LIGHT_R = 102;
+const HERO_LIGHT_R_DARK = 62;
 /** Above this many mob telegraphs on screen, only the soonest stay strong. */
 const TELEGRAPH_CROWD = 2;
 /** Mob telegraphs within this much wind-up of the soonest one stay strong. */
@@ -229,6 +235,8 @@ const HOT_THEME_FLOOR = 8;
 /** [world-visual] Unexplored ambient: wall / floor tone under the opaque fog (map silhouette, no contents). */
 const FOG_WALL_R = 27, FOG_WALL_G = 29, FOG_WALL_B = 47;
 const FOG_FLOOR_R = 14, FOG_FLOOR_G = 16, FOG_FLOOR_B = 31;
+/** [hi-res] Monster bodies the overlay pass can take per frame (the rest stay in the frame). */
+const BODY_MAX = 64;
 /** Boss silhouette ring opacity: at rest, during an open window, with a hero in front of it. */
 const BOSS_RING_ALPHA = 0.3;
 const BOSS_RING_ALPHA_EXPOSED = 0.5;
@@ -1782,6 +1790,19 @@ export class GameRenderer {
     this.fx.renderShards(ctx, camX, camY);
 
     this.ps(3);
+    // A frame much coarser than the screen (the medium/low tiers, phones) would
+    // turn the chibis into blocks: they are drawn after the upscale instead, at
+    // screen resolution (see the overlay pass at the end of render()).
+    // [hi-res] Painted monster and boss bodies join that pass, so they are as
+    // crisp as the heroes beside them; particles and hit effects follow them
+    // there to stay on top of the bodies they burst from.
+    const devSX = this.canvas.width / this.logicalWidth;
+    const devSY = this.canvas.height / this.logicalHeight;
+    const heroOverlay = Math.min(devSX, devSY) >= this.renderScale * 1.5;
+    const monsterOverlay = heroOverlay;
+    this.monsterOverlay = monsterOverlay;
+    this.bodyN = 0;
+    clearDeferred();
     // 6. Render monsters (painted art picks its pre-halved level from the frame's density)
     setArtDensity(this.renderScale * this.camera.zoom);
     // [boss-layer] Bosses are drawn later, above the mobs (see below).
@@ -1805,12 +1826,6 @@ export class GameRenderer {
     this.ps(4);
     // 8. Render players (dash afterimages first, so the rogue stands on top of them)
     this.classFx.renderGhosts(ctx, camX, camY, this.animFrame);
-    // A frame much coarser than the screen (the low tier's 1×) would turn the
-    // chibis into blocks: they are drawn after the upscale instead, at screen
-    // resolution (see the hero overlay pass at the end of render()).
-    const devSX = this.canvas.width / this.logicalWidth;
-    const devSY = this.canvas.height / this.logicalHeight;
-    const heroOverlay = Math.min(devSX, devSY) >= this.renderScale * 1.5;
     // [boss-layer] Boss above every mob and effect under it; heroes standing
     // behind it (feet higher up the screen) first, the rest and always the local
     // hero after it, so the boss is never buried and the player never lost.
@@ -1833,7 +1848,7 @@ export class GameRenderer {
     this.ps(5);
     // Weapon smears, impact rings, glints, light pillars, death shards. Before
     // the fog, so nothing glows through walls.
-    this.fx.render(ctx, camX, camY);
+    if (!monsterOverlay) this.fx.render(ctx, camX, camY);
     this.ps(6);
 
     // 8c. Fog of war, now drawn OVER the entities.
@@ -1859,13 +1874,13 @@ export class GameRenderer {
 
     // 8b. Aim reticle + the enemy the shot will actually snap to. Without this the
     // player has no way to know whether manual aim or auto-target is in control.
-    this.renderAimIndicator(ctx, playersArr, monstersArr, localPlayerId, camX, camY);
+    if (!monsterOverlay) this.renderAimIndicator(ctx, playersArr, monstersArr, localPlayerId, camX, camY);
     // 8d. Takım işaretleri, sözler, uyum bağları — sisin üstünde: arkadaşın işareti duvar ardından da görünür.
     this.coopFx.renderOverlay(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame, now, this.worldText, localPlayerId);
 
     this.ps(7);
     // 9. Render particles
-    if (preset.particles) {
+    if (preset.particles && !monsterOverlay) {
       this.particles.render(ctx, camX, camY, this.logicalWidth, this.logicalHeight);
     }
 
@@ -1884,7 +1899,7 @@ export class GameRenderer {
 
     // 10. Render damage numbers
     this.renderDamageNumbers(ctx, camX, camY);
-    this.guide.renderOver(ctx, state, camX, camY, this.camera, this.reducedMotion); // [camera-guide] aggro "!"
+    if (!monsterOverlay) this.guide.renderOver(ctx, state, camX, camY, this.camera, this.reducedMotion); // [camera-guide] aggro "!"
     if (localPlayer) { // [camera-guide] objective chevron, at the hero as drawn (interpolated)
       const lp = this.prevEntityPositions.get(localPlayerId);
       this.guide.renderChevron(ctx, localPlayer, lp ? lp.x : localPlayer.position.x, lp ? lp.y : localPlayer.position.y, camX, camY);
@@ -2042,7 +2057,28 @@ export class GameRenderer {
       // The words this pass queues (name tags, the Son nefes countdown) go into
       // the frame's queue, flushed once below: one layout for all of them.
       this.worldText.worldSpace(zoom, this.logicalWidth / 2, this.logicalHeight / 2);
-      this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt);
+      if (monsterOverlay) {
+        // [hi-res] Same order as the frame: mobs, heroes behind the boss, the
+        // boss, effects and particles, the attack edges again (the bodies now
+        // stand over the frame's copy), then the rest and the local hero.
+        setArtDensity(Math.min(devSX, devSY) * zoom);
+        g.imageSmoothingEnabled = true;
+        this.renderMonsterBodies(g, monstersArr, false);
+        if (hasBoss) {
+          this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt, 1);
+          this.renderMonsterBodies(g, monstersArr, true);
+        }
+        this.fx.render(g, camX, camY);
+        if (preset.particles) this.particles.render(g, camX, camY, this.logicalWidth, this.logicalHeight);
+        this.renderTelegraphs(g, monstersArr, camX, camY, true);
+        renderDangerEdges(g, state, camX, camY, this.logicalWidth / zoom, this.logicalHeight / zoom, this.highContrastTelegraph);
+        // The aim bracket and the aggro "!" mark a body: over it, not under it.
+        this.renderAimIndicator(g, playersArr, monstersArr, localPlayerId, camX, camY);
+        this.guide.renderOver(g, state, camX, camY, this.camera, this.reducedMotion);
+        this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt, hasBoss ? 2 : 0);
+      } else {
+        this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt);
+      }
       this.heroOverlayPass = false;
       // [boss-layer] Heroes sit on top in this pass: the ring goes over them here.
       if (this.bossRingN > 0) this.renderBossRings(g, playersArr, camX, camY);
@@ -2916,10 +2952,11 @@ export class GameRenderer {
       // The alternative is a blue/amber pair, which stays separable on every
       // common type of colour vision deficiency.
       // [readability] On hot (lava) floors orange on orange vanished: the boss
-      // edge turns pale gold and every edge gets a dark under-line (strokeEdge).
+      // shape turns a cold ice accent and every edge gets a dark outer band and
+      // a bright core (strokeEdge).
       const hot = this.hotGround;
       const color = isBoss
-        ? (this.highContrastTelegraph ? (imminent ? '#fde047' : '#c084fc') : (imminent ? '#ffffff' : hot ? '#ffe9b0' : '#ff7a1f'))
+        ? (this.highContrastTelegraph ? (imminent ? '#fde047' : '#c084fc') : (imminent ? '#ffffff' : hot ? '#7dd3fc' : '#ff7a1f'))
         : this.highContrastTelegraph
           ? (imminent ? '#fde047' : '#38bdf8')
           : (imminent ? (hot ? '#ffe4e6' : '#fca5a5') : (hot ? '#ff3b5c' : '#ef4444'));
@@ -3433,6 +3470,21 @@ export class GameRenderer {
         this.sprites.setCurrentLightSource(null);
       }
 
+      // [hi-res] With the overlay pass on, a monster the party can see has its
+      // painted body (and what stands over it: bar, marks, crown) drawn there,
+      // at screen resolution like the heroes; the frame keeps the ground parts.
+      // Monsters in the fog stay in the frame, under it.
+      let bodyQ = -1;
+      if (this.monsterOverlay && this.bodyN < BODY_MAX
+        && this.fogGrid[Math.floor(monster.position.y + stats.size / 2)]?.[Math.floor(monster.position.x + stats.size / 2)] === 2) {
+        bodyQ = this.bodyN++;
+        this.bodyMon[bodyQ] = i;
+        this.bodyArt[bodyQ] = deferredCount();
+        this.bodySX[bodyQ] = sx;
+        this.bodySY[bodyQ] = sy;
+        this.bodyFlag[bodyQ] = (bossPass ? 1 : 0) | (flashWhite ? 2 : 0);
+        deferArt(true);
+      }
       // Painted monsters read the pose; a procedural fallback (art not loaded
       // yet) still flashes from the same clock.
       this.sprites.setMonsterPose(pose);
@@ -3446,6 +3498,11 @@ export class GameRenderer {
         isEntityMoving(monster.velocity),
       );
       this.sprites.setMonsterPose(null);
+      if (bodyQ >= 0) {
+        deferArt(false);
+        // Not deferred after all (fallback sprite, full pool): that body is in the frame already.
+        if (deferredCount() === this.bodyArt[bodyQ]) this.bodyArt[bodyQ] = -1;
+      }
       // [boss-layer] Keep the solved pose for the silhouette ring pass.
       if (bossPass && this.bossRingN < 4 && captureSolved(this.bossRingN)) {
         const k = this.bossRingN++;
@@ -3474,6 +3531,24 @@ export class GameRenderer {
       }
       react.lift = pose.outLift;
 
+      // Monster-specific particle effects (throttled)
+      // World coordinates: these used to be passed screen coordinates, so the
+      // spores and leg-dust appeared far from the monster.
+      if (monster.type === 'mushroom' && this.animFrame % 6 === 0) {
+        this.particles.emitPoisonCloud(wx + renderSize / 2, wy + renderSize * 0.3);
+      } else if (monster.type === 'spider' && this.animFrame % 4 === 0) {
+        this.particles.emitSpiderLegs(wx + renderSize / 2, wy + renderSize);
+      }
+
+      if (bodyQ < 0) this.drawMonsterOver(ctx, monster, sx, sy, renderSize, flashWhite);
+    }
+  }
+
+  /** What stands over a monster's body: rime flecks, marks, the elite crown, the health bar. */
+  private drawMonsterOver(
+    ctx: CanvasRenderingContext2D, monster: MonsterState, sx: number, sy: number, renderSize: number, flashWhite: boolean,
+  ): void {
+    {
       // Chilled (ice hit it, not frozen yet): rime flecks — the cue that a
       // physical hit will shatter.
       if ((monster.chillTicks ?? 0) > 0 && (monster.freezeTicks ?? 0) <= 0) {
@@ -3500,18 +3575,25 @@ export class GameRenderer {
         ctx.restore();
       }
 
-      // Monster-specific particle effects (throttled)
-      // World coordinates: these used to be passed screen coordinates, so the
-      // spores and leg-dust appeared far from the monster.
-      if (monster.type === 'mushroom' && this.animFrame % 6 === 0) {
-        this.particles.emitPoisonCloud(wx + renderSize / 2, wy + renderSize * 0.3);
-      } else if (monster.type === 'spider' && this.animFrame % 4 === 0) {
-        this.particles.emitSpiderLegs(wx + renderSize / 2, wy + renderSize);
-      }
-
       if (monster.hp < monster.maxHp && !monster.type.startsWith('boss_')) {
         this.drawHealthBar(ctx, sx, sy - 3, Math.floor(renderSize), monster.hp, monster.maxHp, monster.id);
       }
+    }
+  }
+
+  /**
+   * [hi-res] Replay the monster bodies deferred this frame (renderMonsters) on
+   * the overlay context: painted body, then what stands over it. `boss` picks
+   * the boss layer or the mobs, so the boss keeps its place between the heroes.
+   */
+  private renderMonsterBodies(ctx: CanvasRenderingContext2D, monsters: MonsterState[], boss: boolean): void {
+    for (let q = 0; q < this.bodyN; q++) {
+      const f = this.bodyFlag[q];
+      if (((f & 1) === 1) !== boss) continue;
+      const m = monsters[this.bodyMon[q]];
+      if (!m) continue;
+      if (this.bodyArt[q] >= 0) drawDeferred(ctx, this.bodyArt[q]);
+      this.drawMonsterOver(ctx, m, this.bodySX[q], this.bodySY[q], TILE_SIZE * MONSTER_STATS[m.type].size, (f & 2) === 2);
     }
   }
 
@@ -4292,6 +4374,15 @@ export class GameRenderer {
   private tagCount = 0;
   /** True while renderPlayers draws the screen-resolution hero overlay. */
   private heroOverlayPass = false;
+  /** [hi-res] Monster bodies go to the overlay pass this frame (renderMonsters defers them). */
+  private monsterOverlay = false;
+  /** [hi-res] Deferred bodies: monster index, EntityArt record (-1 none), frame-space origin, flags (1 boss, 2 flash). */
+  private bodyN = 0;
+  private readonly bodyMon = new Int32Array(BODY_MAX);
+  private readonly bodyArt = new Int32Array(BODY_MAX);
+  private readonly bodySX = new Float32Array(BODY_MAX);
+  private readonly bodySY = new Float32Array(BODY_MAX);
+  private readonly bodyFlag = new Uint8Array(BODY_MAX);
   private readonly tagX = new Float32Array(MAX_NAME_TAGS);
   private readonly tagY = new Float32Array(MAX_NAME_TAGS);
   private readonly tagPlayer: (PlayerState | null)[] = new Array(MAX_NAME_TAGS).fill(null);
@@ -4628,8 +4719,8 @@ export class GameRenderer {
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
       if (!p.alive) continue;
-      const r = darkness ? 58 : 84;
-      l.globalAlpha = 0.8;
+      const r = darkness ? HERO_LIGHT_R_DARK : HERO_LIGHT_R;
+      l.globalAlpha = 0.84;
       l.drawImage(heroSprite, p.position.x * TILE_SIZE + 8 + ox - r, p.position.y * TILE_SIZE + 8 + oy - r, r * 2, r * 2);
     }
 

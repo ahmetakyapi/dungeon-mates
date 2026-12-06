@@ -23,7 +23,10 @@ Alev Şövalyesi, Morga Ana, Kirli Filiz, Azhar, Usta Tunga, Bengü, Kor Tegin, 
 bant; `StoryBeats` → `ActCard` (perde geçişi) ve `BossFallBeat` (sunucu boss ölünce `game:boss_dialogue` faz 99
 gönderir). İkisi de oyunu durdurmaz, tuş almaz. Perde kartı boss fazında ve düşüş kartı açıkken bekler (ikisi aynı yuvada);
 üstteki kart açıkken mücadele tostları altına iner (`--story-beat-end`), kamera yerel kahramanı kartın altına alır (`hudBand.card`); yatay telefonda kartlar kat notlarının alt yuvasında
-(joystick ile düğme yayı arasında, etkileşim düğmesi açıkta), mücadele tostları orta sütunda. Gerçek dövüşte deneme:
+(joystick ile düğme yayı arasında, etkileşim düğmesi açıkta), mücadele tostları orta sütunda. **Faz kartı** (`hud/BossPhaseCard.tsx`) ve dövüş replikleri boss çubuğunun hemen altında, orta sütunun akışında
+(`HUD.tsx` başlığı): sütun uzayınca kamera yerel kahramanı onun da altında tutar, kart kahramanların üstüne binmez; kart yalnız
+transform/opacity ile girer (`gh-phase-in`), yatay telefonda küçük; replikte tırnak tek çift (bazı satırlar kendi tırnağını
+taşır). Boyanmış boss, kutusunun ~3 katı boyda (`.claude/rules/rendering.md` → Boss katmanı). Gerçek dövüşte deneme:
 `DM_START_FLOOR=3 DM_BOSS_ROOM=1 DM_GOD=1 DM_BOSS_HP=0.05` (`.claude/rules/dev-env.md`). Replikler `lore.ts` → `BOSS_FIGHT_LINES`, `BOSS_LAST_STAND_LINES`.
 Hepsi `shared/bosses.ts`'te: faz eşikleri (`BOSS_PHASES`), yumuşak öfke sayacı, takım ölçeği
 (`partyExtra`), ayarlar (`BOSS_TUNING`), kat eşlemesi (`STORY_BOSS_BY_FLOOR`,

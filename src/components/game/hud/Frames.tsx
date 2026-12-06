@@ -123,7 +123,8 @@ export const BossBar = memo(function BossBar({ boss, dialogue }: { boss: Monster
         </span>
         <span className="gh-boss-num">{Math.max(0, Math.ceil(boss.hp)).toLocaleString('tr-TR')} / {boss.maxHp.toLocaleString('tr-TR')}</span>
       </div>
-      {dialogue && <p key={dialogue} className="gh-boss-line gu-pop">&ldquo;{dialogue}&rdquo;</p>}
+      {/* Some lore lines carry their own quote marks: one pair only. */}
+      {dialogue && <p key={dialogue} className="gh-boss-line gu-pop">&ldquo;{dialogue.replace(/^["“”]+|["“”]+$/g, '')}&rdquo;</p>}
     </div>
   );
 });

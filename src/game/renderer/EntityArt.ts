@@ -748,8 +748,96 @@ function drawBody(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement): void {
   }
 }
 
-/** Draw the transform solved by the last successful `solveArtPose`. */
+/**
+ * [hi-res] Deferred bodies. While the renderer defers (`deferArt(true)`), a
+ * solved painting is not drawn into the coarse frame: its transform and the
+ * pose fields the draw reads go into a fixed pool, and the renderer replays
+ * them at screen resolution in its overlay pass (`drawDeferred`), with the
+ * camera transform the frame used. No allocation: MAX_DEFER records made once;
+ * a full pool draws in place, as before.
+ */
+type Deferred = {
+  token: Token | null; x: number; y: number; sx: number; sy: number; rot: number; dir: number; bend: number;
+  alpha: number; h: number; bx: number; by: number; bw: number; bh: number; wu: number;
+  /** ctx.globalAlpha at the call (phasing), and the elite scale-up about (preCx, preCy). */
+  ga: number; preK: number; preCx: number; preCy: number;
+  time: number; flash: number; glow: string; burn: number; freeze: number; poison: number; enrage: number;
+  exposed: number; aura: string; auraAlpha: number;
+};
+const MAX_DEFER = 64;
+const DEFERRED: Deferred[] = [];
+for (let i = 0; i < MAX_DEFER; i++) {
+  DEFERRED.push({
+    token: null, x: 0, y: 0, sx: 1, sy: 1, rot: 0, dir: 1, bend: 0, alpha: 1, h: 0, bx: 0, by: 0, bw: 0, bh: 0, wu: 0,
+    ga: 1, preK: 1, preCx: 0, preCy: 0,
+    time: 0, flash: 0, glow: '#ff5a3c', burn: 0, freeze: 0, poison: 0, enrage: 0, exposed: 0, aura: '#fbbf24', auraAlpha: 0,
+  });
+}
+let deferOn = false;
+let deferN = 0;
+let preK = 1, preCx = 0, preCy = 0;
+/** Pose record the replay hands to the draw (only the fields drawSolvedArt reads). */
+const REPLAY_POSE: ArtPose = { ...ART_POSE };
+
+/** Start (true) or stop deferring painted bodies. The caller clears the pool once per frame. */
+export function deferArt(on: boolean): void {
+  deferOn = on;
+}
+export function clearDeferred(): void {
+  deferN = 0;
+}
+/** Bodies deferred so far this frame (the index the next one takes). */
+export function deferredCount(): number {
+  return deferN;
+}
+/**
+ * Scale-up the caller applied around (cx, cy) before the draw (elites ×1.15).
+ * Only deferred records use it: a draw in place already has it on the context.
+ */
+export function setArtPreScale(k: number, cx: number, cy: number): void {
+  preK = k; preCx = cx; preCy = cy;
+}
+
+/** Replay deferred body `i` on `ctx` (same camera transform as the frame, any density). */
+export function drawDeferred(ctx: CanvasRenderingContext2D, i: number): void {
+  if (i < 0 || i >= deferN) return;
+  const d = DEFERRED[i];
+  if (!d.token) return;
+  S.token = d.token; S.ok = true; S.x = d.x; S.y = d.y; S.sx = d.sx; S.sy = d.sy; S.rot = d.rot; S.dir = d.dir;
+  S.bend = d.bend; S.alpha = d.alpha; S.h = d.h; S.bx = d.bx; S.by = d.by; S.bw = d.bw; S.bh = d.bh; S.wu = d.wu;
+  const P = REPLAY_POSE;
+  P.time = d.time; P.flash = d.flash; P.glow = d.glow; P.burn = d.burn; P.freeze = d.freeze; P.poison = d.poison;
+  P.enrage = d.enrage; P.exposed = d.exposed; P.aura = d.aura; P.auraAlpha = d.auraAlpha;
+  const prevAlpha = ctx.globalAlpha;
+  const scaled = d.preK !== 1;
+  if (scaled) {
+    ctx.save();
+    ctx.translate(d.preCx, d.preCy);
+    ctx.scale(d.preK, d.preK);
+    ctx.translate(-d.preCx, -d.preCy);
+  }
+  ctx.globalAlpha = d.ga;
+  drawSolvedNow(ctx, P);
+  if (scaled) ctx.restore();
+  ctx.globalAlpha = prevAlpha;
+}
+
+/** Draw the transform solved by the last successful `solveArtPose` (or defer it, see `deferArt`). */
 export function drawSolvedArt(ctx: CanvasRenderingContext2D, P: ArtPose): void {
+  if (!S.ok || !S.token) return;
+  if (deferOn && deferN < MAX_DEFER) {
+    const d = DEFERRED[deferN++];
+    d.token = S.token; d.x = S.x; d.y = S.y; d.sx = S.sx; d.sy = S.sy; d.rot = S.rot; d.dir = S.dir; d.bend = S.bend;
+    d.alpha = S.alpha; d.h = S.h; d.bx = S.bx; d.by = S.by; d.bw = S.bw; d.bh = S.bh; d.wu = S.wu;
+    d.ga = ctx.globalAlpha; d.preK = preK; d.preCx = preCx; d.preCy = preCy;
+    d.time = P.time; d.flash = P.flash; d.glow = P.glow; d.burn = P.burn; d.freeze = P.freeze; d.poison = P.poison;
+    d.enrage = P.enrage; d.exposed = P.exposed; d.aura = P.aura; d.auraAlpha = P.auraAlpha;
+    return;
+  }
+  drawSolvedNow(ctx, P);
+}
+
+function drawSolvedNow(ctx: CanvasRenderingContext2D, P: ArtPose): void {
   const token = S.token;
   if (!S.ok || !token) return;
   const { bx, by, bw, bh, h, sx, sy } = S;

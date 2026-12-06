@@ -7,7 +7,7 @@ import type { Direction, PlayerClass, MonsterType, TileType, LootType, Projectil
 import { CLASS_STATS, MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
 import type { FloorTheme } from '../../../shared/types';
 import { drawSparkBolt } from './WeaponFx';
-import { drawEntityArt, solveArtPose, drawSolvedArt, monsterArtKey, type ArtPose } from './EntityArt';
+import { drawEntityArt, solveArtPose, drawSolvedArt, monsterArtKey, setArtPreScale, type ArtPose } from './EntityArt';
 import { drawFallbackMonster, drawSniperBolt } from './ContentFx';
 import { HD, drawPainted, loadPaintedWorld, paintedAct, paintedVersion } from './PaintedWorld';
 import { HERO_ACTION, HERO_HEAD_ROOM, drawHero, getHeroFrame, heroDensity, heroIdlePhase, type HeroAction } from './HeroSprites';
@@ -186,9 +186,12 @@ const CONTENT_MONSTERS: ReadonlySet<string> = new Set([
 ]);
 /** Painted width of bosses whose art is wider than their hit box. */
 const WIDE_BOSS_ART: Readonly<Partial<Record<MonsterType, number>>> = { boss_flame_knight: 40, boss_demon: 40 };
-/** Painted boss height: × hit box, and a floor in logical px (heroes are ~40 px tall). */
-const BOSS_ART_SCALE = 2.35;
-const BOSS_ART_MIN_H = 64;
+/**
+ * Painted boss height: × hit box, and a floor in logical px (heroes are ~40 px tall).
+ * [boss-presence] ~3× the box (was 2.35 / 64): the boss looms over a party of four.
+ */
+const BOSS_ART_SCALE = 3;
+const BOSS_ART_MIN_H = 84;
 /** Height in logical px a painted monster is drawn at (death draws use the same). */
 export function monsterArtHeight(isBoss: boolean, renderSize: number): number {
   return isBoss ? Math.max(BOSS_ART_MIN_H, renderSize * BOSS_ART_SCALE) : Math.max(26, renderSize * 1.9);
@@ -652,7 +655,10 @@ export class SpriteRenderer {
       posedOk && pose ? pose.outLift / Math.max(1, artH * 0.32) : 0);
     ctx.globalAlpha = phasedAlpha;
     if (posedOk && pose) {
+      // [hi-res] A deferred body carries the elite scale-up itself (no context transform in the replay).
+      if (isElite && !flashWhite) setArtPreScale(1.15, x + renderSize / 2, y + renderSize / 2);
       drawSolvedArt(ctx, pose);
+      setArtPreScale(1, 0, 0);
       ctx.globalAlpha = 1;
       if (isElite && !flashWhite) ctx.restore();
       return;

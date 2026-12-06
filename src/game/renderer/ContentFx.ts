@@ -30,27 +30,54 @@ const HC_NOW = '#fde047';
  * çift kenar her zeminde okunur. GameRenderer kat başına ayarlar.
  */
 let hotGround = false;
-const HOT_UNDER = '#160604';
+const HOT_UNDER = '#120403';
+/** [readability] Bright core line drawn inside every edge on hot ground. */
+const HOT_CORE = '#fff7ed';
 
 export function setHotGround(on: boolean): void {
   hotGround = on;
 }
 
-/** Stroke the current path; on hot ground a dark, wider line goes under it first. */
+/**
+ * Stroke the current path. On hot ground (lava act) an edge is three lines:
+ * a dark, wide outer band, the edge colour, and a thin bright core — red on
+ * red lava read as nothing; dark + bright reads on any floor.
+ */
 export function strokeEdge(ctx: CanvasRenderingContext2D): void {
   if (hotGround) {
     const style = ctx.strokeStyle;
     const lw = ctx.lineWidth;
     const a = ctx.globalAlpha;
     ctx.strokeStyle = HOT_UNDER;
-    ctx.lineWidth = lw + 1.6;
-    ctx.globalAlpha = Math.min(1, a * 0.9 + 0.1);
+    ctx.lineWidth = lw + 2.2;
+    ctx.globalAlpha = Math.min(1, a * 0.95 + 0.15);
+    ctx.stroke();
+    ctx.strokeStyle = style;
+    ctx.lineWidth = lw + 0.4;
+    ctx.globalAlpha = Math.min(1, a + 0.1);
+    ctx.stroke();
+    ctx.strokeStyle = HOT_CORE;
+    ctx.lineWidth = Math.max(0.35, lw * 0.4);
+    ctx.globalAlpha = a * 0.85;
     ctx.stroke();
     ctx.strokeStyle = style;
     ctx.lineWidth = lw;
     ctx.globalAlpha = a;
+    return;
   }
   ctx.stroke();
+}
+
+/**
+ * [readability] On hot ground the warm arming colours (blast, fire, brand,
+ * burrow: the boss stamps and the fire trails) turn to a cold accent while they
+ * arm: orange-on-lava was the one place a danger shape could vanish. Once
+ * landed, a lingering zone keeps its own colour.
+ */
+const HOT_ARM = { arm: '#67e8f9', core: '#cffafe', glow: '#ffffff' };
+function armPalette(kind: DangerState['kind']): { arm: string; core: string; glow: string } {
+  if (hotGround && (kind === 'blast' || kind === 'fire' || kind === 'brand' || kind === 'burrow')) return HOT_ARM;
+  return DANGER_COLORS[kind];
 }
 
 function strokeRectEdge(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
@@ -75,8 +102,8 @@ const seedOf = (id: string): number => {
 function drawDanger(
   ctx: CanvasRenderingContext2D, d: DangerState, sx: number, sy: number, frame: number, highContrast: boolean,
 ): void {
-  const pal = DANGER_COLORS[d.kind];
   const arming = d.armLeft > 0;
+  const pal = arming ? armPalette(d.kind) : DANGER_COLORS[d.kind];
   const p = d.armTotal > 0 ? 1 - d.armLeft / d.armTotal : 1;
   const imminent = arming && p > 0.8;
   const r = d.radius * TILE_SIZE;
@@ -245,7 +272,7 @@ export function renderDangerEdges(
     if (sx + reach < 0 || sy + reach < 0 || sx - reach > viewW || sy - reach > viewH) continue;
     const p = d.armTotal > 0 ? 1 - d.armLeft / d.armTotal : 1;
     const imminent = p > 0.8;
-    const pal = DANGER_COLORS[d.kind];
+    const pal = armPalette(d.kind);
     ctx.strokeStyle = highContrast ? (imminent ? HC_NOW : HC_ARM) : (imminent ? pal.glow : pal.arm);
     ctx.globalAlpha = imminent ? 0.9 : 0.55;
     ctx.lineWidth = 1;
