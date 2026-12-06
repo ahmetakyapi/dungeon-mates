@@ -40,7 +40,7 @@ etiketleri ve taşınan silahın evrim tılsımı daha ağır çekilir (`tagAffi
 Değişiklikten sonra `npm run check:power` (veri + akış + 1-4 oyuncu × 4 zorluk güç eğrisi + tek tılsım sınırı; boss süreleri —
 model `check:bossfight`'a kalibre: 4 kişi ara boss 54-110 sn, Bekçi 40-110, final 120-180 ve en uzun ara boss'un ≥1.3 katı;
 Kolay eğrisi hafifçe yükselir; kaçmayan/yerinde duran takım
-boss'ta canının ≥ yarısını kaybeder —, tek vuruşta ölmeme, beceri — tek kişi Normal oda kaybı 1-3. katta %6-12,
+boss'ta canının ≥ yarısını kaybeder —, tek vuruşta ölmeme, beceri — tek kişi Normal oda kaybı 1-3. katta %4-12 (alt sınır %6 idi; tek kişinin 1-2. katı `SOLO_MOB_ATTACK_BY_FLOOR` ile bilerek yumuşadı),
 8-10. katta %15-25, kaçan oyuncu ≤0.6×, 2. kat sıçraması yok —,
 sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil), odaklı (Uyum planlı) build plansız build'e göre 10. katta
 ortalama ≥1.25×, her sınıf ≥1.15× güç; teklif uyumu; pürüzsüz eğri — oda kaybı kat kat düşmez (≤%15), uçurum

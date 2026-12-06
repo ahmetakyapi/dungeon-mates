@@ -28,7 +28,7 @@ Bantlar tasarım kararıdır — geçmeyen bandı gevşetme, sayıyı ayarla; ba
 
 - Boss süreleri (4 kişi): ara boss 54-110 sn, Bekçi 40-110, final 120-180 ve en uzun ara boss'un ≥1.3 katı; kaçmayan takım boss'ta
   canının ≥ yarısını kaybeder; tek vuruşta ölüm yok.
-- Beceri: tek kişi Normal oda kaybı 1-3. katta %6-12, 8-10. katta %15-25; kaçan oyuncu ≤0.6× hasar alır; 2. kat sıçraması yok.
+- Beceri: tek kişi Normal oda kaybı 1-3. katta %4-12 (tek kişinin 1-2. katı `SOLO_MOB_ATTACK_BY_FLOOR` 0.92 ile yumuşak), 8-10. katta %15-25; kaçan oyuncu ≤0.6× hasar alır; 2. kat sıçraması yok.
 - Sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil); odaklı (Uyum planlı) build plansızın ≥1.25×'i, her sınıf ≥1.15×.
 - Pürüzsüz eğri: oda kaybı kat kat düşmez (≤%15), uçurum ≤1.6×, 10. kat 1. kattan belirgin sert, 4 kişi tek kişinin ±%35'i, TTK kat arası ≤1.6×.
 - `POWER_VERBOSE=1` sınıf ayrıntısını ve odak dökümünü yazar.

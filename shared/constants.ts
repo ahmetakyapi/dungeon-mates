@@ -165,6 +165,13 @@ export const MOB_FLOOR_CURVE = {
  */
 export const SOLO_MOB_HP_BY_FLOOR: readonly number[] = [0.7, 0.62, 0.66, 0.7, 0.71, 0.82, 0.79, 0.82, 0.85, 0.88];
 /**
+ * Tek kişide sıradan canavarın saldırı payı, ilk katlar (boss ve Bekçi hariç, elit ve çağrılan
+ * dahil; listede olmayan katlar 1). Yeni oyuncu ilk katları "biraz zor" buldu (6 Ara 2026): tek
+ * kişi Normal oda kaybı check:power'da (24 tohum) 1. kat %7 → %4, 2. kat %7 → %6; 3. kat aynı.
+ * Takım boyları ve PARTY_EARLY_ATTACK (4 kişinin erken baskısı) dokunulmadı.
+ */
+export const SOLO_MOB_ATTACK_BY_FLOOR: readonly number[] = [0.92, 0.92];
+/**
  * Tek kişide boss'un can payı, boss'un çıktığı kata göre (Bekçi katları 2/4/6/9
  * düz pay). Yalnız oyuncunun gücü katlar arasında partiden farklı büyür: 3. katta
  * tek kişi partiden öndedir, geç katlarda tılsım birikimi farkı kapatır — pay

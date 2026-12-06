@@ -22,6 +22,12 @@
  * ve dükkân alımı sabit varsayımlar (aşağıda MODEL). Mutlak saniyeleri değil,
  * katlar / buildler / zorluklar arasındaki ORANLARI korumak için var.
  * `POWER_VERBOSE=1` her sınıfın satırını da basar.
+ *
+ * Kat örneklemi: oyuncu sayısı başına `PF_SEEDS` (6) tohum, `PF_SEED_BASE` (1000) tabanından.
+ * Uyarı (6 Ara 2026): 6 tohum kat üreticisinin karo ayrıntısına duyarlı — üreticideki her
+ * değişiklik (koridor genişliği gibi) örneklemi baştan karıştırır. Değişmemiş kod da başka
+ * tabanla (PF_SEED_BASE=3000/5000/7000) 8-10, 24 tohumla 6 denetimde düşüyor; bantlar bu tek
+ * örnekleme oturtulmuş. Bir değişikliğin etkisini ölçerken PF_SEEDS=24 ile önce/sonra karşılaştır.
  */
 import type { Server, Socket } from 'socket.io';
 import { GameRoom } from '../server/GameRoom';
@@ -55,6 +61,8 @@ const verbose = !!process.env.POWER_VERBOSE;
 let rngState = createRng(20261205);
 Math.random = () => rngState();
 const reseed = (n: number): void => { rngState = createRng(n); };
+/** Tek kişi 1-3. kat oda kaybının alt sınırı (bkz. beceri denetimi). */
+const SOLO_EARLY_LOSS_MIN = 0.04;
 
 // ===========================================================================
 section('Kalıntı verisi');
@@ -404,7 +412,7 @@ function measureFloors(party: number, seeds: number): FloorStats[] {
   const out: FloorStats[] = [];
   for (let f = 1; f <= 10; f++) out.push({ mobEhp: 0, mobDps: 0, heavyShare: 0, roomEhp: 0, roomMobs: 0, bossEhp: 0, bossDps: 0, miniEhp: 0, miniSeen: 0, bossAtk: 0, miniAtk: 0, bossType: null, miniType: null, xp: 0, relicOffers: 0 });
   for (let seed = 0; seed < seeds; seed++) {
-    reseed(1000 + party * 31 + seed);
+    reseed(Number(process.env.PF_SEED_BASE ?? 1000) + party * 31 + seed);
     const room = startRoom(Array.from({ length: party }, (_, i) => CLASS_ORDER[i % CLASS_ORDER.length]));
     for (let f = 1; f <= 10; f++) {
       room['currentFloor'] = f;
@@ -863,7 +871,7 @@ section('Güç eğrisi (gerçek kat üreticisi + gerçek oyuncu değerleri)');
 const floorsByParty: Record<number, FloorStats[]> = {};
 // Six maps per party: rooms hold fewer, sturdier bodies now, so three maps left the
 // per-floor monster mean at the mercy of one odd pack.
-for (const party of [1, 2, 3, 4]) floorsByParty[party] = measureFloors(party, 6);
+for (const party of [1, 2, 3, 4]) floorsByParty[party] = measureFloors(party, Number(process.env.PF_SEEDS ?? 6));
 if (process.env.POWER_FLOORS) for (const party of [1, 4]) for (const [i, s] of floorsByParty[party].entries()) console.log(`  p${party} k${i + 1} mobEhp ${s.mobEhp.toFixed(0)} mobDps ${s.mobDps.toFixed(1)} roomEhp ${s.roomEhp.toFixed(0)} mobs ${s.roomMobs.toFixed(1)} xp ${s.xp.toFixed(0)} relic ${s.relicOffers.toFixed(2)}`);
 
 const curves: Record<string, Row[]> = {};
@@ -929,8 +937,10 @@ if (verbose) console.log('  kalıntı sunumu/kat (1p): ' + floorsByParty[1].map(
   // Skill requirement: rooms cost real HP, a little early and a lot late, and
   // dodging (reading the telegraphs) clearly cuts it.
   const pctRow = (rows: Row[], pick: (r: Row) => number, a: number, b: number): string => rows.slice(a, b).map((r) => `${(pick(r) * 100).toFixed(0)}%`).join(' ');
-  check('beceri: tek kişi Normal oda kaybı 1-3. katta %6-12, 8-10. katta %15-25',
-    n1.slice(0, 3).every((r) => r.roomLoss >= 0.06 && r.roomLoss <= 0.12) && n1.slice(7, 10).every((r) => r.roomLoss >= 0.15 && r.roomLoss <= 0.25),
+  // Alt sınır %6'ydı; tek kişinin 1-2. katı SOLO_MOB_ATTACK_BY_FLOOR ile bilerek yumuşadı (yeni oyuncu
+  // "biraz zor" buldu, 6 Ara 2026): ilk katlar artık %4'e kadar inebilir, üst sınır aynı.
+  check(`beceri: tek kişi Normal oda kaybı 1-3. katta %${SOLO_EARLY_LOSS_MIN * 100}-12, 8-10. katta %15-25`,
+    n1.slice(0, 3).every((r) => r.roomLoss >= SOLO_EARLY_LOSS_MIN && r.roomLoss <= 0.12) && n1.slice(7, 10).every((r) => r.roomLoss >= 0.15 && r.roomLoss <= 0.25),
     `${pctRow(n1, (r) => r.roomLoss, 0, 3)} … ${pctRow(n1, (r) => r.roomLoss, 7, 10)}`);
   const dodgeGap = [1, 2, 3, 4].every((n) => curves[`${n}:normal`].slice(2).every((r) => r.roomLossDodge <= r.roomLoss * 0.6));
   check('beceri: kaçan oyuncu odada belirgin az can kaybeder (3-10. kat, ≤ 0.6×, 1-4 oyuncu Normal)', dodgeGap,

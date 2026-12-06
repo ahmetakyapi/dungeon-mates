@@ -71,7 +71,7 @@ açıklama seçicide).
 
 **Kat ve takım eğrisi** (`shared/constants.ts`, `Monster.scaleForFloor/ForSolo/ForPlayerCount`): sıradan canavar
 kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı), her boss'a (Bekçi dahil) `BOSS_FLOOR_HP` + `BOSS_FLOOR_ATTACK`, tek kişide
-`SOLO_MOB_HP_BY_FLOOR` / `SOLO_BOSS_HP_BY_FLOOR` / `SOLO_BOSS_ATTACK` (0.44; davranış `SOLO_BOSS_TUNING`, `.claude/rules/bosses.md`), takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
+`SOLO_MOB_HP_BY_FLOOR` / `SOLO_MOB_ATTACK_BY_FLOOR` (1-2. kat sıradan canavar saldırısı ×0.92, yeni oyuncu için) / `SOLO_BOSS_HP_BY_FLOOR` / `SOLO_BOSS_ATTACK` (0.44; davranış `SOLO_BOSS_TUNING`, `.claude/rules/bosses.md`), takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
 `PARTY_SCALE_BY_FLOOR` (boss'lar `PARTY_SCALE.bossHp` 0.7 can × `BOSS_PARTY_HP_WEIGHT` — takım boyu × kat başına fazladan oyuncu, 1-2. katta düz n-1, 3. kattan
 gerçek dövüş süresine göre —, saldırı takım boyuna göre `BOSS_PARTY_ATTACK` 2: 0.7 · 3: 0.85 · 4: 1). **Kalabalık takımın ilk
 katları** `PARTY_EARLY_ATTACK` (4 kişi, 1-3. kat, yalnız sıradan canavar): saldırıya ek çarpan 1.2 · 1.12 · 1.12 (3 kişinin
