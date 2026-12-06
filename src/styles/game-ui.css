@@ -1155,6 +1155,8 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
    (bars, skills, boss, downed, votes) is untouched. */
 html[data-dm-combat] [data-challenge-tracker] ul,
 html[data-dm-combat] [data-challenge-tracker] button > span:not(:last-child) { display: none; }
+/* Açık izleyici dövüşte listesini gizler; genişliği de çipe döner (264 px'lik boş çubuk kalıyordu). */
+html[data-dm-combat] [data-challenge-tracker] { width: auto !important; min-width: 0 !important; }
 html[data-dm-combat] .fl-objective, .gu-hud[data-layout='landscape'] .fl-objective { padding-top: 0; padding-bottom: 0; border-radius: 999px !important; }
 html[data-dm-combat] .fl-objective-text small { display: none; }
 .fl-coach { transition: opacity 0.25s var(--gu-ease); }

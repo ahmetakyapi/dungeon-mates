@@ -93,6 +93,9 @@ const EXIT_TO_MENU = { label: 'Yüzeye çıkılıyor', direction: 'up' } as cons
 /** Solo duraklatma isteğinin yeniden bildirilme aralığı (düşen olay kalıcı olmasın). */
 const PAUSE_HEARTBEAT_MS = 2500;
 
+
+/** Yenilgi ekranında boss'u sebep saymak için yerel kahramana en çok bu kadar karo uzakta olmalı. */
+const DEFEAT_BOSS_RANGE = 14;
 export default function GamePageWrapper() {
   return (
     <GameErrorBoundary>
@@ -963,8 +966,11 @@ function GamePage() {
       // other four bosses used to report the generic "dungeon monsters" line.
       let defeatCause: string | undefined;
       if (phase !== 'victory') {
-        const bossAlive = gameState
-          ? Object.values(gameState.monsters).find((m) => m.type.startsWith('boss_') && m.alive)
+        // Yalnız yakındaki boss suçlanır: katın öbür ucundaki Bekçi, bir paketin sildiği takımı "yenmiş" görünüyordu.
+        const me = localPlayer?.position;
+        const bossAlive = gameState && me
+          ? Object.values(gameState.monsters).find((m) => m.type.startsWith('boss_') && m.alive
+            && Math.hypot(m.position.x - me.x, m.position.y - me.y) <= DEFEAT_BOSS_RANGE)
           : null;
         defeatCause = bossAlive
           ? `${monsterDisplay(bossAlive.type).name} seni yendi`
