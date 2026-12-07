@@ -19,8 +19,8 @@ import { artBody, artPad, DEATH_CRUMPLE, DEATH_SPLAT, DEATH_DROP, DEATH_DISSOLVE
 
 const RINGS = 32;
 const GLINTS = 16;
-const SMEARS = 16;
-const PILLARS = 6;
+const SMEARS = 32;
+const PILLARS = 8;
 const SHARDS = 144;
 const BADGES = 4;
 /** [anim] Whole-body death sequences (crumple, splat, drop, dissolve). */

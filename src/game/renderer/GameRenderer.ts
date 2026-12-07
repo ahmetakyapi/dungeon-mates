@@ -41,6 +41,7 @@ import { CoopFx } from './CoopFx';
 import { renderFloorGround, renderFloorObjects } from './FloorFx';
 import { VISION_RADIUS, VISION_RADIUS_DARKNESS } from '../minimap/sight';
 import { DecalSystem, DECAL_BLOOD, DECAL_SCORCH, DECAL_FROST, DECAL_CRATER } from './DecalSystem';
+import { UltFx } from './UltFx';
 import { CombatFx, SMEAR_ARC, SMEAR_THRUST } from './CombatFx';
 import { resetArtPose, monsterArtKey, artAspect, setArtDensity, motionFamily, deathStyle, FAM_HEAVY, DEATH_SHATTER, DEATH_DISSOLVE, captureSolved, drawCapturedRing, deferArt, clearDeferred, deferredCount, drawDeferred } from './EntityArt'; // [anim] [hi-res]
 import { SoundManager } from '../audio/SoundManager'; // [anim] kill confirm
@@ -521,6 +522,8 @@ export class GameRenderer {
   private readonly camera: Camera;
   private readonly sprites: SpriteRenderer;
   private readonly particles: ParticleSystem;
+  /** [ult-fx] Each ultimate's staged cinematic (UltFx). */
+  private readonly ultFx: UltFx;
   private readonly damageNumbers: DamageNumber[] = [];
   private fogGrid: FogState[][] = [];
   private animFrame = 0;
@@ -959,11 +962,24 @@ export class GameRenderer {
     this.camera = new Camera(this.logicalWidth, this.logicalHeight);
     this.sprites = new SpriteRenderer();
     this.particles = new ParticleSystem();
+    this.ultFx = new UltFx(this.fx, this.particles);
     this.classFx = new ClassFx(this.particles, this.sprites, this.camera, {
       onBrewBlast: (wx, wy, radiusPx) => {
         this.triggerScreenFlash('#d9f99d', 0.2);
         this.camera.shake(3.5, 260);
         this.addScorch(wx, wy, radiusPx / 22);
+      },
+      // [skill-fx] Gölge Adımı: one long shadow cut from where the rogue left to
+      // where they landed, a white core inside a cyan blade and a ring at each end.
+      onDash: (fx0, fy0, fx1, fy1) => {
+        const dx = fx1 - fx0, dy = fy1 - fy0;
+        const len = Math.sqrt(dx * dx + dy * dy);
+        if (len < 4) return;
+        const ang = Math.atan2(dy, dx);
+        this.fx.smear(SMEAR_THRUST, fx0, fy0, ang, 0, len + 10, 5, 0.26, '#67e8f9');
+        this.fx.smear(SMEAR_THRUST, fx0 + dx * 0.15, fy0 + dy * 0.15, ang, 0, len * 0.85, 2, 0.2, '#ffffff');
+        this.fx.ring(fx0, fy0 + 4, 3, 16, 0.3, '#164e63', 2, 0.55);
+        this.fx.ring(fx1, fy1 + 4, 3, 22, 0.32, '#67e8f9', 2, 0.55);
       },
       // Hamleler: a perfect dodge freezes a breath of time; a parry rings off the shield.
       onMove: (kind, wx, wy, mine) => {
@@ -1582,7 +1598,7 @@ export class GameRenderer {
   }
 
   /** Trigger an ultimate activation burst at player position — class-colored flash + particles */
-  triggerUltimateBurst(wx: number, wy: number, kind: string, playerClass: string): void {
+  triggerUltimateBurst(wx: number, wy: number, kind: string, playerClass: string, local = false, facing: Direction = 'down'): void {
     const classColor: Record<string, string> = {
       warrior: '#ef4444',
       mage: '#a78bfa',
@@ -1602,6 +1618,11 @@ export class GameRenderer {
     this.camera.shake(4, 300);
     this.particles.emitCriticalHit(wx, wy);
     this.particles.emitLevelUp(wx, wy); // reuse — rune+star burst
+    // [ult-fx] The ultimate's own staged picture, along the aim (yours: the
+    // mouse; a teammate's: the facing the server turned them to).
+    const aim = local && this.aimAngle !== null ? this.aimAngle
+      : facing === 'up' ? -Math.PI / 2 : facing === 'left' ? Math.PI : facing === 'right' ? 0 : Math.PI / 2;
+    this.ultFx.play(this.nowMs, kind, wx, wy, aim);
 
     // Kind-specific extra particles
     switch (kind) {
@@ -1699,6 +1720,7 @@ export class GameRenderer {
       if (this.fogA) this.fogA.fill(255);
       this.fogCacheDirty = true;
       this.fx.clear();
+      this.ultFx.clear();
     }
 
     // Track frame time for auto-quality
@@ -1767,6 +1789,7 @@ export class GameRenderer {
     if (!frozenFrame) this.interp.advance(dt * 1000, now);
     // Impact rings, smears and shards keep moving through a hitstop — they
     // are the impact itself.
+    this.ultFx.update(now, QUALITY_PRESETS[this.quality].particles);
     this.fx.update(dt);
 
     // Update animation frame (8 fps for pixel art)
@@ -4626,23 +4649,12 @@ export class GameRenderer {
 
       // Footstep dust is emitted on contact frames (see the walk pose above).
 
-      // Ice storm ground circle for mage ability
+      // Ice storm ground circle for mage ability — [skill-fx] a frost field:
+      // soft cold glow, a crisp rim and a dashed inner ring turning (was two flat discs).
       if (player.abilityActive && player.class === 'mage') {
         const cx = sx + TILE_SIZE / 2;
-        const cy = sy + TILE_SIZE / 2;
-        const iceRadius = 48; // ~3 tiles
-        const pulse = 1 + Math.sin(this.animFrame * 0.6) * 0.08;
-        ctx.globalAlpha = 0.12;
-        ctx.beginPath();
-        ctx.arc(cx, cy, iceRadius * pulse, 0, Math.PI * 2);
-        ctx.fillStyle = '#3b82f6';
-        ctx.fill();
-        ctx.globalAlpha = 0.2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, iceRadius * 0.6 * pulse, 0, Math.PI * 2);
-        ctx.fillStyle = '#93c5fd';
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        const cy = sy + TILE_SIZE / 2 + 4;
+        drawAuraField(ctx, cx, cy, 48, nowMs, '#38bdf8', '#e0f2fe', '#bae6fd');
         this.particles.emitIceStorm(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2);
       }
 
@@ -4863,17 +4875,9 @@ export class GameRenderer {
         this.particles.emitShieldShimmer(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2);
       }
 
-      // Healing wave glow for healer ability
+      // Healing wave for healer ability — [skill-fx] the same field in gold.
       if (player.abilityActive && player.class === 'healer') {
-        const cx = sx + TILE_SIZE / 2;
-        const cy = sy + TILE_SIZE / 2;
-        const pulse = 0.15 + Math.sin(this.animFrame * 0.4) * 0.08;
-        ctx.globalAlpha = pulse;
-        ctx.fillStyle = '#fbbf24';
-        ctx.beginPath();
-        ctx.arc(cx, cy, TILE_SIZE * 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        drawAuraField(ctx, sx + TILE_SIZE / 2, sy + TILE_SIZE / 2 + 4, TILE_SIZE * 3, nowMs, '#fbbf24', '#fffbeb', '#fde68a');
       }
 
       // Speed boost trail particles
@@ -5869,6 +5873,12 @@ export class GameRenderer {
         // Casters get an arcane burst on activation.
         if (p.abilityActive && !prev.abilityActive && (p.class === 'mage' || p.class === 'healer')) {
           this.particles.emitMagicBurst(wx, wy);
+          // [skill-fx] The cast lands: a wave rolls out to the field's edge.
+          const ice = p.class === 'mage';
+          this.fx.ring(wx, wy + 4, 6, 50, 0.45, ice ? '#7dd3fc' : '#fcd34d', 3, 0.7);
+          this.fx.ring(wx, wy + 4, 4, 36, 0.35, '#ffffff', 1.5, 0.7);
+          this.fx.glint(wx, wy - 12, 14, 0.3, ice ? '#e0f2fe' : '#fffbeb');
+          if (!ice) this.fx.pillar(wx, wy + 6, 12, 54, 0.6, '#fde68a');
         }
       }
 
@@ -6804,4 +6814,43 @@ export class GameRenderer {
     this.torchPositions = [];
     this.clearDecorations();
   }
+}
+
+const FIELD_DASH: number[] = [3, 4];
+/**
+ * [skill-fx] A lasting ability field on the floor (Buz Fırtınası, Şifa Dalgası):
+ * soft additive glow, a bright rim and a dashed ring turning inside it. No allocation.
+ */
+function drawAuraField(
+  ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, t: number,
+  glowC: string, rimC: string, dashC: string,
+): void {
+  const pulse = 1 + Math.sin(t * 0.005) * 0.04;
+  const rr = r * pulse;
+  const prevOp = ctx.globalCompositeOperation;
+  const prevW = ctx.lineWidth;
+  const glow = glowSprite(glowC);
+  ctx.globalCompositeOperation = 'lighter';
+  if (glow) {
+    ctx.globalAlpha = 0.2;
+    ctx.drawImage(glow, cx - rr * 1.25, cy - rr * 1.05, rr * 2.5, rr * 2.1);
+  }
+  ctx.globalCompositeOperation = prevOp;
+  ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = rimC;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rr, rr * 0.82, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 0.45;
+  ctx.strokeStyle = dashC;
+  ctx.setLineDash(FIELD_DASH);
+  ctx.lineDashOffset = -t * 0.012;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rr * 0.72, rr * 0.72 * 0.82, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash(NO_DASH);
+  ctx.lineDashOffset = 0;
+  ctx.lineWidth = prevW;
+  ctx.globalAlpha = 1;
 }

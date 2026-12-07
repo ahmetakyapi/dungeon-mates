@@ -18,7 +18,7 @@
 import type { GroundZoneState } from '../../../shared/types';
 import { TILE_SIZE } from '../../../shared/types';
 import type { ParticleSystem } from './ParticleSystem';
-import { softDot } from './WorldFx';
+import { softDot, glowSprite } from './WorldFx';
 
 /**
  * Bir varlığın mantıksal konumu sprite'ının sol üst köşesidir; ayaklarının
@@ -93,7 +93,8 @@ const blot = (
 };
 
 const FLAME = ['#f97316', '#fb923c', '#fbbf24', '#fef08a'];
-const SMOKE = ['#1e293b', '#334155', '#475569', '#64748b'];
+// Mid greys with a cold tint: dark slate vanished on the dungeon floor.
+const SMOKE = ['#64748b', '#7c8799', '#94a3b8', '#cbd5e1'];
 const ICE = ['#e0f2fe', '#bae6fd', '#7dd3fc', '#f0f9ff'];
 const PERFECT_COLORS = ['#a5f3fc', '#ecfeff', '#67e8f9'];
 const PARRY_COLORS = ['#fde68a', '#fef9c3', '#f59e0b'];
@@ -126,10 +127,13 @@ export function drawSkillZone(
         const fx = sx + Math.cos(a) * d;
         const fy = sy + Math.sin(a) * d * 0.82;
         const h = 2 + Math.floor((1 - Math.abs(t / cycle - 0.5) * 2) * 5);
+        // Soft flame tongue: a tall glow with a hot core, not a pixel bar.
+        const glow = glowSprite(FLAME[i % 2]);
+        const core = softDot(FLAME[3]);
+        ctx.globalAlpha = 0.85 * fade;
+        if (glow) ctx.drawImage(glow, fx - 3.5, fy - h * 1.6, 7, h * 2);
         ctx.globalAlpha = 0.9 * fade;
-        px(ctx, fx - 1, fy - h, 3, h, FLAME[i % 2]);
-        px(ctx, fx, fy - h - 1, 1, h, FLAME[2]);
-        if (h > 4) px(ctx, fx, fy - h - 2, 1, 2, FLAME[3]);
+        if (core) ctx.drawImage(core, fx - 1.5, fy - h * 1.1, 3, h * 1.2);
       }
       break;
     }
@@ -157,10 +161,16 @@ export function drawSkillZone(
         const bx = sx + Math.cos(a) * d;
         const by = sy + Math.sin(a) * d * 0.82;
         const h = 3 + Math.floor(hash01(seed + i * 6.6) * 4);
-        ctx.globalAlpha = 0.85 * fade;
-        px(ctx, bx, by - h, 2, h, ICE[2]);
-        px(ctx, bx, by - h, 1, h - 1, ICE[0]);
-        px(ctx, bx, by - h - 1, 1, 1, ICE[3]);
+        // A crystal: a slim lit diamond, not a pixel stack.
+        ctx.globalAlpha = 0.9 * fade;
+        ctx.fillStyle = ICE[2];
+        ctx.beginPath();
+        ctx.moveTo(bx + 1, by - h - 1.5); ctx.lineTo(bx + 2.4, by - h * 0.4); ctx.lineTo(bx + 1, by + 0.5); ctx.lineTo(bx - 0.4, by - h * 0.4);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = ICE[3];
+        ctx.beginPath();
+        ctx.moveTo(bx + 1, by - h - 1.5); ctx.lineTo(bx + 1, by + 0.5); ctx.lineTo(bx - 0.4, by - h * 0.4);
+        ctx.closePath(); ctx.fill();
       }
       // Twinkles
       for (let i = 0; i < 5; i++) {
@@ -184,20 +194,27 @@ export function drawSkillZone(
       // Soft floor shadow so the cloud reads as sitting on the ground
       ctx.globalAlpha = 0.28 * fade;
       blot(ctx, sx, sy, r * 0.95, seed, frame, '#0f172a', '#334155', '#334155', 0.28 * fade, 0.3 * fade);
-      // Billows: square puffs that swell, drift and are replaced
-      for (let i = 0; i < 18; i++) {
-        const cycle = 46 + (i % 5) * 9;
-        const t = ((frame + i * 11) % cycle) / cycle;
-        const gen = Math.floor((frame + i * 11) / cycle);
-        const a = hash01(seed + i * 3.7 + gen) * Math.PI * 2;
-        const d = Math.sqrt(hash01(seed + i * 6.1 + gen * 2.1)) * r * 0.82;
-        const size = 5 + Math.floor(hash01(seed + i * 1.3) * 6 + Math.sin(t * Math.PI) * 4);
-        const bx = sx + Math.cos(a) * d + Math.sin(t * 6 + i) * 2;
-        const by = sy + Math.sin(a) * d * 0.78 - t * 7 - (i % 3) * 3;
-        ctx.globalAlpha = Math.sin(t * Math.PI) * 0.6 * fade;
-        px(ctx, bx - size / 2, by - size / 2, size, size, SMOKE[i % 3]);
-        px(ctx, bx - size / 2 + 1, by - size / 2 - 1, size - 2, 1, SMOKE[3]);
-        px(ctx, bx - size / 2 + 1, by - size / 2, Math.max(1, size - 4), 1, SMOKE[3]);
+      // Billows: soft round puffs that swell, drift up and are replaced — a
+      // cloud, not the square pixels it used to be. Dark body puffs first,
+      // lighter crowns on top so the cloud has volume.
+      {
+        const prevS = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = true;
+        for (let i = 0; i < 20; i++) {
+          const cycle = 46 + (i % 5) * 9;
+          const t = ((frame + i * 11) % cycle) / cycle;
+          const gen = Math.floor((frame + i * 11) / cycle);
+          const a = hash01(seed + i * 3.7 + gen) * Math.PI * 2;
+          const d = Math.sqrt(hash01(seed + i * 6.1 + gen * 2.1)) * r * 0.8;
+          const size = 7 + hash01(seed + i * 1.3) * 7 + Math.sin(t * Math.PI) * 5;
+          const bx = sx + Math.cos(a) * d + Math.sin(t * 6 + i) * 2;
+          const by = sy + Math.sin(a) * d * 0.78 - t * 8 - (i % 3) * 3;
+          const dot = softDot(SMOKE[i < 12 ? i % 3 : 3]);
+          if (!dot) continue;
+          ctx.globalAlpha = Math.sin(t * Math.PI) * (i < 12 ? 0.75 : 0.45) * fade;
+          ctx.drawImage(dot, bx - size, by - size, size * 2, size * 2);
+        }
+        ctx.imageSmoothingEnabled = prevS;
       }
       // Dotted edge: where "inside the smoke" ends
       ctx.globalAlpha = 0.5 * fade;
@@ -266,11 +283,29 @@ export function drawSkillZone(
           px(ctx, sx + Math.cos(a) * s - Math.sin(a) * bend, sy + (Math.sin(a) * s + Math.cos(a) * bend) * 0.82, 1, 1, '#1c1917');
         }
       }
-      ctx.globalAlpha = 1 - t;
-      ring(ctx, sx, sy, r * ease, 40, 2, '#fde68a');
-      ring(ctx, sx, sy, r * ease - 3, 32, 1, '#f59e0b', 0.1);
-      ctx.globalAlpha = (1 - t) * 0.5;
-      ring(ctx, sx, sy, r * ease * 0.6, 20, 2, '#a8a29e', 0.3);
+      // [skill-fx] A real shock front: a solid bright rim with a dust band
+      // behind it (was a row of dots that read as a faint outline).
+      {
+        const prevW = ctx.lineWidth;
+        const dust = glowSprite('#a8a29e');
+        if (dust) {
+          ctx.globalAlpha = (1 - t) * 0.45;
+          ctx.drawImage(dust, sx - r * ease * 1.2, sy - r * ease, r * ease * 2.4, r * ease * 2);
+        }
+        ctx.globalAlpha = (1 - t) * 0.95;
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 3.5 * (1 - t) + 1;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, Math.max(1, r * ease), Math.max(1, r * ease * 0.82), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = (1 - t) * 0.7;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, Math.max(1, r * ease - 4), Math.max(1, (r * ease - 4) * 0.82), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = prevW;
+      }
       break;
     }
 
@@ -280,10 +315,13 @@ export function drawSkillZone(
       ctx.globalAlpha = 1 - t;
       ring(ctx, sx, sy, r * (1.6 - t * 1.3), 20, 2, '#c4b5fd', frame * 0.2);
       ring(ctx, sx, sy, r * (1.1 - t), 12, 1, '#f5f3ff', -frame * 0.25);
-      const h = Math.floor(26 * (1 - t));
-      ctx.globalAlpha = (1 - t) * 0.7;
-      px(ctx, sx - 2, sy - h, 4, h, '#8b5cf6');
-      px(ctx, sx - 1, sy - h - 2, 2, h + 2, '#ddd6fe');
+      // A soft beam of arcane light where the mage lands (was a 4-px bar).
+      const h = 30 * (1 - t);
+      const beam = glowSprite('#8b5cf6');
+      const core = softDot('#ede9fe');
+      ctx.globalAlpha = (1 - t) * 0.8;
+      if (beam) ctx.drawImage(beam, sx - 8, sy - h * 1.1, 16, h * 1.25);
+      if (core) ctx.drawImage(core, sx - 2, sy - h, 4, h);
       break;
     }
 

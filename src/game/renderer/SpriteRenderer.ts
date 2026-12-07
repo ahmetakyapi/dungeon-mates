@@ -7,6 +7,7 @@ import type { Direction, PlayerClass, MonsterType, TileType, LootType, Projectil
 import { CLASS_STATS, MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
 import type { FloorTheme } from '../../../shared/types';
 import { drawSparkBolt } from './WeaponFx';
+import { glowSprite } from './WorldFx';
 import { drawEntityArt, solveArtPose, drawSolvedArt, monsterArtKey, setArtPreScale, type ArtPose } from './EntityArt';
 import { drawFallbackMonster, drawSniperBolt } from './ContentFx';
 import { HD, drawPainted, loadPaintedWorld, paintedAct, paintedVersion } from './PaintedWorld';
@@ -500,24 +501,11 @@ export class SpriteRenderer {
     drawHero(ctx, x, y, playerClass, facing, act, ph, weapon, flashWhite);
     if (flashWhite) return;
 
-    // Shield glow overlay for warrior ability
-    if (abilityActive && playerClass === 'warrior') {
-      const cx = x + 8;
-      const cy = y - 2;
-      const pulse = 1 + Math.sin(frame * 0.8) * 0.15;
-      const radius = 18 * pulse;
-      ctx.globalAlpha = 0.2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.fillStyle = '#22d3ee';
-      ctx.fill();
-      ctx.globalAlpha = 0.35;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius * 0.7, 0, Math.PI * 2);
-      ctx.fillStyle = '#67e8f9';
-      ctx.fill();
-      ctx.globalAlpha = 1;
-    }
+    // Kalkan Duvarı: an energy dome around the hero — a soft glow, a bright
+    // rim, two meridians turning so it reads as a sphere, a sweeping highlight
+    // and a ring on the floor. It used to be two flat discs over the figure,
+    // which only tinted the hero blue.
+    if (abilityActive && playerClass === 'warrior') drawShieldDome(ctx, x + 8, y - 1, performance.now());
 
     // Poison status — rising bubbles and a drip
     if (poisoned) {
@@ -3901,4 +3889,61 @@ export class SpriteRenderer {
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   }
+}
+
+/** [skill-fx] Kalkan Duvarı kubbesi; (cx, cy) figürün ortası, `t` ms. Bellek ayırmaz. */
+function drawShieldDome(ctx: CanvasRenderingContext2D, cx: number, cy: number, t: number): void {
+  const breathe = 1 + Math.sin(t * 0.006) * 0.04;
+  const r = 15 * breathe;
+  const ry = r * 1.05;
+  const prevAlpha = ctx.globalAlpha;
+  const prevOp = ctx.globalCompositeOperation;
+  const prevW = ctx.lineWidth;
+  // Floor ring under the feet.
+  ctx.globalAlpha = 0.5;
+  ctx.strokeStyle = '#22d3ee';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 13, r * 0.95, r * 0.32, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  // Soft glow body (additive, so the hero shows through instead of turning blue).
+  const glow = glowSprite('#22d3ee');
+  ctx.globalCompositeOperation = 'lighter';
+  if (glow) {
+    ctx.globalAlpha = 0.22;
+    ctx.drawImage(glow, cx - r * 1.5, cy - ry * 1.5, r * 3, ry * 3);
+  }
+  // Meridians turning around the vertical axis.
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = '#67e8f9';
+  for (let k = 0; k < 2; k++) {
+    const ph = t * 0.0018 + k * Math.PI / 2;
+    const w = Math.abs(Math.cos(ph)) * r;
+    if (w < 1) continue;
+    ctx.globalAlpha = 0.18 + 0.2 * Math.abs(Math.sin(ph));
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, w, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Rim and a highlight sweeping round it.
+  ctx.globalAlpha = 0.75;
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = '#a5f3fc';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, r, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  const sweep = t * 0.004;
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, r, ry, 0, sweep, sweep + 0.7);
+  ctx.stroke();
+  ctx.globalAlpha = 0.5;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, r, ry, 0, sweep + Math.PI, sweep + Math.PI + 0.4);
+  ctx.stroke();
+  ctx.globalCompositeOperation = prevOp;
+  ctx.globalAlpha = prevAlpha;
+  ctx.lineWidth = prevW;
 }

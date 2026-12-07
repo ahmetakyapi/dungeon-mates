@@ -43,7 +43,8 @@ kez; tekrarın yerine sürü gelmez). Yeni tür: istatistik + `ATTACK_PROFILES` 
 
 **Yol ve sürü** (`server/entities/MonsterNav.ts`, GameRoom'da
 `[nav]` kancası): oyuncu başına BFS akış alanı (Uint16Array, tile değişince ≥4 tick'te, yoksa 20 tick'te
-bir tazelenir), karo kovası komşuluk, kütle ağırlıklı ayrışma (tick başına ≤0,07 karo), yakın dövüşçüye
+bir tazelenir), karo kovası komşuluk, kütle ağırlıklı ayrışma (tick başına ≤0,07 karo), kahramanın gövdesine girmeme (`[spacing]`, `HERO_STANDOFF`: en yakın
+`PLAYER_BODY_RADIUS` + yarıçap × 0,9, tick başına ≤0,08 karo; kalabalık figürü, savuruşu ve yetenekleri örtüyordu), yakın dövüşçüye
 hedef çevresinde halka yuvası (4 tick'te bir dağıtılır), DDA görüş hattı. `Monster.moveToward` görüş
 yoksa akış alanından yürür, köşede serbest eksende kayar; menzilli görüş yoksa görüş alacak yere
 yürür; `MONSTER_FLEE_HP` türleri (elit/şampiyon değil) düşük canda `FLEE_TUNING` bütçesiyle kaçar.

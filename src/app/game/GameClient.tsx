@@ -49,7 +49,7 @@ import { useTransitionRouter } from '@/components/fx/PageTransition';
 import { CoopDock, CoopGoalSide, CoopStrip } from '@/components/game/coop/CoopStrip';
 import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
-import type { PlayerInput, GamePhase, PlayerState } from '../../../shared/types';
+import type { PlayerInput, GamePhase, PlayerState, Direction } from '../../../shared/types';
 import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, DODGE_COOLDOWN_TICKS, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
 import type { CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
@@ -1321,13 +1321,18 @@ function GamePage() {
   }, [bossPhaseEvent, sound, gameState, rendererRef]);
 
   // Ultimate activation — visual burst at caster's position + audio fanfare
-  const lastUltIdxRef = useRef(0);
+  // The event list is capped (last 8): an index into it stopped firing after
+  // the 8th ultimate of a run. Each event object is handled once instead.
+  const seenUltRef = useRef(new WeakSet<object>());
   useEffect(() => {
     const renderer = rendererRef.current as {
-      triggerUltimateBurst?: (wx: number, wy: number, kind: string, playerClass: string) => void;
+      triggerUltimateBurst?: (wx: number, wy: number, kind: string, playerClass: string, local?: boolean, facing?: Direction) => void;
     } | null;
-    for (let i = lastUltIdxRef.current; i < ultimateActivatedEvents.length; i++) {
+    for (let i = 0; i < ultimateActivatedEvents.length; i++) {
       const ev = ultimateActivatedEvents[i];
+      if (seenUltRef.current.has(ev)) continue;
+      seenUltRef.current.add(ev);
+      if (typeof window !== 'undefined' && (window as { __dmUltDebug?: boolean }).__dmUltDebug) console.log('ult-ev', ev.kind, !!renderer?.triggerUltimateBurst, !!gameState?.players[ev.playerId]);
       const caster = gameState?.players[ev.playerId];
       if (caster && renderer?.triggerUltimateBurst) {
         const TILE = 16;
@@ -1336,11 +1341,12 @@ function GamePage() {
           caster.position.y * TILE + TILE / 2,
           ev.kind,
           ev.playerClass,
+          ev.playerId === playerId,
+          caster.facing,
         );
       }
       sound.playUltimate(caster?.position.x, caster?.position.y);
     }
-    lastUltIdxRef.current = ultimateActivatedEvents.length;
   }, [ultimateActivatedSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Teammate death feedback. `game:player_died` was populated and destructured but

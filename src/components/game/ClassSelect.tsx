@@ -21,8 +21,7 @@ import {
   cosmeticRequirement,
   cosmeticUnlocked,
   type ChallengeState,
-  type CosmeticId,
-} from '../../../shared/types';
+  type CosmeticId, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import { Bar, Button, Chip, KeyHint, Panel, Icon, Screen, SkillIcon, CLASS_ICON, iconForEmoji, type IconName } from './ui';
 import { classSkillIcon, type SkillIconName } from '@/game/ui/skillIcons';
 
@@ -40,7 +39,7 @@ const HOVER_INTENT_MS = 180;
 const CLASSES = CLASS_ORDER;
 
 /** Level at which the ultimate unlocks (server: ULTIMATE_UNLOCK_LEVEL). */
-const ULTIMATE_LEVEL = 5;
+const ULTIMATE_LEVEL = ULTIMATE_UNLOCK_LEVEL;
 
 /**
  * The most forgiving class for a first run (highest health and defence). This

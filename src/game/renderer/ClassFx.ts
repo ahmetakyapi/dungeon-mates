@@ -45,6 +45,8 @@ export type ClassFxHooks = {
   onBrewBlast(worldX: number, worldY: number, radiusPx: number): void;
   /** Hamleler: Kusursuz Kaçış / Savuşturma landed — ring, glint, hitstop for the local hero. */
   onMove(kind: 'perfect' | 'parry', worldX: number, worldY: number, mine: boolean): void;
+  /** [skill-fx] Gölge Adımı: a cut along the dash path (world px, body centre). */
+  onDash(fromX: number, fromY: number, toX: number, toY: number): void;
 };
 
 export class ClassFx {
@@ -299,6 +301,10 @@ export class ClassFx {
       // Ghosts nearer the start fade first, so the trail collapses toward the rogue.
       g.maxLife = GHOST_LIFE * (0.55 + t * 0.6);
       g.life = g.maxLife;
+    }
+    {
+      const h = TILE_SIZE / 2;
+      this.hooks.onDash(fromX * TILE_SIZE + h, fromY * TILE_SIZE + h, toX * TILE_SIZE + h, toY * TILE_SIZE + h);
     }
     if (particlesOn) {
       const h = TILE_SIZE / 2;

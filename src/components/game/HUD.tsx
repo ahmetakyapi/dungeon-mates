@@ -3,7 +3,7 @@
 import { useMemo, useState, useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { PlayerState, GameState, PlayerClass, MonsterType, FloorModifier, DifficultyId, BlessingId } from '../../../shared/types';
-import { CLASS_SKILLS, CLASS_STATS, DEFAULT_DIFFICULTY, DEFAULT_MODE, isBossMonster, SECONDARY_MANA_COSTS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, WEAPON_RARITY, difficultyDef, floorTheme, monsterDisplay, resolveWeapon } from '../../../shared/types';
+import { CLASS_SKILLS, CLASS_STATS, DEFAULT_DIFFICULTY, DEFAULT_MODE, isBossMonster, SECONDARY_MANA_COSTS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, WEAPON_RARITY, difficultyDef, floorTheme, monsterDisplay, resolveWeapon, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import { KillFeed, createKillFeedEntry } from './KillFeed';
 import type { KillFeedEntry } from './KillFeed';
 import { ModeTag } from './ModeTag';
@@ -26,7 +26,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 const TOAST_DURATION = 2400;
 const MAX_TOASTS = 3;
 /** Level at which the ultimate unlocks (server/entities/Player.ts). */
-const ULTIMATE_LEVEL = 5;
+const ULTIMATE_LEVEL = ULTIMATE_UNLOCK_LEVEL;
 
 // --- Toasts ---
 

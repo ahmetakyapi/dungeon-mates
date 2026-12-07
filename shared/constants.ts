@@ -42,6 +42,11 @@ export const MELEE_SPAWN_OFFSET = 0.5;
 export const MELEE_SLASH_RADIUS = { sword_slash: 1.2, dagger_slash: 0.95 } as const;
 /** Canavarın çarpışma yarıçapı = bu × boyut (karo). */
 export const MONSTER_RADIUS_BASE = 0.4;
+/**
+ * [spacing] Canavar kahramanın gövdesine girmez: en yakın mesafe
+ * PLAYER_BODY_RADIUS + canavar yarıçapı × radiusShare; tick başına en çok bu kadar itilir (karo).
+ */
+export const HERO_STANDOFF = { radiusShare: 0.9, maxPushPerTick: 0.08 } as const;
 export const CORNER_SLIDE = { reach: 0.6, inputSlack: 0.6 } as const;
 export const ROOM_MIN_SIZE = 9;
 export const ROOM_MAX_SIZE = 15;

@@ -1,4 +1,4 @@
-import { MONSTER_RADIUS_BASE } from '../../shared/constants';
+import { MONSTER_RADIUS_BASE, PLAYER_BODY_RADIUS, HERO_STANDOFF } from '../../shared/constants';
 import {
   MonsterState,
   MonsterType,
@@ -968,6 +968,39 @@ export class Monster implements MonsterContext {
     this.threat.delete(playerId);
   }
 
+  /**
+   * [spacing] Keep out of the heroes' bodies: a monster closer than its own
+   * radius plus the hero's body is eased back out (budgeted per tick). They used
+   * to stand inside the hero, and a crowd hid the figure, its swing and its
+   * skills. Melee reach (≥1.2 tiles) is far beyond this, so no attack is lost.
+   */
+  private standOffHeroes(players: ReadonlyArray<{ position: Vec2; alive: boolean }>, tiles: TileType[][]): void {
+    const minD = PLAYER_BODY_RADIUS + this.radius * HERO_STANDOFF.radiusShare;
+    let fx = 0;
+    let fy = 0;
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      if (!p.alive) continue;
+      const dx = this.state.position.x - p.position.x;
+      const dy = this.state.position.y - p.position.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= minD * minD) continue;
+      if (d2 < 1e-6) { fx += minD; continue; }
+      const d = Math.sqrt(d2);
+      const k = (minD - d) / d;
+      fx += dx * k;
+      fy += dy * k;
+    }
+    if (fx === 0 && fy === 0) return;
+    const len = Math.sqrt(fx * fx + fy * fy);
+    const step = Math.min(len, HERO_STANDOFF.maxPushPerTick);
+    const vx = this.state.velocity.x;
+    const vy = this.state.velocity.y;
+    this.tryMove((fx / len) * step, (fy / len) * step, tiles);
+    this.state.velocity.x = vx;
+    this.state.velocity.y = vy;
+  }
+
   update(
     players: ReadonlyArray<{ id: string; position: Vec2; alive: boolean }>,
     tiles: TileType[][],
@@ -978,6 +1011,7 @@ export class Monster implements MonsterContext {
       const res = this.step(players, tiles);
       if (this.nav && this.state.alive && this.state.attackPhase === 'idle' && !this.pendingAoe && !this.hidden && !this.isBoss()) {
         this.nav.separate(this, tiles);
+        this.standOffHeroes(players, tiles); // [spacing]
       }
       return res;
     }

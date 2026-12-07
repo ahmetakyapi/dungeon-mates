@@ -273,7 +273,18 @@ yoğunluğu da aynı oranda; landing, portre ve sınıf seçimi 1). Etiket, işa
 
 **Yetenek vurgusu** (`[cast-fx]`, `castBurst`): E ya da C bekleme süresi sıçrayınca (yeni olay yok) ayakta sınıf renginde
 halka + beyaz iç halka, E'de kısa ışık sütunu, kıvılcım ve figürde `CAST_FLASH_MS` sıcak parlama; müttefikte küçük ve soluk.
-Ulti `triggerUltimateBurst`.
+Ulti `triggerUltimateBurst` + **ulti sinematiği** (`[ult-fx]`, `renderer/UltFx.ts`, 7 Ara 2026): her ultinin zamana yayılmış
+kendi görüntüsü, sabit havuzda zamanlanıp `CombatFx`'e aktarılır — Öfke Hücumu nişan yönünde öne yürüyen beş sağlı sollu kesik +
+uçta şok halkası, Bıçak Fırtınası dönen üç kesik halkası + iki dalga, Delici Salvo sunucunun yelpazesiyle (126°) sekiz ışık çizgisi,
+Arkan Nova gerçek yarıçapa (6 karo) üç renkli dalga, İlahi Müdahale ışık sütunu + halka. Yerel oyuncuda yön fareden, müttefikte
+sunucunun döndürdüğü yüzden. Eskiden yalnız flaş + parçacıktı; beş kesik aynı noktada tek kesik gibi, oklar/bıçaklar küçük
+mermi olarak görünüyordu. Ulti olayları kimlikle işlenir (`GameClient` `seenUltRef`; liste 8'de kırpıldığı için indeksle
+8. ultiden sonra görüntü ve ses hiç çıkmıyordu). **Yetenek görselleri** (`[skill-fx]`): Kalkan Duvarı figürü maviye boyayan iki
+disk değil, toplamsal parıltılı, dönen meridyenli, kenarında ışık gezinen enerji kubbesi (`SpriteRenderer.drawShieldDome`);
+Buz Fırtınası / Şifa Dalgası düz disk değil alan (`drawAuraField`: yumuşak ışık, kenar, dönen kesik halka) + açılışta dalga;
+Gölge Adımı atılma yolu boyunca kesik izi (`ClassFxHooks.onDash`); Yer Sarsıntısı düz parlak şok cephesi + toz bandı; Sis
+Bombası yumuşak yuvarlak bulutlar (kare piksel değil, orta gri — koyu ton zeminde kayboluyordu); alev alanı, ışınlanma sütunu
+ve buz kristalleri yumuşak ışık/çokgen.
 
 **Kahraman pozları ve görünümleri**: `HERO_ACTION` idle · walk · attack (faz 0-2 aşağı inen
 yay, 4-6 ters yay) · cast · dodge · downed · wave · hurt · cheer · levelup · revive · settle
