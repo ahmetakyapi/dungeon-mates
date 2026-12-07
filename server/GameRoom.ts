@@ -2693,7 +2693,10 @@ export class GameRoom {
     // DM_GOD: the party is topped up every tick, so a fight can be watched.
     if (this.devGod) {
       for (const p of this.players.values()) {
-        if (p.state.alive && (!this.devGodName || p.state.name === this.devGodName)) p.state.hp = p.state.maxHp;
+        if (!this.devGodName || p.state.name === this.devGodName) {
+          p.devGod = true;
+          if (p.state.alive) p.state.hp = p.state.maxHp;
+        }
       }
     }
 

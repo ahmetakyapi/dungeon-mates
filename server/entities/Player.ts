@@ -232,6 +232,9 @@ export class Player {
   public blessingMods: BlessingMods = createBlessingMods();
   /** Deaths a solo player may spend — set from the difficulty tier at run start. */
   public soloMaxDeaths = SOLO_MAX_DEATHS;
+  /** Development only (DM_GOD): hits leave at least 1 HP. The room tops HP up
+   *  once per tick, but a tick's hits together could still exceed it (floor 10). */
+  public devGod = false;
   /** [coop] Son nefes ayarı — sefer başında zorluktan (shared/coop.ts → DOWN_TUNING). */
   public downTuning: DownTuning = DOWN_TUNING.normal;
   /** [coop] Bu kattaki düşüş sayısı: her düşüş kanamayı kısaltır. */
@@ -1165,6 +1168,7 @@ export class Player {
     }
     this.state.hp -= effectiveDamage;
     this.damageTakenTotal += effectiveDamage;
+    if (this.devGod && this.state.hp < 1) this.state.hp = 1;
 
     // Thorns hasarı
     const thornsDamage = this.talentBonuses.thornsDamage;

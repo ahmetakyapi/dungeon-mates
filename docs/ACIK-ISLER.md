@@ -29,6 +29,12 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
       zemin rengi (`[floor-mood]`); yeni kat olayı Fısıltı Gecesi. Gerçek cihazda bakılmadı.
 - [x] **Dokunmatik yetenek vurgusu** (7 Ara 2026): `TouchControls` `[touch-ready]` — bekleme bitince düğme yaylanır ve
       halka açılır (E, C, takla), Ulti dolunca altın ışınlar. Gerçek telefonda hissi denenmedi.
+- [ ] **Kare hızı taraması** (7 Ara 2026, "60/144/240 Hz'de iyi çalışmalı"): parçacık sürtünmesi kare başına uygulanıyordu
+      (240 Hz'de kıvılcım ~4 px, 60 Hz'de ~16 px); şişe izi, kor/asit alanı, takla tozu, Kalkan pırıltısı, Buz Fırtınası, hız izi
+      her karede yayıyordu (240 Hz'de 4 kat); vuruş donması titremesi kare başına rastgeleydi; joystick yumuşatması kare başınaydı.
+      Hepsi süreye bağlandı; `check:camera` artık ara değerleme (30/60/144/240), yerel tahmin (60/144/240), kamera yolu ve
+      parçacık yolunu farklı kare hızlarında sınar. Başsız tarayıcı 144/240 Hz üretemiyor (yazılım çizimi ~20 fps): gerçek yüksek
+      tazelemeli ekranda gözle bak.
 - [ ] **Akıcılık turu gerçek cihazda denenmedi** (7 Ara 2026): takla, sakin kamera, gövde 0,34, köşe kaydırma, kare hızı
       bağımsızlığı; ikinci turda yerel tahmin (tuştan harekete ~20-45 ms), saldırı tahmini (poz + iz + ses basınca), CSS ince
       kaydırma, yumuşak sarsıntı/itme, ara değerleme saati. Sanal makinede ölçüldü; gerçek 144/240 Hz ekranda, telefonda ve
@@ -73,9 +79,10 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
 - [ ] **Sinematikler gerçek cihazda** (7 Ara 2026): önsöz ve sonsöz filmleri (`CinematicPlayer`, boyama karakterler, atmosfer tuvali), kat geçişi
       kuyusu (`DescentFilm`) ve seslendirme (Web Speech, yalnız tr-TR ses) telefonda kare süresi ve sesin varlığıyla
       denenmedi; karakter sesleri (`speakAs`) Edge'in Ahmet/Emel gibi çoklu Türkçe sesleriyle duyulmadı. Sanal makinede
-      Türkçe ses yok: seslendirme altyazıya düşüş yolundan denendi. Sonsöz hikâye zaferinde gerçek seferde izlenmedi
-      (test sayfasında takım ve tek kişi çekildi). Perde filmleri (`ACT_FILMS`) 5. kattan, final karşılaşması (`FINAL_BOSS_FILM`) 10. kattan başlatılan yerel seferde denendi;
-      sonsözün gerçek zaferde gelişi (`GameClient` → `epilogue`) otomatik denemede boss öldürülemediği için görülmedi.
+      Türkçe ses yok: seslendirme altyazıya düşüş yolundan denendi. Perde filmleri (`ACT_FILMS`) 5. kattan, final karşılaşması
+      (`FINAL_BOSS_FILM`) 10. kattan başlatılan yerel seferde denendi. Sonsöz gerçek zaferde görüldü (7 Ara 2026: 10. kat, 1 insan
+      + 3 bot, `DM_BOSS_ROOM=1 DM_BOSS_HP=0.02 DM_GOD=1`; Karanmir düşünce film açıldı, kadro takım + kral). `DM_GOD` artık
+      hasar yolunda da en az 1 can bırakır (tick başı doldurma 10. kat vuruşlarında yetmiyordu, takım siliniyordu).
 - [ ] **İlk kare maliyeti**: sanal makinede profillendi (7 Ara 2026): oyun başındaki uzun kareler kahraman pişirmesi değil,
       yüksek kademede yazılımsal `renderBloom` + `blitLightFull` (GPU'suz). Gerçek cihazda `?perf=1` ile yeniden ölç.
 - [ ] **Kare ölçümü**: kare aralığı sayıları kalabalık sanal makinede ölçüldü; gerçek cihazda yeniden ölç (`?perf=1`).

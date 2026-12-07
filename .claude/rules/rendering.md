@@ -74,7 +74,12 @@ Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
   kararır; yeni katta her şey kapalıdan başlar.
 - **Kare hızından bağımsızlık** (`[fps]`): 30/60/144/240 Hz aynı görünür. Kare başına yayıcılar (mermi izi, boss aurası) sabit
   60 Hz saatte (`emitClock`), `animFrame % N` yayıcıları yalnız adımın ilk karesinde (`animStep`; eskiden 240 Hz'de 4 kat parçacık);
-  kare başına sönümler `Math.pow(k, dt*60)`. Masaüstü düşük kademe 60 fps'e sınırlı (30'du), telefon düşük 30. Sınırsız kademe
+  kare başına sönümler `Math.pow(k, dt*60)`. 7 Ara 2026 taraması: parçacık sürtünmesi (`ParticleSystem.update`) her karede ham
+  uygulanıyordu — 240 Hz'de kıvılcım ~4 px, 60 Hz'de ~16 px gidiyordu; artık `pow(friction, dt*60)` (`check:camera` →
+  "Parçacıklar kare hızından bağımsız"). Saat paylaşılır: `GameRenderer.emit60` her karede bir kez çözülür; şişe izi, kor/asit
+  alanı (`ClassFx`), takla tozu, Kalkan pırıltısı, Buz Fırtınası, hız izi ona bağlı (`animFrame % N` 60 Hz'deki yoğunluğu korur).
+  Vuruş donması titremesi ve ölüm çöküşü sarsıntısı `shiver()` (60 Hz adımlı gürültü; kare başına `Math.random` 240 Hz'de vızıldıyordu).
+  Dokunmatik joystick yumuşatması `1 - (1-JOYSTICK_EASE)^(dt*60)`. Masaüstü düşük kademe 60 fps'e sınırlı (30'du), telefon düşük 30. Sınırsız kademe
   yöneticide en çok 120 fps'e göre ölçülür (`HIGH_REFRESH_TARGET`; 240 Hz ekranda 4 ms'ye göre ölçülen PC düşük kademeye, 30 fps'e iniyordu).
   Masaüstü 8 çekirdekten azsa orta kademeden başlar.
 - **Saat ve geç paket** (`Interp.ts`): çizim saati hedefe üstel değil, kare süresiyle orantılı yaklaşır (`CLOCK_GAIN` 2,

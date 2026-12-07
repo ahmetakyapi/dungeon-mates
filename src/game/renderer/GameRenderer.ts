@@ -509,6 +509,13 @@ const PARTY_TAG_EDGE: readonly string[] = ['rgba(56,189,248,0.6)', 'rgba(244,114
 const GHOST_DEATH = new Set<string>(['wraith', 'phantom', 'frost_spirit', 'void_leech', 'cursed_skull']);
 const DIR_ANGLE: Readonly<Record<Direction, number>> = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 
+/** [fps] Shake noise in [-0.5, 0.5] that changes on a fixed 60 Hz step, not per
+ *  rendered frame: a fresh Math.random() each frame buzzed 4× faster at 240 Hz. */
+function shiver(nowMs: number, salt: number): number {
+  const v = Math.sin(Math.floor(nowMs * 0.06) * 12.9898 + salt * 78.233) * 43758.5453;
+  return v - Math.floor(v) - 0.5;
+}
+
 function decay01(sinceMs: number, lenMs: number): number {
   if (sinceMs < 0 || sinceMs >= lenMs) return 0;
   return 1 - sinceMs / lenMs;
@@ -558,6 +565,8 @@ export class GameRenderer {
   private animStep = false;
   /** Fixed-rate clock for per-frame particle emitters (s). */
   private emitClock = 0;
+  /** True on frames where the fixed 60 Hz emitter clock ticked. */
+  private emit60 = false;
   private lastTime = 0;
   private firstRender = true;
   // [camera-guide] in-world guidance (objective chevron, door glints, aggro pops, teammate arrows)
@@ -1865,6 +1874,12 @@ export class GameRenderer {
       this.animFrame++;
       this.animStep = true;
     }
+    // [fps] Per-frame emitters run on a fixed 60 Hz clock: at 144/240 Hz they
+    // emitted 2.4-4× the particles (and cost), at 30 Hz half.
+    this.emitClock += dt;
+    if (this.emitClock > 0.1) this.emitClock = 0.1;
+    this.emit60 = this.emitClock >= 1 / 60;
+    if (this.emit60) this.emitClock -= 1 / 60;
 
     // Resize canvas to fill container
     this.resizeCanvas();
@@ -2006,12 +2021,7 @@ export class GameRenderer {
         }
       }
 
-      // [fps] Per-frame emitters run on a fixed 60 Hz clock: at 144/240 Hz they
-      // emitted 2.4-4× the particles (and cost), at 30 Hz half.
-      this.emitClock += dt;
-      if (this.emitClock > 0.1) this.emitClock = 0.1;
-      const emitNow = this.emitClock >= 1 / 60;
-      if (emitNow) this.emitClock -= 1 / 60;
+      const emitNow = this.emit60;
       // Boss aura particles
       if (isBossPhase && emitNow) {
         for (let i = 0; i < monstersArr.length; i++) {
@@ -2189,7 +2199,7 @@ export class GameRenderer {
 
     // 4c. Player-made ground zones (acid pools, fused brews) and their one-shot
     // effects. Same layer as telegraphs: on the floor, under everything.
-    this.classFx.update(state, playersArr, projectilesArr, localPlayerId, this.animFrame, dt, preset.particles);
+    this.classFx.update(state, playersArr, projectilesArr, localPlayerId, this.animFrame, dt, preset.particles, this.emit60);
     this.classFx.renderGround(ctx, state, camX, camY, this.animFrame);
     // 4c. Room props: the Sunak altar and the Meydan brazier, on their room's
     // centre tile, under the entities.
@@ -3858,7 +3868,7 @@ export class GameRenderer {
       pose.rot = react.hitDX * 0.14 * rk * motion;
       if (isFrozen && hitK > 0.5) {
         // Struck target shivers through the hitstop.
-        pose.offX += (Math.random() - 0.5) * 1.6 * motion;
+        pose.offX += shiver(nowMs, monster.position.x * 7 + monster.position.y) * 1.6 * motion;
       }
       if (monster.staggerTicks > 0) pose.rot += Math.sin(nowMs * 0.03) * 0.08 * motion;
       pose.windup = isWindingUp ? Math.max(0, Math.min(1, monster.attackProgress)) : 0;
@@ -4739,7 +4749,7 @@ export class GameRenderer {
         const cx = sx + TILE_SIZE / 2;
         const cy = sy + TILE_SIZE / 2 + 4;
         drawAuraField(ctx, cx, cy, 48, nowMs, '#38bdf8', '#e0f2fe', '#bae6fd');
-        this.particles.emitIceStorm(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2);
+        if (this.emit60) this.particles.emitIceStorm(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2);
       }
 
       // Sample the dodge trail.
@@ -4948,14 +4958,14 @@ export class GameRenderer {
       if (heroDodging) {
         ctx.globalAlpha = 1;
         // Dodge dust particles
-        if (QUALITY_PRESETS[this.quality].particles && this.animFrame % 2 === 0) {
+        if (QUALITY_PRESETS[this.quality].particles && this.emit60 && this.animFrame % 2 === 0) {
           this.particles.emitFootstepDust(wx + TILE_SIZE / 2, wy + TILE_SIZE);
           this.particles.emitFootstepDust(wx + TILE_SIZE / 2, wy + TILE_SIZE);
         }
       }
 
       // Shield shimmer particles for warrior ability
-      if (player.abilityActive && player.class === 'warrior') {
+      if (player.abilityActive && player.class === 'warrior' && this.emit60) {
         this.particles.emitShieldShimmer(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2);
       }
 
@@ -4965,7 +4975,7 @@ export class GameRenderer {
       }
 
       // Speed boost trail particles
-      if (player.speedBoosted) {
+      if (player.speedBoosted && this.emit60) {
         this.particles.emitSpeedTrail(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2);
       }
 
@@ -6855,7 +6865,7 @@ export class GameRenderer {
       ctx.save();
       ctx.globalAlpha = Math.max(0, alpha);
       // Pivot at the feet so the collapse settles onto the ground.
-      ctx.translate(sx + (jitter ? (Math.random() - 0.5) * jitter * 2 : 0), sy + dropY + size / 2);
+      ctx.translate(sx + (jitter ? shiver(this.nowMs, sx + sy * 3) * jitter * 2 : 0), sy + dropY + size / 2);
       if (rot !== 0) ctx.rotate(rot);
       ctx.scale(scaleX, scaleY);
       ctx.translate(-size / 2, -size);

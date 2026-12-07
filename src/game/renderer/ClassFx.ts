@@ -83,6 +83,9 @@ export class ClassFx {
   update(
     state: GameState, players: PlayerState[], projectiles: ProjectileState[],
     localPlayerId: string, animFrame: number, dt: number, particlesOn: boolean,
+    /** [fps] The fixed 60 Hz emitter clock ticked this frame: the trail/zone emitters
+     *  below keep their 60 Hz density at 144/240 Hz instead of 2.4-4×. */
+    emit60 = true,
   ): void {
     const floor = state.dungeon.currentFloor;
     if (floor !== this.floor) {
@@ -152,7 +155,7 @@ export class ClassFx {
       track.x = proj.position.x;
       track.y = proj.position.y;
       track.seen = stamp;
-      if (particlesOn && animFrame % 2 === 0) {
+      if (particlesOn && emit60 && animFrame % 2 === 0) {
         this.particles.emitFlaskTrail(proj.position.x * TILE_SIZE, proj.position.y * TILE_SIZE - 4);
       }
     }
@@ -199,10 +202,10 @@ export class ClassFx {
             this.sound()?.playTrapSnap(z.position.x, z.position.y);
           }
         }
-        if (z.kind === 'ember' && particlesOn && animFrame % 4 === 0) {
+        if (z.kind === 'ember' && particlesOn && emit60 && animFrame % 4 === 0) {
           emitEmber(this.particles, z.position.x * TILE_SIZE + GROUND_OFFSET_X, z.position.y * TILE_SIZE + GROUND_OFFSET_Y, z.radius * TILE_SIZE);
         }
-        if (z.kind === 'acid' && particlesOn && animFrame % 5 === 0) {
+        if (z.kind === 'acid' && particlesOn && emit60 && animFrame % 5 === 0) {
           this.particles.emitAcidFume(z.position.x * TILE_SIZE, z.position.y * TILE_SIZE, z.radius * TILE_SIZE);
         }
       }

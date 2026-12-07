@@ -1273,8 +1273,24 @@ export class ParticleSystem {
     });
   }
 
+  /** First live particle's position into `out` (checks: `check:camera` [fps]). */
+  peekActive(out: { x: number; y: number }): boolean {
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const p = this.pool[i];
+      if (p.active) { out.x = p.x; out.y = p.y; return true; }
+    }
+    return false;
+  }
+
   /** Update all active particles */
   update(dt: number): void {
+    // [fps] Friction is tuned per 60 Hz frame; applied raw every rendered frame
+    // it stopped sparks 4× sooner at 240 Hz (they barely left the hit) and let
+    // them fly twice as far at 30 Hz. Most particles share a handful of values,
+    // so the last pow is reused.
+    const steps = dt * 60;
+    let lastF = 1;
+    let lastK = 1;
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const p = this.pool[i];
       if (!p.active) continue;
@@ -1288,8 +1304,12 @@ export class ParticleSystem {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.vy += p.gravity * dt;
-      p.vx *= p.friction;
-      p.vy *= p.friction;
+      const f = p.friction;
+      if (f !== 1) {
+        if (f !== lastF) { lastF = f; lastK = Math.pow(f, steps); }
+        p.vx *= lastK;
+        p.vy *= lastK;
+      }
       if (p.rotVel !== 0) p.rotation += p.rotVel * dt;
     }
 

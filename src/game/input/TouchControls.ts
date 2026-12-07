@@ -344,8 +344,10 @@ export class TouchControls {
   /** Update smoothing + animations — call once per frame */
   update(dt: number): void {
     // Smooth joystick (fast lerp for responsive feel)
-    this.smoothDx += (this.rawDx - this.smoothDx) * JOYSTICK_EASE;
-    this.smoothDy += (this.rawDy - this.smoothDy) * JOYSTICK_EASE;
+    // [fps] JOYSTICK_EASE is per 60 Hz frame; scaled so 30/144/240 Hz feel the same.
+    const ease = 1 - Math.pow(1 - JOYSTICK_EASE, Math.min(dt, 0.1) * 60);
+    this.smoothDx += (this.rawDx - this.smoothDx) * ease;
+    this.smoothDy += (this.rawDy - this.smoothDy) * ease;
     if (Math.abs(this.smoothDx) < 0.01) this.smoothDx = 0;
     if (Math.abs(this.smoothDy) < 0.01) this.smoothDy = 0;
 

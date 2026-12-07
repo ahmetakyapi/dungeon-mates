@@ -10,6 +10,7 @@ import { check, section, finish } from './lib/check';
 import { Camera } from '../src/game/renderer/Camera';
 import { QualityGovernor } from '../src/game/renderer/Quality';
 import { InterpBuffer } from '../src/game/renderer/Interp';
+import { ParticleSystem } from '../src/game/renderer/ParticleSystem';
 import { LocalPredictor } from '../src/game/renderer/LocalPredict';
 import { inputLog } from '../src/game/inputLog';
 import { moveBody } from '../shared/movement';
@@ -232,7 +233,7 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
     const b = new InterpBuffer();
     let now = 1000, tick = 100, x = 0, nextArr = now;
     const xs: number[] = [];
-    for (let f = 0; f < 240; f++) {
+    for (let f = 0; f < Math.max(240, 4000 / frameMs); f++) {
       now += frameMs;
       while (now >= nextArr) {
         tick++; x += 0.25; // 5 karo/sn
@@ -245,7 +246,7 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
       xs.push(b.out.x);
     }
     const v: number[] = [];
-    for (let i = 60; i < xs.length; i++) v.push((xs[i] - xs[i - 1]) / frameMs * 1000);
+    for (let i = Math.ceil(1000 / frameMs); i < xs.length; i++) v.push((xs[i] - xs[i - 1]) / frameMs * 1000);
     const mean = v.reduce((s, a) => s + a, 0) / v.length;
     const sd = Math.sqrt(v.reduce((s, a) => s + (a - mean) ** 2, 0) / v.length);
     return { mean, cv: sd / mean, delay: b.delayMs };
@@ -254,6 +255,10 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
   check('60 Hz, ±8 ms titreme: hız sabit (sapma < %6)', a.cv < 0.06 && Math.abs(a.mean - 5) < 0.3, `${a.mean.toFixed(2)} karo/sn, sapma %${(a.cv * 100).toFixed(1)}, gecikme ${a.delay.toFixed(0)} ms`);
   const c = run(6.94, 4);
   check('144 Hz: hız sabit', c.cv < 0.06, `sapma %${(c.cv * 100).toFixed(1)}`);
+  const d = run(4.17, 4);
+  check('240 Hz: hız sabit', d.cv < 0.06 && Math.abs(d.mean - 5) < 0.3, `${d.mean.toFixed(2)} karo/sn, sapma %${(d.cv * 100).toFixed(1)}`);
+  const e = run(33.3, 8);
+  check('30 Hz: hız sabit', e.cv < 0.06 && Math.abs(e.mean - 5) < 0.3, `${e.mean.toFixed(2)} karo/sn, sapma %${(e.cv * 100).toFixed(1)}`);
   check('gecikme bir tick ile 160 ms arasında', a.delay >= 50 && a.delay <= 160, `${a.delay.toFixed(0)} ms`);
   // A jump of more than three tiles in one tick (floor, revive) is drawn at once.
   const b = new InterpBuffer();
@@ -279,6 +284,9 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
   const tiles: TileType[][] = [];
   for (let y = 0; y < N; y++) { const row: TileType[] = []; for (let x = 0; x < N; x++) row.push(x === 0 || y === 0 || x === N - 1 || y === N - 1 ? 'wall' : 'floor'); tiles.push(row); }
   const UNIT = CLASS_STATS.warrior.speed * PLAYER_SPEED; // tiles/s, what the predictor starts from
+  // [fps] The same walk at 60, 144 and 240 Hz: prediction must not depend on the display.
+  for (const hz of [60, 144, 240]) {
+  const FRAME = 1000 / hz;
   let firstWorst = 0, stepWorst = 0, backWorst = 0, restWorst = 0;
   for (const phase of [0, 9, 21, 33, 46]) {
     const LAT = 40;
@@ -296,7 +304,7 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
     let shown = 0, have = false, cur = -1, maxStep = 0, back = 0, firstMoveAt = -1;
     const pressAt = 1000 + phase, releaseAt = 2200 + phase * 1.7;
     let restX = 0;
-    for (let t = 0; t < 4800; t += 1000 / 60) {
+    for (let t = 0; t < 4800; t += FRAME) {
       const dx = t >= pressAt && t < releaseAt ? 1 : 0;
       // client sends (steer immediately, else every 45 ms)
       if ((dx !== lastDx && t - lastSend >= 16) || t - lastSend >= 45) {
@@ -316,12 +324,12 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
       if (cur < 0) continue;
       const s = snaps[cur];
       p.position.x = s.x; p.position.y = s.y; p.velocity.x = s.vx; p.inputSeq = s.seq;
-      if (!pred.update(p, s.tick, tiles, s.at, t, 1000 / 60)) continue;
+      if (!pred.update(p, s.tick, tiles, s.at, t, FRAME)) continue;
       const x = pred.out.x;
       if (have) {
         const step = x - shown;
         if (Math.abs(step) > maxStep) maxStep = Math.abs(step);
-        if (t > releaseAt && -step * 60 > back) back = -step * 60;
+        if (t > releaseAt && -step * hz > back) back = -step * hz;
         if (firstMoveAt < 0 && t >= pressAt && step > 1e-3) firstMoveAt = t;
       }
       shown = x; have = true; restX = srv.x;
@@ -332,13 +340,15 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
     backWorst = Math.max(backWorst, back);
     restWorst = Math.max(restWorst, Math.abs(shown - restX));
   }
-  const nominal = UNIT / 60;
-  check('tuşa basıldığı karede yürür (sunucuyu beklemez)', firstWorst < 40, `${firstWorst.toFixed(0)} ms`);
-  check('hiçbir karede sıçramaz (adım ≤ 1,35 × yürüyüş)', stepWorst <= nominal * 1.35, `en büyük ${(stepWorst / nominal).toFixed(2)}×`);
+  const nominal = UNIT / hz;
+  const at = hz === 60 ? '' : ` (${hz} Hz)`;
+  check('tuşa basıldığı karede yürür (sunucuyu beklemez)' + at, firstWorst < 40, `${firstWorst.toFixed(0)} ms`);
+  check('hiçbir karede sıçramaz (adım ≤ 1,35 × yürüyüş)' + at, stepWorst <= nominal * 1.35, `en büyük ${(stepWorst / nominal).toFixed(2)}×`);
   // The server walks whole ticks, so a stop can land up to a tick short: that
   // is absorbed as a slow creep, never a visible slide back.
-  check('dururken geri kaymaz (geri hız ≤ 0,35 karo/sn)', backWorst <= 0.35, `${backWorst.toFixed(2)} karo/sn`);
-  check('sonunda sunucunun konumunda durur', restWorst < 0.01, `fark ${restWorst.toFixed(3)}`);
+  check('dururken geri kaymaz (geri hız ≤ 0,35 karo/sn)' + at, backWorst <= 0.35, `${backWorst.toFixed(2)} karo/sn`);
+  check('sonunda sunucunun konumunda durur' + at, restWorst < 0.01, `fark ${restWorst.toFixed(3)}`);
+  }
 }
 
 // [dash-glide] A server dash (Gölge Adımı, 3,6 karo) glides over ~120 ms instead of
@@ -452,6 +462,61 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
   check('takla hiçbir karede sıçramaz (adım ≤ 1,35 × en hızlı takla adımı)', stepWorst <= peak * 1.35, `en büyük ${(stepWorst / peak).toFixed(2)}×`);
   check('takla sunucunun bittiği yerde biter', restWorst < 0.01, `fark ${restWorst.toFixed(3)}`);
   check('reddedilen takla geri alınır (sunucunun konumuna döner)', refusedRest < 0.01, `fark ${refusedRest.toFixed(3)}`);
+}
+
+section('Kamera kare hızından bağımsız ([fps])');
+{
+  // The hero walks 5 tiles/s for 1.5 s, a hit shakes the view, then he stops.
+  // Sampled at the same moments, the view must be where the 60 Hz view is.
+  const trace = (hz: number) => {
+    const cam = new Camera(W, H);
+    cam.setBaseZoom(BASE);
+    cam.setBounds(200, 200);
+    const dt = 1 / hz;
+    const xs: number[] = [];
+    const zs: number[] = [];
+    let next = 0.6;
+    let shook = false;
+    for (let t = 0; t < 3.2; t += dt) {
+      const hx = 40 + 5 * Math.max(0, Math.min(1.5, t - 0.5));
+      cam.clearFrame();
+      cam.follow({ x: hx, y: 60 }, 'right');
+      cam.setThreat(t > 1 && t < 2 ? 3 : 0);
+      if (!shook && t >= 1.2) { cam.shake(4, 300); shook = true; }
+      cam.update(dt);
+      if (t + 1e-9 >= next) { xs.push(cam.scrollX + cam.subX); zs.push(cam.zoom); next += 0.1; }
+    }
+    return { xs, zs };
+  };
+  const ref = trace(60);
+  for (const hz of [30, 144, 240]) {
+    const r = trace(hz);
+    let dx = 0, dz = 0;
+    const n = Math.min(r.xs.length, ref.xs.length);
+    for (let i = 0; i < n; i++) { dx = Math.max(dx, Math.abs(r.xs[i] - ref.xs[i])); dz = Math.max(dz, Math.abs(r.zs[i] - ref.zs[i])); }
+    // One frame of the walk is at most 5 tiles/s × 33 ms ≈ 2.7 px; the sample moment itself drifts by a frame.
+    check(`${hz} Hz: kamera 60 Hz ile aynı yolu izler (konum ≤ 4 px, yakınlık ≤ 0,01)`, dx <= 4 && dz <= 0.01, `konum ${dx.toFixed(2)} px · yakınlık ${dz.toFixed(4)}`);
+  }
+}
+
+section('Parçacıklar kare hızından bağımsız ([fps])');
+{
+  // A spark thrown at 120 px/s with friction 0.88 must land in the same place
+  // at 30, 60, 144 and 240 Hz (friction was applied raw per rendered frame).
+  const at: number[] = [];
+  for (const hz of [30, 60, 144, 240]) {
+    const ps = new ParticleSystem();
+    ps.emit({ x: 0, y: 0, count: 1, color: '#fff', speedMin: 120, speedMax: 120, sizeMin: 1, sizeMax: 1,
+      lifeMin: 2, lifeMax: 2, friction: 0.88, angleMin: 0, angleMax: 0 });
+    const dt = 1 / hz;
+    for (let t = 0; t < 0.5 - 1e-9; t += dt) ps.update(dt);
+    const out = { x: 0, y: 0 };
+    at.push(ps.peekActive(out) ? out.x : NaN);
+  }
+  const ref = at[1];
+  const worst = Math.max(...at.map((x) => Math.abs(x - ref) / ref));
+  check('sürtünmeli kıvılcım 30/60/144/240 Hz’de aynı yere gider (±%12)', worst <= 0.12,
+    at.map((x) => x.toFixed(1)).join(' / ') + ' px');
 }
 
 finish('camera');
