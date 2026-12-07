@@ -9,6 +9,11 @@ Bu dosya her oturumda yüklenir ve kısa tutulur: kurallar, harita, "nasıl ekle
 Sistemlerin ayrıntısı `.claude/rules/<konu>.md` dosyalarında (ilgili dosya okununca kendiliğinden
 yüklenir; elle de okunabilir), adım adım işler `.claude/skills/<ad>/SKILL.md`'de.
 
+## Yanıt dili
+
+Sahibine yazılan bütün yanıtlar, ara bilgilendirmeler ve özetler **Türkçe**; İngilizce dönüş yapılmaz
+(7 Aralık 2026, sahibinin kalıcı kuralı).
+
 ## Commit yazarı
 
 Commitler her zaman `Ahmet Akyapı <ahmetakyapii@gmail.com>` adına atılır;
