@@ -156,8 +156,9 @@ export class ClassFx {
         this.particles.emitFlaskTrail(proj.position.x * TILE_SIZE, proj.position.y * TILE_SIZE - 4);
       }
     }
-    for (const [id, track] of this.flasks) {
-      if (track.seen === stamp) continue;
+    for (const id of this.flasks.keys()) { // [perf] no entry arrays
+      const track = this.flasks.get(id);
+      if (!track || track.seen === stamp) continue;
       const wx = track.x * TILE_SIZE;
       const wy = track.y * TILE_SIZE;
       if (this.camera.isVisible(wx - 16, wy - 16, 32, 32)) {
@@ -207,8 +208,9 @@ export class ClassFx {
       }
     }
     if (this.zones.size > 0) {
-      for (const [id, track] of this.zones) {
-        if (track.seen === stamp) continue;
+      for (const id of this.zones.keys()) {
+        const track = this.zones.get(id);
+        if (!track || track.seen === stamp) continue;
         if (track.kind === 'brew') {
           const wx = track.x * TILE_SIZE;
           const wy = track.y * TILE_SIZE;

@@ -407,6 +407,9 @@ const FACING_INDEX: Readonly<Record<Direction, number>> = { down: 0, up: 1, righ
  * karelerine yeter. Büyük vitrin boyları (landing): kare başına ~0,5 M piksel;
  * 8 M piksel tek kahramanın yürüme + saldırı döngüsünü tutar.
  */
+/** `?perf=1` aid: bakes so far (the bench reads it through `__dmPerf`). */
+export const heroBakeStats = { bakes: 0, lastDi: 0, small: (): number => SMALL.px, smallN: (): number => SMALL.map.size };
+
 type Lru = { map: Map<number, HeroFrame>; px: number; budget: number };
 const SMALL: Lru = { map: new Map(), px: 0, budget: 9_000_000 };
 const LARGE: Lru = { map: new Map(), px: 0, budget: 8_000_000 };
@@ -511,6 +514,8 @@ export function getHeroFrame(
     }
   }
   f = bake(cls, def.kind, facing, action, ph, flash, dens, sk, tr);
+  heroBakeStats.bakes++;
+  heroBakeStats.lastDi = di;
   pendingBakes.delete(key);
   store(lru, key, f);
   // Oyun boylarında: bu kahramanın sık kullanılan karelerini boşta pişir,

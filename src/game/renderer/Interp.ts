@@ -159,8 +159,9 @@ export class InterpBuffer {
 
   /** Son birkaç durumda gelmeyen izleri havuza döndürür (seyrek çağrılır). */
   sweep(): void {
-    for (const [id, tr] of this.tracks) {
-      if (this.ingestN - tr.seen > 40) { this.tracks.delete(id); this.pool.push(tr); }
+    for (const id of this.tracks.keys()) { // [perf] no entry arrays
+      const tr = this.tracks.get(id);
+      if (tr && this.ingestN - tr.seen > 40) { this.tracks.delete(id); this.pool.push(tr); }
     }
   }
 

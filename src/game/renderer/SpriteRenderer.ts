@@ -177,6 +177,10 @@ const SPRITE_CACHE_MAX = 768;
 const IDLE_ANIM_IDX = 0;
 /** Animation phases baked per liquid tile. Enough to read as flowing. */
 const LIQUID_PHASES = 8;
+/** Tile type → small index for the numeric tile cache key. */
+const TILE_TYPE_INDEX: Readonly<Record<TileType, number>> = {
+  floor: 0, wall: 1, door: 2, door_locked: 3, door_sealed: 4, stairs: 5, chest: 6, void: 7, lava: 8, water: 9,
+};
 const ANIM_PERIOD = 12;      // covers %2 %3 %4 %6 %12 cycles
 const BOSS_ANIM_PERIOD = 24; // covers %8 and %24 as well
 
@@ -292,7 +296,10 @@ const LEG_CYCLE = [0, 1, 2, 1] as const; // smooth stride: neutral, forward, ful
 
 export class SpriteRenderer {
   private readonly hitFlashTimers: Map<string, number> = new Map();
-  private readonly tileCache: Map<string, HTMLCanvasElement> = new Map();
+  /** [perf] Numeric keys (`tileKey`): the string key built per tile per frame was ~5 MB/s of garbage. */
+  private readonly tileCache: Map<number, HTMLCanvasElement> = new Map();
+  /** `paintedVersion()` the tile cache was baked against; a new texture set clears it. */
+  private tilePaintedVersion = -1;
   /** Current floor's palette. Set by GameRenderer whenever the floor changes. */
   private theme: FloorTheme = floorTheme(1);
   private themeFloor = 1;
@@ -371,7 +378,8 @@ export class SpriteRenderer {
 
   /** Tick down flash timers (call once per anim frame) */
   tickFlashTimers(): void {
-    for (const [id, frames] of this.hitFlashTimers) {
+    for (const id of this.hitFlashTimers.keys()) { // [perf] no entry arrays
+      const frames = this.hitFlashTimers.get(id) ?? 0;
       if (frames <= 1) {
         this.hitFlashTimers.delete(id);
       } else {
@@ -2585,7 +2593,11 @@ export class SpriteRenderer {
     const cell = painted ? (tileX & 7) | ((tileY & 7) << 3) : 0;
     this.paintTileX = tileX;
     this.paintTileY = tileY;
-    const cacheKey = `t${type}_${reducedHash}_${roomCleared ? 1 : 0}_${mask}_${variant}${torch}_${this.themeFloor}_${phase}_${cell}_${paintedVersion()}`;
+    // The theme is not in the key: `setFloorTheme` clears the cache; nor the
+    // texture version: a new one clears it here.
+    const pv = paintedVersion();
+    if (pv !== this.tilePaintedVersion) { this.tilePaintedVersion = pv; this.tileCache.clear(); }
+    const cacheKey = (((((((TILE_TYPE_INDEX[type] * 4096 + reducedHash) * 2 + (roomCleared ? 1 : 0)) * 16 + mask) * 64 + variant) * 2 + torch) * LIQUID_PHASES + phase) * 64) + cell;
     let cached = this.tileCache.get(cacheKey);
     if (!cached) {
       cached = document.createElement('canvas');

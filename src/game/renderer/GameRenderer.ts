@@ -34,7 +34,7 @@ import { ClassFx } from './ClassFx';
 import { renderDangers, renderMonsterLinks, drawMonsterMarks, setHotGround, strokeEdge } from './ContentFx';
 import { renderRunProps, renderGoblinGlow, renderHorde } from './EventFx';
 import { renderPuzzleGround, renderPuzzleObjects } from './PuzzleFx';
-import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, drawHero, type HeroAction, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST } from './HeroSprites';
+import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, drawHero, type HeroAction, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST, heroBakeStats } from './HeroSprites';
 import { cosmeticIndex } from '../../../shared/cosmetics';
 import { InterpBuffer } from './Interp';
 import { CoopFx } from './CoopFx';
@@ -1044,6 +1044,7 @@ export class GameRenderer {
     if (perfFlag) {
       this.perf = { sections: new Float64Array(PERF_SECTIONS.length), names: PERF_SECTIONS, frames: 0, renderMs: [] };
       Reflect.set(window, '__dmPerf', this.perf);
+      Reflect.set(window, '__dmHeroBakes', heroBakeStats);
       // `?perf=1&quality=high`: the tier is pinned from the start, on every
       // renderer the page builds (the game page builds a new one when the run
       // starts, so a lock set from the console after entering was lost).
@@ -6676,8 +6677,11 @@ export class GameRenderer {
       snap.isElite = m.isElite;
     }
     // Any snapshot id that has prevHp > 0 but is missing from state.monsters = just died
-    for (const [id, snap] of this.prevMonsterSnapshot) {
+    // [perf] keys() + get: `for (const [id, snap] of map)` built an entry array per monster per frame.
+    for (const id of this.prevMonsterSnapshot.keys()) {
       if (state.monsters[id]) continue;
+      const snap = this.prevMonsterSnapshot.get(id);
+      if (!snap) continue;
       const prev = this.prevHp.get(id);
       if (prev !== undefined && prev > 0) {
         this.onMonsterDeath(id, snap.x, snap.y, snap.type as MonsterType, snap.facing, snap.isElite, preset.particles);

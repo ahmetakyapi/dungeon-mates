@@ -23,6 +23,9 @@
 //   --out FILE          JSON results (default scratch file printed at the end)
 //   --load              first-load run instead of scenes
 //   --shots DIR         screenshot of each scene at the end of its window
+//   --profile DIR       CPU profile of each measured window (.cpuprofile) + top self-time
+//                       functions printed; with a `DM_SOURCEMAPS=1 npm run build:bench`
+//                       build the names are mapped back to source files
 //
 // The page is opened with `?perf=1`, which makes GameRenderer publish per-section
 // timings on `window.__dmPerf`; the server runs with DM_PERF=1 and logs tick
@@ -67,6 +70,7 @@ const WARMUP = Number(opt('warmup', 6));
 const REPEAT = Number(opt('repeat', 1));
 const LATENCY = Number(opt('latency', 0));
 const SHOTS = opt('shots', '');
+const PROFILE = opt('profile', '');
 const OUT = String(opt('out', resolve(tmpdir(), `dm-bench-${Date.now()}.json`)));
 const LOAD = opt('load', false) === true;
 const NO_CLIENT = opt('no-client', false) === true;
@@ -189,6 +193,7 @@ function pageProbe() {
     localStorage.setItem('dungeon-mates-tutorial-seen', '1');
     // The prologue pauses a solo run: a scene measured behind it is not a fight.
     localStorage.setItem('dungeon-mates-prologue-seen', '1');
+    localStorage.setItem('dungeon-mates-act-films-v1', '[2,3,99]');
   } catch { /* private mode */ }
 }
 
@@ -265,13 +270,29 @@ async function measureScene(browser, sceneName, deviceName, throttle, server) {
   await page.evaluate(() => {
     const p = window.__dmPerf; p.sections.fill(0); p.frames = 0; p.renderMs.length = 0;
     window.__probe.reset(); window.__probe.on = true;
+    window.__bakes0 = window.__dmHeroBakes ? window.__dmHeroBakes.bakes : 0;
   });
   const serverLines0 = server.lines.length;
+  if (PROFILE) {
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+    await cdp.send('Profiler.start');
+    await cdp.send('HeapProfiler.enable');
+    await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+  }
   counting = true;
   const t0 = Date.now();
   await sleep(SECONDS * 1000);
   counting = false;
   const wall = (Date.now() - t0) / 1000;
+  if (PROFILE) {
+    const { profile } = await cdp.send('Profiler.stop');
+    const file = `${PROFILE}/${sceneName}-${deviceName}-${throttle}x.cpuprofile`;
+    writeFileSync(file, JSON.stringify(profile));
+    await printProfile(profile, wall, `${sceneName} ${deviceName} ${throttle}x`);
+    const { profile: heap } = await cdp.send('HeapProfiler.stopSampling');
+    await printHeap(heap, wall);
+  }
   const res = await page.evaluate(() => {
     const p = window.__dmPerf, pr = window.__probe;
     pr.on = false;
@@ -281,6 +302,8 @@ async function measureScene(browser, sceneName, deviceName, throttle, server) {
       frames: p.frames, renderMs: p.renderMs.slice(), gaps: pr.gaps.slice(),
       heapUp: pr.heapUp, gcs: pr.gcs, gcBytes: pr.gcBytes, longTasks: pr.longTasks.slice(),
       heap: performance.memory ? performance.memory.usedJSHeapSize : 0,
+      heroBakes: window.__dmHeroBakes ? window.__dmHeroBakes.bakes - window.__bakes0 : -1,
+      heroCache: window.__dmHeroBakes ? `${window.__dmHeroBakes.smallN()}/${Math.round(window.__dmHeroBakes.small() / 1e5) / 10}Mpx di${window.__dmHeroBakes.lastDi}` : '',
       quality: r ? r.qualityLevel : '?',
       canvas: (() => { const c = document.querySelector('canvas'); return c ? `${c.width}x${c.height}` : ''; })(),
     };
@@ -312,9 +335,83 @@ async function measureScene(browser, sceneName, deviceName, throttle, server) {
     heapMB: r1(res.heap / 1048576), allocMBps: r2(res.heapUp / 1048576 / wall), gcPerSec: r2(res.gcs / wall),
     wsKBps: r1(wsBytes / 1024 / wall), stateBytes: stateFrames ? Math.round(stateBytes / stateFrames) : 0,
     stateHz: r1(stateFrames / wall),
+    heroBakes: res.heroBakes, heroCache: res.heroCache,
     server: perfLines.length ? perfLines[perfLines.length - 1] : null,
     sections: sec,
   };
+}
+
+// Self time per function (and per source file), mapped through source maps when the build has them.
+const mapCache = new Map();
+async function sourceMapFor(url) {
+  if (mapCache.has(url)) return mapCache.get(url);
+  let consumer = null;
+  try {
+    const r = await fetch(`${url}.map`);
+    if (r.ok) {
+      const { SourceMapConsumer } = await import('source-map-js');
+      consumer = new SourceMapConsumer(await r.json());
+    }
+  } catch { /* no map */ }
+  mapCache.set(url, consumer);
+  return consumer;
+}
+async function printProfile(profile, wall, tag) {
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  const self = new Map();
+  const dts = profile.timeDeltas;
+  for (let i = 0; i < profile.samples.length; i++) {
+    const id = profile.samples[i];
+    self.set(id, (self.get(id) || 0) + (dts[i + 1] ?? 0));
+  }
+  const fn = new Map();
+  const file = new Map();
+  for (const [id, us] of self) {
+    const cf = byId.get(id).callFrame;
+    let name = cf.functionName || '(anon)';
+    let src = cf.url ? cf.url.replace(/^.*\/_next\//, '') : name;
+    if (cf.url && cf.url.includes('/_next/') && cf.lineNumber >= 0) {
+      const map = await sourceMapFor(cf.url);
+      if (map) {
+        const o = map.originalPositionFor({ line: cf.lineNumber + 1, column: cf.columnNumber });
+        if (o.source) {
+          src = o.source.replace(/^.*?(src|shared|node_modules)\//, '$1/');
+          name = `${o.name || name} ${src.split('/').pop()}:${o.line}`;
+        }
+      }
+    }
+    const key = `${name}  [${src}]`;
+    fn.set(key, (fn.get(key) || 0) + us);
+    const fk = src.startsWith('node_modules/') ? src.split('/').slice(0, 3).join('/') : src;
+    file.set(fk, (file.get(fk) || 0) + us);
+  }
+  const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
+  console.log(`\n— profile ${tag} (ms per second of wall time)`);
+  for (const [k, us] of top(file, 18)) console.log(`  ${(us / 1000 / wall).toFixed(1).padStart(6)}  ${k}`);
+  console.log('  — functions');
+  for (const [k, us] of top(fn, 30)) console.log(`  ${(us / 1000 / wall).toFixed(1).padStart(6)}  ${k}`);
+}
+
+// Allocation sampling: bytes per second by allocating function (self), source-mapped.
+async function printHeap(heap, wall) {
+  const agg = new Map();
+  const walk = async (n, chain) => {
+    const cf = n.callFrame;
+    let name = cf.functionName || '(anon)';
+    if (cf.url && cf.url.includes('/_next/') && cf.lineNumber >= 0) {
+      const map = await sourceMapFor(cf.url);
+      if (map) {
+        const o = map.originalPositionFor({ line: cf.lineNumber + 1, column: cf.columnNumber });
+        if (o.source) name = `${o.name || name} ${o.source.split('/').pop()}:${o.line}`;
+      }
+    }
+    const key = chain ? `${name} < ${chain}` : name;
+    if (n.selfSize) agg.set(key, (agg.get(key) || 0) + n.selfSize);
+    for (const c of n.children) await walk(c, name);
+  };
+  await walk(heap.head, '');
+  console.log('  — allocations (KB/s, function < caller)');
+  for (const [k, b] of [...agg].sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(`  ${(b / 1024 / wall).toFixed(0).padStart(6)}  ${k}`);
 }
 
 async function loadRun(browser) {
@@ -426,6 +523,7 @@ async function main() {
               + `  render p50/p95/p99=${row.renderP50}/${row.renderP95}/${row.renderP99}ms  gap p95/p99=${row.gapP95}/${row.gapP99}`
               + `  script=${row.scriptMsPerSec}ms/s  alloc=${row.allocMBps}MB/s gc=${row.gcPerSec}/s heap=${row.heapMB}MB`
               + `  lt=${row.longTasks}  ws=${row.wsKBps}KB/s state=${row.stateBytes}B`
+              + (row.heroBakes >= 0 ? `  bakes=${row.heroBakes} ${row.heroCache}` : '')
               + (s ? `  tick p50/p95=${s.tickP50}/${s.tickP95}ms mon=${s.monsters}` : '')
               + (row.onScreen === false ? '  [run over or overlay: not a frame-rate sample]' : ''),
             );

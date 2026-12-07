@@ -43,6 +43,9 @@ ve `coop-smoke.ts` (üç kişilik oda, kopup dönme) sırayla koşar, sunucuyu k
 
 - `node scripts/hero-sheet.mjs <dizin>`, `MONSTER_SHEET_URL=http://localhost:3002 node scripts/monster-sheet.mjs <dizin>`:
   kahraman/canavar kare sayfaları (gözle bakmak için).
-- `npm run build:bench` + `npm run bench`: tarayıcıda kare bütçesi ölçümü (`scripts/perf-results/`).
+- `npm run build:bench` + `npm run bench`: tarayıcıda kare bütçesi ölçümü (`scripts/perf-results/`). Nereye gittiğini görmek için
+  `DM_SOURCEMAPS=1 npm run build:bench` + `npm run bench -- --scenes boss --devices desktop --throttle 1 --profile <dizin>`:
+  ölçüm penceresinin CPU profili (`.cpuprofile`, kaynak dosyalara eşlenmiş öz süre listesi), bellek ayırma örneklemesi
+  (işlev < çağıran, KB/sn) ve kahraman karesi pişirme sayısı (`bakes=`) yazar.
 - `npx tsx scripts/map-check.ts --dump [dizin]`: her kat düzeninin ASCII + .ppm dökümü. Betiklerin diğer
   seçenekleri (`BOT_RUNS`, `FIGHT_FLOORS`, `POWER_VERBOSE`, `PUZZLE_DEBUG`…) dosyanın başındaki yorumda yazar.

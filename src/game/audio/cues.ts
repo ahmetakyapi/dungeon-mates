@@ -154,7 +154,7 @@ export class CueWatcher {
       if (shift && !mem.shift) this.push('phaseCard', x, y, m.desperate ? 1 : 0);
       mem.phase = ph; mem.hidden = hidden; mem.casting = casting; mem.exposed = exposed; mem.shift = shift;
     }
-    for (const [id, mem] of this.mons) if (mem.seen !== f) this.mons.delete(id);
+    for (const id of this.mons.keys()) if (this.mons.get(id)?.seen !== f) this.mons.delete(id);
 
     // --- Dangers ---
     const dl = state.dangers;
@@ -187,7 +187,7 @@ export class CueWatcher {
         mem.armLeft = d.armLeft;
       }
     }
-    for (const [id, mem] of this.dangers) if (mem.seen !== f) this.dangers.delete(id);
+    for (const id of this.dangers.keys()) if (this.dangers.get(id)?.seen !== f) this.dangers.delete(id);
 
     // --- Power orbs ---
     const orbs = state.powerups;
@@ -204,8 +204,9 @@ export class CueWatcher {
         mem.seen = f; mem.ticksLeft = o.ticksLeft; mem.x = o.x; mem.y = o.y;
       }
     }
-    for (const [id, mem] of this.orbs) {
-      if (mem.seen === f) continue;
+    for (const id of this.orbs.keys()) { // [perf] no entry arrays
+      const mem = this.orbs.get(id);
+      if (!mem || mem.seen === f) continue;
       // Gone: ran out (it was about to) or somebody walked into it.
       if (emit) this.push(mem.ticksLeft <= 4 ? 'orbExpire' : 'orbTaken', mem.x, mem.y);
       this.orbs.delete(id);
@@ -234,7 +235,7 @@ export class CueWatcher {
       if (downed && !me && allyDown === null) allyDown = p.position;
       mem.downed = downed; mem.ghost = ghost; mem.revive = downed ? revive : 0; mem.alive = p.alive;
     }
-    for (const [id, mem] of this.players) if (mem.seen !== f) this.players.delete(id);
+    for (const id of this.players.keys()) if (this.players.get(id)?.seen !== f) this.players.delete(id);
 
     const me = state.players[localId];
     if (emit && me) {
