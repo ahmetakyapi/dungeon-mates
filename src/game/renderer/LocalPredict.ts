@@ -34,8 +34,15 @@ import { inputLog } from '../inputLog';
 const OFF_W = 15;
 /** The same spring while the hero stands still (1/s): ~0.2 tile creeps in over ~1 s. */
 const OFF_W_STILL = 3;
-/** A correction larger than this (tiles) is a teleport: taken at once. */
+/** A correction larger than this (tiles) is a teleport: taken at once (unless it is a dash, below). */
 const SNAP_TILES = 2;
+/**
+ * [dash-glide] A server-side dash (Gölge Adımı 3,6 karo, Öfke Hücumu atılması) up to
+ * this long (tiles) is not snapped: the drawn hero glides there over `GLIDE_MS`,
+ * fast out and easing in. It used to jump in one frame, the camera trailing behind.
+ */
+const GLIDE_TILES = 5;
+const GLIDE_MS = 120;
 /** Longest stretch of input replayed (ms); beyond it the link is too poor to guess. */
 const MAX_REPLAY_MS = 300;
 /** Replay sub-step (ms): small enough that wall contact matches the server's. */
@@ -82,9 +89,12 @@ export class LocalPredictor {
   private dScan = 0;
   /** The local hero is rolling now (pose), predicted or confirmed. */
   dodging = false;
+  /** [dash-glide] Offset still to cover (tiles) at glide start, and its start time; gT0 < 0 = none. */
+  private gX = 0; private gY = 0; private gT0 = -1;
 
   reset(): void {
     this.dSeq = -1; this.dTick = -1; this.dodging = false;
+    this.gT0 = -1;
     this.has = false;
     this.tick = -1;
     this.offX = this.offY = this.offVX = this.offVY = 0;
@@ -163,7 +173,12 @@ export class LocalPredictor {
         this.model(now, tiles);
         this.offX += ox - this.mx;
         this.offY += oy - this.my;
-        if (Math.abs(this.offX) > SNAP_TILES || Math.abs(this.offY) > SNAP_TILES) this.offX = this.offY = this.offVX = this.offVY = 0;
+        if (Math.abs(this.offX) > SNAP_TILES || Math.abs(this.offY) > SNAP_TILES) {
+          // A dash-length jump glides from where the hero is drawn; longer is a teleport.
+          const gx = this.offX + this.glideLeft(now, 0), gy = this.offY + this.glideLeft(now, 1);
+          if (gx * gx + gy * gy <= GLIDE_TILES * GLIDE_TILES) { this.gX = gx; this.gY = gy; this.gT0 = now; } else this.gT0 = -1;
+          this.offX = this.offY = this.offVX = this.offVY = 0;
+        }
       }
       this.has = true;
     }
@@ -201,9 +216,19 @@ export class LocalPredictor {
     }
     if (Math.abs(this.offX) < 1e-4 && Math.abs(this.offVX) < 1e-3) this.offX = this.offVX = 0;
     if (Math.abs(this.offY) < 1e-4 && Math.abs(this.offVY) < 1e-3) this.offY = this.offVY = 0;
-    this.out.x = this.mx + this.offX;
-    this.out.y = this.my + this.offY;
+    this.out.x = this.mx + this.offX + this.glideLeft(now, 0);
+    this.out.y = this.my + this.offY + this.glideLeft(now, 1);
     return true;
+  }
+
+  /** [dash-glide] Part of the glide offset still left at `now` on axis 0 (x) / 1 (y). */
+  private glideLeft(now: number, axis: number): number {
+    if (this.gT0 < 0) return 0;
+    const u = (now - this.gT0) / GLIDE_MS;
+    if (u >= 1) { this.gT0 = -1; return 0; }
+    const k = 1 - u;
+    const left = k * k * k; // 1 - easeOutCubic
+    return (axis === 0 ? this.gX : this.gY) * left;
   }
 
   /** Model position at `now` from the current base into mx/my. */

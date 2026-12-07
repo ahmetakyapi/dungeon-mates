@@ -88,7 +88,9 @@ Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
   uygulayan tick" farkının üst zarfı, yavaşça batar). Hız birimi sunucunun hızından öğrenilir (yavaşlama, güçlendirme dahil).
   Yeni görüntüdeki model sıçraması kritik sönümlü yayla emilir (`OFF_W` 15/sn yürürken; dururken `OFF_W_STILL` 3/sn —
   sunucu tam tick yürüdüğü için duruş en çok bir tick (~0,2 karo) kısa kalabilir, hızlı yay her duruşta geri kaydırıyordu);
-  2 karodan büyük fark ışınlanmadır. **Takla** (`[predict]`, 7 Ara 2026) da tahmin edilir: girdi kaydı Q'yu taşır (`inputLog.dodge`),
+  2 karodan büyük fark ışınlanmadır — ama atılma boyunda (≤ `GLIDE_TILES` 5) olanı `[dash-glide]` ile `GLIDE_MS` 120'de
+  yavaşlayarak kayar (Gölge Adımı tek karede 3,6 karo atlıyor, kamera arkadan yetişiyordu); arkadaşın ekranında da
+  `Interp.TELEPORT_TILES` 4,4 (3'tü) — atılma iki örnek arasında kayar. **Takla** (`[predict]`, 7 Ara 2026) da tahmin edilir: girdi kaydı Q'yu taşır (`inputLog.dodge`),
   bekleme/mana yetiyorsa takla basıldığı karede başlar ve sunucunun eğrisiyle (`DODGE_SPEED_CURVE`, `shared/constants.ts`: öne
   yüklü 1,3 → 0,7, mesafe eski düz 3,5× ile aynı) aynı `moveBody` ile yürür; sunucu onaylayınca pencere onun tick'ine oturur,
   reddederse yay geri alır; poz ve kalkış tozu da aynı karede (`predict.dodging`). Takla sürerken düzeltme yayı yürüyüş hızında.

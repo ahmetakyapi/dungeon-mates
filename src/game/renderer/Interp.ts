@@ -19,8 +19,12 @@ import type { Direction } from '../../../shared/types';
 import { TICK_MS } from '../../../shared/constants';
 
 const SAMPLES = 8;
-/** Bir tick'te bundan uzun sıçrama ışınlanmadır (kat, diriliş, kapı): kaydırmadan atlar. */
-const TELEPORT_TILES = 3;
+/**
+ * Bir tick'te bundan uzun sıçrama ışınlanmadır (kat, diriliş, kapı): kaydırmadan atlar.
+ * [dash-glide] 3'tü: Haydut'un Gölge Adımı (3,6 karo) arkadaşın ekranında ışınlanma gibi atlıyordu;
+ * atılma boyu artık iki örnek arasında kayar.
+ */
+const TELEPORT_TILES = 4.4;
 /** Çizim saati hedeften bu kadar saparsa (ms) kaydırmadan oturur. */
 const CLOCK_SNAP_MS = 180;
 /**

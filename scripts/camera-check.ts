@@ -341,6 +341,41 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
   check('sonunda sunucunun konumunda durur', restWorst < 0.01, `fark ${restWorst.toFixed(3)}`);
 }
 
+// [dash-glide] A server dash (Gölge Adımı, 3,6 karo) glides over ~120 ms instead of
+// jumping in one frame; a real teleport (floor change, 10 karo) is still taken at once.
+{
+  const N = 40;
+  const tiles: TileType[][] = [];
+  for (let y = 0; y < N; y++) { const row: TileType[] = []; for (let x = 0; x < N; x++) row.push(x === 0 || y === 0 || x === N - 1 || y === N - 1 ? 'wall' : 'floor'); tiles.push(row); }
+  const run = (jump: number): { maxStep: number; settleMs: number } => {
+    inputLog.reset();
+    const pred = new LocalPredictor();
+    const p: PredictedHero = {
+      id: 'me', class: 'rogue', alive: true, dodging: false, stunTicks: 0, knockbackTicks: 0, hitStopTicks: 0,
+      sprinting: false, position: { x: 10.5, y: 20.5 }, velocity: { x: 0, y: 0 }, inputSeq: 0,
+      dodgeCooldownTicks: 0, mana: 100, facing: 'right',
+    };
+    inputLog.record(inputLog.nextSeq(), 0, 0, false, 0);
+    let shown = -1, maxStep = 0, settleMs = -1, tick = 0;
+    const jumpAt = 600;
+    for (let t = 0; t < 1400; t += 1000 / 60) {
+      while ((tick + 1) * TICK_MS <= t) tick++;
+      p.position.x = t >= jumpAt ? 10.5 + jump : 10.5;
+      if (!pred.update(p, tick, tiles, tick * TICK_MS, t, 1000 / 60)) continue;
+      const x = pred.out.x;
+      if (shown >= 0 && Math.abs(x - shown) > maxStep) maxStep = Math.abs(x - shown);
+      if (t >= jumpAt && settleMs < 0 && Math.abs(x - (10.5 + jump)) < 0.02) settleMs = t - jumpAt;
+      shown = x;
+    }
+    return { maxStep, settleMs };
+  };
+  const dash = run(3.6);
+  check('Gölge Adımı kayar, tek karede atlamaz (kare adımı ≤ %40)', dash.maxStep <= 3.6 * 0.4, `en büyük adım ${dash.maxStep.toFixed(2)} karo`);
+  check('kayış ~0,2 sn içinde hedefte biter', dash.settleMs >= 0 && dash.settleMs <= 200, `${dash.settleMs.toFixed(0)} ms`);
+  const tp = run(10);
+  check('gerçek ışınlanma (10 karo) anında kabul edilir', tp.maxStep >= 9.9, `adım ${tp.maxStep.toFixed(2)}`);
+}
+
 // [predict] The roll (Q): pressed while standing, the server rolls on the tick
 // that takes the input, with the shared speed curve. The drawn hero must roll on
 // the press, never jump, and end where the server ends.
