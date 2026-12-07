@@ -21,8 +21,8 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
 
 - [ ] **Dokunmatik yetenek vurgusu**: `TouchControls` düğmeleri kendini çizer; masaüstü aksiyon
       çubuğundaki "hazır" sıçraması ve Ulti açılış anı (Yeni çipi, ışınlar) telefonda yok.
-- [ ] **Bot hasar payı sınırda**: `check:bots` "bots pulled their weight" bandı >%35; varsayılan
-      tohum %36, `BOT_SEED=8` %35'te kırılıyor. Sayıyı düzelt (bot hasarı/hedefi), bandı değil.
+- [ ] **Akıcılık turu tarayıcıda denenmedi** (7 Ara 2026): takla takılması düzeldi, kamera sakinleşti, duvar gövdesi 0,34,
+      köşe kaydırma geniş, yön değişince girdi hemen gider, kare hızı bağımsızlığı. Gerçek 144/240 Hz ekranda ve telefonda dene.
 - [ ] **Kan Kokusu denetimi kırılgan**: `check:power` "saldırı kalıntılarının hepsi bir işe yarar —
       kan_kokusu" `PF_SEED_BASE=19000`'de kırılıyor; sınıf başına tek çıplak yürüyüşe dayanıyor.
       Daha çok yürüyüş ya da kritik çarpanını hesaba katan ölçü.

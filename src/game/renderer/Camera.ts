@@ -49,20 +49,27 @@ export type CameraBeat =
   | 'wide';
 
 const T = TILE_SIZE;
-/** Position easing rate (1/s): ~95% of the way in 0.43 s. */
-const FOLLOW_RATE = 7;
+/** Position easing rate (1/s): ~95% of the way in 0.55 s. */
+const FOLLOW_RATE = 5.5;
 /** Right after a room change the view settles more slowly onto the new framing. */
 const ENTRY_RATE = 3.2;
 const ENTRY_TIME = 0.7;
-const ZOOM_RATE = 2.4;
+// [calm-camera] Oyuncu "kamera çok hareket ediyor, başım dönüyor" dedi: öngörü
+// 2,4 karoya kadar sallanıyor, fare her kıpırdadığında görüntü 1,1 karo kayıyor,
+// tehdit sayısı 2/7 eşiğinde gidip gelince yakınlık pompalıyordu. Şimdi öngörü
+// kısa ve yavaş, nişan eğilimi küçük, ölü bölge geniş, yakınlık yavaş ve
+// bağlamı histerezisli.
+const ZOOM_RATE = 1.3;
 /** Dead-zone half extents (world px). */
-const DEAD_X = 6;
-const DEAD_Y = 5;
+const DEAD_X = 10;
+const DEAD_Y = 8;
 /** Lookahead: seconds of the hero's velocity, capped. */
-const LOOK_SECONDS = 0.32;
-const LOOK_MAX = 2.4 * T;
-const LOOK_RATE = 3.5;
-const AIM_BIAS = 1.1 * T;
+const LOOK_SECONDS = 0.16;
+const LOOK_MAX = 1.1 * T;
+const LOOK_RATE = 1.8;
+const AIM_BIAS = 0.35 * T;
+/** Seconds the fight context is held after the threat drops (no zoom pumping). */
+const CTX_HOLD = 2.2;
 /** Teammates within this (world px) are framed at the normal zoom floor. */
 export const FRAME_RANGE = 15 * T;
 /**
@@ -81,7 +88,7 @@ const ZOOM_MIN = 0.8;
 const PARTY_ZOOM_SHARE = 0.6;
 const PARTY_ZOOM_ABS = 0.62;
 /** Zooming OUT to fit the party is slower than zooming in (no pumping as people run about). */
-const ZOOM_OUT_RATE = 1.6;
+const ZOOM_OUT_RATE = 0.95;
 const ZOOM_MAX = 1.6;
 /** A jump this long (floor change, revive teleport) snaps instead of panning. */
 const SNAP_DIST = 14 * T;
@@ -173,6 +180,9 @@ export class Camera {
   private roomKey = -1;
   private entryT = 0;
   private threat = 0;
+  /** Threat level the zoom context uses: rises at once, falls after CTX_HOLD. */
+  private ctxThreat = 0;
+  private ctxHoldT = 0;
 
   // Zoom
   private _zoom = 1;
@@ -628,9 +638,13 @@ export class Camera {
 
     // --- zoom: base × context × pinch, then pull back to fit the group ---
     const bossCtx = this._inBossRoom || this.arenaOn || bossNear;
+    // [calm-camera] Context threat: up immediately, down only after a calm hold.
+    const tlv = this.threat >= 7 ? 2 : this.threat >= 2 ? 1 : 0;
+    if (tlv >= this.ctxThreat || this.snapPending) { this.ctxThreat = tlv; this.ctxHoldT = CTX_HOLD; }
+    else { this.ctxHoldT -= dt; if (this.ctxHoldT <= 0) { this.ctxThreat = tlv; this.ctxHoldT = CTX_HOLD; } }
     let ctx = bossCtx ? CTX_BOSS
-      : this.threat >= 7 ? CTX_BIG_FIGHT
-      : this.threat >= 2 ? CTX_FIGHT
+      : this.ctxThreat === 2 ? CTX_BIG_FIGHT
+      : this.ctxThreat === 1 ? CTX_FIGHT
       : CTX_EXPLORE;
     // [camera-party] Party size × spread: 2 heroes a third of the way, 4 all of it.
     let partyK = 0;
@@ -638,7 +652,7 @@ export class Camera {
       const ext = Math.max(maxX - minX, maxY - minY);
       const sk = Math.max(0, Math.min(1, (ext - PARTY_SPREAD_LO) / (PARTY_SPREAD_HI - PARTY_SPREAD_LO)));
       partyK = Math.min(1, framed / 3) * (PARTY_SPREAD_BASE + (1 - PARTY_SPREAD_BASE) * sk) * this.partyStrength;
-      const party = bossCtx ? CTX_BOSS_PARTY : this.threat >= 7 ? CTX_BIG_FIGHT_PARTY : CTX_FIGHT_PARTY;
+      const party = bossCtx ? CTX_BOSS_PARTY : this.ctxThreat === 2 ? CTX_BIG_FIGHT_PARTY : CTX_FIGHT_PARTY;
       ctx += (party - ctx) * partyK;
     }
     this._partyFight = partyK;
@@ -727,9 +741,9 @@ export class Camera {
       // A boss arena bigger than the view still pulls harder than a room:
       // the fight is in there, not in the corridor beside it.
       const bigX = this.arenaOn ? ARENA_LEAN : 0.12, bigY = this.arenaOn ? ARENA_LEAN : 0.1;
-      if (rw + 2 * T <= halfW * 2) tx += (rx + rw / 2 - tx) * 0.45;
+      if (rw + 2 * T <= halfW * 2) tx += (rx + rw / 2 - tx) * 0.32;
       else if (rw > 0) tx += (rx + rw / 2 - tx) * bigX;
-      if (rh + 2 * T <= halfH * 2) ty += (ry + rh / 2 - ty) * 0.4;
+      if (rh + 2 * T <= halfH * 2) ty += (ry + rh / 2 - ty) * 0.28;
       else if (rh > 0) ty += (ry + rh / 2 - ty) * bigY;
     }
     if (this.touchOn || arenaFrame) {
@@ -835,8 +849,10 @@ export class Camera {
     const fadeOut = 1 - progress * progress * progress;
     const amp = s.intensity * fadeOut;
     const t = s.elapsed * 0.001;
-    s.offsetX = Math.sin(t * 25) * amp + (Math.random() - 0.5) * amp * 0.3;
-    s.offsetY = Math.cos(t * 32.5) * amp + (Math.random() - 0.5) * amp * 0.3;
+    // Smooth, frame-rate independent wobble (the per-frame random term was a
+    // white-noise buzz at 144/240 Hz and a coarse jolt at 30 Hz).
+    s.offsetX = (Math.sin(t * 25) + 0.35 * Math.sin(t * 61 + 1.3)) * amp * 0.75;
+    s.offsetY = (Math.cos(t * 32.5) + 0.35 * Math.sin(t * 47 + 0.7)) * amp * 0.75;
   }
 
   // ===== output =====
@@ -927,7 +943,7 @@ export class Camera {
 const SHAKE_BUDGET = 14;
 const SHAKE_DRAIN = 9;
 /** Hard cap on shake amplitude (logical px). */
-const SHAKE_MAX = 6;
+const SHAKE_MAX = 4.5;
 /** Share of the half-view the camera may look past the map's edge. */
 const OVERSCROLL = 0.42;
 /**

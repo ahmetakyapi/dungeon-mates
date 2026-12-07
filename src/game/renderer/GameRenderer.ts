@@ -68,7 +68,10 @@ const LOGICAL_LONG_MAX = 640;
 // (see `heroOverlay`), so the chibis stay crisp on every tier.
 const QUALITY_PRESETS = {
   low: {
-    particles: true, ambientParticles: false, fogSimple: true, fpsCap: 30, fpsCapDesktop: 30, particleMax: 128,
+    // [fps] Desktop low ran at 30 fps — on a 144/240 Hz screen that read as a
+    // constant stutter. Desktop low now aims at 60 (a whole divisor of every
+    // common refresh rate: 120 → 60, 144 → 72, 240 → 60); weak phones keep 30.
+    particles: true, ambientParticles: false, fogSimple: true, fpsCap: 30, fpsCapDesktop: 60, particleMax: 128,
     effects: false, lightMap: true, lightSoft: false, ambient: false,
     bloom: 0, colorGrade: false, torchFlicker: false, shadowDynamic: false, grain: false,
   },
@@ -88,6 +91,8 @@ const QUALITY_PRESETS = {
 
 type QualityLevel = keyof typeof QUALITY_PRESETS;
 
+/** [fps] Uncapped tiers are judged against this frame rate at most (Quality governor). */
+const HIGH_REFRESH_TARGET = 120;
 /** [camera-party] Share of the party-fight pull-back a phone takes (Camera.setPartyStrength). */
 const PHONE_PARTY_STRENGTH = 0.55;
 /** [perf] Phone, low tier: backing density of the visible (text + hero overlay) canvas. */
@@ -491,6 +496,10 @@ export class GameRenderer {
   private fogGrid: FogState[][] = [];
   private animFrame = 0;
   private animTimer = 0;
+  /** True on the display frame where animFrame advanced (8 Hz emitters key off it). */
+  private animStep = false;
+  /** Fixed-rate clock for per-frame particle emitters (s). */
+  private emitClock = 0;
   private lastTime = 0;
   private firstRender = true;
   // [camera-guide] in-world guidance (objective chevron, door glints, aggro pops, teammate arrows)
@@ -1685,9 +1694,13 @@ export class GameRenderer {
 
     // Update animation frame (8 fps for pixel art)
     this.animTimer += dt;
+    this.animStep = false;
     if (this.animTimer >= 0.125) {
       this.animTimer -= 0.125;
+      // A long frame (tab hidden, hitch) must not leave a backlog of steps.
+      if (this.animTimer > 0.125) this.animTimer = 0;
       this.animFrame++;
+      this.animStep = true;
     }
 
     // Resize canvas to fill container
@@ -1715,7 +1728,10 @@ export class GameRenderer {
       for (let i = 0; i < playersArr.length; i++) {
         const p = playersArr[i];
         if (p.id === localPlayerId || !p.alive) continue;
-        this.camera.addFramePoint(p.position.x, p.position.y);
+        // [smooth] Drawn (interpolated) position: the 20 Hz server step made the
+        // group centre — and so the whole view — judder in co-op.
+        const fp = this.prevEntityPositions.get(p.id) ?? p.position;
+        this.camera.addFramePoint(fp.x, fp.y);
       }
       for (let i = 0; i < monstersArr.length; i++) {
         const m = monstersArr[i];
@@ -1742,10 +1758,11 @@ export class GameRenderer {
       if (bossM) {
         // Centre of its box, and the top of its painted body (bosses stand > 4 tiles tall).
         const bs = MONSTER_STATS[bossM.type].size;
+        const bp = this.prevEntityPositions.get(bossM.id) ?? bossM.position;
         const topT = bossM.type.startsWith('boss_')
-          ? bossM.position.y + bs - monsterArtHeight(true, Math.floor(TILE_SIZE * bs)) / TILE_SIZE
-          : bossM.position.y;
-        this.camera.setBossPoint(bossM.position.x + bs / 2, bossM.position.y + bs / 2, topT);
+          ? bp.y + bs - monsterArtHeight(true, Math.floor(TILE_SIZE * bs)) / TILE_SIZE
+          : bp.y;
+        this.camera.setBossPoint(bp.x + bs / 2, bp.y + bs / 2, topT);
       }
       this.camera.setThreat(this.threatNear);
       if (this.firstRender) {
@@ -1821,8 +1838,14 @@ export class GameRenderer {
         }
       }
 
+      // [fps] Per-frame emitters run on a fixed 60 Hz clock: at 144/240 Hz they
+      // emitted 2.4-4× the particles (and cost), at 30 Hz half.
+      this.emitClock += dt;
+      if (this.emitClock > 0.1) this.emitClock = 0.1;
+      const emitNow = this.emitClock >= 1 / 60;
+      if (emitNow) this.emitClock -= 1 / 60;
       // Boss aura particles
-      if (isBossPhase) {
+      if (isBossPhase && emitNow) {
         for (let i = 0; i < monstersArr.length; i++) {
           const m = monstersArr[i];
           if (m.type === 'boss_demon' && m.alive) {
@@ -1837,7 +1860,7 @@ export class GameRenderer {
       this.updateTorchParticles(state);
 
       // Projectile trail particles
-      this.emitProjectileTrails(projectilesArr);
+      if (emitNow) this.emitProjectileTrails(projectilesArr);
     }
 
     // Decay screen flash
@@ -2372,7 +2395,10 @@ export class GameRenderer {
     // Auto-quality (Quality.ts): the drawn-frame gap against the tier's target.
     const frameTime = performance.now() - frameStart;
     const capNow = this.isMobile ? preset.fpsCap : preset.fpsCapDesktop;
-    const expected = Math.max(this.vsyncMs, capNow > 0 ? 1000 / capNow : 0);
+    // [fps] An uncapped tier is judged against at most 120 fps: on a 165/240 Hz
+    // screen the refresh period (4-6 ms) is a bonus, not a bar — judged against
+    // it, a PC that drew 150 fps was marked "late" and dropped to the low tier.
+    const expected = Math.max(this.vsyncMs, capNow > 0 ? 1000 / capNow : 1000 / HIGH_REFRESH_TARGET);
     const nextTier = this.governor.sample(frameTime, sinceLast, expected, now);
     if (nextTier) this.applyTier(nextTier);
   }
@@ -2736,7 +2762,7 @@ export class GameRenderer {
       // (renderTorchFlames), so the ambient multiply cannot dim a light source.
 
       // Occasional torch spark particle during bright flicker peaks
-      if (flickerEnabled && preset.particles && flicker > 1.12 && (this.animFrame + i * 11) % 7 === 0 && this.fogGrid[torch.ty]?.[torch.tx] === 2) {
+      if (flickerEnabled && preset.particles && flicker > 1.12 && this.animStep && (this.animFrame + i * 11) % 7 === 0 && this.fogGrid[torch.ty]?.[torch.tx] === 2) {
         this.particles.emitTorchSpark(torch.x, torch.y - 8);
       }
     }
@@ -2831,8 +2857,9 @@ export class GameRenderer {
       this.rebuildTorchCache(state);
     }
 
-    // Emit torch flame particles (only for visible torches, throttled)
-    if (this.animFrame % 2 === 0) {
+    // Emit torch flame particles (only for visible torches, throttled — once per
+    // anim step, not every display frame of it: 4× the flames at 240 Hz)
+    if (this.animStep && this.animFrame % 2 === 0) {
       const camX = this.camera.scrollX;
       const camY = this.camera.scrollY;
       for (let i = 0; i < this.torchPositions.length; i++) {
@@ -3375,7 +3402,7 @@ export class GameRenderer {
           const la = def.rarity === 'common' ? this.lootLabelAlpha(loot.position.x, loot.position.y) : 1;
           if (la > 0) this.worldText.push(TextKind.Item, wx - camX + TILE_SIZE / 2, wy - camY - 17, 4, def.name, rarityColor, '#05060b', la);
         }
-        if (preset.particles && this.animFrame % 6 === i % 6) {
+        if (preset.particles && this.animStep && this.animFrame % 6 === i % 6) {
           this.particles.emitLootGlow(wx + TILE_SIZE / 2, wy, rarityColor);
         }
         continue;
@@ -3419,7 +3446,7 @@ export class GameRenderer {
       }
 
       // Loot glow particle (throttled: 1 per loot every 4 anim frames)
-      if (preset.particles && this.animFrame % 4 === i % 4) {
+      if (preset.particles && this.animStep && this.animFrame % 4 === i % 4) {
         const lootColor = lootInfo?.color ?? '#fbbf24';
         this.particles.emitLootGlow(wx + TILE_SIZE / 2, wy, lootColor);
       }
@@ -3820,9 +3847,9 @@ export class GameRenderer {
       // Monster-specific particle effects (throttled)
       // World coordinates: these used to be passed screen coordinates, so the
       // spores and leg-dust appeared far from the monster.
-      if (monster.type === 'mushroom' && this.animFrame % 6 === 0) {
+      if (monster.type === 'mushroom' && this.animStep && this.animFrame % 6 === 0) {
         this.particles.emitPoisonCloud(wx + renderSize / 2, wy + renderSize * 0.3);
-      } else if (monster.type === 'spider' && this.animFrame % 4 === 0) {
+      } else if (monster.type === 'spider' && this.animStep && this.animFrame % 4 === 0) {
         this.particles.emitSpiderLegs(wx + renderSize / 2, wy + renderSize);
       }
 

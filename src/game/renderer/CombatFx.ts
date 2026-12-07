@@ -396,7 +396,7 @@ export class CombatFx {
         this.kVR[i] *= 0.45;
         if (Math.abs(this.kVY[i]) < 12) { this.kVY[i] = 0; this.kGrav[i] = 0; this.kVX[i] *= 0.6; }
       }
-      if (this.kGhost[i] === 1) { this.kVX[i] *= 0.97; }
+      if (this.kGhost[i] === 1) { this.kVX[i] *= Math.pow(0.97, dt * 60); }
     }
     this.live = any;
   }

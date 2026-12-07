@@ -325,18 +325,23 @@ export class TouchControls {
 
     // Button press animations
     const pressTarget = (id: number | null) => (id !== null ? 1 : 0);
-    this.attackPressAnim += (pressTarget(this.state.attackId) - this.attackPressAnim) * 0.3;
-    this.skillPressAnim += (pressTarget(this.state.skillId) - this.skillPressAnim) * 0.3;
-    this.interactPressAnim += (pressTarget(this.state.interactId) - this.interactPressAnim) * 0.3;
+    // [fps] Per-60-Hz-frame rates turned into time constants: the press flash
+    // was 4× quicker at 240 Hz and sluggish at 30.
+    const k30 = 1 - Math.pow(0.7, dt * 60);
+    const k18 = 1 - Math.pow(0.82, dt * 60);
+    const k25 = 1 - Math.pow(0.75, dt * 60);
+    this.attackPressAnim += (pressTarget(this.state.attackId) - this.attackPressAnim) * k30;
+    this.skillPressAnim += (pressTarget(this.state.skillId) - this.skillPressAnim) * k30;
+    this.interactPressAnim += (pressTarget(this.state.interactId) - this.interactPressAnim) * k30;
     // Dodge and ultimate are one-shot taps rather than held buttons, so their
     // press flash just decays back to rest.
-    this.dodgePressAnim += (0 - this.dodgePressAnim) * 0.18;
-    this.ultimatePressAnim += (0 - this.ultimatePressAnim) * 0.18;
-    this.skill2PressAnim += (0 - this.skill2PressAnim) * 0.18;
+    this.dodgePressAnim -= this.dodgePressAnim * k18;
+    this.ultimatePressAnim -= this.ultimatePressAnim * k18;
+    this.skill2PressAnim -= this.skill2PressAnim * k18;
 
     // Joystick active fade
     const joystickTarget = this.state.joystickId !== null ? 1 : 0;
-    this.joystickActiveAnim += (joystickTarget - this.joystickActiveAnim) * 0.25;
+    this.joystickActiveAnim += (joystickTarget - this.joystickActiveAnim) * k25;
 
     // Ready pulse timer (for attack/skill ready glow)
     this.readyPulseTimer += dt * 3;

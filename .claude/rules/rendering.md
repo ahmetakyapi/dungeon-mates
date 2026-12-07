@@ -65,13 +65,18 @@ Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
 - **Yakınlık**: kritik sönümlü yay (`zoomVel`, aynı ~3/hız sn oturma): dövüşe girip çıkarken ve arenada sarsılmaz.
 - **Sis**: karo başına yumuşar (`fogA`): yeni görülen yer `FOG_REVEAL_MS` 160'ta açılır, geride kalan `FOG_COVER_MS` 380'de
   kararır; yeni katta her şey kapalıdan başlar.
+- **Kare hızından bağımsızlık** (`[fps]`): 30/60/144/240 Hz aynı görünür. Kare başına yayıcılar (mermi izi, boss aurası) sabit
+  60 Hz saatte (`emitClock`), `animFrame % N` yayıcıları yalnız adımın ilk karesinde (`animStep`; eskiden 240 Hz'de 4 kat parçacık);
+  kare başına sönümler `Math.pow(k, dt*60)`. Masaüstü düşük kademe 60 fps'e sınırlı (30'du), telefon düşük 30. Sınırsız kademe
+  yöneticide en çok 120 fps'e göre ölçülür (`HIGH_REFRESH_TARGET`; 240 Hz ekranda 4 ms'ye göre ölçülen PC düşük kademeye, 30 fps'e iniyordu).
+  Masaüstü 8 çekirdekten azsa orta kademeden başlar.
 - Ölçüm: tarayıcıda yürürken kahramanın ekrandaki titremesi (kare başına ikinci fark) ve kaydırma adımı; tarayıcısız
   `npm run check:camera` → "Varlık ara değerlemesi".
 
 ## Kamera
 
 **Kamera** (`renderer/Camera.ts`, merkez tabanlı: `cx/cy` ekran ortasındaki dünya noktası, yakınlık
-merkez etrafında): hız öngörüsü + nişan eğilimi, 6×5 px ölü bölge, takım çerçevesi (`addFramePoint`:
+merkez etrafında): hız öngörüsü + nişan eğilimi, 10×8 px ölü bölge (`[calm-camera]`: oyuncu "kamera çok hareket ediyor, başım dönüyor" dedi — öngörü en çok 1,1 karo / 0,16 sn, nişan eğilimi 0,35 karo, takip `FOLLOW_RATE` 5,5, yakınlık yayı yavaş ve dövüş bağlamı tehdit düşünce `CTX_HOLD` 2,2 sn tutulur, sarsıntı en çok 4,5 px ve kare hızından bağımsız; takım/boss çerçeve noktaları ara değerlenmiş konumdan), takım çerçevesi (`addFramePoint`:
 15 karoya kadar normal taban, 30 karoya kadar `FRAME_RANGE_WIDE` — takım dağılınca yakınlık taban yakınlığın
 %60'ına kadar yavaşça açılır, grup sığıyorsa ortası çerçevelenir, sığmıyorsa yerel kahraman önce; daha uzaktakine
 kenar oku), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.86; **takım dövüşü** `[camera-party]`: çerçevedeki

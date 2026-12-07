@@ -54,7 +54,10 @@ export function estimateTier(isMobile: boolean): QualityTier {
     return 'medium';
   }
   if (cores <= 2 || (mem !== undefined && mem <= 2)) return 'low';
-  if (cores <= 4 || (mem !== undefined && mem <= 4)) return 'medium';
+  // [fps] Start a notch lower: high is earned by the governor (it climbs in a
+  // few calm seconds) instead of a mid-range laptop starting there and
+  // stuttering through the first fight before it gives way.
+  if (cores < 8 || (mem !== undefined && mem <= 4)) return 'medium';
   // Very large screens fill more pixels per frame at the same tier.
   if (scr > 3840 * 2160 && cores < 8) return 'medium';
   return 'high';

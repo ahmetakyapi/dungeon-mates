@@ -259,7 +259,8 @@ export function useGameLoop({
         return;
       }
 
-      const dt = (time - lastTimeRef.current) / 1000;
+      // Clamped: a hitch or a background tab must not fling touch animations.
+      const dt = Math.min(0.1, Math.max(0, (time - lastTimeRef.current) / 1000));
       lastTimeRef.current = time;
 
       // FPS counter.
