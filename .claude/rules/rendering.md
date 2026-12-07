@@ -41,6 +41,12 @@ yarışında ikinci renderer ve tam ekran 3× dokunma tuvali DOM'da kalıyordu (
 için bench kademeyi URL'den de sabitler (`?perf=1&quality=high`) ve ısınmadan sonra yeniden kilitler; bench "Sonra Seç" ile
 kart şeridini kapatır (eskiden tek kişide açık şerit dünyayı durduruyordu; artık yalnız elle açılan şerit durdurur). Kamera yakınlığı ve kademe inişi tarayıcısız
 denetlenir: `npm run check:camera`.
+**Kare çöpü** (`[perf]`, 7 Ara 2026, `bench --profile` ile ölçüldü): boss sahnesinde ~19 MB/sn ayırmanın en büyük payı
+`SpriteRenderer.drawTile`'ın her karo için her karede kurduğu dize önbellek anahtarıydı (~5 MB/sn); anahtar artık sayı
+(`TILE_TYPE_INDEX` × alanlar; kat teması ve doku sürümü önbelleği temizler, anahtara girmez). Kare başına dolaşılan
+Map'ler `for (const [id, v] of map)` yerine `keys()` + `get` ile (giriş dizisi yok: `detectHpChanges`, `Interp.sweep`, `ClassFx`,
+`cues`, `tickFlashTimers`). Kalan ayırmanın çoğu tuval çağrılarına giden kesirli sayıların kutulanması ve React HUD'u: genç
+nesil, ucuz. Boss masaüstü 19 → 13 MB/sn.
 
 ## Akıcılık (konum, kamera, yürüyüş)
 
@@ -154,7 +160,8 @@ ipuçları (WASD / Boşluk / Q; `dm-guide-hints-v1`, bir kez). Etkileşim vurgus
 görülmeyen bir kıymıktı); sakinken rota ekrandan çıktığı yerde ekran kenarında hedef rengi disk + ok + hap
 ("Sıradaki Oda · 2 oda", "Merdiven", "Boss Kapısı"; oda sayısı rotanın girdiği odalar) — `renderObjectiveEdge`, GameRenderer'da
 tek satır kanca; HUD sütunlarının, koç kartının (`hudBand.card`), kart şeridinin (`foot`), dokunma kontrollerinin ve köşe
-haritasının (`hudBand.map`, Minimap yazar) dışında, masaüstünde aksiyon çubuğu + koçun üstünde (alt %21). Temizlenmemiş odaya
+haritasının (`hudBand.map`, Minimap yazar) dışında, masaüstünde aksiyon çubuğu + koçun üstünde (alt %21); yerel kahramanın başına
+`EDGE_HERO_CLEAR` (30 px) yakınsa söner (kahraman üst kenardayken hap ad etiketine biniyordu; yerdeki ok yolu zaten gösterir). Temizlenmemiş odaya
 açılan kapı eşiğinde kor havuzu + içeri ok (sakinlik çarpanı `calmK`: dövüşte sıfır). Hedef ve yürüme rotası
 `game/guide-state.ts`'e yazılır (sabit `Int16Array`, `version`); harita aynı rotayı çizer. "Yön İşaretleri" tercihi
 (`dm-guide-on`, varsayılan açık; harita penceresinde anahtar) ok, kenar işareti, kapı parıltısı ve harita rotasını kapatır;

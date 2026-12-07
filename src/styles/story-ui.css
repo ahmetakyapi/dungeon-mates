@@ -87,6 +87,19 @@
 .st-act-name { font-size: clamp(28px, 4.2vw, 44px); line-height: 1.05; color: var(--gu-torch); text-shadow: 0 0 36px rgba(255, 184, 92, 0.28); }
 .st-act-rule { height: 1px; width: 140px; background: linear-gradient(90deg, transparent, var(--gu-torch), transparent); }
 
+/* Dövüşte (`html[data-dm-combat]`, HUD yazar) perde kartı ince bir şeride iner: yalnız perde ve ad,
+   yarı saydam. Tam kart (soru + açılış satırı) dar boss odasında boss'un ve takımın üstünü ~4 sn
+   örtüyordu; kamera onu `hudBand.card` ile atlatamıyordu (oda kenarı kıskacı). Soru anlatıcıyla yine duyulur. */
+html[data-dm-combat] .st-act .st-banner-card {
+  flex-direction: row; gap: 10px; padding: 6px 16px 7px;
+  background: rgba(11, 10, 12, 0.62);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+html[data-dm-combat] .st-act .st-line,
+html[data-dm-combat] .st-act .st-hide-short,
+html[data-dm-combat] .st-act .st-act-rule { display: none !important; }
+html[data-dm-combat] .st-act .st-act-name { font-size: 24px; text-shadow: none; }
+
 /* --- Boss düştü ------------------------------------------------------------- */
 .st-fall-name { position: relative; display: inline-block; font-size: clamp(22px, 3.2vw, 32px); color: var(--gu-parch); }
 .st-fall-strike {

@@ -50,6 +50,10 @@ const DOOR_EMBER = '#ff6a3d';
 const DOOR_EMBER_HI = '#ffc9a0';
 /** Seconds without a fight before the chevron appears, and how long it stays strong. */
 const CALM_DELAY = 1.1;
+/** [guide] Edge marker vs the local hero: head height above the tile (logical px), clear radius, fade width. */
+const EDGE_HERO_HEAD = 14;
+const EDGE_HERO_CLEAR = 30;
+const EDGE_HERO_FADE = 26;
 const CALM_STRONG = 7;
 const MAX_POPS = 12;
 const POP_TIME = 0.75;
@@ -646,10 +650,17 @@ export class GameGuide {
     }
     ey = Math.min(viewH - m, Math.max(m, ey));
     ex = Math.min(viewW - m, Math.max(m, ex));
+    // [guide] Hero right at the edge (the party framed under the top band): the
+    // marker and its pill landed on the hero's head and name tag. The ground
+    // chevrons already point the way there, so the marker fades out near the hero.
+    const hsx = camera.screenX(this.heroX * T + T / 2), hsy = camera.screenY(this.heroY * T) - EDGE_HERO_HEAD;
+    const near = Math.hypot(ex - hsx, ey - hsy);
+    const heroFade = Math.min(1, Math.max(0, (near - EDGE_HERO_CLEAR) / EDGE_HERO_FADE));
+    if (heroFade <= 0.02) return;
 
     const a = Math.atan2(py - ey, px - ex);
     const color = OBJ_COLOR[this.objKind];
-    const alpha = this.edgeAlpha;
+    const alpha = this.edgeAlpha * heroFade;
     const t = this.time;
     // Arrow nub.
     ctx.save();

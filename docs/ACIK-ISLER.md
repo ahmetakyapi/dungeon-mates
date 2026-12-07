@@ -19,6 +19,12 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
 
 ## Açık Kalanlar
 
+- [ ] **Oynanış/performans gözlem turu** (7 Ara 2026): `bench --profile` ile bakıldı. Yapıldı: karo önbellek anahtarı dizeden
+      sayıya (boss masaüstü ayırma 19 → 13 MB/sn), kare başı Map dolaşımları giriş dizisiz, perde kartı dövüşte ince şerit
+      (boss odasında boss'u ve takımı örtüyordu), yön işareti kahramanın başında söner. Kalan: Kuşatma 17. dalga telefonda
+      ~27 fps (başsız tarayıcı, yazılım çizimi; gerçek telefonda ölçülmedi) ve kare başı ~7,5 KB durum (canavar konumu +
+      hızı + kimlik; istemci hızı kullanıyor); canavar kimlikleri kısaltılırsa ~%20 iner. Boss üstünde savaş sözleri
+      ("Patlama!", "Çapraz Ateş", "Kırılma!") dört kişide üst üste yığılabiliyor.
 - [x] **Dokunmatik yetenek vurgusu** (7 Ara 2026): `TouchControls` `[touch-ready]` — bekleme bitince düğme yaylanır ve
       halka açılır (E, C, takla), Ulti dolunca altın ışınlar. Gerçek telefonda hissi denenmedi.
 - [ ] **Akıcılık turu gerçek cihazda denenmedi** (7 Ara 2026): takla, sakin kamera, gövde 0,34, köşe kaydırma, kare hızı
