@@ -9,14 +9,20 @@
 //
 // Sürekli kalsın diye: yeni anlık görüntü gelince eski model ile yeni modelin
 // bu andaki farkı `off`a eklenir ve `OFF_TAU_MS` ile söner; büyük sapma (ışınlanma,
-// kat değişimi) anında kabul edilir. Takla, sersemleme, geri itme ve vuruş donması
-// sırasında tahmin yapılmaz: son sunucu konumu hızıyla kısa süre ileri taşınır,
-// geçiş yine `off` ile yumuşar. Bellek ayırmaz.
+// kat değişimi) anında kabul edilir. Takla (Q) da tahmin edilir: bekleme ve mana
+// yetiyorsa basıldığı karede başlar, sunucunun eğrisiyle (`DODGE_SPEED_CURVE`)
+// yürür; sunucu onaylayınca pencere onun tick'ine oturur, reddederse düzeltme
+// yayı geri alır. Sersemleme, geri itme ve vuruş donması sırasında tahmin
+// yapılmaz: son sunucu konumu hızıyla kısa süre ileri taşınır, geçiş yine `off`
+// ile yumuşar. Bellek ayırmaz.
 // ==========================================
 
 import type { Direction, PlayerState, TileType } from '../../../shared/types';
 import { CLASS_STATS } from '../../../shared/types';
-import { PLAYER_BODY_RADIUS, PLAYER_SPEED, SPRINT_SPEED_MULT, TICK_MS, TICK_RATE } from '../../../shared/constants';
+import {
+  DODGE_COOLDOWN_TICKS, DODGE_DURATION_TICKS, DODGE_MANA_COST, DODGE_SPEED_CURVE, DODGE_SPEED_MULT,
+  PLAYER_BODY_RADIUS, PLAYER_SPEED, SPRINT_SPEED_MULT, TICK_MS, TICK_RATE,
+} from '../../../shared/constants';
 import { moveBody } from '../../../shared/movement';
 import { inputLog } from '../inputLog';
 
@@ -42,9 +48,15 @@ const CLOCK_SINK = 0.003;
 
 const SIZE = 128;
 
+/** The roll moves for the curve's ticks; the pose and i-frames last the whole roll. */
+const DODGE_MOVE_MS = DODGE_SPEED_CURVE.length * TICK_MS;
+const DODGE_POSE_MS = DODGE_DURATION_TICKS * TICK_MS;
+const DODGE_CD_MS = DODGE_COOLDOWN_TICKS * TICK_MS;
+
 /** What the predictor reads of the local hero. */
 export type PredictedHero = Pick<PlayerState, 'id' | 'class' | 'alive' | 'ghost' | 'dodging' | 'stunTicks'
-  | 'knockbackTicks' | 'hitStopTicks' | 'sprinting' | 'position' | 'velocity' | 'inputSeq'>;
+  | 'knockbackTicks' | 'hitStopTicks' | 'sprinting' | 'position' | 'velocity' | 'inputSeq'
+  | 'dodgeCooldownTicks' | 'mana' | 'facing'>;
 
 export class LocalPredictor {
   readonly out = { x: 0, y: 0 };
@@ -62,8 +74,16 @@ export class LocalPredictor {
   private unit = 0;
   private playerId = '';
   private mx = 0; private my = 0;
+  // [predict] The roll: input seq that carried it, client start time while only
+  // predicted, the server tick that started it once confirmed, its direction.
+  private dSeq = -1; private dT0 = 0; private dTick = -1; private dX = 0; private dY = 0;
+  /** Newest input seq already looked at for a roll press. */
+  private dScan = 0;
+  /** The local hero is rolling now (pose), predicted or confirmed. */
+  dodging = false;
 
   reset(): void {
+    this.dSeq = -1; this.dTick = -1; this.dodging = false;
     this.has = false;
     this.tick = -1;
     this.offX = this.offY = this.offVX = this.offVY = 0;
@@ -93,7 +113,12 @@ export class LocalPredictor {
       this.vx = (p.velocity?.x ?? 0) * TICK_RATE; this.vy = (p.velocity?.y ?? 0) * TICK_RATE;
       this.arr = arrivedAt;
       this.ack = p.inputSeq ?? -1;
-      this.eligible = p.alive && !p.ghost && !p.dodging && p.stunTicks <= 0
+      // The server has used the roll input: it either rolls (the window moves to
+      // its tick) or it refused (cooldown/mana we could not see): drop the guess.
+      if (this.dSeq >= 0 && this.dTick < 0 && this.ack >= this.dSeq) {
+        if (p.dodging) this.dTick = tick; else this.dSeq = -1;
+      }
+      this.eligible = p.alive && !p.ghost && (!p.dodging || this.dTick >= 0) && p.stunTicks <= 0
         && (p.knockbackTicks ?? 0) <= 0 && (p.hitStopTicks ?? 0) <= 0 && this.ack >= 0;
       const ai = this.find(this.ack);
       if (ai < 0) this.eligible = false;
@@ -104,7 +129,7 @@ export class LocalPredictor {
         this.lastAckSeen = this.ack;
       }
       // Learn the speed unit from what the server actually did with the acked input.
-      if (this.eligible && ai >= 0) {
+      if (this.eligible && ai >= 0 && !p.dodging) {
         const ix = inputLog.dx[ai], iy = inputLog.dy[ai];
         const m = Math.sqrt(ix * ix + iy * iy);
         const sp = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
@@ -144,6 +169,13 @@ export class LocalPredictor {
 
     // The envelope sinks slowly, so it follows a link that got slower.
     this.clock -= dtMs * CLOCK_SINK;
+    this.scanRoll(p);
+    if (this.dSeq >= 0) {
+      const ws = this.rollStart();
+      this.dodging = now >= ws && now < ws + DODGE_POSE_MS;
+    } else {
+      this.dodging = false;
+    }
     this.model(now, tiles);
     // Critically damped: a correction eases in and out instead of adding a
     // sudden burst of speed (an exponential decay surged ~20% for a few frames).
@@ -152,6 +184,9 @@ export class LocalPredictor {
     // dragged the hero visibly backwards after every stop.
     let moving = false;
     if (inputLog.n > 0) { const i = inputLog.at(0); moving = Math.abs(inputLog.dx[i]) + Math.abs(inputLog.dy[i]) > 0.1; }
+    // A roll moves the hero whatever the stick says: correct at walking pace,
+    // and a little past its end (the server's last roll tick lands then).
+    if (this.dSeq >= 0 && now < this.rollStart() + DODGE_POSE_MS + TICK_MS * 4) moving = true;
     const w = moving ? OFF_W : OFF_W_STILL;
     let left = Math.min(dtMs, 100) * 0.001;
     while (left > 0) {
@@ -179,6 +214,8 @@ export class LocalPredictor {
       return;
     }
     const ack = this.ack;
+    const ws = this.dSeq >= 0 ? this.rollStart() : 1e18;
+    const we = ws + DODGE_MOVE_MS;
     let t = this.tS;
     if (now - t > MAX_REPLAY_MS) t = now - MAX_REPLAY_MS;
     const pos = this.pos;
@@ -198,18 +235,85 @@ export class LocalPredictor {
       if (end <= start) continue;
       let dx = inputLog.dx[i], dy = inputLog.dy[i];
       const m = Math.sqrt(dx * dx + dy * dy);
-      if (m < 1e-3) continue;
       if (m > 1) { dx /= m; dy /= m; }
       const moving = Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1;
       const speed = this.unit * (inputLog.sprint[i] && moving ? SPRINT_SPEED_MULT : 1);
-      let span = end - start;
-      while (span > 0) {
-        const h = span > SUB_MS ? SUB_MS : span;
-        moveBody(tiles, pos, dx, dy, speed * h * 0.001, PLAYER_BODY_RADIUS);
-        span -= h;
-      }
+      // Walk before the roll, roll (its own direction, sprint off), walk after.
+      const b = end < ws ? end : ws;
+      if (m >= 1e-3 && b > start) this.walk(tiles, pos, dx, dy, speed, start, b);
+      const ra = start > ws ? start : ws, rb = end < we ? end : we;
+      if (rb > ra) this.roll(tiles, pos, ws, ra, rb);
+      const wa = start > we ? start : we;
+      if (m >= 1e-3 && end > wa) this.walk(tiles, pos, dx, dy, speed, wa, end);
     }
     this.mx = pos.x; this.my = pos.y;
+  }
+
+  /** Walk [a, b) ms in SUB_MS steps. */
+  private walk(tiles: TileType[][], pos: { x: number; y: number }, dx: number, dy: number, speed: number, a: number, b: number): void {
+    let span = b - a;
+    while (span > 0) {
+      const h = span > SUB_MS ? SUB_MS : span;
+      moveBody(tiles, pos, dx, dy, speed * h * 0.001, PLAYER_BODY_RADIUS);
+      span -= h;
+    }
+  }
+
+  /** Roll over [a, b) ms of a roll that starts at `ws`: the server's per-tick speed curve. */
+  private roll(tiles: TileType[][], pos: { x: number; y: number }, ws: number, a: number, b: number): void {
+    let t = a;
+    // Integer tick index, advanced at each boundary (a float floor() at the
+    // boundary could hand back the same tick forever).
+    let k = Math.max(0, Math.floor((a - ws) / TICK_MS));
+    let edge = ws + (k + 1) * TICK_MS;
+    while (t < b && k < DODGE_SPEED_CURVE.length) {
+      // Never cross a tick boundary inside one step: each tick has its own speed.
+      const stop = edge < b ? edge : b;
+      let h = stop - t; if (h > SUB_MS) h = SUB_MS;
+      if (h > 1e-9) {
+        moveBody(tiles, pos, this.dX, this.dY, this.unit * DODGE_SPEED_MULT * DODGE_SPEED_CURVE[k] * h * 0.001, PLAYER_BODY_RADIUS);
+        t += h;
+      }
+      if (t >= edge - 1e-9) { t = edge; k++; edge += TICK_MS; }
+      else if (h <= 1e-9) break;
+    }
+  }
+
+  /** Client time the current roll starts (ms): the server's tick once confirmed. */
+  private rollStart(): number {
+    return this.dTick >= 0 ? (this.dTick - 1) * TICK_MS + this.clock : this.dT0;
+  }
+
+  /**
+   * A roll press the server has not answered yet: start it now if the server will
+   * surely take it (cooldown over by our clock, mana enough, free to move).
+   */
+  private scanRoll(p: PredictedHero): void {
+    if (inputLog.n === 0) return;
+    const newest = inputLog.seq[inputLog.at(0)];
+    if (newest <= this.dScan) return;
+    let found = -1;
+    for (let k = 0; k < inputLog.n; k++) {
+      const i = inputLog.at(k);
+      if (inputLog.seq[i] <= this.dScan) break;
+      if (inputLog.dodge[i]) found = i; // oldest new press wins
+    }
+    this.dScan = newest;
+    if (found < 0) return;
+    if (!p.alive || p.ghost || p.stunTicks > 0 || p.mana < DODGE_MANA_COST) return;
+    const t = inputLog.t[found];
+    if (this.dSeq >= 0 && t < this.rollStart() + DODGE_CD_MS - TICK_MS) return; // our own last roll
+    if (p.dodgeCooldownTicks > 0 && this.arr + p.dodgeCooldownTicks * TICK_MS > t + TICK_MS) return;
+    let dx = inputLog.dx[found], dy = inputLog.dy[found];
+    const m = Math.sqrt(dx * dx + dy * dy);
+    if (m > 1) { dx /= m; dy /= m; }
+    if (Math.abs(dx) <= 0.1 && Math.abs(dy) <= 0.1) {
+      dx = p.facing === 'left' ? -1 : p.facing === 'right' ? 1 : 0;
+      dy = p.facing === 'up' ? -1 : p.facing === 'down' ? 1 : 0;
+    }
+    // From the press itself: starting it earlier (where the server's tick really
+    // begins) made the first frame leap.
+    this.dSeq = inputLog.seq[found]; this.dT0 = t; this.dTick = -1; this.dX = dx; this.dY = dy;
   }
 
   private readonly pos = { x: 0, y: 0 };

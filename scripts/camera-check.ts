@@ -13,7 +13,7 @@ import { InterpBuffer } from '../src/game/renderer/Interp';
 import { LocalPredictor } from '../src/game/renderer/LocalPredict';
 import { inputLog } from '../src/game/inputLog';
 import { moveBody } from '../shared/movement';
-import { PLAYER_BODY_RADIUS, PLAYER_SPEED, TICK_MS } from '../shared/constants';
+import { DODGE_DURATION_TICKS, DODGE_SPEED_CURVE, DODGE_SPEED_MULT, PLAYER_BODY_RADIUS, PLAYER_SPEED, TICK_MS } from '../shared/constants';
 import { CLASS_STATS } from '../shared/types';
 import type { TileType } from '../shared/types';
 import type { PredictedHero } from '../src/game/renderer/LocalPredict';
@@ -291,6 +291,7 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
     const p: PredictedHero = {
       id: 'me', class: 'warrior', alive: true, dodging: false, stunTicks: 0, knockbackTicks: 0, hitStopTicks: 0,
       sprinting: false, position: { x: srv.x, y: srv.y }, velocity: { x: 0, y: 0 }, inputSeq: -1,
+      dodgeCooldownTicks: 0, mana: 100, facing: 'right',
     };
     let shown = 0, have = false, cur = -1, maxStep = 0, back = 0, firstMoveAt = -1;
     const pressAt = 1000 + phase, releaseAt = 2200 + phase * 1.7;
@@ -338,6 +339,84 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
   // is absorbed as a slow creep, never a visible slide back.
   check('dururken geri kaymaz (geri hız ≤ 0,35 karo/sn)', backWorst <= 0.35, `${backWorst.toFixed(2)} karo/sn`);
   check('sonunda sunucunun konumunda durur', restWorst < 0.01, `fark ${restWorst.toFixed(3)}`);
+}
+
+// [predict] The roll (Q): pressed while standing, the server rolls on the tick
+// that takes the input, with the shared speed curve. The drawn hero must roll on
+// the press, never jump, and end where the server ends.
+{
+  section('Yerel takla tahmini');
+  const N = 40;
+  const tiles: TileType[][] = [];
+  for (let y = 0; y < N; y++) { const row: TileType[] = []; for (let x = 0; x < N; x++) row.push(x === 0 || y === 0 || x === N - 1 || y === N - 1 ? 'wall' : 'floor'); tiles.push(row); }
+  const UNIT = CLASS_STATS.warrior.speed * PLAYER_SPEED;
+  let firstWorst = 0, stepWorst = 0, restWorst = 0, poseLate = 0, refusedRest = 0;
+  for (const [phase, refuse] of [[0, false], [13, false], [27, false], [41, false], [7, true]] as const) {
+    const LAT = 40;
+    inputLog.reset();
+    const pred = new LocalPredictor();
+    const srv = { x: 10.5, y: 20.5 };
+    const sent: { t: number; seq: number; dodge: boolean }[] = [];
+    const snaps: { at: number; tick: number; x: number; seq: number; vx: number; dodging: boolean }[] = [];
+    let appliedSeq = -1, tick = 0, lastSend = -1e9, pendingDodge = false, dodgeTicks = 0;
+    const p: PredictedHero = {
+      id: 'me', class: 'warrior', alive: true, dodging: false, stunTicks: 0, knockbackTicks: 0, hitStopTicks: 0,
+      sprinting: false, position: { x: srv.x, y: srv.y }, velocity: { x: 0, y: 0 }, inputSeq: -1,
+      dodgeCooldownTicks: 0, mana: 100, facing: 'right',
+    };
+    let shown = 0, have = false, cur = -1, maxStep = 0, firstMoveAt = -1, poseAt = -1;
+    const pressAt = 1000 + phase;
+    let pressed = false;
+    for (let t = 0; t < 3000; t += 1000 / 60) {
+      const roll = !pressed && t >= pressAt;
+      if (roll || t - lastSend >= 45) {
+        const seq = inputLog.nextSeq();
+        inputLog.record(seq, 0, 0, false, t, roll);
+        sent.push({ t, seq, dodge: roll }); lastSend = t;
+        if (roll) pressed = true;
+      }
+      while ((tick + 1) * TICK_MS <= t) {
+        tick++;
+        const tt = tick * TICK_MS;
+        for (const q of sent) if (q.t + LAT <= tt && q.seq > appliedSeq) { appliedSeq = q.seq; if (q.dodge) pendingDodge = true; }
+        let vx = 0;
+        // The server refuses the roll in one run (cooldown the client could not see).
+        if (pendingDodge && dodgeTicks <= 0 && !refuse) dodgeTicks = DODGE_DURATION_TICKS;
+        pendingDodge = false;
+        if (dodgeTicks > 0) {
+          dodgeTicks--;
+          if (dodgeTicks > 0) {
+            vx = UNIT * DODGE_SPEED_MULT * (DODGE_SPEED_CURVE[DODGE_DURATION_TICKS - 1 - dodgeTicks] ?? 1) / 20;
+            moveBody(tiles, srv, 1, 0, vx, PLAYER_BODY_RADIUS);
+          }
+        }
+        snaps.push({ at: tt + LAT, tick, x: srv.x, seq: appliedSeq, vx, dodging: dodgeTicks > 0 });
+      }
+      while (cur + 1 < snaps.length && snaps[cur + 1].at <= t) cur++;
+      if (cur < 0) continue;
+      const q = snaps[cur];
+      p.position.x = q.x; p.velocity.x = q.vx; p.inputSeq = q.seq; p.dodging = q.dodging;
+      if (!pred.update(p, q.tick, tiles, q.at, t, 1000 / 60)) continue;
+      const x = pred.out.x;
+      if (have) {
+        const step = Math.abs(x - shown);
+        if (step > maxStep) maxStep = step;
+        if (firstMoveAt < 0 && t >= pressAt && x - shown > 1e-3) firstMoveAt = t;
+      }
+      if (poseAt < 0 && t >= pressAt && (pred.dodging || p.dodging)) poseAt = t;
+      shown = x; have = true;
+    }
+    if (refuse) { refusedRest = Math.abs(shown - srv.x); continue; }
+    firstWorst = Math.max(firstWorst, firstMoveAt < 0 ? 1e9 : firstMoveAt - pressAt);
+    poseLate = Math.max(poseLate, poseAt < 0 ? 1e9 : poseAt - pressAt);
+    stepWorst = Math.max(stepWorst, maxStep);
+    restWorst = Math.max(restWorst, Math.abs(shown - srv.x));
+  }
+  const peak = UNIT * DODGE_SPEED_MULT * DODGE_SPEED_CURVE[0] / 60;
+  check('takla basıldığı karede başlar (yol ve poz)', firstWorst < 40 && poseLate < 40, `yol ${firstWorst.toFixed(0)} ms · poz ${poseLate.toFixed(0)} ms`);
+  check('takla hiçbir karede sıçramaz (adım ≤ 1,35 × en hızlı takla adımı)', stepWorst <= peak * 1.35, `en büyük ${(stepWorst / peak).toFixed(2)}×`);
+  check('takla sunucunun bittiği yerde biter', restWorst < 0.01, `fark ${restWorst.toFixed(3)}`);
+  check('reddedilen takla geri alınır (sunucunun konumuna döner)', refusedRest < 0.01, `fark ${refusedRest.toFixed(3)}`);
 }
 
 finish('camera');

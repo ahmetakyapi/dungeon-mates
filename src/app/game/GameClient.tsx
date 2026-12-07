@@ -50,7 +50,7 @@ import { CoopDock, CoopGoalSide, CoopStrip } from '@/components/game/coop/CoopSt
 import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
 import type { PlayerInput, GamePhase, PlayerState } from '../../../shared/types';
-import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
+import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, DODGE_COOLDOWN_TICKS, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
 import type { CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
@@ -80,8 +80,6 @@ function preloadScreens(): void {
   for (const load of [loadPrologue, loadTutorial, loadBossIntro, loadShop, loadGameOver, loadStoryIntro]) void load().catch(() => undefined);
 }
 
-// Mirrors DODGE_COOLDOWN_TICKS in server/entities/Player.ts
-const DODGE_COOLDOWN_TICKS = 30;
 
 /** What to do next when the server refuses a join (keys are its room:error messages). */
 const JOIN_FAILED_HINT: Record<string, string> = {

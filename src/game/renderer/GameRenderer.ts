@@ -672,6 +672,8 @@ export class GameRenderer {
   private frameSerial = 0;
   /** [predict] Local hero's predicted walk, run once per frame. */
   private readonly predict = new LocalPredictor();
+  /** [predict] When the own predicted roll burst was emitted (ms, performance clock). */
+  private localRollFxAt = -1e9;
   private predictOk = false;
   /** Arrival time of the snapshot being drawn (rAF clock). */
   private lastArrivedAt = 0;
@@ -4372,6 +4374,8 @@ export class GameRenderer {
       const sinceAtk = nowMs - anim.atkStart;
       // Swings and casts face where the server says now (they start now);
       // walking faces along the drawn path.
+      // [predict] The own roll draws from the press (LocalPredict), not a round trip later.
+      const heroDodging = player.dodging || (isLocal && this.predictOk && this.predict.dodging);
       const facing: Direction = player.attacking || player.dodging || sinceAtk < 300 || sinceCast < 450 ? player.facing : drawnFacing;
       // Reaction clock (the old prevHp test never fired: prevHp is updated
       // before drawing, so heroes never flashed when hit).
@@ -4385,9 +4389,16 @@ export class GameRenderer {
       const sinceStop = nowMs - anim.stopAt;
       let heroAction: number;
       let heroPhase: number;
-      if (player.dodging && !anim.wasDodging) anim.dodgeAt = nowMs;
-      anim.wasDodging = player.dodging;
-      if (player.dodging) {
+      if (heroDodging && !anim.wasDodging) {
+        anim.dodgeAt = nowMs;
+        // Predicted roll: its burst now; the server's start is then skipped (renderPlayerFx).
+        if (isLocal && !player.dodging && QUALITY_PRESETS[this.quality].particles) {
+          this.localRollFxAt = performance.now();
+          this.particles.emitDodge(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2, CLASS_STATS[player.class].color);
+        }
+      }
+      anim.wasDodging = heroDodging;
+      if (heroDodging) {
         heroAction = HERO_ACTION.dodge;
         heroPhase = Math.min(3, Math.floor((nowMs - anim.dodgeAt) / 75));
       } else if (sinceCast < 450) {
@@ -4596,7 +4607,7 @@ export class GameRenderer {
       }
 
       // Sample the dodge trail.
-      if (player.dodging) {
+      if (heroDodging) {
         if (nowMs - anim.trailAt >= TRAIL_EVERY_MS) {
           anim.trailAt = nowMs;
           const o = anim.trailHead * 3;
@@ -4611,7 +4622,7 @@ export class GameRenderer {
       }
 
       // Dodge roll visual: cyan i-frame glow + afterimage trail
-      if (player.dodging) {
+      if (heroDodging) {
         // Cyan glow halo behind player
         const gcx = sx + TILE_SIZE / 2;
         const gcy = sy + TILE_SIZE / 2 - 3;
@@ -4789,7 +4800,7 @@ export class GameRenderer {
         ctx.globalAlpha = pa;
       }
       const sinceBlend = nowMs - anim.blendAt;
-      if (sinceBlend < BLEND_MS && !player.dodging) {
+      if (sinceBlend < BLEND_MS && !heroDodging) {
         const pa = ctx.globalAlpha;
         ctx.globalAlpha = pa * 0.6 * (1 - sinceBlend / BLEND_MS);
         drawHero(ctx, sx, sy, player.class, facing, anim.blendAction as HeroAction, anim.blendPhase, player.weapon);
@@ -4798,7 +4809,7 @@ export class GameRenderer {
       if (applyPSquash) ctx.restore();
       ctx.globalAlpha = fadeBase;
 
-      if (player.dodging) {
+      if (heroDodging) {
         ctx.globalAlpha = 1;
         // Dodge dust particles
         if (QUALITY_PRESETS[this.quality].particles && this.animFrame % 2 === 0) {
@@ -5802,7 +5813,7 @@ export class GameRenderer {
       const color = CLASS_STATS[p.class].color;
 
       if (prev) {
-        if (p.dodging && !prev.dodging) this.particles.emitDodge(wx, wy, color);
+        if (p.dodging && !prev.dodging && !(p.id === localPlayerId && performance.now() - this.localRollFxAt < 500)) this.particles.emitDodge(wx, wy, color);
         if (!p.alive && prev.alive) {
           this.particles.emitPlayerDeath(wx, wy);
           if (p.id === localPlayerId) this.camera.shakeTakeDamage();
@@ -6145,7 +6156,8 @@ export class GameRenderer {
    */
   /** [predict] Will the server take a basic attack pressed now? (conservative) */
   private swingReady(p: PlayerState, tick: number): boolean {
-    if (!p.alive || p.ghost || p.sprinting || p.dodging || p.stunTicks > 0) return false;
+    // Sprinting is no bar: a swing stops the sprint on the server (Player wantsSwing).
+    if (!p.alive || p.ghost || p.dodging || p.stunTicks > 0) return false;
     const cd = this.attackCdTicks(p);
     const rec = (p.chain ?? 0) >= CHAIN_LENGTH ? Math.ceil(cd * CHAIN_TUNING.finisherRecoveryMult) : cd;
     return tick - p.lastAttackTime >= rec;

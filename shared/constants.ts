@@ -22,6 +22,18 @@ export const PLAYER_SPEED = 1.8; // tile/saniye
 export const PLAYER_BODY_RADIUS = 0.34;
 /** Koşu (Shift) hız çarpanı; sunucu ve istemcinin yerel tahmini aynı sayıyı okur. */
 export const SPRINT_SPEED_MULT = 1.32;
+/**
+ * Takla (Q). Sunucu (`Player`) ve yerel tahmin (`LocalPredict`) aynı sayıları okur.
+ * Kalkış tick'i dahil `DODGE_DURATION_TICKS` tick dokunulmazlık; hareket ilk
+ * `DODGE_SPEED_CURVE.length` tick'te, hız `DODGE_SPEED_MULT × eğri[k]`. Eğri öne yüklü
+ * (çıkışta patlama, sonda yavaşlama; ortalaması 1, mesafe eskisiyle aynı): sabit hız
+ * "kayıyor" gibi okunuyordu (sahibi "Q'yu iyileştirelim" dedi, 7 Ara 2026).
+ */
+export const DODGE_SPEED_MULT = 3.5;
+export const DODGE_DURATION_TICKS = 6;
+export const DODGE_SPEED_CURVE = [1.3, 1.15, 1.0, 0.85, 0.7] as const;
+export const DODGE_COOLDOWN_TICKS = 30;
+export const DODGE_MANA_COST = 5;
 export const CORNER_SLIDE = { reach: 0.6, inputSlack: 0.6 } as const;
 export const ROOM_MIN_SIZE = 9;
 export const ROOM_MAX_SIZE = 15;

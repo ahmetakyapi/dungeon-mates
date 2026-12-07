@@ -20,6 +20,11 @@ import {
   PLAYER_SPEED,
   PLAYER_BODY_RADIUS,
   SPRINT_SPEED_MULT,
+  DODGE_SPEED_MULT,
+  DODGE_DURATION_TICKS,
+  DODGE_SPEED_CURVE,
+  DODGE_COOLDOWN_TICKS,
+  DODGE_MANA_COST,
   TICK_RATE,
   ULTIMATE_UNLOCK_LEVEL,
   DEF_K,
@@ -93,11 +98,7 @@ const LOOT_PICKUP_RADIUS = 0.8;
 const PLAYER_RADIUS = PLAYER_BODY_RADIUS; // shared/constants.ts
 /** Darbe alanı eskisi gibi (denge değişmesin); yalnız duvar gövdesi inceldi. */
 const PLAYER_HURT_RADIUS = 0.4;
-const DODGE_SPEED_MULT = 3.5;
-const DODGE_DURATION_TICKS = 6; // ~0.3 seconds
-const DODGE_COOLDOWN_TICKS = 30; // ~1.5 seconds
-const DODGE_MANA_COST = 5;
-/** Sprint speed bonus. Trade-off: attacking is disabled while sprinting. */
+/** Sprint speed bonus. Trade-off: a swing stops the sprint for its length. */
 // SPRINT_SPEED_MULT: shared/constants.ts (the client's prediction needs it).
 
 // Manual aim snaps onto an enemy within this angular tolerance (radians, ~35°).
@@ -722,7 +723,13 @@ export class Player {
 
     // Sprinting requires actual movement — holding Shift while standing still
     // should not lock out attacking.
-    this.sprinting = Boolean(input.sprint) && (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) && !this.dodging;
+    // A swing pressed (or buffered, or still playing) while Shift is held stops the
+    // sprint for it: the press used to be swallowed and the hero just ran on.
+    const wantsSwing = Boolean(input.attack) || this.attackBufferTicks > 0 || this.attackAnimTicks > 0;
+    this.sprinting = Boolean(input.sprint) && (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) && !this.dodging && !wantsSwing;
+    // Sent to the client: its prediction learns the walk speed from the server's
+    // velocity, and with this always false it learnt a sprint as a faster walk.
+    this.state.sprinting = this.sprinting;
 
     // Update facing
     if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
@@ -778,12 +785,13 @@ export class Player {
     // Movement with collision
     const classStats = CLASS_STATS[this.state.class];
     const totalSpeed = classStats.speed + this.getShopSpeedBonus();
-    const dodgeMult = this.dodging ? DODGE_SPEED_MULT : 1;
+    // Front-loaded roll: burst out, ease in (shared DODGE_SPEED_CURVE, read by the prediction too).
+    const dodgeMult = this.dodging ? DODGE_SPEED_MULT * (DODGE_SPEED_CURVE[DODGE_DURATION_TICKS - 1 - this.dodgeTicks] ?? 1) : 1;
     // Sprint was a dead control: the client scaled dx/dy by 1.2, the server
     // normalised any magnitude over 1 straight back down, and the `sprint` flag
     // itself was stored and never read — so Shift did nothing at all despite
     // being documented and having a HUD indicator. It is now a real movement
-    // mode, and it costs something: you cannot attack while sprinting, so it
+    // mode, and it costs something: a swing stops it (wantsSwing above), so it
     // buys repositioning rather than being a free permanent speed bonus.
     const sprintMult = this.sprinting ? SPRINT_SPEED_MULT : 1;
     const auraSpeed = 1 + (this.auraBuffs.speedMult ?? 0);

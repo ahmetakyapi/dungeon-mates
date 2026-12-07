@@ -16,6 +16,8 @@ class InputLog {
   readonly dx = new Float32Array(SIZE);
   readonly dy = new Float32Array(SIZE);
   readonly sprint = new Uint8Array(SIZE);
+  /** [predict] The roll (Q) went out with this input. */
+  readonly dodge = new Uint8Array(SIZE);
   /** Index of the next write. */
   head = 0;
   n = 0;
@@ -32,9 +34,9 @@ class InputLog {
     return this.next++;
   }
 
-  record(seq: number, dx: number, dy: number, sprint: boolean, t: number): void {
+  record(seq: number, dx: number, dy: number, sprint: boolean, t: number, dodge = false): void {
     const i = this.head;
-    this.seq[i] = seq; this.dx[i] = dx; this.dy[i] = dy; this.t[i] = t; this.sprint[i] = sprint ? 1 : 0;
+    this.seq[i] = seq; this.dx[i] = dx; this.dy[i] = dy; this.t[i] = t; this.sprint[i] = sprint ? 1 : 0; this.dodge[i] = dodge ? 1 : 0;
     this.head = (i + 1) % SIZE;
     if (this.n < SIZE) this.n++;
   }

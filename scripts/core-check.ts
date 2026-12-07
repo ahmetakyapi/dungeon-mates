@@ -8,6 +8,7 @@ import { Monster } from '../server/entities/Monster';
 import { Player } from '../server/entities/Player';
 import { DungeonGenerator } from '../server/dungeon/DungeonGenerator';
 import { ELITE_AFFIXES, floorTheme, rollEliteAffix, TELEGRAPH_NONE, type MonsterType, type TileType } from '../shared/types';
+import { CLASS_STATS, DODGE_SPEED_MULT, PLAYER_SPEED, TICK_RATE } from '../shared/types';
 
 const open = (size: number): TileType[][] =>
   Array.from({ length: size }, () => Array.from({ length: size }, (): TileType => 'floor'));
@@ -89,9 +90,32 @@ section('Koşma');
   const plain = walk(mk(), false, 20);
   const fast = walk(mk(), true, 20);
   check('koşan oyuncu en az %20 daha uzağa gider', fast > plain * 1.2, `${plain.toFixed(2)} → ${fast.toFixed(2)} karo`);
-  const atkSprint = mk().processInput({ dx: 1, dy: 0, attack: true, ability: false, sprint: true }, floor, 99, []);
+  // Shift held + attack: the swing stops the sprint (the press used to be swallowed).
+  const runner = mk();
+  const atkSprint = runner.processInput({ dx: 1, dy: 0, attack: true, ability: false, sprint: true }, floor, 99, []);
   const atkWalk = mk().processInput({ dx: 1, dy: 0, attack: true, ability: false, sprint: false }, floor, 99, []);
-  check('koşarken saldırılmaz, yürürken saldırılır', atkSprint === null && atkWalk !== null);
+  check('koşarken saldırı koşuyu keser ve savurur', atkSprint !== null && atkWalk !== null && !runner.state.sprinting);
+  const x0 = runner.state.position.x;
+  runner.processInput({ dx: 1, dy: 0, attack: false, ability: false, sprint: true }, floor, 100, []);
+  const swingStep = runner.state.position.x - x0;
+  for (let i = 0; i < 8; i++) runner.processInput({ dx: 1, dy: 0, attack: false, ability: false, sprint: true }, floor, 101 + i, []);
+  const x1 = runner.state.position.x;
+  runner.processInput({ dx: 1, dy: 0, attack: false, ability: false, sprint: true }, floor, 110, []);
+  check('savuruş bitince koşu kendiliğinden döner', runner.state.position.x - x1 > swingStep * 1.2 && runner.state.sprinting,
+    `${swingStep.toFixed(3)} → ${(runner.state.position.x - x1).toFixed(3)} karo/tick`);
+  // Roll: front-loaded speed, same distance as the old flat 3.5×.
+  const roller = mk();
+  const steps: number[] = [];
+  let rx = roller.state.position.x;
+  for (let i = 0; i < 6; i++) {
+    roller.processInput({ dx: 1, dy: 0, attack: false, ability: false, dodge: i === 0 }, floor, 200 + i, []);
+    steps.push(roller.state.position.x - rx); rx = roller.state.position.x;
+  }
+  const flat = CLASS_STATS.warrior.speed * PLAYER_SPEED * DODGE_SPEED_MULT / TICK_RATE;
+  const dist = steps.slice(0, 5).reduce((a, b) => a + b, 0);
+  check('takla öne yüklü: ilk adım en hızlı, son adım en yavaş, mesafe düz 3,5× ile aynı (±%2)',
+    steps[0] > steps[2] && steps[2] > steps[4] && Math.abs(dist - flat * 5) <= flat * 5 * 0.02,
+    steps.map((x) => x.toFixed(2)).join(' '));
 }
 
 // ---------------------------------------------------------------------------

@@ -35,6 +35,9 @@ import { DEFAULT_DIFFICULTY, DEFAULT_MODE } from '../../shared/types';
 import { applyStateFrame } from '../../shared/state-frame';
 import { publishState } from '@/game/stateFeed';
 import { inputLog } from '@/game/inputLog';
+
+/** [predict] How long a swing keeps the server's sprint off (attack animation + buffer, ms). */
+const SWING_NO_SPRINT_MS = 300;
 import type { ChatMessage } from '@/components/game/ChatBox';
 
 /**
@@ -755,7 +758,9 @@ export function useGameSocket(): UseGameSocketReturn {
     // [predict] Numbered and logged: the renderer replays what the server has
     // not used yet, so the local hero moves on the frame the key goes down.
     input.seq = inputLog.nextSeq();
-    inputLog.record(input.seq, input.dx, input.dy, input.sprint === true, now);
+    // A swing stops the sprint on the server for its length: replay it unsprinted.
+    const swinging = now - inputLog.attackAt < SWING_NO_SPRINT_MS;
+    inputLog.record(input.seq, input.dx, input.dy, input.sprint === true && !swinging, now, input.dodge === true);
     pendingDodgeRef.current = false;
     pendingToggleMapRef.current = false;
     socket.emit('player:input', input);
