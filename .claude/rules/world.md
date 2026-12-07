@@ -49,12 +49,14 @@ Basınç Taşları'nda boştaki taşı tutar. Değişiklikten sonra `npm run che
 **Kat düzenleri** (`LayoutId`, `shared/layouts.ts`): Odalar, Mağara, Büyük Salon, Dehliz,
 Adalar, Halka, Arena. Kat başına ağırlıklı seçim `LAYOUT_WEIGHTS_BY_FLOOR`; üretici
 `server/dungeon/DungeonGenerator.ts` her düzende aynı sözleşmeyi verir (dikdörtgen oda ayak
-izi, en çok 3 karo kapı, bağlantı onarımı, boss odası yaprak). **Koridorlar 3 karo geniş** (`CORRIDOR_WIDTH`;
-2 karoda kahraman koridoru dolduruyordu): L koridor merkezden, dirsek tam kare; Dehliz ızgarası `MAZE_PITCH` 4 (3 zemin + 1
-duvar, mahzen odaları eski karo boyunda). Kapı daraltması (`narrowDoorways`) ve dirsek taşmaları sonrası `widenCorridors`
-odaların dışındaki her kuru karoyu iki eksende de ≥3 açıklığa genişletir, genişleyemeyen girintiyi (yalnız iki yanı açık, yerel
-bağlantıyı kesmeyen) doldurur; iki oda arasında kalan sıkışma için ilk `STRICT_WIDTH_ATTEMPTS` (3) deneme katı yeniden üretir.
-`check:maps` bağlar: kapı ≤ 3, sıkışma kalan kat ≤ %2 (düzen başına ≤ %3; Mağara'da en çok).
+izi, en çok 4 karo kapı, bağlantı onarımı, boss odası yaprak). **Koridorlar 4 karo geniş** (`CORRIDOR_WIDTH`, `shared/constants.ts`;
+2 karoda kahraman koridoru dolduruyordu, 3'te dörtlü takım ve iri canavar tıkıyordu — `[wide-map]`, 7 Ara 2026): L koridor merkezden,
+dirsek tam kare; Dehliz ızgarası `MAZE_PITCH` 5 (4 zemin + 1 duvar). Harita kenarı oyuncu sayısına göre 56/64/72/80, odalar
+8-13 … 10-16 (`DUNGEON_SIZE_BY_PLAYERS`); Mağara'da odalar arası boşluk 3. Odalar büyüdüğü için `ROOM_AREA_PER_MONSTER` 29
+(20'ydi): oda başına canavar sayısı ve `check:power` eğrisi eskisi gibi. Kapı daraltması (`narrowDoorways`) ve dirsek taşmaları sonrası `widenCorridors`
+odaların dışındaki her kuru karoyu iki eksende de ≥4 açıklığa genişletir, genişleyemeyen girintiyi (yalnız iki yanı açık, yerel
+bağlantıyı kesmeyen) doldurur; iki oda arasında kalan sıkışma için ilk `STRICT_WIDTH_ATTEMPTS` (6) deneme katı yeniden üretir.
+`check:maps` bağlar: kapı ≤ 4, sıkışma kalan kat ≤ %2 (düzen başına ≤ %3; Mağara'da en çok).
 Kahramanın çarpışma kutusu yarıçap 0,4 karo (`Player.collidesWithWall`); düz yürürken bir eksende duvara takılan kahraman
 en çok `CORNER_SLIDE.reach` (0,45) karo yana kayıp kapı/koridor köşesini döner (`Player.cornerSlide`, `check:core`). Odanın içi şekilli olabilir; canavar
 ve ganimet `GameRoom.spawnPoint` / `safePoint` ile yerleştirilir, dikdörtgenden rastgele

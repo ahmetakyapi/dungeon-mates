@@ -6,6 +6,7 @@ import {
   DUNGEON_HEIGHT,
   ROOM_MIN_SIZE,
   ROOM_MAX_SIZE,
+  CORRIDOR_WIDTH,
   hazardForFloor,
   roomHasCenterProp,
   SHRINE_MIN_FLOOR,
@@ -109,10 +110,11 @@ type Plan = {
 
 // Player count scaling tables
 const DUNGEON_SIZE_BY_PLAYERS: Record<number, { size: number; roomMin: number; roomMax: number }> = {
-  1: { size: 48, roomMin: 6, roomMax: 11 },
-  2: { size: 56, roomMin: 7, roomMax: 12 },
-  3: { size: 64, roomMin: 7, roomMax: 13 },
-  4: { size: 72, roomMin: 8, roomMax: 14 },
+  // [wide-map] +8 kenar, odalar +2 (koridor 4 karo; bkz. CORRIDOR_WIDTH).
+  1: { size: 56, roomMin: 8, roomMax: 13 },
+  2: { size: 64, roomMin: 9, roomMax: 14 },
+  3: { size: 72, roomMin: 9, roomMax: 15 },
+  4: { size: 80, roomMin: 10, roomMax: 16 },
 } as const;
 
 /** Oda nüfusu çarpanı — tek kaynak shared/constants.ts → CROWD_BY_PLAYERS. */
@@ -135,13 +137,8 @@ export const FLOOR_CONFIG: Record<number, { roomCountMin: number; roomCountMax: 
 const ARCHETYPE_ATTEMPTS = 6;
 const TOTAL_ATTEMPTS = 14;
 /** Attempts that reject a floor with a corridor squeeze left after widening (later attempts accept it). */
-const STRICT_WIDTH_ATTEMPTS = 3;
-/**
- * Corridor width, in tiles. Two tiles was a squeeze: the hero (and a big monster
- * beside it) filled the passage and a pack at the far end left no room to step
- * round a swing. Three tiles leave a lane either side of the player.
- */
-const CORRIDOR_WIDTH = 3;
+const STRICT_WIDTH_ATTEMPTS = 6;
+/** Corridor width: shared/constants.ts → CORRIDOR_WIDTH (map-check reads the same number). */
 /** Widest doorway, in tiles: as wide as a corridor, so the mouth never pinches the passage. */
 const MAX_DOOR_WIDTH = CORRIDOR_WIDTH;
 /** Labyrinth grid pitch: a corridor's width of floor and one wall. */
@@ -634,7 +631,7 @@ export class DungeonGenerator {
       // Caves are roomier than built rooms: the automaton eats about a third.
       const w = this.randInt(this.roomMinSize + 2, this.roomMaxSize + 3);
       const h = this.randInt(this.roomMinSize + 2, this.roomMaxSize + 3);
-      if (this.scatterRoom(w, h, 2) < 0) this.scatterRoom(this.roomMinSize + 1, this.roomMinSize + 1, 2);
+      if (this.scatterRoom(w, h, 3) < 0) this.scatterRoom(this.roomMinSize + 1, this.roomMinSize + 1, 3);
     }
     for (const room of this.rooms) this.caveShape(room);
     return { edges: this.spanningEdges(0.25), corridor: 'winding', startIdx: this.smallestRoom() };

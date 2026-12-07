@@ -25,14 +25,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DungeonGenerator, type DungeonResult } from '../server/dungeon/DungeonGenerator';
 import {
-  createRng, LAYOUT_INFO, LAYOUT_WEIGHTS_BY_FLOOR, isBossFloor,
+  createRng, CORRIDOR_WIDTH, LAYOUT_INFO, LAYOUT_WEIGHTS_BY_FLOOR, isBossFloor,
   type DungeonRoom, type LayoutId, type TileType,
 } from '../shared/types';
 
 import { check, finish } from './lib/check';
 
 /** Narrowest corridor and widest doorway, in tiles (DungeonGenerator CORRIDOR_WIDTH). */
-const CORRIDOR_MIN = 3;
+const CORRIDOR_MIN = CORRIDOR_WIDTH;
 const DIRS: ReadonlyArray<readonly [number, number]> = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const walkable = (t: TileType | undefined): boolean =>
   t === 'floor' || t === 'door' || t === 'door_locked' || t === 'stairs' || t === 'chest' || t === 'lava' || t === 'water';

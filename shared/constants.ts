@@ -23,10 +23,17 @@ export const PLAYER_BODY_RADIUS = 0.34;
 /** Koşu (Shift) hız çarpanı; sunucu ve istemcinin yerel tahmini aynı sayıyı okur. */
 export const SPRINT_SPEED_MULT = 1.32;
 export const CORNER_SLIDE = { reach: 0.6, inputSlack: 0.6 } as const;
-export const ROOM_MIN_SIZE = 7;
-export const ROOM_MAX_SIZE = 13;
-export const DUNGEON_WIDTH = 64;
-export const DUNGEON_HEIGHT = 64;
+export const ROOM_MIN_SIZE = 9;
+export const ROOM_MAX_SIZE = 15;
+/** En büyük haritanın kenarı (4 kişi: 80; canavar konumu buna kısılır). */
+export const DUNGEON_WIDTH = 80;
+export const DUNGEON_HEIGHT = 80;
+/**
+ * Koridor genişliği (karo). 3 karoda dörtlü takım ve iri bir canavar koridoru
+ * tıkıyordu (sahibi "haritayı genişletelim" dedi, 7 Ara 2026); 4 karoda iki
+ * kahraman yan yana geçer, bir vuruşun yanından dolanacak yer kalır.
+ */
+export const CORRIDOR_WIDTH = 4;
 export const MAX_PLAYERS = 4;
 /** A multiplayer room needs this many players before the lobby can start. */
 export const MIN_PLAYERS_TO_START = 2;
@@ -72,7 +79,8 @@ export function levelFromXp(xp: number): number {
 // olur. Bu yüzden sunucunun içinde değil, doğrulanabilecekleri yerdeler.
 // Kalabalık değil nitelik: eskiden 4 kişilik 1. kat 130+ canavar, tek odada
 // 22-24 (fare sürüleri) doğuruyordu. Tavan artık sürü üyeleri dahil gövde sayısı.
-export const ROOM_AREA_PER_MONSTER = 20;
+// [wide-map] Odalar ~%45 büyüdü (7 Ara 2026): 20 → 29 karo, oda başına canavar sayısı eskisi gibi.
+export const ROOM_AREA_PER_MONSTER = 29;
 /** Bir odadaki gövde tavanı (sürü üyeleri ve elit dahil değil — elit ayrıca gelir). */
 export const MAX_MONSTERS_PER_ROOM = 10;
 export const MIN_MONSTERS_PER_ROOM = 3;

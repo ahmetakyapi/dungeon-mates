@@ -276,6 +276,9 @@ section('Sunucu etkileri gerçek odada');
   const warrior = players.get('p1')!;
   // Park everything in the start room and keep one dummy monster next to the mage.
   for (const m of monsters.values()) m.state.alive = false;
+  // Rooms count as already cleared: emptying them must not pay room rewards (a treasure
+  // room's relic offer would break the idle-offer check below).
+  for (const r of room['rooms'] as DungeonRoom[]) r.cleared = true;
   const start = (room['rooms'] as DungeonRoom[]).find((r) => r.isStartRoom)!;
   mage.state.position = { x: start.centerX + 0.5, y: start.centerY + 0.5 };
   warrior.state.position = { x: start.centerX + 1.5, y: start.centerY + 0.5 };
@@ -310,7 +313,7 @@ section('Sunucu etkileri gerçek odada');
   check('yanan düşman ölünce patlar', dummy.state.hp < before);
   check('Güneş Asası evrimi odada da açılır', mage.state.evolved === 'gunes_asasi');
   const offers = fx.offersRecord(players);
-  check('oyun durumu teklif taşımıyor (boşta)', Object.keys(offers).length === 0);
+  check('oyun durumu teklif taşımıyor (boşta)', Object.keys(offers).length === 0, JSON.stringify(offers));
   room['relics'].offerRelicsToAll('treasure');
   const rec = fx.offersRecord(players);
   check('hazine ödülü herkese ayrı teklif', !!rec.p0 && !!rec.p1 && rec.p0.cards.length === 3);

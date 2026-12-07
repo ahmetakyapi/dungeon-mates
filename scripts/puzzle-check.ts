@@ -157,11 +157,18 @@ function inspectLayout(tiles: TileType[][], room: DungeonRoom, allRooms: Dungeon
   spot(l.cx, l.cy, 'chest');
   if (info.family === 'timing') { if (l.gx < 0) bump(p, 'timing room without a lever'); else spot(l.gx, l.gy, 'lever'); }
   // Reachable from the room's doors: the start stone, chest and every piece.
+  // A door tile the feet fit on: a 4-wide doorway's corner tile can sit
+  // against the wall where no foot stands, and nobody walks in through it.
   const door = (() => {
+    let first: [number, number] | null = null;
     for (let y = room.y; y < room.y + room.height; y++) {
-      for (let x = room.x; x < room.x + room.width; x++) if (tiles[y][x] === 'door') return [x, y] as [number, number];
+      for (let x = room.x; x < room.x + room.width; x++) {
+        if (tiles[y][x] !== 'door') continue;
+        if (canStandFoot(tiles, x, y)) return [x, y] as [number, number];
+        first ??= [x, y];
+      }
     }
-    return null;
+    return first;
   })();
   if (!door) { bump(p, 'puzzle room has no door'); return; }
   const reach = (x: number, y: number): boolean => bfs(tiles, door, [x, y]) !== null;

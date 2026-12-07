@@ -26,10 +26,10 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
       kaydırma, yumuşak sarsıntı/itme, ara değerleme saati. Sanal makinede ölçüldü; gerçek 144/240 Hz ekranda, telefonda ve
       Render sunucusuyla (gerçek gecikme) dene. Canavarlar hâlâ ara değerlemeyle (~60-90 ms geride) çizilir; boss hücumlarında
       geç paket duraklaması görülürse `EXTRAP_MS` canavarlara ayrı ayarlanabilir.
-- [ ] **Giriş ve yükleme ekranları**: sahibinin isteği — açılış/yükleme animasyonları ve kısa filmler, Render'ın ~30 sn sunucu
-      uyanması sırasında animasyonlu, okunaklı, ne olduğunu anlatan bir bekleme ekranı.
-- [ ] **Harita genişletme** (sahibinin önerisi): koridor 3 → 4, odalar +2, harita ~72; yürüme süresi, bot yol bulma ve
-      `check:maps`/`check:bots` ile ölç.
+- [x] **Giriş ve yükleme ekranları** (7 Ara 2026): sunucu önceden uyandırma (`lib/server-wake.ts`), kapı açılan bekleme
+      ekranı, beklerken önsöz filmi, yükleme ekranında iniş animasyonu.
+- [x] **Harita genişletme** (7 Ara 2026): koridor 4 (`CORRIDOR_WIDTH`), odalar +2, harita 56-80; `ROOM_AREA_PER_MONSTER`
+      29 ile canavar sayısı eskisi gibi; `check:full` + `check:live` geçti.
 - [ ] **Kan Kokusu denetimi kırılgan**: `check:power` "saldırı kalıntılarının hepsi bir işe yarar —
       kan_kokusu" `PF_SEED_BASE=19000`'de kırılıyor; sınıf başına tek çıplak yürüyüşe dayanıyor.
       Daha çok yürüyüş ya da kritik çarpanını hesaba katan ölçü.
