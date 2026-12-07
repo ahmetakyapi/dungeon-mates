@@ -18,8 +18,8 @@ import {
   PASSIVE_TUNING,
   BASIC_MANA_REFUND,
   PLAYER_SPEED,
-  CORNER_SLIDE,
   PLAYER_BODY_RADIUS,
+  SPRINT_SPEED_MULT,
   TICK_RATE,
   ULTIMATE_UNLOCK_LEVEL,
   DEF_K,
@@ -53,6 +53,7 @@ import {
   comboTierOf,
   finisherFor,
 } from '../../shared/types';
+import { bodyHitsWall, moveBody } from '../../shared/movement';
 import { Projectile } from './Projectile';
 import { buildWeaponAttack } from '../WeaponEffects';
 
@@ -97,7 +98,7 @@ const DODGE_DURATION_TICKS = 6; // ~0.3 seconds
 const DODGE_COOLDOWN_TICKS = 30; // ~1.5 seconds
 const DODGE_MANA_COST = 5;
 /** Sprint speed bonus. Trade-off: attacking is disabled while sprinting. */
-const SPRINT_SPEED_MULT = 1.32;
+// SPRINT_SPEED_MULT: shared/constants.ts (the client's prediction needs it).
 
 // Manual aim snaps onto an enemy within this angular tolerance (radians, ~35°).
 const AIM_SNAP_TOLERANCE = 0.61;
@@ -791,22 +792,9 @@ export class Player {
     // During dodge, use dodge direction; otherwise use input
     const moveX = this.dodging ? this.dodgeDir.x : dx;
     const moveY = this.dodging ? this.dodgeDir.y : dy;
-    const newX = this.state.position.x + moveX * speed;
-    const newY = this.state.position.y + moveY * speed;
-
-    // Check X movement
-    let blockedX = false;
-    if (!this.collidesWithWall(newX, this.state.position.y, tiles)) {
-      this.state.position.x = newX;
-    } else if (moveX !== 0) { blockedX = true; this.moveToContact(0, moveX * speed, tiles); }
-    // Check Y movement
-    let blockedY = false;
-    if (!this.collidesWithWall(this.state.position.x, newY, tiles)) {
-      this.state.position.y = newY;
-    } else if (moveY !== 0) { blockedY = true; this.moveToContact(1, moveY * speed, tiles); }
-    // Corner sliding: walking straight into a corner's edge slips round it.
-    if (blockedX && Math.abs(moveY) < Math.abs(moveX) * CORNER_SLIDE.inputSlack) this.cornerSlide(0, moveX * speed, speed, tiles);
-    else if (blockedY && Math.abs(moveX) < Math.abs(moveY) * CORNER_SLIDE.inputSlack) this.cornerSlide(1, moveY * speed, speed, tiles);
+    // Walls, contact and corner sliding: shared/movement.ts — the client's local
+    // prediction runs the very same step, so it rarely needs correcting.
+    moveBody(tiles, this.state.position, moveX, moveY, speed, PLAYER_RADIUS);
 
     this.state.velocity = { x: moveX * speed, y: moveY * speed };
 
@@ -1073,87 +1061,10 @@ export class Player {
     }
   }
 
-  /**
-   * The move along `axis` (0 = x, 1 = y) by `step` hit a wall. If shifting
-   * sideways by at most CORNER_SLIDE.reach would clear it, take one sideways step
-   * (no longer than `maxStep`) toward that side — the hero rounds a doorway's
-   * corner instead of sticking to it. Nearest clear offset wins; ties go nowhere.
-   */
-  private cornerSlide(axis: 0 | 1, step: number, maxStep: number, tiles: TileType[][]): void {
-    const px = this.state.position.x;
-    const py = this.state.position.y;
-    const probe = 0.05;
-    for (let off = probe; off <= CORNER_SLIDE.reach + 1e-6; off += probe) {
-      let dir = 0;
-      for (let s = -1; s <= 1; s += 2) {
-        const sx = axis === 0 ? px : px + s * off;
-        const sy = axis === 0 ? py + s * off : py;
-        // The shifted spot must be free, and free one step further along the move.
-        if (this.collidesWithWall(sx, sy, tiles)) continue;
-        if (this.collidesWithWall(axis === 0 ? sx + step : sx, axis === 0 ? sy : sy + step, tiles)) continue;
-        dir = dir === 0 ? s : 2;
-      }
-      if (dir === 0) continue;
-      if (dir === 2) return;
-      const slide = Math.min(maxStep, off) * dir;
-      const nx = axis === 0 ? px : px + slide;
-      const ny = axis === 0 ? py + slide : py;
-      if (!this.collidesWithWall(nx, ny, tiles)) {
-        this.state.position.x = nx;
-        this.state.position.y = ny;
-      }
-      return;
-    }
-  }
-
-  /**
-   * A blocked step used to leave the hero where it stood — up to a whole step
-   * (~0,2 karo) short of the wall, so walls felt sticky and narrow passages
-   * narrower than they are. Close the gap: the longest free part of the step
-   * (bisection, no allocation).
-   */
-  private moveToContact(axis: 0 | 1, step: number, tiles: TileType[][]): void {
-    const px = this.state.position.x;
-    const py = this.state.position.y;
-    let lo = 0, hi = 1;
-    for (let i = 0; i < 6; i++) {
-      const mid = (lo + hi) * 0.5;
-      const blocked = axis === 0
-        ? this.collidesWithWall(px + step * mid, py, tiles)
-        : this.collidesWithWall(px, py + step * mid, tiles);
-      if (blocked) hi = mid; else lo = mid;
-    }
-    if (lo <= 0) return;
-    if (axis === 0) this.state.position.x = px + step * lo;
-    else this.state.position.y = py + step * lo;
-  }
-
   private collidesWithWall(x: number, y: number, tiles: TileType[][]): boolean {
-    const r = PLAYER_RADIUS;
-    const h = tiles.length;
-    const w = tiles[0]?.length ?? 0;
-
-    // Check 4 corners without allocating objects
-    const x0 = Math.floor(x - r);
-    const y0 = Math.floor(y - r);
-    const x1 = Math.floor(x + r);
-    const y1 = Math.floor(y + r);
-
-    // Early bounds check
-    if (x0 < 0 || y0 < 0 || x1 >= w || y1 >= h) return true;
-
-    // Check all 4 corners inline (no array/object allocation)
-    const t00 = tiles[y0][x0];
-    if (t00 === 'wall' || t00 === 'void' || t00 === 'door_sealed') return true;
-    const t10 = tiles[y0][x1];
-    if (t10 === 'wall' || t10 === 'void' || t10 === 'door_sealed') return true;
-    const t01 = tiles[y1][x0];
-    if (t01 === 'wall' || t01 === 'void' || t01 === 'door_sealed') return true;
-    const t11 = tiles[y1][x1];
-    if (t11 === 'wall' || t11 === 'void' || t11 === 'door_sealed') return true;
-
-    return false;
+    return bodyHitsWall(tiles, x, y, PLAYER_RADIUS);
   }
+
 
   /** The player's connection dropped; the hero waits, untargeted and unharmed. */
   away = false;

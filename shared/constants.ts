@@ -20,6 +20,8 @@ export const PLAYER_SPEED = 1.8; // tile/saniye
  * ağzında ve dirseklerde takılıyordu. Darbe alanı (`Player.getRadius`) 0,4 kalır.
  */
 export const PLAYER_BODY_RADIUS = 0.34;
+/** Koşu (Shift) hız çarpanı; sunucu ve istemcinin yerel tahmini aynı sayıyı okur. */
+export const SPRINT_SPEED_MULT = 1.32;
 export const CORNER_SLIDE = { reach: 0.6, inputSlack: 0.6 } as const;
 export const ROOM_MIN_SIZE = 7;
 export const ROOM_MAX_SIZE = 13;

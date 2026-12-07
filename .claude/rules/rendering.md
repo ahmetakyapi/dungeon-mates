@@ -70,13 +70,36 @@ Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
   kare başına sönümler `Math.pow(k, dt*60)`. Masaüstü düşük kademe 60 fps'e sınırlı (30'du), telefon düşük 30. Sınırsız kademe
   yöneticide en çok 120 fps'e göre ölçülür (`HIGH_REFRESH_TARGET`; 240 Hz ekranda 4 ms'ye göre ölçülen PC düşük kademeye, 30 fps'e iniyordu).
   Masaüstü 8 çekirdekten azsa orta kademeden başlar.
-- Ölçüm: tarayıcıda yürürken kahramanın ekrandaki titremesi (kare başına ikinci fark) ve kaydırma adımı; tarayıcısız
-  `npm run check:camera` → "Varlık ara değerlemesi".
+- **Saat ve geç paket** (`Interp.ts`): çizim saati hedefe üstel değil, kare süresiyle orantılı yaklaşır (`CLOCK_GAIN` 2,
+  kayma sınırı `CLOCK_WARP` %3, uzaktaysa %12; eski sınırsız düzeltme her tick'te hızı oynatıyordu); gecikme payı titremeyle
+  hızlı büyür (τ 120 ms), yavaş küçülür (τ 1,5 sn). Saat en yeni örneği geçerse son hızla en çok `EXTRAP_MS` (30) ileri taşır
+  (geç paket donma gibi görünmesin). Mermi, çizim saati doğduğu tick'e varmadan çizilmez (`born`; ileride belirip geri kaymaz).
+  `render` rAF zaman damgasını alır (`rafTime`), `performance.now()` değil: kareler arası süre vsync'e oturur.
+- **İnce kaydırma** (`[smooth-css]`): orta kademede `renderScale` 1 olunca kare pikseli ~3,4 CSS pikseli; kamera tam kare
+  pikseliyle kaydığı için kahraman kayarken zemin basamak basamak gidiyordu (ölçülen ana takılma). Kalan kesir
+  (`camera.fineX/fineY`) çeyrek CSS pikseline yuvarlanıp kare ve üst katman tuvallerine `translate3d` olarak verilir
+  (`applyFineShift`, dize önbelleği `FINE_SHIFT_CACHE`: karede bellek ayırmaz).
+- **Yerel tahmin** (`[predict]`, `renderer/LocalPredict.ts`, `game/inputLog.ts`, `shared/movement.ts`): kendi kahramanımız artık
+  ara değerlenmiş geçmişten (~100-170 ms geride) değil, tuşa basıldığı karede yürür. Her `player:input` sıra numarası taşır
+  (`seq`), sunucu son uyguladığını `PlayerState.inputSeq` ile geri yazar. İstemci son sunucu konumundan başlayıp henüz
+  uygulanmamış girdileri sunucuyla AYNI yürüyüş koduyla (`moveBody`: duvar, temas, köşe kaydırma) 8 ms adımlarla yeniden
+  oynatır. Anlık görüntünün temsil ettiği istemci zamanı tick saatinden (`tick × TICK_MS + clock`; `clock`, "gönderme − ilk
+  uygulayan tick" farkının üst zarfı, yavaşça batar). Hız birimi sunucunun hızından öğrenilir (yavaşlama, güçlendirme dahil).
+  Yeni görüntüdeki model sıçraması kritik sönümlü yayla emilir (`OFF_W` 15/sn yürürken; dururken `OFF_W_STILL` 3/sn —
+  sunucu tam tick yürüdüğü için duruş en çok bir tick (~0,2 karo) kısa kalabilir, hızlı yay her duruşta geri kaydırıyordu);
+  2 karodan büyük fark ışınlanmadır. Takla, sersemleme, geri itme, vuruş donması ve ruhta tahmin yok: son sunucu konumu
+  hızıyla en çok 100 ms ileri taşınır. Kamera tahmini konumu aynı karede izler (bir kare gecikme kahramanı zemine göre
+  oynatıyordu). Saldırı da tahmin edilir: bekleme dolmuş ve koşmuyorsa savuruş pozu, izi (zincir adımı tahminiyle) ve sesi
+  basıldığı karede başlar (`swingReady`); sunucunun onayı `PREDICT_SWING_CONFIRM_MS` içinde gelirse baştan başlamaz. Hasar
+  yine yalnız sunucuda. Ölçülen: tuştan harekete ~100-170 → ~20-45 ms; sabit yürüyüşte hız sapması %10 → %3.
+- Ölçüm: tarayıcıda yürürken kahramanın dünya konumunun kare başına adımı, tuştan harekete süre ve kaydırma adımı;
+  tarayıcısız `npm run check:camera` → "Varlık ara değerlemesi" ve "Yerel kahraman tahmini" (20 Hz sunucu benzetimi:
+  basınca yürür, sıçramaz, dururken geri kaymaz).
 
 ## Kamera
 
 **Kamera** (`renderer/Camera.ts`, merkez tabanlı: `cx/cy` ekran ortasındaki dünya noktası, yakınlık
-merkez etrafında): hız öngörüsü + nişan eğilimi, 10×8 px ölü bölge (`[calm-camera]`: oyuncu "kamera çok hareket ediyor, başım dönüyor" dedi — öngörü en çok 1,1 karo / 0,16 sn, nişan eğilimi 0,35 karo, takip `FOLLOW_RATE` 5,5, yakınlık yayı yavaş ve dövüş bağlamı tehdit düşünce `CTX_HOLD` 2,2 sn tutulur, sarsıntı en çok 4,5 px ve kare hızından bağımsız; takım/boss çerçeve noktaları ara değerlenmiş konumdan), takım çerçevesi (`addFramePoint`:
+merkez etrafında): hız öngörüsü + nişan eğilimi, 10×8 px ölü bölge (`[calm-camera]`: oyuncu "kamera çok hareket ediyor, başım dönüyor" dedi — öngörü en çok 1,1 karo / 0,16 sn, nişan eğilimi 0,35 karo, takip `FOLLOW_RATE` 5,5, yakınlık yayı yavaş ve dövüş bağlamı tehdit düşünce `CTX_HOLD` 2,2 sn tutulur, sarsıntı en çok 4,5 px ve kare hızından bağımsız (`[smooth-shake]`: 45 ms yumuşak giriş, iki sinüsün toplamı, gürültü değil; vuruş itmesi kritik sönümlü yay `PUNCH_W` 28 — eskiden tek karede sıçrıyordu); takım/boss çerçeve noktaları ara değerlenmiş konumdan), takım çerçevesi (`addFramePoint`:
 15 karoya kadar normal taban, 30 karoya kadar `FRAME_RANGE_WIDE` — takım dağılınca yakınlık taban yakınlığın
 %60'ına kadar yavaşça açılır, grup sığıyorsa ortası çerçevelenir, sığmıyorsa yerel kahraman önce; daha uzaktakine
 kenar oku), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.86; **takım dövüşü** `[camera-party]`: çerçevedeki

@@ -14,8 +14,10 @@ import { GroundCache, isStaticTile } from './GroundCache';
 import { Features } from './Features';
 import { addDecorLights, renderFlames, renderShafts, renderSigilPulse, gradeLightMap, flicker, softLight } from './Lighting';
 import { initEntityArt } from './EntityArt';
+import { LocalPredictor } from './LocalPredict'; // [predict]
+import { inputLog } from '../inputLog';
 import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2 } from '../../../shared/types';
-import { TILE_SIZE, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf } from '../../../shared/types';
+import { TILE_SIZE, TICK_MS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
 import { hudBand } from './hudBand';
@@ -91,6 +93,8 @@ const QUALITY_PRESETS = {
 
 type QualityLevel = keyof typeof QUALITY_PRESETS;
 
+/** [smooth-css] translate3d strings by quarter-pixel step (GameRenderer.applyFineShift). */
+const FINE_SHIFT_CACHE = new Map<number, string>();
 /** [fps] Uncapped tiers are judged against this frame rate at most (Quality governor). */
 const HIGH_REFRESH_TARGET = 120;
 /** [camera-party] Share of the party-fight pull-back a phone takes (Camera.setPartyStrength). */
@@ -350,6 +354,8 @@ const TRAIL_EVERY_MS = 32;
 
 type HeroAnim = {
   atkStart: number; castStart: number; wasAttacking: boolean; prevCd: number;
+  /** [predict] Own swing drawn ahead of the server: press seen, start time, chain step guessed. */
+  predAtkSeen: number; predAtkAt: number; predChain: number;
   /** The strike smear of the current swing has been spawned. */
   smeared: boolean;
   deathAt: number; reviveAt: number; popAt: number; level: number; wasAlive: boolean; seen: boolean;
@@ -482,6 +488,9 @@ function decay01(sinceMs: number, lenMs: number): number {
 /** Heroes on screen whose name tag is drawn (max party size plus margin). */
 const MAX_NAME_TAGS = 8;
 /** Render sections timed under `?perf=1` (order = index passed to `ps`). */
+/** [predict] A server swing this soon after a predicted one is that swing, not a new one (ms). */
+const PREDICT_SWING_CONFIRM_MS = 300;
+
 const PERF_SECTIONS = ['update', 'tiles', 'light', 'ground-fx', 'monsters', 'players', 'fx', 'fog', 'particles', 'overlay', 'post', 'blit', 'text', 'hero-overlay'] as const;
 
 export class GameRenderer {
@@ -661,6 +670,11 @@ export class GameRenderer {
   private subY = 0;
   /** Counts drawn frames (per-frame work inside multi-pass draws runs once). */
   private frameSerial = 0;
+  /** [predict] Local hero's predicted walk, run once per frame. */
+  private readonly predict = new LocalPredictor();
+  private predictOk = false;
+  /** Arrival time of the snapshot being drawn (rAF clock). */
+  private lastArrivedAt = 0;
   private pxQ = 1;
   /**
    * [smooth] Where a moving body is drawn: its true position, snapped to the
@@ -1224,6 +1238,35 @@ export class GameRenderer {
   }
   /** [perf] The offscreen frame is in the page under the visible canvas (attachFrameLayer). */
   private frameLayer = false;
+  private fineCssX = 0;
+  private fineCssY = 0;
+  /** [smooth-css] CSS translate of the frame layer and the visible canvas (see render). */
+  private applyFineShift(zoom: number): void {
+    if (!this.frameLayer) return;
+    const cw = this.canvas.clientWidth || 0;
+    const ch = this.canvas.clientHeight || 0;
+    let x = 0, y = 0;
+    if (cw > 0 && ch > 0) {
+      x = -this.camera.fineX * zoom * (cw / this.logicalWidth);
+      y = -this.camera.fineY * zoom * (ch / this.logicalHeight);
+      // Quarter-pixel steps: below that nobody sees it, and the style write is skipped.
+      x = Math.round(x * 4) / 4;
+      y = Math.round(y * 4) / 4;
+    }
+    if (x === this.fineCssX && y === this.fineCssY) return;
+    this.fineCssX = x; this.fineCssY = y;
+    // Strings cached by quarter-pixel step (the shift stays within a frame
+    // pixel, a few screen px): no allocation in the frame loop.
+    const kx = Math.round(x * 4), ky = Math.round(y * 4);
+    let t = '';
+    if (kx !== 0 || ky !== 0) {
+      const key = (kx + 512) * 1024 + (ky + 512);
+      t = FINE_SHIFT_CACHE.get(key) ?? '';
+      if (t === '') { t = `translate3d(${x}px,${y}px,0)`; FINE_SHIFT_CACHE.set(key, t); }
+    }
+    this.offscreen.style.transform = t;
+    this.canvas.style.transform = t;
+  }
 
   /**
    * Logical frame for a screen of `w` x `h` CSS px: short side fixed (270 desktop,
@@ -1581,8 +1624,11 @@ export class GameRenderer {
   }
 
   /** Main render method -- call each frame */
-  render(state: GameState, localPlayerId: string, externalDt?: number, arrivedAt?: number): void {
-    const now = performance.now();
+  render(state: GameState, localPlayerId: string, externalDt?: number, arrivedAt?: number, rafTime?: number): void {
+    // [smooth] The rAF timestamp (the frame's vsync time) when the loop gives
+    // one: performance.now() here wanders with main-thread scheduling, and every
+    // millisecond of that showed up as a wobble in the interpolated positions.
+    const now = rafTime !== undefined && rafTime > 0 ? rafTime : performance.now();
 
     // Frame cap (low tier only, to spare weak devices). Vsync timestamps jitter
     // by a millisecond or two, so a frame counts as due a little early — without
@@ -1626,7 +1672,7 @@ export class GameRenderer {
     }
 
     // Track frame time for auto-quality
-    const frameStart = now;
+    const frameStart = performance.now();
     this.ps(-1);
     // Time between presented frames. With a GPU canvas the draw calls return at
     // once and the real cost lands on the compositor, so script time alone can
@@ -1667,6 +1713,7 @@ export class GameRenderer {
     // [smooth] A new server tick: every hero and monster position joins its
     // track, stamped with the server clock; the render clock runs one tick
     // (plus the measured arrival jitter) behind it.
+    if (arrivedAt !== undefined || this.lastArrivedAt === 0) this.lastArrivedAt = arrivedAt ?? now;
     if (this.interp.beginSnapshot(state.tick, arrivedAt ?? now)) {
       const tick = state.tick;
       for (let i = 0; i < playersArr.length; i++) {
@@ -1722,7 +1769,12 @@ export class GameRenderer {
     if (localPlayer) {
       // The hero as drawn last frame (interpolated), not the 20 Hz server step:
       // a stepped target made the lookahead velocity jitter.
-      this.camera.follow(this.prevEntityPositions.get(localPlayerId) ?? localPlayer.position, localPlayer.facing);
+      // [predict] Predicted this frame, before the camera: camera and hero move
+      // on the same frame (a one-frame lag wobbled the hero against the floor).
+      if (!frozenFrame) {
+        this.predictOk = this.predict.update(localPlayer, state.tick, state.dungeon.tiles, this.lastArrivedAt, now, dt * 1000);
+      }
+      this.camera.follow(this.predictOk ? this.predict.out : (this.prevEntityPositions.get(localPlayerId) ?? localPlayer.position), localPlayer.facing);
       this.camera.setAim(this.aimAngle);
       const lpx = localPlayer.position.x, lpy = localPlayer.position.y;
       for (let i = 0; i < playersArr.length; i++) {
@@ -2285,6 +2337,13 @@ export class GameRenderer {
     if (localPlayer) this.guide.renderObjectiveEdge(ctx, this.worldText, this.camera, this.logicalWidth, this.logicalHeight); // [guide]
 
     this.ps(10);
+    // [smooth-css] Slide both composited layers (frame + words/hero overlay) by
+    // what the frame's pixel grid could not express. The frame is drawn at the
+    // grid; the compositor moves the finished picture by a fraction of a frame
+    // pixel, so the floor glides with the hero instead of stepping 3-4 screen
+    // px at a time (that step against the smoothly drawn hero read as the
+    // hero catching). Free: no redraw, a transform on two elements.
+    this.applyFineShift(zoom);
     // --- Scale offscreen to main canvas ---
     // At 1× the frame is pure pixel art again and must stay crisp.
     if (this.frameLayer) {
@@ -3940,6 +3999,9 @@ export class GameRenderer {
     for (let i = 0; i < projectiles.length; i++) {
       const proj: ProjectileState = projectiles[i];
       // [smooth] Interpolated like the bodies (they used to hop at 20 Hz).
+      // Not yet launched on the drawing clock: the shooter has not reached the
+      // spot either. Drawn from the frame it leaves the bow / hand.
+      if (!this.interp.born(proj.id)) continue;
       const pio = this.interp.out;
       const pHas = this.interp.sample(proj.id);
       const wx = (pHas ? pio.x : proj.position.x) * TILE_SIZE;
@@ -4189,6 +4251,7 @@ export class GameRenderer {
         if (this.heroAnim.size > 32) this.heroAnim.clear();
         anim = {
           atkStart: -1e9, castStart: -1e9, wasAttacking: false, prevCd: player.abilityCooldownTicks,
+          predAtkSeen: inputLog.attackAt, predAtkAt: -1e9, predChain: 0,
           smeared: true, deathAt: -1e9, reviveAt: -1e9, popAt: -1e9, level: player.level, levelAt: -1e9, stopAt: -1e9, moveAt: -1e9,
           wasAlive: player.alive, seen: false, prevWalk: -1, prevMoving: false, dodgeAt: -1e9, wasDodging: false,
           speed: 0, walkDist: 0, walkFrame: -1, prevCd2: player.skill2CooldownTicks ?? 0,
@@ -4234,8 +4297,22 @@ export class GameRenderer {
             if (sp > 0.05) anim.walkDist += sp * dt;
           }
         }
-        const targetX = has ? io.x : player.position.x;
-        const targetY = has ? io.y : player.position.y;
+        let targetX = has ? io.x : player.position.x;
+        let targetY = has ? io.y : player.position.y;
+        // [predict] The local hero walks on the frame the key goes down
+        // (LocalPredict.ts); allies stay on the interpolated past.
+        if (isLocal && this.predictOk) {
+          targetX = this.predict.out.x;
+          targetY = this.predict.out.y;
+          // Walk cycle and facing follow the predicted body, not the delayed one.
+          if (anim.walkFrame === this.frameSerial && prevPlrPos && dt > 0) {
+            const ddx = targetX - prevPlrPos.x, ddy = targetY - prevPlrPos.y;
+            const sp = Math.sqrt(ddx * ddx + ddy * ddy) / dt;
+            anim.speed = anim.speed * 0.6 + sp * 0.4;
+          }
+          const lf = this.predict.facing;
+          if (lf) drawnFacing = lf;
+        }
         if (prevPlrPos) {
           plrRenderX = targetX;
           plrRenderY = targetY;
@@ -4255,7 +4332,25 @@ export class GameRenderer {
       if (!this.camera.isVisible(wx - TILE_SIZE * 1.5, wy - TILE_SIZE * 2.5, TILE_SIZE * 4, TILE_SIZE * 4)) continue;
 
       // Which frame of which animation this player is in.
-      if (player.attacking && !anim.wasAttacking) { anim.atkStart = nowMs; anim.smeared = false; }
+      // [predict] Own swing starts on the press when the server will surely
+      // take it (cooldown over, not sprinting); the confirmation ~1 RTT later
+      // does not restart it. Damage is still the server's.
+      if (isLocal && inputLog.attackAt > anim.predAtkSeen) {
+        anim.predAtkSeen = inputLog.attackAt;
+        if (this.swingReady(player, state.tick)) {
+          anim.atkStart = nowMs; anim.smeared = false; anim.predAtkAt = nowMs;
+          inputLog.swingPredAt = performance.now();
+          inputLog.onPredictedSwing?.();
+          const last = player.lastAttackTime;
+          const cd = this.attackCdTicks(player);
+          const ch = player.chain ?? 0;
+          anim.predChain = ch > 0 && ch < CHAIN_LENGTH && state.tick - last <= cd + CHAIN_TUNING.windowTicks ? ch + 1 : 1;
+        }
+      }
+      if (player.attacking && !anim.wasAttacking) {
+        if (isLocal && nowMs - anim.predAtkAt < PREDICT_SWING_CONFIRM_MS) anim.predAtkAt = -1e9;
+        else { anim.atkStart = nowMs; anim.smeared = false; anim.predChain = 0; }
+      }
       anim.wasAttacking = player.attacking;
       // The cooldown jumping up means the ability fired this snapshot.
       if (player.abilityCooldownTicks > anim.prevCd + 10) { anim.castStart = nowMs; this.castBurst(player, wx, wy, isLocal, false); }
@@ -4382,7 +4477,7 @@ export class GameRenderer {
           anim.smeared = true;
           const ownSwing = player.id === localPlayerId;
           if (!ownSwing) this.fx.setDim(this.othersFxDim); // [hit-feel] teammates' traces quieter
-          this.spawnSmear(player, weaponFamily, wx + TILE_SIZE / 2, wy + TILE_SIZE - 12, ownSwing, state.monsters);
+          this.spawnSmear(player, weaponFamily, wx + TILE_SIZE / 2, wy + TILE_SIZE - 12, ownSwing, state.monsters, anim.predChain);
           this.fx.setDim(1);
         }
       } else if (heroAction === HERO_ACTION.walk) {
@@ -6048,9 +6143,22 @@ export class GameRenderer {
    * tapered streak for thrusts, a muzzle ring for shots, a glyph ring for
    * casts. Aimed along manual aim for the local hero, else along facing.
    */
+  /** [predict] Will the server take a basic attack pressed now? (conservative) */
+  private swingReady(p: PlayerState, tick: number): boolean {
+    if (!p.alive || p.ghost || p.sprinting || p.dodging || p.stunTicks > 0) return false;
+    const cd = this.attackCdTicks(p);
+    const rec = (p.chain ?? 0) >= CHAIN_LENGTH ? Math.ceil(cd * CHAIN_TUNING.finisherRecoveryMult) : cd;
+    return tick - p.lastAttackTime >= rec;
+  }
+
+  private attackCdTicks(p: PlayerState): number {
+    return Math.ceil(CLASS_STATS[p.class].attackCooldown * resolveWeapon(p.class, p.weapon).cooldownMult / TICK_MS);
+  }
+
   private spawnSmear(
     player: PlayerState, family: string, cx: number, cy: number, isLocal: boolean,
     monsters?: Record<string, MonsterState>,
+    predictedStep = 0,
   ): void {
     // Manual aim, else the enemy the server auto-targets (nearest in reach),
     // else facing. A smear pointing away from the victim reads as a miss.
@@ -6071,7 +6179,7 @@ export class GameRenderer {
     const sin = Math.sin(angle);
     // Hamleler: the chain reads in the trace — the second blow sweeps back the
     // other way, the finisher is wider, heavier and leaves a ring and a glint.
-    const step = player.chain ?? 1;
+    const step = predictedStep > 0 ? predictedStep : (player.chain ?? 1);
     if (step >= CHAIN_LENGTH) {
       this.spawnFinisherTrace(family, cx, cy, angle, cos, sin, color);
       return;

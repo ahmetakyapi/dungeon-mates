@@ -34,6 +34,7 @@ import type {
 import { DEFAULT_DIFFICULTY, DEFAULT_MODE } from '../../shared/types';
 import { applyStateFrame } from '../../shared/state-frame';
 import { publishState } from '@/game/stateFeed';
+import { inputLog } from '@/game/inputLog';
 import type { ChatMessage } from '@/components/game/ChatBox';
 
 /**
@@ -727,7 +728,7 @@ export function useGameSocket(): UseGameSocketReturn {
     // Buffer one-shot actions so they're never lost. dodge and toggleMap are
     // edge-triggered too and InputManager consumes them every frame, so without
     // latching, any press landing inside the 45ms throttle window was dropped.
-    if (input.attack) pendingAttackRef.current = true;
+    if (input.attack) { pendingAttackRef.current = true; inputLog.attackAt = performance.now(); }
     if (input.ability) pendingAbilityRef.current = true;
     if (input.skill2) pendingSkill2Ref.current = true;
     if (input.interact) pendingInteractRef.current = true;
@@ -751,6 +752,10 @@ export function useGameSocket(): UseGameSocketReturn {
     // Send movement/sprint as continuous input, folding in the latched edge flags
     input.dodge = pendingDodgeRef.current;
     input.toggleMap = pendingToggleMapRef.current;
+    // [predict] Numbered and logged: the renderer replays what the server has
+    // not used yet, so the local hero moves on the frame the key goes down.
+    input.seq = inputLog.nextSeq();
+    inputLog.record(input.seq, input.dx, input.dy, input.sprint === true, now);
     pendingDodgeRef.current = false;
     pendingToggleMapRef.current = false;
     socket.emit('player:input', input);

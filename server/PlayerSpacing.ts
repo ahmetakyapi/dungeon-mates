@@ -30,6 +30,11 @@ function standing(p: Player): boolean {
   return p.state.alive && !p.ghost && !p.away && !p.isDodging();
 }
 
+function walking(p: Player): boolean {
+  const v = p.state.velocity;
+  return v.x !== 0 || v.y !== 0;
+}
+
 function lying(p: Player): boolean {
   return !p.away && p.canBeRevived();
 }
@@ -64,7 +69,14 @@ function separateGroup(group: Player[], minD: number, vert: number, tiles: TileT
       if (d2 >= minD * minD) continue;
       // Kim ne kadar itilir: eşitse yarı yarıya; bot insana yol verir.
       let shareA = 0.5;
-      if (a.state.isBot !== b.state.isBot) shareA = a.state.isBot ? 1 - HUMAN_SHARE_VS_BOT : HUMAN_SHARE_VS_BOT;
+      if (a.state.isBot !== b.state.isBot) {
+        // [smooth] A human walking on their own input is never shoved by a bot:
+        // the 25% share, every tick a bot was near, made the human's own path
+        // wobble (±25% speed tick to tick) and walking felt like stuttering.
+        const human = a.state.isBot ? b : a;
+        const share = walking(human) ? 0 : HUMAN_SHARE_VS_BOT;
+        shareA = a.state.isBot ? 1 - share : share;
+      }
       const shareB = 1 - shareA;
       let ux: number;
       let uy: number;

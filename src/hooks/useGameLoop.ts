@@ -121,7 +121,7 @@ export function useGameLoop({
     }
 
     let renderer: {
-      render: (state: GameState, playerId: string, dt: number, arrivedAt?: number) => void;
+      render: (state: GameState, playerId: string, dt: number, arrivedAt?: number, frameTime?: number) => void;
       resize: (w: number, h: number) => void;
       destroy: () => void;
       setAimAngle: (angle: number | null) => void;
@@ -325,7 +325,7 @@ export function useGameLoop({
       const fed = stateFeed.state;
       const currentState = fed && gameStateRef.current ? fed : gameStateRef.current;
       if (renderer && currentState) {
-        renderer.render(currentState, localPlayerId, dt, currentState === fed ? stateFeed.arrivedAt : undefined);
+        renderer.render(currentState, localPlayerId, dt, currentState === fed ? stateFeed.arrivedAt : undefined, time);
       } else if (canvas) {
         // Fallback: clear canvas with background color
         const ctx = canvas.getContext('2d');

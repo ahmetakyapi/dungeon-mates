@@ -1,0 +1,248 @@
+// ==========================================
+// Dungeon Mates — yerel kahramanın tahmini yürüyüşü ([predict])
+//
+// Sunucu hâlâ tek otorite: bu yalnız ÇİZİM. Kendi kahramanımızı sunucunun son
+// gönderdiği konumdan (S) başlatıp sunucunun henüz uygulamadığı girdileri
+// (`inputLog`) aynı yürüyüş koduyla (`shared/movement.ts`) yeniden oynatırız;
+// tuş basıldığı karede kahraman yürür (eskiden ~100-170 ms gecikmeyle,
+// arkadaşlar gibi araya sokulmuş geçmişten çiziliyordu: "ağır, takılıyor").
+//
+// Sürekli kalsın diye: yeni anlık görüntü gelince eski model ile yeni modelin
+// bu andaki farkı `off`a eklenir ve `OFF_TAU_MS` ile söner; büyük sapma (ışınlanma,
+// kat değişimi) anında kabul edilir. Takla, sersemleme, geri itme ve vuruş donması
+// sırasında tahmin yapılmaz: son sunucu konumu hızıyla kısa süre ileri taşınır,
+// geçiş yine `off` ile yumuşar. Bellek ayırmaz.
+// ==========================================
+
+import type { Direction, PlayerState, TileType } from '../../../shared/types';
+import { CLASS_STATS } from '../../../shared/types';
+import { PLAYER_BODY_RADIUS, PLAYER_SPEED, SPRINT_SPEED_MULT, TICK_MS, TICK_RATE } from '../../../shared/constants';
+import { moveBody } from '../../../shared/movement';
+import { inputLog } from '../inputLog';
+
+/**
+ * Correction spring (1/s, critically damped): the server walks in 50 ms steps,
+ * so a start or stop differs from the smooth prediction by up to ~0.1 tile;
+ * 15/s absorbs that in ~0.3 s at under 10% extra speed.
+ */
+const OFF_W = 15;
+/** The same spring while the hero stands still (1/s): ~0.2 tile creeps in over ~1 s. */
+const OFF_W_STILL = 3;
+/** A correction larger than this (tiles) is a teleport: taken at once. */
+const SNAP_TILES = 2;
+/** Longest stretch of input replayed (ms); beyond it the link is too poor to guess. */
+const MAX_REPLAY_MS = 300;
+/** Replay sub-step (ms): small enough that wall contact matches the server's. */
+const SUB_MS = 8;
+/** Fallback extrapolation of the last server position on its velocity (ms). */
+const FALLBACK_EXTRAP_MS = 100;
+
+/** How fast the tick-clock envelope sinks (ms per ms): 3 ms a second. */
+const CLOCK_SINK = 0.003;
+
+const SIZE = 128;
+
+/** What the predictor reads of the local hero. */
+export type PredictedHero = Pick<PlayerState, 'id' | 'class' | 'alive' | 'ghost' | 'dodging' | 'stunTicks'
+  | 'knockbackTicks' | 'hitStopTicks' | 'sprinting' | 'position' | 'velocity' | 'inputSeq'>;
+
+export class LocalPredictor {
+  readonly out = { x: 0, y: 0 };
+  private has = false;
+  // Current base (latest snapshot)
+  private sx = 0; private sy = 0; private ack = -1; private tS = 0; private arr = 0;
+  private vx = 0; private vy = 0; private eligible = false;
+  private tick = -1;
+  private offX = 0; private offY = 0; private offVX = 0; private offVY = 0;
+  private lastAckSeen = -1;
+  /** Client send time that tick 0 would have taken (ms), see update(). */
+  private clock = 0;
+  private clockSet = false;
+  /** Walking speed at full input (tiles/s), learnt from the server's velocity. */
+  private unit = 0;
+  private playerId = '';
+  private mx = 0; private my = 0;
+
+  reset(): void {
+    this.has = false;
+    this.tick = -1;
+    this.offX = this.offY = this.offVX = this.offVY = 0;
+    this.lastAckSeen = -1;
+    this.unit = 0;
+    this.clockSet = false;
+  }
+
+  /**
+   * Where the local hero is drawn this frame (tiles) into `out`; false when
+   * there is nothing to predict from (then the caller draws the snapshot).
+   */
+  update(p: PredictedHero, tick: number, tiles: TileType[][], arrivedAt: number, now: number, dtMs: number): boolean {
+    if (p.id !== this.playerId) { this.reset(); this.playerId = p.id; }
+    if (!tiles || tiles.length === 0) return false;
+    if (this.unit <= 0) this.unit = (CLASS_STATS[p.class]?.speed ?? 1) * PLAYER_SPEED;
+
+    if (tick !== this.tick) {
+      const first = this.tick < 0 || tick < this.tick;
+      if (tick < this.tick) { this.clockSet = false; this.lastAckSeen = -1; } // new room / run
+      // Where the old base (old speed unit included) puts the hero now: the
+      // jump to the new base is absorbed against exactly this.
+      let ox = 0, oy = 0;
+      if (this.has && !first) { this.model(now, tiles); ox = this.mx; oy = this.my; }
+      this.tick = tick;
+      this.sx = p.position.x; this.sy = p.position.y;
+      this.vx = (p.velocity?.x ?? 0) * TICK_RATE; this.vy = (p.velocity?.y ?? 0) * TICK_RATE;
+      this.arr = arrivedAt;
+      this.ack = p.inputSeq ?? -1;
+      this.eligible = p.alive && !p.ghost && !p.dodging && p.stunTicks <= 0
+        && (p.knockbackTicks ?? 0) <= 0 && (p.hitStopTicks ?? 0) <= 0 && this.ack >= 0;
+      const ai = this.find(this.ack);
+      if (ai < 0) this.eligible = false;
+      if (ai >= 0 && this.ack !== this.lastAckSeen) {
+        // First snapshot applying this input: one sample of the tick clock.
+        const c = inputLog.t[ai] - tick * TICK_MS;
+        if (!this.clockSet || c > this.clock) { this.clock = c; this.clockSet = true; }
+        this.lastAckSeen = this.ack;
+      }
+      // Learn the speed unit from what the server actually did with the acked input.
+      if (this.eligible && ai >= 0) {
+        const ix = inputLog.dx[ai], iy = inputLog.dy[ai];
+        const m = Math.sqrt(ix * ix + iy * iy);
+        const sp = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+        if (m > 0.2 && sp > 0.01) {
+          const mag = Math.min(1, m);
+          const u = sp / (mag * (p.sprinting ? SPRINT_SPEED_MULT : 1));
+          if (u > 0.3 && u < 20) this.unit = u;
+        }
+      }
+      // Client time the snapshot stands for. The server walks the newest input
+      // it holds once per tick; tick T took every input sent before
+      // T·TICK_MS + clock (client clock). `clock` is the upper envelope of
+      // "send time − first tick that used it", so it settles on the latest send
+      // that still makes a tick. (Counting from the acked input's send time
+      // walked part of a tick twice: inputs go out every ~45 ms, ticks every
+      // 50 ms, and the hero surged on starting and slid back on stopping.)
+      if (ai >= 0) {
+        this.tS = tick * TICK_MS + this.clock;
+        if (this.tS < inputLog.t[ai]) this.tS = inputLog.t[ai];
+        const nx = this.findNext(this.ack);
+        if (nx >= 0 && this.tS > inputLog.t[nx]) this.tS = inputLog.t[nx];
+        if (this.tS > now) this.tS = now;
+      } else {
+        this.tS = now;
+      }
+      if (first || !this.has) {
+        this.offX = this.offY = this.offVX = this.offVY = 0;
+      } else {
+        // Keep the drawn hero where it was: absorb the model jump.
+        this.model(now, tiles);
+        this.offX += ox - this.mx;
+        this.offY += oy - this.my;
+        if (Math.abs(this.offX) > SNAP_TILES || Math.abs(this.offY) > SNAP_TILES) this.offX = this.offY = this.offVX = this.offVY = 0;
+      }
+      this.has = true;
+    }
+
+    // The envelope sinks slowly, so it follows a link that got slower.
+    this.clock -= dtMs * CLOCK_SINK;
+    this.model(now, tiles);
+    // Critically damped: a correction eases in and out instead of adding a
+    // sudden burst of speed (an exponential decay surged ~20% for a few frames).
+    // While the hero stands still it is absorbed slowly: the server walks in
+    // whole ticks, so a stop can land up to a tick short, and a quick spring
+    // dragged the hero visibly backwards after every stop.
+    let moving = false;
+    if (inputLog.n > 0) { const i = inputLog.at(0); moving = Math.abs(inputLog.dx[i]) + Math.abs(inputLog.dy[i]) > 0.1; }
+    const w = moving ? OFF_W : OFF_W_STILL;
+    let left = Math.min(dtMs, 100) * 0.001;
+    while (left > 0) {
+      const h = left > 0.008 ? 0.008 : left;
+      this.offVX += (-w * w * this.offX - 2 * w * this.offVX) * h;
+      this.offVY += (-w * w * this.offY - 2 * w * this.offVY) * h;
+      this.offX += this.offVX * h;
+      this.offY += this.offVY * h;
+      left -= h;
+    }
+    if (Math.abs(this.offX) < 1e-4 && Math.abs(this.offVX) < 1e-3) this.offX = this.offVX = 0;
+    if (Math.abs(this.offY) < 1e-4 && Math.abs(this.offVY) < 1e-3) this.offY = this.offVY = 0;
+    this.out.x = this.mx + this.offX;
+    this.out.y = this.my + this.offY;
+    return true;
+  }
+
+  /** Model position at `now` from the current base into mx/my. */
+  private model(now: number, tiles: TileType[][]): void {
+    const sx = this.sx, sy = this.sy;
+    if (!this.eligible) {
+      const span = Math.max(0, Math.min(FALLBACK_EXTRAP_MS, now - this.arr)) * 0.001;
+      this.mx = sx + this.vx * span;
+      this.my = sy + this.vy * span;
+      return;
+    }
+    const ack = this.ack;
+    let t = this.tS;
+    if (now - t > MAX_REPLAY_MS) t = now - MAX_REPLAY_MS;
+    const pos = this.pos;
+    pos.x = sx; pos.y = sy;
+    // Walk the log oldest → newest from the acked input on.
+    const n = inputLog.n;
+    let started = false;
+    for (let kk = n - 1; kk >= 0; kk--) {
+      const i = inputLog.at(kk);
+      const seq = inputLog.seq[i];
+      if (seq < ack) continue;
+      // Interval this input was in force: [max(its send, t), next send or now)
+      const nextK = kk - 1;
+      const end = nextK >= 0 ? Math.min(now, inputLog.t[inputLog.at(nextK)]) : now;
+      const start = started ? Math.max(t, inputLog.t[i]) : t;
+      started = true;
+      if (end <= start) continue;
+      let dx = inputLog.dx[i], dy = inputLog.dy[i];
+      const m = Math.sqrt(dx * dx + dy * dy);
+      if (m < 1e-3) continue;
+      if (m > 1) { dx /= m; dy /= m; }
+      const moving = Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1;
+      const speed = this.unit * (inputLog.sprint[i] && moving ? SPRINT_SPEED_MULT : 1);
+      let span = end - start;
+      while (span > 0) {
+        const h = span > SUB_MS ? SUB_MS : span;
+        moveBody(tiles, pos, dx, dy, speed * h * 0.001, PLAYER_BODY_RADIUS);
+        span -= h;
+      }
+    }
+    this.mx = pos.x; this.my = pos.y;
+  }
+
+  private readonly pos = { x: 0, y: 0 };
+
+  /** Facing from the newest sent input (server rule), or null when standing / not predicting. */
+  get facing(): Direction | null {
+    if (!this.eligible || inputLog.n === 0) return null;
+    const i = inputLog.at(0);
+    const dx = inputLog.dx[i], dy = inputLog.dy[i];
+    if (Math.abs(dx) <= 0.1 && Math.abs(dy) <= 0.1) return null;
+    if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'right' : 'left';
+    return dy > 0 ? 'down' : 'up';
+  }
+
+  /** Ring index of the logged input `seq`, or -1. */
+  private find(seq: number): number {
+    if (seq < 0) return -1;
+    for (let k = 0; k < inputLog.n; k++) {
+      const i = inputLog.at(k);
+      if (inputLog.seq[i] === seq) return i;
+      if (inputLog.seq[i] < seq) return -1;
+    }
+    return -1;
+  }
+
+  /** Ring index of the input sent right after `seq`, or -1. */
+  private findNext(seq: number): number {
+    let best = -1;
+    for (let k = 0; k < inputLog.n && k < SIZE; k++) {
+      const i = inputLog.at(k);
+      if (inputLog.seq[i] <= seq) break;
+      best = i;
+    }
+    return best;
+  }
+}

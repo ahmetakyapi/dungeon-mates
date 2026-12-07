@@ -1,5 +1,7 @@
 'use client';
 
+import { inputLog } from '@/game/inputLog';
+
 import { Suspense, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -52,6 +54,9 @@ import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
 import { loadSettings, saveSettings, prefersReducedMotion, DEFAULT_SETTINGS, type GameSettings } from '@/lib/settings';
 import { DEFAULT_PLAYER_NAME, cleanPlayerName, inviteUrl, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl } from '@/lib/player-name';
+
+/** [predict] A server swing this soon after a predicted one was already voiced (ms). */
+const PREDICTED_SWING_MS = 400;
 
 // Screens seen once a run or less (cinematics, shop, game over) are their own
 // chunks, so the first load of /game carries only what the first screen needs.
@@ -743,10 +748,19 @@ function GamePage() {
 
     // Only play on transition from false -> true. Voiced per weapon, not per class:
     // an axe and a spear should not share a swing.
-    if (localPlayer.attacking && !wasAttacking) {
+    // [predict] A swing the renderer already voiced on the press is not voiced again.
+    if (localPlayer.attacking && !wasAttacking && performance.now() - inputLog.swingPredAt > PREDICTED_SWING_MS) {
       sound.playWeaponSwing(resolveWeapon(localPlayer.class, localPlayer.weapon).kind);
     }
   }, [localPlayer?.attacking, localPlayer?.class, localPlayer?.weapon, sound]);
+
+  // [predict] The renderer draws the local swing on the press; it is voiced then too.
+  const swingKind = localPlayer ? resolveWeapon(localPlayer.class, localPlayer.weapon).kind : null;
+  useEffect(() => {
+    if (!swingKind) return;
+    inputLog.onPredictedSwing = () => sound.playWeaponSwing(swingKind);
+    return () => { inputLog.onPredictedSwing = null; };
+  }, [swingKind, sound]);
 
   // The music director: theme, intensity (awake monsters, boss phase), low
   // health, listener position and state-derived cues (telegraphs, dodge).

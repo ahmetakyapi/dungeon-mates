@@ -90,6 +90,12 @@ export type PlayerState = {
   // Dodge/roll state
   dodging: boolean;
   dodgeCooldownTicks: number;
+  /**
+   * [predict] Sequence number of the last input this player's movement used
+   * (PlayerInput.seq). The client's local prediction replays only the inputs
+   * after it (src/game/renderer/LocalPredict.ts). Bots: absent.
+   */
+  inputSeq?: number;
   // Visual state for client rendering
   shieldActive: boolean;
   poisoned: boolean;
@@ -383,6 +389,8 @@ export type GameState = {
 export type PlayerInput = {
   dx: number; // -1 to 1
   dy: number; // -1 to 1
+  /** [predict] Client's running input number (echoed back as PlayerState.inputSeq). */
+  seq?: number;
   attack: boolean;
   ability: boolean;
   /** Edge-triggered: one press = one chest opened, one staircase used. */

@@ -10,6 +10,13 @@ import { check, section, finish } from './lib/check';
 import { Camera } from '../src/game/renderer/Camera';
 import { QualityGovernor } from '../src/game/renderer/Quality';
 import { InterpBuffer } from '../src/game/renderer/Interp';
+import { LocalPredictor } from '../src/game/renderer/LocalPredict';
+import { inputLog } from '../src/game/inputLog';
+import { moveBody } from '../shared/movement';
+import { PLAYER_BODY_RADIUS, PLAYER_SPEED, TICK_MS } from '../shared/constants';
+import { CLASS_STATS } from '../shared/types';
+import type { TileType } from '../shared/types';
+import type { PredictedHero } from '../src/game/renderer/LocalPredict';
 
 /** Masaüstü mantıksal kare (1440×900 → 432×270) ve taban yakınlık. */
 const W = 432;
@@ -260,6 +267,77 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
   for (let k = 0; k < 6; k++) { f.beginSnapshot(k, t); f.push('a', k, k * 0.25, 0, k < 5 ? 'right' : 'left'); t += 50; }
   f.advance(1, t - 50); f.sample('a');
   check('yön, çizilen konumla birlikte döner (bir tick erken değil)', f.out.facing === 'right', f.out.facing);
+}
+
+// [predict] Local hero prediction against a simulated 20 Hz server: inputs go
+// out every ~45 ms, reach the server 40 ms later, snapshots come back 40 ms
+// after the tick. The drawn hero must start on the press, never jump, and stop
+// without sliding back.
+{
+  section('Yerel kahraman tahmini');
+  const N = 40;
+  const tiles: TileType[][] = [];
+  for (let y = 0; y < N; y++) { const row: TileType[] = []; for (let x = 0; x < N; x++) row.push(x === 0 || y === 0 || x === N - 1 || y === N - 1 ? 'wall' : 'floor'); tiles.push(row); }
+  const UNIT = CLASS_STATS.warrior.speed * PLAYER_SPEED; // tiles/s, what the predictor starts from
+  let firstWorst = 0, stepWorst = 0, backWorst = 0, restWorst = 0;
+  for (const phase of [0, 9, 21, 33, 46]) {
+    const LAT = 40;
+    inputLog.reset();
+    const pred = new LocalPredictor();
+    const srv = { x: 10.5, y: 20.5 };
+    const sent: { t: number; seq: number; dx: number }[] = [];
+    const snaps: { at: number; tick: number; x: number; y: number; seq: number; vx: number }[] = [];
+    let appliedSeq = -1, appliedDx = 0, tick = 0, lastSend = -1e9, lastDx = 0;
+    const p: PredictedHero = {
+      id: 'me', class: 'warrior', alive: true, dodging: false, stunTicks: 0, knockbackTicks: 0, hitStopTicks: 0,
+      sprinting: false, position: { x: srv.x, y: srv.y }, velocity: { x: 0, y: 0 }, inputSeq: -1,
+    };
+    let shown = 0, have = false, cur = -1, maxStep = 0, back = 0, firstMoveAt = -1;
+    const pressAt = 1000 + phase, releaseAt = 2200 + phase * 1.7;
+    let restX = 0;
+    for (let t = 0; t < 4800; t += 1000 / 60) {
+      const dx = t >= pressAt && t < releaseAt ? 1 : 0;
+      // client sends (steer immediately, else every 45 ms)
+      if ((dx !== lastDx && t - lastSend >= 16) || t - lastSend >= 45) {
+        const seq = inputLog.nextSeq();
+        inputLog.record(seq, dx, 0, false, t);
+        sent.push({ t, seq, dx }); lastSend = t; lastDx = dx;
+      }
+      // server ticks
+      while ((tick + 1) * TICK_MS <= t) {
+        tick++;
+        const tt = tick * TICK_MS;
+        for (const s of sent) if (s.t + LAT <= tt && s.seq > appliedSeq) { appliedSeq = s.seq; appliedDx = s.dx; }
+        if (appliedDx !== 0) moveBody(tiles, srv, appliedDx, 0, UNIT / 20, PLAYER_BODY_RADIUS);
+        snaps.push({ at: tt + LAT, tick, x: srv.x, y: srv.y, seq: appliedSeq, vx: appliedDx * UNIT / 20 });
+      }
+      while (cur + 1 < snaps.length && snaps[cur + 1].at <= t) cur++;
+      if (cur < 0) continue;
+      const s = snaps[cur];
+      p.position.x = s.x; p.position.y = s.y; p.velocity.x = s.vx; p.inputSeq = s.seq;
+      if (!pred.update(p, s.tick, tiles, s.at, t, 1000 / 60)) continue;
+      const x = pred.out.x;
+      if (have) {
+        const step = x - shown;
+        if (Math.abs(step) > maxStep) maxStep = Math.abs(step);
+        if (t > releaseAt && -step * 60 > back) back = -step * 60;
+        if (firstMoveAt < 0 && t >= pressAt && step > 1e-3) firstMoveAt = t;
+      }
+      shown = x; have = true; restX = srv.x;
+    }
+
+    firstWorst = Math.max(firstWorst, firstMoveAt < 0 ? 1e9 : firstMoveAt - pressAt);
+    stepWorst = Math.max(stepWorst, maxStep);
+    backWorst = Math.max(backWorst, back);
+    restWorst = Math.max(restWorst, Math.abs(shown - restX));
+  }
+  const nominal = UNIT / 60;
+  check('tuşa basıldığı karede yürür (sunucuyu beklemez)', firstWorst < 40, `${firstWorst.toFixed(0)} ms`);
+  check('hiçbir karede sıçramaz (adım ≤ 1,35 × yürüyüş)', stepWorst <= nominal * 1.35, `en büyük ${(stepWorst / nominal).toFixed(2)}×`);
+  // The server walks whole ticks, so a stop can land up to a tick short: that
+  // is absorbed as a slow creep, never a visible slide back.
+  check('dururken geri kaymaz (geri hız ≤ 0,35 karo/sn)', backWorst <= 0.35, `${backWorst.toFixed(2)} karo/sn`);
+  check('sonunda sunucunun konumunda durur', restWorst < 0.01, `fark ${restWorst.toFixed(3)}`);
 }
 
 finish('camera');

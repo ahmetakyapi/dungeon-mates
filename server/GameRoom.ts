@@ -1750,6 +1750,8 @@ export class GameRoom {
       existing.dy = input.dy;
       existing.sprint = input.sprint;
       existing.toggleMap = input.toggleMap;
+      // [predict] Which input this is (validated: a finite integer, else none).
+      existing.seq = typeof input.seq === 'number' && Number.isInteger(input.seq) ? input.seq : undefined;
       // Manual aim was sent by the client and dropped here, so every attack and
       // ability silently fell back to auto-target.
       existing.aimAngle = typeof input.aimAngle === 'number' && Number.isFinite(input.aimAngle)
@@ -1763,7 +1765,9 @@ export class GameRoom {
       existing.dodge = input.dodge || existing.dodge;
       // Don't overwrite attack/ability — they're set via separate events
     } else {
-      this.playerInputs.set(socketId, { ...input });
+      const first = { ...input };
+      if (!(typeof first.seq === 'number' && Number.isInteger(first.seq))) first.seq = undefined;
+      this.playerInputs.set(socketId, first);
     }
   }
 
@@ -2785,6 +2789,8 @@ export class GameRoom {
 
       const droughtActive = this.hasModifier('drought');
       const projectile = player.processInput(input, this.tiles, this.tick, monsterTargets, droughtActive);
+      // [predict] Echo the input this tick's movement used (client prediction).
+      if (input.seq !== undefined) player.state.inputSeq = input.seq;
       if (projectile) {
         this.projectiles.set(projectile.state.id, projectile);
       }

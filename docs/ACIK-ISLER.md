@@ -21,8 +21,15 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
 
 - [ ] **Dokunmatik yetenek vurgusu**: `TouchControls` düğmeleri kendini çizer; masaüstü aksiyon
       çubuğundaki "hazır" sıçraması ve Ulti açılış anı (Yeni çipi, ışınlar) telefonda yok.
-- [ ] **Akıcılık turu tarayıcıda denenmedi** (7 Ara 2026): takla takılması düzeldi, kamera sakinleşti, duvar gövdesi 0,34,
-      köşe kaydırma geniş, yön değişince girdi hemen gider, kare hızı bağımsızlığı. Gerçek 144/240 Hz ekranda ve telefonda dene.
+- [ ] **Akıcılık turu gerçek cihazda denenmedi** (7 Ara 2026): takla, sakin kamera, gövde 0,34, köşe kaydırma, kare hızı
+      bağımsızlığı; ikinci turda yerel tahmin (tuştan harekete ~20-45 ms), saldırı tahmini (poz + iz + ses basınca), CSS ince
+      kaydırma, yumuşak sarsıntı/itme, ara değerleme saati. Sanal makinede ölçüldü; gerçek 144/240 Hz ekranda, telefonda ve
+      Render sunucusuyla (gerçek gecikme) dene. Canavarlar hâlâ ara değerlemeyle (~60-90 ms geride) çizilir; boss hücumlarında
+      geç paket duraklaması görülürse `EXTRAP_MS` canavarlara ayrı ayarlanabilir.
+- [ ] **Giriş ve yükleme ekranları**: sahibinin isteği — açılış/yükleme animasyonları ve kısa filmler, Render'ın ~30 sn sunucu
+      uyanması sırasında animasyonlu, okunaklı, ne olduğunu anlatan bir bekleme ekranı.
+- [ ] **Harita genişletme** (sahibinin önerisi): koridor 3 → 4, odalar +2, harita ~72; yürüme süresi, bot yol bulma ve
+      `check:maps`/`check:bots` ile ölç.
 - [ ] **Kan Kokusu denetimi kırılgan**: `check:power` "saldırı kalıntılarının hepsi bir işe yarar —
       kan_kokusu" `PF_SEED_BASE=19000`'de kırılıyor; sınıf başına tek çıplak yürüyüşe dayanıyor.
       Daha çok yürüyüş ya da kritik çarpanını hesaba katan ölçü.

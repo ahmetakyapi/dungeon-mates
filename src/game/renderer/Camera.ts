@@ -207,6 +207,9 @@ export class Camera {
   private punchX = 0;
   private punchY = 0;
   private punchDecay = 0;
+  /** [smooth-shake] The punch is a damped spring: an impulse sets its velocity. */
+  private punchVX = 0;
+  private punchVY = 0;
   private readonly shakeState: ShakeState = { intensity: 0, duration: 0, elapsed: 0, offsetX: 0, offsetY: 0 };
   private shakeMultiplier = 0.7;
   /** Shake spent recently; drains at SHAKE_DRAIN/s. New shakes shrink as it fills. */
@@ -777,11 +780,21 @@ export class Camera {
     this.snapPending = false;
 
     // --- punch decay (frame-rate independent) ---
-    const pd = Math.pow(this.punchDecay, Math.min(dt * 60, 3));
-    this.punchX *= pd;
-    this.punchY *= pd;
-    if (Math.abs(this.punchX) < 0.1) this.punchX = 0;
-    if (Math.abs(this.punchY) < 0.1) this.punchY = 0;
+    // [smooth-shake] Damped spring (sub-stepped, frame-rate independent): the
+    // view leans into the hit over a few frames and settles, instead of
+    // jumping the full distance in one frame and decaying.
+    if (this.punchX !== 0 || this.punchY !== 0 || this.punchVX !== 0 || this.punchVY !== 0) {
+      const steps = Math.max(1, Math.ceil(dt / 0.008));
+      const h = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        this.punchVX += (-PUNCH_W * PUNCH_W * this.punchX - 2 * PUNCH_ZETA * PUNCH_W * this.punchVX) * h;
+        this.punchVY += (-PUNCH_W * PUNCH_W * this.punchY - 2 * PUNCH_ZETA * PUNCH_W * this.punchVY) * h;
+        this.punchX += this.punchVX * h;
+        this.punchY += this.punchVY * h;
+      }
+      if (Math.abs(this.punchX) < 0.02 && Math.abs(this.punchVX) < 0.5) { this.punchX = 0; this.punchVX = 0; }
+      if (Math.abs(this.punchY) < 0.02 && Math.abs(this.punchVY) < 0.5) { this.punchY = 0; this.punchVY = 0; }
+    }
 
     this.clamp();
     // [camera-safe] Hard limit on the eased centre too (after the map clamp:
@@ -827,8 +840,10 @@ export class Camera {
   /** Directional impulse (hit landings). */
   punch(dirX: number, dirY: number, amount: number, decayRate = 0.85): void {
     if (this.shakeMultiplier <= 0) return;
-    this.punchX = dirX * amount;
-    this.punchY = dirY * amount;
+    // Impulse: peak displacement ≈ amount (critically damped peak = v0 / (e·w)).
+    const v0 = amount * Math.E * PUNCH_W * PUNCH_PEAK;
+    this.punchVX = dirX * v0;
+    this.punchVY = dirY * v0;
     this.punchDecay = decayRate;
   }
 
@@ -847,12 +862,16 @@ export class Camera {
     s.elapsed += dt * 1000;
     const progress = Math.min(1, s.elapsed / s.duration);
     const fadeOut = 1 - progress * progress * progress;
-    const amp = s.intensity * fadeOut;
+    // [smooth-shake] Short attack: no first-frame jump to full amplitude.
+    const attack = Math.min(1, s.elapsed / SHAKE_ATTACK_MS);
+    const amp = s.intensity * fadeOut * attack * (2 - attack);
     const t = s.elapsed * 0.001;
     // Smooth, frame-rate independent wobble (the per-frame random term was a
     // white-noise buzz at 144/240 Hz and a coarse jolt at 30 Hz).
-    s.offsetX = (Math.sin(t * 25) + 0.35 * Math.sin(t * 61 + 1.3)) * amp * 0.75;
-    s.offsetY = (Math.cos(t * 32.5) + 0.35 * Math.sin(t * 47 + 0.7)) * amp * 0.75;
+    // Every term starts at 0 (sin, no phase): the old cos term jumped the full
+    // amplitude vertically on the first frame. Lower frequencies: a rumble, not a buzz.
+    s.offsetX = (Math.sin(t * 22) + 0.3 * Math.sin(t * 41)) * amp * 0.77;
+    s.offsetY = (Math.sin(t * 27) + 0.3 * Math.sin(t * 35)) * amp * 0.77;
   }
 
   // ===== output =====
@@ -915,6 +934,22 @@ export class Camera {
     return Math.round((raw - Math.round(raw)) * q) / q;
   }
 
+  /**
+   * [smooth-css] What `subX` could not express (world px, within ±half a frame
+   * pixel): at 1× the frame pixel is ~3.4 screen px, so the scene still moved in
+   * those steps while the hero glided — the renderer slides the composited
+   * layers by this with a CSS transform.
+   */
+  get fineX(): number {
+    const raw = this.cx - this.viewWidth / 2 + this.shakeState.offsetX + this.punchX;
+    return raw - Math.round(raw) - this.subX;
+  }
+
+  get fineY(): number {
+    const raw = this.cy - this.viewHeight / 2 + this.shakeState.offsetY + this.punchY;
+    return raw - Math.round(raw) - this.subY;
+  }
+
   private pxQ = 1;
   /** Device pixels per world pixel of the frame (renderScale × zoom). */
   setPixelQuantum(q: number): void { this.pxQ = q > 0 ? q : 1; }
@@ -944,6 +979,12 @@ const SHAKE_BUDGET = 14;
 const SHAKE_DRAIN = 9;
 /** Hard cap on shake amplitude (logical px). */
 const SHAKE_MAX = 4.5;
+/** [smooth-shake] Shake ramps in over this (ms). */
+const SHAKE_ATTACK_MS = 45;
+/** [smooth-shake] Punch spring: angular frequency (1/s), damping, peak share of `amount`. */
+const PUNCH_W = 28;
+const PUNCH_ZETA = 1;
+const PUNCH_PEAK = 0.85;
 /** Share of the half-view the camera may look past the map's edge. */
 const OVERSCROLL = 0.42;
 /**

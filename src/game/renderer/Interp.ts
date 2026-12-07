@@ -23,12 +23,23 @@ const SAMPLES = 8;
 const TELEPORT_TILES = 3;
 /** Çizim saati hedeften bu kadar saparsa (ms) kaydırmadan oturur. */
 const CLOCK_SNAP_MS = 180;
-/** Saat düzeltmesi en çok gerçek zamanın bu oranı kadar hızlanır/yavaşlar. */
-const CLOCK_WARP = 0.08;
+/**
+ * Saat düzeltmesi en çok gerçek zamanın bu oranı kadar hızlanır/yavaşlar.
+ * [smooth] 0,08'di ve düzeltme kare başına uygulanıyordu (240 Hz'de 4 kat sert):
+ * çizilen hız sürekli ±%8 dalgalanıyordu, oyuncu bunu yürürken takılma olarak
+ * hissediyordu. Şimdi zamana bağlı ve yumuşak.
+ */
+const CLOCK_WARP = 0.03;
+/** Uzak geride (hitstop sonrası) yetişme hızı. */
+const CLOCK_WARP_FAR = 0.12;
+/** Düzeltme sıklığı (1/sn): hatanın saniyede bu oranı kapanır (sınırlar içinde). */
+const CLOCK_GAIN = 2;
+/** Paket geç kalınca son hızla en çok bu kadar ileri kayar (ms): yerinde donmaz. */
+const EXTRAP_MS = 30;
 /** Bundan uzun varış boşluğu (duraklatma, sekme gizli) titreme ölçümünü sıfırlar. */
 const GAP_RESET_MS = 400;
 /** Gecikme payı: bir tick + titreme zarfı + bu. */
-const DELAY_MARGIN_MS = 6;
+const DELAY_MARGIN_MS = 10;
 const DELAY_MAX_MS = 160;
 
 const FACING_CODE: Record<Direction, number> = { up: 0, down: 1, left: 2, right: 3 };
@@ -55,6 +66,8 @@ export class InterpBuffer {
   private lastArrival = 0;
   private renderMs = 0;
   private started = false;
+  /** Yumuşatılmış gecikme hedefi (ms): titreme zarfı sıçrayınca saat sarsılmasın. */
+  private delaySm = 0;
   /** Örnekleme sonucu (paylaşılan, ayırmasız). */
   readonly out = { x: 0, y: 0, facing: 'down' as Direction, vx: 0, vy: 0 };
 
@@ -82,7 +95,7 @@ export class InterpBuffer {
     if (!this.started || nowMs - this.lastArrival > GAP_RESET_MS) {
       this.base = offset;
       this.jitEnv = 0;
-      if (!this.started) this.renderMs = serverMs - this.delayMs;
+      if (!this.started) { this.renderMs = serverMs - this.delayMs; this.delaySm = this.delayMs; }
       this.started = true;
     } else if (offset < this.base) {
       this.base = offset;
@@ -119,6 +132,19 @@ export class InterpBuffer {
     tr.seen = this.ingestN;
   }
 
+  /**
+   * [smooth] Çizim saati izin ilk örneğine ulaştı mı? Yeni mermi sunucu
+   * saatinde doğar, çizim saati ~bir tick + titreme geriden akar: o arada mermi
+   * doğduğu noktada asılı duruyordu (atan kahraman henüz oraya varmamışken).
+   * İz yoksa true (eski davranış).
+   */
+  born(id: string): boolean {
+    const tr = this.tracks.get(id);
+    if (!tr || tr.n === 0) return true;
+    const oldest = (tr.head + SAMPLES - tr.n) % SAMPLES;
+    return this.renderMs >= tr.t[oldest];
+  }
+
   /** Görünmeyen (gömülen, uçan) varlığın izini bırakır: çıktığı yerde kaymadan belirsin. */
   forget(id: string): void {
     const tr = this.tracks.get(id);
@@ -137,14 +163,19 @@ export class InterpBuffer {
   /** Çizim saatini ilerletir (kare başına bir kez). */
   advance(dtMs: number, nowMs: number): void {
     if (!this.started) return;
-    const target = nowMs - this.base - this.delayMs;
+    // The delay target eases (rises fast, falls slowly) instead of jumping with
+    // every late packet; the clock then corrects at a time-based rate.
+    const want = this.delayMs;
+    const kd = 1 - Math.exp(-dtMs / (want > this.delaySm ? 120 : 1500));
+    this.delaySm += (want - this.delaySm) * kd;
+    const target = nowMs - this.base - this.delaySm;
     this.renderMs += dtMs;
     const err = target - this.renderMs;
     if (err > CLOCK_SNAP_MS || err < -CLOCK_SNAP_MS) this.renderMs = target;
     else {
       // Far behind (after a hitstop held the clock): catch up a little faster.
-      const lim = dtMs * (err > 40 || err < -40 ? CLOCK_WARP * 2.5 : CLOCK_WARP);
-      const c = err * 0.06;
+      const lim = dtMs * (err > 40 || err < -40 ? CLOCK_WARP_FAR : CLOCK_WARP);
+      const c = err * (1 - Math.exp(-dtMs * 0.001 * CLOCK_GAIN));
       this.renderMs += c > lim ? lim : c < -lim ? -lim : c;
     }
   }
@@ -165,7 +196,16 @@ export class InterpBuffer {
       if (tr.n > 1) {
         const p = (newest + SAMPLES - 1) % SAMPLES;
         const dt = tr.t[newest] - tr.t[p];
-        if (dt > 0 && rt - tr.t[newest] < TICK_MS) { o.vx = (tr.x[newest] - tr.x[p]) / dt * 1000; o.vy = (tr.y[newest] - tr.y[p]) / dt * 1000; }
+        const over = rt - tr.t[newest];
+        if (dt > 0 && over < TICK_MS) {
+          o.vx = (tr.x[newest] - tr.x[p]) / dt * 1000; o.vy = (tr.y[newest] - tr.y[p]) / dt * 1000;
+          // [smooth] A late packet: coast a moment on the last velocity instead
+          // of freezing (a one-frame stop read as a hitch). Short enough that a
+          // turn or a wall costs at most a sliver, and the next sample lies on
+          // the same line when the speed held.
+          const e = (over < EXTRAP_MS ? over : EXTRAP_MS) * 0.001;
+          o.x += o.vx * e; o.y += o.vy * e;
+        }
       }
       return true;
     }
