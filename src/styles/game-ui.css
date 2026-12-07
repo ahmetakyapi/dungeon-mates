@@ -1026,6 +1026,12 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   padding: 12px 0 max(12px, env(safe-area-inset-bottom));
 }
 .gu-cs-ready[data-stuck] { background: rgba(11, 10, 12, 0.96); box-shadow: 0 -1px 0 0 var(--gu-line), 0 0 0 100vmax rgba(11, 10, 12, 0.96); clip-path: inset(-1px -100vmax 0); }
+/* Upright phone: the note and the button share one line (co-op's longer note wrapped the bar to two). */
+@media (max-width: 639px) {
+  .gu-cs-ready { flex-wrap: nowrap; gap: 12px; }
+  .gu-cs-ready > p { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 1.3; }
+  .gu-cs-ready .gu-btn { flex: none; }
+}
 /* Landscape phone: the sticky bar keeps to one slim line. */
 @media (max-height: 500px) and (orientation: landscape) {
   .gu-cs-ready { flex-wrap: nowrap; padding: 6px 0 max(6px, env(safe-area-inset-bottom)); }
@@ -1063,10 +1069,20 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   .gu-cs-head { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); }
   /* The rows share what is left of the panel (each up to its content); a row
      clamps its text to the lines it has room for (`--lines`, useSkillClamp). */
-  .gu-cs-skills { flex: 1 1 0; min-height: 0; grid-template-rows: repeat(3, minmax(0, auto)); align-content: start; gap: 12px 22px; }
+  /* Short-text classes (Büyücü) left an empty band under the rows on tall screens: the spare room goes between them. */
+  .gu-cs-skills { flex: 1 1 0; min-height: 0; grid-template-rows: repeat(3, minmax(0, auto)); align-content: space-evenly; gap: 12px 22px; }
   .gu-cs-skills [data-clamp] {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 3); overflow: hidden;
   }
+}
+
+/* Short desktop (1280×720): the skill rows were clamping. The header's lede and the class's
+   lore line give their room to the skills (the lore line stays readable as the tagline's tooltip). */
+@media (min-width: 1024px) and (max-height: 780px) {
+  .gu-cs-lede, .gu-cs-lore { display: none; }
+  .gu-cs .gu-title--lg { font-size: 34px; }
+  .gu-cs-skill-text { font-size: 14px; line-height: 1.4; }
+  .gu-cs-skills { gap: 10px 20px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

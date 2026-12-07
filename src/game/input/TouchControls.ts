@@ -34,6 +34,8 @@ let SKILL_BTN_RADIUS = BASE_RADII.skill;
 let INTERACT_BTN_RADIUS = BASE_RADII.interact;
 let DODGE_BTN_RADIUS = BASE_RADII.dodge;
 let ULTIMATE_BTN_RADIUS = BASE_RADII.ultimate;
+/** [touch-ready] Ready flash: lengths (s), pop share, ring travel and ray length (px). */
+const READY_FX = { flashSec: 0.5, ultSec: 1.4, pop: 0.14, ringGrow: 16, rays: 12, rayLen: 22 } as const;
 let SKILL2_BTN_RADIUS = BASE_RADII.skill2;
 
 function applyControlScale(k: number): void {
@@ -167,6 +169,12 @@ export class TouchControls {
   private ultimatePressAnim = 0;
   private _dodgeCooldown = 0;
   private _ultimateReady = false;
+  // [touch-ready] The desktop bar's "ready" moment on the touch buttons: 1 → 0 after
+  // a cooldown ends (pop + ring), and a longer burst of rays when the ultimate charges.
+  private skillFlash = 0;
+  private skill2Flash = 0;
+  private dodgeFlash = 0;
+  private ultFlash = 0;
 
   // Cooldown display (0-1, 0 = ready)
   private _attackCooldown = 0;
@@ -291,11 +299,26 @@ export class TouchControls {
   }
 
   set interactVisible(val: boolean) { this._interactVisible = val; }
-  set dodgeCooldown(val: number) { this._dodgeCooldown = Math.max(0, Math.min(1, val)); }
-  set ultimateReady(val: boolean) { this._ultimateReady = val; }
+  set dodgeCooldown(val: number) {
+    const v = Math.max(0, Math.min(1, val));
+    if (v === 0 && this._dodgeCooldown > 0) this.dodgeFlash = 1;
+    this._dodgeCooldown = v;
+  }
+  set ultimateReady(val: boolean) {
+    if (val && !this._ultimateReady) this.ultFlash = 1;
+    this._ultimateReady = val;
+  }
   set attackCooldown(val: number) { this._attackCooldown = Math.max(0, Math.min(1, val)); }
-  set skillCooldown(val: number) { this._skillCooldown = Math.max(0, Math.min(1, val)); }
-  set skill2Cooldown(val: number) { this._skill2Cooldown = Math.max(0, Math.min(1, val)); }
+  set skillCooldown(val: number) {
+    const v = Math.max(0, Math.min(1, val));
+    if (v === 0 && this._skillCooldown > 0) this.skillFlash = 1;
+    this._skillCooldown = v;
+  }
+  set skill2Cooldown(val: number) {
+    const v = Math.max(0, Math.min(1, val));
+    if (v === 0 && this._skill2Cooldown > 0) this.skill2Flash = 1;
+    this._skill2Cooldown = v;
+  }
   get zoom(): number { return this._zoom; }
 
   /** Class icons and the whole seconds left on the two skills. */
@@ -360,6 +383,13 @@ export class TouchControls {
     // Joystick active fade
     const joystickTarget = this.state.joystickId !== null ? 1 : 0;
     this.joystickActiveAnim += (joystickTarget - this.joystickActiveAnim) * k25;
+
+    // [touch-ready] flashes run out on their own clock.
+    const fk = dt / READY_FX.flashSec;
+    this.skillFlash = Math.max(0, this.skillFlash - fk);
+    this.skill2Flash = Math.max(0, this.skill2Flash - fk);
+    this.dodgeFlash = Math.max(0, this.dodgeFlash - fk);
+    this.ultFlash = Math.max(0, this.ultFlash - dt / READY_FX.ultSec);
 
     // Ready pulse timer (for attack/skill ready glow)
     this.readyPulseTimer += dt * 3;
@@ -791,7 +821,8 @@ export class TouchControls {
     const y = this.dodgeBtnY;
     const r = DODGE_BTN_RADIUS;
     const ready = this._dodgeCooldown === 0;
-    this.drawHudButton(ctx, x, y, r, this.dodgePressAnim, '#67d6f0', 'rgba(103,214,240,0.28)', ready);
+    this.drawHudButton(ctx, x, y, r * this.popScale(this.dodgeFlash), this.dodgePressAnim, '#67d6f0', 'rgba(103,214,240,0.28)', ready);
+    this.drawReadyRing(ctx, x, y, r, this.dodgeFlash, '#67d6f0');
     drawSkillIcon(ctx, 'dodge', x, y, r * 1.1, ready ? 1 : 0.5);
     if (!ready) this.drawCooldownArc(ctx, x, y, r, this._dodgeCooldown, 0);
   }
@@ -801,7 +832,8 @@ export class TouchControls {
     const y = this.skill2BtnY;
     const r = SKILL2_BTN_RADIUS;
     const ready = this._skill2Cooldown === 0;
-    this.drawHudButton(ctx, x, y, r, this.skill2PressAnim, this.classColor, this.classGlow, ready);
+    this.drawHudButton(ctx, x, y, r * this.popScale(this.skill2Flash), this.skill2PressAnim, this.classColor, this.classGlow, ready);
+    this.drawReadyRing(ctx, x, y, r, this.skill2Flash, this.classColor);
     drawSkillIcon(ctx, this.iconSkill2, x, y, r * 1.15, ready ? 1 : 0.5);
     if (!ready) this.drawCooldownArc(ctx, x, y, r, this._skill2Cooldown, this._skill2Secs);
   }
@@ -810,7 +842,10 @@ export class TouchControls {
     const x = this.ultimateBtnX;
     const y = this.ultimateBtnY;
     const r = ULTIMATE_BTN_RADIUS;
-    this.drawHudButton(ctx, x, y, r, this.ultimatePressAnim, '#f5c04a', 'rgba(245,192,74,0.3)', true);
+    const f = this.ultFlash;
+    if (f > 0) this.drawUltRays(ctx, x, y, r, f);
+    this.drawHudButton(ctx, x, y, r * this.popScale(f), this.ultimatePressAnim, '#f5c04a', 'rgba(245,192,74,0.3)', true);
+    this.drawReadyRing(ctx, x, y, r, f, '#ffe08a');
     // A slow halo: the one button that is not always there.
     const pulse = Math.sin(this.readyPulseTimer * 1.4) * 0.5 + 0.5;
     ctx.save();
@@ -829,7 +864,8 @@ export class TouchControls {
     const y = this.skillBtnY;
     const r = SKILL_BTN_RADIUS;
     const ready = this._skillCooldown === 0;
-    this.drawHudButton(ctx, x, y, r, this.skillPressAnim, this.classColor, this.classGlow, ready);
+    this.drawHudButton(ctx, x, y, r * this.popScale(this.skillFlash), this.skillPressAnim, this.classColor, this.classGlow, ready);
+    this.drawReadyRing(ctx, x, y, r, this.skillFlash, this.classColor);
     drawSkillIcon(ctx, this.iconSkill, x, y, r * 1.15, ready ? 1 : 0.5);
     if (!ready) this.drawCooldownArc(ctx, x, y, r, this._skillCooldown, this._skillSecs);
   }
@@ -849,6 +885,50 @@ export class TouchControls {
     ctx.stroke();
     ctx.restore();
     drawSkillIcon(ctx, 'interact', x, y, r * 1.1, 1);
+  }
+
+  /** [touch-ready] Spring pop while a ready flash runs (1 → 0): up ~14%, back with a small overshoot. */
+  private popScale(f: number): number {
+    if (f <= 0) return 1;
+    const t = 1 - f;
+    return 1 + Math.sin(t * Math.PI * 1.5) * READY_FX.pop * f;
+  }
+
+  /** [touch-ready] A ring that leaves the button and fades, like the desktop bar's ready sheen. */
+  private drawReadyRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f: number, color: string): void {
+    if (f <= 0) return;
+    const t = 1 - f;
+    ctx.save();
+    ctx.globalAlpha = f * f * 0.9;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2 + f * 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 3 + t * READY_FX.ringGrow, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** [touch-ready] The ultimate's charge moment: gold rays turning out from behind the button. */
+  private drawUltRays(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f: number): void {
+    const t = 1 - f;
+    const n = READY_FX.rays;
+    const rot = t * 0.9;
+    const r0 = r + 2, r1 = r + 6 + Math.sin(Math.min(1, t * 2.2) * Math.PI * 0.5) * READY_FX.rayLen;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, f * 1.6) * 0.85;
+    ctx.strokeStyle = '#ffd36a';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const a = rot + (i / n) * Math.PI * 2;
+      const len = i % 2 === 0 ? r1 : r0 + (r1 - r0) * 0.6;
+      ctx.lineWidth = i % 2 === 0 ? 3 : 2;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+      ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /**

@@ -479,7 +479,7 @@ export function ClassSelect({
         <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <h1 className="gu-title gu-title--lg">Sınıfını Seç</h1>
-            <p className="gu-lede mt-1.5">
+            <p className="gu-lede gu-cs-lede mt-1.5">
               {isSolo
                 ? 'Zindana kiminle ineceksin? Acelen yok, sınıfları rahatça incele.'
                 : 'Süre dolunca seçimin onaylanır; seçmezsen Savaşçı olursun.'}
@@ -585,8 +585,8 @@ export function ClassSelect({
                   {CLASS_ROLES[shown]}
                   {CLASS_LORE[shown] && <span className="font-[family-name:var(--font-serif)] font-normal italic text-[color:var(--gu-gold)]"> · {CLASS_LORE[shown].epithet}</span>}
                 </p>
-                <p className="gu-lede mt-2 text-[16px] leading-snug">{skills.tagline}</p>
-                {CLASS_LORE[shown] && <p className="mt-1.5 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-[color:var(--gu-dim)]">{CLASS_LORE[shown].line}</p>}
+                <p className="gu-lede mt-2 text-[16px] leading-snug" title={CLASS_LORE[shown]?.line}>{skills.tagline}</p>
+                {CLASS_LORE[shown] && <p className="gu-cs-lore mt-1.5 font-[family-name:var(--font-serif)] text-[15px] italic leading-snug text-[color:var(--gu-dim)]">{CLASS_LORE[shown].line}</p>}
               </div>
               <LookPicker
                 cls={shown}

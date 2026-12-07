@@ -23,6 +23,8 @@ export const hudBand = {
    * it holds the hero below it like a HUD column, also near the map's top edge.
    */
   cardHard: false,
+  /** A story beat (act card, boss fell) is up: the guide's edge marker waits, it would sit on the card. */
+  beat: false,
   /**
    * A card standing on the bottom edge (the level-up / relic strip, BuildPick):
    * its top edge and sides; `top` 0 = none. The camera keeps the hero's feet above it

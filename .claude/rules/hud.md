@@ -165,6 +165,14 @@ sürede seçime döner; imleç karttan panele geçerse önizleme kalır (o sın�
 anında. Değişince başlık ve yetenekler ~200 ms solup kayarak gelir, güç çubukları eski değerden yenisine ~320 ms akar
 (azaltılmış harekette ikisi de yok). Başka sınıf önizlenirken fark seçilen sınıfa göre sayının yanında.
 
+Kısa masaüstünde (≥1024 px, ≤780 px yükseklik; 1280×720) alt başlık ve sınıfın soy satırı gizlenir (soy satırı tanıtım
+satırının ipucunda), yetenekler kırpılmadan sığar; uzun ekranda kısa metinli sınıfın satırları boşluğu paylaşır
+(`align-content: space-evenly`). Dik telefonda hazır çubuğu tek satır (not sarılır, düğme sabit).
+
+**Perde kartı** (`StoryBeats`): açıkken `hudBand.beat`; rehberin kenar işareti kart kalkana dek bekler (kartın üstüne
+biniyordu). Dik telefonda kart küçük (ad 28 px, uzun açılış satırı gizli). Kat hedefinin kural satırı dik telefonda en çok
+196 px genişlikte sarılır (sol sütundaki kart seçimi çipine biniyordu).
+
 **Kat kartı** ("Kat N Temizlendi"): yalnız oynanan kat için (`playedFloorRef`: faz 'playing'/'boss' görülen son kat);
 `DM_START_FLOOR` ile atlanan katlar kart göstermez (eskiden "Kat 1 Temizlendi · 0 canavar").
 
@@ -187,6 +195,8 @@ ref zamanlayıcısını öldürüyordu). Socket olay listeleri son 10'la sınır
 ve çerçeve yaylanması (Web Animations, React render'ı yok). Kilit kalkınca (Sv 5 ulti) büyük yaylanma, altın ışınlar
 (`.gh-skill-rays`) ve üstünde "Yeni" çipi; HUD bir kez "Yeni Yetenek: <ad>" tostu verir (ad `shared/classes.ts` →
 `CLASS_SKILLS`; bağlanırken / yüklenirken çıkmaz). Azaltılmış harekette yaylanma ve ışınlar yok.
+Dokunmatikte aynı an tuvalde (`TouchControls` `[touch-ready]`, `READY_FX`): bekleme biten düğme (E, C, takla) yaylanır ve bir
+halka açılır, Ulti dolup düğmesi çıkınca arkasından dönen altın ışınlar; "Yeni Yetenek" tostu HUD'dan gelir.
 
 **Okunaklı yazı ve çubuklar** (`[readable]`, 7 Ara 2026; "piksel şeyler okunmuyor"): oyunda piksel yazı tipi yok. Başlıklar,
 kart adları, kat girişi ve boss adı Fredoka (`--font-display`; `/game`'de `--font-serif` de ona işaret eder), geri kalan her

@@ -19,8 +19,8 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
 
 ## Açık Kalanlar
 
-- [ ] **Dokunmatik yetenek vurgusu**: `TouchControls` düğmeleri kendini çizer; masaüstü aksiyon
-      çubuğundaki "hazır" sıçraması ve Ulti açılış anı (Yeni çipi, ışınlar) telefonda yok.
+- [x] **Dokunmatik yetenek vurgusu** (7 Ara 2026): `TouchControls` `[touch-ready]` — bekleme bitince düğme yaylanır ve
+      halka açılır (E, C, takla), Ulti dolunca altın ışınlar. Gerçek telefonda hissi denenmedi.
 - [ ] **Akıcılık turu gerçek cihazda denenmedi** (7 Ara 2026): takla, sakin kamera, gövde 0,34, köşe kaydırma, kare hızı
       bağımsızlığı; ikinci turda yerel tahmin (tuştan harekete ~20-45 ms), saldırı tahmini (poz + iz + ses basınca), CSS ince
       kaydırma, yumuşak sarsıntı/itme, ara değerleme saati. Sanal makinede ölçüldü; gerçek 144/240 Hz ekranda, telefonda ve
@@ -28,10 +28,10 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
       geç paket duraklaması görülürse `EXTRAP_MS` canavarlara ayrı ayarlanabilir.
 - [x] **Giriş ve yükleme ekranları** (7 Ara 2026): sunucu önceden uyandırma (`lib/server-wake.ts`), kapı açılan bekleme
       ekranı, beklerken önsöz filmi, yükleme ekranında iniş animasyonu.
-- [ ] **Sahibinin 7 Ara 2026 listesi** (çoğu yapıldı): kalan Haydut akıcılığı, katlar, kamera açıları, yeteneklerin ne işe
+- [ ] **Sahibinin 7 Ara 2026 listesi** (çoğu yapıldı): kalan katlar, kamera açıları, yeteneklerin ne işe
       yaradığının anlatımı. Yapıldı: harita genişletme, oyun sonu ekranı, takla/koşu hissi, vuruş tahmini, doku kalitesi
       (yumuşatma), ulti/yetenek sinematikleri (`UltFx`), kahramana girmeyen canavarlar (`HERO_STANDOFF`), Öfke Hücumu atılması,
-      sandık açılış animasyonu, gün ışığı + yosunlu/turkuaz zemin (`[verdant]`), okunaklı yazı tipleri (Nunito/Fredoka) ve
+      sandık açılış animasyonu, Gölge Adımı kayması (`[dash-glide]`), gün ışığı + yosunlu/turkuaz zemin (`[verdant]`), okunaklı yazı tipleri (Nunito/Fredoka) ve
       kapsül çubuklar, tuş kapakları, sayılı mana (`[readable]`).
 - [ ] **Modları kolaylaştırma bantlara takılıyor** (7 Ara 2026): Normal'de canavar hasarı ×0,92 `check:power` (tek kişi
       1-3. kat ≥%4) ve `check:bossfight` (yerinde duran 6-10. kat ≥%65 silinir) bantlarını bozdu, Normal'e 3. can hakkı da.
@@ -40,16 +40,25 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
       üç ek geçiş) telefonda kare/pişirme süresiyle ölçülmedi.
 - [x] **Harita genişletme** (7 Ara 2026): koridor 4 (`CORRIDOR_WIDTH`), odalar +2, harita 56-80; `ROOM_AREA_PER_MONSTER`
       29 ile canavar sayısı eskisi gibi; `check:full` + `check:live` geçti.
-- [ ] **Kan Kokusu denetimi kırılgan**: `check:power` "saldırı kalıntılarının hepsi bir işe yarar —
-      kan_kokusu" `PF_SEED_BASE=19000`'de kırılıyor; sınıf başına tek çıplak yürüyüşe dayanıyor.
-      Daha çok yürüyüş ya da kritik çarpanını hesaba katan ölçü.
+- [ ] **2 kişi Zor/Kâbus 3. kat düşüşü**: `check:power` "oda zorluğu kat kat yükselir" `PF_SEED_BASE=3000` ve
+      `19000`'de kırılıyor (2:nightmare k2→3 35→28; 19000'de 2:normal k6→7 de). Zorluk değişikliğinden önce de vardı
+      (eski `difficulty.ts` ile aynı). `PARTY_SCALE_BY_FLOOR[2][2]` 1,2 → 1,3 yalnız bir puan kıpırdattı; düşüş
+      2. katın 1,85 takım ölçeğinden geliyor. Kan Kokusu denetimi artık 19000'de geçiyor.
 - [ ] **Simyacı ve Büyücü hissi**: Simyacı saldırı beklemesi 700 → 560 ms, Büyücü ateş uyumu
       %18 → %24 oldu; tarayıcıda oynanarak denenmedi.
-- [ ] **Sınıf seçimi 1280×720**: bazı yetenek metinleri kesik (tamamı üstüne gelince); kısa metinli
-      sınıfta (Büyücü) 900 px+ ekranda panel altında boşluk; dik telefonda hazır çubuğu yazısı iki satır.
-- [ ] **Kat başı**: hikâye kartı rehber okunun üstüne binebiliyor.
-- [ ] **Boss dövüşü masaüstü**: dünya yazıları kalabalık.
-- [ ] **Telefon dik**: kart şeridi kahramanı kısmen örtüyor; kat giriş kartı şeridin üstüne çıkıyor.
+- [x] **Sınıf seçimi 1280×720** (7 Ara 2026): ≤780 px yükseklikte alt başlık ve soy satırı gizlenir (soy satırı
+      tanıtımın ipucunda), yetenek metinleri kırpılmadan sığar; kısa metinli sınıfta satırlar boşluğu paylaşır
+      (`space-evenly`); dik telefonda hazır çubuğu tek satır.
+- [x] **Kat başı** (7 Ara 2026): hikâye kartı açıkken rehberin kenar işareti bekler (`hudBand.beat`); dik telefonda kart
+      küçük (ad 28 px, açılış satırı gizli); kat hedefinin kural satırı dik telefonda dar kalıp sarılır (kart seçimi
+      çipine biniyordu).
+- [ ] **Boss dövüşü masaüstü**: 4 kişide (bots=3) arkadaş adları zaten küçülüp soluyor (`allyQuiet`); kalabalık
+      göze batmıyor, gerçek co-op'ta yeniden bak.
+- [ ] **Telefon dik**: kart şeridi kahramanı kısmen örtebilir (kamera `hudBand.foot` ile ayağı üstte tutar); gerçek
+      cihazda bak.
+- [ ] **Smoke ara sıra kırılıyor** (7 Ara 2026): `check:live` smoke bir koşuda "monsters reach active frame / recover /
+      damage player" düştü, hemen ardından geçti. Harita genişleyince 60 sn'lik tek kişilik sefer canavara her zaman
+      ulaşamıyor olabilir; smoke'u canavara yürüyen ya da `DM_SPAWN` ile başlayan hâle getir.
 - [ ] **İlk kare maliyeti**: sanal makinede profillendi (7 Ara 2026): oyun başındaki uzun kareler kahraman pişirmesi değil,
       yüksek kademede yazılımsal `renderBloom` + `blitLightFull` (GPU'suz). Gerçek cihazda `?perf=1` ile yeniden ölç.
 - [ ] **Kare ölçümü**: kare aralığı sayıları kalabalık sanal makinede ölçüldü; gerçek cihazda yeniden ölç (`?perf=1`).

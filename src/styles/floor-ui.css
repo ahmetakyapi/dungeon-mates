@@ -56,6 +56,9 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
 .fl-objective-name { display: flex; align-items: baseline; gap: 8px; font: var(--chip-font); color: var(--gu-parch); white-space: nowrap; }
 .fl-objective-num { font: var(--chip-num); color: var(--c); font-variant-numeric: tabular-nums; }
 .fl-objective-text small { font: 500 13px/1.25 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); font-variant-numeric: tabular-nums; }
+/* Dik telefon: kural satırı sağ sütundan sola taşıp sol sütundaki kart seçimi çipinin üstüne biniyordu; dar kalıp sarılır. */
+.gu-hud[data-layout='portrait'] .fl-objective { max-width: min(196px, 48vw); }
+.gu-hud[data-layout='portrait'] .fl-objective-text small { white-space: normal; }
 .fl-objective-float { position: absolute; right: 12px; top: 34%; z-index: 15; pointer-events: none; }
 
 /* --- Prop ipucu (R) --- */
