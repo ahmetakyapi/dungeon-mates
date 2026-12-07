@@ -3,6 +3,8 @@
 Tarayıcıda 2-4 oyunculu (solo da açık) co-op pixel-art zindan oyunu: Zephara'nın
 10 katına inip Kral Karanmir'e ulaşmak. Arayüz Türkçe.
 
+**Yarım kalan işler ve son denetim puanları: `docs/ACIK-ISLER.md`** — yeni oturum oradan devam eder.
+
 Bu dosya her oturumda yüklenir ve kısa tutulur: kurallar, harita, "nasıl eklenir" dizini, test akışı.
 Sistemlerin ayrıntısı `.claude/rules/<konu>.md` dosyalarında (ilgili dosya okununca kendiliğinden
 yüklenir; elle de okunabilir), adım adım işler `.claude/skills/<ad>/SKILL.md`'de.
