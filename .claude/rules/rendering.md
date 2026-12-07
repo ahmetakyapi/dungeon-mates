@@ -27,8 +27,9 @@ sonraki ilk pencerenin betik maliyeti "kalabalık tabanı" olur, yük onun %62's
 başarısız deneme 45 sn sonra unutulur (kademe oturum boyu kilitlenmez). Sis yalnız bir kahraman karo değiştirince, görüş ya da
 karolar değişince yeniden dökülür; yumuşak sis tamponu pencere/sis değişmedikçe yeniden bulanıklaştırılmaz; lav ışığı karo
 seti başına çeyrek çözünürlüklü dünya katmanına pişer (tek kopya); meşale havuzları görüş dışında çizilmez. Kare
-kopyalanmaz: offscreen tuval görünür tuvalin altına sayfaya konur ve CSS ile gerilir (`attachFrameLayer`; 1×'te
-`pixelated`), görünür tuval saydamdır ve yalnız yazıları ve kahraman üst geçişini taşır (her karede `clearRect`). Bloom yalnız yüksek kademede (orta kademede kare başına geri okuma ~6 ms'ti). Işık haritası
+kopyalanmaz: offscreen tuval görünür tuvalin altına sayfaya konur ve CSS ile gerilir (`attachFrameLayer`; her kademede
+süzülmüş `image-rendering: auto` ve `imageSmoothingEnabled` açık — 7 Ara 2026'ya dek 1×'te `pixelated` idi, düşük kademede
+duvar ve zemin kare kare görünüyordu), görünür tuval saydamdır ve yalnız yazıları ve kahraman üst geçişini taşır (her karede `clearRect`). Bloom yalnız yüksek kademede (orta kademede kare başına geri okuma ~6 ms'ti). Işık haritası
 `renderScale < 2`'de yarım çözünürlükte; 3× ve üstünde tek büyütmeyle kare boyunda `lightFull`'a kopyalanır, multiply ve
 soft-light ölçeksiz kopyalar (`blitLightFull`). Düşük kademede telefonun görünür tuvali en çok 1,5 dpr, dokunma katmanı
 (`TouchControls.resizeOverlay`) en çok 2 dpr. `useGameLoop` başlatması `await`lerden sonra `disposed` bakar: temizlik

@@ -1236,7 +1236,9 @@ export class GameRenderer {
     this.offscreen.width = this.logicalWidth * scale;
     this.offscreen.height = this.logicalHeight * scale;
     // The composited frame layer scales like the old blit did: crisp at 1×.
-    if (this.frameLayer) this.offscreen.style.imageRendering = scale > 1 ? 'auto' : 'pixelated';
+    // [world-visual] Filtered on every tier: at 1× a pixelated stretch showed
+    // the 432-px frame as blocks; filtered it reads as a soft painting.
+    if (this.frameLayer) this.offscreen.style.imageRendering = 'auto';
   }
 
   /**
@@ -1259,7 +1261,7 @@ export class GameRenderer {
     st.width = '100%';
     st.height = '100%';
     st.pointerEvents = 'none';
-    st.imageRendering = this.renderScale > 1 ? 'auto' : 'pixelated';
+    st.imageRendering = 'auto';
     this.offscreen.setAttribute('aria-hidden', 'true');
     parent.insertBefore(this.offscreen, this.canvas);
     this.frameLayer = true;
@@ -1994,9 +1996,10 @@ export class GameRenderer {
     // --- Draw to offscreen at logical resolution ---
     const ctx = this.offCtx;
     ctx.setTransform(this.renderScale, 0, 0, this.renderScale, 0, 0);
-    // [world-visual] Smooth on the dense tiers: glow canvases and painted art are
-    // magnified 2-3×, and nearest-neighbour turned their gradients into blocks.
-    ctx.imageSmoothingEnabled = this.renderScale > 1;
+    // [world-visual] Smooth on every tier: glow canvases and painted art are
+    // magnified 2-3× (dense tiers) or shrunk 3× (1×), and nearest-neighbour
+    // turned their gradients into blocks and their detail into noise.
+    ctx.imageSmoothingEnabled = true;
 
     // Apply zoom
     const zoom = this.camera.zoom;
@@ -2378,12 +2381,12 @@ export class GameRenderer {
     // hero catching). Free: no redraw, a transform on two elements.
     this.applyFineShift(zoom);
     // --- Scale offscreen to main canvas ---
-    // At 1× the frame is pure pixel art again and must stay crisp.
+    // Filtered on every tier, like the frame layer ([world-visual]).
     if (this.frameLayer) {
       // Composited (attachFrameLayer): only the words and the hero overlay live here.
       this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     } else {
-      this.ctx.imageSmoothingEnabled = this.renderScale > 1;
+      this.ctx.imageSmoothingEnabled = true;
       this.ctx.drawImage(this.offscreen, 0, 0, this.canvas.width, this.canvas.height);
     }
     this.ps(11);
