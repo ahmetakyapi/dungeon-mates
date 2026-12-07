@@ -23,6 +23,9 @@ import {
 } from '../shared/types';
 
 import { check, section, finish } from './lib/check';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { CINEMA_ACTORS, EPILOGUE_FILM, EPILOGUE_FILM_SOLO, PROLOGUE_FILM, epilogueFilmFor, type CinemaFilm } from '../shared/lore';
 
 const broadcasts: Array<{ event: string; data: unknown }> = [];
 const io: Server = Object.assign(Object.create(null), {
@@ -305,6 +308,37 @@ section('Kat hedefi ile Takım Hedefi çakışmaz');
     if (goal === 'flawless' && obj) { pairs++; if (obj.kind === 'unbroken') clashes++; }
   }
   check('odada "Kimse Düşmesin" çıkınca kat hedefi "Kırılmayan Zincir" olmaz', clashes === 0, `${clashes}/${pairs}`);
+}
+
+section('Ara sahne filmleri');
+{
+  const films: Array<[string, CinemaFilm]> = [['önsöz', PROLOGUE_FILM], ['sonsöz', EPILOGUE_FILM], ['tek kişi sonsöz', EPILOGUE_FILM_SOLO]];
+  const heroes = new Set<string>(['warrior', 'mage', 'archer', 'healer', 'rogue', 'alchemist']);
+  for (const [name, film] of films) {
+    let bad = 0; let missing = 0; let empty = 0;
+    for (const shot of film.shots) {
+      if (shot.lines.length === 0) empty++;
+      if (!existsSync(join('public/art/cinema', `bg_${shot.backdrop}.webp`))) missing++;
+      for (const c of shot.cast) {
+        if (c === 'party' || c === 'lead') continue;
+        if (!existsSync(join('public/art/cinema', `ch_${c === 'gatekeeper' ? 'arin' : c}.webp`))) missing++;
+      }
+      // Konuşan sahnede durur: anlatıcı, oyuncunun kahramanı (lead/party) ya da kadroda.
+      const hasHeroSlot = shot.cast.includes('lead') || shot.cast.includes('party');
+      for (const l of shot.lines) {
+        if (l.who === 'narrator') continue;
+        if (l.who === 'lead') { if (!hasHeroSlot) bad++; continue; }
+        if (!shot.cast.includes(l.who) && !(hasHeroSlot && heroes.has(l.who))) bad++;
+        if (l.text.length > 110 || /^["“]/.test(l.text)) bad++;
+      }
+      for (const late of shot.late ?? []) if (!shot.lines.some((l) => l.who === late)) bad++;
+    }
+    check(`${name}: her satırın konuşanı sahnede, satırlar kısa`, bad === 0, String(bad));
+    check(`${name}: bütün arka plan ve karakter görselleri var`, missing === 0, String(missing));
+    check(`${name}: boş plan yok, başlık ve alt başlık dolu`, empty === 0 && film.title.length > 0 && film.subtitle.length > 0);
+  }
+  check('her karakterin ad levhası var', (['karanmir', 'morvena', 'selvira', 'priest', 'arin', 'gatekeeper'] as const).every((a) => CINEMA_ACTORS[a].name.length > 0));
+  check('sonsöz tek kişi / takım ayrımı', epilogueFilmFor(true) === EPILOGUE_FILM_SOLO && epilogueFilmFor(false) === EPILOGUE_FILM);
 }
 
 finish('floors');

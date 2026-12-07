@@ -16,7 +16,7 @@ Bütün anlatı `shared/lore.ts`'te; bileşen, sunucu ve landing oradan okur. El
 | Hikâye boss'u / Bekçi | `BOSS_LORE` / `MINI_BOSS_LORE` (`{ name, title, floor, intro: [], fall, note? }`); okuyucu `bossLore(tür)` |
 | Dövüş içi replik (faza göre) | `BOSS_FIGHT_LINES` |
 | Çaresizlik repliği | `BOSS_LAST_STAND_LINES`; faz geçiş repliği ve faz adları `shared/bosses.ts` (`BASE_PHASE_LINES`, `BOSS_PHASE_NAMES`) |
-| Önsöz, çağrı, sonsöz | `PROLOGUE` + sahne görselleri `PROLOGUE_SCENES`, `CALLING`, `epilogueFor(solo)` (`EPILOGUE` / `EPILOGUE_SOLO`) |
+| Önsöz, çağrı, sonsöz | `PROLOGUE`, filmler `PROLOGUE_FILM` / `EPILOGUE_FILM(_SOLO)` (plan, kadro, `{ who, text }` satırları; ad levhaları `CINEMA_ACTORS`), `CALLING`, sonuç ekranı metni `epilogueFor(solo)` (`EPILOGUE` / `EPILOGUE_SOLO`) |
 | Yenilgi satırı (kata göre) | `defeatLine(kat)` |
 | Sınıf lakabı ve satırı | `CLASS_LORE` |
 | Tüccar | `MERCHANT_LINES` (perde başına), `MERCHANT_ENDLESS_LINE` |

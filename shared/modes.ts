@@ -149,6 +149,8 @@ export const MODE_ORDER: readonly GameModeId[] = ['story', 'endless', 'bossrush'
 /** Hikâyeyi bitirmeden seçilemeyen modlar (ModePicker kilidi; sunucu da reddetmez, kilit yereldir). */
 export const POSTGAME_MODES: ReadonlySet<GameModeId> = new Set<GameModeId>(['abyss']);
 export const DEFAULT_MODE: GameModeId = 'story';
+/** Karanmir'de biten modlar: zafer hikâyeyi kapatır (sonsöz filmi ve metni, shared/lore.ts). */
+export const STORY_ENDING_MODES: ReadonlySet<GameModeId> = new Set<GameModeId>(['story', 'daily', 'weekly', 'cursed']);
 
 export function isGameModeId(value: unknown): value is GameModeId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(GAME_MODES, value);

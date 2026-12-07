@@ -2,15 +2,13 @@
 
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 
-/** Modes that end at Karanmir: the win closes the story (shared/lore.ts epilogue). */
-const STORY_ENDINGS: readonly GameModeId[] = ['story', 'daily', 'weekly', 'cursed'];
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { ChallengeResults } from './challenges/ChallengeResults';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { RunSummaryPanel } from '@/components/game/RunSummaryPanel';
 import { formatCount, formatDuration } from '@/lib/format';
 import type { GameModeId, RunSummary } from '../../../shared/types';
-import { DEFAULT_MODE, DIFFICULTIES, HORDE_WAVES, defeatLine, epilogueFor, floorLore, floorProgress } from '../../../shared/types';
+import { DEFAULT_MODE, DIFFICULTIES, STORY_ENDING_MODES, HORDE_WAVES, defeatLine, epilogueFor, floorLore, floorProgress } from '../../../shared/types';
 import { floorHeading } from '@/lib/floor-label';
 import { ModeTag } from './ModeTag';
 import { ModeResultPanel } from './ModeResultPanel';
@@ -151,7 +149,7 @@ export function GameOverScreen({
   const progress = floorProgress(mode, floor);
   const hordeResult = runSummary?.modeResult?.kind === 'horde' ? runSummary.modeResult : null;
   const story = mode === 'story' || mode === 'daily';
-  const storyEnding = STORY_ENDINGS.includes(mode);
+  const storyEnding = STORY_ENDING_MODES.has(mode);
   // bestFloor is the story record; the other modes keep their own (shown in the mode picker).
   const newRecord = story && !isVictory && bestFloor > 0 && stats.floorsCleared >= bestFloor && stats.floorsCleared > 1;
   const hasSummary = !!runSummary && runSummary.players.length > 0;

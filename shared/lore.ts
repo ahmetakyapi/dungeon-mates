@@ -264,75 +264,201 @@ export const PROLOGUE: readonly string[] = [
   'Şimdi Ateş yeniden çağırıyor. Ve sürgüler açık.',
 ];
 
-/** Önsöz filminin açılış başlık kartı (film başında, ilk sahnenin üstünde). */
+// ── Ara sahneler (önsöz ve sonsöz filmleri) ────────────────────────────────
+// Kısa film: her plan bir arka plan, bir renk tonu, sahnedeki karakterler ve
+// sırayla konuşulan satırlar. Görüntü ve ses istemcide (CinematicPlayer);
+// kim ne diyor burada.
+
+/** Filmde görünen ve konuşan karakterler (kahramanlar sınıf adıyla). */
+export type CinemaActorId = 'karanmir' | 'morvena' | 'selvira' | 'priest' | 'arin' | 'gatekeeper' | PlayerClass;
+/** Satırı kim söylüyor: bir karakter, anlatıcı ya da oyuncunun kahramanı (`lead`). */
+export type CinemaSpeaker = CinemaActorId | 'narrator' | 'lead';
+/** Sahne yerleşimi: bir karakter, oyuncunun kahramanı ya da seferin bütün kahramanları (`party`). */
+export type CinemaCastSlot = CinemaActorId | 'lead' | 'party';
+export type CinemaBackdrop = 'cave' | 'hall' | 'ritual' | 'night' | 'stair';
+export type CinemaGrade = 'ember' | 'warm' | 'blood' | 'teal' | 'night' | 'dawn';
+export type CinemaAmbience = 'embers' | 'dust' | 'orb' | 'fire' | 'ash' | 'stars';
+
+export type CinemaLine = {
+  who: CinemaSpeaker;
+  text: string;
+  /** Satırla gelen vuruş: beyaz parlama ya da sarsıntı. */
+  beat?: 'flash' | 'shake';
+};
+
+export type CinemaShot = {
+  id: string;
+  /** Yer/zaman etiketi (sol üst). */
+  label: string;
+  backdrop: CinemaBackdrop;
+  grade: CinemaGrade;
+  ambience: CinemaAmbience;
+  /** Soldan sağa sahnedekiler. */
+  cast: readonly CinemaCastSlot[];
+  /** İlk satırına kadar sahneye çıkmayanlar (gizem: Kapı Bekçisi). */
+  late?: readonly CinemaActorId[];
+  lines: readonly CinemaLine[];
+};
+
+export type CinemaFilm = {
+  title: string;
+  subtitle: string;
+  shots: readonly CinemaShot[];
+};
+
+/** Ad levhası: ad ve altındaki unvan. Kahramanların unvanı soy adıdır (CLASS_LORE). */
+export const CINEMA_ACTORS: Readonly<Record<Exclude<CinemaActorId, PlayerClass>, { name: string; title: string }>> = {
+  karanmir: { name: 'Karanmir', title: 'Zephara Kralı' },
+  morvena: { name: 'Morvena', title: 'Pazarın Falcısı' },
+  selvira: { name: 'Selvira', title: 'Kraliçe, Yedi Kapının Dokuyucusu' },
+  priest: { name: 'Başrahip', title: 'Ruhlar Tapınağı' },
+  arin: { name: 'Arin', title: 'Merdivenin Tüccarı' },
+  gatekeeper: { name: 'Kapı Bekçisi', title: 'Yedinci Kapı' },
+};
+
+/** Önsöz filminin açılış başlık kartı (film başında, ilk planın üstünde). */
 export const PROLOGUE_TITLE = {
   title: 'Zephara',
   subtitle: 'Ateş-i Kadim\'in Son Nefesi',
 } as const;
 
-/** Önsöz sinematiğinin sahneleri (sıra ve görüntü bileşende; metin burada). */
-export type PrologueSceneId = 'darkness' | 'king' | 'ritual' | 'catastrophe' | 'corruption' | 'present';
-
-export type PrologueScene = {
-  /** Sahnenin üstündeki küçük yer/zaman etiketi. */
-  label: string;
-  /** Karanmir konuşuyorsa `voice`, anlatıcıysa `narration`. */
-  speaker: 'voice' | 'narration';
-  lines: readonly string[];
+export const PROLOGUE_FILM: CinemaFilm = {
+  ...PROLOGUE_TITLE,
+  shots: [
+    {
+      id: 'origin', label: 'Altı Yüz Yıl Önce', backdrop: 'cave', grade: 'ember', ambience: 'orb', cast: [],
+      lines: [
+        { who: 'narrator', text: 'Altı yüz yıl önce yerin altında bir şehir vardı: Zephara.' },
+        { who: 'narrator', text: 'Güneşi gökte değil, ayaklarının altındaydı: Ateş-i Kadim. Ve sönüyordu.' },
+      ],
+    },
+    {
+      id: 'omen', label: 'Taht Salonu · Zephara', backdrop: 'hall', grade: 'warm', ambience: 'dust', cast: ['morvena', 'karanmir'],
+      lines: [
+        { who: 'morvena', text: 'Kralım, kartları üç kez açtım. Üçünde de aynı şey çıktı: Ateş sönüyor.' },
+        { who: 'karanmir', text: 'Ne kadar zamanımız var, Morvena?' },
+        { who: 'morvena', text: 'İki yüz yıl. Sonra bu şehirde ne ışık kalacak ne sıcak.' },
+      ],
+    },
+    {
+      id: 'council', label: 'Konsey Gecesi', backdrop: 'hall', grade: 'warm', ambience: 'dust', cast: ['selvira', 'karanmir', 'priest'],
+      lines: [
+        { who: 'selvira', text: 'Kapıları kapatalım. Yedisini de ben çizdim; hiçbir şey geçemez.' },
+        { who: 'priest', text: 'Yükü bölüşelim, kralım. Biz yedi rahip, ateşi birlikte taşırız.' },
+        { who: 'karanmir', text: 'Hayır. Bölünen ateş, bölünen şehir demektir. Bedeli ben ödeyeceğim.' },
+        { who: 'selvira', text: 'Karanmir... Ateş yalnız yakmayı bilir.' },
+        { who: 'karanmir', text: 'O hâlde beni yaksın.' },
+      ],
+    },
+    {
+      id: 'ritual', label: 'Ateş-i Kadim\'in Çekirdeği', backdrop: 'ritual', grade: 'ember', ambience: 'orb', cast: ['karanmir'],
+      lines: [
+        { who: 'karanmir', text: 'Zincir bileğime oturdu. Ateş beni tanıyor.' },
+        { who: 'karanmir', text: 'Yanıyor... Yeniden yanıyor!', beat: 'flash' },
+      ],
+    },
+    {
+      id: 'catastrophe', label: 'Bağlanma Gecesi', backdrop: 'ritual', grade: 'blood', ambience: 'fire', cast: ['karanmir', 'gatekeeper'], late: ['gatekeeper'],
+      lines: [
+        { who: 'narrator', text: 'Ama ateş taşıyanla yetinmedi. Duvarlardan, kanallardan, sofralardan halka yayıldı.', beat: 'shake' },
+        { who: 'karanmir', text: 'Kapatın kapıları! Kimse çıkmasın!' },
+        { who: 'gatekeeper', text: 'Emredersiniz, kralım. Sürgüler içeriden çekildi.' },
+      ],
+    },
+    {
+      id: 'seal', label: 'Sabah', backdrop: 'cave', grade: 'teal', ambience: 'ash', cast: ['selvira'],
+      lines: [
+        { who: 'narrator', text: 'Zephara uyandığında halkı artık insan değildi.' },
+        { who: 'selvira', text: 'Yedi kapı, yedi mühür. Ağlar canavarları değil, ateşi tutacak.' },
+        { who: 'selvira', text: 'Ona söyleyin... Ben burada bekleyeceğim.' },
+        { who: 'narrator', text: 'Kral tahtında kaldı: ne diri ne ölü, yanmaya devam ederek.' },
+      ],
+    },
+    {
+      id: 'present', label: 'Bugün · Yedinci Kapının Önü', backdrop: 'night', grade: 'night', ambience: 'stars',
+      cast: ['warrior', 'archer', 'mage', 'healer', 'rogue', 'alchemist'],
+      lines: [
+        { who: 'narrator', text: 'Altı yüz yıl kimse inmedi.' },
+        { who: 'archer', text: 'Siz de gördünüz mü? Aynı rüya. Yerin altında bir nabız.' },
+        { who: 'warrior', text: 'Kapıları mühürleyenlerin torunlarıyız. Hepimiz aynı sesi duyduk.' },
+        { who: 'healer', text: 'Ateş tükeniyor. Taşıyıcısı düşerse ya sönecek ya yukarı taşacak.' },
+        { who: 'rogue', text: 'Sürgüler açık. Biri onları bizim için çekmiş.' },
+        { who: 'mage', text: 'Kim olduğunu aşağıda öğreniriz.' },
+        { who: 'alchemist', text: 'O hâlde inelim.' },
+      ],
+    },
+  ],
 };
 
-export const PROLOGUE_SCENES: Readonly<Record<PrologueSceneId, PrologueScene>> = {
-  darkness: {
-    label: 'Altı Yüz Yıl Önce',
-    speaker: 'narration',
-    lines: ['Zephara\'nın güneşi yerin altındaydı: Ateş-i Kadim. Ve sönüyordu.'],
-  },
-  king: {
-    label: 'Taht Salonu · Zephara',
-    speaker: 'voice',
-    lines: [
-      'Hesapladım. İki yüz yıl sonra bu şehirde ne ışık kalacak ne sıcak.',
-      'Selvira kapıları kapatalım diyor. Rahipler dua edelim diyor. Hiçbiri ateşi yakmaz.',
-      'Ateşi kendime bağlayacağım. Canımla besleyeceğim. Bedelini ben ödeyeceğim.',
-    ],
-  },
-  ritual: {
-    label: 'Ateş-i Kadim\'in Çekirdeği',
-    speaker: 'voice',
-    lines: [
-      'Zincir bileğime oturdu. Ateş beni tanıdı.',
-      'Yanıyor... Yeniden yanıyor!',
-    ],
-  },
-  catastrophe: {
-    label: 'Bağlanma Gecesi',
-    speaker: 'voice',
-    lines: [
-      'Ama ateş yalnız beni yakmıyor.',
-      'Duvarlardan, kanallardan, sofralardan yayılıyor... halkıma.',
-      'Kapatın kapıları! Kimse çıkmasın!',
-    ],
-  },
-  corruption: {
-    label: 'Sabah',
-    speaker: 'narration',
-    lines: [
-      'Ateş sönmedi. Zephara uyandığında halkı artık insan değildi.',
-      'Kraliçe Selvira yedi kapıyı mühürledi. Kral tahtında kaldı: ne diri ne ölü, yanmaya devam ederek.',
-      'Kapı bekçisi emri dinledi ve sürgüleri içeriden çekti.',
-    ],
-  },
-  present: {
-    label: 'Bugün',
-    speaker: 'narration',
-    lines: [
-      'Altı yüz yıl kimse inmedi.',
-      'Geçen hafta kapıları mühürleyenlerin torunları aynı rüyayı gördü: yerin altında bir nabız.',
-      'Ateş tükeniyor. Taşıyıcısı düşerse ya sönecek ya yukarı taşacak.',
-      'Sürgüler açık. Biri onları senin için çekmiş.',
-    ],
-  },
+/** Hikâye zaferinden sonra, sonuç ekranından önce: takım ateşi bölüşür. */
+export const EPILOGUE_FILM: CinemaFilm = {
+  title: 'Yük Bölündüğünde',
+  subtitle: 'Zephara · Sonsöz',
+  shots: [
+    {
+      id: 'throne', label: 'Ateşin Kalbi · Taht', backdrop: 'ritual', grade: 'ember', ambience: 'embers', cast: ['party', 'karanmir'],
+      lines: [
+        { who: 'karanmir', text: 'Demek... sonunda taşıyabilecek biri geldi.' },
+        { who: 'karanmir', text: 'Altı yüz yıl tek başıma taşıdım. Ağırdır. Siz bölüşün.' },
+        { who: 'narrator', text: 'Ateş kralın göğsünden sıyrıldı ve aranızda bölündü: her birinize bir kor.', beat: 'flash' },
+        { who: 'lead', text: 'Yakmıyor... Isıtıyor.' },
+      ],
+    },
+    {
+      id: 'stairs', label: 'Merdivenin Başı', backdrop: 'stair', grade: 'warm', ambience: 'dust', cast: ['lead', 'arin'],
+      lines: [
+        { who: 'arin', text: 'Sürgüleri altı yüz yıl önce ben çektim. Geçen hafta da ben açtım.' },
+        { who: 'lead', text: 'Kapı bekçisi... Sendin.' },
+        { who: 'arin', text: 'Ateş-demirine dokunan yaşlanmıyor. Beklemek zor değildi; umut etmek zordu.' },
+        { who: 'arin', text: 'Ama anahtar ben değildim. Sizdiniz.' },
+      ],
+    },
+    {
+      id: 'dawn', label: 'Altı Yüz Yıl Sonra', backdrop: 'night', grade: 'dawn', ambience: 'stars', cast: ['party'],
+      lines: [
+        { who: 'narrator', text: 'Kralın altı yüz yıl reddettiğini siz yaptınız. Yük bölününce ateş yakmıyor, ısıtıyor.' },
+        { who: 'narrator', text: 'Zephara\'nın tavanında, altı yüz yıl sonra ilk kez bir yıldız yanıyor.' },
+      ],
+    },
+  ],
 };
+
+/** Tek kişilik zafer: ateş tek taşıyıcıya geçer. */
+export const EPILOGUE_FILM_SOLO: CinemaFilm = {
+  title: 'Tek Başına Taşıma',
+  subtitle: 'Zephara · Sonsöz',
+  shots: [
+    {
+      id: 'throne', label: 'Ateşin Kalbi · Taht', backdrop: 'ritual', grade: 'ember', ambience: 'embers', cast: ['lead', 'karanmir'],
+      lines: [
+        { who: 'karanmir', text: 'Demek... taşıyabilecek biri geldi. Hem de tek başına.' },
+        { who: 'karanmir', text: 'Ağırdır. Tek başına taşıma. Benim yaptığımı yapma.' },
+        { who: 'narrator', text: 'Ateş kralın göğsünden sıyrılıp sana geçti: sıcak, ağır ve sabırsız.', beat: 'flash' },
+        { who: 'lead', text: 'Ağır... Ama taşıyabilirim.' },
+      ],
+    },
+    {
+      id: 'stairs', label: 'Merdivenin Başı', backdrop: 'stair', grade: 'warm', ambience: 'dust', cast: ['lead', 'arin'],
+      lines: [
+        { who: 'arin', text: 'Sürgüleri altı yüz yıl önce ben çektim. Geçen hafta da ben açtım.' },
+        { who: 'lead', text: 'Kapı bekçisi... Sendin.' },
+        { who: 'arin', text: 'Ateş-demirine dokunan yaşlanmıyor. Beklemek zor değildi; umut etmek zordu.' },
+        { who: 'arin', text: 'Ama anahtar ben değildim. Sendin.' },
+      ],
+    },
+    {
+      id: 'dawn', label: 'Altı Yüz Yıl Sonra', backdrop: 'night', grade: 'dawn', ambience: 'stars', cast: ['lead'],
+      lines: [
+        { who: 'narrator', text: 'Yukarı çıkan merdiven altı yüz yıldır ilk kez boş.' },
+        { who: 'narrator', text: 'Yanına kimi alacağın sana kalmış.' },
+      ],
+    },
+  ],
+};
+
+export function epilogueFilmFor(solo: boolean): CinemaFilm {
+  return solo ? EPILOGUE_FILM_SOLO : EPILOGUE_FILM;
+}
 
 /**
  * Oyuncunun neden indiği.

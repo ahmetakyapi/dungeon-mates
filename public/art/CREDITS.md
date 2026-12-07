@@ -63,3 +63,39 @@ Altı kahraman, silahlar, efektler, eşyalar ve arayüz bu proje için kodla
 lahit, kristal, mangal, sancak, zincir, zemin lekeleri, boss mühürleri), kapı,
 merdiven ve sandık çizimleri ile ışık efektleri de kodla çizildi
 (`renderer/DecorArt.ts`, `Decor.ts`, `Features.ts`, `Lighting.ts`).
+
+## Ara Sahne Filmleri (`cinema/`)
+
+Önsöz ve sonsöz filmlerinin karakterleri ve arka planları (7 Aralık 2026).
+
+**Karakterler** (`ch_*.webp`): Justin Nichol, "Cute" serisi (Cute Heroes, Cute NPCs,
+Cute Boss Monsters, Cute Monsters A-E), CC-BY 4.0 / CC-BY 3.0, opengameart.org/users/justin-nichol.
+
+| Dosya | Kaynak görsel |
+|---|---|
+| `ch_karanmir.webp` | Witch King (Cute Boss Monsters), renk tonu mordan kor kırmızısına çevrildi |
+| `ch_morvena.webp` | Hag Matriarch (Cute Boss Monsters) |
+| `ch_selvira.webp` | Dark Apprentice (Cute Monsters A-E) |
+| `ch_priest.webp` | Warlock (Cute Heroes) |
+| `ch_arin.webp` | Dwarf (Cute NPCs); Kapı Bekçisi planında siluet olarak |
+| `ch_warrior.webp` | Warlord (Cute Heroes) |
+| `ch_mage.webp` | Wizard (Cute Heroes) |
+| `ch_archer.webp` | Ranger (Cute Heroes) |
+| `ch_healer.webp` | Druid (Cute Heroes) |
+| `ch_rogue.webp` | Assassin (Cute Heroes) |
+| `ch_alchemist.webp` | Artificer (Cute Heroes) |
+
+Değişiklik: gri arka plan, arkadaki disk ve beyaz kenar kaldırıldı, kenar renkleri temizlendi,
+kırpıldı, en çok 800 px'e küçültüldü. Filmde renk tonu, odak bulanıklığı ve ışık filtreleri eklenir
+(`styles/cinema-ui.css`).
+
+**Arka planlar** (`bg_*.webp`):
+
+| Dosya | Kaynak | Lisans |
+|---|---|---|
+| `bg_cave.webp`, `bg_hall.webp`, `bg_ritual.webp` | Nidhoggn, "Backgrounds" (battleback 5, 8, 9), opengameart.org/users/nidhoggn | CC0 |
+| `bg_night.webp` | IndieSquid, "Dark Night, Full Moon Background", opengameart.org/users/indiesquid | CC-BY 3.0 |
+| `bg_stair.webp` | ulfus, "Mixed Fantasy Backgrounds" (d23), opengameart.org/users/ulfus | CC0 |
+
+Değişiklik: WebP'ye çevrildi, gerekiyorsa 1600 px'e küçültüldü; filmde planın renk tonuna göre
+filtrelenir.

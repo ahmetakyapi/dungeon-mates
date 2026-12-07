@@ -33,7 +33,7 @@ import { ChatBox } from '@/components/game/ChatBox';
 import { Lobby } from '@/components/game/Lobby';
 import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
-import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, type ActId } from '../../../shared/types';
+import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, type ActId } from '../../../shared/types';
 import { ActCard, BossFallBeat } from '@/components/game/StoryBeats';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
 import { BotControls } from '@/components/game/BotControls';
@@ -70,16 +70,18 @@ const loadGameOver = () => import('@/components/game/GameOverScreen').then((m) =
 const loadTutorial = () => import('@/components/game/TutorialOverlay').then((m) => m.TutorialOverlay);
 const loadStoryIntro = () => import('@/components/game/StoryIntro').then((m) => m.StoryIntro);
 const loadPrologue = () => import('@/components/game/PrologueCinematic').then((m) => m.PrologueCinematic);
+const loadEpilogue = () => import('@/components/game/EpilogueCinematic').then((m) => m.EpilogueCinematic);
 const loadBossIntro = () => import('@/components/game/BossIntro').then((m) => m.BossIntro);
 const loadShop = () => import('@/components/game/ShopScreen').then((m) => m.ShopScreen);
 const GameOverScreen = dynamic(loadGameOver, { ssr: false });
 const TutorialOverlay = dynamic(loadTutorial, { ssr: false });
 const StoryIntro = dynamic(loadStoryIntro, { ssr: false });
 const PrologueCinematic = dynamic(loadPrologue, { ssr: false });
+const EpilogueCinematic = dynamic(loadEpilogue, { ssr: false });
 const BossIntro = dynamic(loadBossIntro, { ssr: false });
 const ShopScreen = dynamic(loadShop, { ssr: false });
 function preloadScreens(): void {
-  for (const load of [loadPrologue, loadTutorial, loadBossIntro, loadShop, loadGameOver, loadStoryIntro]) void load().catch(() => undefined);
+  for (const load of [loadPrologue, loadEpilogue, loadTutorial, loadBossIntro, loadShop, loadGameOver, loadStoryIntro]) void load().catch(() => undefined);
 }
 
 
@@ -269,6 +271,8 @@ function GamePage() {
   const [floorTransitionData, setFloorTransitionData] = useState({ completed: 1, next: 2, kills: 0, time: 0 });
   const [showStoryIntro, setShowStoryIntro] = useState(false);
   const [showPrologue, setShowPrologue] = useState(false);
+  /** Hikâye zaferi: sonsöz filmi sonuç ekranından önce, bir kez. */
+  const [epilogue, setEpilogue] = useState<{ lead: { cls: PlayerClass; name?: string }; party: PlayerClass[] } | null>(null);
   const [showBossIntro, setShowBossIntro] = useState(false);
   const storyShownRef = useRef(false);
   const [copied, setCopied] = useState(false);
@@ -1078,6 +1082,12 @@ function GamePage() {
               : `${gameState?.dungeon.currentFloor ?? 1}. katın canavarları seni yendi`;
       }
 
+      if (phase === 'victory' && STORY_ENDING_MODES.has(gameState?.mode ?? mode)) {
+        setEpilogue({
+          lead: { cls: (localPlayer?.class ?? 'warrior') as PlayerClass, name: localPlayer?.name },
+          party: allPlayers.map((p) => p.class as PlayerClass),
+        });
+      }
       setGameOverStats({
         phase: phase === 'victory' ? 'victory' : 'defeat',
         kills: myRow?.kills ?? localPlayer?.score ?? 0,
@@ -1726,9 +1736,16 @@ function GamePage() {
 
       <ChallengeRuntime playerId={playerId} phase={phase} runSummary={runSummary} runProgress={runProgress} onTitle={setTitle} trackerSlot={trackerSlot} />
 
+      {/* Story victory: the epilogue film, then the results */}
+      <AnimatePresence>
+        {epilogue && gameOverStats && (
+          <EpilogueCinematic key="epilogue" solo={isSolo} lead={epilogue.lead} party={epilogue.party} onComplete={() => setEpilogue(null)} />
+        )}
+      </AnimatePresence>
+
       {/* Game Over overlay */}
       <AnimatePresence>
-        {gameOverStats && (
+        {gameOverStats && !epilogue && (
           <GameOverScreen
             earnedShards={earnedShards}
             bestFloor={bestFloorEver}

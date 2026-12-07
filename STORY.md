@@ -111,7 +111,8 @@ yaprak: "Sürgüleri ben çektim; geçen hafta ben açtım"). Cevabı epilog ver
 
 | An | Nerede | Davranış |
 |---|---|---|
-| Önsöz | `PrologueCinematic.tsx` ← `PROLOGUE_SCENES` | Altı sahne (önce, taht, çekirdek, bağlanma gecesi, sabah, bugün). Cihazda bir kez; co-op'ta yalnız lobide. Enter / Boşluk / Esc / dokunma geçer. Azaltılmış harekette parçacık ve sarsıntı yok. |
+| Önsöz | `PrologueCinematic.tsx` → `CinematicPlayer` ← `PROLOGUE_FILM` | Konuşmalı kısa film, yedi plan (önce, Morvena'nın kehaneti, konsey gecesi, çekirdek, bağlanma gecesi, sabah, bugün: kapı önünde altı kahraman). Boyama karakterler, her biri kendi sesiyle. Cihazda bir kez; co-op'ta yalnız lobide. Boşluk / tık satırı bitirir ve geçer, Esc atlar. |
+| Sonsöz | `EpilogueCinematic.tsx` ← `EPILOGUE_FILM` / `EPILOGUE_FILM_SOLO` | Hikâye zaferinde sonuç ekranından önce: Karanmir ateşi bırakır, Arin sürgülerin sırrını açar, yıldız (takım) ya da boş merdiven (tek kişi). |
 | Perde kartı | `StoryBeats.tsx` → `ActCard` ← `ACTS` | Yeni perdenin ilk katında, kat geçişi kalkınca ~5 sn. Oyunu durdurmaz, tuş almaz; dokununca kapanır. |
 | Boss girişi | `BossIntro.tsx` ← `bossLore` | Tek kişi: tam ekran (dünya durur); boyama portre siluetten renge çıkar, ad harf harf yükselir, unvan, sözler sırayla. Co-op: üst bantta kısa, girdiyi engellemeyen şerit (dünya durmaz). |
 | Dövüş sözleri | `BOSS_FIGHT_LINES` + `BOSS_LAST_STAND_LINES` → `BOSS_PHASE_LINES` | Faz başına bir satır, boss çubuğunun altında (`game:boss_dialogue`). |

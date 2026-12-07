@@ -6,10 +6,12 @@
 // (tr-TR) varsa konuşur: Türkçeyi İngilizce sesle okutmak anlatıyı bozar,
 // o zaman altyazı tek başına kalır. Ses cihazdan cihaza değişir.
 //
-// Kim konuşur: önsöz filmi (anlatıcı + Karanmir'in sesi), perde kartı ve
-// boss replikleri. Ayar: duraklatma menüsü → Ses → "Seslendirme".
+// Kim konuşur: önsöz ve sonsöz filmleri (anlatıcı ve her karakter kendi
+// sesiyle, `speakAs`), perde kartı ve boss replikleri. Ayar: duraklatma menüsü → Ses → "Seslendirme".
 // Ana ses / sessiz SoundManager'dan gelir (`setNarratorLevel`).
 // ==========================================
+
+import type { CinemaActorId } from '../../../shared/lore';
 
 export type NarratorVoice = 'narration' | 'voice' | 'boss';
 
@@ -20,12 +22,38 @@ const VOICES: Record<NarratorVoice, { rate: number; pitch: number; gain: number 
   boss: { rate: 0.92, pitch: 0.5, gain: 1 },
 };
 
+/**
+ * Ara sahne karakterleri: her biri kendi perdesi ve hızıyla. Cihazda birden çok
+ * Türkçe ses varsa (ör. Edge'de Ahmet/Emel) karakterin cinsine uyan seçilir;
+ * tek ses varsa ayrım perde ve hızla yapılır.
+ */
+type ActorVoice = { rate: number; pitch: number; tone: 'low' | 'high' };
+const ACTOR_VOICES: Record<CinemaActorId, ActorVoice> = {
+  karanmir: { rate: 0.84, pitch: 0.6, tone: 'low' },
+  morvena: { rate: 0.8, pitch: 1.3, tone: 'high' },
+  selvira: { rate: 0.9, pitch: 1.08, tone: 'high' },
+  priest: { rate: 0.88, pitch: 0.78, tone: 'low' },
+  arin: { rate: 0.94, pitch: 0.72, tone: 'low' },
+  gatekeeper: { rate: 0.9, pitch: 0.82, tone: 'low' },
+  warrior: { rate: 1.02, pitch: 0.86, tone: 'low' },
+  mage: { rate: 0.9, pitch: 0.74, tone: 'low' },
+  archer: { rate: 1.0, pitch: 1.14, tone: 'high' },
+  healer: { rate: 0.95, pitch: 1.2, tone: 'high' },
+  rogue: { rate: 1.08, pitch: 1.06, tone: 'high' },
+  alchemist: { rate: 1.04, pitch: 0.94, tone: 'low' },
+};
+/** Bilinen Türkçe ses adları (Edge, Windows, macOS, Android). */
+const LOW_NAMES = /ahmet|tolga|cem|emre|kerem|male|erkek/i;
+const HIGH_NAMES = /emel|yelda|seda|filiz|ay[sş]e|female|kad[ıi]n/i;
+
 const KEY = 'dungeon-mates-narration-v1';
 
 let enabled = true;
 let level = 0.5;
 let muted = false;
 let voice: SpeechSynthesisVoice | null = null;
+let lowVoice: SpeechSynthesisVoice | null = null;
+let highVoice: SpeechSynthesisVoice | null = null;
 let looked = false;
 
 if (typeof window !== 'undefined') {
@@ -45,7 +73,11 @@ function pickVoice(): SpeechSynthesisVoice | null {
   const tr = all.filter((v) => v.lang?.toLowerCase().startsWith('tr'));
   if (tr.length === 0) return null;
   // Prefer the richer engines where a device offers several.
-  return tr.find((v) => /natural|neural|online|google|premium|enhanced/i.test(v.name)) ?? tr[0];
+  const rich = (v: SpeechSynthesisVoice) => /natural|neural|online|google|premium|enhanced/i.test(v.name);
+  const best = (list: SpeechSynthesisVoice[]) => list.find(rich) ?? list[0] ?? null;
+  lowVoice = best(tr.filter((v) => LOW_NAMES.test(v.name)));
+  highVoice = best(tr.filter((v) => HIGH_NAMES.test(v.name)));
+  return best(tr);
 }
 
 if (typeof window !== 'undefined') {
@@ -95,6 +127,32 @@ export function speak(text: string, kind: NarratorVoice = 'narration', cut = fal
   u.pitch = v.pitch;
   // Speech sits above the synth mix: a quiet master still leaves it audible.
   u.volume = Math.min(1, 0.35 + level * 1.3) * v.gain;
+  if (onEnd) { u.onend = onEnd; u.onerror = onEnd; }
+  s.speak(u);
+  return true;
+}
+
+/**
+ * Bir ara sahne karakterinin satırı (her zaman öncekini keser: film satır satır
+ * ilerler). Karakterin cinsine uyan ses varsa o, yoksa ortak ses kendi
+ * perdesiyle. Hiçbir şey söylenmeyecekse false; `onEnd` o zaman gelmez.
+ */
+export function speakAs(text: string, actor: CinemaActorId | 'narrator', onEnd?: () => void): boolean {
+  if (actor === 'narrator') return speak(text, 'narration', true, onEnd);
+  const s = synth();
+  if (!s || !enabled || muted || level <= 0.01) return false;
+  if (!voice) voice = pickVoice();
+  if (!voice) return false;
+  s.cancel();
+  const a = ACTOR_VOICES[actor];
+  const own = a.tone === 'low' ? lowVoice : highVoice;
+  const u = new SpeechSynthesisUtterance(text.replace(/[“”"]/g, ''));
+  u.voice = own ?? voice;
+  u.lang = u.voice.lang;
+  u.rate = a.rate;
+  // A voice of the right register needs only a nudge; the shared voice carries the whole difference.
+  u.pitch = own ? 1 + (a.pitch - (a.tone === 'low' ? 0.8 : 1.1)) * 0.6 : a.pitch;
+  u.volume = Math.min(1, 0.35 + level * 1.3);
   if (onEnd) { u.onend = onEnd; u.onerror = onEnd; }
   s.speak(u);
   return true;

@@ -8,6 +8,7 @@ import '@/styles/game-ui.css';
 import '@/styles/mode-ui.css';
 import '@/styles/floor-ui.css';
 import '@/styles/story-ui.css';
+import '@/styles/cinema-ui.css';
 
 // Body face. Nunito: rounded terminals that sit with the chibi heroes, very
 // legible at small HUD sizes, full Turkish set (ı İ ş ğ ç ö ü) and tabular

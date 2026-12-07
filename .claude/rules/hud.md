@@ -145,13 +145,20 @@ seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıks
 Sunucu Uyanıyor "N sn kaldı" → Zindana Giriliyor), çubuk ve süre; hata/yeniden dene yalnız kopmada ya da 75 sn'yi geçince
 (eskiden soğuk açılışta ilk saniyede "ulaşılamıyor" yazıyordu). "Beklerken Hikâyeyi İzle" önsözü açar (`lib/wait-story.ts`);
 film sayfanın dış katmanında (`GamePageWrapper` → `WaitStory`), bağlantı kurulunca kesilmez, üstte "Sunucu Hazır · Oyuna Geç".
-**Önsöz filmi** (`PrologueCinematic.tsx` + `game/cinema/PrologueFilm.ts`, 7 Ara 2026): tam ekran tuvalde kısa film — 1600×900
-sahne kaplayarak sığar, plan başına statik katmanlar pişer, Ken Burns kamerası ve parallaks; altı plan (karanlık, kral, ayin,
-felaket, mühürler, bugün: kapı önünde altı kahraman). Açılışta başlık kartı (`PROLOGUE_TITLE`, `lore.ts`), alt bantta plan adı,
-altyazı (şimdiki satır + soluk önceki). Satırlar seslendirme bitince ilerler (ses yoksa `TIMING` süreleri); son satırdan sonra
-plan kendiliğinden geçer. Tıklama/Boşluk sonraki plan, "Filmi Geç · Esc" ayrı, letterbox'ta sahne şeridi. Kendi rAF'ı yalnız
-film açıkken (dünya altında çizilmez). Tek kişide sınıf seçiminde, co-op'ta lobide açılır (`modeParam === 'solo'` — `isSolo`
-sunucu yanıtına dek yanlış olduğu için tek kişide film hiç görünmüyordu). **Kat geçişi** (`FloorTransition` +
+**Ara sahne filmleri** (`CinematicPlayer.tsx`, 7 Ara 2026): boyama karakterlerle konuşmalı kısa film. Veri `lore.ts` →
+`PROLOGUE_FILM`, `EPILOGUE_FILM` / `EPILOGUE_FILM_SOLO` (`CinemaShot`: yer etiketi, arka plan, renk tonu, atmosfer, soldan sağa
+kadro, `late` geç gelen, satırlar `{ who, text, beat }`; `lead` oyuncunun kahramanı, `party` seferin kahramanları); ad levhaları
+`CINEMA_ACTORS`, kahramanlarda sınıf adı + `CLASS_LORE` soyu (sonsözde oyuncunun adı). Görseller `public/art/cinema/` (`bg_*`,
+`ch_*`, künye `CREDITS.md`). Arka plan Ken Burns ile yaklaşır, `data-grade` filtre + renk katmanı; karakterler letterbox'ın
+üstünde durur, nefes alır, görsel sahnedeki yere göre aynalanır (`FACES_LEFT`); konuşan öne çıkar ve konuşurken sallanır, diğerleri
+kararır ve odak dışı kalır; Kapı Bekçisi siluet. Karakter satırı ad levhalı kutuda yazı makinesiyle (yazılmamış kısım yer tutar),
+anlatıcı satırı kutusuz ortalı altyazı, bütün hâliyle. Atmosfer tuvali (`game/cinema/CinemaAmbience.ts`, sabit havuz, kendi rAF'ı
+yalnız film açıkken): kor/kül/ateş karakterlerin önünde, yıldız/küre/toz arkasında. Satır vuruşları: parlama (`flash`), sahne
+sarsıntısı (`shake`). Satır yazılıp söylenince (ses yoksa okuma süresiyle) kendiliğinden ilerler; tık/Boşluk önce satırı bitirir sonra
+geçer, Esc/"Filmi Geç" atlar, son planda düğme. Dikey telefonda karakterler kutunun üstüne çıkar, yatayda ince letterbox ve kutu.
+Önsöz (`PrologueCinematic`) tek kişide sınıf seçiminde, co-op'ta lobide açılır (`modeParam === 'solo'` — `isSolo` sunucu yanıtına
+dek yanlış). **Sonsöz** (`EpilogueCinematic`): hikâyeyle biten modlarda (`STORY_ENDING_MODES`, `modes.ts`) zaferde, sonuç
+ekranından önce bir kez (`GameClient` → `epilogue`). Denetim `check:floors` → "Ara sahne filmleri". **Kat geçişi** (`FloorTransition` +
 `game/cinema/DescentFilm.ts`): arkada kamera taş kuyudan iner (akan taş duvar, dönen sarmal merdiven, kayan meşaleler, dipten
 sıradaki perdenin ışığı: yosun yeşili / turkuaz / kor), girişte altın fırça darbesi; ortada koyu perde (`.ft-scrim`) metni
 okunur tutar; perde değişiyorsa panelde "Perde II · Derinlikler" (`.ft-act`). Kendi rAF'ı yalnız bu birkaç saniyelik katman açıkken. **Kat yükleme**: aşağı akan merdiven (`.gu-descent`), kat adı

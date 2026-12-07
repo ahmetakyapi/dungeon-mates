@@ -27,8 +27,9 @@ kaldırma); aynı sesten en çok `MAX_SAME` ses çalar (sürü yığılmaz). Lid
 Takım sesleri `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:audio`.
 
 **Seslendirme** (`audio/narrator.ts`, 7 Ara 2026): tarayıcının konuşma sentezi (Web Speech), yalnız Türkçe (tr-TR) ses varsa —
-yoksa altyazı tek başına kalır (Türkçeyi İngilizce sesle okutmak anlatıyı bozar). Sesler `VOICES` (anlatıcı, kral, boss: hız/perde).
+yoksa altyazı tek başına kalır (Türkçeyi İngilizce sesle okutmak anlatıyı bozar). Sesler `VOICES` (anlatıcı, kral, boss: hız/perde); ara sahne karakterleri `ACTOR_VOICES` ile `speakAs(metin, karakter, bitince)`
+(her satır öncekini keser; cihazda birden çok Türkçe ses varsa ad listesiyle kalın/ince ses seçilir, yoksa ortak ses perde ve hızla ayrışır).
 `speak(metin, tür, kes, bitince)` konuşmayacaksa `false` döner; `speakScene` tırnak içini boss/kral sesiyle, gerisini anlatıcıyla
-okur. Kim konuşur: önsöz filmi, perde kartı (`ActCard`: perde adı + sorusu), boss girişi (tam ekranda bütün satırlar, atlanınca
+okur. Kim konuşur: önsöz ve sonsöz filmleri (her karakter kendi sesiyle), perde kartı (`ActCard`: perde adı + sorusu), boss girişi (tam ekranda bütün satırlar, atlanınca
 susar; co-op bandında yalnız söz) ve düşüş kartı. Ana ses/sessiz `SoundManager.applyVolumes` → `setNarratorLevel`; ayar
 duraklatma menüsü → Ses → "Seslendirme" (`dungeon-mates-narration-v1`).
