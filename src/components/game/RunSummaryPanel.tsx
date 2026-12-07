@@ -38,8 +38,9 @@ const NO_BEST = new Set(['taken', 'deaths']);
 export function RunSummaryPanel({ summary, localPlayerId }: RunSummaryPanelProps) {
   const { players, awards } = summary;
   const isParty = players.length > 1;
-  // Solo has no revive column worth a slot.
-  const columns = isParty ? COLUMNS : COLUMNS.filter((c) => c.key !== 'revive');
+  // Solo has no revive column worth a slot, and the kill count already sits in
+  // the game-over tiles right above (it was listed twice).
+  const columns = isParty ? COLUMNS : COLUMNS.filter((c) => c.key !== 'revive' && c.key !== 'kills');
   const floors = summary.party?.floorsCleared ?? 0;
   const scoreOf = (p: PlayerRunStats) => playerScore(p, floors, summary.outcome === 'victory', summary.difficulty);
   const bestScore = Math.max(0, ...players.map(scoreOf));
@@ -79,7 +80,7 @@ export function RunSummaryPanel({ summary, localPlayerId }: RunSummaryPanelProps
             <ClassPortrait cls={players[0].playerClass} height={72} still />
             <span className="gu-label">{CLASS_STATS[players[0].playerClass]?.label} · Sv {players[0].level}</span>
           </div>
-          <dl className="grid flex-1 gap-x-8 sm:grid-cols-2">
+          <dl className="grid flex-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
             <div className="gu-stat">
               <dt>Seferin skoru</dt>
               <dd>{formatCount(scoreOf(players[0]))}</dd>

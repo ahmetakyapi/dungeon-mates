@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from '
 
 /** Modes that end at Karanmir: the win closes the story (shared/lore.ts epilogue). */
 const STORY_ENDINGS: readonly GameModeId[] = ['story', 'daily', 'weekly', 'cursed'];
-import { motion } from 'framer-motion';
+import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { ChallengeResults } from './challenges/ChallengeResults';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { RunSummaryPanel } from '@/components/game/RunSummaryPanel';
@@ -63,14 +63,47 @@ type GameOverScreenProps = {
   onMainMenu: () => void;
 };
 
+/** Seconds as "2 dk 57 sn" with small units: one line on the narrowest tile. */
+function DurationValue({ seconds }: { seconds: number }) {
+  const s = Math.max(0, Math.round(seconds));
+  const m = Math.floor(s / 60);
+  const unit = 'text-[0.55em] font-medium text-[color:var(--gu-mute)]';
+  return (
+    <span aria-label={formatDuration(s)}>
+      {m > 0 && <>{m}<span className={unit}> dk </span></>}
+      {m > 0 ? String(s % 60).padStart(2, '0') : s}<span className={unit}> sn</span>
+    </span>
+  );
+}
+
+/** A number that counts up once when the screen opens (still under reduced motion). */
+function CountUp({ value, prefix = '', delay = 0 }: { value: number; prefix?: string; delay?: number }) {
+  const reduce = useReducedMotion();
+  const mv = useMotionValue(reduce ? value : 0);
+  const text = useTransform(mv, (v) => `${prefix}${formatCount(Math.round(v))}`);
+  useEffect(() => {
+    if (reduce) { mv.set(value); return; }
+    const c = animate(mv, value, { duration: 0.9, delay, ease: [0.22, 1, 0.36, 1] });
+    return () => c.stop();
+  }, [value, delay, reduce, mv]);
+  return <motion.span aria-label={`${prefix}${formatCount(value)}`}>{text}</motion.span>;
+}
+
+/** Sections rise in one after another. */
+const rise = (i: number) => ({
+  initial: { opacity: 0, y: 14 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.45, delay: 0.15 + i * 0.08, ease: [0.22, 1, 0.36, 1] as const },
+});
+
 function Tile({ icon, label, value, note, color = 'var(--gu-parch)', className = '' }: { icon: IconName; label: string; value: ReactNode; note?: string; color?: string; className?: string }) {
   return (
-    <Panel flat className={`go-tile flex min-w-0 flex-col gap-1.5 px-3.5 py-3.5 sm:px-4 ${className}`}>
+    <Panel flat className={`go-tile gu-pop flex min-w-0 flex-col gap-1.5 px-3.5 py-3.5 sm:px-4 ${className}`}>
       <span className="flex items-center gap-2 text-[14px] font-medium text-[color:var(--gu-dim)]">
         <Icon name={icon} size={16} color={color} />
         {label}
       </span>
-      <span className="gu-figure pt-1 text-[clamp(20px,6vw,28px)] leading-tight sm:text-[32px]" style={{ color }}>{value}</span>
+      <span className="gu-figure whitespace-nowrap pt-1 text-[clamp(20px,6vw,28px)] leading-tight sm:text-[32px]" style={{ color }}>{value}</span>
       {note && <span className="gu-label">{note}</span>}
     </Panel>
   );
@@ -119,7 +152,6 @@ export function GameOverScreen({
   const hordeResult = runSummary?.modeResult?.kind === 'horde' ? runSummary.modeResult : null;
   const story = mode === 'story' || mode === 'daily';
   const storyEnding = STORY_ENDINGS.includes(mode);
-  const deepest = Math.max(bestFloor, stats.floorsCleared);
   // bestFloor is the story record; the other modes keep their own (shown in the mode picker).
   const newRecord = story && !isVictory && bestFloor > 0 && stats.floorsCleared >= bestFloor && stats.floorsCleared > 1;
   const hasSummary = !!runSummary && runSummary.players.length > 0;
@@ -177,6 +209,10 @@ export function GameOverScreen({
             <ModeTag mode={mode} dailySeed={runSummary?.dailySeed} />
             {headerExtra}
             <Chip color="var(--gu-dim)"><Icon name="user" size={16} />{isSolo ? 'Tek Kişilik' : `${runSummary?.players.length ?? stats.partyStats?.length ?? 2} Oyuncu`}</Chip>
+            {story && bestFloor > 0 && !newRecord && <Chip color="var(--gu-gold)"><Icon name="trophy" size={16} />Rekor Kat {bestFloor}</Chip>}
+            {isSolo && (
+              <Chip color="var(--gu-danger-hi)"><Icon name="heart" size={16} />Kalan Can {soloDeathsRemaining} / {tier ? tier.soloLives : Math.max(2, soloDeathsRemaining)}</Chip>
+            )}
             {stats.isMVP && !isSolo && <Chip color="var(--gu-gold)" solid><Icon name="crown" size={16} />Takımın Yıldızı</Chip>}
           </div>
           {!isVictory && stats.defeatCause && (
@@ -187,7 +223,7 @@ export function GameOverScreen({
         </header>
 
         {/* The run in five numbers */}
-        <div className="go-tiles grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <motion.div {...rise(0)} className="go-tiles grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {hordeResult ? (
             <Tile
               icon="swords"
@@ -204,29 +240,29 @@ export function GameOverScreen({
               color={newRecord ? 'var(--gu-gold)' : undefined}
             />
           )}
-          <Tile icon="clock" label="Süre" value={formatDuration(stats.timePlayed)} note={stats.bestTime ? `En iyin ${formatDuration(stats.bestTime)}` : undefined} />
-          <Tile icon="skull" label="Öldürülen Canavar" value={formatCount(stats.monstersKilled)} />
+          <Tile icon="clock" label="Süre" value={<DurationValue seconds={stats.timePlayed} />} note={stats.bestTime ? `En iyin ${formatDuration(stats.bestTime)}` : undefined} />
+          <Tile icon="skull" label="Öldürülen Canavar" value={<CountUp value={stats.monstersKilled} delay={0.3} />} />
           <Tile icon="up" label="Seviye" value={stats.level} note={stats.deaths > 0 ? `${stats.deaths} kez yere düştün` : 'Hiç yere düşmedin'} />
           <Tile
             icon="gem"
             label="Kadim Şard"
-            value={`+${formatCount(earnedShards)}`}
+            value={<CountUp value={earnedShards} prefix="+" delay={0.45} />}
             note="Kalıcı yükseltmeler için"
             color="#7fd6ff"
             className="max-sm:col-span-2 sm:max-lg:col-span-2"
           />
-        </div>
+        </motion.div>
 
         {/* [leaderboard] The rank row right under the numbers: on a phone it is on the first screen. */}
-        {hasSummary && runSummary && <RunLeaderboardResult summary={runSummary} />}
+        {hasSummary && runSummary && <motion.div {...rise(1)}><RunLeaderboardResult summary={runSummary} /></motion.div>}
 
         <ModeResultPanel summary={runSummary} />
 
         {hasSummary && runSummary ? (
-          <>
+          <motion.div {...rise(2)} className="flex flex-col gap-6">
             <RunSummaryPanel summary={runSummary} localPlayerId={localPlayerId} />
             {runSummary.coop && <CoopSummary coop={runSummary.coop} localPlayerId={localPlayerId} />}
-          </>
+          </motion.div>
         ) : (
           // No summary from the server (a dropped connection): the client's own totals.
           <Panel className="p-4 sm:p-5">
@@ -238,54 +274,40 @@ export function GameOverScreen({
           </Panel>
         )}
 
-        <div className={history.length > 0 ? 'grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]' : 'grid'}>
-          {/* Per-floor breakdown: each floor's time against the slowest one, so
-              the floor that cost the run is obvious at a glance. */}
-          {history.length > 0 ? (
+        {/* Per-floor breakdown: each floor's time against the slowest one, so
+            the floor that cost the run is obvious at a glance. */}
+        {history.length > 0 && (
+          <motion.div {...rise(3)}>
             <Panel className="p-4 sm:p-5">
               <h3 className="gu-h mb-3">Katlara Göre Süre</h3>
-              <ul className="flex flex-col gap-2">
+              <ul className="grid gap-x-8 gap-y-2 lg:grid-cols-2">
                 {history.map((f) => (
-                  <li key={f.floor} className="grid grid-cols-[minmax(0,190px)_minmax(0,1fr)_auto] items-center gap-3 max-sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+                  <li key={f.floor} className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto] items-center gap-3 max-sm:grid-cols-[auto_minmax(0,1fr)_auto]">
                     <span className="truncate text-[14px]">
                       <span className="gu-num font-semibold text-[color:var(--gu-torch)]">{floorHeading(mode, f.floor)}</span>
                       <span className="ml-2 text-[color:var(--gu-dim)] max-sm:hidden">{floorLore(f.floor).name}</span>
                     </span>
                     <Bar value={f.seconds} max={slowest} height={10} color="var(--gu-ember)" label={`${floorHeading(mode, f.floor)} süresi`} />
-                    <span className="gu-num text-right text-[13.5px] text-[color:var(--gu-dim)]">
+                    <span className="gu-num whitespace-nowrap text-right text-[13.5px] text-[color:var(--gu-dim)]">
                       {formatDuration(f.seconds)} · {f.kills} canavar
                     </span>
                   </li>
                 ))}
               </ul>
             </Panel>
-          ) : null}
-
-          <Panel className="flex flex-col justify-center p-4 sm:p-5">
-            <dl className={history.length > 0 ? undefined : 'grid gap-x-8 sm:grid-cols-2'}>
-              {story && <div className="gu-stat"><dt>En derin inişin</dt><dd>Kat {Math.min(deepest, progress.total)} / {progress.total}</dd></div>}
-              {!story && <div className="gu-stat"><dt>Bu seferde</dt><dd>{floorHeading(mode, floor)}</dd></div>}
-              {isSolo && (
-                <div className="gu-stat">
-                  <dt>Kalan can</dt>
-                  <dd>{soloDeathsRemaining} / {tier ? tier.soloLives : Math.max(2, soloDeathsRemaining)}</dd>
-                </div>
-              )}
-              {story && bestFloor > 0 && <div className="gu-stat"><dt>Önceki rekorun</dt><dd>Kat {bestFloor}</dd></div>}
-            </dl>
-          </Panel>
-        </div>
+          </motion.div>
+        )}
 
         <ChallengeResults runId={runSummary?.runId} className="mt-2 w-full" />
 
         <RunHooks summary={runSummary} victory={isVictory} floorsCleared={stats.floorsCleared} />
 
-        {/* The way forward */}
-        <div className="flex flex-col-reverse items-stretch justify-center gap-3 pb-[env(safe-area-inset-bottom)] sm:flex-row sm:items-center">
-          <Button variant="stone" size="lg" onClick={onMainMenu}>
+        {/* The way forward: pinned to the bottom, the page can scroll under it. */}
+        <div className="go-actions sticky bottom-0 z-10 -mx-4 flex flex-row items-stretch justify-center gap-3 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-6 sm:-mx-6 sm:items-center sm:px-6">
+          <Button variant="stone" size="lg" onClick={onMainMenu} className="min-w-0 max-sm:flex-1">
             <Icon name="home" size={18} /> Ana Sayfa
           </Button>
-          <Button ref={primaryRef} variant="ember" size="lg" onClick={onPlayAgain} style={{ minWidth: 'min(100%, 280px)' } as CSSProperties}>
+          <Button ref={primaryRef} variant="ember" size="lg" onClick={onPlayAgain} className="min-w-0 max-sm:flex-[1.6] sm:min-w-[280px]">
             Tekrar Oyna
           </Button>
         </div>

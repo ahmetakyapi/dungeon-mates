@@ -1629,6 +1629,9 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
   .gh-cleared .gu-title { font-size: 20px !important; }
 }
 
+/* Game over action bar: sticks to the bottom, the page fades under it. */
+.go-actions { background: linear-gradient(to bottom, transparent, #0b0a0c 45%); }
+
 /* Game over on a phone (GameOverScreen): a compact header (icon + title on one
    line, no lede), tight tiles and, sideways, all five numbers in one row; the
    leaderboard row follows right under them, so nothing key needs a scroll. */

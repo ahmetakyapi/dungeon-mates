@@ -169,6 +169,10 @@ anında. Değişince başlık ve yetenekler ~200 ms solup kayarak gelir, güç �
 `DM_START_FLOOR` ile atlanan katlar kart göstermez (eskiden "Kat 1 Temizlendi · 0 canavar").
 
 Oyun sonu telefonda sıkı başlık (simge + başlık tek satır, giriş metni yok), liderlik satırı sayıların hemen altında.
+Oyun sonu (`GameOverScreen`, 7 Ara 2026): "Tekrar Oyna / Ana Sayfa" altta yapışkan çubukta (`.go-actions`, sayfa altından
+akar); süre kartı küçük birimli tek satır (`DurationValue`; "2 dk 57 sn" iki satıra kırılıyordu); canavar ve şard sayıları
+sayarak yükselir (`CountUp`, azaltılmış harekette yok), bölümler sırayla belirir (`rise`). Kalan can ve rekor başlık çipinde;
+tek kişilik listede kartta zaten olan "Öldürülen canavar" yok (iki kez yazıyordu). Ayrı "en derin iniş" paneli kalktı.
 
 Oyun içi menü ekranları (lobi, sınıf seçimi, davet, oyun sonu) `fx/ScreenAtmosphere` taşır:
 duvar meşaleleri (md+) ve ekranın tonunda piksel toz/kor.
