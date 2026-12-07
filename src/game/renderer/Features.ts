@@ -50,6 +50,21 @@ function glowSprite(rgb: string): HTMLCanvasElement | null {
   return c;
 }
 
+/** Sandık açılışı (sn, px). Sunucu karoyu hemen zemine çevirir; açılan sandık burada bir süre daha görünür. */
+const CHEST_OPEN = {
+  slots: 6,
+  shakeEnd: 0.12,
+  lidEnd: 0.34,
+  beamEnd: 1.5,
+  fadeStart: 2.2,
+  life: 2.8,
+  /** Kapağın arka menteşede döndüğü en büyük açı (radyan). */
+  lidAngle: Math.PI * 0.62,
+  beamW: 11,
+  beamH: 46,
+  sparks: 7,
+} as const;
+
 export class Features {
   /** Per door tile: how far open its gate is (0 shut … 1 open), eased per frame. */
   private readonly gate = new Map<number, number>();
@@ -70,6 +85,13 @@ export class Features {
   private chestRare: HTMLCanvasElement | null = null;
   private readonly glows: Array<HTMLCanvasElement | null> = [];
   private built = false;
+  /** [chest-open] Açılan sandıklar: sabit havuz (karo, başlangıç, nadirlik). */
+  private readonly ocX = new Int16Array(CHEST_OPEN.slots);
+  private readonly ocY = new Int16Array(CHEST_OPEN.slots);
+  private readonly ocT = new Float32Array(CHEST_OPEN.slots);
+  private readonly ocRare = new Uint8Array(CHEST_OPEN.slots);
+  private readonly ocOn = new Uint8Array(CHEST_OPEN.slots);
+  private ocNext = 0;
 
   // Glow queue (preallocated)
   private readonly gx = new Float32Array(MAX_GLOWS);
@@ -83,6 +105,7 @@ export class Features {
       this.floorKey = key;
       this.gate.clear();
       this.sealMark.clear();
+      this.ocOn.fill(0);
     }
     this.time += dt;
     this.gn = 0;
@@ -172,6 +195,86 @@ export class Features {
       if (tx >= r.x && tx < r.x + r.width && ty >= r.y && ty < r.y + r.height) return r.category === 'treasure' || r.category === 'champion';
     }
     return false;
+  }
+
+  /**
+   * [chest-open] Sandık açıldı (game:chest_opened, karo koordinatı). Nadirlik
+   * odanın türünden: hazine, şampiyon ve bulmaca sandıkları altın.
+   */
+  openChest(state: GameState, tx: number, ty: number): void {
+    const i = this.ocNext;
+    this.ocNext = (i + 1) % CHEST_OPEN.slots;
+    this.ocX[i] = tx; this.ocY[i] = ty; this.ocT[i] = this.time; this.ocOn[i] = 1;
+    let rare = 0;
+    const rooms = state.dungeon.rooms;
+    for (let r = 0; r < rooms.length; r++) {
+      const rm = rooms[r];
+      if (tx >= rm.x && tx < rm.x + rm.width && ty >= rm.y && ty < rm.y + rm.height) {
+        rare = rm.category === 'treasure' || rm.category === 'champion' || rm.category === 'puzzle' ? 1 : 0;
+        break;
+      }
+    }
+    this.ocRare[i] = rare;
+  }
+
+  /** Açılan sandıkların gövdesi, dönen kapağı, ışık huzmesi ve kıvılcımları (zemin katmanı, ganimetin altında). */
+  renderOpening(ctx: CanvasRenderingContext2D, camX: number, camY: number, effects: boolean): void {
+    const C = CHEST_OPEN;
+    for (let i = 0; i < C.slots; i++) {
+      if (!this.ocOn[i]) continue;
+      const age = this.time - this.ocT[i];
+      if (age > C.life || age < 0) { this.ocOn[i] = 0; continue; }
+      const rare = this.ocRare[i] === 1;
+      const spr = rare ? this.chestRare : this.chest;
+      if (!spr) continue;
+      const x = this.ocX[i] * T - camX;
+      const y = this.ocY[i] * T - camY - 2;
+      const fade = age < C.fadeStart ? 1 : 1 - (age - C.fadeStart) / (C.life - C.fadeStart);
+      const jitter = age < C.shakeEnd ? Math.sin(age * 140) * 0.8 : 0;
+      const lidP = age < C.shakeEnd ? 0 : Math.min(1, (age - C.shakeEnd) / (C.lidEnd - C.shakeEnd));
+      // ease-out back: kapak biraz fazla açılıp oturur
+      const e = lidP === 1 ? 1 : 1 + 2.2 * Math.pow(lidP - 1, 3) + 1.2 * Math.pow(lidP - 1, 2);
+      const hingeY = y + 3.6;
+      ctx.globalAlpha = fade;
+      // Gövde (kaynak resmin alt kısmı)
+      ctx.drawImage(spr, 0, 8.4 * HD, T * HD, (T + 2 - 8.4) * HD, x + jitter, y + 8.4, T, T + 2 - 8.4);
+      // İç ışık: açılınca ağız parlar
+      if (lidP > 0) {
+        const glow = this.glows[rare ? GLOW_CHEST_RARE : GLOW_CHEST];
+        const beamA = age < C.beamEnd ? Math.min(1, lidP * 1.5) : Math.max(0, 1 - (age - C.beamEnd) / 0.6);
+        if (glow && beamA > 0) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = fade * beamA;
+          ctx.drawImage(glow, x - 4, y + 3, T + 8, 12);
+          if (effects) {
+            const bh = C.beamH * (0.6 + 0.4 * lidP);
+            const bw = C.beamW * (rare ? 1.3 : 1) * (1 + Math.sin(age * 9) * 0.06);
+            ctx.globalAlpha = fade * beamA * (rare ? 0.95 : 0.7);
+            ctx.drawImage(glow, x + T / 2 - bw / 2, y + 9 - bh, bw, bh);
+            ctx.drawImage(glow, x + T / 2 - bw / 4, y + 9 - bh * 0.8, bw / 2, bh * 0.8);
+            // Yükselen kıvılcımlar: indisten türetilmiş yörünge, nesne yok
+            for (let k = 0; k < C.sparks; k++) {
+              const ph = (age * (0.7 + (k % 3) * 0.18) + k * 0.37) % 1;
+              const sx = x + T / 2 + Math.sin(k * 2.3 + age * 3) * (3 + (k % 4) * 1.4);
+              const sy = y + 8 - ph * 34;
+              const sz = 3.2 * (1 - ph);
+              ctx.globalAlpha = fade * beamA * (1 - ph);
+              ctx.drawImage(glow, sx - sz, sy - sz, sz * 2, sz * 2);
+            }
+          }
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = fade;
+        }
+      }
+      // Kapak: arka menteşe çevresinde döner; cos < 0 olunca içi yukarı bakar
+      const c = Math.cos(e * C.lidAngle);
+      ctx.save();
+      ctx.translate(x + T / 2 + jitter, hingeY - lidP * 1.2);
+      ctx.scale(1, c === 0 ? 0.001 : c);
+      ctx.drawImage(spr, 0, 0, T * HD, 8.6 * HD, -T / 2, -3.6, T, 8.6);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
   }
 
   private queue(wx: number, wy: number, kind: number): void {

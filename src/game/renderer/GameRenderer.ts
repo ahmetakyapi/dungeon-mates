@@ -1579,6 +1579,21 @@ export class GameRenderer {
     return this.particles;
   }
 
+  /**
+   * [chest-open] Sandık açıldı (karo koordinatı): kapak animasyonu, halka,
+   * parıltı, kıvılcım ve hafif sarsıntı. Durum farkından değil olaydan gelir
+   * çünkü sunucu karoyu aynı tick'te zemine çevirir.
+   */
+  triggerChestOpen(state: GameState, tx: number, ty: number): void {
+    this.features.openChest(state, tx, ty);
+    const wx = tx * TILE_SIZE + TILE_SIZE / 2;
+    const wy = ty * TILE_SIZE + TILE_SIZE / 2;
+    this.fx.ring(wx, wy + 2, 3, 22, 0.45, '#fde68a', 2, 0.55);
+    this.fx.glint(wx, wy - 4, 14, 0.4, '#fff7d6');
+    if (QUALITY_PRESETS[this.quality].particles) this.particles.emitCriticalHit(wx, wy - 2);
+    this.shake(1.2, 110);
+  }
+
   /** Trigger camera shake */
   shake(intensity: number, duration: number): void {
     if (this.shakeScale <= 0) return;
@@ -2148,6 +2163,8 @@ export class GameRenderer {
       this.lootRefOn = lp !== null;
       if (lp) { this.lootRefX = lp.x; this.lootRefY = lp.y; }
     }
+    // [chest-open] Açılan sandıklar ganimetin altında.
+    this.features.renderOpening(ctx, camX, camY, preset.effects);
     this.renderLoot(ctx, lootArr, camX, camY);
     // 5a. Güç Küreleri on the ground (shared/powerups.ts).
     renderPowerOrbs(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);

@@ -49,7 +49,7 @@ import { useTransitionRouter } from '@/components/fx/PageTransition';
 import { CoopDock, CoopGoalSide, CoopStrip } from '@/components/game/coop/CoopStrip';
 import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
-import type { PlayerInput, GamePhase, PlayerState, Direction } from '../../../shared/types';
+import type { PlayerInput, GamePhase, PlayerState, Direction, GameState } from '../../../shared/types';
 import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, DODGE_COOLDOWN_TICKS, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
 import type { CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
@@ -916,8 +916,17 @@ function GamePage() {
   }, [localPlayer?.level, sound]);
 
   // Chest opened sound
+  const seenChestRef = useRef(new WeakSet<object>());
   useEffect(() => {
     if (chestOpenedEvents.length > 0) sound.playChestOpen();
+    // [chest-open] Liste son 10 olayla sınırlı: her olay bir kez işlenir.
+    const renderer = rendererRef.current as { triggerChestOpen?: (state: GameState, tx: number, ty: number) => void } | null;
+    for (let i = 0; i < chestOpenedEvents.length; i++) {
+      const ev = chestOpenedEvents[i];
+      if (seenChestRef.current.has(ev)) continue;
+      seenChestRef.current.add(ev);
+      if (gameState && renderer?.triggerChestOpen) renderer.triggerChestOpen(gameState, ev.x, ev.y);
+    }
   }, [chestOpenedSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stairs used sound
