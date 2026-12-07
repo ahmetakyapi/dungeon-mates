@@ -127,6 +127,135 @@ function makeWearBlob(): HTMLCanvasElement | null {
   return c;
 }
 
+/** Soft blob mask on a world-anchored grid into `mg` (chunk-sized). Returns false if no blob landed. */
+function paintMask(
+  mg: CanvasRenderingContext2D, scale: number, size: number,
+  wx0: number, wy0: number, spanX: number, spanY: number, seed: number, cover: number, cell: number,
+): boolean {
+  if (!wearBlob) return false;
+  mg.setTransform(1, 0, 0, 1, 0, 0);
+  mg.clearRect(0, 0, size, size);
+  mg.setTransform(scale, 0, 0, scale, -wx0 * scale, -wy0 * scale);
+  const c0x = Math.floor((wx0 - cell * 1.5) / cell), c1x = Math.floor((wx0 + spanX + cell * 1.5) / cell);
+  const c0y = Math.floor((wy0 - cell * 1.5) / cell), c1y = Math.floor((wy0 + spanY + cell * 1.5) / cell);
+  let any = false;
+  for (let cy = c0y; cy <= c1y; cy++) {
+    for (let cx = c0x; cx <= c1x; cx++) {
+      const h = wearHash(cx * 31 + seed, cy * 17 + 3);
+      if ((h & 1023) / 1023 > cover) continue;
+      // Two or three overlapping lobes per blob: organic edges, not circles.
+      const lobes = 2 + ((h >>> 10) & 1);
+      for (let l = 0; l < lobes; l++) {
+        const hl = wearHash(h + l * 101, l + 9);
+        const px = (cx + (hl & 255) / 255) * cell;
+        const py = (cy + ((hl >>> 8) & 255) / 255) * cell;
+        const r = cell * (0.45 + (((hl >>> 16) & 255) / 255) * 0.75);
+        mg.globalAlpha = 0.55 + (((hl >>> 24) & 127) / 127) * 0.45;
+        mg.drawImage(wearBlob, px - r, py - r * 0.8, r * 2, r * 1.6);
+        any = true;
+      }
+    }
+  }
+  mg.globalAlpha = 1;
+  return any;
+}
+
+/** Add floor-tile rects of the chunk to the current path of `sg` (chunk px). Returns false if none. */
+function floorRects(
+  sg: CanvasRenderingContext2D, scale: number, tx0: number, ty0: number, tx1: number, ty1: number,
+  isFloor: (tx: number, ty: number) => boolean,
+): boolean {
+  sg.beginPath();
+  let rects = false;
+  for (let ty = ty0; ty < ty1; ty++) {
+    let run = -1;
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const f = tx < tx1 && isFloor(tx, ty);
+      if (f && run < 0) run = tx;
+      if (!f && run >= 0) {
+        sg.rect((run - tx0) * TILE_SIZE * scale, (ty - ty0) * TILE_SIZE * scale, (tx - run) * TILE_SIZE * scale, TILE_SIZE * scale);
+        run = -1;
+        rects = true;
+      }
+    }
+  }
+  return rects;
+}
+
+// ---------------------------------------------------------------------------
+// [verdant] Per-act living colour baked into the ground: moss and grass in the
+// sunlit ruins of Yüzey, glowing teal lichen in Derinlikler, warm ember dust in
+// Ateşin Kalbi. A soft wash lifts the whole floor first, then world-anchored
+// patches of colour through the same blob mask as the wear layer. Bake only.
+// ---------------------------------------------------------------------------
+
+/** Per act: [wash colour, wash alpha, patch colour, patch cover, patch alpha, patch cell px]. */
+export const VERDANT: ReadonlyArray<{ wash: string; washA: number; patch: string; cover: number; patchA: number; cell: number; deep: string; deepA: number }> = [
+  { wash: '#f0f2d8', washA: 0.2, patch: '#78a04a', cover: 0.48, patchA: 0.42, cell: 40, deep: '#3f6e2c', deepA: 0.34 },
+  { wash: '#d8f2ec', washA: 0.18, patch: '#3aa898', cover: 0.4, patchA: 0.36, cell: 36, deep: '#1f7a7c', deepA: 0.28 },
+  { wash: '#ffe8cc', washA: 0.28, patch: '#d88a48', cover: 0.32, patchA: 0.26, cell: 44, deep: '#9a4a2c', deepA: 0.18 },
+];
+
+/**
+ * [verdant] Colour the chunk's floor: an overall soft-light wash, a broad
+ * patch layer (moss / lichen / ember dust) and a smaller, deeper core inside
+ * the patches. Same coordinates and scratch canvases as `blendWear`.
+ */
+export function tintGround(
+  g: CanvasRenderingContext2D, act: number, scale: number,
+  tx0: number, ty0: number, tx1: number, ty1: number,
+  isFloor: (tx: number, ty: number) => boolean,
+): void {
+  if (typeof document === 'undefined') return;
+  const v = VERDANT[act] ?? VERDANT[0];
+  const wx0 = tx0 * TILE_SIZE, wy0 = ty0 * TILE_SIZE;
+  const spanX = (tx1 - tx0) * TILE_SIZE, spanY = (ty1 - ty0) * TILE_SIZE;
+  const size = Math.ceil(Math.max(spanX, spanY) * scale);
+  if (size <= 0) return;
+  wearScratch = sized(wearScratch, size);
+  wearMask = sized(wearMask, size);
+  if (!wearBlob) wearBlob = makeWearBlob();
+  const sg = wearScratch?.getContext('2d');
+  const mg = wearMask?.getContext('2d');
+  if (!wearScratch || !wearMask || !sg || !mg) return;
+  // Floor-only solid fill, reused for the three passes.
+  const fill = (color: string): boolean => {
+    sg.setTransform(1, 0, 0, 1, 0, 0);
+    sg.globalCompositeOperation = 'source-over';
+    sg.clearRect(0, 0, size, size);
+    if (!floorRects(sg, scale, tx0, ty0, tx1, ty1, isFloor)) return false;
+    sg.fillStyle = color;
+    sg.fill();
+    return true;
+  };
+  const put = (op: GlobalCompositeOperation, alpha: number): void => {
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = op;
+    g.globalAlpha = alpha;
+    g.drawImage(wearScratch as HTMLCanvasElement, 0, 0);
+    g.restore();
+  };
+  // 1. Wash: lifts the stone toward the act's light.
+  if (!fill(v.wash)) return;
+  put('soft-light', v.washA * 2);
+  // 2. Broad patches.
+  if (paintMask(mg, scale, size, wx0, wy0, spanX, spanY, 911 + act * 13, v.cover, v.cell) && fill(v.patch)) {
+    sg.globalCompositeOperation = 'destination-in';
+    sg.setTransform(1, 0, 0, 1, 0, 0);
+    sg.drawImage(wearMask, 0, 0);
+    put('overlay', v.patchA);
+  }
+  // 3. Deeper cores, smaller and sparser.
+  if (paintMask(mg, scale, size, wx0, wy0, spanX, spanY, 4049 + act * 29, v.cover * 0.55, v.cell * 0.55) && fill(v.deep)) {
+    sg.globalCompositeOperation = 'destination-in';
+    sg.setTransform(1, 0, 0, 1, 0, 0);
+    sg.drawImage(wearMask, 0, 0);
+    put('overlay', v.deepA);
+  }
+  sg.globalCompositeOperation = 'source-over';
+}
+
 /**
  * Paint the act's wear layer over the floor tiles of the chunk whose top-left
  * tile is (tx0, ty0) into `g` (a chunk canvas: pixel (0,0) = that tile's corner,
@@ -153,32 +282,7 @@ export function blendWear(
   if (!wearScratch || !wearMask || !wearBlob || !sg || !mg) return false;
 
   // 1. Mask: soft blobs on a world-anchored grid, so chunks meet seamlessly.
-  mg.setTransform(1, 0, 0, 1, 0, 0);
-  mg.clearRect(0, 0, size, size);
-  mg.setTransform(scale, 0, 0, scale, -wx0 * scale, -wy0 * scale);
-  const cover = WEAR_COVER[act] ?? 0.5;
-  const c0x = Math.floor((wx0 - WEAR_CELL * 1.5) / WEAR_CELL), c1x = Math.floor((wx0 + spanX + WEAR_CELL * 1.5) / WEAR_CELL);
-  const c0y = Math.floor((wy0 - WEAR_CELL * 1.5) / WEAR_CELL), c1y = Math.floor((wy0 + spanY + WEAR_CELL * 1.5) / WEAR_CELL);
-  let any = false;
-  for (let cy = c0y; cy <= c1y; cy++) {
-    for (let cx = c0x; cx <= c1x; cx++) {
-      const h = wearHash(cx * 31 + act * 7, cy * 17 + 3);
-      if ((h & 1023) / 1023 > cover) continue;
-      // Two or three overlapping lobes per blob: organic edges, not circles.
-      const lobes = 2 + ((h >>> 10) & 1);
-      for (let l = 0; l < lobes; l++) {
-        const hl = wearHash(h + l * 101, l + 9);
-        const px = (cx + (hl & 255) / 255) * WEAR_CELL;
-        const py = (cy + ((hl >>> 8) & 255) / 255) * WEAR_CELL;
-        const r = WEAR_CELL * (0.45 + (((hl >>> 16) & 255) / 255) * 0.75);
-        mg.globalAlpha = 0.55 + (((hl >>> 24) & 127) / 127) * 0.45;
-        mg.drawImage(wearBlob, px - r, py - r * 0.8, r * 2, r * 1.6);
-        any = true;
-      }
-    }
-  }
-  mg.globalAlpha = 1;
-  if (!any) return true;
+  if (!paintMask(mg, scale, size, wx0, wy0, spanX, spanY, act * 7, WEAR_COVER[act] ?? 0.5, WEAR_CELL)) return true;
 
   // 2. The material, on floor tiles only, anchored at the world origin.
   sg.setTransform(1, 0, 0, 1, 0, 0);
@@ -194,20 +298,7 @@ export function blendWear(
   const k = scale / HD; // one texel = 1/HD world px
   pat.setTransform(new DOMMatrix([k, 0, 0, k, -wx0 * scale, -wy0 * scale]));
   sg.fillStyle = pat;
-  sg.beginPath();
-  let rects = false;
-  for (let ty = ty0; ty < ty1; ty++) {
-    let run = -1;
-    for (let tx = tx0; tx <= tx1; tx++) {
-      const f = tx < tx1 && isFloor(tx, ty);
-      if (f && run < 0) run = tx;
-      if (!f && run >= 0) {
-        sg.rect((run - tx0) * TILE_SIZE * scale, (ty - ty0) * TILE_SIZE * scale, (tx - run) * TILE_SIZE * scale, TILE_SIZE * scale);
-        run = -1;
-        rects = true;
-      }
-    }
-  }
+  const rects = floorRects(sg, scale, tx0, ty0, tx1, ty1, isFloor);
   if (!rects) return true;
   sg.fill();
   // 3. Keep it only under the mask.

@@ -213,10 +213,15 @@ kayboluyordu; yerde kalan alan kendi renginde. **Sakin kare** (`[calm-telegraph]
 küçük daireler tek ince kenar; efekt üstü kenar geçişi şeritlerden yalnız inmek üzere olanı yeniden çizer. Soğuk kurulma
 rengi aynı — sekiz üst üste şeridin her biri üç çizgiyle karmaşa gibi okunuyordu. Uyum halkası, bağ ışını ve havadaki adı
 (`CoopFx`) yalnız en genç uyumun, daha ince ve soluk: dört kişilik boss dövüşünde Çapraz Ateş birkaç vuruşta bir tetiklenip boss'un
-çevresinde telegraf gibi okunan kırmızı iç içe elipsler yığıyordu. Keşfedilmemiş alan opak ama zifiri değil: duvar zeminden bir ton açık (`FOG_WALL_*`),
-haritanın silueti seçilir, içindekiler görünmez. `[world-light]`: ekran ~%60 siyahtı — keşfedilmemiş renkler bir ton açık
-(`FOG_FLOOR_*`, `FOG_VOID_*`), görülmüş ama görüş dışı örtü `FOG_SEEN_ALPHA` 92 (118'di), sis bulanıklığı `FOG_BLUR_TAP` 4
-(bir karo; 3'tü), boss karartması 0,03 ve köşe kararması 0,14 / 0,1. Sunucu `VISION_RADIUS` aynı.
+çevresinde telegraf gibi okunan kırmızı iç içe elipsler yığıyordu. Keşfedilmemiş alan opak ama zifiri değil: duvar zeminden bir ton açık,
+haritanın silueti seçilir, içindekiler görünmez; renk perdeye göre (`FOG_BY_ACT`, harita dışı `CLEAR_BY_ACT`: Yüzey koyu orman, Derinlikler koyu turkuaz,
+Ateşin Kalbi sıcak toprak). `[world-light]`: ekran ~%60 siyahtı, görülmüş ama görüş dışı örtü `FOG_SEEN_ALPHA` 92 (118'di), sis bulanıklığı `FOG_BLUR_TAP` 4
+(bir karo; 3'tü), boss karartması 0,03 ve köşe kararması 0,08 / 0,06. Sunucu `VISION_RADIUS` aynı.
+**Gün ışığı ve canlı zemin** (`[verdant]`, 7 Ara 2026; "oyun bu kadar karanlık olmasın"): ortam ışığı neredeyse beyaz
+(`AMBIENT_BY_ACT` `#eef4e0` / `#d6eeea` / `#fae6d4`), renk derecelendirmesinin kenarları açık (`Lighting.GRADE`: yosun yeşili,
+turkuaz, sıcak kor). Zemin pişirmede (`GroundCache` → `PaintedWorld.tintGround`, `VERDANT`) perdeye renk katar: yumuşak ışık
+yıkaması, aşınma katmanının blob maskesiyle dünya-sabit geniş lekeler ve daha koyu çekirdekler — Yüzey güneş alan yosunlu
+yıkıntılar, Derinlikler ışıldayan turkuaz liken, Ateşin Kalbi kor tozu. Kare başına iş yok, yalnız parça pişirilirken.
 **Boss mührü** (`[boss-sigil]`, `Decor.drawSigil`, `Lighting`): mührün iç içe halkaları toplamsal nabızla Kael ve Karanmir'in
 çevresinde kırmızı saldırı halkası gibi parlıyordu; çizgi 0,3, rün halkası 0,32, nabız 0,03-0,07, mühür ışığı 0,24.
 Asıl kırmızı halka yığını `GameClient.tsx`'teki boss evresi effect'iydi: bağımlılıkta `gameState` olduğu için

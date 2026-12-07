@@ -189,10 +189,11 @@ export function renderSigilPulse(ctx: CanvasRenderingContext2D, decor: Decor, ca
 const grades = new Map<number, HTMLCanvasElement>();
 /** [centre, edge] multiply tint per act; the boss look is index 3. */
 const GRADE: ReadonlyArray<readonly [string, string]> = [
-  ['#fff3e2', '#7f92c8'], // Yüzey: lamp-warm centre, cold blue crypt edges
-  ['#f0fff6', '#8f7fc8'], // Derinlikler: damp green-white, violet dark
-  ['#fff0dc', '#c87862'], // Ateşin Kalbi: amber, ember-red edges
-  ['#fff0ea', '#b06878'], // boss
+  // [verdant] Edges lifted (were #7f92c8 / #8f7fc8 / #c87862 / #b06878): daylight, not night.
+  ['#fffbea', '#bcd6a4'], // Yüzey: sunlit warm centre, mossy green edges
+  ['#f2fffb', '#9ccfd0'], // Derinlikler: pale glow, teal shade
+  ['#fff3e0', '#dca088'], // Ateşin Kalbi: amber, warm ember edges
+  ['#fff2ee', '#cc94a0'], // boss
 ];
 
 function gradeCanvas(idx: number, w: number, h: number): HTMLCanvasElement | null {

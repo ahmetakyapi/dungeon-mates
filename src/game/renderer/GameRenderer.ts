@@ -282,9 +282,12 @@ const LAVA_LIGHT_BAKE_ALPHA = 0.56;
 // [world-visual] And one more (was #9c9fc4 / #918ebd / #b39089, boss #a89aa6,
 // darkness #62658a), with a wider hero pool: on a landscape phone only a small
 // lit circle read; the torch pools still stand out against the stone.
-const AMBIENT_BY_ACT: readonly string[] = ['#acafd1', '#a19ecb', '#c2a198'];
-const AMBIENT_BOSS = '#b8aab5';
-const AMBIENT_DARKNESS = '#6b6e93';
+// [verdant] Daylight now (was #acafd1 / #a19ecb / #c2a198, boss #b8aab5,
+// darkness #6b6e93): Yüzey is sunlit overgrown ruins, Derinlikler glowing teal
+// caves, Ateşin Kalbi warm but bright. Torches still add warm pools on top.
+const AMBIENT_BY_ACT: readonly string[] = ['#eef4e0', '#d6eeea', '#fae6d4'];
+const AMBIENT_BOSS = '#e6d8dc';
+const AMBIENT_DARKNESS = '#8e93b4';
 /** Radius (logical px) of the light every hero carries; under "Karanlık". */
 const HERO_LIGHT_R = 102;
 const HERO_LIGHT_R_DARK = 62;
@@ -311,9 +314,14 @@ const HOT_THEME_FLOOR = 8;
 /** [world-visual] Unexplored ambient: wall / floor tone under the opaque fog (map silhouette, no contents). */
 // [world-light] Unexplored ground is a deep blue-grey, not black: rooms were
 // ~60% black on screen (audit wave 10, land-14 / desk-20). Still opaque.
-const FOG_WALL_R = 36, FOG_WALL_G = 38, FOG_WALL_B = 60;
-const FOG_FLOOR_R = 22, FOG_FLOOR_G = 24, FOG_FLOOR_B = 42;
-const FOG_VOID_R = 16, FOG_VOID_G = 18, FOG_VOID_B = 34;
+// [verdant] Per act (Yüzey deep forest, Derinlikler deep teal, Ateşin Kalbi
+// warm umber) instead of one navy: [wall, floor, void] × rgb.
+const CLEAR_BY_ACT: readonly string[] = ['rgb(22,38,32)', 'rgb(16,34,42)', 'rgb(36,24,24)'];
+const FOG_BY_ACT: ReadonlyArray<readonly number[]> = [
+  [44, 66, 50, 30, 48, 38, 22, 38, 32],
+  [34, 62, 66, 22, 44, 50, 16, 34, 42],
+  [70, 46, 40, 48, 32, 30, 36, 24, 24],
+];
 /** Explored but out of sight: the veil's opacity (0-255). Was 118. */
 const FOG_SEEN_ALPHA = 92;
 /** Soft fog blur tap, in quarter-tile px (±): wider = softer edge. Was 3. */
@@ -784,6 +792,8 @@ export class GameRenderer {
   private fogAH = 0;
   private fogEasing = false;
   private fogDt = 1 / 60;
+  /** [verdant] Act whose unexplored tone the soft fog field uses. */
+  private fogAct = 0;
   private fogSoftVersion = -1;
 
   // Bloom post-processing: two-pass ping-pong canvases at 1/4 resolution
@@ -2066,8 +2076,8 @@ export class GameRenderer {
     }
     if (subX !== 0 || subY !== 0) ctx.translate(-subX, -subY);
 
-    // Clear
-    ctx.fillStyle = '#000000';
+    // Clear: beyond the map takes the act's unexplored tone ([verdant]; was black).
+    ctx.fillStyle = CLEAR_BY_ACT[actOfFloor(state.dungeon.currentFloor)] ?? CLEAR_BY_ACT[0];
     ctx.fillRect(
       -this.logicalWidth, -this.logicalHeight,
       this.logicalWidth * 3, this.logicalHeight * 3,
@@ -2368,9 +2378,9 @@ export class GameRenderer {
 
       // Vignette effect
       if (isBossPhase) {
-        this.renderVignette(ctx, 0.14); // [world-light] was 0.18
+        this.renderVignette(ctx, 0.08); // [verdant] was 0.14 ([world-light] 0.18)
       } else {
-        this.renderVignette(ctx, 0.1); // [world-visual] a felt frame, not a dark one
+        this.renderVignette(ctx, 0.06); // [verdant] was 0.1
       }
 
       // Subtle film grain overlay (1.5% alpha). High tier only: a 64 px noise
@@ -5578,6 +5588,8 @@ export class GameRenderer {
     playersArr: PlayerState[],
   ): void {
     const isSimple = QUALITY_PRESETS[this.quality].fogSimple;
+    const fogAct = actOfFloor(state.dungeon.currentFloor);
+    if (fogAct !== this.fogAct) { this.fogAct = fogAct; this.fogSoftKey = ''; }
 
     // On medium/high, fog is rasterised one pixel per tile and scaled up with
     // interpolation, which feathers the boundary for free. The batched-fillRect
@@ -5653,6 +5665,7 @@ export class GameRenderer {
     if (fresh || this.fogEasing) {
     let easing = false;
     let i = 0;
+    const fogC = FOG_BY_ACT[this.fogAct] ?? FOG_BY_ACT[0];
     for (let ty = y0; ty < y0 + h; ty++) {
       const fogRow = this.fogGrid[ty];
       for (let tx = x0; tx < x0 + w; tx++) {
@@ -5662,10 +5675,10 @@ export class GameRenderer {
         // [world-visual] Unexplored is not pitch black: an opaque field with a
         // faint ambient — walls a touch lighter than floor — so the map's
         // silhouette barely shows. Opaque: nothing standing there shows through.
-        let r = FOG_VOID_R, g = FOG_VOID_G, b = FOG_VOID_B;
+        let r = fogC[6], g = fogC[7], b = fogC[8];
         if (fog === 0 && fogRow) {
           const t = tiles[ty]?.[tx];
-          if (t === 'wall') { r = FOG_WALL_R; g = FOG_WALL_G; b = FOG_WALL_B; } else if (t !== undefined && t !== 'void') { r = FOG_FLOOR_R; g = FOG_FLOOR_G; b = FOG_FLOOR_B; }
+          if (t === 'wall') { r = fogC[0]; g = fogC[1]; b = fogC[2]; } else if (t !== undefined && t !== 'void') { r = fogC[3]; g = fogC[4]; b = fogC[5]; }
         }
         data[i] = r;
         data[i + 1] = g;
