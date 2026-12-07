@@ -1,6 +1,8 @@
 'use client';
 
 import { inputLog } from '@/game/inputLog';
+import { markServerReady, useServerWake, wakeServer } from '@/lib/server-wake';
+import { closeWaitStory, useWaitStory } from '@/lib/wait-story';
 
 import { Suspense, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -108,7 +110,30 @@ export default function GamePageWrapper() {
       <Suspense fallback={<div className="gu grid h-dvh place-items-center bg-[#07080f]"><span className="gu-title gu-title--md">Yükleniyor</span></div>}>
         <GamePage />
       </Suspense>
+      <WaitStory />
     </GameErrorBoundary>
+  );
+}
+
+/**
+ * The prologue watched while the server wakes (WaitingScreen). Outside the
+ * page's phase branches, so connecting does not cut the film off.
+ */
+function WaitStory() {
+  const open = useWaitStory();
+  const wake = useServerWake();
+  if (!open) return null;
+  return (
+    <>
+      <PrologueCinematic onComplete={closeWaitStory} />
+      {wake.status === 'ready' && (
+        <div className="gu gu-wait-ready" role="status">
+          <Icon name="check" size={16} color="var(--gu-good)" />
+          <span>Sunucu Hazır</span>
+          <button type="button" className="gu-wait-ready-btn" onClick={closeWaitStory}>Oyuna Geç</button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -737,6 +762,11 @@ function GamePage() {
     if (!isTouchDevice || !localPlayer) return;
     setTouchPlayerHp(localPlayer.hp, localPlayer.maxHp);
   }, [isTouchDevice, localPlayer?.hp, localPlayer?.maxHp, setTouchPlayerHp]);
+
+  // The server may be asleep: poke it alongside the socket (the wait screen
+  // reads how long it has been waking, from the landing page on).
+  useEffect(() => { wakeServer(); }, []);
+  useEffect(() => { if (connectionState === 'connected') markServerReady(); }, [connectionState]);
 
   // === Sound Effects ===
 

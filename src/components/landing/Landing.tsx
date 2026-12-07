@@ -47,6 +47,7 @@ import { Build } from './sections/Build';
 import { Modes } from './sections/Modes';
 import { Progress } from './sections/Progress';
 import { Finale } from './sections/Finale';
+import { wakeServer } from '@/lib/server-wake';
 import '../../styles/landing.css';
 
 const NAV: ReadonlyArray<readonly [id: string, label: string]> = [
@@ -86,6 +87,10 @@ export function Landing() {
     const next = dy > 0 && y > 480;
     setTucked((t) => (t === next ? t : next));
   });
+
+  // The game server sleeps when idle and takes ~30 s to wake: start it now,
+  // so it is usually up by the time the name is typed and Play pressed.
+  useEffect(() => { wakeServer(); }, []);
 
   // The bar's backdrop: one sentinel at the top flips it.
   useEffect(() => {

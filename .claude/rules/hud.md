@@ -141,6 +141,14 @@ Tab = karakter sayfası dinleyicisi varsayılanı iptal ediyordu, menüde odak h
 seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıksa kapanır. Kısa ekranda (≤520px yükseklik)
 üç sütun, sıkı satırlar, kayan gövde altta solma + "Devamı aşağıda" düğmesi.
 
+**Bekleme ekranı** (`WaitingScreen`, sunucu uyanırken): ilerledikçe aralanan taş kapı (`.gu-wake-*`), üç adım (Sunucuya Seslenildi →
+Sunucu Uyanıyor "N sn kaldı" → Zindana Giriliyor), çubuk ve süre; hata/yeniden dene yalnız kopmada ya da 75 sn'yi geçince
+(eskiden soğuk açılışta ilk saniyede "ulaşılamıyor" yazıyordu). "Beklerken Hikâyeyi İzle" önsözü açar (`lib/wait-story.ts`);
+film sayfanın dış katmanında (`GamePageWrapper` → `WaitStory`), bağlantı kurulunca kesilmez, üstte "Sunucu Hazır · Oyuna Geç".
+**Önsöz filmi**: tıklama/Boşluk sonraki sahne (eskiden bütün filmi kapatıyordu), "Filmi Geç · Esc" ayrı, alt letterbox'ta sahne
+şeridi, büyük ekranda sahne `zoom` 1,35/1,6, kamera yavaşça yaklaşır. **Kat yükleme**: aşağı akan merdiven (`.gu-descent`), kat adı
+bulanıktan netleşir.
+
 Önsöz / hikâye / boss girişi Enter'ı yakalama aşamasında tüketir (sohbet açılmaz). **Önsöz** co-op'ta seferin ortasında hiç açılmaz: lobide (opak,
 eğitimden önce) oynar, sınıf seçimine geçilince kapanır. Geçiş ipucu (`skipHint`) masaüstünde "Boşluk ya da tıkla ve geç" (Enter
 de geçer ama oyunda sohbet tuşu, öğretilmez), dokunmatikte "Dokun ve geç" (`useCoarsePointer`).

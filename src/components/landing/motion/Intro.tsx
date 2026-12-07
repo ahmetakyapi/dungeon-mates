@@ -78,7 +78,7 @@ function runIntro(): void {
     const bar = document.querySelector<HTMLElement>('.lp-intro-bar > span');
     const depth = document.querySelector<HTMLElement>('.lp-intro-depth');
     if (bar) bar.style.transform = `scaleX(${0.08 + share * 0.92})`;
-    if (depth) depth.textContent = `−${Math.round(share * STORY_FLOORS * 24)} m`;
+    if (depth) depth.textContent = `Zindan hazırlanıyor · %${Math.round(share * 100)}`;
   };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') finish(); };
   function finish() {
@@ -115,15 +115,18 @@ export function Intro() {
     <>
       <script dangerouslySetInnerHTML={{ __html: PRE_PAINT }} />
       <div className="lp-intro" aria-hidden onClick={skip}>
-        <div className="lp-intro-mark">
-          <span className="lp-intro-ember" />
-          <span className="lp-intro-name">Dungeon Mates</span>
+        <div className="lp-intro-center">
+          <div className="lp-intro-mark">
+            <span className="lp-intro-ember" />
+            <span className="lp-intro-name">Dungeon Mates</span>
+          </div>
+          <p className="lp-intro-tag">Arkadaşlarınla {STORY_FLOORS} kat aşağı, kralın tahtına</p>
         </div>
         <div className="lp-intro-load">
           <span className="lp-intro-bar"><span /></span>
-          <span className="lp-intro-depth">−0 m</span>
+          <span className="lp-intro-depth">Zindan hazırlanıyor · %0</span>
         </div>
-        <button type="button" className="lp-intro-skip" tabIndex={-1} onClick={skip}>Geç</button>
+        <button type="button" className="lp-intro-skip" tabIndex={-1} onClick={skip}>Geç <span>Esc</span></button>
       </div>
     </>
   );

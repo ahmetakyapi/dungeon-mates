@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useCoarsePointer, skipHint } from './useCoarsePointer';
+import { useCoarsePointer } from './useCoarsePointer';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Button } from './ui';
 import { HERO_ACTION, drawHero, heroIdlePhase, setHeroDensity } from '@/game/renderer/HeroSprites';
@@ -794,10 +794,40 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
     onComplete();
   }, [skipped, onComplete]);
 
+  // A click or Space moves to the next scene (it used to end the whole film,
+  // so one stray click while waiting for the server threw it away); the
+  // button and Esc end it.
+  const nextScene = useCallback(() => {
+    if (skipped) return;
+    const idx = SCENE_ORDER.indexOf(scene);
+    if (idx >= SCENE_ORDER.length - 1) {
+      // Last scene: show every line and the prompt; a second press goes in.
+      const lines = SCENE_DIALOGUE[scene];
+      if (visibleLines < lines.length || !showPrompt) { setVisibleLines(lines.length); setShowPrompt(true); return; }
+      handleSkip();
+      return;
+    }
+    if (sceneTimerRef.current) clearTimeout(sceneTimerRef.current);
+    if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
+    if (lineTimerRef.current) clearTimeout(lineTimerRef.current);
+    setFading(true);
+    fadeTimerRef.current = setTimeout(() => {
+      setVisibleLines(0);
+      setScene(SCENE_ORDER[idx + 1]);
+      setFading(false);
+    }, 350);
+  }, [skipped, scene, visibleLines, showPrompt, handleSkip]);
+
   // Keyboard handler
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        nextScene();
+        return;
+      }
+      if (e.key === 'Escape') {
         // Capture phase + stop: the same Enter must not also open the chat
         // (ChatBox listens on window too) once the prologue is gone; the same
         // Esc must not open the pause menu.
@@ -808,7 +838,7 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
     };
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
-  }, [handleSkip]);
+  }, [handleSkip, nextScene]);
 
   // Auto-skip safety
   useEffect(() => {
@@ -895,7 +925,7 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.4 } }}
       transition={{ duration: 0.8, ease: EASE }}
-      onClick={handleSkip}
+      onClick={nextScene}
     >
       {/* Background — crossfades via opacity transition */}
       <motion.div
@@ -992,8 +1022,10 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
           {/* Pixel art canvas */}
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.6, delay: 0.2, ease: EASE }}
+            animate={reduced ? { opacity: 1, scale: 1 } : { opacity: 1, scale: [1, 1.045] }}
+            transition={reduced
+              ? { duration: 0.6, delay: 0.2, ease: EASE }
+              : { opacity: { duration: 0.6, delay: 0.2, ease: EASE }, scale: { duration: calcSceneDuration(scene) / 1000 + 1, ease: 'linear' } }}
             className="pro-art relative"
           >
             <div
@@ -1095,10 +1127,28 @@ export function PrologueCinematic({ onComplete }: PrologueCinematicProps) {
             animate={{ opacity: 1 }}
             transition={{ delay: 2, duration: 0.5 }}
           >
-            {skipHint(touch)}
+            {touch ? 'Dokun ve sonraki sahneye geç' : 'Boşluk ya da tıkla ve sonraki sahneye geç'}
           </motion.p>
         </motion.div>
       </AnimatePresence>
+
+      {/* Film controls: scene strip in the lower letterbox, skip in the upper one. */}
+      <div className="pro-strip" aria-hidden>
+        {SCENE_ORDER.map((sc, i) => (
+          <span
+            key={sc}
+            data-s={i < SCENE_ORDER.indexOf(scene) ? 'done' : sc === scene ? 'here' : undefined}
+            style={sc === scene ? { ['--d' as string]: `${sc === 'present' ? 1200 : calcSceneDuration(sc)}ms` } : undefined}
+          />
+        ))}
+      </div>
+      <button
+        type="button"
+        className="pro-skip"
+        onClick={(e) => { e.stopPropagation(); handleSkip(); }}
+      >
+        Filmi Geç {!touch && <span className="pro-skip-key">Esc</span>}
+      </button>
 
       {/* Crossfade overlay — fades to black between scenes */}
       <motion.div

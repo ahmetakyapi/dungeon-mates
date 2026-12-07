@@ -38,6 +38,11 @@ paths:
   Hareket araçları `motion/Reveal.tsx` (`Reveal`, `Lines` kelime maskesi, `Near` tembel kurulum),
   `motion/Rolling.tsx` (dönen hane sayacı). Her sabitlenen bölümün reduced-motion'da durağan,
   okunur bir karşılığı var (`PartyStatic`, `DescentStatic`, kral durağan kart).
+- **Sunucu uyandırma** (`src/lib/server-wake.ts`): Render ücretsiz katmanında oyun sunucusu boşta uyur (~30-50 sn). Landing
+  açılır açılmaz `/health`'e dokunur (CORS'lu), oyun sayfası da; durum sekme içinde `sessionStorage`'ta taşınır, bekleme ekranı
+  uyanmanın başladığı andan sayar. Socket değil; tek socket kuralı bozulmaz.
+- İlk ziyaret girişinde ad büyük, altında ne olduğunu söyleyen tek satır, yükleme yazısı "Zindan hazırlanıyor · %N" (eskiden
+  anlaşılmayan "−240 m"), "Geç · Esc" görünür hap düğme.
 - İlk ziyaret girişi `motion/Intro.tsx`: kor + ad + yükleme çizgisi (boss görselleri, kat
   dokuları, yazı tipleri ön yüklenir), en az ~1,7 sn en çok 3,2 sn, perde yukarı kalkar.
   Boyamadan önce satır içi betik `html[data-dm-intro]` = play | skip; oturumda bir kez

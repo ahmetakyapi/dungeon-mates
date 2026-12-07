@@ -180,3 +180,26 @@ html:has(.gh-downed[data-layout='landscape']) .st-banner { bottom: calc(max(8px,
   .pro-content p { font-size: 15px !important; line-height: 1.35 !important; }
   .pro-content .mt-2 { margin-top: 2px !important; gap: 4px !important; }
 }
+
+/* Önsöz bir kısa film: büyük ekranda sahne büyür, altta sahne şeridi, üstte "Filmi Geç". */
+@media (min-width: 900px) and (min-height: 640px) { .pro-art { zoom: 1.35; } }
+@media (min-width: 1280px) and (min-height: 800px) { .pro-art { zoom: 1.6; } }
+.pro-strip {
+  position: absolute; z-index: 60; left: 50%; bottom: max(2.6%, 10px); translate: -50% 0;
+  display: flex; gap: 6px; pointer-events: none;
+}
+.pro-strip > span { position: relative; width: 34px; height: 3px; border-radius: 2px; overflow: hidden; background: rgba(239, 232, 220, 0.18); }
+.pro-strip > span::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: var(--gu-torch); }
+.pro-strip > span[data-s='done']::after { transform: none; }
+.pro-strip > span[data-s='here']::after { animation: pro-strip-fill var(--d, 4000ms) linear both; }
+@keyframes pro-strip-fill { to { transform: none; } }
+.pro-skip {
+  position: absolute; z-index: 60; top: max(1.6%, 8px); right: max(2.5%, 12px);
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px 0 14px;
+  border: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(239, 232, 220, 0.08); box-shadow: 0 0 0 1px rgba(239, 232, 220, 0.18);
+  color: var(--gu-parch); font-size: 14px; font-weight: 600;
+}
+.pro-skip:hover { background: rgba(239, 232, 220, 0.14); }
+.pro-skip-key { padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.5); font-size: 12.5px; color: rgba(239, 232, 220, 0.75); }
+@media (prefers-reduced-motion: reduce) { .pro-strip > span[data-s='here']::after { animation: none; transform: scaleX(0.5); } }

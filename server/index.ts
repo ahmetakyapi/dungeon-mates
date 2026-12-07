@@ -11,7 +11,13 @@ const PORT = Number(process.env.PORT) || 3001;
 
 const httpServer = createServer((req, res) => {
   if (req.url === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
+    // Read by the landing page's wake-up poke (src/lib/server-wake.ts) from another origin.
+    const allowed = process.env.ALLOWED_ORIGINS?.split(',');
+    const origin = req.headers.origin;
+    const allow = !allowed ? '*' : origin && allowed.includes(origin) ? origin : '';
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+    if (allow) { headers['Access-Control-Allow-Origin'] = allow; headers.Vary = 'Origin'; }
+    res.writeHead(200, headers);
     res.end(JSON.stringify({ status: 'ok', uptime: process.uptime() }));
     return;
   }

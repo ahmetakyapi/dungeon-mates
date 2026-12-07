@@ -124,19 +124,35 @@ export function LoadingScreen({ message, subMessage, floor, mode = DEFAULT_MODE 
       </div>
 
       <div className="relative flex w-full max-w-[620px] flex-col items-center gap-4">
+        <div className="gu-descent" aria-hidden>
+          <span className="gu-descent-stairs" />
+          <span className="gu-descent-glow" />
+        </div>
         {floor ? (
           <>
-            <p className="text-[16px] font-semibold text-[color:var(--gu-torch)]">{act.roman} · {act.name}</p>
-            <h1 className="gu-title gu-title--xl">{floorName ?? `Kat ${floor}`}</h1>
+            <motion.p
+              className="text-[16px] font-semibold text-[color:var(--gu-torch)]"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.1 }}
+            >
+              {act.roman} · {act.name}
+            </motion.p>
+            <motion.h1
+              className="gu-title gu-title--xl"
+              initial={{ opacity: 0, y: 10, filter: 'blur(6px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              transition={{ duration: 0.7, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {floorName ?? `Kat ${floor}`}
+            </motion.h1>
             <div className="gu-pips" role="img" aria-label={floorLabel(mode, floor)}>
               {Array.from({ length: progress.total }, (_, i) => (
                 <span key={i} className="gu-pip" data-s={i + 1 < progress.step ? 'done' : i + 1 === progress.step ? 'here' : undefined} />
               ))}
             </div>
           </>
-        ) : (
-          <Icon name="door" size={44} color="var(--gu-torch)" />
-        )}
+        ) : null}
 
         <p className="flex items-center gap-3 text-[17px] font-semibold">
           {message}
