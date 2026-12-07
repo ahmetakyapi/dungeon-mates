@@ -59,6 +59,8 @@ import { DEFAULT_PLAYER_NAME, cleanPlayerName, inviteUrl, joinGameUrl, loadPlaye
 
 /** [predict] A server swing this soon after a predicted one was already voiced (ms). */
 const PREDICTED_SWING_MS = 400;
+/** [hit-predict] A server hit this soon after a predicted impact is that impact (renderer PRED_IMPACT_CONFIRM_MS). */
+const PREDICTED_IMPACT_MS = 450;
 
 // Screens seen once a run or less (cinematics, shop, game over) are their own
 // chunks, so the first load of /game carries only what the first screen needs.
@@ -787,7 +789,9 @@ function GamePage() {
   useEffect(() => {
     if (!swingKind) return;
     inputLog.onPredictedSwing = () => sound.playWeaponSwing(swingKind);
-    return () => { inputLog.onPredictedSwing = null; };
+    // [hit-predict] The predicted melee impact is voiced on its strike frame.
+    inputLog.onPredictedImpact = (x, y) => sound.playHit(x, y);
+    return () => { inputLog.onPredictedSwing = null; inputLog.onPredictedImpact = null; };
   }, [swingKind, sound]);
 
   // The music director: theme, intensity (awake monsters, boss phase), low
@@ -1270,7 +1274,8 @@ function GamePage() {
       } else {
         // Plain physical hits were silent — playHit() existed in useSound but had
         // no callers, so only elemental and critical damage made any sound.
-        sound.playHit(tx, ty);
+        // [hit-predict] Own melee hits already voiced on the strike frame are not voiced twice.
+        if (!(ev.sourceId === playerId && performance.now() - inputLog.impactPredAt < PREDICTED_IMPACT_MS)) sound.playHit(tx, ty);
       }
     }
   }, [damageEvents, rendererRef, sound]); // eslint-disable-line react-hooks/exhaustive-deps

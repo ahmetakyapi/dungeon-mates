@@ -25,6 +25,7 @@ import {
   DODGE_SPEED_CURVE,
   DODGE_COOLDOWN_TICKS,
   DODGE_MANA_COST,
+  AIM_SNAP_TOLERANCE,
   TICK_RATE,
   ULTIMATE_UNLOCK_LEVEL,
   DEF_K,
@@ -102,7 +103,6 @@ const PLAYER_HURT_RADIUS = 0.4;
 // SPRINT_SPEED_MULT: shared/constants.ts (the client's prediction needs it).
 
 // Manual aim snaps onto an enemy within this angular tolerance (radians, ~35°).
-const AIM_SNAP_TOLERANCE = 0.61;
 
 /** Extra monsters each Piercing Volley arrow passes through. */
 const PIERCING_VOLLEY_PIERCE = 2;

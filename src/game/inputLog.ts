@@ -27,6 +27,10 @@ class InputLog {
   swingPredAt = -1e9;
   /** [predict] Voices that swing on the same frame (set by the game page). */
   onPredictedSwing: (() => void) | null = null;
+  /** [hit-predict] When the renderer last drew a melee impact ahead of the server (ms). */
+  impactPredAt = -1e9;
+  /** [hit-predict] Voices that impact (tile position; set by the game page). */
+  onPredictedImpact: ((x: number, y: number) => void) | null = null;
   private next = 1;
 
   /** The number the next sent input carries. */

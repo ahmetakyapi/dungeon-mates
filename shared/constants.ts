@@ -34,6 +34,14 @@ export const DODGE_DURATION_TICKS = 6;
 export const DODGE_SPEED_CURVE = [1.3, 1.15, 1.0, 0.85, 0.7] as const;
 export const DODGE_COOLDOWN_TICKS = 30;
 export const DODGE_MANA_COST = 5;
+/** Nişan yakalama: fare yönüne bu açı (radyan) içindeki düşmana kilitlenir (sunucu ve istemcinin isabet tahmini). */
+export const AIM_SNAP_TOLERANCE = 0.61;
+/** Yakın dövüş darbesinin doğduğu uzaklık (karo); sunucu ve istemcinin isabet tahmini aynı sayıyı okur. */
+export const MELEE_SPAWN_OFFSET = 0.5;
+/** Yakın dövüş kesiklerinin yarıçapı (karo) — sunucu mermisi ve istemci isabet tahmini. */
+export const MELEE_SLASH_RADIUS = { sword_slash: 1.2, dagger_slash: 0.95 } as const;
+/** Canavarın çarpışma yarıçapı = bu × boyut (karo). */
+export const MONSTER_RADIUS_BASE = 0.4;
 export const CORNER_SLIDE = { reach: 0.6, inputSlack: 0.6 } as const;
 export const ROOM_MIN_SIZE = 9;
 export const ROOM_MAX_SIZE = 15;

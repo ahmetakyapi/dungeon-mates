@@ -74,6 +74,7 @@ export class LocalPredictor {
   private unit = 0;
   private playerId = '';
   private mx = 0; private my = 0;
+  private lastNow = 0;
   // [predict] The roll: input seq that carried it, client start time while only
   // predicted, the server tick that started it once confirmed, its direction.
   private dSeq = -1; private dT0 = 0; private dTick = -1; private dX = 0; private dY = 0;
@@ -169,6 +170,7 @@ export class LocalPredictor {
 
     // The envelope sinks slowly, so it follows a link that got slower.
     this.clock -= dtMs * CLOCK_SINK;
+    this.lastNow = now;
     this.scanRoll(p);
     if (this.dSeq >= 0) {
       const ws = this.rollStart();
@@ -317,6 +319,17 @@ export class LocalPredictor {
   }
 
   private readonly pos = { x: 0, y: 0 };
+
+  /**
+   * How many server ticks after the latest snapshot an input sent now gets
+   * used (from the tick clock): the snapshot is half a round trip old and the
+   * input takes the other half. 0 when not predicting.
+   */
+  ticksAhead(): number {
+    if (!this.has || !this.eligible) return 0;
+    const d = (this.lastNow - this.tS) / TICK_MS;
+    return d > 0 ? d : 0;
+  }
 
   /** Facing from the newest sent input (server rule), or null when standing / not predicting. */
   get facing(): Direction | null {

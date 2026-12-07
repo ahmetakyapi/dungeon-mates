@@ -8,6 +8,7 @@
 // hasar/şifa. Yeni bir paralel hasar yolu yok.
 // ==========================================
 
+import { MELEE_SPAWN_OFFSET } from '../shared/constants';
 import {
   CHAIN_LENGTH,
   CLASS_STATS,
@@ -59,7 +60,7 @@ const KIND_PROJECTILE: Record<WeaponKind, ProjectileState['type']> = {
 };
 
 /** Yakın dövüş darbesinin doğduğu uzaklık (karo) — menzil çarpanıyla ölçeklenir. */
-const SPAWN_OFFSET = 0.5;
+const SPAWN_OFFSET = MELEE_SPAWN_OFFSET;
 
 const rotate = (dir: Vec2, angle: number): Vec2 => {
   const c = Math.cos(angle);

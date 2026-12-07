@@ -1,3 +1,4 @@
+import { MELEE_SLASH_RADIUS } from '../../shared/constants';
 import {
   type FinisherDef,
   ProjectileState,
@@ -21,14 +22,14 @@ const generateProjectileId = (): string => {
 export const PROJECTILE_CONFIG = {
   arrow: { speed: 8, lifetime: 1.2, radius: 0.2, aoe: false },
   fireball: { speed: 5, lifetime: 1.5, radius: 0.3, aoe: true, aoeRadius: 1.5 },
-  sword_slash: { speed: 0, lifetime: 0.15, radius: 1.2, aoe: false },
+  sword_slash: { speed: 0, lifetime: 0.15, radius: MELEE_SLASH_RADIUS.sword_slash, aoe: false },
   holy_bolt: { speed: 6, lifetime: 1.3, radius: 0.25, aoe: false },
   // Monster projectiles — deliberately slower than player shots so they read as
   // dodgeable threats rather than hitscan.
   stone_shard: { speed: 4.5, lifetime: 2.0, radius: 0.28, aoe: false },
   spirit_bolt: { speed: 5.5, lifetime: 1.8, radius: 0.26, aoe: false },
   // Haydut — a shorter, quicker cut than the warrior's slash.
-  dagger_slash: { speed: 0, lifetime: 0.1, radius: 0.95, aoe: false },
+  dagger_slash: { speed: 0, lifetime: 0.1, radius: MELEE_SLASH_RADIUS.dagger_slash, aoe: false },
   // Bıçak Fırtınası — fast, short-lived; ~3.8 tiles of reach.
   throwing_knife: { speed: 9, lifetime: 0.42, radius: 0.22, aoe: false },
   // Simyacı — a lobbed flask. Lifetime IS its range (~4.2 tiles): it bursts where

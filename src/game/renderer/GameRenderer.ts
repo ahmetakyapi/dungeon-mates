@@ -17,7 +17,7 @@ import { initEntityArt } from './EntityArt';
 import { LocalPredictor } from './LocalPredict'; // [predict]
 import { inputLog } from '../inputLog';
 import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2 } from '../../../shared/types';
-import { TILE_SIZE, TICK_MS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf } from '../../../shared/types';
+import { TILE_SIZE, TICK_MS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
 import { hudBand } from './hudBand';
@@ -45,7 +45,7 @@ import { CombatFx, SMEAR_ARC, SMEAR_THRUST } from './CombatFx';
 import { resetArtPose, monsterArtKey, artAspect, setArtDensity, motionFamily, deathStyle, FAM_HEAVY, DEATH_SHATTER, DEATH_DISSOLVE, captureSolved, drawCapturedRing, deferArt, clearDeferred, deferredCount, drawDeferred } from './EntityArt'; // [anim] [hi-res]
 import { SoundManager } from '../audio/SoundManager'; // [anim] kill confirm
 import { WEAPON_FAMILY } from './HeroWeapons';
-import { resolveWeapon } from '../../../shared/types';
+import { resolveWeapon, MELEE_WEAPON_KINDS, WEAPON_TUNING, MELEE_SLASH_RADIUS, MELEE_SPAWN_OFFSET, MONSTER_RADIUS_BASE } from '../../../shared/types';
 import { renderDangerEdges } from './ContentFx';
 import { renderPowerOrbs, renderPowerAuras } from './PowerFx';
 
@@ -414,6 +414,8 @@ type EntityReact = {
   bossPhase: number;
   /** [boss-pose] Smoothed casting crouch (0..1) while the boss arms ground dangers. */
   cast: number;
+  /** [hit-predict] When a predicted local impact flinched it (the server's hit then does not replay it). */
+  predHitAt: number;
 };
 
 /** [hero-over-boss] Dark pool behind a hero standing on the boss (logical px, peak opacity) and the light rim's opacity. */
@@ -490,6 +492,24 @@ const MAX_NAME_TAGS = 8;
 /** Render sections timed under `?perf=1` (order = index passed to `ps`). */
 /** [predict] A server swing this soon after a predicted one is that swing, not a new one (ms). */
 const PREDICT_SWING_CONFIRM_MS = 300;
+/**
+ * [hit-predict] A melee swing's impact, drawn before the server answers: on the
+ * swing's strike frame the monsters surely inside the cut flinch, spark, and the
+ * hit freezes a beat (damage and numbers still come from the server ~1 RTT
+ * later, and then do not replay the flinch). Without it the enemy reacted after
+ * the predicted swing had already finished.
+ */
+const PRED_IMPACT_DELAY_MS = 75;
+/** A server hit this soon after a predicted impact on the same monster is that impact. */
+const PRED_IMPACT_CONFIRM_MS = 450;
+/**
+ * The prediction uses the server's own hit test (slash circle vs monster circle),
+ * shrunk by this many tiles: the predicted position drifts a little from the
+ * server's, and a near miss shown as a hit reads worse than a late hit.
+ */
+const PRED_IMPACT_MARGIN = 0.15;
+/** Most monsters flinched by one predicted swing. */
+const PRED_IMPACT_MAX = 4;
 
 const PERF_SECTIONS = ['update', 'tiles', 'light', 'ground-fx', 'monsters', 'players', 'fx', 'fog', 'particles', 'overlay', 'post', 'blit', 'text', 'hero-overlay'] as const;
 
@@ -672,6 +692,12 @@ export class GameRenderer {
   private frameSerial = 0;
   /** [predict] Local hero's predicted walk, run once per frame. */
   private readonly predict = new LocalPredictor();
+  /** [hit-predict] Pending predicted melee impact: when (nowMs), along which aim, 0 = none. */
+  private predImpactAt = 0;
+  /** [hit-predict] When that swing was pressed: a server hit on a monster since then beat the prediction. */
+  private predSwingAt = 0;
+  private predImpactCrit = false;
+
   /** [predict] When the own predicted roll burst was emitted (ms, performance clock). */
   private localRollFxAt = -1e9;
   private predictOk = false;
@@ -1951,6 +1977,11 @@ export class GameRenderer {
 
     // Detect HP changes for flash effects + damage numbers
     this.detectHpChanges(state, localPlayerId, playersArr, monstersArr);
+    if (this.predImpactAt > 0 && this.nowMs >= this.predImpactAt) {
+      this.predImpactAt = 0;
+      const lp = state.players[localPlayerId];
+      if (lp) this.landPredictedImpact(lp, monstersArr);
+    }
     this.detectStateTransitions(playersArr, monstersArr, localPlayerId);
 
     // Update fog of war
@@ -4347,6 +4378,12 @@ export class GameRenderer {
           const cd = this.attackCdTicks(player);
           const ch = player.chain ?? 0;
           anim.predChain = ch > 0 && ch < CHAIN_LENGTH && state.tick - last <= cd + CHAIN_TUNING.windowTicks ? ch + 1 : 1;
+          // [hit-predict] Melee only: a shot's flight is the server's to show.
+          if (CLASS_STATS[player.class].attackRange < 2) {
+            this.predImpactAt = nowMs + PRED_IMPACT_DELAY_MS;
+            this.predSwingAt = nowMs;
+            this.predImpactCrit = anim.predChain >= CHAIN_LENGTH;
+          }
         }
       }
       if (player.attacking && !anim.wasAttacking) {
@@ -5897,7 +5934,7 @@ export class GameRenderer {
         hitAt: -1e9, hitDX: 0, hitDY: 0, hitPow: 0, hitCrit: false,
         facing, flipAt: -1e9, spawnAt: -1e9, strikeAt: -1e9, phase: 'idle', stagger: 0,
         localHitAt: -1e9, flashAt: -1e9, dead: false, hitLocal: false, step: 0, exposed: 0, lift: 0,
-        rearAt: -1e9, bossPhase: -1, cast: 0,
+        rearAt: -1e9, bossPhase: -1, cast: 0, predHitAt: -1e9,
       };
       this.reacts.set(id, r);
     }
@@ -5913,6 +5950,76 @@ export class GameRenderer {
   private punchToward(dx: number, dy: number, amount: number): void {
     if (this.reducedMotion || this.shakeScale <= 0) return;
     this.camera.punchHit(dx, dy, amount);
+  }
+
+  /**
+   * [hit-predict] The predicted swing's strike frame: the monsters surely inside
+   * the cut (same aim rule as the server's `resolveAimDirection`, a slightly
+   * smaller reach and arc) flinch and spark now. Damage stays the server's.
+   */
+  private landPredictedImpact(lp: PlayerState, monsters: MonsterState[]): void {
+    // Raw positions, exactly as the server tests them (WeaponEffects.buildPlainAttack
+    // + Projectile vs Monster radius); drawing offsets come only at the sparks.
+    const hx = this.predictOk ? this.predict.out.x : lp.position.x;
+    const hy = this.predictOk ? this.predict.out.y : lp.position.y;
+    const weapon = resolveWeapon(lp.class, lp.weapon);
+    const range = CLASS_STATS[lp.class].attackRange * weapon.rangeMult;
+    // Aim: the mouse snapped onto an enemy near it, else the nearest enemy (Player.resolveAimDirection).
+    const reach2 = (range * 1.5) * (range * 1.5);
+    let ax = 0, ay = 0, near = reach2;
+    let best = Math.cos(AIM_SNAP_TOLERANCE);
+    const mx = this.aimAngle !== null ? Math.cos(this.aimAngle) : 0;
+    const my = this.aimAngle !== null ? Math.sin(this.aimAngle) : 0;
+    for (let i = 0; i < monsters.length; i++) {
+      const m = monsters[i];
+      if (!m.alive) continue;
+      const dx = m.position.x - hx, dy = m.position.y - hy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > reach2 || d2 < 1e-4) continue;
+      const d = Math.sqrt(d2);
+      if (this.aimAngle !== null) {
+        const dot = (dx / d) * mx + (dy / d) * my;
+        if (dot > best) { best = dot; ax = dx / d; ay = dy / d; }
+      } else if (d2 < near) { near = d2; ax = dx / d; ay = dy / d; }
+    }
+    if (ax === 0 && ay === 0) {
+      if (this.aimAngle === null) return; // nothing near: a swing at the air
+      ax = mx; ay = my;
+    }
+    // The hit shape. Thrust (spear) and double cuts are left to the server.
+    if (!MELEE_WEAPON_KINDS.has(weapon.kind) || weapon.kind === 'spear' || weapon.special === 'double') return;
+    const slash = weapon.kind === 'daggers' || weapon.kind === 'saber' ? MELEE_SLASH_RADIUS.dagger_slash : MELEE_SLASH_RADIUS.sword_slash;
+    const reachMult = weapon.rangeMult;
+    const radius = weapon.kind === 'mace' ? WEAPON_TUNING.smite.radius
+      : slash * reachMult * (weapon.special === 'cleave' ? WEAPON_TUNING.cleave.radiusMult : 1);
+    const cx = hx + ax * MELEE_SPAWN_OFFSET * reachMult;
+    const cy = hy + ay * MELEE_SPAWN_OFFSET * reachMult;
+    let landed = 0;
+    for (let i = 0; i < monsters.length && landed < PRED_IMPACT_MAX; i++) {
+      const m = monsters[i];
+      if (!m.alive) continue;
+      const size = MONSTER_STATS[m.type].size;
+      const half = size * 0.5;
+      const dx = m.position.x - cx, dy = m.position.y - cy;
+      const hitR = radius + MONSTER_RADIUS_BASE * size - PRED_IMPACT_MARGIN;
+      if (dx * dx + dy * dy >= hitR * hitR) continue;
+      const r = this.getReact(m.id, m.facing);
+      // A fast link: the server's hit already arrived and played (no second flinch).
+      if (r.localHitAt >= this.predSwingAt) continue;
+      landed++;
+      const crit = this.predImpactCrit;
+      r.hitAt = this.nowMs; r.hitDX = ax; r.hitDY = ay;
+      r.hitPow = crit ? 0.85 : 0.6; r.hitCrit = false; r.hitLocal = true;
+      r.predHitAt = this.nowMs;
+      const px = (m.position.x + half) * TILE_SIZE - ax * 3;
+      const py = (m.position.y + size * 0.35) * TILE_SIZE - ay * 2;
+      this.spawnImpact(px, py, ax, ay, undefined, false, r.hitPow, QUALITY_PRESETS[this.quality].particles, true);
+      if (landed === 1) { inputLog.impactPredAt = performance.now(); inputLog.onPredictedImpact?.(px / TILE_SIZE, py / TILE_SIZE); }
+    }
+    if (landed > 0) {
+      this.hitstop(this.predImpactCrit ? 55 : 30);
+      this.punchToward(ax, ay, this.predImpactCrit ? 1.3 : 0.8);
+    }
   }
 
   /**
@@ -6160,7 +6267,11 @@ export class GameRenderer {
     if (!p.alive || p.ghost || p.dodging || p.stunTicks > 0) return false;
     const cd = this.attackCdTicks(p);
     const rec = (p.chain ?? 0) >= CHAIN_LENGTH ? Math.ceil(cd * CHAIN_TUNING.finisherRecoveryMult) : cd;
-    return tick - p.lastAttackTime >= rec;
+    // The tick the server will take this press on, not the snapshot's: the
+    // snapshot is half a round trip old and the press takes the other half, so
+    // on a real link most swings the server took were judged "not ready" and
+    // drew a round trip late.
+    return tick + Math.floor(this.predict.ticksAhead()) - p.lastAttackTime >= rec;
   }
 
   private attackCdTicks(p: PlayerState): number {
@@ -6421,11 +6532,18 @@ export class GameRenderer {
           const local = serverMeta?.sourceId !== undefined && serverMeta.sourceId === localPlayerId;
 
           const r = this.getReact(m.id, m.facing);
-          r.hitAt = this.nowMs;
-          r.hitDX = dx;
-          r.hitDY = dy;
-          r.hitPow = pow;
-          r.hitCrit = isCrit;
+          // [hit-predict] The server confirming a predicted impact: the flinch,
+          // sparks and freeze already played on the strike frame; numbers only
+          // (a crit the prediction did not know still gets its own burst).
+          const confirmed = local && this.nowMs - r.predHitAt < PRED_IMPACT_CONFIRM_MS;
+          if (confirmed) r.predHitAt = -1e9;
+          if (!confirmed || isCrit) {
+            r.hitAt = this.nowMs;
+            r.hitDX = dx;
+            r.hitDY = dy;
+            r.hitPow = pow;
+            r.hitCrit = isCrit;
+          }
           if (local) r.localHitAt = this.nowMs;
           r.hitLocal = local; // [anim]
 
@@ -6446,13 +6564,13 @@ export class GameRenderer {
           }
           // Impact point: the body's middle, nudged toward the attacker.
           const size = TILE_SIZE * MONSTER_STATS[m.type].size;
-          this.spawnImpact(
+          if (!confirmed || isCrit) this.spawnImpact(
             m.position.x * TILE_SIZE + size / 2 - dx * 3,
             m.position.y * TILE_SIZE + size * 0.35 - dy * 2,
             dx, dy, dType, isCrit, pow, preset.particles, local,
           );
 
-          if (local) {
+          if (local && (!confirmed || isCrit)) {
             // Hitstop and a camera nudge along the blow: the two cheapest,
             // strongest "this connected" signals. Scaled by how much the hit
             // took and capped, so a flurry stays fluid.

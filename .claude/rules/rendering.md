@@ -98,6 +98,15 @@ Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
   oynatıyordu). Saldırı da tahmin edilir: bekleme dolmuşsa savuruş pozu, izi (zincir adımı tahminiyle) ve sesi
   basıldığı karede başlar (`swingReady`); sunucunun onayı `PREDICT_SWING_CONFIRM_MS` içinde gelirse baştan başlamaz. Hasar
   yine yalnız sunucuda. Ölçülen: tuştan harekete ~100-170 → ~20-45 ms; sabit yürüyüşte hız sapması %10 → %3.
+  `swingReady` beklemeyi tahminin önde olduğu tick'le ölçer (`LocalPredict.ticksAhead()`); eski anlık görüntünün tick'iyle
+  tahmin bekleme dolduğu halde çoğu basışta susuyordu. **İsabet tahmini** (`[hit-predict]`, 7 Ara 2026): yakın dövüş
+  sınıfının (menzil < 2) tahmin edilen savuruşu `PRED_IMPACT_DELAY_MS` sonra sunucunun kendi isabet sınamasıyla
+  (`MELEE_SPAWN_OFFSET`, `MELEE_SLASH_RADIUS`, `MONSTER_RADIUS_BASE`, `shared/constants.ts` — sunucu da bunları okur; ham
+  konumlar, `PRED_IMPACT_MARGIN` kadar küçültülmüş) değen canavarları irkiltir, kıvılcım, vuruş sesi, donma ve sarsıntı
+  verir (`landPredictedImpact`). Sunucunun vuruşu `PRED_IMPACT_CONFIRM_MS` içinde gelirse aynı vuruştur: irkilme baştan
+  başlamaz, kıvılcım/ses yinelenmez (kritik yine parlar), sayı sunucudan. Mızrak dürtüşü, çift kesik ve menzilli silahlar
+  tahmin edilmez. Hasar yine yalnız sunucuda. Ölçülen (yapay 100 ms gecikme): vuruş tepkisi ~200-260 → ~95 ms, yanlış
+  tahmin 10'da ~1.
 - Ölçüm: tarayıcıda yürürken kahramanın dünya konumunun kare başına adımı, tuştan harekete süre ve kaydırma adımı;
   tarayıcısız `npm run check:camera` → "Varlık ara değerlemesi" ve "Yerel kahraman tahmini" (20 Hz sunucu benzetimi:
   basınca yürür, sıçramaz, dururken geri kaymaz).

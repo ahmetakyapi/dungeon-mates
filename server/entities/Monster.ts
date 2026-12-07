@@ -1,3 +1,4 @@
+import { MONSTER_RADIUS_BASE } from '../../shared/constants';
 import {
   MonsterState,
   MonsterType,
@@ -167,7 +168,6 @@ import {
   updateEmberElemental,
 } from './EnemyAI';
 
-const MONSTER_RADIUS_BASE = 0.4;
 
 /** Types that drive `state.casting` through the generic cast counter. */
 const CAST_DRIVEN: ReadonlySet<MonsterType> = new Set<MonsterType>([
