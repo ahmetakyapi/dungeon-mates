@@ -28,6 +28,7 @@ import {
   AIM_SNAP_TOLERANCE,
   TICK_RATE,
   ULTIMATE_UNLOCK_LEVEL,
+  BERSERKER_RUSH,
   DEF_K,
   TALENT_TREE,
   levelFromXp,
@@ -1964,20 +1965,31 @@ export class Player {
         const aimDir = this.resolveAimDirection(monsters, aimAngle) ?? this.getFacingVector();
         if (aimDir !== this.getFacingVector()) this.applyAimFacing(aimDir);
         const slashes: Projectile[] = [];
-        const spread = Math.PI / 6; // 30° total
+        const R = BERSERKER_RUSH;
+        // The rush walks forward: five cuts strung along the aim, alternating
+        // sides (they all used to spawn on one spot and read as a single cut).
+        // Anything in front still takes all five; the line behind it takes some.
+        const baseAngle = Math.atan2(aimDir.y, aimDir.x);
+        const ox = this.state.position.x;
+        const oy = this.state.position.y;
         for (let i = 0; i < 5; i++) {
-          const angle = Math.atan2(aimDir.y, aimDir.x) + (i - 2) * (spread / 4);
+          const angle = baseAngle + (i % 2 === 0 ? 1 : -1) * R.sideTilt;
           const dir: Vec2 = { x: Math.cos(angle), y: Math.sin(angle) };
-          const spawnPos: Vec2 = {
-            x: this.state.position.x + dir.x * 0.5,
-            y: this.state.position.y + dir.y * 0.5,
-          };
+          const reach = R.firstOffset + i * R.stepOffset;
+          const spawnPos: Vec2 = { x: ox + aimDir.x * reach, y: oy + aimDir.y * reach };
           const dmg = Math.floor(this.state.attack * 1.1 * abilityDmgMult);
           const slash = new Projectile(this.state.id, spawnPos, dir, dmg, 'sword_slash');
           // Every slash of the rush lands as an Ağır Darbe (stun, shove, vs-stunned bonus).
           slash.finisher = CHAIN_FINISHERS.warrior;
           slash.state.chain = CHAIN_LENGTH;
           slashes.push(slash);
+        }
+        // The warrior charges in behind the cuts (walls stop it).
+        if (tiles) {
+          const lx = ox + aimDir.x * R.lunge;
+          const ly = oy + aimDir.y * R.lunge;
+          if (!this.collidesWithWall(lx, this.state.position.y, tiles)) this.state.position.x = lx;
+          if (!this.collidesWithWall(this.state.position.x, ly, tiles)) this.state.position.y = ly;
         }
         this.attackAnimTicks = 10;
         return { type: 'berserker_rush', slashes };

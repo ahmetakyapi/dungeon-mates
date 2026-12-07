@@ -290,6 +290,11 @@ export function waveMonsterCount(floor: number, players: number): number {
 export const MONSTER_XP_MULT = 1.4;
 /** Ultinin (F) açıldığı seviye: sunucu kuralı ve arayüz metni buradan okur. */
 export const ULTIMATE_UNLOCK_LEVEL = 5;
+/**
+ * Öfke Hücumu: beş kesik nişan yönünde dizilir (ilki firstOffset, sonra stepOffset aralıkla, sağlı sollu
+ * sideTilt radyan), savaşçı lunge karo öne atılır. Öndeki hedef beşini de yer.
+ */
+export const BERSERKER_RUSH = { firstOffset: 0.5, stepOffset: 0.42, sideTilt: 0.22, lunge: 1.0 } as const;
 /** Öldürmenin oyuncu başına XP payı, parti boyuna göre (nüfus çarpanıyla dengeli). */
 export const XP_SHARE_BY_PLAYERS: Record<number, number> = { 1: 1, 2: 0.98, 3: 0.84, 4: 0.77 };
 
