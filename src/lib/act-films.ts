@@ -1,4 +1,4 @@
-// Perde filmleri cihazda perde başına bir kez oynar (sonra perde kartı).
+// Perde filmleri ve final karşılaşması cihazda birer kez oynar (sonra perde kartı / boss girişi).
 import type { ActId } from '../../shared/types';
 
 const KEY = 'dungeon-mates-act-films-v1';
@@ -14,7 +14,13 @@ export function actFilmSeen(act: ActId): boolean {
   return read().includes(act);
 }
 
-export function markActFilmSeen(act: ActId): void {
+const FINAL = 99;
+export function finalFilmSeen(): boolean { return read().includes(FINAL); }
+export function markFinalFilmSeen(): void { markId(FINAL); }
+
+export function markActFilmSeen(act: ActId): void { markId(act); }
+
+function markId(act: number): void {
   const seen = read();
   if (seen.includes(act)) return;
   seen.push(act);

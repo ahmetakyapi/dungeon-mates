@@ -33,9 +33,9 @@ import { ChatBox } from '@/components/game/ChatBox';
 import { Lobby } from '@/components/game/Lobby';
 import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
-import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, type ActId } from '../../../shared/types';
+import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, type ActId } from '../../../shared/types';
 import { ActCard, BossFallBeat } from '@/components/game/StoryBeats';
-import { actFilmSeen, markActFilmSeen } from '@/lib/act-films';
+import { actFilmSeen, finalFilmSeen, markActFilmSeen, markFinalFilmSeen } from '@/lib/act-films';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
 import { BotControls } from '@/components/game/BotControls';
 import { ModePicker, ModeBadge } from '@/components/game/ModePicker';
@@ -71,6 +71,7 @@ const loadGameOver = () => import('@/components/game/GameOverScreen').then((m) =
 const loadTutorial = () => import('@/components/game/TutorialOverlay').then((m) => m.TutorialOverlay);
 const loadStoryIntro = () => import('@/components/game/StoryIntro').then((m) => m.StoryIntro);
 const loadPrologue = () => import('@/components/game/PrologueCinematic').then((m) => m.PrologueCinematic);
+const loadFinalFilm = () => import('@/components/game/ActCinematic').then((m) => m.FinalBossCinematic);
 const loadActFilm = () => import('@/components/game/ActCinematic').then((m) => m.ActCinematic);
 const loadEpilogue = () => import('@/components/game/EpilogueCinematic').then((m) => m.EpilogueCinematic);
 const loadBossIntro = () => import('@/components/game/BossIntro').then((m) => m.BossIntro);
@@ -81,6 +82,7 @@ const StoryIntro = dynamic(loadStoryIntro, { ssr: false });
 const PrologueCinematic = dynamic(loadPrologue, { ssr: false });
 const EpilogueCinematic = dynamic(loadEpilogue, { ssr: false });
 const ActCinematic = dynamic(loadActFilm, { ssr: false });
+const FinalBossCinematic = dynamic(loadFinalFilm, { ssr: false });
 const BossIntro = dynamic(loadBossIntro, { ssr: false });
 const ShopScreen = dynamic(loadShop, { ssr: false });
 function preloadScreens(): void {
@@ -598,6 +600,20 @@ function GamePage() {
     }
     return undefined;
   }, [gameState]);
+
+  // Solo story: the meeting with Karanmir is a short film once per device (the
+  // world pauses like the intro card); afterwards, and in co-op, the intro card.
+  const [bossFilm, setBossFilm] = useState<'pending' | 'film' | 'card'>('pending');
+  const runFloor = gameState?.dungeon.currentFloor ?? 0;
+  useEffect(() => {
+    if (!showBossIntro) { setBossFilm('pending'); return; }
+    if (bossFilm !== 'pending') return;
+    const finalBoss = activeBossType ? activeBossType === FINAL_BOSS_TYPE : isFinalFloor(runMode, runFloor);
+    if (humans === 1 && STORY_ENDING_MODES.has(runMode) && finalBoss && !finalFilmSeen()) {
+      markFinalFilmSeen();
+      setBossFilm('film');
+    } else setBossFilm('card');
+  }, [showBossIntro, bossFilm, activeBossType, runMode, runFloor, humans]);
 
   // Any live monster within reach of the local player keeps the build picker shut.
   const BUILD_PICK_SAFE_TILES = 7;
@@ -1849,7 +1865,10 @@ function GamePage() {
 
       {/* Boss intro */}
       <AnimatePresence>
-        {showBossIntro && <BossIntro onComplete={handleBossIntroComplete} floor={gameState?.dungeon.currentFloor} bossType={activeBossType} mode={gameState?.mode ?? mode} compact={bossIntroCompact} />}
+        {showBossIntro && bossFilm === 'card' && <BossIntro onComplete={handleBossIntroComplete} floor={gameState?.dungeon.currentFloor} bossType={activeBossType} mode={gameState?.mode ?? mode} compact={bossIntroCompact} />}
+        {showBossIntro && bossFilm === 'film' && localPlayer && (
+          <FinalBossCinematic key="final-film" lead={{ cls: localPlayer.class as PlayerClass, name: localPlayer.name }} onComplete={handleBossIntroComplete} />
+        )}
       </AnimatePresence>
 
       {/* Tutorial */}

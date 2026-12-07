@@ -53,6 +53,12 @@
 .cin-actor[data-silhouette] .cin-actor-img {
   filter: brightness(0.06) contrast(1.2) drop-shadow(0 0 2px rgba(255, 120, 50, 0.95)) drop-shadow(0 0 14px rgba(255, 80, 20, 0.6));
 }
+.cin-actor[data-echo] .cin-actor-img {
+  opacity: 0.82; mix-blend-mode: screen;
+  filter: saturate(0.25) brightness(1.15) sepia(0.3) hue-rotate(140deg) drop-shadow(0 0 10px rgba(120, 230, 240, 0.75)) drop-shadow(0 0 28px rgba(80, 200, 220, 0.45));
+}
+.cin-actor[data-echo] .cin-breathe { animation: cin-echo 5.5s ease-in-out infinite; }
+@keyframes cin-echo { 0%, 100% { transform: translateY(0); opacity: 0.9; } 50% { transform: translateY(-2.5%); opacity: 0.7; } }
 .cin-talk { animation: cin-talk 0.36s ease-in-out infinite; }
 @keyframes cin-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 0.988) translateY(0.4%); } }
 @keyframes cin-talk { 0%, 100% { transform: translateY(0) rotate(0deg); } 30% { transform: translateY(-1.6%) rotate(-0.6deg); } 65% { transform: translateY(-0.4%) rotate(0.5deg); } }
@@ -173,5 +179,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cin-breathe, .cin-talk, .cin-grain, .cin-caret { animation: none; }
+  .cin-breathe, .cin-talk, .cin-grain, .cin-caret, .cin-actor[data-echo] .cin-breathe { animation: none; }
 }

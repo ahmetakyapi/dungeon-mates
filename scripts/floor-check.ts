@@ -24,8 +24,10 @@ import {
 
 import { check, section, finish } from './lib/check';
 import { existsSync } from 'node:fs';
+import { STORY_BOSS_BY_FLOOR } from '../shared/bosses';
+import { STORY_FLOORS } from '../shared/modes';
 import { join } from 'node:path';
-import { ACT_FILMS, CINEMA_ACTORS, EPILOGUE_FILM, EPILOGUE_FILM_SOLO, PROLOGUE_FILM, epilogueFilmFor, type CinemaFilm } from '../shared/lore';
+import { ACT_FILMS, FINAL_BOSS_FILM, FINAL_BOSS_TYPE, CINEMA_ACTORS, EPILOGUE_FILM, EPILOGUE_FILM_SOLO, PROLOGUE_FILM, epilogueFilmFor, type CinemaFilm } from '../shared/lore';
 
 const broadcasts: Array<{ event: string; data: unknown }> = [];
 const io: Server = Object.assign(Object.create(null), {
@@ -312,7 +314,7 @@ section('Kat hedefi ile Takım Hedefi çakışmaz');
 
 section('Ara sahne filmleri');
 {
-  const films: Array<[string, CinemaFilm]> = [['önsöz', PROLOGUE_FILM], ['sonsöz', EPILOGUE_FILM], ['tek kişi sonsöz', EPILOGUE_FILM_SOLO], ['Perde II', ACT_FILMS[2]!], ['Perde III', ACT_FILMS[3]!]];
+  const films: Array<[string, CinemaFilm]> = [['önsöz', PROLOGUE_FILM], ['sonsöz', EPILOGUE_FILM], ['tek kişi sonsöz', EPILOGUE_FILM_SOLO], ['Perde II', ACT_FILMS[2]!], ['Perde III', ACT_FILMS[3]!], ['final', FINAL_BOSS_FILM]];
   const heroes = new Set<string>(['warrior', 'mage', 'archer', 'healer', 'rogue', 'alchemist']);
   for (const [name, film] of films) {
     let bad = 0; let missing = 0; let empty = 0;
@@ -339,6 +341,7 @@ section('Ara sahne filmleri');
   }
   check('her karakterin ad levhası var', (['karanmir', 'morvena', 'selvira', 'priest', 'arin', 'gatekeeper'] as const).every((a) => CINEMA_ACTORS[a].name.length > 0));
   check('perde filmi yalnız perde başlarında (II, III)', !ACT_FILMS[1] && !!ACT_FILMS[2] && !!ACT_FILMS[3]);
+  check('final filmi hikâyenin son boss\'u için', STORY_BOSS_BY_FLOOR[STORY_FLOORS] === FINAL_BOSS_TYPE, String(STORY_BOSS_BY_FLOOR[STORY_FLOORS]));
   check('sonsöz tek kişi / takım ayrımı', epilogueFilmFor(true) === EPILOGUE_FILM_SOLO && epilogueFilmFor(false) === EPILOGUE_FILM);
 }
 

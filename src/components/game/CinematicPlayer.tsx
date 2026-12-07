@@ -348,6 +348,7 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
                   className="cin-actor"
                   data-back={s.back ? '' : undefined}
                   data-silhouette={s.actor === 'gatekeeper' ? '' : undefined}
+                  data-echo={def.echoes?.includes(s.actor) ? '' : undefined}
                   style={{ left: `${s.x}%`, zIndex: isSpeaker ? 20 : s.back ? 5 : 10 }}
                   initial={{ opacity: 0, x: reduced ? '-50%' : `calc(-50% + ${fromSide * 8}vw)` }}
                   animate={{

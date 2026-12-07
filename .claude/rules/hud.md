@@ -160,7 +160,9 @@ geçer, Esc/"Filmi Geç" atlar, son planda düğme. Dikey telefonda karakterler 
 dek yanlış). **Sonsöz** (`EpilogueCinematic`): hikâyeyle biten modlarda (`STORY_ENDING_MODES`, `modes.ts`) zaferde, sonuç
 ekranından önce bir kez (`GameClient` → `epilogue`). **Perde filmleri** (`ActCinematic`, `lore.ts` → `ACT_FILMS`): tek kişilik
 hikâyede Perde II ve III açılırken perde kartının yerine, cihazda perde başına bir kez (`lib/act-films.ts`), dünya durur
-(`wantPause`); sonra ve co-op'ta perde kartı. Denetim `check:floors` → "Ara sahne filmleri". **Kat geçişi** (`FloorTransition` +
+(`wantPause`); sonra ve co-op'ta perde kartı. **Final karşılaşması** (`FinalBossCinematic`, `FINAL_BOSS_FILM`): tek kişilik hikâyede
+Karanmir'in boss girişi yerine, cihazda bir kez (`bossFilm`, aynı kayıt); Arin'in sakladığı emir burada söylenir. Bugün başka biçimde
+olan karakter geçmişten yankı olarak çizilir (`CinemaShot.echoes`: Selvira, Perde II). Denetim `check:floors` → "Ara sahne filmleri". **Kat geçişi** (`FloorTransition` +
 `game/cinema/DescentFilm.ts`): arkada kamera taş kuyudan iner (akan taş duvar, dönen sarmal merdiven, kayan meşaleler, dipten
 sıradaki perdenin ışığı: yosun yeşili / turkuaz / kor), girişte altın fırça darbesi; ortada koyu perde (`.ft-scrim`) metni
 okunur tutar; perde değişiyorsa panelde "Perde II · Derinlikler" (`.ft-act`). Kendi rAF'ı yalnız bu birkaç saniyelik katman açıkken. **Kat yükleme**: aşağı akan merdiven (`.gu-descent`), kat adı

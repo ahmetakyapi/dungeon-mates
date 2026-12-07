@@ -297,6 +297,8 @@ export type CinemaShot = {
   cast: readonly CinemaCastSlot[];
   /** İlk satırına kadar sahneye çıkmayanlar (gizem: Kapı Bekçisi). */
   late?: readonly CinemaActorId[];
+  /** Geçmişten bir yankı olarak görünenler (bugün başka bir biçimdeler: Selvira artık örümcek kraliçe). */
+  echoes?: readonly CinemaActorId[];
   lines: readonly CinemaLine[];
 };
 
@@ -477,8 +479,9 @@ export const ACT_FILMS: Readonly<Partial<Record<ActId, CinemaFilm>>> = {
         ],
       },
       {
-        id: 'veil', label: 'Yedinci Ağın Ardı', backdrop: 'cave', grade: 'teal', ambience: 'dust', cast: ['selvira'],
+        id: 'veil', label: 'Yedinci Ağın Ardı', backdrop: 'cave', grade: 'teal', ambience: 'dust', cast: ['selvira'], echoes: ['selvira'],
         lines: [
+          { who: 'narrator', text: 'Ağların arasından bir ses geliyor. Altı yüz yıl önceki hâliyle, bir yankı gibi.' },
           { who: 'selvira', text: 'Geri dönün. Ağlar canavarları değil, ateşi tutuyor.' },
           { who: 'selvira', text: 'Altı yüz yıldır kimseyi geçirmedim. Sizi de geçirmeyeceğim.', beat: 'shake' },
         ],
@@ -509,6 +512,38 @@ export const ACT_FILMS: Readonly<Partial<Record<ActId, CinemaFilm>>> = {
     ],
   },
 };
+
+/**
+ * Final boss'la karşılaşma (tek kişilik hikâye, boss girişinin yerine, cihazda
+ * bir kez): Arin'in "kral sana söylesin" dediği emir burada söylenir.
+ */
+export const FINAL_BOSS_FILM: CinemaFilm = {
+  title: 'Son Kral',
+  subtitle: 'Ateşin Kalbi · Taht Salonu',
+  shots: [
+    {
+      id: 'arrival', label: 'Taht Salonu', backdrop: 'ritual', grade: 'ember', ambience: 'embers', cast: ['lead', 'karanmir'],
+      lines: [
+        { who: 'narrator', text: 'Taht salonu ısınıyor. Işık tahttan değil, üzerinde oturandan geliyor.' },
+        { who: 'karanmir', text: 'Sürgüleri açan sen misin? İyi. Biri gelmeliydi.' },
+        { who: 'lead', text: 'Arin, emri senden duymamı istedi. Ne emrettin?' },
+        { who: 'karanmir', text: 'Kapatın kapıları, kimse çıkmasın. Halkımı kendi şehrine kilitledim.' },
+        { who: 'karanmir', text: 'Ateş sönüyordu. Onu kendime bağladım. Şehir bedeli oldu ve ben bunu her gün hatırladım.' },
+      ],
+    },
+    {
+      id: 'challenge', label: 'Ateşin Kalbi', backdrop: 'ritual', grade: 'blood', ambience: 'fire', cast: ['lead', 'karanmir'],
+      lines: [
+        { who: 'lead', text: 'Rahipler yükü bölüşmeyi teklif etmişti. Neden reddettin?' },
+        { who: 'karanmir', text: 'Bölünen ateş, bölünen şehir demektir. Öyle sandım.' },
+        { who: 'karanmir', text: 'Şimdi göster bana: onu benden daha iyi taşıyabilir misin?', beat: 'flash' },
+      ],
+    },
+  ],
+};
+
+/** Final boss'un türü (oyunda Karanmir'in jetonu). */
+export const FINAL_BOSS_TYPE = 'boss_demon';
 
 export function epilogueFilmFor(solo: boolean): CinemaFilm {
   return solo ? EPILOGUE_FILM_SOLO : EPILOGUE_FILM;

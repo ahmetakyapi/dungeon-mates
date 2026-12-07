@@ -66,7 +66,8 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
       kuyusu (`DescentFilm`) ve seslendirme (Web Speech, yalnız tr-TR ses) telefonda kare süresi ve sesin varlığıyla
       denenmedi; karakter sesleri (`speakAs`) Edge'in Ahmet/Emel gibi çoklu Türkçe sesleriyle duyulmadı. Sanal makinede
       Türkçe ses yok: seslendirme altyazıya düşüş yolundan denendi. Sonsöz hikâye zaferinde gerçek seferde izlenmedi
-      (test sayfasında takım ve tek kişi çekildi). Perde filmleri (`ACT_FILMS`) 5. kattan başlatılan yerel seferde denendi.
+      (test sayfasında takım ve tek kişi çekildi). Perde filmleri (`ACT_FILMS`) 5. kattan, final karşılaşması (`FINAL_BOSS_FILM`) 10. kattan başlatılan yerel seferde denendi;
+      sonsözün gerçek zaferde gelişi (`GameClient` → `epilogue`) otomatik denemede boss öldürülemediği için görülmedi.
 - [ ] **İlk kare maliyeti**: sanal makinede profillendi (7 Ara 2026): oyun başındaki uzun kareler kahraman pişirmesi değil,
       yüksek kademede yazılımsal `renderBloom` + `blitLightFull` (GPU'suz). Gerçek cihazda `?perf=1` ile yeniden ölç.
 - [ ] **Kare ölçümü**: kare aralığı sayıları kalabalık sanal makinede ölçüldü; gerçek cihazda yeniden ölç (`?perf=1`).
