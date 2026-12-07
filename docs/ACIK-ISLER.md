@@ -28,10 +28,16 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
       geç paket duraklaması görülürse `EXTRAP_MS` canavarlara ayrı ayarlanabilir.
 - [x] **Giriş ve yükleme ekranları** (7 Ara 2026): sunucu önceden uyandırma (`lib/server-wake.ts`), kapı açılan bekleme
       ekranı, beklerken önsöz filmi, yükleme ekranında iniş animasyonu.
-- [ ] **Sahibinin 7 Ara 2026 listesi** (yarısı açık): her sınıfın vuruş hissi ve akıcılığı, Haydut, modları biraz kolaylaştırma,
-      sandık açma / eşya toplama geri bildirimi, katlar; tuşlar ve HUD boyutu, kamera açıları, yeteneklerin ne işe yaradığının
-      anlatımı, harita dolaşımı ve odaların okunurluğu, doku kalitesi, performans. Yapıldı: harita genişletme, oyun sonu ekranı,
-      takla tahmini + öne yüklü takla, koşarken saldırı.
+- [ ] **Sahibinin 7 Ara 2026 listesi** (çoğu yapıldı): kalan Haydut akıcılığı, katlar, kamera açıları, yeteneklerin ne işe
+      yaradığının anlatımı. Yapıldı: harita genişletme, oyun sonu ekranı, takla/koşu hissi, vuruş tahmini, doku kalitesi
+      (yumuşatma), ulti/yetenek sinematikleri (`UltFx`), kahramana girmeyen canavarlar (`HERO_STANDOFF`), Öfke Hücumu atılması,
+      sandık açılış animasyonu, gün ışığı + yosunlu/turkuaz zemin (`[verdant]`), okunaklı yazı tipleri (Nunito/Fredoka) ve
+      kapsül çubuklar, tuş kapakları, sayılı mana (`[readable]`).
+- [ ] **Modları kolaylaştırma bantlara takılıyor** (7 Ara 2026): Normal'de canavar hasarı ×0,92 `check:power` (tek kişi
+      1-3. kat ≥%4) ve `check:bossfight` (yerinde duran 6-10. kat ≥%65 silinir) bantlarını bozdu, Normal'e 3. can hakkı da.
+      Yapılan: iksir Normal 1,15 / Kolay 1,4, Kolay 4 can. Daha fazlası için bantların kendisi değişmeli — sahibine soruldu.
+- [ ] **Sandık açılışı ve yeni zemin gerçek cihazda**: `Features.renderOpening`, `PaintedWorld.tintGround` (parça pişirmede
+      üç ek geçiş) telefonda kare/pişirme süresiyle ölçülmedi.
 - [x] **Harita genişletme** (7 Ara 2026): koridor 4 (`CORRIDOR_WIDTH`), odalar +2, harita 56-80; `ROOM_AREA_PER_MONSTER`
       29 ile canavar sayısı eskisi gibi; `check:full` + `check:live` geçti.
 - [ ] **Kan Kokusu denetimi kırılgan**: `check:power` "saldırı kalıntılarının hepsi bir işe yarar —
@@ -44,7 +50,6 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
 - [ ] **Kat başı**: hikâye kartı rehber okunun üstüne binebiliyor.
 - [ ] **Boss dövüşü masaüstü**: dünya yazıları kalabalık.
 - [ ] **Telefon dik**: kart şeridi kahramanı kısmen örtüyor; kat giriş kartı şeridin üstüne çıkıyor.
-- [ ] **Ulti seviyesi elle yazılı**: `HUD.tsx`, `ClassSelect.tsx`, `TutorialOverlay.tsx` hâlâ 5 yazıyor;
-      `shared/constants.ts` → `ULTIMATE_UNLOCK_LEVEL` kullanılmalı.
-- [ ] **İlk kare maliyeti**: kahraman pişirme yüklemeden sonraki ilk karelerde ~180 ms; önceden ısıt.
+- [ ] **İlk kare maliyeti**: sanal makinede profillendi (7 Ara 2026): oyun başındaki uzun kareler kahraman pişirmesi değil,
+      yüksek kademede yazılımsal `renderBloom` + `blitLightFull` (GPU'suz). Gerçek cihazda `?perf=1` ile yeniden ölç.
 - [ ] **Kare ölçümü**: kare aralığı sayıları kalabalık sanal makinede ölçüldü; gerçek cihazda yeniden ölç (`?perf=1`).
