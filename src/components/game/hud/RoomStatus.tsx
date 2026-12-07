@@ -79,7 +79,7 @@ export function RoomStatus({ gameState, player, blessings, isTouchDevice = false
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2">
                   <Icon name="crown" size={16} color="var(--gu-gold)" />
-                  <span className="gu-display truncate text-[24px] text-[color:var(--gu-gold)]">{championRoom.championName}</span>
+                  <span className="gu-display truncate text-[19px] text-[color:var(--gu-gold)]">{championRoom.championName}</span>
                 </span>
                 <span className="gu-label shrink-0">{monsterDisplay(championRoom.type).name}</span>
               </div>
@@ -107,7 +107,7 @@ export function RoomStatus({ gameState, player, blessings, isTouchDevice = false
           >
             <Panel hud tone="danger" className="flex items-center gap-3 px-3 pb-1.5 pt-1">
               <Icon name="swords" size={16} color="var(--gu-danger-hi)" />
-              <span className="gu-display text-[24px] text-[color:var(--gu-parch)]">
+              <span className="gu-display text-[19px] text-[color:var(--gu-parch)]">
                 Dalga {arena.arenaWave}/{ARENA_WAVES}
               </span>
               {(arena.arenaWave ?? 0) < ARENA_WAVES && (

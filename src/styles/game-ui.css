@@ -8,11 +8,11 @@
  * hairline, a line of light on the upper edge, a deep soft shadow, and on the
  * big frames two small gold corner brackets. No blur, no glass.
  *
- * Type: Fraunces (--font-serif, loaded for /game in app/game/layout.tsx) for
- * screen titles and the names on cards — the landing's headline voice; Space
- * Grotesk for everything read and for buttons; IBM Plex Mono for numbers.
- * The pixel face (Jersey 10) is left to in-world moments of the HUD (boss bar,
- * floor intro). Nothing in sans below 12.5px.
+ * Type ([readable], 7 Dec 2026): Fredoka (--font-display; --font-serif points
+ * at it on /game, app/game/layout.tsx) for screen titles, card names, the floor
+ * intro and boss bar; Nunito (--font-body) for everything read, buttons and
+ * numbers (tabular digits). No pixel faces: they blurred on phones and HiDPI.
+ * Nothing below 12.5px.
  *
  * Primitives live in src/components/game/ui/ (Panel, Button, Bar, Chip, Icon,
  * KeyHint, Modal, Screen) and only wrap these classes.
@@ -44,8 +44,9 @@
   --gu-xp: #f0b640;
   --gu-good: #6cc47a;
   --gu-gold: #e9c172;
-  --gu-display: var(--font-display), 'Jersey 10', var(--font-body), system-ui, sans-serif;
-  --gu-mono: var(--font-mono), ui-monospace, monospace;
+  /* [readable] Fredoka headings, Nunito figures with tabular digits (were Jersey 10 pixel and IBM Plex Mono). */
+  --gu-display: var(--font-display), var(--font-body), system-ui, sans-serif;
+  --gu-mono: var(--font-body), system-ui, sans-serif;
   --gu-ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* Frame material shared with the HUD (--gh-* below). */
   --gu-edge: rgba(201, 164, 104, 0.3);
@@ -85,7 +86,7 @@
 .gu-h { font: 600 16px/1.25 var(--font-body), system-ui, sans-serif; letter-spacing: -0.005em; color: var(--gu-parch); }
 /* Large figure (stats, countdowns, codes). */
 .gu-figure { font-family: var(--gu-mono); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
-.gu-display { font-family: var(--gu-display); font-weight: 400; line-height: 1; letter-spacing: 0.01em; }
+.gu-display { font-family: var(--gu-display); font-weight: 600; line-height: 1; letter-spacing: 0.01em; }
 .gu-lede { font-size: 16.5px; line-height: 1.55; color: var(--gu-dim); text-wrap: pretty; }
 .gu-text { font-size: 14.5px; line-height: 1.5; color: var(--gu-dim); }
 .gu-label { font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--gu-mute); }
@@ -303,11 +304,12 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 
 .gu-key {
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 22px; height: 21px; padding: 0 6px;
-  border-radius: 5px;
-  font: 600 12.5px/1 var(--gu-mono); color: var(--gh-text, #f3ead6);
-  background: linear-gradient(180deg, #2c2420, #120e0d);
-  box-shadow: 0 0 0 1px rgba(212, 173, 104, 0.45), 0 2px 0 rgba(0, 0, 0, 0.6);
+  min-width: 24px; height: 23px; padding: 0 7px;
+  border-radius: 8px;
+  /* [readable] Soft round keycap: lighter face, bold round figures. */
+  font: 800 13px/1 var(--font-body), system-ui, sans-serif; color: #fff8ea;
+  background: linear-gradient(180deg, #4a3b31, #251c17);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.22), 0 0 0 1px rgba(232, 190, 120, 0.6), 0 2px 0 rgba(0, 0, 0, 0.55);
   margin: 2px 2px 4px;
   white-space: nowrap;
 }
@@ -460,8 +462,9 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   --c: var(--gh-hp); --c-hi: var(--gh-hp-hi); --c-lo: var(--gh-hp-lo);
   --h: 14px; --v: 1; --g: 1;
   position: relative; height: var(--h); min-width: 0; overflow: hidden;
-  border-radius: var(--gh-r-xs);
-  background: linear-gradient(180deg, #050407, #121014);
+  /* [readable] Round capsule (was a squared pixel bar). */
+  border-radius: calc(var(--h) / 2);
+  background: linear-gradient(180deg, #0b0910, #1d1922);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(0, 0, 0, 0.75), 0 1px 0 rgba(255, 236, 200, 0.07);
 }
 .gh-bar-ghost, .gh-bar-fill, .gh-bar-barrier { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; transform-origin: left center; border-radius: inherit; }
@@ -495,10 +498,10 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 @keyframes gh-hit { 0% { filter: brightness(2); } 100% { filter: none; } }
 .gh-bar-text {
   position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding: 0 6px;
-  font: 600 12.5px/1 var(--gu-mono); font-variant-numeric: tabular-nums; color: #fff8ec; letter-spacing: -0.01em;
+  font: 800 12.5px/1 var(--font-body), system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff8ec; letter-spacing: 0;
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 3px rgba(0, 0, 0, 0.7);
 }
-.gh-bar-text small { font-size: 12.5px; color: rgba(255, 248, 236, 0.62); }
+.gh-bar-text small { font-size: 12.5px; font-weight: 700; color: rgba(255, 248, 236, 0.7); }
 .gh-bar[data-kind='mana'] { --c: var(--gh-mana); --c-hi: var(--gh-mana-hi); --c-lo: #1f4d9c; }
 .gh-bar[data-kind='xp'] { --c: var(--gh-xp); --c-hi: #ffe39a; --c-lo: #a8700f; border-radius: 2px; }
 .gh-bar[data-kind='revive'] { --c: var(--gh-gold); --c-hi: var(--gh-gold-hi); --c-lo: var(--gh-gold-lo); }
@@ -591,7 +594,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gh-floor-intro { display: grid; justify-items: center; gap: 2px; max-height: 0; opacity: 0; overflow: hidden; transition: max-height 480ms ease, opacity 360ms ease; }
 .gh-floor[data-intro] .gh-floor-intro { max-height: 90px; opacity: 1; }
 .gh-floor[data-intro] .gh-floor-pill { opacity: 0; padding-top: 0; padding-bottom: 0; height: 0; overflow: hidden; box-shadow: none; }
-.gh-floor-intro b { font: 400 40px/0.95 var(--gu-display); color: var(--gh-text); text-shadow: 0 2px 0 #1a0e06, 0 0 24px rgba(255, 170, 90, 0.35); white-space: nowrap; }
+.gh-floor-intro b { font: 600 30px/0.95 var(--gu-display); color: var(--gh-text); text-shadow: 0 2px 0 #1a0e06, 0 0 24px rgba(255, 170, 90, 0.35); white-space: nowrap; }
 .gh-floor-intro span { font: 600 12.5px/1 var(--gu-mono); color: var(--gh-gold); letter-spacing: 0.06em; }
 .gh-pips { display: flex; gap: 3px; align-items: center; }
 .gh-pip { width: 6px; height: 6px; border-radius: 2px; background: #3a3238; }
@@ -611,7 +614,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gh-boss-head { display: flex; align-items: center; gap: 12px; width: 100%; }
 .gh-boss-head::before, .gh-boss-head::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(229, 72, 77, 0.7)); }
 .gh-boss-head::after { background: linear-gradient(270deg, transparent, rgba(229, 72, 77, 0.7)); }
-.gh-boss-name { font: 400 28px/1 var(--gu-display); color: #fff1e6; text-shadow: 0 2px 0 #3a0c0c, 0 0 18px rgba(229, 72, 77, 0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
+.gh-boss-name { font: 600 21px/1 var(--gu-display); color: #fff1e6; text-shadow: 0 2px 0 #3a0c0c, 0 0 18px rgba(229, 72, 77, 0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
 .gh-boss-bar { position: relative; width: 100%; padding: 3px; border-radius: 7px; background: linear-gradient(180deg, #3a2a20, #120d0c); box-shadow: 0 0 0 1px rgba(229, 72, 77, 0.55), 0 0 0 2px #0b0a0d, var(--gh-shadow); }
 .gh-boss-bar::before, .gh-boss-bar::after { content: ''; position: absolute; top: 50%; width: 9px; height: 9px; background: var(--gh-gold); transform: translateY(-50%) rotate(45deg); box-shadow: 0 0 0 1.5px #0b0a0d; }
 .gh-boss-bar::before { left: -6px; }
@@ -717,9 +720,9 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 @keyframes gh-new { 0% { opacity: 0; transform: translateY(8px) scale(0.7); } 12% { opacity: 1; transform: translateY(0) scale(1.08); } 20% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .gh-skill-sheen, .gh-skill-rays { animation: none; opacity: 0; } .gh-skill-new { animation-duration: 1ms; animation-delay: 0s; opacity: 0; } }
 .gh-skill-key {
-  position: absolute; right: -5px; bottom: -6px; z-index: 5; min-width: 19px; height: 18px; padding: 0 5px; border-radius: 5px;
-  display: grid; place-items: center; font: 600 12.5px/1 var(--gu-mono); color: var(--gh-text);
-  background: linear-gradient(180deg, #2c2420, #120e0d); box-shadow: 0 0 0 1px rgba(212, 173, 104, 0.55), 0 2px 4px rgba(0, 0, 0, 0.7);
+  position: absolute; right: -6px; bottom: -7px; z-index: 5; min-width: 22px; height: 21px; padding: 0 6px; border-radius: 8px;
+  display: grid; place-items: center; font: 800 13px/1 var(--font-body), system-ui, sans-serif; color: #fff8ea;
+  background: linear-gradient(180deg, #4a3b31, #251c17); box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.22), 0 0 0 1px rgba(232, 190, 120, 0.65), 0 2px 4px rgba(0, 0, 0, 0.7);
   white-space: nowrap;
 }
 .gh-skill-key[data-wide] { right: 50%; transform: translateX(50%); bottom: -9px; }
@@ -808,7 +811,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 /* Hamleler: Ritim counter, chain pips, Odak (hud/MoveHud.tsx) */
 .gh-moves { position: absolute; right: max(24px, 6vw); top: 38%; z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .gh-combo { text-align: right; transform-origin: right center; }
-.gh-combo b { display: block; font: 400 52px/0.85 var(--gu-display); text-shadow: 0 3px 0 #1a0e06, 0 0 20px color-mix(in srgb, currentColor 40%, transparent); }
+.gh-combo b { display: block; font: 600 40px/0.85 var(--gu-display); text-shadow: 0 3px 0 #1a0e06, 0 0 20px color-mix(in srgb, currentColor 40%, transparent); }
 .gh-combo span { display: block; margin-top: 3px; font: 600 13px/1 var(--font-body), system-ui, sans-serif; letter-spacing: 0.02em; color: var(--gh-dim); }
 .gh-chain { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; background: rgba(12, 10, 13, 0.62); box-shadow: var(--gu-bevel), 0 0 0 1px var(--gu-line); }
 .gh-chain-pips { display: inline-flex; gap: 4px; }
@@ -1447,7 +1450,7 @@ html[data-story-beat] [data-weapon-prompt-slot][data-touch] { visibility: hidden
   animation: gh-phase-in 2600ms var(--gu-ease) both;
 }
 .gh-phase-boss { font: 600 12.5px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
-.gh-phase-title { display: inline-flex; align-items: baseline; gap: 8px; font: 400 24px/1 var(--gu-display); color: var(--gu-parch); text-shadow: 0 2px 0 #05060b, 0 0 14px rgba(255, 140, 90, 0.35); }
+.gh-phase-title { display: inline-flex; align-items: baseline; gap: 8px; font: 600 18px/1 var(--gu-display); color: var(--gu-parch); text-shadow: 0 2px 0 #05060b, 0 0 14px rgba(255, 140, 90, 0.35); }
 .gh-phase-title > b { color: var(--gu-ember-hi); font: 700 18px/1 var(--gu-mono); }
 .gh-phase-title > i { color: var(--gu-mute); font-style: normal; }
 .gh-phase[data-last] .gh-phase-title > b { color: var(--gu-danger-hi); }
@@ -1559,7 +1562,7 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
 .gh-downed[data-ghost] .gh-downed-fill { stroke: #93c5fd; opacity: 0.7; }
 .gh-downed-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .gh-downed-title { font: 600 14px/1.25 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
-.gh-downed-title > b { font: 400 21px/1 var(--gu-display); color: var(--gu-parch); }
+.gh-downed-title > b { font: 600 16px/1 var(--gu-display); color: var(--gu-parch); }
 .gh-downed-sub { font: 500 14px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-parch); }
 .gh-downed-sub > b { color: var(--gu-torch); }
 .gh-downed-hint { font: 500 12.5px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }

@@ -31,7 +31,7 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
 /* --- Kayıp Sayfa kartı (parşömen, sol alt; haritanın üstünde) --- */
 .fl-lore { position: absolute; left: 16px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 196px); z-index: 17; pointer-events: none; width: min(360px, calc(100vw - 32px)); padding: 14px 16px 12px; border-radius: 12px; background: linear-gradient(180deg, #2a2219, #1c1712); box-shadow: 0 0 0 1px rgba(233, 193, 114, 0.38), inset 0 1px 0 rgba(255, 236, 200, 0.1), 0 18px 40px rgba(0, 0, 0, 0.55); color: var(--gu-parch); }
 .fl-lore-kicker { display: flex; align-items: center; gap: 7px; font: 600 13px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-gold); }
-.fl-lore-title { margin-top: 6px; font: 400 26px/1.05 var(--gu-display); color: var(--gu-parch); text-shadow: 2px 2px 0 #05060b; }
+.fl-lore-title { margin-top: 6px; font: 600 20px/1.05 var(--gu-display); color: var(--gu-parch); text-shadow: 2px 2px 0 #05060b; }
 .fl-lore-text { margin-top: 6px; font: 500 14.5px/1.45 var(--font-body), system-ui, sans-serif; color: #e4d9c4; }
 .fl-lore-source { margin-top: 8px; font: 500 13px/1.3 var(--font-body), system-ui, sans-serif; color: var(--gu-mute); font-style: italic; }
 

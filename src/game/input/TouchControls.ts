@@ -5,6 +5,7 @@
 // pulse-ready indicators, safe area support
 // ==========================================
 
+import { uiFont } from '../uiFont';
 import type { PlayerClass, PlayerInput } from '../../../shared/types';
 import { CLASS_STATS } from '../../../shared/types';
 import { classSkillIcon, drawSkillIcon, type SkillIconName } from '../ui/skillIcons';
@@ -67,7 +68,24 @@ const COLOR_WHITE_35 = 'rgba(255,255,255,0.35)';
 const COLOR_WHITE_50 = 'rgba(255,255,255,0.5)';
 const COLOR_WHITE_70 = 'rgba(255,255,255,0.7)';
 const COLOR_ACCENT = 'rgba(255,138,61,';  // ember base (append alpha)
-const LABEL_FONT = '600 12.5px "Space Grotesk", system-ui, sans-serif';
+let labelFont = '';
+/** [readable] Label face: the page's Nunito, resolved on first draw. */
+function LABEL_FONT_OF(): string {
+  if (!labelFont) labelFont = `700 12.5px ${uiFont()}`;
+  return labelFont;
+}
+let hpFont = '';
+function HP_FONT_OF(): string {
+  if (!hpFont) hpFont = `800 9px ${uiFont()}`;
+  return hpFont;
+}
+const cdFonts = new Map<number, string>();
+/** Cooldown numeral face per size (a handful of radii; cached, no per-frame string). */
+function CD_FONT_OF(px: number): string {
+  let f = cdFonts.get(px);
+  if (!f) { f = `800 ${px}px ${uiFont()}`; cdFonts.set(px, f); }
+  return f;
+}
 
 // HP bar colors
 const HP_GREEN = '#4ade80';
@@ -693,7 +711,7 @@ export class TouchControls {
 
     // HP text overlay
     if (this._playerMaxHp > 0) {
-      ctx.font = 'bold 8px sans-serif';
+      ctx.font = HP_FONT_OF();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
@@ -724,7 +742,7 @@ export class TouchControls {
 
     // The aim hint only while the thumb is down, so the gesture is discoverable.
     if (this.aimHeld) {
-      ctx.font = LABEL_FONT;
+      ctx.font = LABEL_FONT_OF();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillStyle = 'rgba(243,234,214,0.85)';
@@ -905,7 +923,7 @@ export class TouchControls {
     ctx.lineWidth = 2;
     ctx.stroke();
     if (seconds > 0) {
-      ctx.font = `700 ${Math.round(radius * 0.52)}px "IBM Plex Mono", ui-monospace, monospace`;
+      ctx.font = CD_FONT_OF(Math.round(radius * 0.56));
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 3;

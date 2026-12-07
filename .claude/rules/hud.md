@@ -187,3 +187,10 @@ ref zamanlayıcısını öldürüyordu). Socket olay listeleri son 10'la sınır
 ve çerçeve yaylanması (Web Animations, React render'ı yok). Kilit kalkınca (Sv 5 ulti) büyük yaylanma, altın ışınlar
 (`.gh-skill-rays`) ve üstünde "Yeni" çipi; HUD bir kez "Yeni Yetenek: <ad>" tostu verir (ad `shared/classes.ts` →
 `CLASS_SKILLS`; bağlanırken / yüklenirken çıkmaz). Azaltılmış harekette yaylanma ve ışınlar yok.
+
+**Okunaklı yazı ve çubuklar** (`[readable]`, 7 Ara 2026; "piksel şeyler okunmuyor"): oyunda piksel yazı tipi yok. Başlıklar,
+kart adları, kat girişi ve boss adı Fredoka (`--font-display`; `/game`'de `--font-serif` de ona işaret eder), geri kalan her
+şey ve sayılar Nunito (`--font-body`, tablo rakamları; `--gu-mono` artık Nunito). Tuval yazıları aynı yüzleri `game/uiFont.ts`
+ile okur (dokunma düğmeleri, seviye madalyonu). Tuş kapağı (`.gu-key`, `.gh-skill-key`) yuvarlak, açık yüzlü, kalın;
+HUD çubukları kapsül (`.gh-bar` yarıçap `--h/2`), mana çubuğu 14 px ve sayılı ("30/30"). Kahramanın üstündeki çubuklar
+yumuşak kapsül (`GameRenderer.WORLD_BAR`; eskiden siyah çerçeveli 1-2 px kutulardı).

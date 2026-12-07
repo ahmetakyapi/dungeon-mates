@@ -14,6 +14,7 @@
 // Havuz dolunca en eski yuva yeniden kullanılır.
 // ==========================================
 
+import { uiFont, uiDisplayFont } from '../uiFont';
 import { glowSprite, softDot, drawSparkle } from './WorldFx';
 import { artBody, artPad, DEATH_CRUMPLE, DEATH_SPLAT, DEATH_DROP, DEATH_DISSOLVE } from './EntityArt';
 
@@ -55,7 +56,7 @@ function badgeCanvas(level: number): HTMLCanvasElement | null {
   g.roundRect(cx - 13, cy + 7, 26, 7, 2);
   g.fill();
   g.fillStyle = '#ffe9c4';
-  g.font = '700 5.4px system-ui, sans-serif';
+  g.font = `800 5.4px ${uiFont()}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText('Seviye', cx, cy + 10.7);
@@ -72,7 +73,7 @@ function badgeCanvas(level: number): HTMLCanvasElement | null {
   g.lineWidth = 0.6;
   g.beginPath(); g.arc(cx, cy, 6.9, 0, Math.PI * 2); g.stroke();
   g.fillStyle = '#2a1a06';
-  g.font = `800 ${level >= 10 ? 8.4 : 10}px ui-monospace, Menlo, Consolas, monospace`;
+  g.font = `700 ${level >= 10 ? 8.4 : 10}px ${uiDisplayFont()}`;
   g.fillText(String(level), cx, cy + 0.6);
   badgeCache.set(level, c);
   return c;

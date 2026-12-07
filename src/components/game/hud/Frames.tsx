@@ -37,7 +37,9 @@ export const PlayerFrame = memo(function PlayerFrame({ player, compact = false }
           <HudBar value={player.hp} max={player.maxHp} height={compact ? 14 : 16} ghost segment={25} barrier={player.barrierHp ?? 0} label="Can">
             {Math.max(0, Math.ceil(player.hp))}<small>/{player.maxHp}</small>
           </HudBar>
-          <HudBar value={player.mana} max={player.maxMana} kind="mana" height={compact ? 5 : 6} label="Mana" />
+          <HudBar value={player.mana} max={player.maxMana} kind="mana" height={compact ? 13 : 14} label="Mana">
+            {Math.max(0, Math.floor(player.mana))}<small>/{player.maxMana}</small>
+          </HudBar>
         </div>
         <HudBar className="gh-pf-xp" value={xpHave} max={xpNeed} kind="xp" height={3} label={`Deneyim ${xpHave} / ${xpNeed}`} />
       </div>

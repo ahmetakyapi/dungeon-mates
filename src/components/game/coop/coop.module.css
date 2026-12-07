@@ -23,7 +23,7 @@
   box-shadow: 0 0 0 1px var(--c, var(--gu-edge)), 0 0 18px -6px var(--c, transparent);
   color: var(--gu-parch);
 }
-.calloutName { font-family: var(--gu-display); font-size: 22px; line-height: 1; color: var(--c, var(--gu-torch)); white-space: nowrap; }
+.calloutName { font-family: var(--gu-display); font-weight: 600; font-size: 17px; line-height: 1; color: var(--c, var(--gu-torch)); white-space: nowrap; }
 /* [boss-fold] Desktop boss phase: a small chip under the boss bar, not a banner. */
 .calloutSmall { padding: 3px 10px; gap: 6px; border-radius: 999px; min-height: var(--chip-h); }
 .calloutSmall .calloutName { font-size: 17px; }
@@ -34,7 +34,7 @@
 
 .card { width: 100%; padding: 8px 10px; }
 .cardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.cardTitle { font-family: var(--gu-display); font-size: 21px; line-height: 1; color: var(--gu-parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cardTitle { font-family: var(--gu-display); font-weight: 600; font-size: 16px; line-height: 1; color: var(--gu-parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .cardText { margin-top: 2px; font: 500 14px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); }
 .row { display: flex; gap: 6px; margin-top: 6px; }
 .row > * { flex: 1 1 0; min-width: 0; }

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Space_Grotesk, IBM_Plex_Mono, Press_Start_2P, Jersey_10 } from 'next/font/google';
+import { Nunito, IBM_Plex_Mono, Fredoka } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/next';
 import { PageTransitionProvider } from '@/components/fx/PageTransition';
 import { BRAND, COPY, OG_BASE, SITE_NAME, SITE_URL } from '@/lib/site-meta';
@@ -9,11 +9,11 @@ import '@/styles/mode-ui.css';
 import '@/styles/floor-ui.css';
 import '@/styles/story-ui.css';
 
-// Body face. Space Grotesk has a slightly mechanical, drawn quality that sits
-// next to pixel type without fighting it — Inter read as a neutral default and
-// gave the page no voice of its own.
-const spaceGrotesk = Space_Grotesk({
-  subsets: ['latin'],
+// Body face. Nunito: rounded terminals that sit with the chibi heroes, very
+// legible at small HUD sizes, full Turkish set (ı İ ş ğ ç ö ü) and tabular
+// figures. Space Grotesk read mechanical and its Turkish came from a fallback.
+const nunito = Nunito({
+  subsets: ['latin', 'latin-ext'],
   variable: '--font-body',
   display: 'swap',
 });
@@ -27,19 +27,11 @@ const plexMono = IBM_Plex_Mono({
   display: 'swap',
 });
 
-const pressStart2P = Press_Start_2P({
-  weight: '400',
-  subsets: ['latin'],
-  variable: '--font-pixel',
-  display: 'swap',
-});
-
-// Display face for the landing page: a chunky pixel face that stays readable
-// at headline sizes and carries the full Turkish set (ı İ ş ğ ç ö ü). Press
-// Start 2P is kept for the game's own short accents; it is too wide and too
-// tiring for a whole headline.
-const jersey = Jersey_10({
-  weight: '400',
+// Display face: Fredoka, soft and round. Replaces the pixel faces (Press Start
+// 2P, Jersey 10) that blurred into grey mush on phones and HiDPI screens; the
+// game now reads as clean vector chibi art, so its headings do too.
+const fredoka = Fredoka({
+  weight: 'variable',
   subsets: ['latin', 'latin-ext'],
   variable: '--font-display',
   display: 'swap',
@@ -112,7 +104,7 @@ export default function RootLayout({
   return (
     <html
       lang="tr"
-      className={`dark ${spaceGrotesk.variable} ${plexMono.variable} ${pressStart2P.variable} ${jersey.variable}`}
+      className={`dark ${nunito.variable} ${plexMono.variable} ${fredoka.variable}`}
       suppressHydrationWarning
     >
       <body className="font-body antialiased safe-area-padding">

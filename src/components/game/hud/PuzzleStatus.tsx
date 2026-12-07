@@ -68,7 +68,7 @@ export function PuzzleStatus({ room, state: s, tick }: PuzzleStatusProps) {
         <div className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-2">
             <Icon name={KIND_ICON[l.kind] ?? 'help'} size={16} color={timing ? 'var(--gu-danger-hi)' : 'var(--gu-torch)'} />
-            <span className="gu-display truncate text-[22px] text-[color:var(--gu-parch)]">{info.name}</span>
+            <span className="gu-display truncate text-[18px] text-[color:var(--gu-parch)]">{info.name}</span>
           </span>
           <Chip color={timing ? '#f87171' : '#5ec8f0'}>{timing ? 'Zamanlama' : 'Bulmaca'}</Chip>
         </div>

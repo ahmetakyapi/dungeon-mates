@@ -288,6 +288,18 @@ const LAVA_LIGHT_BAKE_ALPHA = 0.56;
 const AMBIENT_BY_ACT: readonly string[] = ['#eef4e0', '#d6eeea', '#fae6d4'];
 const AMBIENT_BOSS = '#e6d8dc';
 const AMBIENT_DARKNESS = '#8e93b4';
+/** [readable] Overhead pill bars (world px): heights, capsule padding, gap and colours. */
+const WORLD_BAR = {
+  hpH: 2.2,
+  manaH: 1.5,
+  pad: 0.7,
+  gap: 1.6,
+  back: 'rgba(12,16,28,0.72)',
+  hp: ['#5ee08a', '#fcd34d', '#fb923c', '#f05252'],
+  hpHi: ['#d1fae5', '#fef3c7', '#ffedd5', '#fee2e2'],
+  mana: '#5aa8ff',
+  manaHi: '#dbeafe',
+} as const;
 /** Radius (logical px) of the light every hero carries; under "Karanlık". */
 const HERO_LIGHT_R = 102;
 const HERO_LIGHT_R_DARK = 62;
@@ -316,6 +328,7 @@ const HOT_THEME_FLOOR = 8;
 // ~60% black on screen (audit wave 10, land-14 / desk-20). Still opaque.
 // [verdant] Per act (Yüzey deep forest, Derinlikler deep teal, Ateşin Kalbi
 // warm umber) instead of one navy: [wall, floor, void] × rgb.
+/** Beyond the map's edge: the act's void tone (FOG_BY_ACT void entry). */
 const CLEAR_BY_ACT: readonly string[] = ['rgb(22,38,32)', 'rgb(16,34,42)', 'rgb(36,24,24)'];
 const FOG_BY_ACT: ReadonlyArray<readonly number[]> = [
   [44, 66, 50, 30, 48, 38, 22, 38, 32],
@@ -2275,7 +2288,7 @@ export class GameRenderer {
       const vw = this.logicalWidth / zoom, vh = this.logicalHeight / zoom;
       const vx = camX - (vw - this.logicalWidth) / 2, vy = camY - (vh - this.logicalHeight) / 2;
       const mw = state.dungeon.width * TILE_SIZE, mh = state.dungeon.height * TILE_SIZE;
-      ctx.fillStyle = '#101222';
+      ctx.fillStyle = CLEAR_BY_ACT[actOfFloor(state.dungeon.currentFloor)] ?? CLEAR_BY_ACT[0];
       if (vx < 0) ctx.fillRect(vx - camX - 2, vy - camY - 2, -vx + 2, vh + 4);
       if (vx + vw > mw) ctx.fillRect(mw - camX, vy - camY - 2, vx + vw - mw + 2, vh + 4);
       if (vy < 0) ctx.fillRect(vx - camX - 2, vy - camY - 2, vw + 4, -vy + 2);
@@ -4927,10 +4940,10 @@ export class GameRenderer {
       // [camera-party] A full-HP ally needs no bar; in a party fight allies' mana bars go too
       // (a teammate's mana is not yours to act on): four heroes read as four figures, not a stack of bars.
       if (isLocal || player.hp < player.maxHp) {
-        this.drawHealthBar(ctx, sx, sy + TILE_SIZE + 1, TILE_SIZE, player.hp, player.maxHp, player.id);
+        this.drawHealthBar(ctx, sx + 1, sy + TILE_SIZE + 1.5, TILE_SIZE - 2, player.hp, player.maxHp, player.id);
       }
       if (isLocal || this.allyQuiet < 0.5) {
-        this.drawManaBar(ctx, sx, sy + TILE_SIZE + 5, TILE_SIZE, player.mana, player.maxMana);
+        this.drawManaBar(ctx, sx + 2, sy + TILE_SIZE + 1.5 + WORLD_BAR.hpH + WORLD_BAR.gap, TILE_SIZE - 4, player.mana, player.maxMana);
       }
 
       // Interaction indicator for local player near chests/stairs
@@ -5018,6 +5031,11 @@ export class GameRenderer {
   /** [camera-party] 0..1, eased: teammates' tags and bars quiet down while a party fights. */
   private allyQuiet = 0;
 
+  /**
+   * [readable] Soft pill bars (were 1-2 px boxes with a hard black outline that
+   * read as pixel noise under the chibi heroes): a dark translucent capsule, a
+   * rounded fill with a light top sheen and a white flash on damage.
+   */
   private drawHealthBar(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -5027,59 +5045,41 @@ export class GameRenderer {
     maxHp: number,
     entityId?: string,
   ): void {
-    const barHeight = 2; // thin 2px bars for monsters
-    const ratio = Math.max(0, hp / maxHp);
-
-    // 1px black outline
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(x - 1, y - 1, width + 2, barHeight + 2);
-
-    // Inner background
-    ctx.fillStyle = '#1a1a2e';
-    ctx.fillRect(x, y, width, barHeight);
-
-    // Health fill with gradient coloring
-    const filledWidth = Math.ceil(width * ratio);
-    if (filledWidth > 0) {
-      if (ratio > 0.6) {
-        ctx.fillStyle = '#4ade80';
-      } else if (ratio > 0.4) {
-        ctx.fillStyle = '#facc15';
-      } else if (ratio > 0.2) {
-        ctx.fillStyle = '#f97316';
-      } else {
-        ctx.fillStyle = '#ef4444';
-      }
-      ctx.fillRect(x, y, filledWidth, barHeight);
-
-      // Lighter top half for inner highlight
-      ctx.globalAlpha = 0.3;
-      if (ratio > 0.6) {
-        ctx.fillStyle = '#86efac';
-      } else if (ratio > 0.4) {
-        ctx.fillStyle = '#fde68a';
-      } else if (ratio > 0.2) {
-        ctx.fillStyle = '#fdba74';
-      } else {
-        ctx.fillStyle = '#fca5a5';
-      }
-      ctx.fillRect(x, y, filledWidth, 1);
+    const B = WORLD_BAR;
+    const h = B.hpH;
+    const ratio = Math.max(0, Math.min(1, hp / maxHp));
+    ctx.fillStyle = B.back;
+    ctx.beginPath();
+    ctx.roundRect(x - B.pad, y - B.pad, width + B.pad * 2, h + B.pad * 2, (h + B.pad * 2) / 2);
+    ctx.fill();
+    const fw = width * ratio;
+    if (fw > 0.3) {
+      const tier = ratio > 0.6 ? 0 : ratio > 0.4 ? 1 : ratio > 0.2 ? 2 : 3;
+      ctx.fillStyle = B.hp[tier];
+      ctx.beginPath();
+      ctx.roundRect(x, y, Math.max(fw, h), h, h / 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = B.hpHi[tier];
+      ctx.beginPath();
+      ctx.roundRect(x + 0.4, y + 0.25, Math.max(fw - 0.8, h * 0.6), h * 0.38, h * 0.19);
+      ctx.fill();
       ctx.globalAlpha = 1;
     }
-
-    // Damage flash: white flash when HP just decreased (entityId tracked in prevHp)
     if (entityId) {
       const prev = this.prevHp.get(entityId);
       if (prev !== undefined && prev > hp) {
         ctx.globalAlpha = 0.6;
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(x, y, width, barHeight);
+        ctx.beginPath();
+        ctx.roundRect(x, y, width, h, h / 2);
+        ctx.fill();
         ctx.globalAlpha = 1;
       }
     }
   }
 
-  /** Draw player mana bar (thin blue line below HP bar) */
+  /** Player mana: a slimmer sky-blue pill right under the health pill. */
   private drawManaBar(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -5088,22 +5088,25 @@ export class GameRenderer {
     mana: number,
     maxMana: number,
   ): void {
-    const barHeight = 1;
-
-    // 1px black outline
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(x - 1, y - 1, width + 2, barHeight + 2);
-
-    // Background
-    ctx.fillStyle = '#0a0a2e';
-    ctx.fillRect(x, y, width, barHeight);
-
-    // Mana fill
-    const ratio = Math.max(0, mana / maxMana);
-    const filledWidth = Math.ceil(width * ratio);
-    if (filledWidth > 0) {
-      ctx.fillStyle = '#3b82f6';
-      ctx.fillRect(x, y, filledWidth, barHeight);
+    const B = WORLD_BAR;
+    const h = B.manaH;
+    ctx.fillStyle = B.back;
+    ctx.beginPath();
+    ctx.roundRect(x - B.pad, y - B.pad, width + B.pad * 2, h + B.pad * 2, (h + B.pad * 2) / 2);
+    ctx.fill();
+    const ratio = Math.max(0, Math.min(1, mana / maxMana));
+    const fw = width * ratio;
+    if (fw > 0.3) {
+      ctx.fillStyle = B.mana;
+      ctx.beginPath();
+      ctx.roundRect(x, y, Math.max(fw, h), h, h / 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = B.manaHi;
+      ctx.beginPath();
+      ctx.roundRect(x + 0.4, y + 0.2, Math.max(fw - 0.8, h * 0.6), h * 0.4, h * 0.2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
   }
 

@@ -22,7 +22,8 @@ const config: Config = {
         },
       },
       fontFamily: {
-        pixel: ['var(--font-pixel)', '"Press Start 2P"', 'monospace'],
+        pixel: ['var(--font-display)', 'var(--font-body)', 'system-ui', 'sans-serif'],
+        display: ['var(--font-display)', 'var(--font-body)', 'system-ui', 'sans-serif'],
         body: ['var(--font-body)', 'system-ui', 'sans-serif'],
         mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
       },

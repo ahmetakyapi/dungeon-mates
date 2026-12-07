@@ -335,7 +335,7 @@ export function useGameLoop({
 
           if (!currentState) {
             ctx.fillStyle = '#8b5cf6';
-            ctx.font = '16px "Press Start 2P", monospace';
+            ctx.font = '700 18px system-ui, sans-serif';
             ctx.textAlign = 'center';
             ctx.fillText(
               'Bağlanıyor…',

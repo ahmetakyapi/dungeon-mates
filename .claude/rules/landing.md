@@ -53,7 +53,7 @@ paths:
   bölüm başlıklarının üstüne eyebrow/kicker konmaz. Küçük etiketler sans, normal harf, ≥12,5px;
   gövde ≥16px. Oyun içi ekranlarda `.dm-label` (`globals.css`), `PixelButton` büyük harfe çevirmez.
 - Yazı tipleri: başlıklar Fraunces (`--font-serif`, opsz + SOFT; yalnız bu rotada `page.tsx`'te
-  yüklenir), gövde Space Grotesk, sayılar IBM Plex Mono. Piksel yazı tipi landing başlığında
+  yüklenir), gövde Nunito (kök `layout.tsx`, oyunla ortak; Space Grotesk'ti), sayılar IBM Plex Mono. Piksel yazı tipi landing başlığında
   yok (kahramanlar vektör, canavarlar boyama). Bulanıklık/cam kart yok. Stiller
   `src/styles/landing.css` (`.lp` kapsamı, token'lar dosyanın başında).
 - Bütün ad ve sayılar `landing/landing-data.ts` üzerinden `shared/`'dan okunur (sınıflar,
