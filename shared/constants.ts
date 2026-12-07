@@ -13,8 +13,14 @@ export const PLAYER_SPEED = 1.8; // tile/saniye
  * ağzına ya da kapıya yarım karo kaçık yürüyen oyuncu artık köşeye yapışıp durmuyor;
  * yan kayma bir tick'te adım boyunu geçmez. `inputSlack`: öteki eksendeki girdi
  * ana eksenin bu oranının altındaysa "düz yürüyor" sayılır (çapraz yürüyüş zaten kayar).
+ * (0,45 / 0,35'ti; oyuncu "koridorlarda takılı kalıyorum" dedi — biraz çapraz da kayar.)
  */
-export const CORNER_SLIDE = { reach: 0.45, inputSlack: 0.35 } as const;
+/**
+ * Kahramanın duvar gövdesi yarıçapı (karo). 0,4 idi: 0,8 karo genişlikte gövde kapı
+ * ağzında ve dirseklerde takılıyordu. Darbe alanı (`Player.getRadius`) 0,4 kalır.
+ */
+export const PLAYER_BODY_RADIUS = 0.34;
+export const CORNER_SLIDE = { reach: 0.6, inputSlack: 0.6 } as const;
 export const ROOM_MIN_SIZE = 7;
 export const ROOM_MAX_SIZE = 13;
 export const DUNGEON_WIDTH = 64;

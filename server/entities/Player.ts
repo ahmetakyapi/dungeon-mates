@@ -19,6 +19,7 @@ import {
   BASIC_MANA_REFUND,
   PLAYER_SPEED,
   CORNER_SLIDE,
+  PLAYER_BODY_RADIUS,
   TICK_RATE,
   ULTIMATE_UNLOCK_LEVEL,
   DEF_K,
@@ -88,7 +89,9 @@ const ULTIMATE_BASE_CD_TICKS = 45 * TICK_RATE; // 45s
 const IMMUNITY_TICKS_DEFAULT = 3 * TICK_RATE;
 
 const LOOT_PICKUP_RADIUS = 0.8;
-const PLAYER_RADIUS = 0.4;
+const PLAYER_RADIUS = PLAYER_BODY_RADIUS; // shared/constants.ts
+/** Darbe alanı eskisi gibi (denge değişmesin); yalnız duvar gövdesi inceldi. */
+const PLAYER_HURT_RADIUS = 0.4;
 const DODGE_SPEED_MULT = 3.5;
 const DODGE_DURATION_TICKS = 6; // ~0.3 seconds
 const DODGE_COOLDOWN_TICKS = 30; // ~1.5 seconds
@@ -512,7 +515,7 @@ export class Player {
   }
 
   getRadius(): number {
-    return PLAYER_RADIUS;
+    return PLAYER_HURT_RADIUS;
   }
 
   /** Takla sürüyor mu (takım ayrışması taklayı itmez). */
@@ -795,12 +798,12 @@ export class Player {
     let blockedX = false;
     if (!this.collidesWithWall(newX, this.state.position.y, tiles)) {
       this.state.position.x = newX;
-    } else if (moveX !== 0) blockedX = true;
+    } else if (moveX !== 0) { blockedX = true; this.moveToContact(0, moveX * speed, tiles); }
     // Check Y movement
     let blockedY = false;
     if (!this.collidesWithWall(this.state.position.x, newY, tiles)) {
       this.state.position.y = newY;
-    } else if (moveY !== 0) blockedY = true;
+    } else if (moveY !== 0) { blockedY = true; this.moveToContact(1, moveY * speed, tiles); }
     // Corner sliding: walking straight into a corner's edge slips round it.
     if (blockedX && Math.abs(moveY) < Math.abs(moveX) * CORNER_SLIDE.inputSlack) this.cornerSlide(0, moveX * speed, speed, tiles);
     else if (blockedY && Math.abs(moveX) < Math.abs(moveY) * CORNER_SLIDE.inputSlack) this.cornerSlide(1, moveY * speed, speed, tiles);
@@ -1101,6 +1104,28 @@ export class Player {
       }
       return;
     }
+  }
+
+  /**
+   * A blocked step used to leave the hero where it stood — up to a whole step
+   * (~0,2 karo) short of the wall, so walls felt sticky and narrow passages
+   * narrower than they are. Close the gap: the longest free part of the step
+   * (bisection, no allocation).
+   */
+  private moveToContact(axis: 0 | 1, step: number, tiles: TileType[][]): void {
+    const px = this.state.position.x;
+    const py = this.state.position.y;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 6; i++) {
+      const mid = (lo + hi) * 0.5;
+      const blocked = axis === 0
+        ? this.collidesWithWall(px + step * mid, py, tiles)
+        : this.collidesWithWall(px, py + step * mid, tiles);
+      if (blocked) hi = mid; else lo = mid;
+    }
+    if (lo <= 0) return;
+    if (axis === 0) this.state.position.x = px + step * lo;
+    else this.state.position.y = py + step * lo;
   }
 
   private collidesWithWall(x: number, y: number, tiles: TileType[][]): boolean {

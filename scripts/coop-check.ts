@@ -28,7 +28,7 @@ import { Projectile } from '../server/entities/Projectile';
 import type { CoopDirector } from '../server/CoopDirector';
 import type { BotController } from '../server/BotController';
 import {
-  COOP_ROOM_DONE, COOP_ROOM_READY, FOOT_DX, FOOT_DY, GOAL_DONE, GOAL_FAILED, PING_TUNING, PLAYER_SPACING, REVIVE_TUNING,
+  COOP_ROOM_DONE, COOP_ROOM_READY, FOOT_DX, FOOT_DY, GOAL_DONE, GOAL_FAILED, PING_TUNING, PLAYER_BODY_RADIUS, PLAYER_SPACING, REVIVE_TUNING,
   TEAM_REWARD_IDS, TICK_RATE, WEAPONS, computeTeamAwards, createRng, jointMoveFor,
   type CoopPlayerStats, type CoopState, type DungeonRoom, type GameState, type GroundZoneState, type LootState,
   type MonsterType, type PlayerClass, type PlayerInput, type TileType,
@@ -519,7 +519,7 @@ section('Takım ayrışması (aynı karoya yığılma yok)');
   place(p(room, 'h0'), 1.45, 5); place(p(room, 'h1'), 1.45, 5); place(p(room, 'h2'), 1.5, 5.05);
   tick(room, 60);
   let inWall = false;
-  for (const id of ids) if (p(room, id).state.position.x < 1.39) inWall = true;
+  for (const id of ids) if (p(room, id).state.position.x < 1 + PLAYER_BODY_RADIUS - 0.01) inWall = true;
   check('duvara itilmez', !inWall, ids.map((id) => p(room, id).state.position.x.toFixed(2)).join(','));
   // Corridor: a one-tile passage — the push into its walls turns along it, so
   // three stacked heroes line up instead of staying a pile.
@@ -531,7 +531,7 @@ section('Takım ayrışması (aynı karoya yığılma yok)');
   let outOfLane = false;
   for (const id of ids) {
     const cy = p(room, id).state.position.y;
-    if (cy < 10.39 || cy > 10.61) outOfLane = true;
+    if (cy < 10 + PLAYER_BODY_RADIUS - 0.01 || cy > 11 - PLAYER_BODY_RADIUS + 0.01) outOfLane = true;
   }
   check('koridorda ard arda dizilir', minGap() >= PLAYER_SPACING.minDist * 0.85 && !outOfLane,
     ids.map((id) => p(room, id).state.position.x.toFixed(2)).join(','));
@@ -576,6 +576,33 @@ section('Gerçek kat: bir insan + iki bot');
   room['emitRunSummary']('defeat');
   const summary = broadcasts.find((b) => b.event === 'game:run_summary')?.data as { coop?: { awards: unknown[] } } | undefined;
   check('sefer özetinde takım ödülleri', !!summary?.coop && summary.coop.awards.length > 0, String(summary?.coop?.awards.length));
+  room.destroy();
+}
+
+// =============================================================================
+section('Takla tek seferlik');
+// =============================================================================
+{
+  // One Q press (one input with dodge: true, then inputs without it) is one
+  // roll. handleInput OR'ed the flag and nothing cleared it, so the hero
+  // rolled again every time the cooldown ended, forever.
+  reseed(13);
+  const room = startRun(['warrior']);
+  arena(room);
+  const h = p(room, 'h0');
+  stand(h, 8, 10); heal(h);
+  const base = { dx: 0, dy: 0, attack: false, ability: false };
+  room.handleInput('h0', { ...base, dodge: true });
+  let starts = 0;
+  let was = false;
+  for (let i = 0; i < 160; i++) {
+    room.handleInput('h0', { ...base, dodge: false });
+    h.state.mana = h.state.maxMana;
+    tick(room);
+    if (h.state.dodging && !was) starts++;
+    was = h.state.dodging;
+  }
+  check('bir basış bir takla', starts === 1, `${starts} takla`);
   room.destroy();
 }
 

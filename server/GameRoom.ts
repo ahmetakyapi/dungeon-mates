@@ -2965,6 +2965,10 @@ export class GameRoom {
       input.ability = false;
       input.ultimate = false;
       input.skill2 = false;
+      // Takla da tek seferlik: handleInput onu OR'la tutuyordu ve burada hiç
+      // sıfırlanmıyordu, bu yüzden bir kez Q'ya basınca bekleme her bittiğinde
+      // kahraman yeniden takla atıyordu.
+      input.dodge = false;
     }
 
     // [spacing] Kahramanlar aynı karoya yığılmasın: yumuşak, bütçeli itme.

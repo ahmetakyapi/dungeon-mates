@@ -140,7 +140,7 @@ export class InputManager {
       if (this.isKeyInBinding(e.code, KEY_BINDINGS.interact)) {
         this.interactPressed = true;
       }
-      if (this.isKeyInBinding(e.code, KEY_BINDINGS.dodge)) {
+      if (!e.repeat && this.isKeyInBinding(e.code, KEY_BINDINGS.dodge)) {
         this.dodgePressed = true;
       }
       if (this.isKeyInBinding(e.code, KEY_BINDINGS.ultimate)) {

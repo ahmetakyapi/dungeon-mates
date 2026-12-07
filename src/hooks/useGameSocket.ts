@@ -717,6 +717,8 @@ export function useGameSocket(): UseGameSocketReturn {
   const pendingUltimateRef = useRef(false);
   const pendingDodgeRef = useRef(false);
   const pendingToggleMapRef = useRef(false);
+  const lastSentDxRef = useRef(0);
+  const lastSentDyRef = useRef(0);
 
   const sendInput = useCallback((input: PlayerInput) => {
     const socket = socketRef.current;
@@ -733,10 +735,18 @@ export function useGameSocket(): UseGameSocketReturn {
     if (input.dodge) pendingDodgeRef.current = true;
     if (input.toggleMap) pendingToggleMapRef.current = true;
 
-    // Throttle: only send at ~20fps (matching server tick rate)
+    // Throttle: only send at ~20fps (matching server tick rate) — except when
+    // the stick direction changes or a roll is pressed: then go at once (at most
+    // every 16 ms), or a turn waited up to 45 ms on top of the server tick and
+    // the hero felt heavy to steer.
     const now = performance.now();
-    if (now - lastInputTimeRef.current < 45) return; // ~22fps
+    // (analog sticks wobble every frame: only a real turn counts)
+    const steer = Math.abs(input.dx - lastSentDxRef.current) + Math.abs(input.dy - lastSentDyRef.current) > 0.3 || pendingDodgeRef.current;
+    const gap = now - lastInputTimeRef.current;
+    if (gap < (steer ? 16 : 45)) return;
     lastInputTimeRef.current = now;
+    lastSentDxRef.current = input.dx;
+    lastSentDyRef.current = input.dy;
 
     // Send movement/sprint as continuous input, folding in the latched edge flags
     input.dodge = pendingDodgeRef.current;

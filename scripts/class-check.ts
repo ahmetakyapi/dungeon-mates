@@ -18,6 +18,7 @@ import {
   CLASS_STATS,
   DEF_K,
   PASSIVE_TUNING,
+  PLAYER_BODY_RADIUS,
   SECONDARY_MANA_COSTS,
   SECONDARY_MAX_COOLDOWNS,
   SECONDARY_TUNING,
@@ -427,7 +428,7 @@ console.log('— Büyücü: Işınlanma + Arkan Birikimi —');
   const w = makePlayer('mage');
   w.state.position = { x: 3, y: 3 };
   w.useSecondary([], Math.PI, tiles);
-  ok(w.state.position.x >= 1.4 && w.state.position.x < 3, `blink stops at the wall (x=${w.state.position.x.toFixed(2)})`);
+  ok(w.state.position.x >= 1 + PLAYER_BODY_RADIUS - 1e-6 && w.state.position.x < 3, `blink stops at the wall (x=${w.state.position.x.toFixed(2)})`);
 
   // Passive: every 4th fireball is empowered.
   const m = makePlayer('mage');
