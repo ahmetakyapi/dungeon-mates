@@ -16,7 +16,7 @@ import { addDecorLights, renderFlames, renderShafts, renderSigilPulse, gradeLigh
 import { initEntityArt } from './EntityArt';
 import { LocalPredictor } from './LocalPredict'; // [predict]
 import { inputLog } from '../inputLog';
-import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2 } from '../../../shared/types';
+import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2, DungeonRoom } from '../../../shared/types';
 import { TILE_SIZE, TICK_MS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
@@ -335,8 +335,13 @@ const FOG_BY_ACT: ReadonlyArray<readonly number[]> = [
   [34, 62, 66, 22, 44, 50, 16, 34, 42],
   [70, 46, 40, 48, 32, 30, 36, 24, 24],
 ];
-/** Explored but out of sight: the veil's opacity (0-255). Was 118. */
-const FOG_SEEN_ALPHA = 92;
+/** [word-cap] Combat words ("Patlama!", "Yoruldu!") alive on one target at once. */
+const LABELS_PER_TARGET = 2;
+/** [room-light] Flood steps: 4 cardinal (walk), then 4 diagonal (only to light corner walls). */
+const ROOM_FILL_DX = [1, -1, 0, 0, 1, 1, -1, -1] as const;
+const ROOM_FILL_DY = [0, 0, 1, -1, 1, -1, 1, -1] as const;
+/** Explored but out of sight: the veil's opacity (0-255). Was 118, then 92 ([room-light]: explored rooms read as places, not shadows). */
+const FOG_SEEN_ALPHA = 66;
 /** Soft fog blur tap, in quarter-tile px (±): wider = softer edge. Was 3. */
 const FOG_BLUR_TAP = 4;
 /** [hi-res] Monster bodies the overlay pass can take per frame (the rest stay in the frame). */
@@ -578,6 +583,10 @@ export class GameRenderer {
   private fogCachePlayerTileX = -1;
   private fogCachePlayerTileY = -1;
   private fogCacheDirty = true;
+  /** [room-light] Flood-fill scratch (sized to the dungeon on first use) and its generation stamp. */
+  private roomFillQueue = new Int32Array(0);
+  private roomFillMark = new Uint32Array(0);
+  private roomFillGen = 0;
 
   // Cache to track entity states for flash effects
   private readonly prevHp: Map<string, number> = new Map();
@@ -1511,6 +1520,21 @@ export class GameRenderer {
         dn.mergeBumpTimer = 1;
         return;
       }
+    }
+    // [word-cap] A boss in a four-hero fight collected "Patlama!", "Kırılma!",
+    // "Yoruldu!" and more in one column: at most LABELS_PER_TARGET words live
+    // on one target, the newest replaces the oldest.
+    let onTarget = 0, oldestOn = -1;
+    for (let i = 0; i < this.damageNumbers.length; i++) {
+      const dn = this.damageNumbers[i];
+      if (dn.kind !== 'label' || dn.targetId !== targetId) continue;
+      onTarget++;
+      if (oldestOn < 0 || dn.life < this.damageNumbers[oldestOn].life) oldestOn = i;
+    }
+    if (onTarget >= LABELS_PER_TARGET && oldestOn >= 0) {
+      this.dnPool.push(this.damageNumbers[oldestOn]);
+      this.damageNumbers[oldestOn] = this.damageNumbers[this.damageNumbers.length - 1];
+      this.damageNumbers.pop();
     }
     if (this.damageNumbers.length >= MAX_DAMAGE_NUMBERS) {
       let oldestIdx = 0;
@@ -5594,6 +5618,55 @@ export class GameRenderer {
       const tiles = state.dungeon.tiles;
       for (let o = 0; o < 8; o++) {
         this.castSight(tiles, dw, dh, px, py, 1, 1, 0, vr, SIGHT_OCTANTS[o][0], SIGHT_OCTANTS[o][1], SIGHT_OCTANTS[o][2], SIGHT_OCTANTS[o][3]);
+      }
+      // [room-light] Under the Karanlık modifier the short sight is the point.
+      if (vr >= VISION_RADIUS) this.lightRoomAt(state, px, py);
+    }
+  }
+
+  /**
+   * [room-light] The room a hero stands in is lit whole: a flood fill from the
+   * hero's tile over walkable tiles inside the room's box (+1 for its walls).
+   * Walls are lit but stop the fill, so a secret room behind one and the next
+   * room past a door stay dark. Before this, the far side of a big room sat
+   * under the explored veil (or opaque) beyond the 11-tile sight, and monsters
+   * there were drawn under fog in the middle of a fight. Runs only when the fog
+   * is recast; fixed scratch, no allocation once sized.
+   */
+  private lightRoomAt(state: GameState, px: number, py: number): void {
+    const rooms = state.dungeon.rooms;
+    let room: DungeonRoom | null = null;
+    for (let i = 0; i < rooms.length; i++) {
+      const r = rooms[i];
+      if (px >= r.x && py >= r.y && px < r.x + r.width && py < r.y + r.height) { room = r; break; }
+    }
+    if (!room) return;
+    const dw = state.dungeon.width, dh = state.dungeon.height;
+    const tiles = state.dungeon.tiles;
+    const n = dw * dh;
+    if (this.roomFillQueue.length < n) { this.roomFillQueue = new Int32Array(n); this.roomFillMark = new Uint32Array(n); }
+    const q = this.roomFillQueue, mark = this.roomFillMark;
+    const gen = ++this.roomFillGen;
+    const x0 = Math.max(0, room.x - 1), y0 = Math.max(0, room.y - 1);
+    const x1 = Math.min(dw - 1, room.x + room.width), y1 = Math.min(dh - 1, room.y + room.height);
+    let head = 0, tail = 0;
+    q[tail++] = py * dw + px;
+    mark[py * dw + px] = gen;
+    while (head < tail) {
+      const i = q[head++];
+      const x = i % dw, y = (i - x) / dw;
+      this.fogGrid[y][x] = 2;
+      const t = tiles[y][x];
+      if (t === 'wall' || t === 'void') continue;
+      for (let d = 0; d < 8; d++) {
+        const nx = x + ROOM_FILL_DX[d], ny = y + ROOM_FILL_DY[d];
+        if (nx < x0 || ny < y0 || nx > x1 || ny > y1) continue;
+        const j = ny * dw + nx;
+        if (mark[j] === gen) continue;
+        mark[j] = gen;
+        // Diagonal steps only reveal walls (corners), never walk past them.
+        if (d >= 4) { const tt = tiles[ny][nx]; if (tt !== 'wall' && tt !== 'void') { mark[j] = gen - 1; continue; } }
+        q[tail++] = j;
       }
     }
   }

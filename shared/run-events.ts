@@ -23,7 +23,7 @@ import type { CurseLoadout } from './curses';
 
 // ---------- Kat olayları ----------
 
-export type FloorEventId = 'blood_moon' | 'gold_fever' | 'hunt_night' | 'bounty_spring';
+export type FloorEventId = 'blood_moon' | 'gold_fever' | 'hunt_night' | 'bounty_spring' | 'whisper_night';
 
 export type FloorEventDef = {
   id: FloorEventId;
@@ -61,9 +61,15 @@ export const FLOOR_EVENTS: Record<FloorEventId, FloorEventDef> = {
     description: 'İksirler iki kat sık düşer, canavarlar %10 daha dayanıklı',
     monsterDamage: 1, monsterHp: 1.1, gold: 1, eliteChance: 1, xp: 1, potionDrop: 2, goblin: false,
   },
+  // Tempo: kısa ve keskin dövüşler. Canavar ölür de öldürür de çabuk; takla ve mesafe ödüllenir.
+  whisper_night: {
+    id: 'whisper_night', name: 'Fısıltı Gecesi', color: '#38bdf8',
+    description: 'Canavarlar %20 daha kırılgan ama %15 daha sert vurur, XP %25 fazla',
+    monsterDamage: 1.15, monsterHp: 0.8, gold: 1, eliteChance: 1, xp: 1.25, potionDrop: 1, goblin: false,
+  },
 };
 
-export const FLOOR_EVENT_ORDER: readonly FloorEventId[] = ['blood_moon', 'gold_fever', 'hunt_night', 'bounty_spring'];
+export const FLOOR_EVENT_ORDER: readonly FloorEventId[] = ['blood_moon', 'gold_fever', 'hunt_night', 'bounty_spring', 'whisper_night'];
 
 /** Kat olayı ihtimali (kat 1'de hiç). */
 export const FLOOR_EVENT_CHANCE = 0.35;

@@ -228,6 +228,16 @@ rengi aynı — sekiz üst üste şeridin her biri üç çizgiyle karmaşa gibi 
 haritanın silueti seçilir, içindekiler görünmez; renk perdeye göre (`FOG_BY_ACT`, harita dışı `CLEAR_BY_ACT`: Yüzey koyu orman, Derinlikler koyu turkuaz,
 Ateşin Kalbi sıcak toprak). `[world-light]`: ekran ~%60 siyahtı, görülmüş ama görüş dışı örtü `FOG_SEEN_ALPHA` 92 (118'di), sis bulanıklığı `FOG_BLUR_TAP` 4
 (bir karo; 3'tü), boss karartması 0,03 ve köşe kararması 0,08 / 0,06. Sunucu `VISION_RADIUS` aynı.
+**Oda ışığı** (`[room-light]`, 7 Ara 2026; "karanlık mantıklı mı"): keşfedilmemiş yer opak kalır (keşif oyunun parçası), ama
+kahramanın durduğu oda bütünüyle görünür: sis yeniden dökülürken kahramanın karosundan oda kutusu (+1 duvar) içinde yürünebilir
+karolara taşan dolgu (`lightRoomAt`, sabit `Int32Array` kuyruk + nesil damgası); duvar aydınlanır ama dolguyu durdurur — gizli oda
+ve kapının ötesindeki oda kapalı kalır. Karanlık değiştiricisinde yok (kısa görüş onun anlamı). Eskiden 11 karolu görüşün
+ötesindeki oda yarısı örtü altındaydı ve oradaki canavarlar dövüşün ortasında sisin altında çiziliyordu. Görülmüş ama görüş
+dışı örtü `FOG_SEEN_ALPHA` 66 (92'ydi): keşfedilen odalar gölge değil yer gibi okunur.
+**Kat rengi** (`[floor-mood]`, `PaintedWorld.FLOOR_MOOD`): her perde kendi taşını ve ışığını korur (tutarlılık), kat kendi
+yosun/toz renklerini alır (çeşitlilik): Sessiz Sokaklar ıslak kaldırım yosunu, Demircinin Ocağı is ve pas, Terk Edilmiş Pazar
+solmuş tente ve güz, Yıkık Kütüphane parşömen tozu, Taş Bahçeler gür ışıldayan yosun, Ruhlar Tapınağı kül ve ruh mavisi,
+Taht Salonu altın ve kızıl; perdenin ilk katı perdenin kendi rengi. Yalnız pişirmede (`tintGround`).
 **Gün ışığı ve canlı zemin** (`[verdant]`, 7 Ara 2026; "oyun bu kadar karanlık olmasın"): ortam ışığı neredeyse beyaz
 (`AMBIENT_BY_ACT` `#eef4e0` / `#d6eeea` / `#fae6d4`), renk derecelendirmesinin kenarları açık (`Lighting.GRADE`: yosun yeşili,
 turkuaz, sıcak kor). Zemin pişirmede (`GroundCache` → `PaintedWorld.tintGround`, `VERDANT`) perdeye renk katar: yumuşak ışık
@@ -279,7 +289,8 @@ kutusunda doğmaz, yana kayar; `DMG_MERGE_WINDOW`; boss'ta `[boss-numbers]`: say
 yanında, bütün düz vuruşlar tek toplamda `BOSS_DMG_MERGE_WINDOW`, en çok `BOSS_DMG_LIVE` sayı, başkasının düz vuruşu yalnız
 var olana eklenir; boss'un vuruş parlaması `BOSS_FLASH_GAP_MS`'de bir ve soluk — takım dövüşünde boss beyaza boğulmuyordu), başkalarının sayısı küçük/soluk ve ekran doluyken
 (`DMG_CROWDED`) eklenmez; yerel öldürmede beyaz pop + `playKillConfirm`; denge kırılınca hitstop + `slam`
-vuruşu + "Denge Kırıldı!". Kare sayfası: `MONSTER_SHEET_URL=http://localhost:3002 node scripts/monster-sheet.mjs <dizin>`.
+vuruşu + "Denge Kırıldı!". Bir hedefte aynı anda en çok `LABELS_PER_TARGET` (2) savaş sözü (`[word-cap]`; yenisi en eskisinin
+yerine — dört kişilik boss dövüşünde "Patlama!", "Kırılma!", "Yoruldu!" tek sütunda yığılıyordu). Kare sayfası: `MONSTER_SHEET_URL=http://localhost:3002 node scripts/monster-sheet.mjs <dizin>`.
 
 ## Kahraman
 

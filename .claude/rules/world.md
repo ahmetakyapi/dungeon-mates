@@ -68,7 +68,8 @@ alan yakındaki takım arkadaşlarıyla kısaltılmış süreyle paylaşır. Dur
 (yerdeki küreler) + `PlayerState.powers`; istemci `renderer/PowerFx.ts`, `hud/PowerHud.tsx`, ses
 durum farkından. Botlar yalnız bir insan paylaşım alanındaysa ya da küre sönüyorsa alır.
 
-**Sefer olayları** (`shared/run-events.ts`, `server/EventDirector.ts`): kat olayı afişi (Kan Ayı…), Gezgin
+**Sefer olayları** (`shared/run-events.ts`, `server/EventDirector.ts`): kat olayı afişi (Kan Ayı, Altın Humması, Av Gecesi, Bereket Pınarı,
+Fısıltı Gecesi — sonuncusu tempo: canavar canı ×0,8, hasarı ×1,15, XP ×1,25), Gezgin
 Tüccar (kumar), Lanetli Sandık (pusu), Sınav Taşı, Diriliş Totemi, Hazine Cücesi. Durum
 `GameState.runEvents`, duyuru `game:run_event` (ses kancası buradan); zarlar kendi tohumlu üreteciyle
 (`Math.random` değil). İstemci `hud/EventBanner.tsx`, `renderer/EventFx.ts`. Değişiklikten sonra

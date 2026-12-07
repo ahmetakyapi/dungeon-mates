@@ -24,7 +24,9 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
       (boss odasında boss'u ve takımı örtüyordu), yön işareti kahramanın başında söner. Kalan: Kuşatma 17. dalga telefonda
       ~27 fps (başsız tarayıcı, yazılım çizimi; gerçek telefonda ölçülmedi) ve kare başı ~7,5 KB durum (canavar konumu +
       hızı + kimlik; istemci hızı kullanıyor); canavar kimlikleri kısaltılırsa ~%20 iner. Boss üstünde savaş sözleri
-      ("Patlama!", "Çapraz Ateş", "Kırılma!") dört kişide üst üste yığılabiliyor.
+      ("Patlama!", "Çapraz Ateş", "Kırılma!") dört kişide üst üste yığılabiliyor — hedef başına 2 söz sınırı eklendi (`[word-cap]`).
+- [x] **Işık ve zemin** (7 Ara 2026): bulunulan oda bütünüyle aydınlık (`[room-light]`), görülmüş örtü açıldı, kat başına
+      zemin rengi (`[floor-mood]`); yeni kat olayı Fısıltı Gecesi. Gerçek cihazda bakılmadı.
 - [x] **Dokunmatik yetenek vurgusu** (7 Ara 2026): `TouchControls` `[touch-ready]` — bekleme bitince düğme yaylanır ve
       halka açılır (E, C, takla), Ulti dolunca altın ışınlar. Gerçek telefonda hissi denenmedi.
 - [ ] **Akıcılık turu gerçek cihazda denenmedi** (7 Ara 2026): takla, sakin kamera, gövde 0,34, köşe kaydırma, kare hızı

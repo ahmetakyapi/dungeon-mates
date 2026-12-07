@@ -73,7 +73,8 @@ const killAll = (room: GameRoom, by = 'a'): void => {
 // ---------------------------------------------------------------------------
 section('Tables');
 {
-  check('four floor events, each with a name and a line', FLOOR_EVENT_ORDER.length === 4 && FLOOR_EVENT_ORDER.every((id) => FLOOR_EVENTS[id].name && FLOOR_EVENTS[id].description));
+  check('every floor event in the draw order, each with a name and a line', FLOOR_EVENT_ORDER.length === Object.keys(FLOOR_EVENTS).length && FLOOR_EVENT_ORDER.length >= 5 && FLOOR_EVENT_ORDER.every((id) => FLOOR_EVENTS[id].name && FLOOR_EVENTS[id].description));
+  check('Fısıltı Gecesi: frailer but harder-hitting monsters, more XP', FLOOR_EVENTS.whisper_night.monsterHp < 1 && FLOOR_EVENTS.whisper_night.monsterDamage > 1 && FLOOR_EVENTS.whisper_night.xp > 1);
   check('Kan Ayı: harder hits, double gold', FLOOR_EVENTS.blood_moon.monsterDamage > 1 && FLOOR_EVENTS.blood_moon.gold === 2);
   const seen = new Set<MerchantOutcome>();
   for (let i = 0; i < 1000; i++) seen.add(rollMerchantOutcome(i / 1000));

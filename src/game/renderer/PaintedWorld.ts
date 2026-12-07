@@ -196,6 +196,38 @@ export const VERDANT: ReadonlyArray<{ wash: string; washA: number; patch: string
   { wash: '#ffe8cc', washA: 0.28, patch: '#d88a48', cover: 0.32, patchA: 0.26, cell: 44, deep: '#9a4a2c', deepA: 0.18 },
 ];
 
+type Verdant = (typeof VERDANT)[number];
+/**
+ * [floor-mood] Each floor's own colour inside its act's texture set: the act
+ * stays recognisable (same stone, same light), the floor reads as a new place.
+ * Index = floor 1-10; a field left out keeps the act's VERDANT value. Names:
+ * shared/lore.ts (Yıkık Kapılar … Taht Salonu).
+ */
+const FLOOR_MOOD: ReadonlyArray<Partial<Verdant>> = [
+  {}, // 1 Yıkık Kapılar: sunlit moss (the act's own)
+  { wash: '#e8eee8', patch: '#6f9a74', deep: '#3a5e50', cover: 0.42 }, // 2 Sessiz Sokaklar: damp cobble moss
+  { wash: '#f6e6d0', patch: '#b07a48', deep: '#6a3e26', cover: 0.34, patchA: 0.36 }, // 3 Demircinin Ocağı: soot and rust
+  { wash: '#fff0d4', patch: '#c09440', deep: '#8a4a3a', cover: 0.44 }, // 4 Terk Edilmiş Pazar: faded awnings, autumn leaves
+  {}, // 5 Dokuyucunun Evi: the act's teal lichen …
+  { wash: '#f2ecd8', patch: '#b8a878', deep: '#4a7a78', cover: 0.38 }, // 6 Yıkık Kütüphane: parchment dust over lichen
+  { patch: '#4cc08a', deep: '#1e7a5a', cover: 0.5, patchA: 0.42 }, // 7 Taş Bahçeler: lush glowing moss
+  {}, // 8 Lav Nehirleri: ember dust (the act's own)
+  { wash: '#eee6f0', patch: '#8aa0c0', deep: '#5a3a4a', cover: 0.3 }, // 9 Ruhlar Tapınağı: ash and spirit-blue
+  { wash: '#ffe8c4', patch: '#d8a840', deep: '#9a2a2a', cover: 0.36, deepA: 0.24 }, // 10 Taht Salonu: royal gold and crimson
+];
+
+/** The act's VERDANT entry with the floor's mood over it (floors past 10 loop). */
+function verdantFor(act: number, floor: number): Verdant {
+  const base = VERDANT[act] ?? VERDANT[0];
+  const f = ((Math.max(1, floor) - 1) % 10);
+  const mood = FLOOR_MOOD[f];
+  if (!mood || Object.keys(mood).length === 0) return base;
+  let hit = moodCache.get(f);
+  if (!hit) { hit = { ...base, ...mood }; moodCache.set(f, hit); }
+  return hit;
+}
+const moodCache = new Map<number, Verdant>();
+
 /**
  * [verdant] Colour the chunk's floor: an overall soft-light wash, a broad
  * patch layer (moss / lichen / ember dust) and a smaller, deeper core inside
@@ -205,9 +237,10 @@ export function tintGround(
   g: CanvasRenderingContext2D, act: number, scale: number,
   tx0: number, ty0: number, tx1: number, ty1: number,
   isFloor: (tx: number, ty: number) => boolean,
+  floor = 0,
 ): void {
   if (typeof document === 'undefined') return;
-  const v = VERDANT[act] ?? VERDANT[0];
+  const v = floor > 0 ? verdantFor(act, floor) : (VERDANT[act] ?? VERDANT[0]);
   const wx0 = tx0 * TILE_SIZE, wy0 = ty0 * TILE_SIZE;
   const spanX = (tx1 - tx0) * TILE_SIZE, spanY = (ty1 - ty0) * TILE_SIZE;
   const size = Math.ceil(Math.max(spanX, spanY) * scale);
