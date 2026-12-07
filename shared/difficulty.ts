@@ -86,7 +86,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     id: 'easy', name: 'Kolay', color: '#4ade80',
     description: 'Canavarlar daha zayıf, iksir bol. Ödüller biraz düşük.',
     monsterHp: 0.8, monsterDamage: 0.75, eliteChance: 0.6,
-    gold: 0.9, xp: 0.9, soloLives: 3, potionDrop: 1.25, shardMult: 0.75,
+    gold: 0.9, xp: 0.9, soloLives: 4, potionDrop: 1.4, shardMult: 0.75,
     telegraphMult: 1.2, abilityHaste: 0.8, attackCooldownMult: 1.2, bossExtra: 0,
     eliteSecondAffix: 0, eliteAddChance: 0, heavyHitMult: 1, chipHitMult: 0.95, deathMark: null,
     // Rampa 0.03 → 0.04 (6 Ara 2026): büyük örneklemde 2 kişinin Kolay eğrisi 8-10. katta 1-3. kattan
@@ -97,7 +97,9 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
     id: 'normal', name: 'Normal', color: '#facc15',
     description: 'Zindanın tasarlandığı denge.',
     monsterHp: 1, monsterDamage: 1, eliteChance: 1,
-    gold: 1, xp: 1, soloLives: 2, potionDrop: 1, shardMult: 1,
+    // [balance] 7 Ara 2026, "modları biraz kolaylaştır": iksir 1 → 1.15. Hasar/can eğrisi
+    // ve can hakkı check:power / check:bossfight bantlarına bağlı, onlara dokunulmadı.
+    gold: 1, xp: 1, soloLives: 2, potionDrop: 1.15, shardMult: 1,
     telegraphMult: 1, abilityHaste: 1, attackCooldownMult: 1, bossExtra: 0,
     eliteSecondAffix: 0.08, eliteAddChance: 0, heavyHitMult: 1.15, chipHitMult: 0.9, deathMark: null,
     damageFloorStart: 1, damageRampPerFloor: 0,
