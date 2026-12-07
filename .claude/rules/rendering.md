@@ -95,7 +95,7 @@ Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
   çizilmiyordu). Shift basılıyken saldırı artık koşuyu keser ve savurur (`Player` → `wantsSwing`; eskiden tuş yutuluyordu),
   savuruş tahmini koşarken de çalışır. Sersemleme, geri itme, vuruş donması ve ruhta tahmin yok: son sunucu konumu
   hızıyla en çok 100 ms ileri taşınır. Kamera tahmini konumu aynı karede izler (bir kare gecikme kahramanı zemine göre
-  oynatıyordu). Saldırı da tahmin edilir: bekleme dolmuş ve koşmuyorsa savuruş pozu, izi (zincir adımı tahminiyle) ve sesi
+  oynatıyordu). Saldırı da tahmin edilir: bekleme dolmuşsa savuruş pozu, izi (zincir adımı tahminiyle) ve sesi
   basıldığı karede başlar (`swingReady`); sunucunun onayı `PREDICT_SWING_CONFIRM_MS` içinde gelirse baştan başlamaz. Hasar
   yine yalnız sunucuda. Ölçülen: tuştan harekete ~100-170 → ~20-45 ms; sabit yürüyüşte hız sapması %10 → %3.
 - Ölçüm: tarayıcıda yürürken kahramanın dünya konumunun kare başına adımı, tuştan harekete süre ve kaydırma adımı;

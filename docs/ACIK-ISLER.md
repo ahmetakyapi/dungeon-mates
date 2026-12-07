@@ -28,6 +28,10 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
       geç paket duraklaması görülürse `EXTRAP_MS` canavarlara ayrı ayarlanabilir.
 - [x] **Giriş ve yükleme ekranları** (7 Ara 2026): sunucu önceden uyandırma (`lib/server-wake.ts`), kapı açılan bekleme
       ekranı, beklerken önsöz filmi, yükleme ekranında iniş animasyonu.
+- [ ] **Sahibinin 7 Ara 2026 listesi** (yarısı açık): her sınıfın vuruş hissi ve akıcılığı, Haydut, modları biraz kolaylaştırma,
+      sandık açma / eşya toplama geri bildirimi, katlar; tuşlar ve HUD boyutu, kamera açıları, yeteneklerin ne işe yaradığının
+      anlatımı, harita dolaşımı ve odaların okunurluğu, doku kalitesi, performans. Yapıldı: harita genişletme, oyun sonu ekranı,
+      takla tahmini + öne yüklü takla, koşarken saldırı.
 - [x] **Harita genişletme** (7 Ara 2026): koridor 4 (`CORRIDOR_WIDTH`), odalar +2, harita 56-80; `ROOM_AREA_PER_MONSTER`
       29 ile canavar sayısı eskisi gibi; `check:full` + `check:live` geçti.
 - [ ] **Kan Kokusu denetimi kırılgan**: `check:power` "saldırı kalıntılarının hepsi bir işe yarar —
