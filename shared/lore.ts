@@ -456,6 +456,60 @@ export const EPILOGUE_FILM_SOLO: CinemaFilm = {
   ],
 };
 
+/**
+ * Perde geçişi filmleri (tek kişilik hikâye, perde kartının yerine, cihazda
+ * perde başına bir kez): Perde II'de Selvira'nın hattı, Perde III'te sarayın
+ * eşiği. Arin yolu gösterir; kim olduğunu henüz söylemez.
+ */
+export const ACT_FILMS: Readonly<Partial<Record<ActId, CinemaFilm>>> = {
+  2: {
+    title: 'Selvira\'nın Kapıları',
+    subtitle: 'Perde II · Derinlikler',
+    shots: [
+      {
+        id: 'line', label: 'Karantina Hattı', backdrop: 'cave', grade: 'teal', ambience: 'ash', cast: ['lead', 'arin'],
+        lines: [
+          { who: 'arin', text: 'Burası Selvira\'nın hattı. Yedi kapının ilki.' },
+          { who: 'lead', text: 'Kapılar açık. Neden kimse çıkmamış?' },
+          { who: 'arin', text: 'Kapılar açık, mühürler değil. Kraliçe hâlâ nöbette.' },
+          { who: 'arin', text: 'Bir kez daha düşün. Geçen olursa ateş de onun peşinden yukarı bakar.' },
+          { who: 'lead', text: 'Ateş zaten yukarı bakıyor. Rüyalarımıza kadar.' },
+        ],
+      },
+      {
+        id: 'veil', label: 'Yedinci Ağın Ardı', backdrop: 'cave', grade: 'teal', ambience: 'dust', cast: ['selvira'],
+        lines: [
+          { who: 'selvira', text: 'Geri dönün. Ağlar canavarları değil, ateşi tutuyor.' },
+          { who: 'selvira', text: 'Altı yüz yıldır kimseyi geçirmedim. Sizi de geçirmeyeceğim.', beat: 'shake' },
+        ],
+      },
+    ],
+  },
+  3: {
+    title: 'Kralın Sarayı',
+    subtitle: 'Perde III · Ateşin Kalbi',
+    shots: [
+      {
+        id: 'threshold', label: 'Sarayın Eşiği', backdrop: 'ritual', grade: 'ember', ambience: 'embers', cast: ['lead', 'arin'],
+        lines: [
+          { who: 'arin', text: 'Buradan sonrası kralın sarayı. Duvarlar bile sıcak.' },
+          { who: 'lead', text: 'Sen hiç buraya kadar indin mi?' },
+          { who: 'arin', text: 'Bir kez. Altı yüz yıl önce, bir emir almak için.' },
+          { who: 'lead', text: 'Ne emri?' },
+          { who: 'arin', text: 'Bunu kral sana söylesin. Hâlâ söyleyebiliyorsa.' },
+        ],
+      },
+      {
+        id: 'voice', label: 'Taht Salonundan Bir Ses', backdrop: 'ritual', grade: 'blood', ambience: 'fire', cast: ['karanmir'],
+        lines: [
+          { who: 'karanmir', text: 'Ayak sesi... Altı yüz yıldır ilk kez.' },
+          { who: 'karanmir', text: 'Gelin öyleyse. Ateş sizi de tanıyacak mı, görelim.', beat: 'flash' },
+        ],
+      },
+    ],
+  },
+};
+
 export function epilogueFilmFor(solo: boolean): CinemaFilm {
   return solo ? EPILOGUE_FILM_SOLO : EPILOGUE_FILM;
 }

@@ -33,8 +33,9 @@ import { ChatBox } from '@/components/game/ChatBox';
 import { Lobby } from '@/components/game/Lobby';
 import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
-import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, type ActId } from '../../../shared/types';
+import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, type ActId } from '../../../shared/types';
 import { ActCard, BossFallBeat } from '@/components/game/StoryBeats';
+import { actFilmSeen, markActFilmSeen } from '@/lib/act-films';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
 import { BotControls } from '@/components/game/BotControls';
 import { ModePicker, ModeBadge } from '@/components/game/ModePicker';
@@ -70,6 +71,7 @@ const loadGameOver = () => import('@/components/game/GameOverScreen').then((m) =
 const loadTutorial = () => import('@/components/game/TutorialOverlay').then((m) => m.TutorialOverlay);
 const loadStoryIntro = () => import('@/components/game/StoryIntro').then((m) => m.StoryIntro);
 const loadPrologue = () => import('@/components/game/PrologueCinematic').then((m) => m.PrologueCinematic);
+const loadActFilm = () => import('@/components/game/ActCinematic').then((m) => m.ActCinematic);
 const loadEpilogue = () => import('@/components/game/EpilogueCinematic').then((m) => m.EpilogueCinematic);
 const loadBossIntro = () => import('@/components/game/BossIntro').then((m) => m.BossIntro);
 const loadShop = () => import('@/components/game/ShopScreen').then((m) => m.ShopScreen);
@@ -78,10 +80,11 @@ const TutorialOverlay = dynamic(loadTutorial, { ssr: false });
 const StoryIntro = dynamic(loadStoryIntro, { ssr: false });
 const PrologueCinematic = dynamic(loadPrologue, { ssr: false });
 const EpilogueCinematic = dynamic(loadEpilogue, { ssr: false });
+const ActCinematic = dynamic(loadActFilm, { ssr: false });
 const BossIntro = dynamic(loadBossIntro, { ssr: false });
 const ShopScreen = dynamic(loadShop, { ssr: false });
 function preloadScreens(): void {
-  for (const load of [loadPrologue, loadEpilogue, loadTutorial, loadBossIntro, loadShop, loadGameOver, loadStoryIntro]) void load().catch(() => undefined);
+  for (const load of [loadPrologue, loadEpilogue, loadActFilm, loadTutorial, loadBossIntro, loadShop, loadGameOver, loadStoryIntro]) void load().catch(() => undefined);
 }
 
 
@@ -550,10 +553,11 @@ function GamePage() {
   const lastActRef = useRef<ActId | 0>(0);
   const [pendingAct, setPendingAct] = useState<ActId | null>(null);
   const [actCard, setActCard] = useState<ActId | null>(null);
+  const [actFilm, setActFilm] = useState<ActId | null>(null);
   const storyFloor = gameState?.dungeon.currentFloor;
   const runMode = gameState?.mode ?? mode;
   useEffect(() => {
-    if (phase === 'lobby' || phase === 'class_select') { lastActRef.current = 0; setPendingAct(null); setActCard(null); return; }
+    if (phase === 'lobby' || phase === 'class_select') { lastActRef.current = 0; setPendingAct(null); setActCard(null); setActFilm(null); return; }
     if (phase !== 'playing' || !storyFloor || runMode === 'bossrush' || runMode === 'horde') return;
     const act = actForFloor(storyFloor).id;
     if (act === lastActRef.current) return;
@@ -566,16 +570,23 @@ function GamePage() {
     if (bossDialogue?.phase === 99) setFallBeat({ bossType: bossDialogue.bossType, line: bossDialogue.dialogue, key: Date.now() });
   }, [bossDialogue]);
   const closeFallBeat = useCallback(() => setFallBeat(null), []);
-  const storyBeatBlocked = showFloorTransition || showLoading || showPrologue || showTutorial || showPauseMenu
+  const storyBeatBlocked = showFloorTransition || showLoading || showPrologue || showTutorial || showPauseMenu || actFilm !== null
     || (showBossIntro && !bossIntroCompact) || phase !== 'playing' || fallBeat !== null;
   useEffect(() => {
     if (pendingAct === null || storyBeatBlocked) return;
     // After the curtain lifts and the floor's own notes (path, objective) have faded:
     // the act card gets the band to itself.
-    const t = window.setTimeout(() => { setActCard(pendingAct); setPendingAct(null); }, 3400);
+    // Solo story: a new act opens with its short film once per device (the world
+    // pauses); afterwards, and in co-op (the world does not wait), the act card.
+    const film = humansRef.current === 1 && STORY_ENDING_MODES.has(runMode) && ACT_FILMS[pendingAct] && !actFilmSeen(pendingAct);
+    const t = window.setTimeout(() => {
+      if (film) { markActFilmSeen(pendingAct); setActFilm(pendingAct); } else setActCard(pendingAct);
+      setPendingAct(null);
+    }, film ? 1200 : 3400);
     return () => window.clearTimeout(t);
-  }, [pendingAct, storyBeatBlocked]);
+  }, [pendingAct, storyBeatBlocked, runMode]);
   const closeActCard = useCallback(() => setActCard(null), []);
+  const closeActFilm = useCallback(() => setActFilm(null), []);
 
   const localPlayer = gameState?.players[playerId];
   // The boss on this floor, for the intro card (not tied to the floor number in every mode).
@@ -649,7 +660,7 @@ function GamePage() {
   // Co-op never pauses.
   const stripPauses = humans === 1 && buildStripShown && buildPickManual;
   const wantPause = humans === 1 && (phase === 'playing' || phase === 'boss') &&
-    (showPauseMenu || showPrologue || showBossIntro || showTutorial || stripPauses || showBuildSheet || blessingOffer !== null);
+    (showPauseMenu || showPrologue || actFilm !== null || showBossIntro || showTutorial || stripPauses || showBuildSheet || blessingOffer !== null);
   useEffect(() => {
     setPaused(wantPause);
     // Heartbeat: a dropped pause/unpause event (rate limit, reconnect = new
@@ -1827,6 +1838,11 @@ function GamePage() {
 
       {/* Story beats over the running world: act card, a boss falls (never pause, never take keys). */}
       {actCard !== null && (phase === 'playing' || phase === 'boss') && !fallBeat && <ActCard key={actCard} act={actCard} onDone={closeActCard} />}
+      <AnimatePresence>
+        {actFilm !== null && (phase === 'playing' || phase === 'boss') && localPlayer && (
+          <ActCinematic key={`act-${actFilm}`} act={actFilm} lead={{ cls: localPlayer.class as PlayerClass, name: localPlayer.name }} onComplete={closeActFilm} />
+        )}
+      </AnimatePresence>
       {fallBeat && (phase === 'playing' || phase === 'boss' || phase === 'shopping') && (
         <BossFallBeat key={fallBeat.key} bossType={fallBeat.bossType} line={fallBeat.line} onDone={closeFallBeat} />
       )}

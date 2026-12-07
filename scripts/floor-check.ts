@@ -25,7 +25,7 @@ import {
 import { check, section, finish } from './lib/check';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { CINEMA_ACTORS, EPILOGUE_FILM, EPILOGUE_FILM_SOLO, PROLOGUE_FILM, epilogueFilmFor, type CinemaFilm } from '../shared/lore';
+import { ACT_FILMS, CINEMA_ACTORS, EPILOGUE_FILM, EPILOGUE_FILM_SOLO, PROLOGUE_FILM, epilogueFilmFor, type CinemaFilm } from '../shared/lore';
 
 const broadcasts: Array<{ event: string; data: unknown }> = [];
 const io: Server = Object.assign(Object.create(null), {
@@ -312,7 +312,7 @@ section('Kat hedefi ile Takım Hedefi çakışmaz');
 
 section('Ara sahne filmleri');
 {
-  const films: Array<[string, CinemaFilm]> = [['önsöz', PROLOGUE_FILM], ['sonsöz', EPILOGUE_FILM], ['tek kişi sonsöz', EPILOGUE_FILM_SOLO]];
+  const films: Array<[string, CinemaFilm]> = [['önsöz', PROLOGUE_FILM], ['sonsöz', EPILOGUE_FILM], ['tek kişi sonsöz', EPILOGUE_FILM_SOLO], ['Perde II', ACT_FILMS[2]!], ['Perde III', ACT_FILMS[3]!]];
   const heroes = new Set<string>(['warrior', 'mage', 'archer', 'healer', 'rogue', 'alchemist']);
   for (const [name, film] of films) {
     let bad = 0; let missing = 0; let empty = 0;
@@ -338,6 +338,7 @@ section('Ara sahne filmleri');
     check(`${name}: boş plan yok, başlık ve alt başlık dolu`, empty === 0 && film.title.length > 0 && film.subtitle.length > 0);
   }
   check('her karakterin ad levhası var', (['karanmir', 'morvena', 'selvira', 'priest', 'arin', 'gatekeeper'] as const).every((a) => CINEMA_ACTORS[a].name.length > 0));
+  check('perde filmi yalnız perde başlarında (II, III)', !ACT_FILMS[1] && !!ACT_FILMS[2] && !!ACT_FILMS[3]);
   check('sonsöz tek kişi / takım ayrımı', epilogueFilmFor(true) === EPILOGUE_FILM_SOLO && epilogueFilmFor(false) === EPILOGUE_FILM);
 }
 

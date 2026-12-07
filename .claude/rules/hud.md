@@ -156,9 +156,11 @@ anlatıcı satırı kutusuz ortalı altyazı, bütün hâliyle. Atmosfer tuvali 
 yalnız film açıkken): kor/kül/ateş karakterlerin önünde, yıldız/küre/toz arkasında. Satır vuruşları: parlama (`flash`), sahne
 sarsıntısı (`shake`). Satır yazılıp söylenince (ses yoksa okuma süresiyle) kendiliğinden ilerler; tık/Boşluk önce satırı bitirir sonra
 geçer, Esc/"Filmi Geç" atlar, son planda düğme. Dikey telefonda karakterler kutunun üstüne çıkar, yatayda ince letterbox ve kutu.
-Önsöz (`PrologueCinematic`) tek kişide sınıf seçiminde, co-op'ta lobide açılır (`modeParam === 'solo'` — `isSolo` sunucu yanıtına
+Önsöz (`PrologueCinematic`) tek kişide "Hazırım" ile sefer başlarken (dünya durur), co-op'ta lobide açılır (`modeParam === 'solo'` — `isSolo` sunucu yanıtına
 dek yanlış). **Sonsöz** (`EpilogueCinematic`): hikâyeyle biten modlarda (`STORY_ENDING_MODES`, `modes.ts`) zaferde, sonuç
-ekranından önce bir kez (`GameClient` → `epilogue`). Denetim `check:floors` → "Ara sahne filmleri". **Kat geçişi** (`FloorTransition` +
+ekranından önce bir kez (`GameClient` → `epilogue`). **Perde filmleri** (`ActCinematic`, `lore.ts` → `ACT_FILMS`): tek kişilik
+hikâyede Perde II ve III açılırken perde kartının yerine, cihazda perde başına bir kez (`lib/act-films.ts`), dünya durur
+(`wantPause`); sonra ve co-op'ta perde kartı. Denetim `check:floors` → "Ara sahne filmleri". **Kat geçişi** (`FloorTransition` +
 `game/cinema/DescentFilm.ts`): arkada kamera taş kuyudan iner (akan taş duvar, dönen sarmal merdiven, kayan meşaleler, dipten
 sıradaki perdenin ışığı: yosun yeşili / turkuaz / kor), girişte altın fırça darbesi; ortada koyu perde (`.ft-scrim`) metni
 okunur tutar; perde değişiyorsa panelde "Perde II · Derinlikler" (`.ft-act`). Kendi rAF'ı yalnız bu birkaç saniyelik katman açıkken. **Kat yükleme**: aşağı akan merdiven (`.gu-descent`), kat adı
