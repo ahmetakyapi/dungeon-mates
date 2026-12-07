@@ -145,8 +145,16 @@ seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıks
 Sunucu Uyanıyor "N sn kaldı" → Zindana Giriliyor), çubuk ve süre; hata/yeniden dene yalnız kopmada ya da 75 sn'yi geçince
 (eskiden soğuk açılışta ilk saniyede "ulaşılamıyor" yazıyordu). "Beklerken Hikâyeyi İzle" önsözü açar (`lib/wait-story.ts`);
 film sayfanın dış katmanında (`GamePageWrapper` → `WaitStory`), bağlantı kurulunca kesilmez, üstte "Sunucu Hazır · Oyuna Geç".
-**Önsöz filmi**: tıklama/Boşluk sonraki sahne (eskiden bütün filmi kapatıyordu), "Filmi Geç · Esc" ayrı, alt letterbox'ta sahne
-şeridi, büyük ekranda sahne `zoom` 1,35/1,6, kamera yavaşça yaklaşır. **Kat yükleme**: aşağı akan merdiven (`.gu-descent`), kat adı
+**Önsöz filmi** (`PrologueCinematic.tsx` + `game/cinema/PrologueFilm.ts`, 7 Ara 2026): tam ekran tuvalde kısa film — 1600×900
+sahne kaplayarak sığar, plan başına statik katmanlar pişer, Ken Burns kamerası ve parallaks; altı plan (karanlık, kral, ayin,
+felaket, mühürler, bugün: kapı önünde altı kahraman). Açılışta başlık kartı (`PROLOGUE_TITLE`, `lore.ts`), alt bantta plan adı,
+altyazı (şimdiki satır + soluk önceki). Satırlar seslendirme bitince ilerler (ses yoksa `TIMING` süreleri); son satırdan sonra
+plan kendiliğinden geçer. Tıklama/Boşluk sonraki plan, "Filmi Geç · Esc" ayrı, letterbox'ta sahne şeridi. Kendi rAF'ı yalnız
+film açıkken (dünya altında çizilmez). Tek kişide sınıf seçiminde, co-op'ta lobide açılır (`modeParam === 'solo'` — `isSolo`
+sunucu yanıtına dek yanlış olduğu için tek kişide film hiç görünmüyordu). **Kat geçişi** (`FloorTransition` +
+`game/cinema/DescentFilm.ts`): arkada kamera taş kuyudan iner (akan taş duvar, dönen sarmal merdiven, kayan meşaleler, dipten
+sıradaki perdenin ışığı: yosun yeşili / turkuaz / kor), girişte altın fırça darbesi; ortada koyu perde (`.ft-scrim`) metni
+okunur tutar; perde değişiyorsa panelde "Perde II · Derinlikler" (`.ft-act`). Kendi rAF'ı yalnız bu birkaç saniyelik katman açıkken. **Kat yükleme**: aşağı akan merdiven (`.gu-descent`), kat adı
 bulanıktan netleşir.
 
 Önsöz / hikâye / boss girişi Enter'ı yakalama aşamasında tüketir (sohbet açılmaz). **Önsöz** co-op'ta seferin ortasında hiç açılmaz: lobide (opak,

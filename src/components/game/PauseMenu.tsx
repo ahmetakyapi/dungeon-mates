@@ -1,5 +1,6 @@
 'use client';
 
+import { narratorAvailable, narratorEnabled, setNarratorEnabled } from '@/game/audio/narrator';
 import { useState, useEffect, useCallback, useId, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useSound } from '@/hooks/useSound';
 import type { GameSettings } from '@/lib/settings';
@@ -199,6 +200,8 @@ function SoundTab() {
   const [sfx, setSfx] = useState(() => sound.getSfxVolume() * 100);
   const [music, setMusic] = useState(() => sound.getMusicVolume() * 100);
   const [muted, setMuted] = useState(() => sound.isMuted());
+  const [voiceOn, setVoiceOn] = useState(() => narratorEnabled());
+  const [voiceOk] = useState(() => narratorAvailable());
 
   return (
     <div className={s.tiles}>
@@ -206,6 +209,12 @@ function SoundTab() {
       <Slider label="Efektler" value={sfx} onChange={(v) => { setSfx(v); sound.setSfxVolume(v / 100); }} />
       <Slider label="Müzik" value={music} onChange={(v) => { setMusic(v); sound.setMusicVolume(v / 100); }} />
       <Toggle label="Sessize Al" note="Bütün sesleri bir dokunuşla kapatır." checked={muted} onChange={() => setMuted(sound.toggleMute() ?? false)} />
+      <Toggle
+        label="Seslendirme"
+        note={voiceOk ? 'Önsöz, perde kartları ve boss sözleri cihazın Türkçe sesiyle okunur.' : 'Bu cihazda Türkçe ses yok: hikâye altyazıyla kalır.'}
+        checked={voiceOn && voiceOk}
+        onChange={() => { if (!voiceOk) return; const on = !voiceOn; setVoiceOn(on); setNarratorEnabled(on); }}
+      />
     </div>
   );
 }

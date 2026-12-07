@@ -8,6 +8,7 @@ import type { GameModeId } from '../../../shared/types';
 import { floorHeading } from '@/lib/floor-label';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { Button, KeyHint, Icon, type IconName } from './ui';
+import { speakScene, stopNarration } from '@/game/audio/narrator';
 
 const AUTO_COMPLETE_MS = 9000;
 /** Co-op: the world does not wait, so the card is a short band that never takes input. */
@@ -84,6 +85,14 @@ export function BossIntro({ onComplete, floor, bossType, mode, compact = false }
     const timer = setTimeout(onComplete, compact ? COMPACT_MS : AUTO_COMPLETE_MS);
     return () => clearTimeout(timer);
   }, [onComplete, compact]);
+
+  // Voice: the full intro reads every line (scene by the narrator, the quote in
+  // the boss's voice) and stops when skipped; the co-op band says only the quote.
+  useEffect(() => {
+    if (compact) { speakScene(lore.intro[lore.intro.length - 1] ?? '', 'boss', true); return; }
+    speakScene(lore.intro.join(' '), 'boss', true);
+    return () => stopNarration();
+  }, [compact, lore.intro]);
 
   useEffect(() => {
     if (compact) return;

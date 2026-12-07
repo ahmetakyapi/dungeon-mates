@@ -264,6 +264,12 @@ export const PROLOGUE: readonly string[] = [
   'Şimdi Ateş yeniden çağırıyor. Ve sürgüler açık.',
 ];
 
+/** Önsöz filminin açılış başlık kartı (film başında, ilk sahnenin üstünde). */
+export const PROLOGUE_TITLE = {
+  title: 'Zephara',
+  subtitle: 'Ateş-i Kadim\'in Son Nefesi',
+} as const;
+
 /** Önsöz sinematiğinin sahneleri (sıra ve görüntü bileşende; metin burada). */
 export type PrologueSceneId = 'darkness' | 'king' | 'ritual' | 'catastrophe' | 'corruption' | 'present';
 

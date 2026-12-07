@@ -339,9 +339,13 @@ function GamePage() {
   // The co-op prologue also plays here, in the lobby (opaque, before the run):
   // in play the world does not wait for one player, so mid-run it never opens.
   useEffect(() => {
-    const before = isSolo ? phase === 'class_select' : phase === 'lobby' && !!playerId;
+    // A solo room is a lobby for a moment before the server says so (isSolo
+    // arrives with it): the co-op prologue branch used to mark the film seen
+    // there and close it at class select, so a solo player never saw it.
+    const soloRun = isSolo || modeParam === 'solo';
+    const before = soloRun ? phase === 'class_select' : phase === 'lobby' && !!playerId;
     if (!before) return;
-    if (!isSolo && !storyShownRef.current) {
+    if (!soloRun && !storyShownRef.current) {
       let prologueSeen = false;
       try { prologueSeen = localStorage.getItem('dungeon-mates-prologue-seen') === '1'; } catch { /* private mode */ }
       if (!prologueSeen) {
@@ -354,7 +358,7 @@ function GamePage() {
     let seen = false;
     try { seen = localStorage.getItem('dungeon-mates-tutorial-seen') === '1'; } catch { /* private mode */ }
     if (!seen) setShowTutorial(true);
-  }, [phase, isSolo, playerId]);
+  }, [phase, isSolo, playerId, modeParam]);
 
   // Read by the Tab handler without re-binding it on every overlay change.
   const overlayOpenRef = useRef(false);

@@ -181,19 +181,58 @@ html:has(.gh-downed[data-layout='landscape']) .st-banner { bottom: calc(max(8px,
 }
 @keyframes st-banner-out-still { from { opacity: 1; } to { opacity: 0; } }
 
-/* Önsöz kısa ekranda (yatay telefon): sahne küçülür, metin letterbox'ın içinde kalır. */
+/* Önsöz kısa bir film: tam ekran tuval (PrologueFilm), letterbox, başlık kartı, yer etiketi ve altyazı. */
+.pro-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pro-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 50% 48%, transparent 55%, rgba(0, 0, 0, 0.7) 100%); }
+.pro-bar { position: absolute; left: 0; right: 0; z-index: 30; height: 11%; background: #000; pointer-events: none; }
+.pro-bar-top { top: 0; }
+.pro-bar-bottom { bottom: 0; }
+.pro-title {
+  position: absolute; inset: 0; z-index: 35; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  pointer-events: none; text-align: center;
+}
+.pro-title-name {
+  font: 600 clamp(56px, 11vw, 132px)/1 var(--font-display), system-ui, sans-serif; letter-spacing: 0.04em;
+  color: #ffe2b0; text-shadow: 0 0 42px rgba(255, 150, 60, 0.55), 0 4px 0 rgba(60, 20, 0, 0.6);
+}
+.pro-title-rule { width: min(320px, 50vw); height: 1px; background: linear-gradient(90deg, transparent, #f4b860, transparent); }
+.pro-title-sub { font: 600 clamp(17px, 2.2vw, 24px)/1.3 var(--font-body), system-ui, sans-serif; color: #e9d7b8; letter-spacing: 0.02em; }
+.pro-chyron {
+  position: absolute; z-index: 35; left: max(4%, 18px); top: calc(11% + 18px); margin: 0;
+  padding: 6px 14px 7px; border-left: 3px solid var(--gu-torch); background: linear-gradient(90deg, rgba(0, 0, 0, 0.55), transparent);
+  font: 600 16px/1.2 var(--font-body), system-ui, sans-serif; color: #f3e3c4; pointer-events: none;
+}
+.pro-subs {
+  position: absolute; z-index: 35; left: 50%; bottom: calc(11% + 14px); translate: -50% 0;
+  width: min(880px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: center; gap: 6px;
+  text-align: center; pointer-events: none;
+}
+.pro-sub {
+  margin: 0; padding: 6px 14px; border-radius: 10px; background: rgba(0, 0, 0, 0.45);
+  font: 600 clamp(17px, 1.9vw, 22px)/1.45 var(--font-body), system-ui, sans-serif; color: #f6ecdc;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+.pro-sub[data-speaker='voice'] { font-style: italic; color: #ffe0b8; }
+.pro-sub[data-scene='catastrophe'] { color: #ffc2b4; }
+.pro-sub[data-last] { color: var(--gu-torch); text-shadow: 0 0 14px rgba(245, 158, 11, 0.45); }
+.pro-sub-prev { font-size: clamp(15px, 1.5vw, 18px); background: transparent; opacity: 0.55; }
+.pro-go { pointer-events: auto; margin-top: 8px; }
+.pro-hint {
+  position: absolute; z-index: 36; left: 50%; bottom: max(1.2%, 6px); translate: -50% 0; margin: 0; white-space: nowrap;
+  font: 600 13px/1 var(--font-body), system-ui, sans-serif; color: rgba(239, 232, 220, 0.5); pointer-events: none;
+}
+/* Kısa ekran (yatay telefon): ince letterbox, küçük başlık ve altyazı. */
 @media (max-height: 520px) {
-  .pro-art { zoom: 0.55; }
-  .pro-content { gap: 6px !important; }
-  .pro-content p { font-size: 15px !important; line-height: 1.35 !important; }
-  .pro-content .mt-2 { margin-top: 2px !important; gap: 4px !important; }
+  .pro-bar { height: 7%; }
+  .pro-chyron { top: calc(7% + 8px); font-size: 13.5px; }
+  .pro-subs { bottom: calc(7% + 18px); gap: 3px; }
+  .pro-sub { font-size: 15px; padding: 3px 10px; }
+  .pro-sub-prev { display: none; }
+  .pro-title-name { font-size: 52px; }
 }
 
-/* Önsöz bir kısa film: büyük ekranda sahne büyür, altta sahne şeridi, üstte "Filmi Geç". */
-@media (min-width: 900px) and (min-height: 640px) { .pro-art { zoom: 1.35; } }
-@media (min-width: 1280px) and (min-height: 800px) { .pro-art { zoom: 1.6; } }
 .pro-strip {
-  position: absolute; z-index: 60; left: 50%; bottom: max(2.6%, 10px); translate: -50% 0;
+  position: absolute; z-index: 60; left: 50%; bottom: max(4.6%, 22px); translate: -50% 0;
   display: flex; gap: 6px; pointer-events: none;
 }
 .pro-strip > span { position: relative; width: 34px; height: 3px; border-radius: 2px; overflow: hidden; background: rgba(239, 232, 220, 0.18); }

@@ -181,3 +181,8 @@ html:has(.gh-downed[data-layout='landscape']) .fl-lore[data-compact] { bottom: c
 @media (max-height: 499px) and (orientation: landscape) {
   html[data-dm-pick] .fl-notes[data-compact], html[data-dm-pick] .fl-lore[data-compact] { bottom: calc(var(--bp-top, 110px) + 6px); }
 }
+
+/* Kat geçişi: yeni perdenin adı (kuyudan iniş filminin üstünde) */
+.ft-act { color: #ffd98a; text-shadow: 0 0 14px rgba(255, 190, 90, 0.45); }
+/* Metin kuyunun üstünde okunur kalsın: ortada koyu bir perde, kenarlar film */
+.ft-scrim { background: radial-gradient(ellipse 52% 46% at 50% 50%, rgba(8, 7, 9, 0.82), rgba(8, 7, 9, 0.5) 62%, rgba(8, 7, 9, 0.12)); }

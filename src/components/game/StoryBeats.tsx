@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type CSSProperties, type RefObject } from 'react';
+import { speak, speakScene } from '@/game/audio/narrator';
 import { hudBand, writeHudColumn } from '@/game/renderer/hudBand';
 import { ACTS, MONSTER_STATS, bossLore, isMiniBoss, type ActId, type MonsterType } from '../../../shared/types';
 
@@ -62,6 +63,10 @@ export function ActCard({ act, onDone }: { act: ActId; onDone: () => void }) {
     const t = window.setTimeout(onDone, ACT_MS);
     return () => window.clearTimeout(t);
   }, [onDone]);
+  // The narrator names the act and asks its question (if the device speaks Turkish).
+  useEffect(() => {
+    if (def) speak(`${def.roman}. ${def.name}. ${def.question}`, 'narration', true);
+  }, [def]);
   if (!def) return null;
   return (
     <div ref={ref} className="st-banner st-act" role="status" aria-live="polite" style={{ '--out': `${ACT_MS - 650}ms` } as CSSProperties}>
@@ -87,6 +92,8 @@ export function BossFallBeat({ bossType, line, onDone }: { bossType: string; lin
     const t = window.setTimeout(onDone, FALL_MS);
     return () => window.clearTimeout(t);
   }, [onDone]);
+  // Its last words: the narrator for the scene, the boss's voice for the quote.
+  useEffect(() => { speakScene(line, 'boss', true); }, [line]);
   if (!lore) return null;
   const color = bossType in MONSTER_STATS ? MONSTER_STATS[bossType as MonsterType].color : 'var(--gu-danger)';
   const mini = isMiniBoss(bossType as MonsterType);
