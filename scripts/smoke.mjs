@@ -179,9 +179,15 @@ function onState(state) {
     ix = Math.cos(wander); iy = Math.sin(wander);
   }
   socket.emit('player:input', { dx: ix, dy: iy, attack: false, ability: false, interact: true });
-  socket.emit('player:attack');
-  // Second skill (Yer Sarsıntısı) whenever something is in reach.
-  if (bestD < 2.5) socket.emit('player:use_skill2');
+  // A strong opener killed the first rooms before any monster finished a swing,
+  // and the "monsters attack / damage player" lines failed on some layouts. Once
+  // a few kills are in and nothing has hit us yet, stand in reach and hold fire.
+  const holdFire = seen.kills >= 3 && (seen.monsterDamageToPlayer === 0 || !seen.attackPhases.has('recovery'));
+  if (!holdFire) {
+    socket.emit('player:attack');
+    // Second skill (Yer Sarsıntısı) whenever something is in reach.
+    if (bestD < 2.5) socket.emit('player:use_skill2');
+  }
   socket.emit('player:interact');
 }
 

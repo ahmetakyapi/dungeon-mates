@@ -56,9 +56,15 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
       göze batmıyor, gerçek co-op'ta yeniden bak.
 - [ ] **Telefon dik**: kart şeridi kahramanı kısmen örtebilir (kamera `hudBand.foot` ile ayağı üstte tutar); gerçek
       cihazda bak.
-- [ ] **Smoke ara sıra kırılıyor** (7 Ara 2026): `check:live` smoke bir koşuda "monsters reach active frame / recover /
-      damage player" düştü, hemen ardından geçti. Harita genişleyince 60 sn'lik tek kişilik sefer canavara her zaman
-      ulaşamıyor olabilir; smoke'u canavara yürüyen ya da `DM_SPAWN` ile başlayan hâle getir.
+- [x] **Smoke ara sıra kırılıyor** (7 Ara 2026): bot zaten BFS ile canavara yürüyordu; kırılma, güçlü açılışın ilk odaları
+      tek vuruş almadan temizlemesiydi. Üç öldürmeden sonra hasar alana (ve bir toparlanma görene) dek bot vurmayı keser
+      (`holdFire`); 10 paralel koşunun hepsi geçti.
+- [x] **Sunucu tick maliyeti** (7 Ara 2026, `DM_PERF=1`, 4 tek kişilik + 1 üç kişilik oda aynı süreçte): tick p95
+      0,17-0,45 ms, en çok 0,66 ms (bütçe 50 ms), kare 50-215 bayt. Sunucuda iyileştirme gerekmiyor; Render'da gerçek
+      yükte yeniden bak.
+- [ ] **Sinematikler gerçek cihazda** (7 Ara 2026): önsöz filmi (`PrologueFilm`, kendi rAF'ı, 1600×900 sahne), kat geçişi
+      kuyusu (`DescentFilm`) ve seslendirme (Web Speech, yalnız tr-TR ses) telefonda kare süresi ve sesin varlığıyla
+      denenmedi. Sanal makinede Türkçe ses yok: seslendirme altyazıya düşüş yolundan denendi.
 - [ ] **İlk kare maliyeti**: sanal makinede profillendi (7 Ara 2026): oyun başındaki uzun kareler kahraman pişirmesi değil,
       yüksek kademede yazılımsal `renderBloom` + `blitLightFull` (GPU'suz). Gerçek cihazda `?perf=1` ile yeniden ölç.
 - [ ] **Kare ölçümü**: kare aralığı sayıları kalabalık sanal makinede ölçüldü; gerçek cihazda yeniden ölç (`?perf=1`).

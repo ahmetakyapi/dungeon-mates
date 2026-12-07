@@ -3416,9 +3416,23 @@ export class GameRenderer {
         ctx.globalAlpha = fillAlpha;
         ctx.fillStyle = color;
         ctx.fill();
+        // [readability] Countdown sweep: a brighter wedge grows from the body out
+        // to the rim and meets it at impact, the same clock the ring's disc shows.
+        if (!edgesOnly && strong && p > 0.02) {
+          ctx.globalAlpha = fillAlpha + 0.16;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.arc(sx, sy, r * p, angle - m.telegraphArc, angle + m.telegraphArc);
+          ctx.closePath();
+          ctx.fill();
+        }
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
-        ctx.lineWidth = lw;
+        ctx.lineWidth = imminent ? lw + 0.6 : lw;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.arc(sx, sy, r, angle - m.telegraphArc, angle + m.telegraphArc);
+        ctx.closePath();
         strokeEdge(ctx);
       } else if (m.telegraphKind === TELEGRAPH_LINE) {
         const angle = Math.atan2(m.telegraphDirY, m.telegraphDirX);
@@ -3428,9 +3442,14 @@ export class GameRenderer {
         ctx.globalAlpha = fillAlpha;
         ctx.fillStyle = color;
         ctx.fillRect(0, -halfW, r, halfW * 2);
+        // [readability] Countdown sweep along the lane, reaching its end at impact.
+        if (!edgesOnly && strong && p > 0.02) {
+          ctx.globalAlpha = fillAlpha + 0.16;
+          ctx.fillRect(0, -halfW, r * p, halfW * 2);
+        }
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
-        ctx.lineWidth = lw;
+        ctx.lineWidth = imminent ? lw + 0.6 : lw;
         ctx.beginPath();
         ctx.rect(0, -halfW, r, halfW * 2);
         strokeEdge(ctx);
@@ -3450,7 +3469,7 @@ export class GameRenderer {
         }
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
-        ctx.lineWidth = lw;
+        ctx.lineWidth = imminent ? lw + 0.6 : lw;
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         strokeEdge(ctx);

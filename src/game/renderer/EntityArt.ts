@@ -899,7 +899,9 @@ function drawSolvedNow(ctx: CanvasRenderingContext2D, P: ArtPose): void {
     const glow = tintOf(token, P.glow);
     if (glow) {
       const pulse = wu > 0.75 ? 0.75 + Math.sin(P.time * 40) * 0.25 : 1;
-      ctx.globalAlpha = alpha * wu * wu * 0.6 * pulse;
+      // [readability] Visible from the first beat of the wind-up (wu² stayed
+      // under 0.15 for the first half), brightest and flickering in the last quarter.
+      ctx.globalAlpha = alpha * (0.14 + wu * 0.62) * pulse;
       drawBody(ctx, glow);
     }
   }

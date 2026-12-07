@@ -206,7 +206,9 @@ daha soluk. Aynı paletteki boss'larda (Dorvan turuncu, Karanmir kırmızı-alt�
 
 **Telegraf kalabalığı**: ekranda 2'den çok canavar telegrafı varken yalnız en yakında inenler (`TELEGRAPH_LEAD_BAND`)
 güçlü, gerisi ince/soluk ve efekt üstü kenar geçişinde yeniden çizilmez; boss telegrafı turuncu, kalın, çift kenarlı.
-Lav perdesinde (tema katı ≥8, `HOT_THEME_FLOOR`) her telegraf ve tehlike kenarı üç çizgi (`ContentFx.strokeEdge`,
+**Geri sayım** (`[readability]`, 7 Ara 2026): koni ve şeritte gövdeden dışa büyüyen açık dolgu, dairede içten büyüyen disk —
+üçü de vuruş anında kenara değer; son %20'de kenar kalınlaşır. Canavar gövdesinin hazırlık parıltısı hazırlığın başından görünür
+(`0.14 + wu × 0.62`; eskiden `wu²` ilk yarıda 0,15'in altındaydı). Lav perdesinde (tema katı ≥8, `HOT_THEME_FLOOR`) her telegraf ve tehlike kenarı üç çizgi (`ContentFx.strokeEdge`,
 `setHotGround`): koyu geniş dış bant, kenar rengi, ince açık çekirdek; boss telegrafı soğuk buz mavisi (`#7dd3fc`, inerken
 beyaz), kurulan sıcak renkli tehlikeler (blast, fire, brand, burrow) kurulurken camgöbeği (`HOT_ARM`) — kırmızı/turuncu lavda
 kayboluyordu; yerde kalan alan kendi renginde. **Sakin kare** (`[calm-telegraph]`, `ContentFx`): görüşte `CALM_DANGERS`'tan (3)
