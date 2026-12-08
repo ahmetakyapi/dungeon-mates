@@ -227,6 +227,13 @@ akışına dik, karo başına kaydırılmış iki yumuşak derz + açık kıl ç
 duvarının ardındaki bir halka kayayı da görünür sayar (yalnız kaya; gizli oda ve koridor kapalı kalır): sis yumuşatması bir karo
 yayıldığı için ötedeki karanlık tek karoluk duvarın üstüne biniyordu.
 
+**Zemin sahneleri** (`[vignette]`, `renderer/FloorVignettes.ts`, 10 Ara 2026, sahibi: "puanları 10 yapalım" — odalar büyük, boş taş
+levhaydı): her odaya (bulmaca, Meydan, sunak, kuyu ve boss dışı; alan ≥36 karoya bir, ≥110'a iki) katın setinden üstünden yürünen düz
+bir sahne (`VIGNETTES_BY_FLOOR`): yosun halısı, kırık döşeme, su birikintisi, yanık izi, demirci artığı, yaprak öbeği, devrik tente,
+ağ örtüsü, ışıldayan liken ve mantar halkası, sığ havuz, saçılmış sayfalar ve açık kitap, sönük kor çatlağı, kül, rün taşları.
+Odanın tohumundan, oda kutusuna kırpılı, yalnız pişirmede (kare maliyeti yok); ışıldayanlar ışık kaynağı ekler
+(`vignetteLight`). Okunurluk: canlı lav ve telegraf halkası sanılmasın diye kor çatlağı sönük, rünler halka değil dağınık taş.
+Önizleme: sahneleri gri zemine dizen küçük bir esbuild + Playwright sayfası (kalıcı betik yok).
 **Zemin nesneleri vektör** (`[puzzle-vector]`, `[event-vector]`, 8 Ara 2026; "piksel nesneler vektör olsun"): bulmaca parçaları
 (`PuzzleFx`) ve sefer olayı nesneleri (`EventFx`: tüccar, lanetli sandık, sınav taşı, totem, cüce parıltısı, Kuşatma işaretleri
 ve XP taşları) yuvarlak köşeli şekil, temas gölgesi ve çizgiyle çizilir; ortak yardımcılar `renderer/VectorDraw.ts`

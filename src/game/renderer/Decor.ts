@@ -19,6 +19,7 @@ import {
   DECAL_CRACK, DECAL_MOSS, DECAL_PUDDLE, DECAL_EMBERS, DECAL_STAIN, DECAL_ROOTS, DECAL_ASH, DECAL_LEAVES,
   WALL_BANNER, WALL_CHAINS, WALL_NICHE, WALL_CRYSTAL, WALL_MAGMA, WALL_VINES, WALL_SHIELD, WALL_DRIP,
 } from './DecorArt';
+import { type Vignette, VIGNETTES_BY_FLOOR, drawVignette, vignetteBounds, vignetteLight } from './FloorVignettes';
 
 const T = TILE_SIZE;
 
@@ -121,6 +122,8 @@ export class Decor {
   readonly shafts: Shaft[] = [];
   private readonly patches: Patch[] = [];
   private readonly rugs: Rug[] = [];
+  /** [vignette] Flat floor scenes, one or two a room. */
+  private readonly vignettes: Vignette[] = [];
   /** [world-surface] Rooms of the floor, for the baked pool of light in each. */
   private rooms: ReadonlyArray<DungeonRoom> = [];
   boss: BossArena | null = null;
@@ -141,7 +144,7 @@ export class Decor {
     this.height = d.height;
     this.decals.length = 0; this.walls.length = 0; this.props.length = 0;
     this.emitters.length = 0; this.flames.length = 0; this.shafts.length = 0;
-    this.patches.length = 0; this.rugs.length = 0;
+    this.patches.length = 0; this.rugs.length = 0; this.vignettes.length = 0;
     this.boss = null;
     this.occupied = new Uint8Array(d.width * d.height);
     this.rooms = d.rooms;
@@ -310,6 +313,37 @@ export class Decor {
       }
     }
 
+    // --- [vignette] One or two flat scenes from the floor's set (walk-over, baked).
+    const vset = VIGNETTES_BY_FLOOR[tf] ?? VIGNETTES_BY_FLOOR[1];
+    if (cat !== 'puzzle' && cat !== 'arena' && cat !== 'shrine' && cat !== 'well' && room.width >= 6 && room.height >= 5) {
+      const want = area >= 110 ? 2 : area >= 36 ? 1 : 0;
+      let placed = 0;
+      for (let tries = 0; tries < 12 && placed < want; tries++) {
+        const rr = (1.3 + rnd() * 1.1) * T;
+        const m = Math.ceil(rr / T) + 1;
+        if (room.width - 2 * m < 1 || room.height - 2 * m < 1) continue;
+        const tx = x0 + m + Math.floor(rnd() * (room.width - 2 * m));
+        const ty = y0 + m + Math.floor(rnd() * (room.height - 2 * m));
+        if (at(tx, ty) !== 'floor') continue;
+        if (Math.abs(tx - cx) <= 2 && Math.abs(ty - cy) <= 2) continue;
+        const vx = tx * T + T / 2, vy = ty * T + T / 2;
+        let clash = false;
+        for (let k = this.vignettes.length - placed; k < this.vignettes.length; k++) {
+          const o = this.vignettes[k];
+          if (Math.hypot(o.x - vx, o.y - vy) < o.r + rr + T) clash = true;
+        }
+        if (clash) continue;
+        const kind = vset[Math.floor(rnd() * vset.length) % vset.length];
+        this.vignettes.push({
+          kind, x: vx, y: vy, r: rr, seed: Math.floor(rnd() * 1e9) + 1,
+          rx0: x0 * T, ry0: y0 * T, rx1: (x1 + 1) * T, ry1: (y1 + 1) * T,
+        });
+        const li = vignetteLight(kind);
+        if (li) this.emitters.push({ x: vx, y: vy, color: li[0], radius: li[1], intensity: li[2], mode: 2, seed: (vx * 13 + vy * 7) | 0 });
+        placed++;
+      }
+    }
+
     // --- Corners: cobwebs up high, a cluster on the floor.
     const cornerSpots: ReadonlyArray<readonly [number, number, boolean, boolean]> = [
       [x0, y0, true, false], [x1, y0, true, true], [x0, y1, false, false], [x1, y1, false, true],
@@ -436,6 +470,13 @@ export class Decor {
       g.fillStyle = gr;
       g.fillRect(-1, -1, 2, 2);
       g.restore();
+    }
+
+    // 1c. [vignette] Floor scenes, under rugs, marks and props.
+    for (const v of this.vignettes) {
+      const [bx0, by0, bx1, by1] = vignetteBounds(v);
+      if (!hit(bx0, by0, bx1 - bx0, by1 - by0)) continue;
+      drawVignette(g, v);
     }
 
     // 2. Rugs and arena sand.
