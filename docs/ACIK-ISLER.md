@@ -13,6 +13,7 @@ Eğlence 7 · Ustalık 6 · Zorluk 6 · Bosslar 7 · Yapay zekâ 7 · Vuruş his
 Co-op 7 · Kararlılık 8 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 8 · Landing 8
 
 Puanlar kod okuması, denetimler ve başsız tarayıcı ekran görüntüleriyle verildi; gerçek cihazda oynanarak verilmedi.
+Dalga 13 (8 Ara 2026, sınıf teknikleri + takla pozu) sonrası tahmin, tam denetim turu yapılmadı: Ustalık 7 · Vuruş hissi 7 · Animasyon 7 · Bosslar 7 (Büyücü Arkan Mızrağı); diğerleri aynı.
 Önceki (dalga 10, 6 Ara 2026): Eğlence 7 · Ustalık 6 · Zorluk 5 · Bosslar 6 · YZ 7 · Vuruş 7 · Animasyon 6 · Görsel 6 ·
 Kamera 5 · Co-op 7 · Kararlılık 7 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 6 · Landing 8.
 
@@ -49,7 +50,7 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       %70 kırpıyor. Önce `FIGHT_STATS=1 npm run check:bossfight` ile kat kat tabloyu çıkar, sonra karar ver.
 - [ ] **Sade dil kuralı (sahibi, 8 Ara 2026)**: oyuncuya görünen etiketlerde Burst, DPS, CC, DoT, AoE gibi oyuncu kısaltmaları yok,
       bilmeyen de anlasın ("Anlık Hasar", "Sürekli Hasar", "Zehir ve Buz"; "Tank" kalabilir). 8 Ara 2026 taraması: `shared/` ve
-      `src/` metinlerinde İngilizce kısaltma kalmadı; silah tostundaki "SH" → "hasar". Açık soru: "Ulti" sözcüğü (HUD, ipuçları) kalsın mı?
+      `src/` metinlerinde İngilizce kısaltma kalmadı; silah tostundaki "SH" → "hasar". "Ulti" kalır (sahibi, 8 Ara 2026).
 - [ ] **Zemindeki soluk lekeler**: 5. katta (Dokuyucunun Evi) zeminde bulut gibi soluk örümcek ağı / çatlak desenleri pus gibi
       okunuyor (boyama zemin dokusunun kendi deseni olabilir, `public/art/` + `PaintedWorld`). Oda kenarına yakın açık renkli
       dikdörtgen bantlar (sis maskesi kenarı ya da ışık havuzu) da sert kenarlı.
