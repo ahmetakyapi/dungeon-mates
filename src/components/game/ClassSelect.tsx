@@ -632,19 +632,19 @@ export function ClassSelect({
 
             <SkillList key={`skills-${shown}`}>
               <SkillRow skill={classSkillIcon(shown, 'attack')} name="Temel Saldırı" tag="Üç Vuruşluk Zincir" color="var(--gu-parch)">
-                {skills.attack}. <strong className="text-[color:var(--gu-parch)]">{finisherFor(shown).name}</strong>: {finisherFor(shown).text}
+                {skills.attack}.
+                <span className="block"><strong className="text-[color:var(--gu-parch)]">{finisherFor(shown).name}</strong>: {finisherFor(shown).text}</span>
               </SkillRow>
               <SkillRow skill={classSkillIcon(shown, 'ability')} keyLabel={keyLabel(binds.ability)} name={skills.ability.name} color={stats.color}>{skills.ability.description}</SkillRow>
               <SkillRow skill={classSkillIcon(shown, 'secondary')} keyLabel={`${keyLabel(binds.skill2)} / Sağ Tık`} name={skills.secondary.name} color="#7fb4ff">{skills.secondary.description}</SkillRow>
-              <SkillRow skill={classSkillIcon(shown, 'ultimate')} keyLabel={keyLabel(binds.ultimate)} name={skills.ultimate.name} color="var(--gu-gold)">
-                {skills.ultimate.description} {ULTIMATE_LEVEL}. seviyede açılır.
+              <SkillRow skill={classSkillIcon(shown, 'ultimate')} keyLabel={keyLabel(binds.ultimate)} name={skills.ultimate.name} tag={`${ULTIMATE_LEVEL}. seviyede açılır`} color="var(--gu-gold)">
+                {skills.ultimate.description}
               </SkillRow>
               <SkillRow up icon={iconForEmoji(skills.passive.icon, 'shield')} tag="Pasif" name={skills.passive.name} color="var(--gu-dim)">{skills.passive.description}</SkillRow>
-              {/* Bağ + sınıf teknikleri in one row (1280×720 has no room for another); the full text opens on hover. */}
-              <SkillRow up icon="spark" tag="Bağ ve Teknikler" name={[CLASS_LINKS[shown].name, ...CLASS_TECHS[shown].map((t) => t.name)].join(' · ')} color="var(--gu-torch)">
-                {CLASS_LINKS[shown].text}
-                {CLASS_TECHS[shown].map((t) => (
-                  <span key={t.name}> <strong className="text-[color:var(--gu-parch)]">{t.name}</strong>: {t.text}</span>
+              {/* Bağ + sınıf teknikleri in one row (1280×720 has no room for another), one short line each. */}
+              <SkillRow up icon="spark" name="Bağ ve Teknikler" color="var(--gu-torch)">
+                {[CLASS_LINKS[shown], ...CLASS_TECHS[shown]].map((t) => (
+                  <span key={t.name} className="block"><strong className="text-[color:var(--gu-parch)]">{t.name}</strong>: {t.text}</span>
                 ))}
               </SkillRow>
             </SkillList>

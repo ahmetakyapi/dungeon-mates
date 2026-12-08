@@ -1103,7 +1103,9 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   .gu-cs-lede, .gu-cs-lore { display: none; }
   .gu-cs .gu-title--lg { font-size: 34px; }
   .gu-cs-skill-text { font-size: 14px; line-height: 1.4; }
-  .gu-cs-skills { gap: 10px 20px; }
+  .gu-cs-skills { gap: 8px 20px; }
+  /* The bars' caption gives its line to the skills (the deltas stay beside the numbers). */
+  .gu-cs-stats > p { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

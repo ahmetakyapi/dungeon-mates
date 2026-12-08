@@ -234,7 +234,7 @@ kartın kenarında dönen ışık. Ayrıntı panelinde sınıf renginde üst par
 "Hazırım" seçim yokken oyma bekleyen levha, seçilince nefes alır. Azaltılmış harekette animasyon yok.
 
 Kısa masaüstünde (≥1024 px, ≤780 px yükseklik; 1280×720) alt başlık ve sınıfın soy satırı gizlenir (soy satırı tanıtım
-satırının ipucunda), yetenekler kırpılmadan sığar; uzun ekranda kısa metinli sınıfın satırları boşluğu paylaşır
+satırının ipucunda), güç çubuklarının üst yazısı gizlenir, yetenekler kırpılmadan sığar (9 Ara 2026, sahibi: "açıklamalar çok uzun, kompakt ama net": yetenek, pasif, Bitiriş, bağ ve teknik metinleri tek kısa cümle; Bitiriş ve her bağ/teknik kendi satırında, ultinin açılış seviyesi başlıkta); uzun ekranda kısa metinli sınıfın satırları boşluğu paylaşır
 (`align-content: space-evenly`). Dik telefonda hazır çubuğu tek satır (not sarılır, düğme sabit).
 
 **Perde kartı** (`StoryBeats`): açıkken `hudBand.beat`; rehberin kenar işareti kart kalkana dek bekler (kartın üstüne

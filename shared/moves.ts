@@ -96,33 +96,33 @@ const BASE: Omit<FinisherDef, 'name' | 'text'> = {
 export const CHAIN_FINISHERS: Record<PlayerClass, FinisherDef> = {
   warrior: {
     ...BASE, name: 'Ağır Darbe',
-    text: 'Üçüncü savuruş öne atılır, geniş vurur ve sersemletir; sersemlemiş hedefe %30 fazla.',
+    text: 'Üçüncü savuruş öne atılır, geniş vurur ve sersemletir.',
     damageMult: 1.45, radiusMult: 1.25, lunge: 0.42, knockback: 9, stunTicks: 10, vsStunnedMult: 1.3,
   },
   mage: {
     ...BASE, name: 'Kıvılcım Dağılımı',
-    text: 'Üçüncü ateş topu daha sert çarpar ve iki yana kıvılcım saçar.',
+    text: 'Üçüncü ateş topu sert çarpar, iki yana kıvılcım saçar.',
     damageMult: 1.3, aoeMult: 1.2,
     shots: { count: 2, spread: 0.32, damageMult: 0.45, type: 'spark_bolt' },
   },
   archer: {
     ...BASE, name: 'Delici Ok',
-    text: 'Üçüncü ok daha hızlı uçar, iki düşmanı deler ve sert vurur.',
+    text: 'Üçüncü ok hızlı uçar, iki düşmanı deler.',
     damageMult: 1.45, pierce: 2, speedMult: 1.35, lifeMult: 1.15, knockback: 5,
   },
   healer: {
     ...BASE, name: 'Işık Kıvılcımı',
-    text: 'Üçüncü kutsal ok çarptığı yerde küçük bir ışık patlatır; dokunuş şifası iki katı.',
+    text: 'Üçüncü ok ışık patlatır, şifası iki kat.',
     damageMult: 1.3, burst: { radius: 1.5, damageMult: 0.55 }, healMult: 2,
   },
   rogue: {
     ...BASE, name: 'Çapraz Kesik',
-    text: 'Üçüncü kesik öne atılır ve geniş keser; Gölge İşareti taşıyan hedefi infaz eder.',
+    text: 'Üçüncü kesik öne atılıp geniş keser, işaretliyi infaz eder.',
     damageMult: 1.5, radiusMult: 1.2, lunge: 0.32, knockback: 4,
   },
   alchemist: {
     ...BASE, name: 'Kaynayan Şişe',
-    text: 'Üçüncü şişe daha geniş patlar; kendi asit ya da buz alanına düşerse alanı kaynatır.',
+    text: 'Üçüncü şişe geniş patlar, kendi alanına düşerse kaynatır.',
     damageMult: 1.5, aoeMult: 1.4, catalyze: true,
   },
 };
@@ -286,12 +286,12 @@ export const SKILL_LINKS = {
 
 /** Sınıfın yetenek bağlarının oyuncuya okunan özeti (sınıf seçimi, eğitim). */
 export const CLASS_LINKS: Record<PlayerClass, { name: string; text: string }> = {
-  warrior: { name: 'Savuşturma', text: 'Kalkanı darbe inmeden hemen önce kaldırırsan darbe savuşur, saldıranlar sersemler ve sıradaki vuruşun kritik Ağır Darbe olur. Kalkan açıkken Yer Sarsıntısı daha geniş vurur.' },
-  mage: { name: 'Arkan Sıçrayışı', text: 'Işınlanma Arkan Birikimi\'ni doldurur: çıktığın yerden atacağın ilk ateş topu güçlü olur.' },
-  archer: { name: 'Çakılı Hedef', text: 'Tuzağın yere çaktığı düşmana bütün okların %50 daha sert vurur, Ok Yağmuru ve Delici Salvo da dahil.' },
-  healer: { name: 'Işık Patlaması', text: 'Kutsal Kalkan darbeyi emerek kırılırsa patlar: çevredeki düşmanlara kutsal hasar verir ve onları sersemletir.' },
-  rogue: { name: 'Gölge İşareti', text: 'Gölge Adımı\'nın biçtiği düşmanlar işaretlenir. Çapraz Kesik ya da Bıçak Fırtınası işaretliyi infaz eder: %60 fazla hasar, Gölge Adımı\'nın beklemesi kısalır.' },
-  alchemist: { name: 'Kaynatma', text: 'Kaynayan Şişe ya da Buz Şişesi kendi asit havuzuna düşerse havuz kaynar: süresi uzar ve hemen sert bir kez vurur.' },
+  warrior: { name: 'Savuşturma', text: 'Darbeden hemen önce kalkan: saldıran sersemler, sıradaki vuruşun kritik olur.' },
+  mage: { name: 'Arkan Sıçrayışı', text: 'Işınlandıktan sonraki ilk ateş topu güçlü atıştır.' },
+  archer: { name: 'Çakılı Hedef', text: 'Tuzağa çakılı düşmana bütün okların %50 sert vurur.' },
+  healer: { name: 'Işık Patlaması', text: 'Kutsal Kalkan kırılınca patlar: çevreye hasar ve sersemletme.' },
+  rogue: { name: 'Gölge İşareti', text: 'Gölge Adımı işaretler, Bitiriş ya da ulti %60 sert infaz eder.' },
+  alchemist: { name: 'Kaynatma', text: 'Asidine düşen şişe havuzu kaynatır: süresi uzar, hemen sert vurur.' },
 };
 
 // ---------------------------------------------------------------------------
@@ -336,23 +336,23 @@ export const CLASS_TECH_TUNING = {
 /** Tekniklerin oyuncuya okunan özeti — sınıf seçimi ve Kodeks. Sırası: [ad, açıklama]. */
 export const CLASS_TECHS: Record<PlayerClass, ReadonlyArray<{ name: string; text: string }>> = {
   warrior: [
-    { name: 'Kalkan İtmesi', text: 'Kalkan Duvarı açıkken vurduğun Ağır Darbe düşmanı geri savurur ve uzun sersemletir.' },
+    { name: 'Kalkan İtmesi', text: 'Kalkan açıkken Ağır Darbe düşmanı savurur ve uzun sersemletir.' },
   ],
   rogue: [
-    { name: 'Vur-Kaç', text: 'Vurduktan hemen sonra takla atarsan taklanın beklemesinin yarısı geri gelir, Gölge Adımı da biraz kısalır.' },
-    { name: 'Arkadan Vuruş', text: 'Yüzü sana dönük olmayan düşmanı sırtından vurursan %30 fazla hasar verirsin.' },
+    { name: 'Vur-Kaç', text: 'Vurup hemen takla at: bekleme yarıya iner.' },
+    { name: 'Arkadan Vuruş', text: 'Sırtı sana dönük düşmana %30 fazla hasar.' },
   ],
   archer: [
-    { name: 'Sıçrama Atışı', text: 'Takla biterken attığın ilk ok iki düşmanı deler ve %35 sert vurur.' },
+    { name: 'Sıçrama Atışı', text: 'Takla biterken ilk ok iki düşmanı deler, %35 sert vurur.' },
   ],
   mage: [
-    { name: 'Erime', text: 'Buz Fırtınası\'yla üşüttüğün düşmana ateş topu çarparsa buz erir: vuruş çok daha sert iner.' },
-    { name: 'Arkan Mızrağı', text: 'Tek bir hedefle dövüşürken Arkan Birikimi\'nin büyük atışı patlamaz; içinden geçen, iki katından sert bir mızrak olur.' },
+    { name: 'Erime', text: 'Üşümüş düşmana ateş topu buzu eritir, sert vurur.' },
+    { name: 'Arkan Mızrağı', text: 'Tek hedefte güçlü atış delici mızrak olur, iki kat sert.' },
   ],
   alchemist: [
-    { name: 'Donmuş Asit', text: 'Kendi asit havuzunda duran düşmana Buz Şişesi atarsan asit buz tutar: düşmanlar tamamen donar, fiziksel vuruşla Kırılır.' },
+    { name: 'Donmuş Asit', text: 'Asit havuzundaki düşmana Buz Şişesi: tamamen donar.' },
   ],
   healer: [
-    { name: 'Kutsanmış Oklar', text: 'Şifa Dalgası\'ndan sonraki 2 saniye kutsal okların bir düşmanı deler ve %25 sert vurur: iyileştir, sonra saldır.' },
+    { name: 'Kutsanmış Oklar', text: 'Şifa Dalgası\'ndan sonra 2 sn oklar deler, %25 sert vurur.' },
   ],
 };
