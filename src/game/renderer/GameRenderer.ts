@@ -112,7 +112,7 @@ const LOW_TIER_CANVAS_DPR = 1.5;
 const BLOOM_SCALE = 0.25;
 
 // Damage number floating text
-type DamageNumberKind = 'damage' | 'heal' | 'gold' | 'critical' | 'fire' | 'ice' | 'poison' | 'holy' | 'label';
+type DamageNumberKind = 'damage' | 'hurt' | 'heal' | 'gold' | 'critical' | 'fire' | 'ice' | 'poison' | 'holy' | 'label';
 
 type DamageNumber = {
   x: number;
@@ -173,6 +173,8 @@ const HIT_TAGS: readonly string[] = Array.from({ length: 31 }, (_, i) => `x${i}`
 // Color palette per damage type — softened for eye comfort (lower saturation, less glow)
 const DMG_COLOR: Record<DamageNumberKind, { color: string; glow: string; prefix: string; suffix: string }> = {
   damage:   { color: '#f5f5f5', glow: 'rgba(245,245,245,0.4)',  prefix: '', suffix: '' },
+  // [dmg-hurt] Kahramanın aldığı hasar: kırmızı, verdiğin beyaz/sarı sayılardan bir bakışta ayrılır.
+  hurt:     { color: '#ff6b6b', glow: 'rgba(255,107,107,0.55)', prefix: '-', suffix: '' },
   critical: { color: '#fcd34d', glow: 'rgba(252,211,77,0.7)',   prefix: '', suffix: '!' },
   heal:     { color: '#86efac', glow: 'rgba(134,239,172,0.55)', prefix: '+', suffix: '' },
   gold:     { color: '#fde68a', glow: 'rgba(253,230,138,0.55)', prefix: '+', suffix: 'g' },
@@ -5304,7 +5306,7 @@ export class GameRenderer {
       } else {
         this.worldText.push(
           isLabel ? TextKind.Label : TextKind.Damage, x, y, size, dn.text,
-          pop && !isLabel ? '#ffffff' : dn.color, '#05060b', alpha, hitTag,
+          pop && !isLabel && dn.kind !== 'hurt' ? '#ffffff' : dn.color, dn.kind === 'hurt' ? '#3b0707' : '#05060b', alpha, hitTag,
         );
       }
 
@@ -6679,14 +6681,10 @@ export class GameRenderer {
           // Prefer server metadata; fallback to heuristic
           const isCritical = serverMeta?.isCrit ?? (diff > p.maxHp * 0.25);
           const dType = serverMeta?.damageType;
-          const kind: DamageNumberKind = isCritical ? 'critical'
-            : dType === 'fire' ? 'fire'
-            : dType === 'ice' ? 'ice'
-            : dType === 'poison' ? 'poison'
-            : dType === 'holy' ? 'holy'
-            : 'damage';
           // [dmg-clear] Beside the figure (left), drifting outward: on the body it hid the hero.
-          this.addDamageNumber(wx - HERO_NUM_SIDE, wy - 4, diff, false, kind, p.id, -0.7);
+          // [dmg-hurt] (9 Ara 2026, sahibi: "aldığım ve verdiğim hasar okunmuyor") Alınan hasar hep kırmızı (`hurt`;
+          // eskiden beyaz, verdiğin vuruşla aynıydı; kritik de sarı değil kırmızı). Arkadaşınki soluk.
+          this.addDamageNumber(wx - HERO_NUM_SIDE, wy - 4, diff, false, 'hurt', p.id, -0.7, p.id === localPlayerId ? 1 : 0);
           if (preset.particles) {
             this.particles.emitHit(wx, wy);
             this.particles.emitBloodSplatter(wx, wy + TILE_SIZE / 2);
@@ -6745,6 +6743,9 @@ export class GameRenderer {
     }
 
     const localP = state.players[localPlayerId];
+    let partySize = 0;
+    for (const _id in state.players) partySize++;
+    const partyOf1 = partySize <= 1;
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i];
       const prev = this.prevHp.get(m.id);
@@ -6777,7 +6778,9 @@ export class GameRenderer {
           const isBoss = m.type.startsWith('boss_');
           const ratio = diff / Math.max(1, m.maxHp);
           const pow = Math.min(1, (isBoss ? 0.35 + ratio * 8 : 0.4 + ratio * 2.2) + (isCrit ? 0.35 : 0));
-          const local = serverMeta?.sourceId !== undefined && serverMeta.sourceId === localPlayerId;
+          // [dmg-hurt] Kaynağı bilinmeyen vuruş (süreğen hasar, meta gelmeyen isabet) takımda başka kimse yokken
+          // senindir: eskiden soluk (0,74×, %72) çiziliyor, kendi vuruşun gri görünüyordu.
+          const local = serverMeta?.sourceId !== undefined ? serverMeta.sourceId === localPlayerId : partyOf1;
 
           const r = this.getReact(m.id, m.facing);
           // [hit-predict] The server confirming a predicted impact: the flinch,
