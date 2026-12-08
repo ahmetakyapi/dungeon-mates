@@ -65,6 +65,7 @@ export function useSound() {
   const playIceHit = useCallback((x?: number, y?: number) => getManager()?.playIceHit(x, y), [getManager]);
   const playPoisonHit = useCallback((x?: number, y?: number) => getManager()?.playPoisonHit(x, y), [getManager]);
   const playHolyHit = useCallback((x?: number, y?: number) => getManager()?.playHolyHit(x, y), [getManager]);
+  const playTechStrike = useCallback((kind: Parameters<SoundManager['playTechStrike']>[0], x?: number, y?: number) => getManager()?.playTechStrike(kind, x, y), [getManager]);
   const playComboTier = useCallback((tier: number) => getManager()?.playComboTier(tier), [getManager]);
   const playPlayerHurt = useCallback(() => getManager()?.playPlayerHurt(), [getManager]);
   const playMonsterHurt = useCallback((x?: number, y?: number) => getManager()?.playMonsterHurt(x, y), [getManager]);
@@ -107,7 +108,7 @@ export function useSound() {
   return useMemo(() => ({
     syncWithState, playWeaponSwing, playBlock, playMiss, playLootJingle, playUltimate, playUiHover, setMuted,
     playSwordSlash, playArrowShoot, playFireball, playHolyBolt, playDaggerSlash, playFlaskThrow,
-    playHit, playCriticalHit, playFireHit, playIceHit, playPoisonHit, playHolyHit, playComboTier,
+    playHit, playCriticalHit, playFireHit, playIceHit, playPoisonHit, playHolyHit, playComboTier, playTechStrike,
     playPlayerHurt, playMonsterHurt, playDeath,
     playLootPickup, playGoldPickup, playHealthPotion,
     playButtonClick, playMenuOpen, playMenuClose,
@@ -121,7 +122,7 @@ export function useSound() {
   }), [
     syncWithState, playWeaponSwing, playBlock, playMiss, playLootJingle, playUltimate, playUiHover, setMuted,
     playSwordSlash, playArrowShoot, playFireball, playHolyBolt, playDaggerSlash, playFlaskThrow,
-    playHit, playCriticalHit, playFireHit, playIceHit, playPoisonHit, playHolyHit, playComboTier,
+    playHit, playCriticalHit, playFireHit, playIceHit, playPoisonHit, playHolyHit, playComboTier, playTechStrike,
     playPlayerHurt, playMonsterHurt, playDeath,
     playLootPickup, playGoldPickup, playHealthPotion,
     playButtonClick, playMenuOpen, playMenuClose,

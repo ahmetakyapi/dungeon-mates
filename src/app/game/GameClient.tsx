@@ -52,12 +52,18 @@ import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
 import type { PlayerInput, GamePhase, PlayerState, Direction, GameState } from '../../../shared/types';
 import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, DODGE_COOLDOWN_TICKS, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
-import type { CosmeticId, PlayerClass } from '../../../shared/types';
+import type { CombatLabel, CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
 import { loadSettings, saveSettings, prefersReducedMotion, DEFAULT_SETTINGS, type GameSettings } from '@/lib/settings';
 import { cleanPlayerName, inviteUrl, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl } from '@/lib/player-name';
 import { isBound } from '@/lib/keybind-store';
+
+/** Teknik etiketinin sesi (`SoundManager.playTechStrike`); tabloda olmayan etiket eski sesiyle. */
+const TECH_SOUND: Partial<Record<CombatLabel, 'impact' | 'blade' | 'whoosh' | 'pierce' | 'frost' | 'steam'>> = {
+  shield_bash: 'impact', backstab: 'blade', hit_run: 'whoosh', leap_shot: 'pierce', lance: 'pierce',
+  blessed: 'pierce', frozen_acid: 'frost', melt: 'steam',
+};
 
 /** [predict] A server swing this soon after a predicted one was already voiced (ms). */
 const PREDICTED_SWING_MS = 400;
@@ -1298,6 +1304,7 @@ function GamePage() {
         // Hamleler: Kusursuz/Savuşturma ring from the hero's own state edge,
         // Kaynatma/Işık Patlaması from their zone; İnfaz lands like a crit.
         else if (ev.label === 'execute') sound.playCriticalHit(tx, ty);
+        else if (TECH_SOUND[ev.label]) sound.playTechStrike(TECH_SOUND[ev.label]!, tx, ty);
         else if (ev.label === 'parry') { if (ev.targetId !== playerId) sound.playBlock(tx, ty); }
         else if (ev.label !== 'perfect' && ev.label !== 'catalyst' && ev.label !== 'ward_burst') sound.playBlock(tx, ty);
         continue;
@@ -1319,6 +1326,8 @@ function GamePage() {
         const def = COMBAT_LABELS[ev.label];
         renderer.addCombatLabel(ev.targetId, def.text, def.color);
       }
+      // Sınıf tekniği isabetle birlikte gelirse (Erime) kendi tınısı da çalar.
+      if (ev.label && TECH_SOUND[ev.label]) sound.playTechStrike(TECH_SOUND[ev.label]!, tx, ty);
       // Elemental SFX — type-aware variation (skip heals, they have own pickup sound)
       if (ev.type === 'heal') continue;
       // Panned and attenuated by where the hit landed.

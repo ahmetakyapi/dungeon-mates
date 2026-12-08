@@ -928,6 +928,48 @@ export class SoundManager {
     this.done(v, Math.max(end, t + 0.4));
   }
 
+  /**
+   * Sınıf teknikleri (CLASS_TECHS): her tekniğin adı yazıldığında kendi tınısı —
+   * eskiden "Blok" sesini çalıyordu. kind: impact (Kalkan İtmesi), blade (Arkadan
+   * Vuruş), whoosh (Vur-Kaç), pierce (Sıçrama Atışı, Arkan Mızrağı, Kutsanmış Ok),
+   * frost (Donmuş Asit), steam (Erime).
+   */
+  playTechStrike(kind: 'impact' | 'blade' | 'whoosh' | 'pierce' | 'frost' | 'steam', x?: number, y?: number): void {
+    const v = this.begin('tech_' + kind, 110, { x, y, variation: 0.03 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    let end = t + 0.3;
+    if (kind === 'impact') {
+      transient(k, out, t, 0.5, 1400);
+      tone(k, out, t, 'sine', 95 * p, 38, 0.22, 0.5);
+      fm(k, out, t, 520 * p, 1.41, 3, 0.32, 0.16);
+      end = noise(k, out, t, 0.14, 0.26, 'lowpass', 900 * p, 0.7, 240);
+    } else if (kind === 'blade') {
+      transient(k, out, t, 0.32, 4200);
+      noise(k, out, t, 0.09, 0.28, 'bandpass', 5200 * p, 2.2, 1800);
+      fm(k, out, t + 0.01, 1800 * p, 2.76, 2, 0.18, 0.1);
+      end = tone(k, out, t + 0.02, 'triangle', 980 * p, 1960 * p, 0.1, 0.06);
+    } else if (kind === 'whoosh') {
+      end = noise(k, out, t, 0.2, 0.22, 'bandpass', 700 * p, 1.4, 3600, 0.03);
+      tone(k, out, t + 0.04, 'sine', 660 * p, 990 * p, 0.12, 0.05);
+    } else if (kind === 'pierce') {
+      transient(k, out, t, 0.24, 5000);
+      fm(k, out, t, 2400 * p, 3.5, 2.2, 0.26, 0.12);
+      end = tone(k, out, t, 'sine', 1200 * p, 3400 * p, 0.16, 0.08);
+      noise(k, out, t, 0.12, 0.12, 'highpass', 4500, 0.7);
+    } else if (kind === 'frost') {
+      transient(k, out, t, 0.26, 3800);
+      fm(k, out, t, 2900 * p, 3.7, 3.4, 0.4, 0.12);
+      fm(k, out, t + 0.06, 3700 * p, 3.7, 2.4, 0.32, 0.08);
+      end = noise(k, out, t, 0.3, 0.12, 'highpass', 6000, 0.8);
+    } else {
+      transient(k, out, t, 0.22, 2400);
+      tone(k, out, t, 'sine', 180 * p, 70, 0.16, 0.22);
+      end = noise(k, out, t + 0.02, 0.34, 0.2, 'bandpass', 2400 * p, 0.9, 7000, 0.02);
+    }
+    this.done(v, Math.max(end, t + 0.3));
+  }
+
   playFireHit(x?: number, y?: number): void {
     const v = this.begin('fireHit', 70, { x, y });
     if (!v) return;
