@@ -131,6 +131,7 @@ export class WorldText {
   /** Called at the start of every frame. */
   begin(zoom: number, cx: number, cy: number, ox = 0, oy = 0): void {
     this.n = 0;
+    this.guardOn = false;
     this.zoom = zoom;
     this.zcx = cx;
     this.zcy = cy;
@@ -157,6 +158,26 @@ export class WorldText {
     this.ox = ox;
     this.oy = oy;
   }
+
+  /**
+   * [tag-body] The local hero's figure (head to feet, same space as push): an
+   * ally's name pill that would sit on it is left out, like a quiet pill that
+   * would sit on another pill. Walking in a knot, a teammate's pill lay across
+   * your legs.
+   */
+  guardBody(x0: number, y0: number, x1: number, y1: number): void {
+    const z = this.zoom;
+    this.gL = z === 1 ? x0 - this.ox : this.zcx + (x0 - this.ox - this.zcx) * z;
+    this.gR = z === 1 ? x1 - this.ox : this.zcx + (x1 - this.ox - this.zcx) * z;
+    this.gT = z === 1 ? y0 - this.oy : this.zcy + (y0 - this.oy - this.zcy) * z;
+    this.gB = z === 1 ? y1 - this.oy : this.zcy + (y1 - this.oy - this.zcy) * z;
+    this.guardOn = true;
+  }
+  private guardOn = false;
+  private gL = 0;
+  private gR = 0;
+  private gT = 0;
+  private gB = 0;
 
   /**
    * Queue one string. `x, y` are logical coordinates in the space currently
@@ -387,6 +408,11 @@ export class WorldText {
       if (this.kind[i] !== TextKind.Tag || this.skip[i] || (this.flag[i] === 1) !== (k < n)) continue;
       const px = this.pxOf[i];
       const h = Math.round(px * 1.55);
+      if (this.flag[i] !== 1 && this.guardOn) {
+        const w = this.wOf[i];
+        const l = this.x[i] * kx - w / 2, t0 = this.y[i] * ky - h / 2;
+        if (l < this.gR * kx && l + w > this.gL * kx && t0 < this.gB * ky && t0 + h > this.gT * ky) { this.skip[i] = 1; continue; }
+      }
       if (this.flag[i] === 2) {
         // [tag-yield] A quiet ally pill (party fight) that would sit on another pill
         // is left out: lifted, it floated over the next hero's head. Its party-colour

@@ -254,7 +254,8 @@ halka (`PARTY_RING_COLORS`), ad etiketinin kenarı aynı renkte; yerel kahraman 
 (`ALLY_TAG_QUIET_*`) ve seviyesini bırakır, mana çubukları gizlenir; can çubuğu canı tam olan arkadaşta hiç çizilmez.
 Yerel kahramanınki değişmez. Sessiz arkadaş etiketi başka bir etikete binecekse yukarı itilmez, o karede çizilmez
 (`[tag-yield]`, 10 Ara 2026: itilen etiket yandaki kahramanın başına oturuyordu; ayaktaki parti halkası kimliği taşır);
-etiketler arasında önce yerel kahramanınki yerleşir.
+etiketler arasında önce yerel kahramanınki yerleşir. Arkadaşın etiketi yerel kahramanın figürüne (baştan ayağa, `WorldText.guardBody`) binecekse de çizilmez (`[tag-body]`,
+10 Ara 2026: takım topluca yürürken arkadaşın etiketi senin bacaklarının üstünde duruyordu).
 Yazı genişliği karede bir kez ölçülür (`WorldText.wOf`), yerleşim ve çizim onu okur (10 Ara 2026, bench: `flush` kendi süresi
 kalabalıkta yüksekti); HUD tostları ve öldürme akışında framer `layout` yok (her React çiziminde ölçüm yapıyordu).
 Pişirmede sol üstten sıcak kenar ışığı (`RIM_COLOR`) ve biraz daha parlak/doygun filtre (`ART_FILTER`): boyama

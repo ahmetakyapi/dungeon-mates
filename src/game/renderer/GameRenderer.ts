@@ -5117,6 +5117,8 @@ export class GameRenderer {
         this.tagPlayer[k] = player;
         this.tagSlot[k] = i;
       }
+      // [tag-body] Your figure, from just under your own pill to the feet: allies' pills give way to it.
+      if (isLocal) this.worldText.guardBody(sx + 3, sy - GAME_HEAD_ROOM - 2, sx + TILE_SIZE - 3, sy + TILE_SIZE);
       // [camera-party] A full-HP ally needs no bar; in a party fight allies' mana bars go too
       // (a teammate's mana is not yours to act on): four heroes read as four figures, not a stack of bars.
       if (isLocal || player.hp < player.maxHp) {
