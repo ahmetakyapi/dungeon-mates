@@ -446,7 +446,7 @@ section('Class links');
   const d = place(a, 2.0);
   p['abilityCooldownTicks'] = 0;
   tick(a, { ability: true, aim: 0 });
-  settle(a, 2);
+  settle(a, 7); // [dash-glide] the dash lands over a few ticks
   check('Gölge Adımı marks what it cuts', (d.state.markTicks ?? 0) > 0 && d.state.markBy === p.state.id, `${d.state.markTicks}`);
   // Real finisher on the marked dummy.
   const cdBefore = p['abilityCooldownTicks'] as number;

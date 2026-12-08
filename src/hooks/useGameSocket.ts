@@ -124,6 +124,8 @@ type UseGameSocketReturn = {
   retryConnection: () => void;
   // Talent & Shop
   shopOpenEvent: ShopOpenPayload | null;
+  /** [descent] "Yola Devam" pressed; the shop waits for the next floor. */
+  shopWaiting: boolean;
   levelUpEvent: { playerId: string; level: number } | null;
   floorModifiers: FloorModifier[];
   bossDialogue: { bossType: string; dialogue: string; phase: number } | null;
@@ -199,6 +201,8 @@ export function useGameSocket(): UseGameSocketReturn {
   const [ping, setPing] = useState(0);
   // Talent & Shop
   const [shopOpenEvent, setShopOpenEvent] = useState<ShopOpenPayload | null>(null);
+  /** [descent] This player pressed "Yola Devam"; the shop waits for the next floor. */
+  const [shopWaiting, setShopWaiting] = useState(false);
   const [levelUpEvent, setLevelUpEvent] = useState<{ playerId: string; level: number } | null>(null);
   const [floorModifiers, setFloorModifiers] = useState<FloorModifier[]>([]);
   const [bossDialogue, setBossDialogue] = useState<{ bossType: string; dialogue: string; phase: number } | null>(null);
@@ -414,6 +418,8 @@ export function useGameSocket(): UseGameSocketReturn {
     // Game events
     socket.on('game:phase_change', (data) => {
       setPhase(data.phase);
+      // [descent] The shop leaves with its phase (it stays up after "Yola Devam" until then).
+      if (data.phase !== 'shopping') { setShopOpenEvent(null); setShopWaiting(false); }
       // Yol oylaması dükkâna aittir: her faz değişiminde eskisi düşer, yenisi ardından gelir.
       setPathOffer(null);
     });
@@ -824,7 +830,9 @@ export function useGameSocket(): UseGameSocketReturn {
 
   const shopDone = useCallback(() => {
     socketRef.current?.emit('player:shop_done');
-    setShopOpenEvent(null);
+    setShopWaiting(true);
+    // [descent] The shop stays up until the next floor arrives (GameClient `shopWaiting`);
+    // closing it here flashed the old floor before the descent curtain.
   }, []);
 
   const setDifficulty = useCallback((next: DifficultyId) => {
@@ -922,6 +930,7 @@ export function useGameSocket(): UseGameSocketReturn {
     sendChat,
     retryConnection,
     shopOpenEvent,
+    shopWaiting,
     levelUpEvent,
     floorModifiers,
     bossDialogue,

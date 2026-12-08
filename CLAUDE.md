@@ -120,7 +120,7 @@ shared/        Server ↔ client'ın TEK ortak noktası. types.ts hepsini yenide
 server/        index.ts (Socket.IO), GameRoom.ts (oyun döngüsü, oda), *Director.ts (sistem kuralları),
                entities/ (Player, Monster, EnemyAI, ContentAI, BossAI, BossSignatures, BossPoise, MonsterNav, Projectile),
                dungeon/ (DungeonGenerator, SecretRooms), BotController, StateStream
-src/app/       page.tsx (landing), game/page.tsx (oyun), liderlik/, profil/, api/runs, kunye/, OG görselleri
+src/app/       page.tsx (landing), game/page.tsx (oyun), leaderboard/, profile/, api/runs, credits/, OG görselleri
 src/components/game/     Oyun içi ekranlar ve HUD (hud/, coop/, challenges/, codex/, floors/, ui/)
 src/components/landing/  Landing.tsx (kök), sections/, landing-data.ts, scene/, motion/
 src/hooks/     useGameSocket (tek socket), useGameLoop (tek rAF), useSound

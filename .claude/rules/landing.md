@@ -2,7 +2,7 @@
 paths:
   - "src/components/landing/**"
   - "src/app/page.tsx"
-  - "src/app/kunye/**"
+  - "src/app/credits/**"
   - "src/styles/landing.css"
 ---
 
@@ -19,7 +19,7 @@ paths:
   orantılı zaman çizgisi), Descent (sabitlenen 10 kat: perde dokusu geçişi, kat ve boss sırayla,
   derinlik göstergesi; final boss saklanır), Bosses (Karanmir sabitlenen sahne + boss/bekçi
   galerisi), Bestiary, Build (tılsım eli yelpazesi, set, evrim), Modes, Progress (mücadeleler,
-  rütbe, Kadim Kalıntılar), Finale (`PixelFire`, oyna paneli, kontroller, `/kunye`).
+  rütbe, Kadim Kalıntılar), Finale (`PixelFire`, oyna paneli, kontroller, `/credits`).
 - **Hero = karşılama ve ana menü** (`sections/HeroSection.tsx`): masaüstünde solda başlık, giriş metni,
   `PlayPanel` (isim → Oda Kur [kor, tek birincil] / Tek Oyna; çizginin altında kodla katılma), sağda
   **çerçeveli pencere** (`HeroScene framed`: oda çerçeveye kırpılır, dövüşün tamamı ortada, en büyük tam
@@ -70,3 +70,9 @@ paths:
 - Kaydırmaya bağlı efektler yalnız transform/opacity; her karede `clip-path` ve kaydırmada
   sayfa state'i güncellemek yok (değerler motion value / doğrudan DOM yazımıyla, menü zemini
   IntersectionObserver ile değişir).
+
+**Adresler** (`[clean-urls]`, 8 Ara 2026; sahibi: "pathleri tutarlı yapalım, İngilizce kullanalım"): yollar İngilizce (`/game`,
+`/leaderboard`, `/profile/[id]`, `/credits`); eski Türkçe yollar `next.config.js` → `redirects` ile kalıcı yönlenir. Oyun adresi isim
+taşımaz: `/game?mode=solo`, `/game?room=KOD` (`room=new` kurar). İsim `lib/player-name.ts` kaydında; açılış formundan giren sekme
+`joinGameUrl` ile oturum bileti alır (`hasRoomEntry`), oyun sayfası tekrar sormadan katılır, yenileme aynı odaya döner. Bileti olmayan
+`?room=KOD` davet sayılır (isim sorulur). Eski `&name=` bağlantıları bir kez okunur ve adres çubuğundan silinir.

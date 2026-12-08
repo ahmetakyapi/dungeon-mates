@@ -3,7 +3,7 @@
 //
 // Hesap yok: her cihaz ilk açılışta bir nanoid alır ve localStorage'da tutar.
 // Sınıf seçiminde sunucuya gider, sunucu doğrulayıp sefer özetine yazar
-// (`PlayerRunStats.profileId`). Profil sayfası `/profil/<kimlik>`.
+// (`PlayerRunStats.profileId`). Profil sayfası `/profile/<kimlik>`.
 // ==========================================
 
 import { nanoid } from 'nanoid';
@@ -33,5 +33,5 @@ export function getProfileId(): string {
 }
 
 export function profilePath(id: string = getProfileId()): string {
-  return `/profil/${id}`;
+  return `/profile/${id}`;
 }

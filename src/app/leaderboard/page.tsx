@@ -18,8 +18,8 @@ import { OG_BASE } from '@/lib/site-meta';
 export const metadata: Metadata = {
   title: 'Liderlik Tablosu',
   description: 'Zindanın en derine inenleri, en çok canavar devirenleri ve en hızlı zaferleri. Sayıları oyun sunucusu tutar.',
-  alternates: { canonical: '/liderlik' },
-  openGraph: { ...OG_BASE, url: '/liderlik', title: 'Liderlik Tablosu' },
+  alternates: { canonical: '/leaderboard' },
+  openGraph: { ...OG_BASE, url: '/leaderboard', title: 'Liderlik Tablosu' },
 };
 
 type Props = { searchParams: Record<string, string | string[] | undefined> };
@@ -29,10 +29,10 @@ type Filter = { board: BoardId; mode: GameModeId; difficulty: DifficultyId | nul
 const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
 function readFilter(sp: Props['searchParams']): Filter {
-  const board = first(sp.tablo);
-  const mode = first(sp.mod);
-  const diff = first(sp.zorluk);
-  const range = first(sp.zaman);
+  const board = first(sp.board ?? sp.tablo);
+  const mode = first(sp.mode ?? sp.mod);
+  const diff = first(sp.difficulty ?? sp.zorluk);
+  const range = first(sp.range ?? sp.zaman);
   return {
     board: isBoardId(board) ? board : 'score',
     mode: isGameModeId(mode) ? mode : DEFAULT_MODE,
@@ -44,12 +44,12 @@ function readFilter(sp: Props['searchParams']): Filter {
 function hrefFor(f: Filter, patch: Partial<Filter>): string {
   const n = { ...f, ...patch };
   const q = new URLSearchParams();
-  if (n.board !== 'score') q.set('tablo', n.board);
-  if (n.mode !== DEFAULT_MODE) q.set('mod', n.mode);
-  if (n.difficulty) q.set('zorluk', n.difficulty);
-  if (n.range !== 'all') q.set('zaman', n.range);
+  if (n.board !== 'score') q.set('board', n.board);
+  if (n.mode !== DEFAULT_MODE) q.set('mode', n.mode);
+  if (n.difficulty) q.set('difficulty', n.difficulty);
+  if (n.range !== 'all') q.set('range', n.range);
   const s = q.toString();
-  return s ? `/liderlik?${s}` : '/liderlik';
+  return s ? `/leaderboard?${s}` : '/leaderboard';
 }
 
 const RANGE_LABEL: Record<TimeRange, string> = { week: 'Bu Hafta', all: 'Tüm Zamanlar' };
@@ -124,7 +124,7 @@ export default async function LeaderboardPage({ searchParams }: Props) {
                   <Icon name={CLASS_ICON[e.playerClass] ?? 'sword'} size={22} />
                 </span>
                 <span className="rec-who">
-                  <Link href={`/profil/${e.profileId}`} className="rec-name">{e.name}</Link>
+                  <Link href={`/profile/${e.profileId}`} className="rec-name">{e.name}</Link>
                   <span className="rec-meta">
                     {className(e.playerClass)}
                     {f.board === 'lifetime' ? ` · ${e.partySize} sefer` : ` · ${partyLabel(e.partySize)}`}

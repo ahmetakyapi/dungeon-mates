@@ -20,8 +20,8 @@ paths:
   - "src/components/game/codex/**"
   - "src/components/records/**"
   - "src/components/game/ModePicker.tsx"
-  - "src/app/liderlik/**"
-  - "src/app/profil/**"
+  - "src/app/leaderboard/**"
+  - "src/app/profile/**"
   - "src/app/api/**"
   - "scripts/mode-check.ts"
   - "scripts/challenge-check.ts"
@@ -93,7 +93,7 @@ tek bağlantı: oyun içi izleyici, bildirim, özeti işleme, unvanı bildirme),
 (`components/records/RunLeaderboardResult.tsx`) yalnız `{ runId, profileId }` POST eder, `/api/runs` özeti oyun
 sunucusundan okuyup idempotent yazar (`src/lib/leaderboard-store.ts`, ON CONFLICT DO NOTHING; ulaşılamazsa 202, istemci
 bir kez yeniden dener). Botlar ve profilsizler satır almaz, kat geçilmemiş sefer sayılmaz. Tablolar `runs` +
-`run_players` ilk kullanımda kurulur (`src/lib/db.ts`). Sayfalar `/liderlik` (tablo/mod/zorluk/zaman süzgeci, okumalar
-`src/lib/leaderboard-cache.ts` ile 60 sn önbellek) ve `/profil/[id]` (`/profil` yerel profile yönlendirir); stiller
+`run_players` ilk kullanımda kurulur (`src/lib/db.ts`). Sayfalar `/leaderboard` (süzgeç anahtarları `board`/`mode`/`difficulty`/`range`; eski Türkçe anahtarlar da okunur, okumalar
+`src/lib/leaderboard-cache.ts` ile 60 sn önbellek) ve `/profile/[id]` (`/profile` yerel profile yönlendirir; eski `/liderlik`, `/profil`, `/credits` `next.config.js`'te kalıcı yönlenir); stiller
 `styles/records.css`, girişler `RecordsLinks` (lobi, oyun sonu) ve landing `HeroMenu`. Oyun sonu tablosu
 (`RunSummaryPanel`) herkesin satırını sunucu sayaçlarıyla gösterir. Değişiklikten sonra `npm run check:leaderboard`.

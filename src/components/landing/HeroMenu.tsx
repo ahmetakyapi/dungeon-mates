@@ -101,7 +101,7 @@ export function HeroMenu({ className = '', label = 'Oyun menüsü' }: { classNam
   const challenges = useChallenges();
   const codex = useCodex();
   const [open, setOpen] = useState<'challenges' | 'codex' | null>(null);
-  const [href, setHref] = useState('/profil');
+  const [href, setHref] = useState('/profile');
   const [me, setMe] = useState<Me | null>(null);
   const close = useCallback(() => setOpen(null), []);
 
@@ -149,7 +149,7 @@ export function HeroMenu({ className = '', label = 'Oyun menüsü' }: { classNam
           side={rank && <span className="lp-menu-pill">Seviye {rank.level}</span>}
         />
         <Cell
-          glyph="podium" name="Liderlik Tablosu" href="/liderlik"
+          glyph="podium" name="Liderlik Tablosu" href="/leaderboard"
           desc="Zindanın en derine inenleri ve en hızlı zaferler"
         />
       </ul>

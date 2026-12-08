@@ -57,7 +57,7 @@ export function PlayPanel({ state, idPrefix, onStoke }: {
     const clean = cleanPlayerName(name);
     if (!clean) { fail({ field: 'name', text: 'Tek oynamak için önce bir isim yaz.' }); return; }
     savePlayerName(clean);
-    navigate(soloGameUrl(clean), { label: 'Zindana iniliyor', edge: EMBER });
+    navigate(soloGameUrl(), { label: 'Zindana iniliyor', edge: EMBER });
   }, [name, navigate, fail]);
 
   const createRoom = useCallback(() => {

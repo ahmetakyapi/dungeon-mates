@@ -115,10 +115,14 @@ const PIERCING_VOLLEY_PIERCE = 2;
 const ROGUE_BASE_CRIT = 0.15;
 /** Fırsat Vuruşu: damage multiplier against a monster that is winding up, recovering or staggered. */
 export const ROGUE_OPPORTUNITY_MULT = PASSIVE_TUNING.rogue.mult;
-const SHADOW_STEP_DISTANCE = 3.6;   // tiles
+const SHADOW_STEP_DISTANCE = 3.2;   // tiles (3.6 read as a teleport, owner 8 Dec 2026)
 const SHADOW_STEP_STEP = 0.2;       // wall-march resolution
 const SHADOW_STEP_WIDTH = 0.85;     // half-width of the cut along the path
 const SHADOW_STEP_IFRAME_TICKS = 8; // 0.4s
+/** [dash-glide] Gölge Adımı travels over this many ticks instead of landing in one (smooth, readable). */
+const SHADOW_STEP_GLIDE_TICKS = 5;
+/** [dash-glide] A melee swing's step into the hit, spread over ticks. */
+const LUNGE_GLIDE_TICKS = 1;
 const SHADOW_STEP_MANA = 12;
 const BLADE_STORM_KNIVES = 12;
 const BLADE_STORM_PIERCE = 2;
@@ -269,6 +273,14 @@ export class Player {
   private ultimateCooldownTicks: number;
   private immunityTicks: number;
   private abilityActiveTicks: number;
+  /** [dash-glide] Gölge Adımı in flight: ticks left and the end point. */
+  private dashTicks = 0;
+  private dashToX = 0;
+  private dashToY = 0;
+  /** Soft glide (a swing's step): walking and actions go on meanwhile. */
+  private dashSoft = false;
+  private dashVX = 0;
+  private dashVY = 0;
   private speedBoostMultiplier: number;
   private speedBoostTicks: number;
   private slowMultiplier: number;
@@ -448,6 +460,20 @@ export class Player {
     this.state.knockbackVx = (dirX / mag) * strength;
     this.state.knockbackVy = (dirY / mag) * strength;
     this.state.knockbackTicks = ticks;
+  }
+
+  /** [dash-glide] Travel to (x, y) over `ticks` server ticks; walking waits meanwhile. */
+  private startGlide(x: number, y: number, ticks: number, soft = false): void {
+    this.dashToX = x;
+    this.dashToY = y;
+    this.dashVX = (x - this.state.position.x) / ticks;
+    this.dashVY = (y - this.state.position.y) / ticks;
+    this.dashTicks = ticks;
+    this.dashSoft = soft;
+    if (soft) return;
+    this.state.knockbackTicks = ticks;
+    this.state.knockbackVx = 0;
+    this.state.knockbackVy = 0;
   }
 
   /** Apply hit-stop — freeze entity briefly for "weight" feel */
@@ -744,6 +770,32 @@ export class Player {
       return null;
     }
 
+    // [dash-glide] Gölge Adımı glides to its end point; walking waits. The knockback
+    // counter rides along so the client's prediction holds and draws the server's path.
+    if (this.dashTicks > 0 && Math.abs(this.dashToX - this.state.position.x) + Math.abs(this.dashToY - this.state.position.y) > SHADOW_STEP_DISTANCE * 2) {
+      this.dashTicks = 0; // moved elsewhere meanwhile (new floor, respawn): drop the glide
+    }
+    if (this.dashTicks > 0) {
+      const vx = this.dashVX, vy = this.dashVY;
+      if (this.dashSoft) {
+        // The swing's step goes on beside the walk: axis by axis, never into a wall.
+        if (!this.collidesWithWall(this.state.position.x + vx, this.state.position.y, tiles)) this.state.position.x += vx;
+        if (!this.collidesWithWall(this.state.position.x, this.state.position.y + vy, tiles)) this.state.position.y += vy;
+      } else {
+        this.state.position.x += vx;
+        this.state.position.y += vy;
+      }
+      this.dashTicks--;
+      if (!this.dashSoft) {
+        this.state.velocity.x = vx;
+        this.state.velocity.y = vy;
+        this.state.knockbackTicks = this.dashTicks;
+        this.tickCombo(currentTick);
+        return null;
+      }
+      // A swing's step (soft): input still counts — a roll, a turn, the next swing.
+    }
+
     // Knockback tick — apply velocity and decay
     if (this.state.knockbackTicks > 0) {
       this.state.knockbackTicks--;
@@ -935,10 +987,13 @@ export class Player {
           if (aimDir && MELEE_WEAPON_KINDS.has(this.getWeapon().kind)
             && (this.state.class === 'warrior' || this.state.class === 'rogue')) {
             const lunge = finisher ? Math.max(MELEE_LUNGE, finisherFor(this.state.class, this.state.weapon).lunge) : MELEE_LUNGE;
-            const lx = this.state.position.x + aimDir.x * lunge;
-            const ly = this.state.position.y + aimDir.y * lunge;
-            if (!this.collidesWithWall(lx, this.state.position.y, tiles)) this.state.position.x = lx;
-            if (!this.collidesWithWall(this.state.position.x, ly, tiles)) this.state.position.y = ly;
+            let tx = this.state.position.x, ty = this.state.position.y;
+            const lx = tx + aimDir.x * lunge;
+            const ly = ty + aimDir.y * lunge;
+            if (!this.collidesWithWall(lx, ty, tiles)) tx = lx;
+            if (!this.collidesWithWall(tx, ly, tiles)) ty = ly;
+            // [dash-glide] The step glides in over two ticks instead of a snap.
+            this.startGlide(tx, ty, LUNGE_GLIDE_TICKS, true);
           }
         }
       }
@@ -1774,8 +1829,8 @@ export class Player {
           x += dir.x * SHADOW_STEP_DISTANCE;
           y += dir.y * SHADOW_STEP_DISTANCE;
         }
-        this.state.position.x = x;
-        this.state.position.y = y;
+        // [dash-glide] Not a jump: the hero travels there over SHADOW_STEP_GLIDE_TICKS.
+        this.startGlide(x, y, SHADOW_STEP_GLIDE_TICKS);
         this.immunityTicks = Math.max(this.immunityTicks, SHADOW_STEP_IFRAME_TICKS);
         this.abilityActiveTicks = SHADOW_STEP_IFRAME_TICKS;
         this.abilityCooldownTicks = ABILITY_MAX_COOLDOWNS.rogue;
@@ -1783,7 +1838,7 @@ export class Player {
         // dodge it cancels the cooldown and keeps the chain going.
         this.cancelTick = this.tickNow;
         // A dash cancels whatever was shoving the player around.
-        this.state.knockbackTicks = 0;
+        this.state.knockbackTicks = SHADOW_STEP_GLIDE_TICKS;
         this.state.knockbackVx = 0;
         this.state.knockbackVy = 0;
         return {

@@ -56,7 +56,7 @@ import type { CombatLabel, CosmeticId, PlayerClass } from '../../../shared/types
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
 import { loadSettings, saveSettings, prefersReducedMotion, DEFAULT_SETTINGS, type GameSettings } from '@/lib/settings';
-import { cleanPlayerName, inviteUrl, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl } from '@/lib/player-name';
+import { cleanPlayerName, hasRoomEntry, inviteUrl, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl } from '@/lib/player-name';
 import { isBound } from '@/lib/keybind-store';
 
 /** Teknik etiketinin sesi (`SoundManager.playTechStrike`); tabloda olmayan etiket eski sesiyle. */
@@ -161,7 +161,26 @@ function GamePage() {
   const { navigate } = useTransitionRouter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const roomParam = searchParams.get('room');
-  const nameParam = searchParams.get('name');
+  // [clean-urls] The URL carries no name: an old link's `name` is still read once, otherwise the
+  // remembered name — for a room only when this tab entered it from the landing (`hasRoomEntry`).
+  // Resolved after mount (storage is not there on the server), then the join effect runs.
+  const [nameParam, setNameParam] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    const legacy = cleanPlayerName(searchParams.get('name') ?? '');
+    if (legacy && roomParam) {
+      // Old link with a name: remember it and drop it from the address bar.
+      window.history.replaceState(window.history.state, '', joinGameUrl(roomParam, legacy));
+    } else if (legacy && modeParam === 'solo') {
+      savePlayerName(legacy);
+      window.history.replaceState(window.history.state, '', soloGameUrl());
+    }
+    const stored = loadPlayerName();
+    if (legacy) setNameParam(legacy);
+    else if (modeParam === 'solo') setNameParam(stored || null);
+    else setNameParam(hasRoomEntry(roomParam) && stored ? stored : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const nameReady = nameParam !== undefined;
   const modeParam = searchParams.get('mode');
 
   const {
@@ -202,6 +221,7 @@ function GamePage() {
     reconnectAttempt,
     retryConnection,
     shopOpenEvent,
+    shopWaiting,
     levelUpEvent,
     floorModifiers,
     bossDialogue,
@@ -290,12 +310,12 @@ function GamePage() {
   const [copied, setCopied] = useState(false);
   const [linkShared, setLinkShared] = useState<'copied' | 'shared' | null>(null);
   // An invite link carries only the room code; the name is asked for here.
-  const isInvite = !!roomParam && roomParam !== 'new' && !nameParam && modeParam !== 'solo';
+  const isInvite = nameReady && !!roomParam && roomParam !== 'new' && !nameParam && modeParam !== 'solo';
   const [inviteName, setInviteName] = useState<string | null>(null);
   // Solo needs a name too: a link without one (and no remembered name) asks first.
   const [soloName, setSoloName] = useState<string | null>(null);
-  const soloNeedsName = modeParam === 'solo' && !cleanPlayerName(nameParam ?? '');
-  const awaitingName = (isInvite && inviteName === null) || (soloNeedsName && soloName === null && !loadPlayerName());
+  const soloNeedsName = nameReady && modeParam === 'solo' && !nameParam;
+  const awaitingName = (isInvite && inviteName === null) || (soloNeedsName && soloName === null);
   const [roomEntryFlash, setRoomEntryFlash] = useState<{ roomId: number; roomNum: number; total: number } | null>(null);
   const [showRoomCleared, setShowRoomCleared] = useState(false);
   const previousPhaseRef = useRef<GamePhase | null>(null);
@@ -400,11 +420,12 @@ function GamePage() {
     showFps: settings.showFps,
   });
 
-  // Auto-join or create room on mount
+  // Auto-join or create room once the name is resolved
   useEffect(() => {
+    if (!nameReady) return;
     // Solo mode
     if (modeParam === 'solo') {
-      const name = cleanPlayerName(nameParam ?? '') || loadPlayerName();
+      const name = nameParam ?? '';
       // No name anywhere: the prompt below asks, then handleSoloName starts the run.
       if (name) createSoloRoom(name, Number(searchParams.get('bots')) || 0);
       return;
@@ -418,23 +439,21 @@ function GamePage() {
       return;
     }
 
-    savePlayerName(nameParam);
     if (roomParam === 'new') {
       createRoom(nameParam);
     } else if (roomParam) {
       joinRoom(roomParam, nameParam);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [nameReady]);
 
   const handleInviteJoin = useCallback((name: string) => {
     if (!roomParam) return;
     const code = roomParam.toUpperCase();
-    savePlayerName(name);
     setInviteName(name);
+    // Saves the name and a tab ticket: a reload rejoins the same room under the same name.
+    joinGameUrl(code, name);
     joinRoom(code, name);
-    // Keep a reload in the same room under the same name.
-    window.history.replaceState(window.history.state, '', joinGameUrl(code, name));
   }, [roomParam, joinRoom]);
 
   const handleSoloName = useCallback((name: string) => {
@@ -501,7 +520,9 @@ function GamePage() {
     } as const;
 
     const msg = LOADING_MESSAGES[phase];
-    if (msg) {
+    // [descent] Out of the shop the floor transition (descent film) is the one curtain;
+    // the extra "Zindan hazırlanıyor" screen after it read as a second load.
+    if (msg && prevPhase !== 'shopping') {
       setLoadingMessage(msg);
       setShowLoading(true);
       const timer = setTimeout(() => setShowLoading(false), 2000);
@@ -1221,11 +1242,11 @@ function GamePage() {
   const handlePlayAgain = useCallback(() => {
     if (isSolo) {
       // Restart solo under the same name
-      window.location.href = soloGameUrl(nameParam ?? undefined);
+      window.location.href = soloGameUrl();
     } else {
       navigate('/', EXIT_TO_MENU);
     }
-  }, [navigate, isSolo, nameParam]);
+  }, [navigate, isSolo]);
 
   const handleMainMenu = useCallback(() => {
     navigate('/', EXIT_TO_MENU);
@@ -1501,8 +1522,8 @@ function GamePage() {
   }, [setShowFps, showFps]);
 
   const handlePauseRestart = useCallback(() => {
-    window.location.href = soloGameUrl(nameParam ?? undefined);
-  }, [nameParam]);
+    window.location.href = soloGameUrl();
+  }, []);
 
   const handlePauseLeave = useCallback(() => {
     navigate('/', EXIT_TO_MENU);
@@ -1951,6 +1972,8 @@ function GamePage() {
           onBuy={buyItem}
           onReroll={rerollShop}
           onContinue={shopDone}
+          waiting={shopWaiting}
+          waitingForTeam={humans > 1}
           pathChoice={pathOffer ? (
             <PathChoice offer={pathOffer} playerId={playerId} players={gameState?.players ?? {}} onPick={pickPath} />
           ) : undefined}

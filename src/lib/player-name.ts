@@ -31,13 +31,32 @@ export function savePlayerName(name: string): void {
   try { localStorage.setItem(STORAGE_KEY, clean); } catch { /* private mode */ }
 }
 
-/** A solo run; with no name the game page asks for one (no run starts nameless). */
-export function soloGameUrl(name = loadPlayerName()): string {
-  return name ? `/game?mode=solo&name=${encodeURIComponent(name)}` : '/game?mode=solo';
+/**
+ * [clean-urls] Game URLs carry no name (8 Dec 2026, owner: "?mode=solo&name=Kahraman …
+ * pathleri tutarlı yapalım"). The name lives in storage; a tab that entered a room
+ * from the landing form keeps a session ticket for that room, so the game page joins
+ * at once instead of asking again, and a reload rejoins the same room.
+ */
+const ENTRY_KEY = 'dungeon-mates-entry';
+
+/** A solo run; with no remembered name the game page asks for one. */
+export function soloGameUrl(): string {
+  return '/game?mode=solo';
 }
 
+/** Saves the name, marks this tab as entering `roomCode` ('new' = create) and gives its URL. */
 export function joinGameUrl(roomCode: string, name: string): string {
-  return `/game?room=${encodeURIComponent(roomCode)}&name=${encodeURIComponent(name)}`;
+  savePlayerName(name);
+  const room = roomCode === 'new' ? 'new' : roomCode.toUpperCase();
+  try { sessionStorage.setItem(ENTRY_KEY, room); } catch { /* private mode */ }
+  return `/game?room=${encodeURIComponent(room)}`;
+}
+
+/** True when this tab came in through the landing form (or joined) for this room. */
+export function hasRoomEntry(roomCode: string | null): boolean {
+  if (!roomCode) return false;
+  const room = roomCode === 'new' ? 'new' : roomCode.toUpperCase();
+  try { return sessionStorage.getItem(ENTRY_KEY) === room; } catch { return false; }
 }
 
 /** What an invite carries: the room only — the friend picks their own name. */

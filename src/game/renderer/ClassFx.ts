@@ -29,7 +29,7 @@ import {
   emitBlink, emitEmber, emitFrostBurst, emitPuff, emitQuake, emitSmokeBurst, emitSnareSnap, emitWard, emitWardBreak,
 } from './SkillFx';
 
-type PlayerTrack = { x: number; y: number; ability: boolean; ult: number; barrier: number; focus: number };
+type PlayerTrack = { x: number; y: number; ability: boolean; ult: number; barrier: number; focus: number; dashing: boolean; dashX: number; dashY: number };
 type FlaskTrack = { x: number; y: number; seen: number };
 type ZoneTrack = { x: number; y: number; radius: number; kind: GroundZoneKind; seen: number; phase: number };
 /** `skin` / `weapon`: the rogue's own look and weapon, so the afterimage matches the hero. */
@@ -102,7 +102,7 @@ export class ClassFx {
       const p = players[i];
       let track = this.players.get(p.id);
       if (!track) {
-        track = { x: p.position.x, y: p.position.y, ability: p.abilityActive, ult: p.ultimateCooldownTicks, barrier: p.barrierHp ?? 0, focus: p.focus ?? 0 };
+        track = { x: p.position.x, y: p.position.y, ability: p.abilityActive, ult: p.ultimateCooldownTicks, barrier: p.barrierHp ?? 0, focus: p.focus ?? 0, dashing: false, dashX: 0, dashY: 0 };
         this.players.set(p.id, track);
         continue;
       }
@@ -129,8 +129,16 @@ export class ClassFx {
       }
       track.focus = focus;
       if (p.class === 'rogue' && p.alive) {
+        // [dash-glide] The server now glides the dash over a few ticks: sound and lean on the
+        // first one, the afterimage trail once it has landed (from where it started).
+        if (track.dashing && (p.knockbackTicks ?? 0) <= 0) {
+          track.dashing = false;
+          this.spawnDash(track.dashX, track.dashY, p.position.x, p.position.y, p.facing, particlesOn, cosmeticIndex(p.class, p.cosmetic), p.weapon);
+        }
         if (p.abilityActive && !track.ability) {
-          this.spawnDash(track.x, track.y, p.position.x, p.position.y, p.facing, particlesOn, cosmeticIndex(p.class, p.cosmetic), p.weapon);
+          track.dashing = true;
+          track.dashX = track.x;
+          track.dashY = track.y;
           this.sound()?.playShadowStep(p.position.x, p.position.y);
           if (p.id === localPlayerId) {
             // [dash-feel] The view leans the way the rogue went (a punch, not a rattle).

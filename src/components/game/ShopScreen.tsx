@@ -22,11 +22,15 @@ type ShopScreenProps = {
   onContinue: () => void;
   /** Tezgâhın üstünde: sonraki katın yol oylaması (floors/PathChoice). */
   pathChoice?: ReactNode;
+  /** [descent] "Yola Devam" pressed: the shop stays up (no flash of the old floor) until the next floor comes. */
+  waiting?: boolean;
+  /** Co-op: others are still shopping. */
+  waitingForTeam?: boolean;
 };
 
 const SHOP_SECONDS = 30;
 
-export function ShopScreen({ items, playerGold, playerLevel, playerClass, playerWeapon, floor, rerollCost, onBuy, onReroll, onContinue, pathChoice }: ShopScreenProps) {
+export function ShopScreen({ items, playerGold, playerLevel, playerClass, playerWeapon, floor, rerollCost, onBuy, onReroll, onContinue, pathChoice, waiting = false, waitingForTeam = false }: ShopScreenProps) {
   const [gold, setGold] = useState(playerGold);
   const [purchasedIds, setPurchasedIds] = useState<Set<string>>(new Set());
   const [timer, setTimer] = useState(SHOP_SECONDS);
@@ -40,14 +44,14 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
     const interval = setInterval(() => {
       setTimer((prev) => {
         if (prev <= 1) {
-          onContinue();
+          if (!waiting) onContinue();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [onContinue]);
+  }, [onContinue, waiting]);
 
   const handleBuy = useCallback((item: ShopItem) => {
     if (gold < item.cost) return;
@@ -142,7 +146,9 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
             Tezgâhı Yenile
             <span className="gu-num flex items-center gap-1 text-[15px]"><Icon name="coin" size={16} />{formatCount(rerollCost)}</span>
           </Button>
-          <Button variant="ember" className="max-sm:flex-1" onClick={onContinue}>Yola Devam</Button>
+          <Button variant="ember" className="max-sm:flex-1" onClick={onContinue} disabled={waiting}>
+            {waiting ? (waitingForTeam ? 'Takım Bekleniyor' : 'Aşağı İniliyor') : 'Yola Devam'}
+          </Button>
         </footer>
       </Panel>
     </Modal>

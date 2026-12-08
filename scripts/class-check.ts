@@ -229,8 +229,10 @@ console.log('— Haydut —');
   p.state.facing = 'right';
   const res = p.useAbility([{ position: inPath.state.position, alive: true }], 0, tiles);
   ok(res?.type === 'shadow_step', 'ability is shadow_step');
+  // [dash-glide] The dash travels over a few ticks.
+  for (let i = 1; i <= 6; i++) p.processInput(idleInput(), tiles, i, []);
   if (res?.type === 'shadow_step') {
-    ok(Math.abs(p.state.position.x - 13.6) < 0.25 && Math.abs(p.state.position.y - 10) < 0.01, `dashes ~3.6 tiles (x=${p.state.position.x.toFixed(2)})`);
+    ok(Math.abs(res.to.x - p.state.position.x) < 0.01 && Math.abs(p.state.position.x - 13.2) < 0.25 && Math.abs(p.state.position.y - 10) < 0.01, `dashes ~3.2 tiles over a few ticks (x=${p.state.position.x.toFixed(2)})`);
     room.skills.resolveAbility(p, res);
     ok(room.hits.some((h) => h.monsterId === inPath.state.id), 'monster in the path is hit');
     ok(!room.hits.some((h) => h.monsterId === offPath.state.id), 'monster off the path is not');
@@ -243,6 +245,7 @@ console.log('— Haydut —');
   const q = makePlayer('rogue');
   q.state.position = { x: 2, y: 2 };
   q.useAbility([], Math.PI, tiles);
+  for (let i = 1; i <= 6; i++) q.processInput(idleInput(), tiles, i, []);
   ok(q.state.position.x >= 1.4 && q.state.position.x < 2, `dash stops at the wall (x=${q.state.position.x.toFixed(2)})`);
 
   // Blade Storm: a full ring.

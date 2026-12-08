@@ -72,7 +72,7 @@ export function Finale({ play }: { play: PlayState }) {
         <span className="lp-footer-brand">Dungeon Mates</span>
         <span>Kahramanlar kodla çizilir; canavarlar ve dokular açık lisanslı boyamalardır.</span>
         <span className="lp-footer-links">
-          <Link href="/kunye">Görsel Künyesi</Link>
+          <Link href="/credits">Görsel Künyesi</Link>
           <button type="button" onClick={() => scrollToTarget(0)}>Başa Dön</button>
         </span>
       </footer>

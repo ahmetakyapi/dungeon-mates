@@ -12,6 +12,15 @@ const nextConfig = {
   // `max-age=0` and every visit revalidates ~80 files. A day of freshness plus a
   // week of stale-while-revalidate keeps repeat loads off the network while a
   // replaced painting still shows up the next day.
+  // [clean-urls] English paths (8 Dec 2026); the old Turkish ones keep working.
+  async redirects() {
+    return [
+      { source: '/liderlik', destination: '/leaderboard', permanent: true },
+      { source: '/profil', destination: '/profile', permanent: true },
+      { source: '/profil/:id', destination: '/profile/:id', permanent: true },
+      { source: '/kunye', destination: '/credits', permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

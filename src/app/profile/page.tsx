@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { getProfileId, profilePath } from '@/lib/profile';
 
-/** /profil — kimlik yalnız bu cihazda bilinir: yerel profile yönlendirir. */
+/** /profile — kimlik yalnız bu cihazda bilinir: yerel profile yönlendirir. */
 export default function MyProfileRedirect() {
   const router = useRouter();
   useEffect(() => { router.replace(profilePath(getProfileId())); }, [router]);

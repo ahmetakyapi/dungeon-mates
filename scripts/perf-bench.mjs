@@ -417,7 +417,7 @@ async function printHeap(heap, wall) {
 async function loadRun(browser) {
   const out = [];
   for (const deviceName of DEVICES) {
-    for (const path of ['/', '/game?mode=solo&name=Bench']) {
+    for (const path of ['/', '/game?mode=solo']) {
       const rows = [];
       for (let rep = 0; rep < REPEAT; rep++) {
         const ctx = await browser.newContext({ ...DEVICE_DEFS[deviceName] });

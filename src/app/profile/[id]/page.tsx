@@ -119,7 +119,7 @@ export default async function ProfilePage({ params }: Props) {
               <ul className="rec-ranks">
                 {ranks.map((r) => (
                   <li key={`${r.mode}-${r.difficulty}`}>
-                    <Link href={`/liderlik?${new URLSearchParams({ ...(r.mode !== 'story' ? { mod: r.mode } : {}), zorluk: r.difficulty })}`} className="rec-rank-link">
+                    <Link href={`/leaderboard?${new URLSearchParams({ ...(r.mode !== 'story' ? { mode: r.mode } : {}), difficulty: r.difficulty })}`} className="rec-rank-link">
                       <span className="rec-rank-n gu-num">{r.rank}.</span>
                       <span className="min-w-0">
                         <span className="block font-semibold">{modeName(r.mode)} · <span style={{ color: difficultyColor(r.difficulty) }}>{difficultyName(r.difficulty)}</span></span>

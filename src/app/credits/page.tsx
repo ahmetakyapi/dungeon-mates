@@ -22,8 +22,8 @@ export const dynamic = 'force-static';
 export const metadata: Metadata = {
   title: 'Görsel Künyesi',
   description: CREDITS.description,
-  alternates: { canonical: '/kunye' },
-  openGraph: { ...OG_BASE, url: '/kunye', title: CREDITS.title, description: CREDITS.description },
+  alternates: { canonical: '/credits' },
+  openGraph: { ...OG_BASE, url: '/credits', title: CREDITS.title, description: CREDITS.description },
   twitter: { card: 'summary_large_image', title: CREDITS.title, description: CREDITS.description },
 };
 

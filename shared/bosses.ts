@@ -284,8 +284,9 @@ export const BOSS_TUNING = {
    * [boss-party] Takımda biri boss'la yakın dövüşteyken hücum hiç çıkmıyordu (hücum yalnız en yakın oyuncuya, menzil
    * dışındaysa): geri saftakiler hiç kaçmıyordu. Şimdi en yakın yakın dövüşteyken boss bu kadar tick'te bir, menzildeki
    * (yakın dövüş dışı, `BOSS_CHARGE_RANGE` içi) başka bir kahramana aynı telegraflı hücumu yapar. Tek kişide yok.
+   * 160 tick az iksirle Selvira'da 4 kişilik takıma canının ~%120'sini kaybettiriyordu (bant ≤%100): 240 (12 sn).
    */
-  partyChargeCd: 160,
+  partyChargeCd: 240,
   partyChargeMinDist: 2.5,
   // Dorvan
   forge: {
