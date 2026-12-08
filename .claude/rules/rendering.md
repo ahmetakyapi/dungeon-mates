@@ -263,7 +263,9 @@ açık, kahramanın taşıdığı ışık `HERO_LIGHT_R` (102 px; Karanlık'ta 6
 kalıyordu, meşale havuzları yine seçilir.
 Durum tonları (yanma, zehir, buz, öfke, açık pencere) bütün gövdeye biner; gövde `STATUS_TINT_REF_H` (48 px) boyundan uzunsa
 ton orantılı hafifler, en az `STATUS_TINT_MIN` (0,45) (`[status-tint]`, 10 Ara 2026: takım dövüşünde yanan Dorvan düz turuncu bir
-kesik gibi okunuyordu, dokusu kayboluyordu).
+kesik gibi okunuyordu, dokusu kayboluyordu). Zehir ve buz gövdenin açıklığını değil rengini değiştirir (`[status-hue]`, 10 Ara 2026: düz renkli siluet karışımı donmuş/zehirli
+canavarı dörtlü dövüşte soluk, yarı saydam gösteriyordu): `overlay` `'color'` birleştirmesiyle, buza ince bir kırağı (0,12) eklenir;
+kare sayfasında `burn/poison/freeze/enrage` satırı.
 
 **Ekran çözünürlüğünde gövdeler** (`[hi-res]`): kare ekrandan çok kaba olunca (`heroOverlay`: orta/düşük kademe, telefonlar,
 HiDPI masaüstü) kahramanlarla birlikte görülen canavarların ve boss'ların boyama gövdesi de üst geçişte çizilir. `renderMonsters`

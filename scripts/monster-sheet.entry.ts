@@ -46,6 +46,9 @@ function rowsFor(): Array<{ name: string; cells: Cell[] }> {
   for (let i = 0; i < 4; i++) ex.push({ label: '', set: (p) => { p.exposed = 1; }, t: i * 0.2 });
   for (let i = 0; i < 4; i++) ex.push({ label: '', set: (p) => { p.exposed = 2; }, t: i * 0.15 });
   rows.push({ name: 'exposed', cells: ex });
+  const st: Cell[] = [];
+  for (const k of ['burn', 'poison', 'freeze', 'enrage'] as const) for (const t of [0, 0.4]) st.push({ label: '', set: (p) => { p[k] = 1; }, t });
+  rows.push({ name: 'burn/poison/freeze/enrage', cells: st });
   const death: Cell[] = []; for (let i = 0; i < 8; i++) death.push({ label: '', set: () => {}, t: 0, death: i * 0.09 });
   rows.push({ name: 'death', cells: death });
   return rows;

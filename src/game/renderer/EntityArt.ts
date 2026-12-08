@@ -409,6 +409,7 @@ const TINT_BURN = '#ff7a1a';
 const STATUS_TINT_REF_H = 48;
 const STATUS_TINT_MIN = 0.45;
 const TINT_FREEZE = '#a5e4ff';
+const TINT_FREEZE_HUE = '#3aa8ff';
 const TINT_POISON = '#9b7bff';
 const TINT_ENRAGE = '#ff3b3b';
 const TINT_EXPOSED = '#fde68a';
@@ -1116,8 +1117,14 @@ function drawSolvedNow(ctx: CanvasRenderingContext2D, P: ArtPose): void {
   // a burning Dorvan read as a flat orange cut-out in every party fight.
   const st = alpha * Math.min(1, Math.max(STATUS_TINT_MIN, STATUS_TINT_REF_H / Math.max(1, h)));
   if (P.burn > 0) overlay(ctx, token, TINT_BURN, st * P.burn * (0.24 + Math.sin(P.time * 9) * 0.06));
-  if (P.poison > 0) overlay(ctx, token, TINT_POISON, st * P.poison * (0.22 + Math.sin(P.time * 5) * 0.05));
-  if (P.freeze > 0) overlay(ctx, token, TINT_FREEZE, st * P.freeze * 0.5);
+  // [status-hue] Poison and frost change the body's hue, not its lightness ('color'
+  // blend): a pale silhouette at half opacity read as a faded, see-through body
+  // in every party fight with a mage or alchemist. Frost adds a faint rime on top.
+  if (P.poison > 0) overlay(ctx, token, TINT_POISON, st * P.poison * (0.62 + Math.sin(P.time * 5) * 0.08), 'color');
+  if (P.freeze > 0) {
+    overlay(ctx, token, TINT_FREEZE_HUE, st * P.freeze * 0.8, 'color');
+    overlay(ctx, token, TINT_FREEZE, st * P.freeze * 0.12);
+  }
   if (P.enrage > 0) overlay(ctx, token, TINT_ENRAGE, st * P.enrage * (0.16 + Math.sin(P.time * 8) * 0.06));
   // Open window: a warm pulse over the whole body — readable in a crowd, from across the room.
   if (P.exposed > 0) {
@@ -1132,12 +1139,14 @@ function drawSolvedNow(ctx: CanvasRenderingContext2D, P: ArtPose): void {
   ctx.imageSmoothingEnabled = smooth;
 }
 
-function overlay(ctx: CanvasRenderingContext2D, token: Token, color: string, a: number): void {
+function overlay(ctx: CanvasRenderingContext2D, token: Token, color: string, a: number, op: GlobalCompositeOperation = 'source-over'): void {
   if (a <= 0.01) return;
   const c = tintOf(token, color);
   if (!c) return;
   ctx.globalAlpha = a;
+  if (op !== 'source-over') ctx.globalCompositeOperation = op;
   drawBody(ctx, c);
+  if (op !== 'source-over') ctx.globalCompositeOperation = 'source-over';
 }
 
 /**
