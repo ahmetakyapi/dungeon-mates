@@ -154,7 +154,7 @@ fare, co-op'ta V oy, Enter sohbet. Ulti seviyesi
 `shared/constants.ts` → `ULTIMATE_UNLOCK_LEVEL` (sunucu kuralı da oradan). Dokunmatikte tuş yerine dokunma haritası (ikon +
 ad + kısa not). Ses / Görüntü / Erişilebilirlik ayar başına bir kutu, iki sütun. Bütün sekme panelleri aynı ızgara hücresinde
 (seçili olmayan `visibility: hidden`): sekme değişince menü boyu oynamaz. 1280×720-1920×1080 ve iPhone 13 yatayda kaydırmasız
-(yatayda alt başlık gizli, düğmeler 38 px); dikte tek sütun, kart bütünüyle kayar. `Modal` Tab'ı kendisi taşır (GameClient'ın
+(yatayda alt başlık gizli, düğmeler 38 px); dikte tek sütun, kart bütünüyle kayar; sekmeler dikte 3 + 2 ızgara (`[pause-tabs]`, 10 Ara 2026: kayan şeritte "Erişilebilirlik" kenarda kesik kalıyordu). `Modal` Tab'ı kendisi taşır (GameClient'ın
 Tab = karakter sayfası dinleyicisi varsayılanı iptal ediyordu, menüde odak hiç ilerlemiyordu) ve görünmeyen/`tabIndex=-1`
 öğeleri atlar.
 

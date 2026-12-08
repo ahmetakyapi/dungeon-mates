@@ -267,7 +267,10 @@
   .main { overflow: visible; padding: 12px 18px 18px; }
   .side { padding: 18px 18px 16px; gap: 12px; }
   .secondary { display: grid; grid-template-columns: 1fr 1fr; }
-  .tabs { margin-bottom: 12px; }
+  /* [pause-tabs] Dik telefonda beş sekme 3 + 2 ızgara: kayan şeritte "Erişilebilirlik" kenarda kesik kalıyordu. */
+  .tabs { margin-bottom: 12px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow-x: visible; }
+  .tabs > .tab { grid-column: span 2; justify-content: center; }
+  .tabs > .tab:nth-child(n + 4) { grid-column: span 3; }
   .tab { padding: 6px 8px 8px; }
   .tabIcon { display: none; }
   .title { font-size: 25px; }
