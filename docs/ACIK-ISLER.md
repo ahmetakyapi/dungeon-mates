@@ -33,7 +33,7 @@ Dalga 17 (10 Ara 2026, sahibinin istekleri): temel saldırı önizlemesi kalktı
 ortasında dik büyük kartlar (`[pick-center]`), vurulan kahramanın itilmesi ve donması tahmin ediliyor (`[predict-kb]`; takılıp ışınlanma),
 harita ekrana göre büyüdü (`[roomy-map]`: 5 karo koridor, odalar +3, kenar 68-96), kılıç izi hilal ve vuruşta parlak kesik
 (`[slash-arc]`, `[slash-cut]`). Açık: büyük haritanın gerçek oyunda temposu (oda arası yürüyüş uzadı mı), yakın dövüş atılması
-(0,12 karo; Bitiriş 0,3-0,5) tahmin edilmiyor, büyük haritada odaları gezme yolu ~%20 uzadı (tek kişi 181 → 215 karo; oda alanı %67 büyüdü), yeni efektler gerçek cihazda ve kalabalıkta görülmedi.
+(0,12 karo; Bitiriş 0,3-0,5) tahmin edilmiyor, büyük haritada odaları gezme yolu ~%20 uzadı (tek kişi 181 → 215 karo; oda alanı %67 büyüdü), yeni efektler gerçek cihazda ve kalabalıkta görülmedi. Dalga 17 sonu: Yolunu Seç kartı yolun ustalıklarını gösterir (`[branch-path]`), Buz Fırtınası alanı hiç çizilmiyordu (sunucu `abilityActive` kurmuyordu) — artık gerçek yarıçapta.
 Önceki (dalga 10, 6 Ara 2026): Eğlence 7 · Ustalık 6 · Zorluk 5 · Bosslar 6 · YZ 7 · Vuruş 7 · Animasyon 6 · Görsel 6 ·
 Kamera 5 · Co-op 7 · Kararlılık 7 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 6 · Landing 8.
 
@@ -76,7 +76,7 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       yakınlığı aynı), `check:camera` iki satır.
 - [x] **Kalan piksel çizimler** (9 Ara 2026 bakıldı: oyunda canlı çizilen her şey vektör ya da boyama; `SpriteRenderer`'daki `px()`
       çizimleri yalnız görsel yüklenmezse yedek): yerdeki silahlar, mermiler (her kademede `drawProjectileHD`) ve bulmaca tuş başlığı vektöre geçti
-      (dalga 14). Kalan: `SpriteRenderer` içindeki `px()` ile kare kare çizilen dekorlar; `[item-art]` yolu aynen uygulanabilir.
+      (dalga 14). `SpriteRenderer` içindeki `px()` dekorları 10 Ara 2026'da yeniden tarandı: hepsi görsel yüklenmezse yedek, oyunda görünmüyor; iş bitti.
 - [ ] **Boss canı ölçeği**: dalga 14'te saldırı eğrisi düzeltildi (Cadı `BOSS_FLOOR_ATTACK[3]` 0,98, tek kişi 4/8/9. kat
       `SOLO_BOSS_ATTACK_BY_FLOOR`, 2 kişi `BOSS_PARTY_ATTACK` 0,78; tek kişi can kaybı kat kat 66/87/62/94/83/91/78/62/89).
       Can tarafı (Karanmir 4 kişide 7,1×, 2. katta 4×; boss savunması vuruşu %70 kırpıyor) dokunulmadı, süre bantları geçiyor.
@@ -148,7 +148,7 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       çipine biniyordu).
 - [ ] **Boss dövüşü masaüstü**: 4 kişide (bots=3) arkadaş adları zaten küçülüp soluyor (`allyQuiet`); kalabalık
       göze batmıyor, gerçek co-op'ta yeniden bak.
-- [ ] **Telefon dik**: kart şeridi kahramanı kısmen örtebilir (kamera `hudBand.foot` ile ayağı üstte tutar); gerçek
+- [ ] **Telefon dik**: kart seçimi artık ekranın ortasında (`[pick-center]`); dik telefonda kahramanı örtüp örtmediğine gerçek
       cihazda bak.
 - [x] **Smoke ara sıra kırılıyor** (7 Ara 2026): bot zaten BFS ile canavara yürüyordu; kırılma, güçlü açılışın ilk odaları
       tek vuruş almadan temizlemesiydi. Üç öldürmeden sonra hasar alana (ve bir toparlanma görene) dek bot vurmayı keser
