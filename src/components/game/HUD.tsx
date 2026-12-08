@@ -553,7 +553,6 @@ export function HUD({
             {toasts.slice(isTouchDevice ? -1 : -MAX_TOASTS).map((toast) => (
               <motion.div
                 key={toast.id}
-                layout
                 initial={{ x: 40, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
                 exit={{ x: 40, opacity: 0 }}

@@ -77,7 +77,6 @@ export function KillFeed({ entries, onExpire }: KillFeedProps) {
           return (
             <motion.div
               key={entry.id}
-              layout
               className="gu-feed"
               style={{ ['--c' as string]: classColor }}
               initial={{ x: 16, opacity: 0 }}

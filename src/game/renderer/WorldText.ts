@@ -103,6 +103,8 @@ export class WorldText {
   private readonly rT = new Float32Array(MAX);
   private readonly rB = new Float32Array(MAX);
   private readonly pxOf = new Float32Array(MAX);
+  /** Width of item i at pxOf[i] (pills: the whole pill), measured once per flush. */
+  private readonly wOf = new Float32Array(MAX);
   private readonly dy = new Float32Array(MAX);
   /** 1: merged into an identical label on the same spot, not drawn. */
   private readonly skip = new Uint8Array(MAX);
@@ -238,6 +240,8 @@ export class WorldText {
       const hi = clamp[1] * dpr * KIND_EM[kind];
       if (px < lo) px = lo; else if (px > hi) px = hi;
       this.pxOf[i] = Math.round(px);
+      const pr = this.pxOf[i];
+      this.wOf[i] = kind === TextKind.Tag ? this.tagWidth(ctx, i, pr) : kind === TextKind.Key || kind === TextKind.Prompt ? 0 : this.width(ctx, kind, this.text[i], pr);
     }
     this.layout(ctx, kx, ky, dpr);
     ctx.save();
@@ -260,7 +264,7 @@ export class WorldText {
         case TextKind.Prompt: this.drawPrompt(ctx, i, cx, cy, px, dpr); break;
         case TextKind.Key: this.drawKey(ctx, text, cx, cy, px, dpr, this.color[i]); break;
         default: {
-          const w = this.width(ctx, kind, text, px);
+          const w = this.wOf[i];
           const x0 = Math.round(cx - w / 2);
           const y0 = Math.round(cy);
           const heavy = kind === TextKind.Crit || kind === TextKind.Damage || kind === TextKind.Label;
@@ -350,7 +354,7 @@ export class WorldText {
       const ki = this.kind[i];
       if (ki !== TextKind.Tag && ki !== TextKind.Item && ki !== TextKind.Label) continue;
       const px = this.pxOf[i];
-      const w = ki === TextKind.Tag ? this.tagWidth(ctx, i, px) : this.width(ctx, ki, this.text[i], px) + px * 0.4;
+      const w = ki === TextKind.Tag ? this.wOf[i] : this.wOf[i] + px * 0.4;
       const half = w / 2 + margin;
       const cx = this.x[i] * kx;
       if (half * 2 >= viewW) continue;
@@ -368,13 +372,13 @@ export class WorldText {
         // [tag-yield] A quiet ally pill (party fight) that would sit on another pill
         // is left out: lifted, it floated over the next hero's head. Its party-colour
         // foot ring still says who it is.
-        const w = this.tagWidth(ctx, i, px);
+        const w = this.wOf[i];
         const l = this.x[i] * kx - w / 2, t0 = this.y[i] * ky - h / 2;
         if (this.hits(l, t0, l + w, t0 + h)) { this.skip[i] = 1; continue; }
         this.place(l, t0, l + w, t0 + h);
         continue;
       }
-      this.lift(i, this.tagWidth(ctx, i, px), h, kx, ky, h + gap, 6);
+      this.lift(i, this.wOf[i], h, kx, ky, h + gap, 6);
     }
     // 2. Ground item names: merge an identical name on the same spot, else stack.
     for (let i = 0; i < n; i++) {
@@ -388,7 +392,7 @@ export class WorldText {
         if (Math.abs(this.x[j] - this.x[i]) * kx < h && Math.abs(this.y[j] - this.y[i]) * ky < h) { merged = true; break; }
       }
       if (merged) { this.skip[i] = 1; continue; }
-      this.lift(i, this.width(ctx, ki, this.text[i], px) + px * 0.4, h, kx, ky, h + gap * 0.5, 5);
+      this.lift(i, this.wOf[i] + px * 0.4, h, kx, ky, h + gap * 0.5, 5);
     }
     // 3. Combat words: clear of pills, item names and each other.
     const beforeLabels = this.placed;
@@ -396,7 +400,7 @@ export class WorldText {
       if (this.kind[i] !== TextKind.Label) continue;
       const px = this.pxOf[i];
       const h = Math.round(px * 1.15);
-      this.lift(i, this.width(ctx, TextKind.Label, this.text[i], px) + px * 0.3, h, kx, ky, h * 0.6, 8);
+      this.lift(i, this.wOf[i] + px * 0.3, h, kx, ky, h * 0.6, 8);
     }
     // 4. Numbers: a big number does not sit on another number or a word —
     // a short lift (they float up anyway); pills and item names do not move them.
@@ -407,7 +411,7 @@ export class WorldText {
       if (ki !== TextKind.Damage && ki !== TextKind.Crit) continue;
       const px = this.pxOf[i];
       const h = Math.round(px * 0.95);
-      const w = this.width(ctx, ki, this.text[i], px);
+      const w = this.wOf[i];
       const l = this.x[i] * kx - w / 2;
       const t0 = this.y[i] * ky - h / 2;
       let d = 0;
