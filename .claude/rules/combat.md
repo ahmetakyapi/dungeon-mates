@@ -55,8 +55,10 @@ Fareyle oynarken atılan şeyler (Asit Havuzu, Buz Şişesi, Büyük Karışım)
 `AIM_DIST_MIN`..menzil), Işınlanma imleçle kısalır (`BLINK_MIN`, uzamaz); imleç yoksa ve botlarda eski kural (yöndeki en yakın
 düşman, yoksa `fallback`). E / C / F ve sağ tık fare nişanındayken **basılı tutunca önizler, bırakınca atar** (`InputManager`
 `aimHeld`; kısa basış hemen atar, fare 2 sn durmuşsa ya da dokunmatik/kolda eskisi gibi basınca atar). Çizim `renderer/AimFx.ts`:
-tuval imleci gizli, yerine halka + nokta; temel saldırıda menzilli sınıfın mermi yolu (kilitlenen düşmana ya da menzil sonuna) ve
-alanlı atışta patlama halkası (`BASIC_AOE`), yakın dövüşte savuruş yayı; basılı yetenekte şekli sınıf renginde (kendi önizlemeleri
+tuval imleci gizli, yerine halka + nokta; temel saldırının önizlemesi yok ve nişanı kendiliğinden (`[auto-aim]`, 10 Ara 2026,
+sahibi: "bu çok kötü duruyor kaldıralım gözükmesin oto aim olsun alan skili vurulacağı zaman çıksın": `Player.resolveBasicAim` —
+imlecin `AIM_SNAP_TOLERANCE` yakınındaki düşman, yoksa erimdeki en yakın düşman, o da yoksa imleç yönü; istemcideki isabet tahmini
+`GameRenderer.landPredictedImpact` aynı sırayla); basılı yetenekte şekli sınıf renginde (kendi önizlemeleri
 kırmızı/turuncu olmaz: düşman uyarılarının rengi — Savaşçı ve Şifacı soluk altın), adı üstünde, bekleme sürüyorsa gri. Denetim
 `check:classes` → atış imlece iner, menzile kırpılır, Işınlanma kısalır.
 

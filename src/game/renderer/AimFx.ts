@@ -4,8 +4,8 @@
 // Sahibi: "büyücünün nereye vurduğu, nereyi seçtiği belli olmuyor; skiller de öyle, nereye düşeceği,
 // ne yapacağı". Üç katman, hepsi yerel kahraman için ve dünya uzayında (kameranın yakınlığıyla):
 //   1. İmleç: işletim sisteminin oku yerine küçük halka + nokta (kuyuda tuval imleci gizlenir).
-//   2. Temel saldırı: menzilli sınıfta merminin yolu menzil sonuna (ya da kilitlenen düşmana), alanlı
-//      atışta (Büyücü ateş topu, Simyacı şişesi) patlama halkası; yakın dövüşte savuruş yayı.
+//   2. Temel saldırı önizlemesi yok ([auto-aim], 10 Ara 2026, sahibi: "bu çok kötü duruyor kaldıralım
+//      gözükmesin oto aim olsun"): sunucu en yakın düşmana nişanlar (`Player.resolveBasicAim`).
 //   3. Basılı tutulan yetenek (E / C / F, sağ tık): yerdeki şekli (`shared/aim.ts` → AIM_SHAPES,
 //      sunucunun vurduğu sayılarla) sınıf renginde, adıyla. Bırakınca atılır (InputManager).
 // Bellek ayırmaz; çizim durumu çağırana geri bırakılır.
@@ -14,28 +14,16 @@
 import {
   AIM_DIST_MIN,
   AIM_SHAPES,
-  BASIC_AOE,
-  BASIC_AOE_BY_WEAPON,
   BLINK_MIN,
   CLASS_SKILLS,
   CLASS_STATS,
-  MELEE_SLASH_RADIUS,
-  MELEE_SPAWN_OFFSET,
   TILE_SIZE,
-  WEAPONS,
   type AimSlot,
   type PlayerClass,
   type PlayerState,
 } from '../../../shared/types';
 import { TAU } from './VectorDraw';
 import { TextKind, type WorldText } from './WorldText';
-
-/** Bir kahramanın elindeki silahın menzil çarpanı (`weapon` kimliği yoksa 1). */
-function rangeMultOf(weaponId: string | undefined): number {
-  if (!weaponId) return 1;
-  for (let i = 0; i < WEAPONS.length; i++) if (WEAPONS[i].id === weaponId) return WEAPONS[i].rangeMult;
-  return 1;
-}
 
 const PATH = 'rgba(241,245,249,';
 
@@ -61,10 +49,6 @@ export type AimView = {
   dist: number;
   /** Basılı tutulan yetenek. */
   held: AimSlot | null;
-  /** Kilitlenen düşmanın merkezi ve boyu (px; boy 0 = kilit yok). */
-  lockX: number;
-  lockY: number;
-  lockSize: number;
   /** Kameranın yakınlığı (imleç ve çizgi kalınlığı ekranda sabit kalsın). */
   zoom: number;
 };
@@ -176,65 +160,6 @@ function rays(ctx: CanvasRenderingContext2D, view: AimView, base: number, spread
   ctx.globalAlpha = 1;
 }
 
-/** Kilitlenen düşman: köşe parantezleri. */
-function brackets(ctx: CanvasRenderingContext2D, view: AimView, color: string): void {
-  const h = view.lockSize / 2 + k(view, 3);
-  const b = Math.min(h * 0.55, k(view, 5));
-  const cx = view.lockX;
-  const cy = view.lockY;
-  ctx.lineCap = 'round';
-  for (let pass = 0; pass < 2; pass++) {
-    ctx.strokeStyle = pass === 0 ? 'rgba(5,6,11,0.6)' : color;
-    ctx.lineWidth = k(view, pass === 0 ? 3 : 1.4);
-    ctx.beginPath();
-    ctx.moveTo(cx - h, cy - h + b); ctx.lineTo(cx - h, cy - h); ctx.lineTo(cx - h + b, cy - h);
-    ctx.moveTo(cx + h - b, cy - h); ctx.lineTo(cx + h, cy - h); ctx.lineTo(cx + h, cy - h + b);
-    ctx.moveTo(cx - h, cy + h - b); ctx.lineTo(cx - h, cy + h); ctx.lineTo(cx - h + b, cy + h);
-    ctx.moveTo(cx + h - b, cy + h); ctx.lineTo(cx + h, cy + h); ctx.lineTo(cx + h, cy + h - b);
-    ctx.stroke();
-  }
-}
-
-/** Temel saldırının önizlemesi. */
-function drawBasic(ctx: CanvasRenderingContext2D, view: AimView, me: PlayerState, now: number): void {
-  if (view.angle === null) return;
-  const cls = me.class;
-  const ax = Math.cos(view.angle);
-  const ay = Math.sin(view.angle);
-  const range = CLASS_STATS[cls].attackRange * rangeMultOf(me.weapon ?? undefined);
-  if (range < 2) {
-    // Melee: the swing's reach as a short arc in front.
-    const r = (MELEE_SPAWN_OFFSET + (cls === 'rogue' ? MELEE_SLASH_RADIUS.dagger_slash : MELEE_SLASH_RADIUS.sword_slash)) * TILE_SIZE * Math.max(1, rangeMultOf(me.weapon ?? undefined));
-    ctx.lineCap = 'round';
-    ctx.globalAlpha = 0.4;
-    ctx.strokeStyle = '#05060b';
-    ctx.lineWidth = k(view, 3);
-    ctx.beginPath(); ctx.arc(view.hx, view.hy, r, view.angle - 0.9, view.angle + 0.9); ctx.stroke();
-    ctx.globalAlpha = 0.7;
-    ctx.strokeStyle = '#f1f5f9';
-    ctx.lineWidth = k(view, 1.2);
-    ctx.beginPath(); ctx.arc(view.hx, view.hy, r, view.angle - 0.9, view.angle + 0.9); ctx.stroke();
-    ctx.globalAlpha = 1;
-    if (view.lockSize > 0) brackets(ctx, view, '#fbbf24');
-    return;
-  }
-  // Ranged: the shot's path to the locked enemy or to the end of its flight.
-  let ex: number;
-  let ey: number;
-  if (view.lockSize > 0) {
-    ex = view.lockX;
-    ey = view.lockY;
-  } else {
-    ex = view.hx + ax * range * TILE_SIZE;
-    ey = view.hy + ay * range * TILE_SIZE;
-  }
-  path(ctx, view, view.hx + ax * TILE_SIZE * 0.7, view.hy + ay * TILE_SIZE * 0.7, ex, ey, 0.42);
-  const weaponAoe = me.weapon ? BASIC_AOE_BY_WEAPON[me.weapon] : undefined;
-  const aoe = weaponAoe ?? BASIC_AOE[cls];
-  if (aoe > 0) ground(ctx, view, ex, ey, aoe * TILE_SIZE, aimColor(cls), 0.55, now);
-  if (view.lockSize > 0) brackets(ctx, view, '#fbbf24');
-}
-
 /** Basılı tutulan yeteneğin yerdeki şekli + adı. */
 function drawSkill(ctx: CanvasRenderingContext2D, view: AimView, me: PlayerState, slot: AimSlot, ready: boolean, text: WorldText, now: number): void {
   const cls: PlayerClass = me.class;
@@ -341,7 +266,6 @@ export function drawAim(
   ctx.save();
   if (me && me.alive) {
     if (view.held) drawSkill(ctx, view, me, view.held, ready, text, now);
-    else drawBasic(ctx, view, me, now);
   }
   if (view.has) drawCursor(ctx, view, view.held && me ? (ready ? aimColor(me.class) : '#94a3b8') : '#f1f5f9');
   ctx.restore();

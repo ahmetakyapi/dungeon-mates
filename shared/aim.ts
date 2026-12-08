@@ -39,12 +39,6 @@ export const AIM_DIST_MAX = 16;
 /** Işınlanmanın imleçle kısalabileceği en kısa boy. */
 export const BLINK_MIN = 1.5;
 
-/** Temel saldırının patlama yarıçapı (karo; 0 = tek hedef). Silah değiştirirse `BASIC_AOE_BY_WEAPON`. */
-export const BASIC_AOE: Record<PlayerClass, number> = {
-  warrior: 0, mage: 1.5, archer: 0, healer: 0, rogue: 0, alchemist: 1.25,
-};
-export const BASIC_AOE_BY_WEAPON: Readonly<Record<string, number>> = { mage_storm_tome: 0 };
-
 export type AimSlot = 'ability' | 'skill2' | 'ultimate';
 
 /**

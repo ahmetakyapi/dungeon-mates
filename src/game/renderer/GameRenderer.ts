@@ -216,11 +216,6 @@ type FogState = 0 | 1 | 2; // 0 = hidden, 1 = explored, 2 = visible
  */
 const HIT_SHAKE_MIN_RATIO = 0.06;
 
-// Vision radius for fog (reduced with darkness modifier)
-// Matches AIM_SNAP_TOLERANCE on the server (~35°) so the highlighted target is
-// exactly the one the shot will resolve against.
-const AIM_SNAP_COS = Math.cos(0.61);
-
 /**
  * Is this entity actually walking?
  *
@@ -638,7 +633,7 @@ export class GameRenderer {
   private localHeroWX = 0;
   private localHeroWY = 0;
   private readonly aimView: AimView = {
-    hx: 0, hy: 0, angle: null, px: 0, py: 0, has: false, dist: 0, held: null, lockX: 0, lockY: 0, lockSize: 0, zoom: 1,
+    hx: 0, hy: 0, angle: null, px: 0, py: 0, has: false, dist: 0, held: null, zoom: 1,
   };
 
   // Accessibility
@@ -3392,29 +3387,6 @@ export class GameRenderer {
       this.aimDistTiles = me && me.alive ? v.dist : -1;
     } else {
       this.aimDistTiles = -1;
-    }
-    v.lockSize = 0;
-    if (me && me.alive && this.aimAngle !== null && !this.aimHeld) {
-      const range = CLASS_STATS[me.class].attackRange;
-      const ax = Math.cos(this.aimAngle);
-      const ay = Math.sin(this.aimAngle);
-      let bestDot = AIM_SNAP_COS;
-      const maxDist = range * 1.5;
-      for (let i = 0; i < monsters.length; i++) {
-        const m = monsters[i];
-        if (!m.alive) continue;
-        const dx = m.position.x - me.position.x;
-        const dy = m.position.y - me.position.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist > maxDist || dist < 0.01) continue;
-        const dot = (dx / dist) * ax + (dy / dist) * ay;
-        if (dot > bestDot) {
-          bestDot = dot;
-          v.lockX = m.position.x * TILE_SIZE + TILE_SIZE / 2 - camX;
-          v.lockY = m.position.y * TILE_SIZE + TILE_SIZE / 2 - camY;
-          v.lockSize = TILE_SIZE * MONSTER_STATS[m.type].size;
-        }
-      }
     }
     let ready = false;
     if (me && this.aimHeld) {
@@ -6226,9 +6198,9 @@ export class GameRenderer {
     const hy = this.predictOk ? this.predict.out.y : lp.position.y;
     const weapon = resolveWeapon(lp.class, lp.weapon);
     const range = CLASS_STATS[lp.class].attackRange * weapon.rangeMult;
-    // Aim: the mouse snapped onto an enemy near it, else the nearest enemy (Player.resolveAimDirection).
+    // [auto-aim] The mouse snapped onto an enemy near it, else the nearest enemy (Player.resolveBasicAim).
     const reach2 = (range * 1.5) * (range * 1.5);
-    let ax = 0, ay = 0, near = reach2;
+    let ax = 0, ay = 0, near = reach2, nx = 0, ny = 0;
     let best = Math.cos(AIM_SNAP_TOLERANCE);
     const mx = this.aimAngle !== null ? Math.cos(this.aimAngle) : 0;
     const my = this.aimAngle !== null ? Math.sin(this.aimAngle) : 0;
@@ -6242,8 +6214,10 @@ export class GameRenderer {
       if (this.aimAngle !== null) {
         const dot = (dx / d) * mx + (dy / d) * my;
         if (dot > best) { best = dot; ax = dx / d; ay = dy / d; }
-      } else if (d2 < near) { near = d2; ax = dx / d; ay = dy / d; }
+      }
+      if (d2 < near) { near = d2; nx = dx / d; ny = dy / d; }
     }
+    if (ax === 0 && ay === 0) { ax = nx; ay = ny; }
     if (ax === 0 && ay === 0) {
       if (this.aimAngle === null) return; // nothing near: a swing at the air
       ax = mx; ay = my;

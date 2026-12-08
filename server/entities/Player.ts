@@ -954,7 +954,7 @@ export class Player {
     if ((input.attack || this.attackBufferTicks > 0) && !this.sprinting) {
       if (currentTick - this.state.lastAttackTime >= this.recoveryTicks(tickCooldown) || this.cancelReady(currentTick)) {
         const aimAngle = input.attack ? input.aimAngle : this.attackBufferAim;
-        const aimDir = this.resolveAimDirection(monsters, aimAngle);
+        const aimDir = this.resolveBasicAim(monsters, aimAngle);
         const step = this.nextChainStep(currentTick, tickCooldown);
         // Sınıf teknikleri: Sıçrama Atışı (the first arrow out of a roll) and Arkan Mızrağı.
         const leapShot = this.state.class === 'archer' && this.cancelReady(currentTick);
@@ -1179,6 +1179,18 @@ export class Player {
     }
 
     return found ? { x: bestX, y: bestY } : { x: ax, y: ay };
+  }
+
+  /**
+   * [auto-aim] (10 Ara 2026, sahibi: "oto aim olsun"): the basic attack goes to the enemy the pointer is near
+   * (AIM_SNAP_TOLERANCE); with none there, to the nearest enemy in reach; only with no enemy in reach along the
+   * pointer. Skills keep resolveAimDirection (they land where the player aims).
+   */
+  resolveBasicAim(monsters: MonsterTarget[], aimAngle: number | undefined): Vec2 | null {
+    if (aimAngle === undefined) return this.findNearestTarget(monsters);
+    const snapped = this.resolveAimDirection(monsters, aimAngle);
+    if (snapped && (snapped.x !== Math.cos(aimAngle) || snapped.y !== Math.sin(aimAngle))) return snapped;
+    return this.findNearestTarget(monsters) ?? snapped;
   }
 
   findNearestTarget(monsters: MonsterTarget[]): Vec2 | null {
