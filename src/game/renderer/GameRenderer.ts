@@ -453,6 +453,9 @@ type EntityReact = {
   cast: number;
   /** [hit-predict] When a predicted local impact flinched it (the server's hit then does not replay it). */
   predHitAt: number;
+  /** [alert-hop] When it noticed a hero (target null → someone), and whether it had one last frame (-1 = not seen yet). */
+  alertAt: number;
+  hadTarget: number;
 };
 
 /** [hero-over-boss] Dark pool behind a hero standing on the boss (logical px, peak opacity) and the light rim's opacity. */
@@ -486,6 +489,10 @@ const BIG_MONSTER_SIZE = 1.4;
 const HIT_REACT_MS = 170;
 const FLIP_MS = 170; // [anim] narrow → swap → widen
 const SPAWN_MS = 420;
+/** [alert-hop] A monster that notices a hero starts: a short hop and a half rear-up (ms, logical px, rear share). */
+const ALERT_MS = 380;
+const ALERT_HOP = 5;
+const ALERT_REAR = 0.4;
 const STRIKE_MS = 200;
 /** How long after your last hit a death still counts as your kill. */
 const KILL_CREDIT_MS = 1800;
@@ -3922,6 +3929,18 @@ export class GameRenderer {
       pose.strike = decay01(nowMs - react.strikeAt, STRIKE_MS) * motion;
       pose.flip = decay01(nowMs - react.flipAt, FLIP_MS);
       pose.spawn = Math.min(1, (nowMs - react.spawnAt) / SPAWN_MS);
+      // [alert-hop] Noticing a hero (no new event: the target appears in state).
+      {
+        const has = monster.targetPlayerId ? 1 : 0;
+        if (has === 1 && react.hadTarget === 0 && !bossPass) react.alertAt = nowMs;
+        react.hadTarget = has;
+        const at = (nowMs - react.alertAt) / ALERT_MS;
+        if (at < 1 && !this.reducedMotion) {
+          const arc = Math.sin(Math.PI * at);
+          pose.offY -= arc * ALERT_HOP;
+          pose.rear = Math.max(pose.rear, arc * ALERT_REAR);
+        }
+      }
       pose.glow = this.highContrastTelegraph ? '#38bdf8' : '#ff5a3c';
       pose.burn = (monster.burnTicks ?? 0) > 0 ? 1 : 0;
       pose.freeze = (monster.freezeTicks ?? 0) > 0 ? 1 : 0;
@@ -6208,7 +6227,7 @@ export class GameRenderer {
         hitAt: -1e9, hitDX: 0, hitDY: 0, hitPow: 0, hitCrit: false,
         facing, flipAt: -1e9, spawnAt: -1e9, strikeAt: -1e9, phase: 'idle', stagger: 0,
         localHitAt: -1e9, flashAt: -1e9, dead: false, hitLocal: false, step: 0, exposed: 0, lift: 0,
-        rearAt: -1e9, bossPhase: -1, cast: 0, predHitAt: -1e9,
+        rearAt: -1e9, bossPhase: -1, cast: 0, predHitAt: -1e9, alertAt: -1e9, hadTarget: -1,
       };
       this.reacts.set(id, r);
     }

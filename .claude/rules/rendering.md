@@ -372,6 +372,9 @@ boyanmış boss kıpırdamıyordu. Karede en çok kurulmuş tehlikenin ilerlemes
 boss 1, kutusu ≥1,4 olan canavar 0,5). `[boss-slam]` (8 Ara 2026): kurulma sürerken gövdeden sıcak kıvılcım yükselir (`BOSS_CHARGE_*`),
 tehlike patlayınca ayakta turuncu + beyaz halka, toz, küçük sarsıntı ve `slam` kamera vuruşu; atılım `BOSS_STRIKE_MS` (340). `solveArtPose`
 → gölge (`outLift` ile küçülür) → `drawSolvedArt`; resim 4 yatay şeritte kaydırılarak eğilir (`bend`).
+**Fark etme** (`[alert-hop]`, 10 Ara 2026): boşta dolaşan canavar bir kahramanı hedef alınca (`targetPlayerId` boştan doluya; yeni olay
+yok) `ALERT_MS` (380) boyunca küçük bir sıçrama (`ALERT_HOP` 5 px) ve yarım şaha kalkma (`ALERT_REAR` 0,4) yapar; "!" balonuyla aynı an.
+İlk görüldüğü karede hedefi olan (oda açılışı) sıçramaz; boss'lar kendi pozunda; azaltılmış harekette yok.
 **Uzuvlar** (`[limbs]`, 10 Ara 2026, sahibi: "puanları 10 yapalım" — canavarlar "kayan resim" gibi duruyordu): boyama resmin
 yanları kolu, kanadı, bacağı taşır; gövde `LIMB_COLS` (8) dikey dilimde, her dilim kenarları komşusuyla tam buluşan kendi
 afin dönüşümüyle çizilir (parça parça doğrusal kafes, dikiş yok, `drawMeshed`; eğilme kalçadan tek kayma). Orta sabit,
