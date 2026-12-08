@@ -53,9 +53,9 @@ import {
 } from '../../../shared/types';
 import { drawArenaBrazier } from './ContentSprites';
 import { liveKeyCaps } from '../../lib/keybind-store';
+import { TAU, dot, rr, rrLine, shadow } from './VectorDraw';
 
 const T = TILE_SIZE;
-const TAU = Math.PI * 2;
 const ACCENT = '#5ec8f0';
 const ACCENT_HI = '#c8f1ff';
 const STONE = '#3b3a45';
@@ -71,39 +71,6 @@ const px = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   ctx.fillStyle = color;
   ctx.fillRect(x, y, w, h);
 };
-
-/** [puzzle-vector] Rounded fill: every puzzle part is drawn with smooth shapes (no square pixels). */
-function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.fill();
-}
-
-function rrLine(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string, lw: number): void {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = lw;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.stroke();
-}
-
-function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, TAU);
-  ctx.fill();
-}
-
-/** Soft contact shadow under a part. */
-function shadow(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, a = 0.35): void {
-  ctx.globalAlpha = a;
-  ctx.fillStyle = '#000000';
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-}
 
 /** A carved stone slab on one tile: dark rim, body, lit top edge. */
 function slab(ctx: CanvasRenderingContext2D, x: number, y: number, body: string): void {

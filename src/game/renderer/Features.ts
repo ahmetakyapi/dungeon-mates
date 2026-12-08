@@ -336,7 +336,9 @@ export class Features {
           const my = y + 3 - ph * 18;
           ctx.globalAlpha = (1 - ph) * 0.8;
           ctx.fillStyle = m % 2 === 0 ? '#bfeaff' : '#ffe2a0';
-          ctx.fillRect(mx, my, 1, 1);
+          ctx.beginPath();
+          ctx.arc(mx, my, 0.6, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
       // A rare chest throws an occasional glint.
@@ -346,8 +348,17 @@ export class Features {
           const s = 1 - Math.abs(ph - 0.06) / 0.06;
           ctx.globalAlpha = s;
           ctx.fillStyle = '#fff6d0';
-          ctx.fillRect(x + 3, y - 7 - s * 1.5, 1, 3 + s * 2);
-          ctx.fillRect(x + 2 - s, y - 6, 3 + s * 2, 1);
+          // four-point star, not a pixel cross
+          const gx = x + 3.5;
+          const gy = y - 5.5;
+          const L = 1.6 + s * 1.4;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy - L);
+          ctx.quadraticCurveTo(gx, gy, gx + L, gy);
+          ctx.quadraticCurveTo(gx, gy, gx, gy + L);
+          ctx.quadraticCurveTo(gx, gy, gx - L, gy);
+          ctx.quadraticCurveTo(gx, gy, gx, gy - L);
+          ctx.fill();
         }
       }
     }

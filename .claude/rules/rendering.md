@@ -192,6 +192,11 @@ liken, Ateşin Kalbi kor kıvılcımı — karo içinde kalır), duvar yüzünü
 0,20/0,18. Hepsi yalnız pişirmede; kare maliyeti aynı, yeni bellek tek küçük derinlik tuvali (~12×12 px). Telefonda kare `renderScale`
 2'de (240 mantıksal px kısa kenar) CSS ile ~2,4× gerildiği için hâlâ yumuşak; bu `GameRenderer.applyRenderScale`'in konusu.
 
+**Zemin nesneleri vektör** (`[puzzle-vector]`, `[event-vector]`, 8 Ara 2026; "piksel nesneler vektör olsun"): bulmaca parçaları
+(`PuzzleFx`) ve sefer olayı nesneleri (`EventFx`: tüccar, lanetli sandık, sınav taşı, totem, cüce parıltısı, Kuşatma işaretleri
+ve XP taşları) yuvarlak köşeli şekil, temas gölgesi ve çizgiyle çizilir; ortak yardımcılar `renderer/VectorDraw.ts`
+(`rr`, `rrLine`, `dot`, `shadow`). Karo boyu `fillRect` yalnız zemin dolgusu için kalır.
+
 **Canavar görselleri**: `public/art/tokens/` dosyalarının beyaz çıkartma kenarı çevrimdışı temizlendi
 (`python3 scripts/defringe-tokens.py`, tekrar çalıştırmak güvenli; landing aynı dosyaları kullanır). İkinci geçiş (`seams`,
 scipy ister): arka plana değen açık bileşenler — kağıt beyazı (ortalama en küçük kanal ≥232, gövdenin ≤%2'si; beyaz kafatası
