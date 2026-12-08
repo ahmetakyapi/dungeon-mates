@@ -54,6 +54,7 @@ import {
 import { drawArenaBrazier } from './ContentSprites';
 import { liveKeyCaps } from '../../lib/keybind-store';
 import { TAU, dot, rr, rrLine, shadow } from './VectorDraw';
+import { TextKind, type WorldText } from './WorldText';
 
 const T = TILE_SIZE;
 const ACCENT = '#5ec8f0';
@@ -103,7 +104,7 @@ function roomVisible(l: PuzzleLayout, camX: number, camY: number, viewW: number,
 
 export function renderPuzzleGround(
   ctx: CanvasRenderingContext2D, state: GameState, camX: number, camY: number,
-  viewW: number, viewH: number, frame: number, localPlayerId: string,
+  viewW: number, viewH: number, frame: number, localPlayerId: string, text: WorldText,
 ): void {
   const puzzles = state.puzzles;
   if (!puzzles) return;
@@ -120,7 +121,7 @@ export function renderPuzzleGround(
     switch (l.kind) {
       case 'plates': drawPlates(ctx, l, s, camX, camY, frame); break;
       case 'blocks': drawBlockTargets(ctx, l, s, camX, camY, frame); break;
-      case 'braziers': drawBrazierRunes(ctx, l, s, camX, camY, frame); break;
+      case 'braziers': drawBrazierRunes(ctx, l, s, tiles, camX, camY, frame); break;
       case 'mirror': drawBeam(ctx, l, s, camX, camY, frame); break;
       case 'memory': drawMemory(ctx, l, s, camX, camY, frame); break;
       case 'spikes': drawSpikes(ctx, l, s, tiles, e, camX, camY, frame); break;
@@ -129,11 +130,12 @@ export function renderPuzzleGround(
       case 'flames': drawFlameGuide(ctx, l, s, camX, camY); break;
       default: break;
     }
-    drawStartStone(ctx, l, s, camX, camY, frame);
+    const near = !!local?.alive && nearTile(local.position.x + FOOT_DX, local.position.y + FOOT_DY, l.sx, l.sy);
+    drawStartStone(ctx, l, s, camX, camY, frame, text, near);
     if (l.gx >= 0) drawLever(ctx, l, s, camX, camY, frame);
     drawChest(ctx, l, s, camX, camY, frame);
     // R ipucu: boştaki odanın taşına ya da bir parçaya yakınken.
-    if (local?.alive) drawPrompt(ctx, room, l, s, local.position.x + FOOT_DX, local.position.y + FOOT_DY, camX, camY, frame);
+    if (local?.alive) drawPrompt(ctx, room, l, s, local.position.x + FOOT_DX, local.position.y + FOOT_DY, camX, camY, frame, text);
   }
 }
 
@@ -172,7 +174,10 @@ export function renderPuzzleObjects(
 // Ortak parçalar
 // ---------------------------------------------------------------------------
 
-function drawStartStone(ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: PuzzleState, camX: number, camY: number, frame: number): void {
+function drawStartStone(
+  ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: PuzzleState, camX: number, camY: number, frame: number,
+  text: WorldText, near: boolean,
+): void {
   const x = l.sx * T - camX;
   const y = l.sy * T - camY;
   const cx = x + 8;
@@ -211,23 +216,10 @@ function drawStartStone(ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: Puzzl
   ctx.closePath();
   ctx.fill();
   ctx.globalAlpha = 1;
-  if (idle) drawStartLabel(ctx, cx, y - 5 + Math.sin(frame * 0.05) * 0.8);
-}
-
-/** [puzzle-ux] Boştaki odanın taşının üstünde "Başlat" levhası: burası bir bulmaca, buradan başlar. */
-function drawStartLabel(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
-  ctx.font = LABEL_FONT;
-  const w = ctx.measureText(START_LABEL).width + 8;
-  ctx.globalAlpha = 0.9;
-  rr(ctx, cx - w / 2, cy - 4.5, w, 9, 4.5, 'rgba(8, 18, 28, 0.88)');
-  ctx.globalAlpha = 1;
-  rrLine(ctx, cx - w / 2, cy - 4.5, w, 9, 4.5, ACCENT, 0.7);
-  ctx.fillStyle = ACCENT_HI;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(START_LABEL, cx, cy + 0.3);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
+  // [puzzle-text] Etiket keskin yazı katmanında (WorldText, ad etiketiyle aynı yazı ve boy sınırı); kahraman taşın
+  // yanındayken yerini R ipucuna bırakır (eskiden dünya tuvaline 5,6 px çizilip ~17 px'e gerilen bulanık levha kahramanın
+  // başını örtüyordu).
+  if (idle && !near) text.push(TextKind.Tag, cx, y - 4 + Math.sin(frame * 0.05) * 0.6, 4.2, START_LABEL, ACCENT_HI, ACCENT);
 }
 
 function drawLever(ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: PuzzleState, camX: number, camY: number, frame: number): void {
@@ -323,7 +315,7 @@ function nearTile(fx: number, fy: number, x: number, y: number): boolean {
 
 function drawPrompt(
   ctx: CanvasRenderingContext2D, room: DungeonRoom, l: PuzzleLayout, s: PuzzleState,
-  fx: number, fy: number, camX: number, camY: number, frame: number,
+  fx: number, fy: number, camX: number, camY: number, frame: number, text: WorldText,
 ): void {
   if (s.status === PUZZLE_WON || s.status === PUZZLE_FAILED) return;
   if (Math.floor(fx) < room.x || Math.floor(fy) < room.y || Math.floor(fx) >= room.x + room.width || Math.floor(fy) >= room.y + room.height) return;
@@ -345,27 +337,10 @@ function drawPrompt(
   ctx.globalAlpha = 0.75 + Math.sin(frame * 0.12) * 0.2;
   rrLine(ctx, sx - 1.5, sy - 1.5, T + 3, T + 3, 4, ACCENT_HI, 1);
   ctx.globalAlpha = 1;
-  // [item-art] Key cap with a smooth letter (no pixel font): reads at any zoom.
-  const kx = sx + T / 2;
-  const ky = sy - 6 + bob;
-  ctx.fillStyle = 'rgba(12, 10, 8, 0.82)';
-  ctx.beginPath();
-  ctx.roundRect(kx - 5, ky - 5, 10, 10, 2.5);
-  ctx.fill();
-  ctx.strokeStyle = ACCENT_HI;
-  ctx.lineWidth = 0.9;
-  ctx.stroke();
-  ctx.fillStyle = ACCENT_HI;
-  ctx.font = KEY_FONT;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(liveKeyCaps().interact, kx, ky + 0.5);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
+  // [puzzle-text] Tuş başlığı keskin yazı katmanında, sandık ve kapı ipucuyla aynı biçim.
+  text.push(TextKind.Key, sx + T / 2, sy - 6 + bob, 4, liveKeyCaps().interact, ACCENT_HI);
 }
 
-const KEY_FONT = '700 7.5px Nunito, system-ui, sans-serif';
-const LABEL_FONT = '800 5.6px Nunito, system-ui, sans-serif';
 const START_LABEL = 'Buradan Başla';
 
 // ---------------------------------------------------------------------------
@@ -494,8 +469,17 @@ function drawRune(ctx: CanvasRenderingContext2D, rune: number, x: number, y: num
   ctx.lineCap = 'butt';
 }
 
+/** Rün + kendi renginde yumuşak parıltı (yalnız birkaç rün: gölge bulanıklığı ucuz). */
+function glowRune(ctx: CanvasRenderingContext2D, rune: number, x: number, y: number, scale: number, color: string, glow: boolean): void {
+  if (glow) { ctx.shadowColor = color; ctx.shadowBlur = 4; }
+  drawRune(ctx, rune, x, y, scale, color);
+  if (glow) ctx.shadowBlur = 0;
+}
+
 /** Mangalların önündeki rünler ve ortadaki yazıt. */
-function drawBrazierRunes(ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: PuzzleState, camX: number, camY: number, frame: number): void {
+function drawBrazierRunes(
+  ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: PuzzleState, tiles: TileType[][], camX: number, camY: number, frame: number,
+): void {
   const pts = l.pts ?? [];
   const runes = l.aux ?? [];
   const order = l.order ?? [];
@@ -512,16 +496,22 @@ function drawBrazierRunes(ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: Puz
   const w = n * 12 + 6;
   const bx = x + 8 - w / 2;
   const by = y - 13;
-  ctx.globalAlpha = 0.88;
-  rr(ctx, bx, by, w, 15, 4, '#0b0910');
+  // [puzzle-text] Yazıt oyulmuş taş levha: dış kenar, koyu oyuk, üst ışık, ince altın çizgi
+  // (eskiden siyah HUD kutusu gibi havada duruyordu).
+  shadow(ctx, x + 8, by + 16.5, w / 2, 1.6);
+  rr(ctx, bx - 1, by - 0.5, w + 2, 16.5, 4, STONE_LO);
+  rr(ctx, bx - 1, by - 1, w + 2, 16, 4, '#57536a');
+  rr(ctx, bx + 1, by + 1.2, w - 2, 12.6, 3, '#221f2b');
+  rrLine(ctx, bx - 0.5, by - 0.5, w + 1, 15, 3.8, '#c9a468', 0.55);
+  ctx.globalAlpha = 0.5;
+  rr(ctx, bx + 3, by - 0.4, w - 6, 0.9, 0.45, '#9a93a8');
   ctx.globalAlpha = 1;
-  rrLine(ctx, bx + 0.5, by + 0.5, w - 1, 14, 3.5, '#8a8399', 0.8);
   for (let k = 0; k < n; k++) {
     const idx = order[k];
     const done = s.status === PUZZLE_WON || (s.status === PUZZLE_ACTIVE && k < s.prog);
     const next = s.status === PUZZLE_ACTIVE && k === s.prog;
     const color = done ? '#4b5563' : PUZZLE_RUNE_COLORS[runes[idx]] ?? '#ffffff';
-    drawRune(ctx, runes[idx], bx + 4 + k * 12, by + 2.5, 2, color);
+    glowRune(ctx, runes[idx], bx + 4 + k * 12, by + 2.5, 2, color, !done);
     if (next) {
       ctx.globalAlpha = 0.6 + Math.sin(frame * 0.15) * 0.3;
       rr(ctx, bx + 4 + k * 12, by + 12.4, 10, 1.3, 0.65, '#ffffff');
@@ -534,10 +524,20 @@ function drawBrazierRunes(ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: Puz
     const ry = pts[i + 1] * T - camY;
     const lit = (s.mask & (1 << (i >> 1))) !== 0 || s.status === PUZZLE_WON;
     const rune = runes[i >> 1];
-    ctx.globalAlpha = 0.88;
-    rr(ctx, rx + 1.5, ry + 15, 13, 13, 3.5, '#0b0910');
+    // Mangalın önünde yere gömülü yuvarlak rün taşı (siyah kare değil); yanınca rün söner, kenar kor rengi.
+    // Altı duvarsa (oda kenarı) taş mangalın üstüne çıkar; duvarın üstüne binmesin.
+    const below = walkable(tiles[pts[i + 1] + 1]?.[pts[i]]);
+    const dx = rx + 8, dy = below ? ry + 22 : ry - 10;
+    shadow(ctx, dx, dy + 6, 7, 1.5);
+    dot(ctx, dx, dy + 0.8, 7.4, STONE_LO);
+    dot(ctx, dx, dy, 7.2, '#57536a');
+    dot(ctx, dx, dy + 0.4, 5.9, '#221f2b');
+    ctx.strokeStyle = lit ? '#f59e0b' : '#c9a468';
+    ctx.globalAlpha = lit ? 0.8 : 0.45;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(dx, dy, 6.8, 0, TAU); ctx.stroke();
     ctx.globalAlpha = 1;
-    drawRune(ctx, rune, rx + 3, ry + 16.5, 2, lit ? '#4b5563' : PUZZLE_RUNE_COLORS[rune]);
+    glowRune(ctx, rune, dx - 4.5, dy - 4.1, 1.8, lit ? '#6b7280' : PUZZLE_RUNE_COLORS[rune], !lit);
   }
 }
 

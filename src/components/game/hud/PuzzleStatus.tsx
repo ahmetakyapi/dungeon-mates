@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { hudBand, writeHudColumn } from '@/game/renderer/hudBand';
 import {
   PUZZLE_ACTIVE,
   PUZZLE_FAILED,
@@ -21,6 +23,9 @@ type PuzzleStatusProps = {
   state: PuzzleState;
   tick: number;
 };
+
+/** Girişteki üç adımın açık kaldığı süre (ms). */
+const PUZZLE_STEPS_MS = 7000;
 
 const KIND_ICON: Record<string, IconName> = {
   plates: 'target', blocks: 'rock', braziers: 'flame', mirror: 'gem', memory: 'eye',
@@ -45,6 +50,23 @@ function progressLabel(room: DungeonRoom, s: PuzzleState): string | null {
  * sayaç, bitince sandığın kademesi. Odada durduğun sürece görünür.
  */
 export function PuzzleStatus({ room, state: s, tick }: PuzzleStatusProps) {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  // Giriş adımları `PUZZLE_STEPS_MS` sonra tek satıra katlanır: okunmuştur, kart odanın üst sırasını örtmesin.
+  const [folded, setFolded] = useState(false);
+  useEffect(() => {
+    setFolded(false);
+    if (s.status !== PUZZLE_IDLE) return;
+    const t = setTimeout(() => setFolded(true), PUZZLE_STEPS_MS);
+    return () => clearTimeout(t);
+  }, [s.status, room.id]);
+  // [puzzle-text] (9 Ara 2026): kart üst bandın altından sarkıyor ve başlangıç taşını, "Buradan Başla" etiketini
+  // örtüyordu. Koç kartı gibi kameraya bildirilir (`hudBand.card`): kahraman ve odası kartın altına iner.
+  useEffect(() => {
+    const el = cardRef.current;
+    writeHudColumn(hudBand.card, el && el.getBoundingClientRect().top < window.innerHeight * 0.4 ? el : null);
+    hudBand.version++;
+    return () => { writeHudColumn(hudBand.card, null); hudBand.version++; };
+  }, [s.status, room.id, folded]);
   const l = room.puzzle;
   if (!l) return null;
   const info = PUZZLE_INFO[l.kind];
@@ -63,6 +85,7 @@ export function PuzzleStatus({ room, state: s, tick }: PuzzleStatusProps) {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       role="status"
+      ref={cardRef}
     >
       <Panel hud tone={tone} className="w-[min(380px,calc(100vw-32px))] px-3 pb-2 pt-1.5">
         <div className="flex items-center justify-between gap-2">
@@ -75,7 +98,13 @@ export function PuzzleStatus({ room, state: s, tick }: PuzzleStatusProps) {
 
         {/* [puzzle-ux] Girişte üç adım: nerede başlar, ne yapılır, ne kazanılır. Oyuncu odanın bir bulmaca
             olduğunu anlamıyordu (8 Ara 2026, sahibi). İstemeyen geçer: oda merdiveni kilitlemez. */}
-        {s.status === PUZZLE_IDLE && (
+        {s.status === PUZZLE_IDLE && folded && (
+          <p className="mt-0.5 text-[14px] leading-snug text-[color:var(--gu-parch)]">
+            <b className="font-semibold text-[#c8f1ff]">Parlayan taşa bas</b>
+            <span className="text-[color:var(--gu-dim)]"> · istemezsen geç</span>
+          </p>
+        )}
+        {s.status === PUZZLE_IDLE && !folded && (
           <motion.ol
             key="idle"
             className="mt-1 space-y-1 text-[14px] leading-snug text-[color:var(--gu-parch)]"

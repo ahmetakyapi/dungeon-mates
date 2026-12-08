@@ -54,6 +54,11 @@ Basınç Taşları'nda boştaki taşı tutar. Değişiklikten sonra `npm run che
 Anlatım (`[puzzle-ux]`, 8 Ara 2026, sahibi: oyuncu odanın bulmaca olduğunu anlamıyordu): başlangıç taşının üstünde
 "Buradan Başla" etiketi ve genişleyen halkalar; HUD kartı girişte üç numaralı adım yazar (taşa bas → kural → Altın Sandık)
 ve "İstemezsen geç". Çizim vektör (`[puzzle-vector]`: yuvarlak köşeli levha, gölge, çizgi; karo boyu `px` yalnız zemin dolgusu).
+`[puzzle-text]` (9 Ara 2026, sahibi: "bulmaca görselleri çok daha iyi, yazılar okunaklı ve çok büyük olmasın, tutarlı"): bulmaca
+yazıları ("Buradan Başla", R tuşu) dünya tuvaline değil keskin yazı katmanına (`WorldText`: ad etiketiyle aynı yazı ve boy sınırı;
+etiket kahraman taşın yanındayken R'ye yer bırakır), yazıt oyulmuş taş levha + altın çizgi, mangal önündeki rün yere gömülü yuvarlak
+taş (altı duvarsa mangalın üstünde), rünler kendi renginde parlar; mangal vektör (`ContentSprites.drawArenaBrazier`: bronz çanak, üç
+ayak, damla alev — Meydan da kullanır). HUD kartı kameraya bildirilir (`hudBand.card`), giriş adımları 7 sn sonra tek satıra katlanır.
 Görsel deneme: `DM_ROOM=braziers DM_ROOM_START=1`.
 
 **Kat düzenleri** (`LayoutId`, `shared/layouts.ts`): Odalar, Mağara, Büyük Salon, Dehliz,

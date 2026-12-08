@@ -9,6 +9,7 @@
 //   0..11  movement / attack cycle
 //   12..17 idle loop (slower, six steps)
 import type { Direction } from '../../../shared/types';
+import { TAU, dot, shadow } from './VectorDraw';
 
 const px = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void => {
   ctx.fillStyle = color;
@@ -444,52 +445,77 @@ export function drawShrineAltar(ctx: CanvasRenderingContext2D, x: number, y: num
  * progress (roaring), 2 = finished (steady low fire).
  */
 export function drawArenaBrazier(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number, state: 0 | 1 | 2): void {
+  // [puzzle-vector] (9 Ara 2026, sahibi: "bulmaca görsellerini çok daha iyi yapmalıyız"): piksel kareler yerine bronz
+  // çanak, üç ayak ve yumuşak alev; sönükken gri masa gibi değil, içinde kor parlayan bir mangal.
+  const cx = x + 8;
   if (state !== 0) {
-    groundGlow(ctx, x + 8, y + 13, state === 1 ? 18 : 14, state === 1 ? 7 : 5, '#f97316', state === 1 ? 0.2 + ((frame >> 1) % 3) * 0.03 : 0.12);
+    groundGlow(ctx, cx, y + 13, state === 1 ? 18 : 14, state === 1 ? 7 : 5, '#f97316', state === 1 ? 0.2 + ((frame >> 1) % 3) * 0.03 : 0.12);
   }
-  // Shadow
-  ctx.globalAlpha = 0.35;
-  px(ctx, x + 1, y + 14, 14, 2, '#000000');
-  ctx.globalAlpha = 1;
-  // Legs
-  px(ctx, x + 3, y + 9, 1, 6, '#27272a');
-  px(ctx, x + 12, y + 9, 1, 6, '#27272a');
-  px(ctx, x + 7, y + 10, 2, 5, '#3f3f46');
-  px(ctx, x + 2, y + 14, 3, 1, '#27272a');
-  px(ctx, x + 11, y + 14, 3, 1, '#27272a');
-  // Bowl
-  px(ctx, x + 2, y + 5, 12, 4, '#3f3f46');
-  px(ctx, x + 3, y + 9, 10, 1, '#27272a');
-  px(ctx, x + 1, y + 4, 14, 1, '#71717a');
-  px(ctx, x + 2, y + 5, 1, 3, '#52525b');
-  // Rivets
-  px(ctx, x + 5, y + 7, 1, 1, '#a1a1aa');
-  px(ctx, x + 10, y + 7, 1, 1, '#a1a1aa');
+  shadow(ctx, cx, y + 14.6, 6.5, 1.6);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#3a2614';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(cx - 4, y + 8.5); ctx.lineTo(cx - 5.8, y + 14.6);
+  ctx.moveTo(cx + 4, y + 8.5); ctx.lineTo(cx + 5.8, y + 14.6);
+  ctx.moveTo(cx, y + 9.5); ctx.lineTo(cx, y + 14.2);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  // Çanak: bronz yarım küre + açık ağız kenarı.
+  ctx.fillStyle = '#6b4220';
+  ctx.beginPath();
+  ctx.moveTo(cx - 6.8, y + 5);
+  ctx.quadraticCurveTo(cx - 6.4, y + 10.4, cx, y + 10.6);
+  ctx.quadraticCurveTo(cx + 6.4, y + 10.4, cx + 6.8, y + 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#8c5a2c';
+  ctx.beginPath();
+  ctx.moveTo(cx - 5.6, y + 5.6);
+  ctx.quadraticCurveTo(cx - 5, y + 8.6, cx - 1.5, y + 9.4);
+  ctx.lineTo(cx - 3.5, y + 5.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#c08a48';
+  ctx.beginPath(); ctx.ellipse(cx, y + 5, 7, 1.9, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#1f1611';
+  ctx.beginPath(); ctx.ellipse(cx, y + 5, 5.7, 1.25, 0, 0, TAU); ctx.fill();
 
   if (state === 0) {
-    // Coals with the odd ember — "light me"
-    px(ctx, x + 3, y + 3, 10, 1, '#1c1917');
-    const e = (frame >> 3) % 4;
-    px(ctx, x + 4 + e * 2, y + 3, 1, 1, '#f97316');
-    px(ctx, x + 11 - e * 2, y + 3, 1, 1, '#7c2d12');
+    // Sönük korlar: iki yavaş nabız — "beni yak".
+    const p = 0.45 + Math.sin(frame * 0.07) * 0.25;
+    ctx.globalAlpha = p;
+    dot(ctx, cx - 2, y + 4.9, 1, '#f97316');
+    ctx.globalAlpha = 1 - p * 0.6;
+    dot(ctx, cx + 2.2, y + 5.1, 0.8, '#c2410c');
+    ctx.globalAlpha = 1;
     return;
   }
 
-  const f = (frame >> 1) % 4;
-  const tall = state === 1 ? 3 : 0;
-  // Fire body
-  px(ctx, x + 3, y + 1, 10, 3, '#dc2626');
-  px(ctx, x + 4, y - 1 - (tall > 0 ? 1 : 0), 8, 3 + (tall > 0 ? 1 : 0), '#f97316');
-  px(ctx, x + 5 + (f % 2), y - 3 - tall, 5, 3 + tall, '#fb923c');
-  px(ctx, x + 6 + (f === 2 ? 1 : 0), y - 5 - tall, 3, 3, '#fbbf24');
-  px(ctx, x + 7, y - 6 - tall + (f === 1 ? 1 : 0), 1, 2, '#fef08a');
-  px(ctx, x + 6, y + 1, 4, 2, '#fef08a');
-  // Sparks
+  const tall = state === 1 ? 1 : 0.7;
+  const sway = Math.sin(frame * 0.21) * 0.8;
+  const flick = 1 + Math.sin(frame * 0.37) * 0.08;
+  flame(ctx, cx, y + 5.2, 5.4, 9.5 * tall * flick, sway, '#ea580c');
+  flame(ctx, cx, y + 5.2, 3.9, 7.4 * tall * flick, sway * 1.3, '#fb923c');
+  flame(ctx, cx, y + 5.2, 2.2, 4.6 * tall, sway * 1.6, '#fde68a');
   if (state === 1) {
-    const s = frame % 8;
-    ctx.globalAlpha = 1 - s * 0.11;
-    px(ctx, x + 3 + (s % 4) * 3, y - 8 - s, 1, 1, '#fbbf24');
-    px(ctx, x + 12 - (s % 3) * 2, y - 6 - s, 1, 1, '#f97316');
+    for (let k = 0; k < 2; k++) {
+      const ph = ((frame * 0.02) + k * 0.5) % 1;
+      ctx.globalAlpha = 1 - ph;
+      dot(ctx, cx - 2 + k * 4 + Math.sin(frame * 0.1 + k) * 1.5, y - 2 - ph * 9, 0.6, '#fbbf24');
+    }
     ctx.globalAlpha = 1;
   }
+}
+
+/** Damla biçimli alev dili: tabanı `by`, boyu `h`, ucu `sway` kadar yana kayar. */
+function flame(ctx: CanvasRenderingContext2D, cx: number, by: number, w: number, h: number, sway: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx - w, by);
+  ctx.quadraticCurveTo(cx - w * 0.9, by - h * 0.55, cx + sway, by - h);
+  ctx.quadraticCurveTo(cx + w * 0.9, by - h * 0.55, cx + w, by);
+  ctx.quadraticCurveTo(cx, by + 1.2, cx - w, by);
+  ctx.closePath();
+  ctx.fill();
 }

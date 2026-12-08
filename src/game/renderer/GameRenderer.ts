@@ -2269,7 +2269,7 @@ export class GameRenderer {
     renderGoblinGlow(ctx, state, camX, camY, this.animFrame);
     renderHorde(ctx, state, this.camera, camX, camY, this.animFrame, this.highContrastTelegraph);
     // 4d. Puzzle / timing rooms: plates, runes, spikes, lanes, start stone, chest.
-    renderPuzzleGround(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame, localPlayerId);
+    renderPuzzleGround(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame, localPlayerId, this.worldText);
     // 4e. Takım odaları, işaret halkaları, uyum halkaları (shared/coop.ts).
     this.coopFx.renderGround(ctx, state, camX, camY, this.animFrame, now);
     // 4e. Kat keşfi: çatlaklar, kor bacaları, kayıp sayfalar, sarkıt / püskürme telegrafları.
