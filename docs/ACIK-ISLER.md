@@ -80,6 +80,18 @@ karartma / yaklaşma / gürleme vuruşları.
 - **Durum akışı**: kesirli sayılar 1/1000 → 1/100 (`[frame-quant]`, 0,16 px); kalabalık akışı 1,34 → 1,21 KB/tick,
   `check:live` geçti.
 
+## Dalga 19 (10 Ara 2026) — ekran görüntüsü denetimi
+
+Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, dövüş, boss, duraklatma.
+
+- **Kart seçimi başlığı** (`[pick-clear]`): Takım Hedefi / Uyum şeridi, hedef kenar işareti, dünyadaki ad etiketleri ve dik telefonda
+  parti avatarları seçim sürerken çekilir; başlığın arkasında koyu taban.
+- **Kenardaki yazılar** (`[text-edge]`): ad etiketi, eşya adı ve savaş sözü ekran kenarında kesilmez ("Bura…" → "Buraya").
+- **Sis kahramanı örtmüyor** (`[fog-heroes]`): tek karo duvarın ardında keşfedilmemiş oda varken masaüstünde kahraman yarıya kadar
+  karanlığa gömülüyordu; sis artık kahramanlardan önce çizilir (telefon yolu zaten böyleydi).
+- **Duraklatma sekmeleri** (`[pause-tabs]`): dik telefonda 3 + 2 ızgara, "Erişilebilirlik" kesilmiyor.
+- Not edilen, dokunulmayan: 4 kişilik telefon dövüşünde ad etiketleri sık (kamera geniş açıp etiketleri zaten sadeleştiriyor).
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz
