@@ -50,7 +50,8 @@ bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectile
 `shared/coop.ts`, kurallar `server/CoopDirector.ts` (GameRoom'da yalnız `[coop]` etiketli kancalar).
 
 - **Uyumlar**: zemin alanından geçen mermi (Kor/Buz/Zehir Mermisi, Sisli Nişan), Şifa Dalgası arındırır (Arınma), iki yönden
-  isabet (Çapraz Ateş), iki oyuncunun yeteneği yakın anda (Ortak Hamle — sınıf çiftinin adı `JOINT_MOVES`),
+  isabet (Çapraz Ateş), başkasının sersemlettiği canavara isabet (Fırsat Vuruşu: +%35, canavar başına 2 sn; sersemleten
+  `Monster.stunBy`, `applyStun(ticks, by)` — yeni sersemletme kaynağı kimliğini verir; boss sersemlemez), iki oyuncunun yeteneği yakın anda (Ortak Hamle — sınıf çiftinin adı `JOINT_MOVES`),
   ikili canlandırma (Omuz Omuza); duyuru `coop.fx` (`seq`).
 - **İşaret ve söz**: tek istemci olayı `coop:action`
   (`ping` · `emote` · `roll` · `vote` · `give`), sunucuda jeton kovası; G'ye dokun / orta tık bağlamsal işaret, G'yi

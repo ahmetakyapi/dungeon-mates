@@ -179,7 +179,7 @@ export class SkillEffects {
           const dy = monster.state.position.y - result.position.y;
           const reach = result.radius + monster.getRadius();
           if (dx * dx + dy * dy > reach * reach) continue;
-          monster.applyStun(result.stunTicks);
+          monster.applyStun(result.stunTicks, ownerId);
           monster.addThreat(ownerId, result.threat);
         }
         this.addZone('quake', ownerId, result.position, result.radius, MARKER_TICKS, 0, 0);

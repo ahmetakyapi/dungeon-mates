@@ -42,7 +42,7 @@ export const COOP_MIN_PARTY = 2;
 
 export type SynergyId =
   | 'kor_mermi' | 'buz_mermi' | 'zehir_mermi' | 'sisli_nisan'
-  | 'arinma' | 'capraz_ates' | 'ortak_hamle' | 'omuz_omuza';
+  | 'arinma' | 'capraz_ates' | 'firsat' | 'ortak_hamle' | 'omuz_omuza';
 
 export type SynergyInfo = {
   name: string;
@@ -58,6 +58,7 @@ export const SYNERGY_INFO: Record<SynergyId, SynergyInfo> = {
   sisli_nisan: { name: 'Sisli Nişan', color: '#c4b5fd', text: 'Dostun sisinden atılan mermi kritik vurur' },
   arinma: { name: 'Arınma', color: '#fde68a', text: 'Şifa Dalgası dostları arındırır ve kalkan verir' },
   capraz_ates: { name: 'Çapraz Ateş', color: '#fca5a5', text: 'İki yandan vurulan canavar sendeler ve fazladan hasar alır' },
+  firsat: { name: 'Fırsat Vuruşu', color: '#fdba74', text: 'Dostun sersemlettiği canavara vuran fazladan hasar verir' },
   ortak_hamle: { name: 'Ortak Hamle', color: '#f5c04a', text: 'İki yetenek aynı anda: ikiliye özgü birleşik vuruş' },
   omuz_omuza: { name: 'Omuz Omuza', color: '#86efac', text: 'İki kişi birlikte canlandırınca kaldırma hızlanır' },
 };
@@ -90,6 +91,9 @@ export const SYNERGY_TUNING = {
   crossBonus: 0.45,
   crossStaggerTicks: 12,
   crossCooldownTicks: 3 * TICK_RATE,
+  /** Fırsat Vuruşu: başkasının sersemlettiği canavara isabetin ek hasar payı, canavar başına bekleme. */
+  openingBonus: 0.35,
+  openingCooldownTicks: 2 * TICK_RATE,
   /** Arınma: kalkan (azami canın oranı) ve süresi. */
   cleanseBarrierFrac: 0.15,
   cleanseBarrierTicks: 5 * TICK_RATE,

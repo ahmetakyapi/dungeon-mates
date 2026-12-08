@@ -925,8 +925,12 @@ export class Monster implements MonsterContext {
    * poise break, so the Haydut's Fırsat Vuruşu applies for its whole length.
    * Bosses are immune — their patterns are the fight.
    */
-  applyStun(ticks: number): boolean {
+  /** Son sersemletmeyi kim verdi ('' bilinmiyor) — Fırsat Vuruşu (CoopDirector) okur. */
+  public stunBy = '';
+
+  applyStun(ticks: number, by = ''): boolean {
     if (!this.state.alive || this.isBoss()) return false;
+    this.stunBy = by;
     if (this.state.attackPhase !== 'idle') {
       endAttack(this, ATTACK_PROFILES[this.monsterType].cooldownTicks);
     }

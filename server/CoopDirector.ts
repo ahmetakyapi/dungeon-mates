@@ -93,6 +93,7 @@ export class CoopDirector {
   private jointReadyTick = 0;
   private readonly crossMarks = new Map<string, CrossMark>();
   private readonly crossReady = new Map<string, number>();
+  private readonly openingReady = new Map<string, number>();
   /** Bir uyumdan geçmiş mermiler → uyum (isabet anında durum uygular). */
   private readonly infused = new Map<string, SynergyId>();
   private zoneList: GroundZoneState[] = [];
@@ -156,6 +157,7 @@ export class CoopDirector {
     this.skillMarks.clear();
     this.crossMarks.clear();
     this.crossReady.clear();
+    this.openingReady.clear();
     this.infused.clear();
     this.synergyCount.clear();
     this.reviveAcc.clear();
@@ -339,6 +341,7 @@ export class CoopDirector {
     const id = monster.state.id;
     this.crossMarks.delete(id);
     this.crossReady.delete(id);
+    this.openingReady.delete(id);
     if (!monster.state.isElite) return;
     const mark = this.elites.get(id);
     this.elites.delete(id);
@@ -611,6 +614,18 @@ export class CoopDirector {
       mark.hitters.add(owner.state.id);
     }
     if (!monster.state.alive || damage <= 0) return;
+    // Fırsat Vuruşu: a teammate's stun (Kalkan İtmesi, Savuşturma, Bitiriş, Çapraz Ateş…)
+    // is an opening for everyone else — the hit lands harder.
+    if (monster.state.staggerTicks > 0 && monster.stunBy !== '' && monster.stunBy !== owner.state.id
+      && (this.openingReady.get(monsterId) ?? 0) <= tick) {
+      this.openingReady.set(monsterId, tick + SYNERGY_TUNING.openingCooldownTicks);
+      const partner = this.find(monster.stunBy);
+      this.host.skills.hitMonster(monsterId, monster, Math.max(1, Math.round(damage * SYNERGY_TUNING.openingBonus)), owner, owner.state.id, {
+        damageType: 'physical', severity: 'heavy', kx: 0, ky: 0, knockback: 0, shake: 0.25, canCrit: false,
+      });
+      this.synergy('firsat', owner, partner, monster.state.position.x, monster.state.position.y, 1);
+      if (!monster.state.alive) return;
+    }
     // Çapraz Ateş: hit from the other side by someone else, moments after.
     const angle = Math.atan2(monster.state.position.y - owner.state.position.y, monster.state.position.x - owner.state.position.x);
     const prev = this.crossMarks.get(monsterId);
@@ -621,7 +636,7 @@ export class CoopDirector {
       if (diff >= SYNERGY_TUNING.crossMinAngle) {
         this.crossReady.set(monsterId, tick + SYNERGY_TUNING.crossCooldownTicks);
         const partner = this.find(prev.by);
-        monster.applyStun(SYNERGY_TUNING.crossStaggerTicks);
+        monster.applyStun(SYNERGY_TUNING.crossStaggerTicks, owner.state.id);
         this.host.skills.hitMonster(monsterId, monster, Math.max(1, Math.round(damage * SYNERGY_TUNING.crossBonus)), owner, owner.state.id, {
           damageType: 'physical', severity: 'heavy', kx: Math.cos(angle), ky: Math.sin(angle), knockback: 2, shake: 0.35, canCrit: false,
         });

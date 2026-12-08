@@ -82,7 +82,7 @@ export class CombatMoves {
           const dy = monster.state.position.y - e.y;
           const reach = PARRY.radius + monster.getRadius();
           if (dx * dx + dy * dy > reach * reach) continue;
-          monster.applyStun(PARRY.stunTicks);
+          monster.applyStun(PARRY.stunTicks, player.state.id);
           monster.applyKnockback(dx, dy, PARRY.knockback, 4);
         }
         this.host.label(player.state.id, 'parry', player.state.id);
@@ -96,7 +96,7 @@ export class CombatMoves {
         const T = CLASS_TECH_TUNING.shieldBash;
         const monster = this.host.monsters.get(e.targetId);
         if (monster?.state.alive) {
-          monster.applyStun(T.stunTicks);
+          monster.applyStun(T.stunTicks, e.sourceId);
           monster.applyKnockback(e.x - player.state.position.x, e.y - player.state.position.y, T.knockback, 5);
         }
         this.host.label(e.targetId, 'shield_bash', e.sourceId);
@@ -133,7 +133,7 @@ export class CombatMoves {
           if (dx * dx + dy * dy > reach * reach) continue;
           WARD_OPTS.kx = dx;
           WARD_OPTS.ky = dy;
-          monster.applyStun(L.stunTicks);
+          monster.applyStun(L.stunTicks, e.sourceId);
           this.host.hitMonster(monsterId, monster, damage, healer, e.sourceId, WARD_OPTS);
         }
         POS.x = e.x;

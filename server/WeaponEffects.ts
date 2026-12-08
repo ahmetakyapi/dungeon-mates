@@ -396,7 +396,7 @@ function applyFinisherOnHit(
   const ownerId = owner.state.id;
   const ms = monster.state;
   if (ms.alive) {
-    if (f.stunTicks > 0) monster.applyStun(f.stunTicks);
+    if (f.stunTicks > 0) monster.applyStun(f.stunTicks, ownerId);
     if (f.knockback > 0) {
       const vx = projectile.state.velocity.x;
       const vy = projectile.state.velocity.y;

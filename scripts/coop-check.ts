@@ -233,6 +233,32 @@ section('Uyumlar');
   check('Çapraz Ateş duyurusu', fxIds(room).includes('capraz_ates'));
   room.destroy();
 }
+{
+  reseed(5);
+  const room = startRun(['warrior', 'archer']);
+  arena(room);
+  const w = p(room, 'h0');
+  const a = p(room, 'h1');
+  place(w, 24, 10);
+  place(a, 20, 10);
+  const m = spawn(room, 'skeleton', 25, 10, 9000);
+  const shot = new Projectile(a.state.id, { x: 25, y: 10 }, { x: 1, y: 0 }, 30, 'arrow');
+  const coop = coopOf(room);
+  // Kendi sersemlettiğine vuran fırsat almaz.
+  m.applyStun(20, a.state.id);
+  const hpSelf = m.state.hp;
+  coop.onProjectileHit(a, m.state.id, m, 30, shot);
+  check('Fırsat Vuruşu: kendi sersemletmesi sayılmaz', m.state.hp === hpSelf && !fxIds(room).includes('firsat'));
+  m.applyStun(20, w.state.id);
+  const hp0 = m.state.hp;
+  coop.onProjectileHit(a, m.state.id, m, 30, shot);
+  check('Fırsat Vuruşu: dostun sersemlettiğine ek yara', m.state.hp < hp0, `${hp0} → ${m.state.hp}`);
+  check('Fırsat Vuruşu duyurusu', fxIds(room).includes('firsat'));
+  const hp1 = m.state.hp;
+  coop.onProjectileHit(a, m.state.id, m, 30, shot);
+  check('Fırsat Vuruşu: canavar başına bekleme', m.state.hp === hp1);
+  room.destroy();
+}
 
 // =============================================================================
 section('İşaretler ve sözler');
