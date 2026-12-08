@@ -201,7 +201,8 @@ açılan kapı eşiğinde kor havuzu + içeri ok (sakinlik çarpanı `calmK`: d�
 
 **Dokular**: zemin parçaları (`GroundCache`) pişirmede perde başına ikinci malzemeyle (`wear_*`)
 dünyaya bağlı yumuşak maskeyle karıştırılır (`PaintedWorld.blendWear`, yalnız pişirmede). Derinlikler'de katman hafif (`WEAR_COVER`/`WEAR_ALPHA`
-0,44/0,42; 0,62/0,6'da soluk kaldırım taşları pus gibi okunuyordu); zemin, kapı, merdiven ve sandık karoları katmanı alır
+0,36/0,3 — 10 Ara 2026'ya dek 0,44/0,42, taramalı iri taşlar düzgün döşemenin üstünde hayalet kaldırımdı; 0,62/0,6'da soluk kaldırım taşları pus gibi okunuyordu); Ateşin Kalbi'nde 0,4/0,36 ve yıkama `washA` 0,14 (`[fire-clear]`, 10 Ara 2026:
+0,55/0,62'de aşınma dokusunun taramalı iri taşları lav çatlaklı kaldırımın üstünde ikinci, hayalet bir desen olup zemini buğulu gösteriyordu); zemin, kapı, merdiven ve sandık karoları katmanı alır
 (`GroundCache.takesGroundTint`; eskiden yalnız zemin, kapı sırası açık şerit kalıyordu).
 **Zemin ve duvar yüzeyi** (`[world-surface]`, 8 Ara 2026; "zemin ve kaplama kalitesi, hiçbir şey piksel art gibi
 durmasın"): parça pişirmesi (`GroundCache.bake`) HD (3×) karoları süzülmüş kopyalar (`imageSmoothingQuality 'high'`; düşük/orta
@@ -231,7 +232,8 @@ yayıldığı için ötedeki karanlık tek karoluk duvarın üstüne biniyordu.
 levhaydı): her odaya (bulmaca, Meydan, sunak, kuyu ve boss dışı; alan ≥36 karoya bir, ≥110'a iki) katın setinden üstünden yürünen düz
 bir sahne (`VIGNETTES_BY_FLOOR`): yosun halısı, kırık döşeme, su birikintisi, yanık izi, demirci artığı, yaprak öbeği, devrik tente,
 ağ örtüsü, ışıldayan liken ve mantar halkası, sığ havuz, saçılmış sayfalar ve açık kitap, sönük kor çatlağı, kül, rün taşları.
-Odanın tohumundan, oda kutusuna kırpılı, yalnız pişirmede (kare maliyeti yok); ışıldayanlar ışık kaynağı ekler
+Odanın tohumundan, oda kutusuna kırpılı, yalnız pişirmede (kare maliyeti yok); pişirme kutusu `vignetteBounds` merkezden
+1,4 r + 8 (lekeler ~1,25 r'ye uzanır; daha dar kutuda kutuya değmeyen zemin parçası atlanıyor, odada düz dikiş kalıyordu); kül is rengi (açık gri pus gibiydi); ağ örtüsünün her ipliği altında koyu gölge çizgisi (soluk iplikler pusa karışıyordu); ışıldayanlar ışık kaynağı ekler
 (`vignetteLight`). Okunurluk: canlı lav ve telegraf halkası sanılmasın diye kor çatlağı sönük, rünler halka değil dağınık taş.
 Önizleme: sahneleri gri zemine dizen küçük bir esbuild + Playwright sayfası (kalıcı betik yok).
 **Zemin nesneleri vektör** (`[puzzle-vector]`, `[event-vector]`, 8 Ara 2026; "piksel nesneler vektör olsun"): bulmaca parçaları

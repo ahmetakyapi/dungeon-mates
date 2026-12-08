@@ -60,7 +60,9 @@ function rng(seed: number): () => number {
 
 /** World-space bounds the scene may paint into (its square, clipped to its room). */
 export function vignetteBounds(v: Vignette): [number, number, number, number] {
-  const p = v.r + 6;
+  // Blobs reach ~1.25 r from the centre; a tighter square left a straight seam at
+  // the edge of the ground chunk that the bake skipped.
+  const p = v.r * 1.4 + 8;
   return [Math.max(v.rx0, v.x - p), Math.max(v.ry0, v.y - p), Math.min(v.rx1, v.x + p), Math.min(v.ry1, v.y + p)];
 }
 
@@ -261,27 +263,32 @@ export function drawVignette(g: CanvasRenderingContext2D, v: Vignette): void {
       break;
     }
     case V_SILK: {
-      // A web sheet across the floor: radial threads, sagging rings.
+      // A web sheet across the floor: radial threads, sagging rings. Each thread
+      // gets a dark shadow under it: pale threads alone blurred into a haze.
       const spokes = 9;
-      g.strokeStyle = 'rgba(236,236,244,0.42)'; g.lineWidth = 0.6;
       const ang: number[] = [];
       for (let i = 0; i < spokes; i++) ang.push((i / spokes) * Math.PI * 2 + R() * 0.3);
-      g.beginPath();
-      for (const a of ang) { g.moveTo(x, y); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.7); }
-      g.stroke();
-      g.strokeStyle = 'rgba(236,236,244,0.3)';
-      for (let k = 1; k <= 4; k++) {
-        const d = (k / 4.4) * r;
+      for (let pass = 0; pass < 2; pass++) {
+        const oy = pass === 0 ? 0.7 : 0;
+        g.lineWidth = pass === 0 ? 1 : 0.7;
+        g.strokeStyle = pass === 0 ? 'rgba(10,14,18,0.32)' : 'rgba(240,242,248,0.62)';
         g.beginPath();
-        for (let i = 0; i <= spokes; i++) {
-          const a = ang[i % spokes];
-          const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.7;
-          if (i === 0) g.moveTo(px, py); else {
-            const am = (ang[(i - 1) % spokes] + (i === spokes ? a + Math.PI * 2 : a)) / 2;
-            g.quadraticCurveTo(x + Math.cos(am) * d * 0.86, y + Math.sin(am) * d * 0.6, px, py);
-          }
-        }
+        for (const a of ang) { g.moveTo(x, y + oy); g.lineTo(x + Math.cos(a) * r, y + oy + Math.sin(a) * r * 0.7); }
         g.stroke();
+        if (pass === 1) g.strokeStyle = 'rgba(240,242,248,0.48)';
+        for (let k = 1; k <= 4; k++) {
+          const d = (k / 4.4) * r;
+          g.beginPath();
+          for (let i = 0; i <= spokes; i++) {
+            const a = ang[i % spokes];
+            const px = x + Math.cos(a) * d, py = y + oy + Math.sin(a) * d * 0.7;
+            if (i === 0) g.moveTo(px, py); else {
+              const am = (ang[(i - 1) % spokes] + (i === spokes ? a + Math.PI * 2 : a)) / 2;
+              g.quadraticCurveTo(x + Math.cos(am) * d * 0.86, y + oy + Math.sin(am) * d * 0.6, px, py);
+            }
+          }
+          g.stroke();
+        }
       }
       // A wrapped bundle in it.
       g.fillStyle = 'rgba(230,226,214,0.75)';
@@ -362,11 +369,12 @@ export function drawVignette(g: CanvasRenderingContext2D, v: Vignette): void {
     }
     case V_ASH: {
       for (let i = 0; i < 7; i++) {
-        const a = R() * Math.PI * 2, d = R() * r * 0.6;
-        const bx = x + Math.cos(a) * d, by = y + Math.sin(a) * d * 0.7, br = r * (0.3 + R() * 0.3);
+        // Soot, not mist: pale grey blobs read as fog over the whole room.
+        const a = R() * Math.PI * 2, d = R() * r * 0.5;
+        const bx = x + Math.cos(a) * d, by = y + Math.sin(a) * d * 0.7, br = r * (0.28 + R() * 0.24);
         const ag = g.createRadialGradient(bx, by, 0, bx, by, br);
-        ag.addColorStop(0, i % 2 ? 'rgba(120,114,108,0.3)' : 'rgba(178,172,164,0.3)');
-        ag.addColorStop(1, 'rgba(150,144,136,0)');
+        ag.addColorStop(0, i % 2 ? 'rgba(40,32,30,0.3)' : 'rgba(78,68,62,0.26)');
+        ag.addColorStop(1, 'rgba(60,50,46,0)');
         g.fillStyle = ag;
         g.fillRect(bx - br, by - br, br * 2, br * 2);
       }
