@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { FloorNotePayload, FloorPropState, GameState, PlayerState } from '../../../../shared/types';
 import {
+  WELL_OUTCOME_INFO,
   FLOOR_LORE, FLOOR_OBJECTIVES, FLOOR_PATHS, FLOOR_PROP_INFO, LORE_PAGE_BY_ID, SECRET_TUNING, SET_PIECES, TICK_RATE, ACTS,
 } from '../../../../shared/types';
 import { hintSeen, markHint } from '@/lib/hints';
@@ -104,6 +105,15 @@ function noteChip(n: Entry, players: GameState['players'], selfId: string): Chip
     case 'whisper': {
       const line = n.floor !== undefined && n.line !== undefined ? FLOOR_LORE[n.floor]?.whispers?.[n.line] : undefined;
       return line ? { id: n._id, icon: 'book', title: 'Bir İz', text: line, color: '#e8d9b0', ms: WHISPER_MS } : null;
+    }
+    case 'well': {
+      // [well] Dileğin sonucu (shared/rooms.ts WELL_OUTCOME_INFO).
+      if (!n.well || (n.well === 'poor' && n.playerId !== selfId)) return null;
+      const info = WELL_OUTCOME_INFO[n.well];
+      const icon: IconName = n.well === 'heal' ? 'heart' : n.well === 'orb' ? 'orb' : n.well === 'gold' || n.well === 'poor' ? 'coin' : n.well === 'relic' ? 'gem' : 'drop';
+      const threw = n.playerId === selfId ? `Kuyuya ${n.amount ?? ''} altın attın` : `${who} kuyuya ${n.amount ?? ''} altın attı`;
+      const text = n.well === 'poor' ? `Bir dilek ${n.amount ?? '?'} altın` : who ? `${threw} · ${info.text}` : info.text;
+      return { id: n._id, icon, title: info.title, text, color: info.color };
     }
     case 'ambush': return { id: n._id, icon: 'skull', title: 'Lahitten Bir Ölü Kalktı', text: who ? `${who} yanlış kapağı kaldırdı` : undefined, color: 'var(--gu-danger-hi)' };
     default: return null;

@@ -183,6 +183,7 @@ import { BotController, botPickBlessing, botShoppingList, type BotWorld } from '
 import { DungeonGenerator, MONSTER_MULTIPLIER_BY_PLAYERS, FLOOR_CONFIG } from './dungeon/DungeonGenerator';
 import { PuzzleDirector } from './PuzzleDirector';
 import { CoopDirector } from './CoopDirector';
+import { WellDirector } from './WellDirector';
 import { FloorDirector } from './FloorDirector';
 import { LootDirector } from './LootDirector'; // [loot]
 import { isPuzzleKind, type PuzzleKind } from '../shared/puzzles';
@@ -450,6 +451,8 @@ export class GameRoom {
   private readonly coop: CoopDirector;
   /** Kat keşfi ve tempo: kasalar, sayfalar, perde odası, yol (server/FloorDirector.ts). */
   private readonly floors: FloorDirector;
+  /** [well] Dilek Kuyusu. */
+  private readonly wells: WellDirector;
   /** [loot] Oto toplama, silahın kendiliğinden kuşanılması, envanter (server/LootDirector.ts). */
   private readonly lootDir: LootDirector;
 
@@ -770,6 +773,15 @@ export class GameRoom {
       emitPathOffer: (offer) => this.io.to(this.roomCode).emit('game:path_offer', offer),
     });
     // --- /Kat keşfi ---
+    // [well] Dilek Kuyusu (server/WellDirector.ts).
+    this.wells = new WellDirector({
+      players: this.players,
+      goldValue: () => Math.max(1, Math.round(goldValueForFloor(this.currentFloor) * this.diff.gold * this.runMult('gold'))),
+      spawnLoot: (type, pos, value) => this.spawnLoot(type, pos, value),
+      dropOrb: (pos, kind) => this.content.powerups.drop(pos, kind),
+      offerRelicsToAll: () => this.relics.offerRelicsToAll('altar'),
+      emit: (note) => this.io.to(this.roomCode).emit('game:floor_note', note),
+    });
   }
 
   /** [coop] İstemcinin takım olayı (işaret, söz, zar, oy, bağış). */
@@ -2378,6 +2390,7 @@ export class GameRoom {
     this.events.onFloorGenerated(floor);
     this.coop.onFloorGenerated(); // [coop] takım odaları ve Takım Hedefi
     this.floors.onFloorGenerated(floor, objectivesBlockedBy(this.coop.currentGoalId())); // Kat keşfi: kasa, perde odası, sayfa, hedef (Takım Hedefiyle çakışmadan)
+    this.wells.onFloorGenerated(this.rooms); // [well] dileğin bedeli kat başına
     if (this.devBossRoom) this.devSkipToBoss();
     if (this.devRoom && process.env.DM_ROOM_START === '1') this.devStartInPuzzle();
   }
@@ -3704,6 +3717,8 @@ export class GameRoom {
         if (pdx * pdx + pdy * pdy <= ROOM_PROP_INTERACT_RADIUS * ROOM_PROP_INTERACT_RADIUS) {
           if (propRoom.category === 'shrine') {
             this.awakenShrine(propRoom, player);
+          } else if (propRoom.category === 'well') {
+            this.wells.wish(propRoom, player); // [well]
           } else if (propRoom.cleared && !(propRoom.arenaWave && propRoom.arenaWave > 0)) {
             this.startArena(propRoom, player);
           }

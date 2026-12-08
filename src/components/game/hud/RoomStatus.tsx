@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ARENA_WAVES, BLESSINGS, ELITE_AFFIXES, FOOT_DX, FOOT_DY, TICK_RATE, monsterDisplay,
+  ARENA_WAVES, BLESSINGS, WELL_TUNING, ELITE_AFFIXES, FOOT_DX, FOOT_DY, TICK_RATE, monsterDisplay,
 } from '../../../../shared/types';
 import { Bar, BoundKey, Panel, Icon, iconForEmoji, type IconName } from '../ui';
 import { TipChip } from './FloorHeader';
@@ -45,8 +45,11 @@ export function RoomStatus({ gameState, player, blessings, isTouchDevice = false
   const arena = room && room.category === 'arena' && (room.arenaWave ?? 0) > 0 && !room.cleared ? room : null;
   const arenaSeconds = arena ? Math.max(0, Math.ceil(((arena.arenaDeadlineTick ?? 0) - gameState.tick) / TICK_RATE)) : 0;
 
-  const prompt: { icon: IconName; text: string } | null = room && (room.category === 'shrine' || room.category === 'arena') && !room.featureUsed && !arena
-    ? room.category === 'shrine'
+  const prompt: { icon: IconName; text: string } | null = room && (room.category === 'shrine' || room.category === 'arena' || room.category === 'well') && !room.featureUsed && !arena
+    ? room.category === 'well'
+      // [well] Bedel ve kalan dilek: sunucunun yazdığı sayılar.
+      ? { icon: 'coin', text: `Kuyuya ${room.wellCost ?? '?'} altın at, bir dilek tut · ${Math.max(0, WELL_TUNING.wishes - (room.wellWishes ?? 0))} dilek kaldı` }
+      : room.category === 'shrine'
       ? { icon: 'spark', text: isTouchDevice ? 'Sunağa etkileşim tuşuyla dokun, bir kutsama seç' : 'Sunağa dokun, bir kutsama seç' }
       : { icon: 'swords', text: isTouchDevice ? `Mangalı etkileşim tuşuyla yak, ${ARENA_WAVES} dalgaya dayan` : `Mangalı yak, ${ARENA_WAVES} dalgaya dayan` }
     : null;

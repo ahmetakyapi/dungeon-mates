@@ -44,7 +44,7 @@ karartma / yaklaşma / gürleme vuruşları.
       başlangıç taşı vurgusu, kural kartı ve geçiş; `renderer/PuzzleFx.ts` çizimleri piksel, vektöre geçmeli.
 - [x] **Olay odası nesneleri vektör** (`[event-vector]`, `renderer/VectorDraw.ts`): tüccar, lanetli sandık, sınav taşı, totem (`renderer/EventFx.ts`) piksel duruyor.
 - [x] **Duraklatma menüsü yeniden** (`[pause-menu]`: Yetenekler sekmesi, kat şeridi, ipucu, alt alta kontroller): boşluklar ve alan kullanımı, zengin görsel (`PauseMenu.tsx` + `PauseMenu.module.css`).
-- [ ] **Dilek Kuyusu odası** (tasarlandı, kodlanmadı): kategori `well`, ortada kuyu, altın at → şifa / güç küresi / altın / tılsım / sessiz.
+- [x] **Dilek Kuyusu odası** (`[well]`, `server/WellDirector.ts`): kategori `well`, ortada kuyu, altın at → şifa / güç küresi / altın / tılsım / sessiz.
 - [ ] **Vuruş ve kombo zenginliği**: düşman ve hasar (alınan/verilen) daha okunur, kat içinde ne yapılacağı daha görsel.
 - Bu akşam yapılanlar: tek yürüyüş hızı (koşu yok), seviyeyle hızlanan vuruş ritmi, Gölge Adımı ve vuruş adımı kayarak
   (`[dash-glide]`), sandık yanına gelince açılır, "Kombo" göstergesi, sakin rehber okları, daha az iksir, dükkândan kata tek geçiş,

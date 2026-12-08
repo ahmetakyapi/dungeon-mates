@@ -34,6 +34,12 @@ Ekleme adımları `add-room-or-puzzle` skill'i.
 (üç kutsamadan biri — `shared/blessings.ts`), **Meydan** (mangalı yak, üç dalga),
 **Şampiyon** (adlı, iki özellikli elit; yalnız boss'suz katlarda). Sunak ve mangal tile
 değil, odanın merkez karosunda duran oda özelliğidir (`featureUsed`).
+**Dilek Kuyusu** (`well`, `[well]`, 8 Ara 2026, sahibi): 2. kattan, kat başına `WELL_CHANCE` zarı, küçük oda, canavarsız,
+merdiveni kilitlemez. Merkezdeki kuyuya etkileşimle bedel (`wellWishCost`: katın altın yığını × `costMult`, kat başında
+`room.wellCost`) atılır, `rollWellOutcome`: takıma şifa, güç küresi, 2-3 kat altın, herkese tılsım teklifi ya da sessizlik
+(`WELL_TUNING`); oda başına üç dilek (`wellWishes`), sonra kuruyup söner. Altın yetmezse yalnız o oyuncuya "Altının Yetmiyor".
+Kural `server/WellDirector.ts`, duyuru `game:floor_note` (`kind: 'well'`, `FloorNotes`), çizim `renderer/WellFx.ts`
+(kalan dilek kadar sikke), ipucu şeridi `RoomStatus` (bedel ve kalan dilek). Botlar dilek tutmaz. Denetim `check:content`.
 
 **Bulmaca odaları** (`'puzzle'`, `shared/puzzles.ts`): beş bulmaca (Basınç Taşları, Taş İtme,
 Mangal Sırası, Işık Aynası, Hafıza Karoları) + beş zamanlama (Diken Koridoru, Alev Çarkı,

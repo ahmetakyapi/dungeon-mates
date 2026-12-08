@@ -28,7 +28,9 @@ import { installCanvasShims } from '../compat';
 import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y, monsterArtHeight } from './SpriteRenderer';
 import { WorldText, TextKind } from './WorldText';
 import { drawShrineAltar, drawArenaBrazier } from './ContentSprites';
-import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE, levelAttackMult } from '../../../shared/types';
+import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE, WELL_TUNING, levelAttackMult } from '../../../shared/types';
+import { drawWell } from './WellFx';
+import { liveKeyCaps } from '../../lib/keybind-store';
 import { ParticleSystem } from './ParticleSystem';
 import { ClassFx } from './ClassFx';
 import { renderDangers, renderMonsterLinks, drawMonsterMarks, setHotGround, strokeEdge } from './ContentFx';
@@ -3742,7 +3744,7 @@ export class GameRenderer {
     const local = state.players[localPlayerId];
     for (let i = 0; i < rooms.length; i++) {
       const room = rooms[i];
-      if (room.category !== 'shrine' && room.category !== 'arena') continue;
+      if (room.category !== 'shrine' && room.category !== 'arena' && room.category !== 'well') continue;
       const wx = room.centerX * TILE_SIZE;
       const wy = room.centerY * TILE_SIZE;
       // Generous bounds: the glow and the flame overhang the tile.
@@ -3753,6 +3755,8 @@ export class GameRenderer {
 
       if (room.category === 'shrine') {
         drawShrineAltar(ctx, sx, sy, this.animFrame, used);
+      } else if (room.category === 'well') {
+        drawWell(ctx, sx, sy, this.animFrame, used, Math.max(0, WELL_TUNING.wishes - (room.wellWishes ?? 0))); // [well]
       } else {
         const fighting = (room.arenaWave ?? 0) > 0 && !room.cleared;
         drawArenaBrazier(ctx, sx, sy, this.animFrame, fighting ? 1 : used ? 2 : 0);
@@ -3765,21 +3769,27 @@ export class GameRenderer {
       const dy = local.position.y - (room.centerY + 0.5);
       const distSq = dx * dx + dy * dy;
       const pulse = 0.45 + Math.sin(this.animFrame * 0.3) * 0.2;
-      const accent = room.category === 'shrine' ? '#e9d5ff' : '#fdba74';
+      const accent = room.category === 'shrine' ? '#e9d5ff' : room.category === 'well' ? '#bae6fd' : '#fdba74';
       if (distSq <= ROOM_PROP_INTERACT_RADIUS * ROOM_PROP_INTERACT_RADIUS) {
+        // Ground ring under the prop, and the player's own interact key above it.
         ctx.globalAlpha = pulse + 0.3;
         ctx.strokeStyle = accent;
         ctx.lineWidth = 1;
-        ctx.strokeRect(sx - 2.5, sy - 2.5, TILE_SIZE + 5, TILE_SIZE + 5);
+        ctx.beginPath();
+        ctx.ellipse(sx + TILE_SIZE / 2, sy + TILE_SIZE - 1, TILE_SIZE * 0.8, TILE_SIZE * 0.32, 0, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.globalAlpha = 1;
         const bobY = Math.floor(Math.sin(this.animFrame * 0.25) * 1.5);
-        this.worldText.push(TextKind.Key, sx + TILE_SIZE / 2, sy - 11 + bobY, 4, 'R', accent);
+        const lift = room.category === 'well' ? 24 : 11;
+        this.worldText.push(TextKind.Key, sx + TILE_SIZE / 2, sy - lift + bobY, 4, liveKeyCaps().interact, accent);
       } else if (distSq <= 36) {
         // Further out, a soft beacon so the prop reads as usable.
         ctx.globalAlpha = pulse * 0.5;
         ctx.strokeStyle = accent;
         ctx.lineWidth = 1;
-        ctx.strokeRect(sx - 1.5, sy - 1.5, TILE_SIZE + 3, TILE_SIZE + 3);
+        ctx.beginPath();
+        ctx.ellipse(sx + TILE_SIZE / 2, sy + TILE_SIZE - 1, TILE_SIZE * 0.7, TILE_SIZE * 0.28, 0, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.globalAlpha = 1;
       }
     }

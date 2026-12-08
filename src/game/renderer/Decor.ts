@@ -260,7 +260,7 @@ export class Decor {
     const area = room.width * room.height;
 
     // --- Light shafts in big rooms of the first two acts.
-    if (this.act < 2 && area >= 70 && cat !== 'shrine') {
+    if (this.act < 2 && area >= 70 && cat !== 'shrine' && cat !== 'well') {
       const n = area >= 140 ? 2 : 1;
       for (let i = 0; i < n; i++) {
         const sx = (x0 + 1.5 + rnd() * Math.max(1, room.width - 4)) * T;
@@ -272,6 +272,12 @@ export class Decor {
     if (cat === 'shrine') {
       this.rugs.push({ x: (cx - 1) * T - 2, y: (cy - 1) * T - 2, w: 3 * T + 4, h: 3 * T + 4, color: '#5a2a6a', kind: 'rug' });
       for (const [dx, dy] of [[-2, -2], [2, -2], [-2, 2], [2, 2]] as const) {
+        if (usable(cx + dx, cy + dy)) { this.take(cx + dx, cy + dy); place(PROP_CANDLES, (cx + dx) * T + T / 2, (cy + dy) * T + T - 3); }
+      }
+    } else if (cat === 'well') {
+      // [well] A worn flagstone circle round the well, candles at the corners.
+      this.rugs.push({ x: (cx - 1) * T - 2, y: (cy - 1) * T - 2, w: 3 * T + 4, h: 3 * T + 4, color: '#1e3a52', kind: 'rug' });
+      for (const [dx, dy] of [[-2, -2], [2, -2]] as const) {
         if (usable(cx + dx, cy + dy)) { this.take(cx + dx, cy + dy); place(PROP_CANDLES, (cx + dx) * T + T / 2, (cy + dy) * T + T - 3); }
       }
     } else if (cat === 'arena') {

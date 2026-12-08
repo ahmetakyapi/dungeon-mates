@@ -13,6 +13,8 @@ import {
   SHRINE_CHANCE,
   ARENA_MIN_FLOOR,
   ARENA_CHANCE,
+  WELL_MIN_FLOOR,
+  WELL_CHANCE,
   CHAMPION_MIN_FLOOR,
   minPlainCombatRooms,
   themeFloorOf,
@@ -1714,6 +1716,16 @@ export class DungeonGenerator {
       room.arenaWave = 0;
     };
     const shrineLeads = floor % 2 === 0;
+    // [well] Dilek Kuyusu: no monsters, a wish costs gold; never gates the stairs.
+    const placeWell = (): void => {
+      if (floor < WELL_MIN_FLOOR || this.rng() >= WELL_CHANCE) return;
+      const room = take('small');
+      if (!room) return;
+      room.category = 'well';
+      room.cleared = true;
+      room.featureUsed = false;
+      room.wellWishes = 0;
+    };
 
     // Puzzle / timing room (shared/puzzles.ts): optional, starts cleared, never
     // gates the stairs. It needs a clear rectangle big enough for its kind, so it
@@ -1757,6 +1769,7 @@ export class DungeonGenerator {
       if (room) room.category = 'champion';
     }
     if (shrineLeads) placeArena(); else placeShrine();
+    placeWell();
     // Rest room: healing fountain, no monsters.
     if (total >= 4) {
       const room = take('small');

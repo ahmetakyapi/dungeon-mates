@@ -268,7 +268,7 @@ export type LootState = {
 };
 
 /** Display names, minimap glyphs and tunables per category: shared/rooms.ts. */
-export type RoomCategory = 'normal' | 'boss' | 'start' | 'treasure' | 'rest' | 'trap' | 'shrine' | 'arena' | 'champion' | 'puzzle';
+export type RoomCategory = 'normal' | 'boss' | 'start' | 'treasure' | 'rest' | 'trap' | 'shrine' | 'arena' | 'champion' | 'puzzle' | 'well';
 
 export type DungeonRoom = {
   id: number;
@@ -289,6 +289,10 @@ export type DungeonRoom = {
   monsterIds: string[];
   /** Shrine already awakened / arena already completed. */
   featureUsed?: boolean;
+  /** Dilek Kuyusu: atılan dilek sayısı (shared/rooms.ts WELL_TUNING.wishes'e ulaşınca featureUsed). */
+  wellWishes?: number;
+  /** Dilek Kuyusu: bir dileğin bedeli (kat başında sunucu yazar). */
+  wellCost?: number;
   /** Arena: current wave, 1-based. 0 or undefined = not started. */
   arenaWave?: number;
   /** Arena: server tick at which the next wave arrives regardless. */

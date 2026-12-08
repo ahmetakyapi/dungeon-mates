@@ -40,6 +40,8 @@ export const MAP_ICONS: Record<string, MapIcon> = {
     d: 'M3.5 3.5h3l10 10-3 3-10-10Zm17 0v3l-10 10-3-3 10-10ZM13.5 19l5.5-5.5 1.5 1.5-1.8 1.8 2.3 2.3-1.5 1.5-2.3-2.3L15 20.5Zm-3 0L5 13.5 3.5 15l1.8 1.8L3 19.1l1.5 1.5 2.3-2.3L9 20.5Z',
   },
   champion: { d: 'M3 8.5 7.5 12 12 5l4.5 7L21 8.5 19 19H5Z' },
+  // [well] Dilek Kuyusu: çatılı kuyu ağzı.
+  well: { d: 'M4 6h16v2H4Zm2 2h2v5H6Zm10 0h2v5h-2ZM3.5 13h17l-1.5 7.5h-14Zm8.5-5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Z' },
   // Bulmaca odaları (shared/puzzles.ts): düşünme ailesi yapboz parçası, zamanlama ailesi kronometre.
   puzzle: {
     d: 'M10 3h4v2.2a1.8 1.8 0 1 0 3.6 0V3H21v7h-2.2a1.8 1.8 0 1 0 0 3.6H21V21h-7v-2.2a1.8 1.8 0 1 0-3.6 0V21H3v-7h2.2a1.8 1.8 0 1 0 0-3.6H3V3h7Z',
@@ -87,6 +89,7 @@ export const ROOM_ICON_DONE: Record<string, (room: DungeonRoom) => boolean> = {
   trap: (r) => r.cleared,
   champion: (r) => r.cleared,
   shrine: (r) => !!r.featureUsed,
+  well: (r) => !!r.featureUsed,
   arena: (r) => !!r.featureUsed,
   boss: (r) => r.cleared,
   puzzle: (r) => !!r.featureUsed,

@@ -28,6 +28,7 @@
 // `game:floor_note` ile bildirim gösterir (hud/FloorNotes.tsx).
 // ==========================================
 
+import type { WellOutcome } from './rooms';
 import type { GameModeId } from './modes';
 import type { MonsterType } from './monsters';
 import type { ActId } from './lore';
@@ -227,7 +228,7 @@ export type FloorState = {
 
 export type FloorNoteKind =
   | 'secret_near' | 'secret_found' | 'lore' | 'setpiece_enter' | 'setpiece_done' | 'objective'
-  | 'objective_done' | 'objective_failed' | 'wisp' | 'wisp_caught' | 'stairs_open' | 'path' | 'lone_wolf' | 'ambush' | 'whisper';
+  | 'objective_done' | 'objective_failed' | 'wisp' | 'wisp_caught' | 'stairs_open' | 'path' | 'lone_wolf' | 'ambush' | 'whisper' | 'well';
 
 export type FloorNotePayload = {
   kind: FloorNoteKind;
@@ -240,6 +241,9 @@ export type FloorNotePayload = {
   /** `whisper`: kat (`FLOOR_LORE`) ve satır sırası; metin istemcide `lore.ts`'ten. */
   floor?: number;
   line?: number;
+  /** `well`: dileğin sonucu ('poor' = altın yetmedi) ve bedel. */
+  well?: WellOutcome | 'poor';
+  amount?: number;
 };
 
 /** Kat arası dükkânda: bir sonraki katın yol oylaması. */

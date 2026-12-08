@@ -21,7 +21,7 @@ import {
   DIFFICULTIES, DIFFICULTY_ORDER, isDifficultyId, ELITE_CHANCE_CAP,
   ELITE_AFFIXES, ELITE_AFFIX_POOL, eliteAffixPoolSize, CHAMPION_TITLES,
   BLESSINGS, BLESSING_IDS, BLESSING_OFFER_SIZE, rollBlessingOffer, applyBlessing, createBlessingMods, isBlessingId,
-  ROOM_CATEGORY_INFO, ARENA_WAVES, minPlainCombatRooms,
+  ROOM_CATEGORY_INFO, ARENA_WAVES, WELL_TUNING, WELL_OUTCOME_INFO, rollWellOutcome, minPlainCombatRooms,
   STATUS_COMBOS, COMBAT_LABELS, SHATTER_CHILLED_MULT,
   computeRunAwards,
   SUMMON_ONLY_MONSTERS, MONSTER_ROLE, composePack, TELEGRAPH_LINE, dangerContains, DANGER_CIRCLE, DANGER_LINE,
@@ -408,9 +408,9 @@ section('Blessings');
 // ---------------------------------------------------------------------------
 section('Room types');
 {
-  const cats: RoomCategory[] = ['normal', 'boss', 'start', 'treasure', 'rest', 'trap', 'shrine', 'arena', 'champion'];
+  const cats: RoomCategory[] = ['normal', 'boss', 'start', 'treasure', 'rest', 'trap', 'shrine', 'arena', 'champion', 'well'];
   check('every category has minimap info', cats.every((c) => !!ROOM_CATEGORY_INFO[c]?.name));
-  check('new rooms have distinct minimap glyphs', new Set(['shrine', 'arena', 'champion', 'treasure', 'rest', 'trap', 'boss'].map((c) => ROOM_CATEGORY_INFO[c as RoomCategory].glyph)).size === 7);
+  check('new rooms have distinct minimap glyphs', new Set(['shrine', 'arena', 'champion', 'treasure', 'rest', 'trap', 'boss', 'well'].map((c) => ROOM_CATEGORY_INFO[c as RoomCategory].glyph)).size === 8);
 
   const seen: Record<string, number> = {};
   let floor1Special = 0; let championOnBossFloor = 0; let propBlocked = 0; let propGated = 0; let tooFewPlain = 0; let exitTaken = 0;
@@ -422,10 +422,10 @@ section('Room types');
       let plain = 0; let combatCapable = 0;
       for (const r of d.rooms) {
         seen[r.category] = (seen[r.category] ?? 0) + 1;
-        const isNew = r.category === 'shrine' || r.category === 'arena' || r.category === 'champion';
+        const isNew = r.category === 'shrine' || r.category === 'arena' || r.category === 'champion' || r.category === 'well';
         if (floor === 1 && isNew) floor1Special++;
         if (r.category === 'champion' && bossFloors.has(floor)) championOnBossFloor++;
-        if (r.category === 'shrine' || r.category === 'arena') {
+        if (r.category === 'shrine' || r.category === 'arena' || r.category === 'well') {
           if (d.tiles[r.centerY][r.centerX] !== 'floor') propBlocked++;
           if (!r.cleared) propGated++;
         }
@@ -440,7 +440,7 @@ section('Room types');
       if (plain - exitRooms < need) tooFewPlain++;
     }
   }
-  check('shrines, arenas and champion rooms all generate', (seen.shrine ?? 0) > 0 && (seen.arena ?? 0) > 0 && (seen.champion ?? 0) > 0, JSON.stringify(seen));
+  check('shrines, arenas, wells and champion rooms all generate', (seen.shrine ?? 0) > 0 && (seen.arena ?? 0) > 0 && (seen.champion ?? 0) > 0 && (seen.well ?? 0) > 0, JSON.stringify(seen));
   check('the original special rooms still generate', (seen.treasure ?? 0) > 0 && (seen.rest ?? 0) > 0 && (seen.trap ?? 0) > 0);
   check('floor 1 has none of the new rooms', floor1Special === 0, String(floor1Special));
   check('champions never share a floor with a boss', championOnBossFloor === 0, String(championOnBossFloor));
@@ -485,6 +485,42 @@ section('Room types');
     tick(room);
     check('a spent shrine cannot be used again', !lastEvent<{ blessingOffers: Record<string, string[]> }>('game:state')!.blessingOffers.a);
   }
+  room.destroy();
+}
+{
+  // [well] Dilek Kuyusu: gold in, a wish out; spent after WELL_TUNING.wishes.
+  const room = soloRun('normal');
+  const well = floorWith(room, 4, 'well');
+  check('a wishing well room can be found', !!well);
+  if (well) {
+    check('well room has no monsters and does not gate the floor', well.monsterIds.length === 0 && well.cleared);
+    check('the well carries its price', (well.wellCost ?? 0) > 0, String(well.wellCost));
+    const p = standAt(room, 's', well.centerX + 0.5, well.centerY + 1.2);
+    p.state.gold = 0;
+    broadcasts.length = 0;
+    interact(room, 's');
+    const poor = broadcasts.find((b) => b.event === 'game:floor_note' && (b.data as { well?: string }).well === 'poor');
+    check('no gold: the well says so and takes nothing', !!poor && (well.wellWishes ?? 0) === 0 && !well.featureUsed);
+    const cost = well.wellCost ?? 0;
+    p.state.gold = cost * WELL_TUNING.wishes + 7;
+    const outcomes: string[] = [];
+    for (let i = 0; i < WELL_TUNING.wishes; i++) {
+      broadcasts.length = 0;
+      interact(room, 's');
+      const note = broadcasts.find((b) => b.event === 'game:floor_note');
+      outcomes.push((note?.data as { well?: string } | undefined)?.well ?? '?');
+    }
+    check('each wish costs the price', p.state.gold === 7, `${p.state.gold} (${outcomes.join(',')})`);
+    check('every wish is announced with its outcome', outcomes.every((o) => o in WELL_OUTCOME_INFO && o !== 'poor'), outcomes.join(','));
+    check('the well runs dry after its wishes', well.featureUsed === true && well.wellWishes === WELL_TUNING.wishes);
+    broadcasts.length = 0;
+    interact(room, 's');
+    check('a dry well grants no more wishes', well.wellWishes === WELL_TUNING.wishes && !broadcasts.some((x) => x.event === 'game:floor_note'));
+  }
+  // The outcome roll covers every result.
+  const seenOut = new Set<string>();
+  for (let i = 0; i < 200; i++) seenOut.add(rollWellOutcome(i / 200));
+  check('every wish outcome can roll', seenOut.size === 5, [...seenOut].join(','));
   room.destroy();
 }
 {
