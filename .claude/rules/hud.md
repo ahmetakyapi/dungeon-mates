@@ -83,18 +83,17 @@ sabit 150 px boss fazında boss çubuğunun üstündeydi).
 `--touch-arc-h` (alttan joystick'in / yayın tepesine) `<html>`'e yazılır; aynı kenarlar kamera için `hudBand.touch`'a. Yatay
 telefonda kat notu yuvası ve hikâye kartı bu ikisinin arasında (eski `62vh` kenarı etkileşim düğmesinin altına giriyordu).
 
-**Kart şeridi** (`BuildPick.tsx`, seviye ve tılsım teklifleri): tam ekran panel değil, üç küçük kart. Masaüstünde aksiyon
-çubuğunun üstünde, arada nefes payıyla (`bottom: sb + clamp(116px, 15vh, 160px)`; 8 Ara 2026: çubuğa yapışık dipte gözden kaçıyordu, daha yukarısı kahramanı örtüyordu) (açıkken aktif güç sırası şeridin üstüne çıkar, koç gizlenir: `html[data-dm-pick]`), yatay telefonda
-iki kontrolün arasında altta (sol 140, sağ 192 px boşluk: düğme yayına binmez; aynı yuvayı paylaşan kat notu/Kayıp Sayfa
-şeridin üstüne çıkar, `--bp-top`), dik telefonda düğme yayının hemen üstünde
-(`--touch-arc-h`; eskiden üst bandın altından sarkıyor, kamera kahramanı onun altına, düğme yayının üstüne itiyordu; ayrıntı
-kartın üstünde açılır). Şerit her yerleşimde `hudBand.foot`'a yazılır: kamera kahramanın ayağını aksiyon çubuğu gibi şeridin
-üstünde tutar. Hareketi kesmez:
+**Kart seçimi** (`BuildPick.tsx`, seviye ve tılsım teklifleri; `[pick-center]`, 10 Ara 2026, sahibi: "yetenek seçimi gelince
+ekranın ortasında yan yana çıksın alt tarafta değil daha güzel kart tasarımları yapalım"): ekranın ortasında, yumuşak koyu bir
+perdenin (`.bp-veil`, tıklamayı yutmaz) üstünde yan yana üç dik kart; üstte kaynak ("Seviye 3", "Hazine") ve serif başlık, altta
+"Birini seç · 1 2 3", Yeniden Çek ve Sonra Seç. Masaüstünde kart 236 px: yuvarlak madalyon ikon (Destansı/Efsane'de dönen hale),
+rozet ve derece, ad, metnin tamamı, set rozetleri, set/evrim ipucu satırı; ayrıntı balonu yok. Telefonda kart sıkı (madalyon, rozet,
+ad, en çok iki set rozeti), metin basılı tutunca (380 ms) satırın altında açılır; yatayda iki kontrolün arasında (sol 130, sağ 150 px
+pay), dikte üst bant ile düğme yayı (`--touch-arc-h`) arasında. Açıkken koç, aktif güçler, yerdeki silah kartı ve kat notları
+bekler (`html[data-dm-pick]`). Kamera için ayrı alan yazılmaz (eski `hudBand.foot` / `--bp-top` kalktı). Hareketi kesmez:
 yalnız 1/2/3 (rakam satırı + tuş takımı; InputManager kullanmaz) seçer, 4 yeniden çeker (R etkileşim olduğu için
 eskiden R'ydi), Esc yakalama aşamasında şeridi kapatır (duraklatma menüsü ikinci Esc'te); yazı alanında ve Ctrl/Alt/Meta ile
-çalışmaz, düğmeler fareyle odak almaz (Boşluk saldırısı kartı seçmesin). Kartın ayrıntısı (metin, etiketlerin set
-ilerlemesi n/3, set ve evrim ipucu) üstüne gelince / odakta ya da dokunmatikte basılı tutunca (380 ms; bırakınca kapanır,
-seçmez) kartın üstünde açılır. Yakında canavar yoksa kendiliğinden açılır, dövüş
+çalışmaz, düğmeler fareyle odak almaz (Boşluk saldırısı kartı seçmesin). Telefonda kartın ayrıntısı (metin, etiketlerin set ilerlemesi n/3, set ve evrim ipucu) basılı tutunca açılır (bırakınca kapanır, seçmez). Yakında canavar yoksa kendiliğinden açılır, dövüş
 yaklaşınca çipe katlanır (B ya da çiple elle açılan şerit dövüşte de kalır); yerdeyken ve başka bir pencere açıkken
 görünmez. HUD'un kendi pencereleri de sayılır: M ile büyük harita ve I ile silah envanteri açıkken şerit katlanır, kapanınca
 geri gelir (`lib/hud-windows.ts` → `useHudWindow`, `GameClient` `otherOverlay`; eskiden "Seviye 2 · Yolunu Seç" açık haritanın
@@ -104,12 +103,10 @@ söyler ("Oyun Durdu · Kartını Seç", "Yürü ve devam et" / dokunmatikte "Oy
 tuşu (WASD, oklar) ya da dokunmatikte şeridin dışına basmak şeridi çipe katlar ve dünya sürer (`BuildPick` `paused`,
 `GameClient` `stripPauses`). 1/2/3/4/Esc aynı. İki insanlı odada hiç durmaz.
 
-**Kart şeridinin görünüşü**: masaüstünde daha geniş (en çok 940 px) ve büyük kartlar, arkasında yumuşak koyu havuz (oyun
-alanını kapatmaz), başlık serif ve altın parıltılı, "Birini seç · 1 2 3" ipucu; şerit aşağıdan kayar, kartlar sırayla dağıtılır
-(`--i`, `bp-card-in`), nadirlik rengi kartın üst kenarında ve arkasında bir kez parlayıp dinlenen bir haleyle (`data-tier`:
+**Kart görünüşü**: kartlar sırayla dağıtılır (`--i`, `bp-card-in`), nadirlik rengi kartın üst kenarında ve arkasında bir kez parlayıp dinlenen bir haleyle (`data-tier`:
 Sıradan < Ender/ustalık < Destansı < Efsane, `CardView.rarity`). Tuş rozetleri (1/2/3) kart renginde tuş kapağı. Set rozetleri
 telefonda da görünür (ikon + n/3, en çok iki); kart bir set eşiğine (2/3 ya da 3/3) ulaştırıyorsa rozet parlar ve nefes alır
-(`data-set`), set/evrim açan kartta "Set Açar" / "Evrim". Teklif gelince `playMenuOpen`, seçince `playButtonClick` (teklif başına bir
+(`data-set`); set/evrim açan kartta masaüstünde ipucu satırı, telefonda altın kıvılcım. Teklif gelince `playMenuOpen`, seçince `playButtonClick` (teklif başına bir
 kez, yeniden çekişte değil). Azaltılmış harekette animasyon yok, hale dinlenme parlaklığında.
 
 **Silah envanteri ve karşılaştırma** (`hud/WeaponInventory.tsx`, `hud/WeaponHud.tsx`, kural `.claude/rules/classes-weapons.md`):
@@ -121,8 +118,8 @@ hiçbir şey; doluyken sağ sütunda mücadele izleyicisinin altında çip ("Env
 düğmesi kuşanır. Panel hareketi kesmez, dünyayı durdurmaz; `I`, Esc (yakalama aşamasında, duraklatma menüsünden önce) ya da ✕
 kapatır. Dokunmatikte panel dokunma tuvalinin üstünde (z 56); dikte üst bandın altında ortada, yatayda iki kontrolün arasında
 (`--touch-joy-w` / `--touch-arc-w`), solda yuvalar, sağda karşılaştırma. Alınamayan silah (başka sınıfın: tek satır "Yalnız X
-Kuşanabilir"; co-op zarı / ayrılmış: tam karşılaştırma + neden satırı) masaüstünde aksiyon çubuğunun üstünde, kart şeridi açıkken
-şeridin üstünde (`--bp-top`); telefonda üst bandın altında, sahne kartı açıkken bekler. Kuşanma tostu ("Kuşanıldı: X ▲ +%N hasar ·
+Kuşanabilir"; co-op zarı / ayrılmış: tam karşılaştırma + neden satırı) masaüstünde aksiyon çubuğunun üstünde, kart seçimi açıkken
+bekler; telefonda üst bandın altında, sahne kartı açıkken bekler. Kuşanma tostu ("Kuşanıldı: X ▲ +%N hasar ·
 Envanterde: Y", "Envantere Eklendi: X ▼ … · I ile seç") durum farkından, masaüstünde aynı alt yuvada, telefonda üst bandın altında.
 
 **Son Direniş** (`HUD.tsx` → `DownedCard`, `CoopState.lastStand`): bütün takım yerdeyken yere düşme kartının üstünde

@@ -355,7 +355,7 @@ export class Camera {
       const joy = 1 - this.joyTop, arc = 1 - this.arcTop;
       bot = this.arcL - this.joyR < TOUCH_GAP_MIN ? Math.max(joy, arc) : Math.max(joy, arc) * 0.45;
     }
-    // A card strip standing on the bottom edge (BuildPick → setBottomBar) raises the floor too.
+    // The desktop ability bar (setBottomBar) raises the floor too.
     if (this.barH > bot) bot = this.barH;
     if (top > 0.6) top = 0.6;
     if (1 - bot - top < 0.25) bot = Math.max(0, 0.75 - top);

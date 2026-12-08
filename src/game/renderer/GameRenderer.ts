@@ -3207,21 +3207,11 @@ export class GameRenderer {
     this.applyBottomBar();
   }
 
-  /**
-   * [camera-safe] The desktop ability bar, raised to a card standing on the
-   * bottom edge while one is up (the card strip, hudBand.foot).
-   */
+  /** [camera-safe] The desktop ability bar. */
   private baseBarH = 0;
   private baseBarHalfW = 0;
   private applyBottomBar(): void {
-    let h = this.baseBarH;
-    let half = this.baseBarHalfW;
-    const f = hudBand.foot, vw = hudBand.vw, vh = hudBand.vh;
-    if (f.top > 0 && vw > 0 && vh > 0) {
-      h = Math.max(h, (vh - f.top) / vh + 0.02);
-      half = Math.max(half, Math.max(Math.abs(f.left - vw / 2), Math.abs(f.right - vw / 2)) / vw + 0.02);
-    }
-    this.camera.setBottomBar(h, half);
+    this.camera.setBottomBar(this.baseBarH, this.baseBarHalfW);
   }
 
   private resizeCanvas(): void {

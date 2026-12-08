@@ -26,12 +26,6 @@ export const hudBand = {
   /** A story beat (act card, boss fell) is up: the guide's edge marker waits, it would sit on the card. */
   beat: false,
   /**
-   * A card standing on the bottom edge (the level-up / relic strip, BuildPick):
-   * its top edge and sides; `top` 0 = none. The camera keeps the hero's feet above it
-   * where it spans, like the desktop ability bar.
-   */
-  foot: { left: 0, right: 0, top: 0 },
-  /**
    * [guide] The corner minimap's box (CSS px of the viewport; `bottom` 0 = not
    * measured), written by Minimap; the guide's edge marker steps around it.
    */
@@ -59,13 +53,6 @@ export function writeHudColumn(col: HudColumn, el: HTMLElement | null): void {
   // An empty column (nothing rendered in it) covers nothing.
   if (r.height < 2 || r.width < 2) { col.left = 0; col.right = 0; col.bottom = 0; return; }
   col.left = r.left; col.right = r.right; col.bottom = r.bottom;
-}
-
-export function writeHudFoot(el: HTMLElement | null): void {
-  const f = hudBand.foot;
-  const r = el ? el.getBoundingClientRect() : null;
-  if (!r || r.height < 2) { f.left = 0; f.right = 0; f.top = 0; } else { f.left = r.left; f.right = r.right; f.top = r.top; }
-  hudBand.version++;
 }
 
 export function clearHudBand(): void {

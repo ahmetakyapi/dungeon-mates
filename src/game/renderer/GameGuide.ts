@@ -636,10 +636,6 @@ export class GameGuide {
         ex = this.dodge(ex, ey, side, hb.card.left * kx, hb.card.right * kx, 0, hb.card.bottom * ky, viewW, true);
         ey = this.dodgeY;
       }
-      if (hb.foot.top > 0) {
-        ex = this.dodge(ex, ey, side, hb.foot.left * kx, hb.foot.right * kx, hb.foot.top * ky - 8, viewH, viewW, false);
-        ey = this.dodgeY;
-      }
       if (hb.map.bottom > 0) {
         const mTop = hb.map.top * ky, mBot = hb.map.bottom * ky;
         ex = this.dodge(ex, ey, side, hb.map.left * kx, hb.map.right * kx, mTop, mBot, viewW, (mTop + mBot) / 2 < viewH / 2);

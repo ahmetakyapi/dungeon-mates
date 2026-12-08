@@ -8,7 +8,6 @@ import {
   computeBuild, decodeRelics, describeCard, type CardView,
 } from '../../../shared/types';
 import { KeyHint, Icon, type IconName } from './ui';
-import { writeHudFoot } from '@/game/renderer/hudBand';
 import { useSound } from '@/hooks/useSound';
 import { isBound } from '@/lib/keybind-store';
 import { useKeyLabel } from '@/hooks/useKeyBinding';
@@ -61,11 +60,12 @@ function typing(target: EventTarget | null): boolean {
 /**
  * Güç seçimi — one of three cards: the branch's next talent, a relic (new or
  * a rank up) or a small boon. Level-ups and relic rewards (treasure, champion,
- * boss, altar) share it. A compact strip, never a wall: above the action bar
- * on desktop, between the two touch controls on a sideways phone, under the top
- * row on an upright one. The hero keeps moving while it is up (it listens only
- * to 1/2/3, 4 and Esc); a card opens its details on hover, focus or a long
- * press. No countdown: the offer waits on the server. Esc puts it away (chip, B).
+ * boss, altar) share it. [pick-center] (10 Ara 2026, sahibi: "yetenek seçimi gelince
+ * ekranın ortasında yan yana çıksın alt tarafta değil daha güzel kart tasarımları
+ * yapalım"): three upright cards side by side in the middle of the screen over a
+ * soft veil; on desktop each card carries its whole text, on phones the text opens
+ * with a long press. The hero keeps moving while it is up (it listens only to
+ * 1/2/3, 4 and Esc). No countdown: the offer waits on the server. Esc puts it away (chip, B).
  */
 export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, touch, paused = false }: BuildPickProps) {
   const [chosen, setChosen] = useState<string | null>(null);
@@ -156,28 +156,7 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
     };
   }, [paused, onDefer]);
 
-  // [camera-safe] The strip stands on the bottom edge (desktop: above the
-  // ability bar; phones: right above the touch controls), and the camera keeps
-  // the hero's feet above it (hudBand.foot), as above the ability bar. Upright
-  // it used to hang from the top row and pushed the hero down under the button
-  // arc. Re-measured twice a second (the controls move on rotation).
   const rootRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const rootStyle = document.documentElement.style;
-    const measure = () => {
-      writeHudFoot(rootRef.current);
-      // Landscape phones share the bottom gap with the floor-note slot: it stands on the strip (floor-ui.css).
-      const el = rootRef.current;
-      if (el) rootStyle.setProperty('--bp-top', `${Math.round(window.innerHeight - el.getBoundingClientRect().top)}px`);
-    };
-    measure();
-    const t = window.setInterval(measure, 500);
-    return () => {
-      window.clearInterval(t);
-      writeHudFoot(null);
-      rootStyle.removeProperty('--bp-top');
-    };
-  }, [layout, views.length]);
 
   // The coach and the active-power row step aside while the strip is up (game-ui.css).
   useEffect(() => {
@@ -204,66 +183,73 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
       role="dialog"
       aria-label={`${source}: ${title}`}
     >
-      {paused && (
-        <div className="bp-strip-paused" role="status">
-          <Icon name="pause" size={14} />
-          <span>Oyun Durdu · Kartını Seç</span>
-          <span className="bp-strip-paused-hint">{touch ? 'Oyuna dokun ve devam et' : 'Yürü ve devam et'}</span>
+      <div className="bp-veil" aria-hidden />
+      <div className="bp-stage">
+        {paused && (
+          <div className="bp-strip-paused" role="status">
+            <Icon name="pause" size={14} />
+            <span>Oyun Durdu · Kartını Seç</span>
+            <span className="bp-strip-paused-hint">{touch ? 'Oyuna dokun ve devam et' : 'Yürü ve devam et'}</span>
+          </div>
+        )}
+        <div className="bp-strip-head">
+          <span className="bp-strip-source">
+            <Icon name={isLevel ? 'up' : offer.source === 'boss' ? 'crown' : 'chest'} size={compact ? 14 : 16} />
+            {source}
+            {offer.queued > 0 && <span className="bp-strip-queue">· <span className="gu-num">+{offer.queued}</span> sırada</span>}
+          </span>
+          <h2 className="bp-strip-title">{title}</h2>
+          <span className="bp-strip-rule" aria-hidden />
+          {branchPick && <span className="bp-strip-lede">Seferin sonuna kadar geçerli</span>}
         </div>
-      )}
-      <div className="bp-strip-head">
-        <span className="bp-strip-title">
-          <Icon name={isLevel ? 'up' : offer.source === 'boss' ? 'crown' : 'chest'} size={compact ? 16 : 20} />
-          <span className="bp-strip-source">{source}</span>
-          <b>{title}</b>
-          {offer.queued > 0 && <span className="bp-strip-queue"><span className="gu-num">+{offer.queued}</span> sırada</span>}
-        </span>
-        {branchPick && !compact && <span className="bp-strip-lede">Seferin sonuna kadar geçerli</span>}
-        {!branchPick && !touch && <span className="bp-strip-lede">Birini seç · <KeyHint>1</KeyHint><KeyHint>2</KeyHint><KeyHint>3</KeyHint></span>}
-        <span className="bp-strip-actions">
-          {offer.rerollable && (
-            <button type="button" className="bp-strip-btn" onClick={onReroll} disabled={!canReroll}
-              onMouseDown={(e) => e.preventDefault()} aria-label={`Yeniden Çek, ${offer.rerolls} hak`}>
-              <Icon name="copy" size={16} />
-              {!compact && <span>Yeniden Çek</span>}
-              <span className="gu-num">{offer.rerolls}</span>
-              {!touch && <KeyHint>4</KeyHint>}
-            </button>
-          )}
-          <button type="button" className="bp-strip-btn" onClick={onDefer} onMouseDown={(e) => e.preventDefault()}
-            aria-label="Sonra Seç">
-            {compact ? <Icon name="x" size={16} /> : <span>Sonra</span>}
-            {!touch && <KeyHint>Esc</KeyHint>}
-          </button>
-        </span>
-      </div>
 
-      <div key={offer.seq} className="bp-strip-cards" onPointerLeave={(e) => { if (e.pointerType === 'mouse') setPeek(null); }}>
-        {views.map((v, i) => (
-          <StripCard
-            key={v.id}
-            view={v}
-            index={i}
-            player={player}
-            counts={counts}
-            branchPick={branchPick}
-            selected={chosen === v.id}
-            disabled={chosen !== null && chosen !== v.id}
-            open={peek === i}
-            compact={compact}
-            touch={touch}
-            flipDown={false}
-            onPeek={setPeek}
-            onChoose={choose}
-          />
-        ))}
+        <div key={offer.seq} className="bp-strip-cards" onPointerLeave={(e) => { if (e.pointerType === 'mouse') setPeek(null); }}>
+          {views.map((v, i) => (
+            <StripCard
+              key={v.id}
+              view={v}
+              index={i}
+              player={player}
+              counts={counts}
+              branchPick={branchPick}
+              selected={chosen === v.id}
+              disabled={chosen !== null && chosen !== v.id}
+              open={peek === i}
+              compact={compact}
+              touch={touch}
+              onPeek={setPeek}
+              onChoose={choose}
+            />
+          ))}
+        </div>
+
+        <div className="bp-strip-foot">
+          {!touch && <span className="bp-strip-lede">Birini seç · <KeyHint>1</KeyHint><KeyHint>2</KeyHint><KeyHint>3</KeyHint></span>}
+          {touch && compact && <span className="bp-strip-lede">Dokun ve seç · basılı tut ve oku</span>}
+          <span className="bp-strip-actions">
+            {offer.rerollable && (
+              <button type="button" className="bp-strip-btn" onClick={onReroll} disabled={!canReroll}
+                onMouseDown={(e) => e.preventDefault()} aria-label={`Yeniden Çek, ${offer.rerolls} hak`}>
+                <Icon name="copy" size={16} />
+                <span>Yeniden Çek</span>
+                <span className="gu-num">{offer.rerolls}</span>
+                {!touch && <KeyHint>4</KeyHint>}
+              </button>
+            )}
+            <button type="button" className="bp-strip-btn" onClick={onDefer} onMouseDown={(e) => e.preventDefault()}
+              aria-label="Sonra Seç">
+              <span>Sonra Seç</span>
+              {!touch && <KeyHint>Esc</KeyHint>}
+            </button>
+          </span>
+        </div>
       </div>
     </div>
   );
 }
 
 function StripCard({
-  view, index, player, counts, branchPick, selected, disabled, open, compact, touch, flipDown, onPeek, onChoose,
+  view, index, player, counts, branchPick, selected, disabled, open, compact, touch, onPeek, onChoose,
 }: {
   view: CardView;
   index: number;
@@ -275,7 +261,6 @@ function StripCard({
   open: boolean;
   compact: boolean;
   touch: boolean;
-  flipDown: boolean;
   onPeek: (i: number | null) => void;
   onChoose: (id: string) => void;
 }) {
@@ -320,36 +305,35 @@ function StripCard({
           onChoose(view.id);
         }}
       >
-        <span className="bp-mini-avatar" style={{ ['--c' as string]: selected ? 'var(--gu-gold)' : color } as CSSProperties}>
-          <Icon name={(selected ? 'check' : view.icon) as IconName} size={compact ? 18 : 22} />
+        <span className="bp-mini-medal" style={{ ['--c' as string]: selected ? 'var(--gu-gold)' : color } as CSSProperties}>
+          <Icon name={(selected ? 'check' : view.icon) as IconName} size={compact ? 22 : 32} />
         </span>
-        <span className="bp-mini-body">
-          <span className="bp-mini-badge" style={{ color }}>
-            <span className="bp-mini-badge-text">{badge}</span>
-            {view.kind === 'relic' && view.rank !== undefined && (
-              <span className="gu-rank" aria-label={`Derece ${view.rank} / ${RELIC_MAX_RANK}`}>
-                {Array.from({ length: RELIC_MAX_RANK }, (_, r) => <i key={r} data-on={r < view.rank! ? '' : undefined} />)}
-              </span>
-            )}
-          </span>
-          <span className="bp-mini-name">{name}</span>
-          {!compact && <span className="bp-mini-text">{branchPick && branchInfo ? branchInfo.description : view.text}</span>}
-          {view.tags.length > 0 && (
-            <span className="bp-mini-tags">
-              {view.tags.slice(0, compact ? 2 : 3).map((t) => <TagCount key={t} tag={t} counts={counts} upgrade={!!view.upgrade} named={!compact} />)}
-              {(view.setHint || view.evolutionHint) && (
-                <span className="bp-mini-spark" title={view.setHint ? `Set: ${view.setHint}` : view.evolutionHint}>
-                  <Icon name="spark" size={14} color="var(--gu-gold)" />{!compact && (view.setHint ? 'Set Açar' : 'Evrim')}
-                </span>
-              )}
+        <span className="bp-mini-badge" style={{ color }}>
+          <span className="bp-mini-badge-text">{badge}</span>
+          {view.kind === 'relic' && view.rank !== undefined && (
+            <span className="gu-rank" aria-label={`Derece ${view.rank} / ${RELIC_MAX_RANK}`}>
+              {Array.from({ length: RELIC_MAX_RANK }, (_, r) => <i key={r} data-on={r < view.rank! ? '' : undefined} />)}
             </span>
           )}
         </span>
+        <span className="bp-mini-name">{name}</span>
+        {!compact && <span className="bp-mini-rule" aria-hidden />}
+        {!compact && <span className="bp-mini-text">{branchPick && branchInfo ? branchInfo.description : view.text}</span>}
+        {view.tags.length > 0 && (
+          <span className="bp-mini-tags">
+            {view.tags.slice(0, compact ? 2 : 3).map((t) => <TagCount key={t} tag={t} counts={counts} upgrade={!!view.upgrade} named={!compact} />)}
+          </span>
+        )}
+        {(view.setHint || view.evolutionHint) && (compact
+          ? <span className="bp-mini-spark"><Icon name="spark" size={14} color="var(--gu-gold)" /></span>
+          : <span className="bp-mini-hint" data-tone={view.setHint ? 'set' : 'evo'}>
+              <Icon name="spark" size={14} />{view.setHint ? `Set: ${view.setHint}` : view.evolutionHint}
+            </span>)}
         {!touch && <KeyHint className="bp-mini-key">{index + 1}</KeyHint>}
       </button>
 
-      {/* Details: hover / focus (mouse, keyboard) or a long press (touch). */}
-      <div id={`bp-detail-${index}`} className="bp-detail gh-frame" data-down={flipDown ? '' : undefined} role="tooltip"
+      {/* Details on phones (long press): the card there shows only icon, name and tags. */}
+      <div id={`bp-detail-${index}`} className="bp-detail gh-frame" role="tooltip"
         style={{ ['--c' as string]: color } as CSSProperties}>
         <span className="bp-mini-badge" style={{ color }}>{badge}</span>
         <span className="bp-detail-name">{view.name}</span>
