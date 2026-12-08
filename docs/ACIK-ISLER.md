@@ -13,14 +13,18 @@ Eğlence 7 · Ustalık 6 · Zorluk 6 · Bosslar 7 · Yapay zekâ 7 · Vuruş his
 Co-op 7 · Kararlılık 8 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 8 · Landing 8
 
 Puanlar kod okuması, denetimler ve başsız tarayıcı ekran görüntüleriyle verildi; gerçek cihazda oynanarak verilmedi.
-Dalga 13-14 (8 Ara 2026) sonrası tahmin (kod, denetimler ve başsız tarayıcı; gerçek cihazda oynanmadı): Eğlence 7 · Ustalık 8 · Zorluk 8 ·
-Bosslar 8 · YZ 7 · Vuruş hissi 8 · Animasyon 8 · Görsel 7 · Kamera 8 · Co-op 7 · Kararlılık 8 · Performans 8 · İçerik 8 · Hikâye 7 · HUD 8 · Landing 8.
-Dalga 14: Şifacı Kutsanmış Oklar + Simyacı Donmuş Asit (altı sınıfın hepsinde teknik), haydut botu Vur-Kaç, teknik sesleri
-(`playTechStrike`; eskiden "Blok" sesi), kamera keşif yakınlığı (`setExploreMult`), vektör mermi ve yer silahı, yumuşak tuş başlığı,
-boss eğrisi (Cadı ve 8-9. kat tek kişi) ve 2 kişi kat düşüşü düzeltmesi, kısa varlık kimlikleri (dövüş akışı 1,41 → 1,25 KB/tick).
-8'in altında kalanlar ve yolu: Eğlence/Co-op (takım tekniği: iki sınıfın teknikleri birbirini tetiklesin; oda çeşitliliği),
-YZ (botlar Sıçrama Atışı/Arkan Mızrağı'nı bilerek kurmuyor; boss YZ'si takım boyuna göre hedef değiştirmiyor),
-Görsel (SpriteRenderer `px()` dekorları, 5. kat zemin pusu), Hikâye (kat içi anlatı anları: Kayıp Sayfa dışında sahne yok).
+Dalga 13-15 (8 Ara 2026) sonrası tahmin (kod, denetimler ve başsız tarayıcı; gerçek cihazda oynanmadı): Eğlence 8 · Ustalık 8 ·
+Zorluk 8 · Bosslar 8 · YZ 8 · Vuruş hissi 8 · Animasyon 8 · Görsel 8 · Kamera 8 · Co-op 8 · Kararlılık 8 · Performans 8 · İçerik 8 ·
+Hikâye 8 · HUD 8 · Landing 8. Hepsi en az 8 (sahibinin 8 Ara 2026 hedefi); gerçek cihazda oynanarak doğrulanmalı.
+Dalga 14: Şifacı Kutsanmış Oklar + Simyacı Donmuş Asit (altı sınıfın hepsinde teknik), haydut botu Vur-Kaç, okçu botu kaçarken
+takla + Sıçrama Atışı, teknik sesleri (`playTechStrike`; eskiden "Blok" sesi), kamera keşif yakınlığı (`setExploreMult`), vektör
+mermi ve yer silahı, yumuşak tuş başlığı, boss eğrisi (Cadı ve 8-9. kat tek kişi) ve 2 kişi kat düşüşü düzeltmesi, kısa varlık
+kimlikleri (dövüş akışı 1,41 → 1,25 KB/tick). Dalga 15: takım uyumu Fırsat Vuruşu (dostun sersemlettiği canavara +%35), kat
+fısıltıları (1-10. katta odalar keşfedildikçe iki çevre satırı, `FLOOR_LORE.whispers`).
+10'a giden yol: Eğlence/Co-op (oda çeşitliliği, takım tekniklerinin gerçek co-op'ta hissi), YZ (boss YZ'si takım boyuna göre hedef
+değiştirmiyor; botlar Arkan Mızrağı'nı bilerek kurmuyor), Görsel (5. kat zemin pusu, `SpriteRenderer` yedek piksel çizimleri —
+kapılar `Features`'te boyanıyor, yedekler yalnız görsel yüklenmezse), Hikâye (fısıltıların gerçek oyunda okunurluğu, perde içi
+ara anlar), gerçek cihaz turu (telefon kare süresi, 144/240 Hz).
 Önceki (dalga 10, 6 Ara 2026): Eğlence 7 · Ustalık 6 · Zorluk 5 · Bosslar 6 · YZ 7 · Vuruş 7 · Animasyon 6 · Görsel 6 ·
 Kamera 5 · Co-op 7 · Kararlılık 7 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 6 · Landing 8.
 
