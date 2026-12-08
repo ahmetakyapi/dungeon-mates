@@ -48,7 +48,8 @@ socket.on('player:pick_path', (data) => {
 ## Durum yayını
 
 `server/StateStream.ts` tick başına `game:frame` gönderir: ara ara tam kare (keyframe), arada delta (değişen alanlar, sayılar
-`quant` ile yuvarlanmış). İstemci `applyStateFrame` ile uygular; sıra atlanırsa `state:resync` ister ve keyframe bekler.
+`quant` ile 1/`FRAME_QUANT` = 1/100'e yuvarlanmış; 10 Ara 2026'da 1/1000'den indi, kalabalık akışı %10 küçüldü — 0,01'den ince
+ayrım isteyen alan tam sayıya ölçeklenip gönderilir). İstemci `applyStateFrame` ile uygular; sıra atlanırsa `state:resync` ister ve keyframe bekler.
 Yeni alan eklerken delta boyutunu düşün: karede değişmeyen büyük nesne gönderme.
 
 ## Bağlantı sözleşmesi

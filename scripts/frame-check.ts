@@ -14,7 +14,7 @@
  */
 import type { Server, Socket } from 'socket.io';
 import { GameRoom } from '../server/GameRoom';
-import { StateEncoder, applyStateFrame, type StateFrame } from '../shared/state-frame';
+import { FRAME_QUANT, StateEncoder, applyStateFrame, type StateFrame } from '../shared/state-frame';
 import { createRng, type GameState, type PlayerInput } from '../shared/types';
 
 let rng = createRng(4242);
@@ -30,7 +30,7 @@ const socket = (id: string): Socket => Object.assign(Object.create(null), { id, 
 
 /** First difference between the decoded and the real state, or null. */
 function diff(a: unknown, b: unknown, path: string): string | null {
-  if (typeof b === 'number' && typeof a === 'number') return Math.abs(a - b) <= 0.0011 ? null : `${path}: ${a} vs ${b}`;
+  if (typeof b === 'number' && typeof a === 'number') return Math.abs(a - b) <= 1.01 / FRAME_QUANT ? null : `${path}: ${a} vs ${b}`;
   if (a === b) return null;
   if (b === undefined || a === undefined) return `${path}: ${JSON.stringify(a)?.slice(0, 60)} vs ${JSON.stringify(b)?.slice(0, 60)}`;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return `${path}: ${String(a)} vs ${String(b)}`;

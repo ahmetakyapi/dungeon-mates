@@ -75,6 +75,10 @@ karartma / yaklaşma / gürleme vuruşları.
   nişan kutusu) ve pişirme geri okuması (`trim`) profilden düştü (`[perf-layout]`, `[perf-trim]`). Başsız tarayıcı yazılım
   çizimiyle (q=low): masaüstü 1× dövüş 48 fps, boss 32-38, kalabalık 15-19; yatay telefon 1× dövüş 30 (telefon düşük kademe sınırı),
   boss 24, kalabalık 18; 4× yavaşlatmada 4-19 fps. Kalan pay `drawImage` ve GPU'suz çizim: gerçek cihazda ölçülmeli.
+- **Boss takım baskısı** (karar): `FIGHT_SEED` 1-5 ortalaması 5. kat %81, 8. kat %83 (bant %30-100); tek tohumda %102/%109
+  8 koşuluk örneklemin gürültüsü, sayı değişmedi.
+- **Durum akışı**: kesirli sayılar 1/1000 → 1/100 (`[frame-quant]`, 0,16 px); kalabalık akışı 1,34 → 1,21 KB/tick,
+  `check:live` geçti.
 
 ## Açık Kalanlar
 
@@ -84,8 +88,3 @@ karartma / yaklaşma / gürleme vuruşları.
       (yerel tahmin, takla, kamera, ince kaydırma, kare hızı bağımsızlığı); sınıf tekniklerinin hissi ve yazı sıklığı, Simyacı
       ve Büyücü hissi; dik telefonda kart seçimi kahramanı örtüyor mu, seviye şeridi 1280×720; sinematikler ve kat geçişi kuyusu
       telefonda; 4 kişilik gerçek co-op boss dövüşünde kalabalık ve savaş sözleri. Kuşatma 17. dalga başsız telefonda ~27 fps.
-- [ ] **Boss takım baskısı üst sınırı** (`check:bossfight`): varsayılan tohumda geçer; `FIGHT_SEED=1` 5. kat %102,
-      `FIGHT_SEED=3` 8. kat %109 (bant ≤%100). Bu dalgadan önce de böyleydi; birkaç tohum ortalamasıyla `BOSS_PARTY_PACE`
-      ya da 5/8. kat boss saldırısına bak.
-- [ ] **Durum akışı**: kalabalıkta kare başı ~6,4 KB (canavar konumu + hızı + kimlik); istemci hızı kullanıyor, nicemleme
-      (1/16 karo) ile küçültülebilir.

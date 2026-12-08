@@ -17,8 +17,9 @@
 // Socket.IO delivers in order over one connection, so a delta always applies to
 // the frame before it. A client that misses its base (fresh join, reconnect)
 // asks for a keyframe with `state:resync` and ignores deltas until it arrives.
-// Fractional numbers in deltas are rounded to 1/1000 (positions are in tiles:
-// that is 0.016 px), which is most of the remaining size.
+// Fractional numbers in deltas are rounded to 1/FRAME_QUANT (100; positions are in tiles:
+// 0.16 px, below anything drawn after interpolation), which is most of the remaining size.
+// [frame-quant] 10 Ara 2026: 1/1000 → 1/100, crowd stream 1.34 → 1.21 KB/tick.
 //
 // Pure functions only; the server's encoder lives in `server/StateStream.ts`,
 // the client decodes with `applyStateFrame` (useGameSocket, smoke scripts).
@@ -93,9 +94,11 @@ export function jsonEqual(a: Json, b: Json): boolean {
   return na === nb;
 }
 
-/** Round a fractional number to 1/1000; integers pass through. */
+/** Round a fractional number to 1/FRAME_QUANT; integers pass through. */
+/** [frame-quant] Rounding step of fractional numbers (1/FRAME_QUANT). */
+export const FRAME_QUANT = 100;
 export function quant(n: number): number {
-  return Number.isInteger(n) ? n : Math.round(n * 1000) / 1000;
+  return Number.isInteger(n) ? n : Math.round(n * FRAME_QUANT) / FRAME_QUANT;
 }
 
 /** Deep copy of a JSON value with fractional numbers rounded (`quant`). */
