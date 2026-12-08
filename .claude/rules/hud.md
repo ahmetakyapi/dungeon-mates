@@ -56,6 +56,12 @@ tuval, açıklamadaki SVG `MapBadge` aynı). Her karede: önbellekli kâğıt ze
 gidilmemiş geçitlerde parlayan kor, temizlenmemiş odada nabız atan köşe parantezleri, rehber rotası noktalı mürekkep iz, takım beyaz
 halkalı parlayan iğne, yerel kahraman bakış konisi + ok. Kare yolunda ayırma yok (gradyan/desen/sprite önbellekte); statik katman
 `model.version` ile önbellekte (masaüstü katman ~1-9 ms, yalnız sürüm değişince).
+**M penceresi kesiti** (`[map-fit]`, 10 Ara 2026; büyük haritalarda): pencere bütün katı değil takımın gördüğü yeri çerçeveler
+(5 karo pay, en dar katın %45'i ya da 26 karo), öbür eksende pencerenin en-boy oranına kadar katın daha fazlasını gösterir
+(`fitSpan`, `widenSpan`; kat sınırının dışına taşmaz). Eskiden 68-96 karoluk katta kat başında keşfedilen iki oda sol üstte minicik
+kalıyordu. **Renk güvenli harita** (`[map-cb]`, "Yüksek Kontrastlı Uyarılar" açıkken): temizlenmemiş oda ve boss odası mavi-mor
+(`EMBER_ROOM_SAFE`, `BOSS_SAFE`), işaretler turuncu kalır — eski turuncu güvenli tonlar deuteranopide parşömenin haki rengine
+düşüyor, temizlenmemiş oda bulunduğun oda gibi okunuyordu (benzetimle bakıldı).
 
 Takım kararları (`CoopDock`) ve bekleyen kart seçimi çipi (`BuildPickChip`) sol sütunda: `.claude/rules/coop.md`.
 

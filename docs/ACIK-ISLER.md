@@ -88,7 +88,7 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       karoları aşınma ve renk katmanını almıyordu (oda kenarında açık, sert kenarlı şerit): `GroundCache.takesGroundTint`.
 - [ ] **Netlik bedeli gerçek telefonda**: `[crisp]` yüksek kademede telefonu 3×, HiDPI masaüstünü 4× çiziyor; gerçek telefonda kare
       süresi ve ısınma ölçülmedi (`?perf=1&quality=high`). Kademe yöneticisi yükte iner ama ilk sahnelerde takılma var mı bak.
-- [ ] **Harita kalanları** (perde kartı ve sayaç dalga 16'da çözüldü: `[map-over]`, `[map-count]`): renk körlüğü modu ve co-op takım iğneleri tarayıcıda görülmedi. Lav katında havuzlar artık koyu kabuk + altın damar (`[map-lava]`, dalga 17).
+- [x] **Harita kalanları** (dalga 17): takım iğneleri 3 botla tarayıcıda doğru renkte; renk güvenli modda temizlenmemiş oda mavi-mor (`[map-cb]`, deuteranopi benzetimiyle); M penceresi görülen yeri çerçeveler (`[map-fit]`); lav havuzları koyu kabuk + altın damar (`[map-lava]`).
 - [x] **Film kalanları** (dalga 17): alev aynı satırdaki kamera yaklaşmasıyla birlikte kayar (`[film-push]`), dik telefonda karartma
       ışığı kısa kenara göre geniş (`[film-dark]`). Azaltılmış harekette tarayıcıda hâlâ bakılmadı.
 - [ ] **Zemin kalanları** (tek karo duvar üstü dalga 16'da: `[wall-cap]` derzler + oda ışığı duvarın ardına bir halka): çapraz oda

@@ -51,9 +51,13 @@ const INK = '#0b0705';
 const PARCH = '#6a5840';
 const HERE = '#c2a571';
 const EMBER_ROOM = '#a8452f';
-const EMBER_ROOM_SAFE = '#ae6a2a';
+/**
+ * [map-cb] Colour-safe rooms are blue-violet: the orange safe tones fell onto the parchment's khaki
+ * under deuteranopia (uncleared and current room read the same); orange marks stay orange on them.
+ */
+const EMBER_ROOM_SAFE = '#5b4ab4';
 const BOSS = '#8e1d26';
-const BOSS_SAFE = '#a2541a';
+const BOSS_SAFE = '#3e2a8c';
 const DOOR = '#d9ad62';
 const DOOR_LOCKED = '#f2c14e';
 /**
@@ -872,6 +876,39 @@ const FACING_DY: Record<string, number> = { left: 0, right: 0, up: -1, down: 1 }
 /** How fast the corner window glides after the player (share of the gap per tick). */
 const FOLLOW = 0.32;
 
+/** [map-fit] Padding (tiles) around the seen area and the narrowest window, as a share of the floor. */
+const FULL_PAD = 5;
+const FULL_MIN_SPAN = 0.45;
+const FULL_MIN_TILES = 26;
+
+/** The full map's tile range on one axis: the seen range, padded and widened, inside the floor. */
+function fitSpan(seenLo: number, seenHi: number, floorLo: number, floorHi: number, any: boolean): [number, number] {
+  if (!any) return [floorLo, floorHi];
+  let lo = Math.max(floorLo, seenLo - FULL_PAD);
+  let hi = Math.min(floorHi, seenHi + FULL_PAD);
+  const want = Math.min(floorHi - floorLo, Math.max(FULL_MIN_TILES, Math.round((floorHi - floorLo) * FULL_MIN_SPAN)));
+  let grow = want - (hi - lo);
+  if (grow > 0) {
+    lo -= Math.ceil(grow / 2);
+    hi += Math.floor(grow / 2);
+    if (lo < floorLo) { hi += floorLo - lo; lo = floorLo; }
+    if (hi > floorHi) { lo -= hi - floorHi; hi = floorHi; }
+    if (lo < floorLo) lo = floorLo;
+  }
+  return [lo, hi];
+}
+
+/** Widen [lo, hi] toward `tiles` wide, centred, inside the floor. */
+function widenSpan(lo: number, hi: number, tiles: number, floorLo: number, floorHi: number): [number, number] {
+  const grow = Math.min(tiles, floorHi - floorLo + 1) - (hi - lo + 1);
+  if (grow <= 0) return [lo, hi];
+  lo -= Math.ceil(grow / 2);
+  hi += Math.floor(grow / 2);
+  if (lo < floorLo) { hi += floorLo - lo; lo = floorLo; }
+  if (hi > floorHi) { lo -= hi - floorHi; hi = floorHi; }
+  return [Math.max(floorLo, lo), Math.min(floorHi, hi)];
+}
+
 export class MinimapView {
   private readonly ctx: CanvasRenderingContext2D | null;
   private readonly layer: HTMLCanvasElement;
@@ -949,14 +986,21 @@ export class MinimapView {
     let fx0 = 0;
     let fy0 = 0;
     if (this.mode === 'full') {
-      // The floor's whole extent, so the picture holds still as it fills in.
-      fx0 = model.fMinX - 1;
-      fy0 = model.fMinY - 1;
-      const bw = model.fMaxX - model.fMinX + 3;
-      const bh = model.fMaxY - model.fMinY + 3;
-      let css = Math.floor(Math.min(this.availW / bw, this.availH / bh) * 2) / 2;
+      // [map-fit] Frame what the team has seen (padded, never narrower than
+      // FULL_MIN_SPAN of the floor), inside the floor's extent: on the big floors
+      // the whole extent left a few seen rooms tiny in a corner of the window.
+      const [x0, x1] = fitSpan(model.minX, model.maxX, model.fMinX - 1, model.fMaxX + 1, model.maxX > 0);
+      const [y0, y1] = fitSpan(model.minY, model.maxY, model.fMinY - 1, model.fMaxY + 1, model.maxY > 0);
+      let css = Math.floor(Math.min(this.availW / (x1 - x0 + 1), this.availH / (y1 - y0 + 1)) * 2) / 2;
       if (css > 18) css = 18;
       if (css < 3) css = 3;
+      // Fill the window's other axis with more of the floor, not empty frame.
+      const [ax0, ax1] = widenSpan(x0, x1, Math.floor(this.availW / css), model.fMinX - 1, model.fMaxX + 1);
+      const [ay0, ay1] = widenSpan(y0, y1, Math.floor(this.availH / css), model.fMinY - 1, model.fMaxY + 1);
+      fx0 = ax0;
+      fy0 = ay0;
+      const bw = ax1 - ax0 + 1;
+      const bh = ay1 - ay0 + 1;
       S = Math.max(3, Math.floor(css * dpr));
       const w = bw * S;
       const hgt = bh * S;
