@@ -500,6 +500,76 @@ section('Kapı eşiği: dışarıdan vurulan boss tepki verir');
 
 // ---------------------------------------------------------------------------
 section('Derin Zindan');
+// [boss-wake] The boss room wakes only when a human steps past its wall row:
+// standing in the doorway (inside the room box, on the wall line) or a bot
+// walking in ahead of the humans does not start the fight.
+{
+  const setup = (bots: number) => {
+    let room: ReturnType<typeof soloRun>;
+    if (bots === 0) room = soloRun();
+    else {
+      room = new GameRoom(io, 'ENMB', () => {});
+      room.isSolo = true;
+      room.addPlayer(socket('s'), 'Tek');
+      room.skipToClassSelect();
+      room.handleClassSelect('s', 'warrior');
+      for (let b = 0; b < bots; b++) room.addBot('s');
+      room.handleReady('s');
+    }
+    room['currentFloor'] = 3;
+    room['generateFloor'](3);
+    const rooms = room['rooms'];
+    const bossRoom = rooms.find((r) => r.isBossRoom)!;
+    const boss = [...room['monsters'].values()].find((m) => m.state.type.startsWith('boss_') && m.roomId === bossRoom.id)!;
+    for (const [id, m] of room['monsters']) if (m !== boss) room['monsters'].delete(id);
+    for (const r of rooms) if (!r.isBossRoom) { r.cleared = true; r.monsterIds = []; }
+    room['bossRoomOpened'] = true;
+    room['unlockRoom'](bossRoom);
+    const tiles = room['tiles'];
+    const depth = (x: number, y: number) => Math.min(x - bossRoom.x, bossRoom.x + bossRoom.width - x, y - bossRoom.y, bossRoom.y + bossRoom.height - y);
+    // A doorway tile: walkable, in the room box, on the wall line.
+    let door: { x: number; y: number } | null = null;
+    let inside: { x: number; y: number } | null = null;
+    for (let y = bossRoom.y; y < bossRoom.y + bossRoom.height; y++) {
+      for (let x = bossRoom.x; x < bossRoom.x + bossRoom.width; x++) {
+        if (tiles[y]?.[x] !== 'floor') continue;
+        const d = depth(x + 0.5, y + 0.5);
+        if (!door && d < 1) door = { x: x + 0.5, y: y + 0.5 };
+        if (!inside && d >= 2.5 && Math.hypot(x + 0.5 - boss.state.position.x, y + 0.5 - boss.state.position.y) > 4) inside = { x: x + 0.5, y: y + 0.5 };
+      }
+    }
+    return { room, boss, door, inside };
+  };
+  const hold = (room: ReturnType<typeof soloRun>, id: string, at: { x: number; y: number }, n: number) => {
+    const pl = room['players'].get(id)!;
+    for (let i = 0; i < n; i++) { pl.state.position.x = at.x; pl.state.position.y = at.y; pl.state.hp = pl.state.maxHp; tick(room); }
+  };
+  const a = setup(0);
+  check('test setup: boss room doorway and floor tiles', !!a.door && !!a.inside);
+  if (a.door && a.inside) {
+    const rest = { x: a.boss.state.position.x, y: a.boss.state.position.y };
+    hold(a.room, 's', a.door, 60);
+    const drift = Math.hypot(a.boss.state.position.x - rest.x, a.boss.state.position.y - rest.y);
+    check('a human in the boss doorway does not wake the boss', a.room['phase'] === 'playing' && drift < 0.5, `${a.room['phase']}, moved ${drift.toFixed(1)}`);
+    hold(a.room, 's', a.inside, 10);
+    check('stepping onto the boss room floor wakes it (phase → boss)', a.room['phase'] === 'boss', a.room['phase']);
+  }
+  const b = setup(1);
+  const botId = [...b.room['players'].keys()].find((id) => id !== 's');
+  if (b.door && b.inside && botId) {
+    // The human waits outside; the bot is placed inside the room.
+    const human = b.room['players'].get('s')!;
+    const far = { x: human.state.position.x, y: human.state.position.y };
+    for (let i = 0; i < 60; i++) {
+      human.state.position.x = far.x; human.state.position.y = far.y;
+      const bot = b.room['players'].get(botId)!;
+      bot.state.position.x = b.inside.x; bot.state.position.y = b.inside.y;
+      tick(b.room);
+    }
+    check('a bot inside the boss room ahead of the humans does not wake it', b.room['phase'] === 'playing', b.room['phase']);
+  }
+}
+
 {
   check('a ninth mode, locked until the story is beaten', MODE_ORDER.includes('abyss') && POSTGAME_MODES.has('abyss') && GAME_MODES.abyss.name === 'Derin Zindan');
   check('floors 16-20, bosses on 17/18/20, the last is final',

@@ -239,6 +239,12 @@ export const SOLO_MOB_ATTACK_BY_FLOOR: readonly number[] = [0.95, 0.92, 0.9, 1, 
  */
 export const SOLO_BOSS_ATTACK = 0.44;
 /**
+ * [boss-wake] Boss odası ancak bir insan duvar sırasını geçip zemine bu kadar karo
+ * girince uyanır. Oda kutusu duvar sırasını da kapsadığı için kapı eşiğinde duran
+ * oyuncu ya da eşiğe kadar gelen bot boss'u uyandırıyordu (sahibi, 8 Ara 2026).
+ */
+export const BOSS_WAKE_DEPTH = 1.5;
+/**
  * Tek kişide boss saldırısına kat başına ek çarpan (tabloda olmayan kat 1). 5. kat
  * (Selvira): 3 tohum × 32 koşuda silinme %17-21 idi (eski ve yeni haritada); canını
  * kısmak tek başına (0.85 → 0.72, dövüş 65 → 55 sn) silinmeyi düşürmedi. 0.72 can + 0.6 saldırı:

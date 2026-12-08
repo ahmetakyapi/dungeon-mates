@@ -75,6 +75,10 @@ payıyla iyileştirir (yerinde duran Şifacı kendi okuyla taşınmasın). Kat d
 [1, `BOSS_MODIFIER_HP_CAP` 1.25] aralığında (`Monster.scaleModifierHp`; Sürü boss'u küçültmez, Ödül × Kanlı Geçit × olay
 yığılmaz).
 
+**Boss uyanışı** `[boss-wake]` (8 Ara 2026): boss odası kapı sırasında durmakla uyanmaz; bir insan duvar sırasını geçip
+zemine `BOSS_WAKE_DEPTH` (1,5 karo) girince (`GameRoom.bossEngagedBy` → `bossEngaged`) ya da boss'a hasar değince başlar.
+İnsan varken önden giren bot uyandırmaz (tek başına botlar kalırsa uyandırabilir). Denetim `check:enemies` → boss-wake.
+
 **Kapı eşiği**
 (`THRESHOLD_TUNING`, GameRoom `[threshold]`): oyuncu hasarı alan canavar 5 sn uyanık kalır (uzaktaysa da
 güncellenir, saldıranı algı menzilinde sayar); boss'a değen ilk hasar boss dövüşünü başlatır; kilitli odasının

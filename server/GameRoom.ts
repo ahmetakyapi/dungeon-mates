@@ -159,6 +159,7 @@ import {
   type CurseLoadout,
   type CoopAction,
   type RunEventPayload,
+  BOSS_WAKE_DEPTH,
 } from '../shared/types';
 import { DOWN_TUNING, objectivesBlockedBy } from '../shared/coop'; // [coop] son nefes, hedef çakışması
 import { Player } from './entities/Player';
@@ -366,6 +367,8 @@ export class GameRoom {
   private bossPhaseTracker: Map<string, number> = new Map();
   /** Boss room stays sealed until the rest of the floor is cleared. */
   private bossRoomOpened = false;
+  /** [boss-wake] A human has stepped onto the boss room floor this floor (or there are no humans). */
+  private bossEngaged = false;
 
   /** Run difficulty tier — chosen in the lobby / at class select, fixed once the run starts. */
   private difficulty: DifficultyId = DEFAULT_DIFFICULTY;
@@ -1359,6 +1362,28 @@ export class GameRoom {
   }
 
   /** Players with a person behind them, connected or waiting to reconnect. */
+  /** [boss-wake] Id of this floor's boss room, or -1. */
+  private bossRoomId(): number {
+    for (let i = 0; i < this.rooms.length; i++) if (this.rooms[i].isBossRoom) return this.rooms[i].id;
+    return -1;
+  }
+
+  /**
+   * [boss-wake] Does this player wake the boss room? A human standing
+   * `BOSS_WAKE_DEPTH` tiles inside the walls does; a bot only when the room has
+   * no humans at all (all-bot simulations). Sets `bossEngaged` once.
+   */
+  private bossEngagedBy(player: Player, roomId: number): boolean {
+    if (player.state.isBot && this.humanCount() > 0) return false;
+    const r = this.rooms.find((x) => x.id === roomId);
+    if (!r) return false;
+    const { x, y } = player.state.position;
+    const depth = Math.min(x - r.x, r.x + r.width - x, y - r.y, r.y + r.height - y);
+    if (depth < BOSS_WAKE_DEPTH) return false;
+    this.bossEngaged = true;
+    return true;
+  }
+
   private humanCount(): number {
     return this.players.size - this.bots.size;
   }
@@ -1510,7 +1535,8 @@ export class GameRoom {
       if (room.id < 0 || room.id >= w.roomBlocked.length) continue;
       // A sealed boss room is nobody's fight yet: bots must not trade shots
       // through its door (the threshold answer would only wear them down).
-      const sealedBoss = room.isBossRoom && !this.bossRoomOpened;
+      // [boss-wake] An open boss room is still the humans' to enter first.
+      const sealedBoss = room.isBossRoom && (!this.bossRoomOpened || (!this.bossEngaged && this.humanCount() > 0));
       w.roomBlocked[room.id] = sealedBoss || (!room.cleared && !room.isStartRoom && room.monsterIds.length > 0
         && !this.humanRooms.has(room.id)) ? 1 : 0;
     }
@@ -2228,6 +2254,7 @@ export class GameRoom {
 
   private generateFloor(floor: number): void {
     this.bossRoomOpened = false;
+    this.bossEngaged = false;
     this.thresholdAt.clear();
     this.thresholdAttackerAt.clear();
     // Scale each floor for the party that is actually here, not the one that started.
@@ -2747,6 +2774,8 @@ export class GameRoom {
       this.applyHazardTile(player);
       const roomId = this.getRoomAtPosition(player.state.position);
       if (roomId !== null) {
+        // [boss-wake] The boss room counts only once a human is past the wall row.
+        if (!this.bossEngaged && roomId === this.bossRoomId() && !this.bossEngagedBy(player, roomId)) continue;
         activeRoomIds.add(roomId);
         if (!player.state.isBot) this.humanRooms.add(roomId);
         // Entering an uncleared combat room seals it.
@@ -4126,19 +4155,10 @@ export class GameRoom {
       }
     }
 
-    // Check if players entered boss room
+    // Check if players entered boss room — [boss-wake] set by the room activation
+    // pass only when a human is past the wall row (the doorway does not count).
     if (this.phase === 'playing') {
-      const bossRoom = this.rooms.find((r) => r.isBossRoom);
-      if (bossRoom) {
-        for (const player of this.players.values()) {
-          if (!player.state.alive) continue;
-          const roomId = this.getRoomAtPosition(player.state.position);
-          if (roomId === bossRoom.id) {
-            this.startBossFight();
-            break;
-          }
-        }
-      }
+      if (this.bossEngaged && this.bossRoomOpened) this.startBossFight();
     }
   }
 
@@ -4481,6 +4501,7 @@ export class GameRoom {
   /** The boss fight begins: someone walked in, or someone hit the boss from outside. */
   private startBossFight(): void {
     if (this.phase !== 'playing') return;
+    this.bossEngaged = true;
     this.setPhase('boss');
     this.bossFightStartTick = this.tick;
   }
