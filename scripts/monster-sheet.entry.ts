@@ -5,7 +5,7 @@ import type { MonsterType } from '../shared/types';
 import { MONSTER_STATS, TILE_SIZE } from '../shared/types';
 import {
   initEntityArt, resetArtPose, solveArtPose, drawSolvedArt, setArtDensity, monsterArtKey,
-  motionFamily, deathStyle, artAspect, DEATH_SHATTER, type ArtPose,
+  motionFamily, deathStyle, artAspect, DEATH_SHATTER, clearDeferred, type ArtPose,
 } from '../src/game/renderer/EntityArt';
 import { CombatFx } from '../src/game/renderer/CombatFx';
 
@@ -97,6 +97,7 @@ function sheet(id: string, types: MonsterType[]): void {
             fx.render(ctx, 0, 0);
           }
         } else {
+          clearDeferred();
           const p = resetArtPose(cell.t);
           p.fam = motionFamily(type);
           p.speed = 1;

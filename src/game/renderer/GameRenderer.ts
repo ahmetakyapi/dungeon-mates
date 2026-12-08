@@ -79,19 +79,19 @@ const QUALITY_PRESETS = {
     // [fps] Desktop low ran at 30 fps — on a 144/240 Hz screen that read as a
     // constant stutter. Desktop low now aims at 60 (a whole divisor of every
     // common refresh rate: 120 → 60, 144 → 72, 240 → 60); weak phones keep 30.
-    particles: true, ambientParticles: false, fogSimple: true, fpsCap: 30, fpsCapDesktop: 60, particleMax: 128,
+    particles: true, ambientParticles: false, fogSimple: true, fpsCap: 30, fpsCapDesktop: 60, particleMax: 128, limbs: 8,
     effects: false, lightMap: true, lightSoft: false, ambient: false,
     bloom: 0, colorGrade: false, torchFlicker: false, shadowDynamic: false, grain: false,
   },
   medium: {
-    particles: true, ambientParticles: true, fogSimple: false, fpsCap: 60, fpsCapDesktop: 0, particleMax: 384,
+    particles: true, ambientParticles: true, fogSimple: false, fpsCap: 60, fpsCapDesktop: 0, particleMax: 384, limbs: 18,
     effects: true, lightMap: true, lightSoft: true, ambient: true,
     // [perf] No bloom below high: its downsample reads the whole frame back,
     // which on a CPU canvas forces the frame's raster mid-script (~12 ms at 2×).
     bloom: 0, colorGrade: true, torchFlicker: true, shadowDynamic: false, grain: false,
   },
   high: {
-    particles: true, ambientParticles: true, fogSimple: false, fpsCap: 60, fpsCapDesktop: 0, particleMax: 1024,
+    particles: true, ambientParticles: true, fogSimple: false, fpsCap: 60, fpsCapDesktop: 0, particleMax: 1024, limbs: 32,
     effects: true, lightMap: true, lightSoft: true, ambient: true,
     bloom: 0.38, colorGrade: true, torchFlicker: true, shadowDynamic: true, grain: false, // [world-visual] grain off: a full-frame pass for ≤4/255
   },
@@ -2305,7 +2305,7 @@ export class GameRenderer {
     const monsterOverlay = heroOverlay;
     this.monsterOverlay = monsterOverlay;
     this.bodyN = 0;
-    clearDeferred();
+    clearDeferred(QUALITY_PRESETS[this.quality].limbs); // [limbs] budget of meshed bodies this frame
     // 6. Render monsters (painted art picks its pre-halved level from the frame's density)
     setArtDensity(this.renderScale * this.camera.zoom);
     // [boss-layer] Bosses are drawn later, above the mobs (see below).

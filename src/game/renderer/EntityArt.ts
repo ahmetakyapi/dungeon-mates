@@ -428,6 +428,8 @@ const S = {
   token: null as Token | null, ok: false,
   x: 0, y: 0, sx: 1, sy: 1, rot: 0, dir: 1, bend: 0, alpha: 1, h: 0,
   bx: 0, by: 0, bw: 0, bh: 0, wu: 0,
+  /** [limbs] Side displacement (front = facing side, back): vertical and horizontal, local px; limb = mesh on. */
+  limb: false, fy: 0, by2: 0, fx: 0, bx2: 0,
 };
 
 /** Horizontal bands for the body-bend illusion: top edge (fraction of the baked height) and sway weight. */
@@ -435,6 +437,31 @@ const BAND_TOP: readonly number[] = [0, 0.3, 0.52, 0.74];
 const BAND_W: readonly number[] = [1, 0.62, 0.3, 0];
 /** Below this bend (logical px) the painting is drawn whole. */
 const BEND_MIN = 0.22;
+
+/**
+ * [limbs] A painting is one picture, but its sides hold the arms, wings, legs
+ * and tails. The body is drawn as LIMB_COLS vertical slices, each with its own
+ * affine map so the slice edges meet exactly (a piecewise-linear mesh, no seam):
+ * the middle stays put, the sides swing — arms in step, wings flap, the front
+ * arm draws back and reaches on an attack. Only bodies big enough on screen and
+ * at most LIMB_BUDGET a frame (`clearDeferred` starts the frame); the rest are drawn whole as before.
+ */
+const LIMB_COLS = 8;
+const LIMB_MIN_DEV_H = 34;
+const LIMB_BUDGET = 28;
+/** Below this displacement (local px) the mesh is skipped. */
+const LIMB_MIN = 0.25;
+let limbUsed = 0;
+let limbCap = LIMB_BUDGET;
+
+/** Weight of the side displacement at u (-1 back edge … 1 front edge): 0 in the middle. */
+function limbW(u: number): number {
+  const a = u < 0 ? -u : u;
+  if (a <= 0.18) return 0;
+  if (a >= 1) return 1;
+  const k = (a - 0.18) / 0.82;
+  return k * k * (3 - 2 * k);
+}
 
 /**
  * Work out the posed transform of a painted monster standing on (cx, footY),
@@ -738,6 +765,124 @@ export function solveArtPose(
   P.outLift = hop + lift;
   P.outStep = step;
 
+  // --- [limbs] Sides move on their own: gait, idle, attack, hit ---
+  let fy = 0, by = 0, fxx = 0, bxx = 0;
+  const g = t * f;
+  switch (fam) {
+    case FAM_SLIME: {
+      // The jelly sloshes: sides lag the bounce, opposite each other.
+      const a = moving ? h * 0.035 : h * 0.018;
+      fy = Math.sin(t * 6.2) * a; by = Math.sin(t * 6.2 + Math.PI) * a;
+      fxx = Math.sin(t * 6.2 + 1) * a * 0.4; bxx = -fxx;
+      break;
+    }
+    case FAM_FLYER: {
+      // Wings: a fast, symmetric beat, down-stroke harder than the up.
+      const flap = Math.sin(g * 1.6);
+      const beat = flap > 0 ? flap : flap * 0.6;
+      fy = by = -beat * h * 0.085;
+      fxx = Math.max(0, -flap) * h * 0.02; bxx = -fxx;
+      break;
+    }
+    case FAM_GHOST: {
+      // Trailing sleeves: slow waves, out of phase.
+      fy = Math.sin(t * 2.3) * h * 0.035; by = Math.sin(t * 2.3 + 1.7) * h * 0.035;
+      if (moving) { bxx = -h * 0.03; fxx = -h * 0.015; }
+      break;
+    }
+    case FAM_CASTER: {
+      // Arms lift as the spell gathers, sway at rest.
+      const up = P.casting > 0 ? 0.6 + Math.sin(t * 9) * 0.15 : 0;
+      fy = Math.sin(t * 1.9) * h * 0.014 - up * h * 0.05;
+      by = Math.sin(t * 1.9 + 2) * h * 0.014 - up * h * 0.05;
+      if (moving) { const sw = Math.sin(g) * h * 0.02; fy += sw; by -= sw; }
+      break;
+    }
+    case FAM_SKELETAL: {
+      if (moving) {
+        // Clicked held poses, like the gait.
+        const q = Math.floor((g * 2) / Math.PI) & 1;
+        fy = (q ? -1 : 1) * h * 0.04; by = -fy;
+        fxx = (q ? 1 : -1) * h * 0.02; bxx = fxx;
+      } else {
+        fy = Math.sin(t * 1.6) * h * 0.008; by = Math.sin(t * 1.6 + 1) * h * 0.008;
+      }
+      break;
+    }
+    case FAM_QUAD: {
+      if (moving) {
+        // Fore and hind legs reach and gather out of phase.
+        fy = Math.sin(g) * h * 0.04; by = Math.sin(g + Math.PI) * h * 0.04;
+        fxx = Math.cos(g) * h * 0.035; bxx = Math.cos(g + Math.PI) * h * 0.035;
+      } else {
+        fy = Math.sin(t * 2.2) * h * 0.008; by = -fy;
+      }
+      break;
+    }
+    case FAM_HEAVY: {
+      if (moving) {
+        const sw = Math.sin(g);
+        fy = sw * h * 0.045; by = -fy;
+        fxx = Math.cos(g) * h * 0.025; bxx = -fxx;
+      } else {
+        // Shoulders heave with the breath.
+        fy = by = -Math.sin(t * 1.3) * h * 0.016;
+      }
+      break;
+    }
+    default: {
+      if (moving) {
+        // Arms swing against the stride.
+        const sw = Math.sin(g);
+        fy = sw * h * 0.04; by = -fy;
+        fxx = Math.cos(g) * h * 0.03; bxx = -fxx;
+      } else {
+        fy = Math.sin(t * 2) * h * 0.01; by = Math.sin(t * 2 + 1.3) * h * 0.01;
+      }
+      break;
+    }
+  }
+  if (P.breath > 0 && !moving) {
+    const b = Math.sin(t * 1.7) * h * 0.012 * P.breath;
+    fy -= b; by -= b;
+  }
+  if (wu > 0) {
+    // Wind-up: the front side draws back and up, the back side braces.
+    const e = wu * wu * (3 - 2 * wu);
+    if (fam === FAM_FLYER) {
+      fy -= h * 0.1 * e; by -= h * 0.1 * e;
+    } else if (fam === FAM_CASTER || fam === FAM_GHOST) {
+      fy -= h * 0.07 * e; by -= h * 0.05 * e; fxx += h * 0.02 * e;
+    } else if (fam !== FAM_SLIME) {
+      fy -= h * 0.07 * e; fxx -= h * 0.05 * e; by += h * 0.015 * e; bxx -= h * 0.01 * e;
+    }
+  }
+  if (st > 0) {
+    // Strike: the front side reaches through, the back side swings behind.
+    if (fam === FAM_FLYER) {
+      fy += h * 0.09 * st; by += h * 0.09 * st;
+    } else if (fam === FAM_CASTER || fam === FAM_GHOST) {
+      fxx += h * 0.08 * st; fy -= h * 0.02 * st;
+    } else if (fam !== FAM_SLIME) {
+      fxx += h * 0.11 * st; fy += h * 0.035 * st; bxx -= h * 0.03 * st; by -= h * 0.02 * st;
+    } else {
+      fxx += h * 0.05 * st; bxx -= h * 0.05 * st;
+    }
+  }
+  if (hit > 0) {
+    // The blow flings the limbs up and out.
+    fy -= h * 0.04 * hit; by -= h * 0.04 * hit;
+    fxx += h * 0.015 * hit; bxx -= h * 0.015 * hit;
+  }
+  // Exposed / broken guard: limbs hang.
+  if (P.exposed > 0) { fy += h * 0.03; by += h * 0.03; }
+  const big = h * (1 + 2 * token.padY) * artDensity * Math.max(sx, sy) >= LIMB_MIN_DEV_H;
+  const any = Math.abs(fy) + Math.abs(by) + Math.abs(fxx) + Math.abs(bxx) > LIMB_MIN;
+  // Bosses always (P.breath 1); the rest while the frame's budget lasts.
+  S.limb = big && any && P.spawn >= 1 && (P.breath >= 1 || limbUsed < limbCap);
+  if (S.limb) limbUsed++;
+  S.fy = fy; S.by2 = by; S.fx = fxx; S.bx2 = bxx;
+
   S.token = token;
   S.ok = true;
   S.x = cx + ox + P.offX;
@@ -754,6 +899,10 @@ export function solveArtPose(
 /** Draw `img` (body, flash or a tint — all the baked size) in bands offset by the bend. */
 function drawBody(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement): void {
   const bend = S.bend;
+  if (S.limb) {
+    drawMeshed(ctx, img, S.bx, S.by, S.bw, S.bh, bend, S.fy, S.by2, S.fx, S.bx2, S.sx, S.dir, S.bw / 2, S.by, S.bh);
+    return;
+  }
   if (bend < BEND_MIN && bend > -BEND_MIN) {
     ctx.drawImage(img, S.bx, S.by, S.bw, S.bh);
     return;
@@ -776,6 +925,59 @@ function drawBody(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement): void {
 }
 
 /**
+ * [limbs] Draw `img` into (x, y, w, h) as LIMB_COLS slices. Each slice maps by
+ * an affine whose edges follow the displacement at the slice boundaries, so
+ * neighbours meet exactly. The bend becomes one shear about the hips (top
+ * leans most), like the bands. Transforms are undone by their inverses: no
+ * save/restore, no allocation.
+ */
+function drawMeshed(
+  ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, x: number, y: number, w: number, h: number,
+  bend: number, fy: number, by: number, fx: number, bx: number, sx: number, dir: number,
+  bodyHalf: number, bodyTop: number, bodyH: number,
+): void {
+  // Bend: horizontal offset k at the body's top, fading to 0 at its feet.
+  const k = (bend * dir) / Math.max(0.2, sx);
+  const y0 = bodyTop + bodyH;
+  const shear = bend < BEND_MIN && bend > -BEND_MIN ? 0 : -k / bodyH;
+  const se = -shear * y0;
+  if (shear !== 0) ctx.transform(1, 0, shear, 1, se, 0);
+  const iw = img.width;
+  const ih = img.height;
+  const cw = w / LIMB_COLS;
+  const scw = iw / LIMB_COLS;
+  const cx = x + w / 2;
+  const half = bodyHalf;
+  for (let i = 0; i < LIMB_COLS; i++) {
+    const xa = x + i * cw;
+    const xb = xa + cw;
+    const ua = (xa - cx) / half;
+    const ub = (xb - cx) / half;
+    const wa = limbW(ua);
+    const wb = limbW(ub);
+    const dxa = wa * (ua > 0 ? fx : bx);
+    const dxb = wb * (ub > 0 ? fx : bx);
+    const dya = wa * (ua > 0 ? fy : by);
+    const dyb = wb * (ub > 0 ? fy : by);
+    const a = 1 + (dxb - dxa) / cw;
+    const b = (dyb - dya) / cw;
+    const e = dxa - (a - 1) * xa;
+    const f = dya - b * xa;
+    // A hair of overlap to the right: no antialiased seam between slices.
+    const ov = i + 1 < LIMB_COLS ? 0.6 : 0;
+    const srcW = Math.min(scw + ov, iw - i * scw);
+    const dstW = (srcW / scw) * cw;
+    if (a > 0.05) {
+      ctx.transform(a, b, 0, 1, e, f);
+      ctx.drawImage(img, i * scw, 0, srcW, ih, xa, y, dstW, h);
+      const ia = 1 / a;
+      ctx.transform(ia, -b * ia, 0, 1, -e * ia, -f + b * e * ia);
+    }
+  }
+  if (shear !== 0) ctx.transform(1, 0, -shear, 1, -se, 0);
+}
+
+/**
  * [hi-res] Deferred bodies. While the renderer defers (`deferArt(true)`), a
  * solved painting is not drawn into the coarse frame: its transform and the
  * pose fields the draw reads go into a fixed pool, and the renderer replays
@@ -790,6 +992,7 @@ type Deferred = {
   ga: number; preK: number; preCx: number; preCy: number;
   time: number; flash: number; glow: string; burn: number; freeze: number; poison: number; enrage: number;
   exposed: number; aura: string; auraAlpha: number;
+  limb: boolean; fy: number; by2: number; fx: number; bx2: number;
 };
 const MAX_DEFER = 64;
 const DEFERRED: Deferred[] = [];
@@ -798,6 +1001,7 @@ for (let i = 0; i < MAX_DEFER; i++) {
     token: null, x: 0, y: 0, sx: 1, sy: 1, rot: 0, dir: 1, bend: 0, alpha: 1, h: 0, bx: 0, by: 0, bw: 0, bh: 0, wu: 0,
     ga: 1, preK: 1, preCx: 0, preCy: 0,
     time: 0, flash: 0, glow: '#ff5a3c', burn: 0, freeze: 0, poison: 0, enrage: 0, exposed: 0, aura: '#fbbf24', auraAlpha: 0,
+    limb: false, fy: 0, by2: 0, fx: 0, bx2: 0,
   });
 }
 let deferOn = false;
@@ -810,8 +1014,10 @@ const REPLAY_POSE: ArtPose = { ...ART_POSE };
 export function deferArt(on: boolean): void {
   deferOn = on;
 }
-export function clearDeferred(): void {
+export function clearDeferred(limbBudget = LIMB_BUDGET): void {
   deferN = 0;
+  limbUsed = 0; // [limbs] once a frame, like the pool
+  limbCap = limbBudget;
 }
 /** Bodies deferred so far this frame (the index the next one takes). */
 export function deferredCount(): number {
@@ -832,6 +1038,7 @@ export function drawDeferred(ctx: CanvasRenderingContext2D, i: number): void {
   if (!d.token) return;
   S.token = d.token; S.ok = true; S.x = d.x; S.y = d.y; S.sx = d.sx; S.sy = d.sy; S.rot = d.rot; S.dir = d.dir;
   S.bend = d.bend; S.alpha = d.alpha; S.h = d.h; S.bx = d.bx; S.by = d.by; S.bw = d.bw; S.bh = d.bh; S.wu = d.wu;
+  S.limb = d.limb; S.fy = d.fy; S.by2 = d.by2; S.fx = d.fx; S.bx2 = d.bx2;
   const P = REPLAY_POSE;
   P.time = d.time; P.flash = d.flash; P.glow = d.glow; P.burn = d.burn; P.freeze = d.freeze; P.poison = d.poison;
   P.enrage = d.enrage; P.exposed = d.exposed; P.aura = d.aura; P.auraAlpha = d.auraAlpha;
@@ -856,6 +1063,7 @@ export function drawSolvedArt(ctx: CanvasRenderingContext2D, P: ArtPose): void {
     const d = DEFERRED[deferN++];
     d.token = S.token; d.x = S.x; d.y = S.y; d.sx = S.sx; d.sy = S.sy; d.rot = S.rot; d.dir = S.dir; d.bend = S.bend;
     d.alpha = S.alpha; d.h = S.h; d.bx = S.bx; d.by = S.by; d.bw = S.bw; d.bh = S.bh; d.wu = S.wu;
+    d.limb = S.limb; d.fy = S.fy; d.by2 = S.by2; d.fx = S.fx; d.bx2 = S.bx2;
     d.ga = ctx.globalAlpha; d.preK = preK; d.preCx = preCx; d.preCy = preCy;
     d.time = P.time; d.flash = P.flash; d.glow = P.glow; d.burn = P.burn; d.freeze = P.freeze; d.poison = P.poison;
     d.enrage = P.enrage; d.exposed = P.exposed; d.aura = P.aura; d.auraAlpha = P.auraAlpha;
@@ -984,11 +1192,15 @@ function ringOf(token: Token): HTMLCanvasElement | null {
 type Captured = {
   token: Token | null; x: number; y: number; sx: number; sy: number; rot: number; dir: number;
   bx: number; by: number; bw: number; bh: number; alpha: number;
+  bend: number; limb: boolean; fy: number; by2: number; fx: number; bx2: number;
 };
 const MAX_CAPTURED = 4;
 const CAPTURED: Captured[] = [];
 for (let i = 0; i < MAX_CAPTURED; i++) {
-  CAPTURED.push({ token: null, x: 0, y: 0, sx: 1, sy: 1, rot: 0, dir: 1, bx: 0, by: 0, bw: 0, bh: 0, alpha: 1 });
+  CAPTURED.push({
+    token: null, x: 0, y: 0, sx: 1, sy: 1, rot: 0, dir: 1, bx: 0, by: 0, bw: 0, bh: 0, alpha: 1,
+    bend: 0, limb: false, fy: 0, by2: 0, fx: 0, bx2: 0,
+  });
 }
 
 /**
@@ -1001,6 +1213,7 @@ export function captureSolved(slot: number): boolean {
   const c = CAPTURED[slot];
   c.token = S.token; c.x = S.x; c.y = S.y; c.sx = S.sx; c.sy = S.sy; c.rot = S.rot; c.dir = S.dir;
   c.bx = S.bx; c.by = S.by; c.bw = S.bw; c.bh = S.bh; c.alpha = S.alpha;
+  c.bend = S.bend; c.limb = S.limb; c.fy = S.fy; c.by2 = S.by2; c.fx = S.fx; c.bx2 = S.bx2;
   return true;
 }
 
@@ -1022,7 +1235,9 @@ export function drawCapturedRing(ctx: CanvasRenderingContext2D, slot: number, al
   ctx.rotate(c.rot);
   ctx.scale(c.dir * c.sx, c.sy);
   ctx.globalAlpha = alpha * c.alpha;
-  ctx.drawImage(ring, c.bx - rp, c.by - rp, c.bw + rp * 2, c.bh + rp * 2);
+  // [limbs] The ring follows the swinging sides (the mesh maps by local x, so the padded rect lines up).
+  if (c.limb) drawMeshed(ctx, ring, c.bx - rp, c.by - rp, c.bw + rp * 2, c.bh + rp * 2, c.bend, c.fy, c.by2, c.fx, c.bx2, c.sx, c.dir, c.bw / 2, c.by, c.bh);
+  else ctx.drawImage(ring, c.bx - rp, c.by - rp, c.bw + rp * 2, c.bh + rp * 2);
   ctx.restore();
   ctx.globalAlpha = prevAlpha;
   ctx.imageSmoothingEnabled = smooth;

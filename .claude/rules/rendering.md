@@ -362,7 +362,16 @@ boyanmış boss kıpırdamıyordu. Karede en çok kurulmuş tehlikenin ilerlemes
 `phaseShift` şaha kalkma (`pose.rear`: `REAR_UP/HOLD/DOWN_MS`); kritik vuruş geri tepme eğimi; durunca nefes (`pose.breath`:
 boss 1, kutusu ≥1,4 olan canavar 0,5). `[boss-slam]` (8 Ara 2026): kurulma sürerken gövdeden sıcak kıvılcım yükselir (`BOSS_CHARGE_*`),
 tehlike patlayınca ayakta turuncu + beyaz halka, toz, küçük sarsıntı ve `slam` kamera vuruşu; atılım `BOSS_STRIKE_MS` (340). `solveArtPose`
-→ gölge (`outLift` ile küçülür) → `drawSolvedArt`; resim 4 yatay şeritte kaydırılarak eğilir (`bend`). Saldırı
+→ gölge (`outLift` ile küçülür) → `drawSolvedArt`; resim 4 yatay şeritte kaydırılarak eğilir (`bend`).
+**Uzuvlar** (`[limbs]`, 10 Ara 2026, sahibi: "puanları 10 yapalım" — canavarlar "kayan resim" gibi duruyordu): boyama resmin
+yanları kolu, kanadı, bacağı taşır; gövde `LIMB_COLS` (8) dikey dilimde, her dilim kenarları komşusuyla tam buluşan kendi
+afin dönüşümüyle çizilir (parça parça doğrusal kafes, dikiş yok, `drawMeshed`; eğilme kalçadan tek kayma). Orta sabit,
+yanlar `limbW` ağırlığıyla oynar: yürürken kollar adıma karşı salınır, dört ayaklıda ön/arka bacak, iskelette kesik pozlar,
+uçanda simetrik kanat çırpışı, ruhta dalgalanan kollar, büyücüde büyü toplanırken kalkan kollar, slime'da çalkantı; hazırlıkta
+ön kol geri ve yukarı çekilir, vuruşta öne uzanır, darbe alınca kollar savrulur, açıkta sarkar. Parıltı, durum tonları,
+beyaz parlama ve boss siluet halkası aynı kafesle çizilir. Ekranda en az `LIMB_MIN_DEV_H` (34) aygıt pikseli boyunda gövdede,
+karede kademe bütçesi kadar (`QUALITY_PRESETS.limbs` 8 / 18 / 32, `clearDeferred` kareyi başlatır; boss her zaman). Bench:
+yatay telefon kalabalık ve boss sahnesinde kare süresi değişmedi. Saldırı
 aileye göre hazırlık → vuruş → toparlanma (`recover`, sunucu `attackPhase/attackProgress`), vuruşta tepe darbe
 yönüne savrulur, itilmede eğilir, dönüş daralıp ters yüze geçer, boss açığında sendeler + sıcak ton. Ölüm
 `deathStyle`: kemik/taş parçalanır, gövde darbe yönüne yığılır, slime yayılır, uçan düşüp seker, ruh ışığa
