@@ -139,9 +139,13 @@ co-op'ta "Sefer Sürüyor"), sefer özeti (kat adı `floorLore`'dan, kat, seferi
 eşkenar dörtgen, geçilen yanık, bulunulan altın — yol `firstFloor` → `nextFloor`, Sonsuz ve Kuşatma'da şerit yok; sınıf rengi
 kartın ışığı, seviye çipi, Süre / Altın kutuları; `GameClient` açılışta bir kez `pauseRun` olarak dondurur), ipucu kartı
 (`src/lib/game-tips.ts`, bekleme ekranıyla ortak, "Sonraki"; kısa ekran ve dik telefonda gizli) ve sütunun dibinde eylemler (Devam Et tek birincil renk, Baştan Başla, Seferden Çık kırmızı; onay aynı
-yerde açılır). Sağda hafif sekmeler (alt çizgi, ok tuşları/Home/End ile gezilir, yalnız seçili sekme Tab sırasında) ve sıkı
-ızgara: Kontroller Hareket / Dövüş / Arayüz üç sütun (kap container query ile; dar olunca iki sütun, Dövüş iki satır kaplar),
-her grup kendi kutusunda, tuş sütunu grubun en geniş tuşu kadar (adlar hizalı), yürüme tuşları küçük artı biçiminde
+yerde açılır). Sağda sekmeler; ilki ve açılıştaki **Yetenekler** (`PauseSkills.tsx`, 8 Ara 2026, sahibi: "yeteneklerin ne işe yaradığını
+nasıl görüyor"; yetenek çubuğu açıklamayı yalnız fare üstündeyken gösteriyordu, telefonda hiç): sınıfın saldırısı (elindeki
+silahın adıyla), yeteneği, ikinci yeteneği (mana), ultisi (kilitliyse açılacağı seviye), pasifi ve teknikleri kart kart, metin
+`CLASS_SKILLS` / `CLASS_TECHS`'ten, masaüstünde tuşlarıyla. Sekmeler hafif (alt çizgi, ok tuşları/Home/End ile gezilir, yalnız seçili sekme Tab sırasında) ve sıkı
+ızgara: Kontroller Hareket / Dövüş / Arayüz,
+gruplar alt alta, her grup satırı dolduran esnek kutucuklar (boş sütun kalmaz; kısa ekranda başlıklar ekran okuyucuya
+kalır, 12 kutu 3'erli akar, kaydırma yok), yürüme tuşları küçük artı biçiminde
 (`[pause-menu]`, 8 Ara 2026, sahibi: "boşluk ve alan kullanımı, zengin görsel"), kısa not altında. Tuşlar oyuncunun gerçek bağlamaları (aşağıda: Tuş atama); sabit kalanlar Tab, Esc,
 fare, co-op'ta V oy, Enter sohbet. Ulti seviyesi
 `shared/constants.ts` → `ULTIMATE_UNLOCK_LEVEL` (sunucu kuralı da oradan). Dokunmatikte tuş yerine dokunma haritası (ikon +

@@ -56,6 +56,7 @@ const BITMAPS = {
   armor: ['............', '.XXX....XXX.', 'XXXXX..XXXXX', 'XXXXXXXXXXXX', 'XX.XXXXXX.XX', '...XXXXXX...', '...XXwwXX...', '...XXXXXX...', '...XXXXXX...', '...XXXXXX...', '...XXXXXX...', '............'],
   ghost: ['....XXXX....', '..XXXXXXXX..', '.XXXXXXXXXX.', '.XX..XX..XX.', '.XX..XX..XX.', '.XXXXXXXXXX.', '.XXXXXXXXXX.', '.XXXXXXXXXX.', '.XXXXXXXXXX.', '.XXXXXXXXXX.', '.XX.XXXX.XX.', '.X...XX...X.'],
   chat: ['............', '.XXXXXXXXXX.', 'XXXXXXXXXXXX', 'XXXXXXXXXXXX', 'XXwwXwwXwwXX', 'XXXXXXXXXXXX', 'XXXXXXXXXXXX', '.XXXXXXXXXX.', '...XXX......', '..XXX.......', '..XX........', '............'],
+  play: ['............', '..XX........', '..XwXX......', '..XwXXXX....', '..XwXXXXXX..', '..XXXXXXXXX.', '..XXXXXXXXX.', '..XXXXXXxX..', '..XXXXxx....', '..XXxx......', '..Xx........', '............'],
   pause: ['............', '............', '..XXX..XXX..', '..XXX..XXX..', '..XXX..XXX..', '..XXX..XXX..', '..XXX..XXX..', '..XXX..XXX..', '..XXX..XXX..', '..XXX..XXX..', '............', '............'],
   home: ['.....XX.....', '....XXXX....', '...XXXXXX...', '..XXXXXXXX..', '.XXXXXXXXXX.', 'XXXXXXXXXXXX', '..XXXXXXXX..', '..XXX..XXX..', '..XXX..XXX..', '..XXX..XXX..', '..XXX..XXX..', '............'],
   volume: ['............', '.....XX.....', '....XXX..X..', 'XXXXXXX...X.', 'XXXXXXX.X.X.', 'XXXXXXX.X.X.', 'XXXXXXX.X.X.', 'XXXXXXX...X.', '....XXX..X..', '.....XX.....', '............', '............'],

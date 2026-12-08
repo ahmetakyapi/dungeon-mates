@@ -1510,6 +1510,8 @@ function GamePage() {
       floor,
       path,
       floorName: floorLore(floor, gameState.mode).name,
+      cls: me.class,
+      weaponName: resolveWeapon(me.class, me.weapon).name,
       className: CLASS_STATS[me.class].label,
       classColor: CLASS_STATS[me.class].color,
       level: me.level,

@@ -134,28 +134,25 @@
 .tabPanel { grid-area: 1 / 1; min-width: 0; visibility: hidden; opacity: 0; transition: opacity 160ms var(--gu-ease), visibility 0s 160ms; }
 .tabPanel[data-active] { visibility: visible; opacity: 1; transition: opacity 160ms var(--gu-ease); }
 
-/* Controls: three groups side by side, key and label together. */
-.groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px 24px; }
-@container (min-width: 300px) { .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (min-width: 440px) { .groups { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-/* Two columns: Dövüş (the longest) takes both rows, Arayüz goes under Hareket. */
-@container (min-width: 300px) and (max-width: 439.98px) { .group:nth-child(2) { grid-row: span 2; } }
-.group {
-  min-width: 0; padding: 11px 13px 9px; border-radius: 12px;
-  background: rgba(5, 4, 6, 0.3); box-shadow: 0 0 0 1px var(--gu-line);
-}
+/* [pause-menu] Controls: groups stacked (Hareket, Dövüş, Arayüz), each a full-width row of tiles that wrap and
+   stretch to fill it — side-by-side columns left holes under the short groups (8 Ara 2026, sahibi: "alanları
+   daha düzgün kullanalım, alt alta yap"). */
+.groups { display: flex; flex-direction: column; gap: 14px; }
+.group { min-width: 0; }
 .groupTitle {
-  display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
-  font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--gu-torch);
+  display: flex; align-items: center; gap: 8px; margin-bottom: 7px;
+  font-size: 13px; font-weight: 700; line-height: 1.3; color: var(--gu-torch);
 }
 .groupTitle::after { content: ''; flex: 1; height: 1px; background: var(--gu-line); }
-.rows { display: flex; flex-direction: column; }
-.row { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: start; gap: 10px; padding: 5px 0; }
-.panel[data-touch] .row { grid-template-columns: 28px minmax(0, 1fr); }
-.keys { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding-top: 1px; margin: 0; }
-/* Keyboard list: one grid per group, the key column as wide as the group's widest key (labels align). */
-.keyRows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 9px 12px; align-items: start; }
-.keyRows > .row { display: contents; }
+.rows { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.row {
+  flex: 1 1 190px; min-width: 0;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 11px;
+  padding: 8px 11px; border-radius: 10px;
+  background: rgba(5, 4, 6, 0.34); box-shadow: 0 0 0 1px var(--gu-line);
+}
+.panel[data-touch] .row { flex-basis: 170px; }
+.keys { display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; margin: 0; }
 .dpad { display: grid; grid-template-columns: repeat(3, auto); gap: 3px; }
 .dpad > [data-dir='up'] { grid-column: 2; grid-row: 1; }
 .dpad > [data-dir='left'] { grid-column: 1; grid-row: 2; }
@@ -164,12 +161,12 @@
 .dpad .key { min-width: 25px; padding: 0 5px; }
 .key { margin: 0; }
 .touchIcon {
-  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px;
   background: rgba(5, 4, 6, 0.5); box-shadow: 0 0 0 1px var(--gu-line);
 }
 .rowText { display: flex; flex-direction: column; gap: 1px; min-width: 0; margin: 0; }
 .rowLabel { font-size: 14.5px; font-weight: 600; line-height: 1.3; color: var(--gu-parch); }
-.rowNote { font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--gu-mute); }
+.rowNote { font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--gu-dim); }
 
 /* Rebinding: layout switch + reset on top, caps are buttons (click, then press a key). */
 .keyboard { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -228,6 +225,10 @@
   .main { padding: 20px 28px 26px; }
 }
 
+@media (max-height: 560px) and (min-width: 640px) {
+  .panel[data-touch] { grid-template-columns: clamp(190px, 24%, 220px) minmax(0, 1fr); }
+}
+
 /* Short screens (phone landscape, small laptops with big UI scale). */
 @media (max-height: 560px) {
   .panel { max-height: calc(100dvh - 20px); }
@@ -246,10 +247,15 @@
   .main { padding: 8px 16px 12px; }
   .tabs { margin-bottom: 10px; }
   .tab { min-height: 34px; padding: 4px 9px 6px; font-size: 14px; }
-  .groups { gap: 8px 10px; }
-  .group { padding: 8px 10px 6px; }
-  .groupTitle { margin-bottom: 2px; }
-  .row { padding: 3px 0; gap: 8px; }
+  /* [pause-menu] Phone sideways: everything fits without scrolling (Dövüş/Arayüz were cut off, 8 Ara 2026, sahibi). */
+  /* One flowing grid of tiles (group titles stay for screen readers): 12 tiles, 3 per row, no holes, no scroll. */
+  .groups { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+  .group, .rows { display: contents; }
+  .groupTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .row { padding: 5px 9px; gap: 8px; }
+  .panel[data-touch] .row { flex-basis: 150px; }
+  .panel[data-touch] .touchIcon { width: 24px; height: 24px; border-radius: 7px; }
+  .rowNote { line-height: 1.25; }
   .rowLabel { font-size: 13.5px; }
   .tile { padding: 9px 12px; gap: 4px; }
   .tiles { gap: 8px; }
@@ -266,7 +272,41 @@
   .tabIcon { display: none; }
   .title { font-size: 25px; }
   .tip { display: none; }
-  .groups { gap: 14px 16px; }
-  .row { gap: 8px; padding: 4px 0; }
+  .groups { gap: 12px; }
+  .row { flex-basis: 140px; gap: 8px; padding: 7px 9px; }
   .rowLabel { font-size: 14px; }
+}
+
+/* ── Yetenekler: the class's actions, one card each ([pause-menu]) ── */
+.skills { --class: var(--gu-torch); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.skillLede { margin: 0; font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--gu-dim); }
+.skillLede > b { font-weight: 700; color: var(--gu-parch); }
+.skillGrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+@container (min-width: 520px) { .skillGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .skillWide { grid-column: 1 / -1; } }
+.skillCard {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 11px; min-width: 0;
+  padding: 10px 12px; border-radius: 11px;
+  background: rgba(5, 4, 6, 0.34); box-shadow: 0 0 0 1px var(--gu-line);
+}
+.skillCard[data-locked] .skillIcon { filter: grayscale(0.8); opacity: 0.6; }
+.skillIcon {
+  display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px;
+  background: color-mix(in srgb, var(--class) 14%, rgba(5, 4, 6, 0.6)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--class) 35%, transparent);
+}
+.skillText { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.skillHead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
+.skillName { font-size: 14.5px; font-weight: 700; line-height: 1.3; color: var(--gu-parch); }
+.skillTag {
+  padding: 1px 7px; border-radius: 999px; font-size: 12.5px; font-weight: 600; line-height: 1.4;
+  color: #9fd8ff; background: rgba(94, 200, 240, 0.12);
+}
+.skillTag[data-gold] { color: var(--gu-gold); background: rgba(250, 204, 21, 0.1); }
+.skillKeys { display: inline-flex; gap: 3px; margin-left: auto; }
+.skillDesc { margin: 0; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--gu-dim); }
+@media (max-height: 560px) {
+  .skills { gap: 6px; }
+  .skillGrid { gap: 6px; }
+  .skillCard { padding: 6px 9px; gap: 8px; }
+  .skillIcon { width: 30px; height: 30px; }
+  .skillDesc { font-size: 12.5px; line-height: 1.3; }
 }

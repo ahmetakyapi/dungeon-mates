@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useId, useRef, type CSSProperties, ty
 import { useSound } from '@/hooks/useSound';
 import type { GameSettings } from '@/lib/settings';
 import { ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
+import type { PlayerClass } from '../../../shared/types';
+import { SkillsTab } from './PauseSkills';
 import { Button, KeyHint, Modal, Panel, Icon, SkillIcon, type IconName } from './ui';
 import type { SkillIconName } from '@/game/ui/skillIcons';
 import s from './PauseMenu.module.css';
@@ -24,6 +26,9 @@ export type PauseRun = {
   path: { floor: number; boss: boolean }[];
   /** From shared/lore.ts (floorLore), never typed here. */
   floorName: string;
+  cls: PlayerClass;
+  /** The weapon in hand (shared/weapons.ts resolveWeapon). */
+  weaponName: string;
   className: string;
   classColor: string;
   level: number;
@@ -50,9 +55,10 @@ type PauseMenuProps = {
   chat?: boolean;
 };
 
-type Tab = 'controls' | 'sound' | 'display' | 'access';
+type Tab = 'skills' | 'controls' | 'sound' | 'display' | 'access';
 
 const TABS: readonly { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'skills', label: 'Yetenekler', icon: 'spark' },
   { id: 'controls', label: 'Kontroller', icon: 'help' },
   { id: 'sound', label: 'Ses', icon: 'volume' },
   { id: 'display', label: 'Görüntü', icon: 'eye' },
@@ -335,7 +341,7 @@ function KeyboardControls({ coop, chat, active }: { coop: boolean; chat: boolean
         {keyGroups(coop, chat, layout).map((g) => (
           <section key={g.title} className={s.group} aria-label={g.title}>
             <h3 className={s.groupTitle}>{g.title}</h3>
-            <dl className={`${s.rows} ${s.keyRows}`}>
+            <dl className={s.rows}>
               {g.rows.map((r) => {
                 const cap = (a: BindAction) => (
                   <button
@@ -439,7 +445,7 @@ export function PauseMenu({
   quality = 'high', onQualityChange, showFps = false, onToggleFps, settings, onSettingsChange,
   run, coop = false, chat = false,
 }: PauseMenuProps) {
-  const [tab, setTab] = useState<Tab>('controls');
+  const [tab, setTab] = useState<Tab>('skills');
   const [confirm, setConfirm] = useState<'leave' | 'restart' | null>(null);
   const [touch, setTouch] = useState(false);
   const titleId = useId();
@@ -451,7 +457,7 @@ export function PauseMenu({
   }, []);
 
   useEffect(() => {
-    if (!isOpen) { setConfirm(null); setTab('controls'); }
+    if (!isOpen) { setConfirm(null); setTab('skills'); }
   }, [isOpen]);
 
   const set = useCallback((patch: Partial<GameSettings>) => onSettingsChange?.(patch), [onSettingsChange]);
@@ -471,6 +477,7 @@ export function PauseMenu({
   };
 
   const panels: Record<Tab, ReactNode> = {
+    skills: run ? <SkillsTab cls={run.cls} level={run.level} weaponName={run.weaponName} touch={touch} /> : null,
     controls: <ControlsTab touch={touch} coop={coop} chat={chat} active={isOpen && tab === 'controls'} />,
     sound: <SoundTab />,
     display: (
@@ -534,7 +541,9 @@ export function PauseMenu({
           <TipCard />
 
           <div className={s.actions}>
-            <Button variant="ember" size="lg" block onClick={onResume} className={s.resume}>Devam Et</Button>
+            <Button variant="ember" size="lg" block onClick={onResume} className={s.resume}>
+              <Icon name="play" size={20} /> Devam Et
+            </Button>
             {confirm ? (
               <Panel flat tone="danger" className={s.confirm} role="alertdialog" aria-label="Onay">
                 <p className={s.confirmText}>
