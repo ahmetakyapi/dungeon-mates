@@ -1654,6 +1654,9 @@ export class DungeonGenerator {
     let seed = floor * 2654435761 + this.playerCount * 40503;
     for (const r of this.rooms) seed = Math.imul(seed ^ (r.x * 73 + r.y * 151 + r.width * 37 + r.height * 11), 2246822519) >>> 0;
     this.puzzleRng = createRng(seed >>> 0);
+    // [well] Its own stream: the well's roll must not shift the main rng (and with it
+    // every later room, monster and loot roll of the floor) nor the puzzle stream.
+    const wellRng = createRng((seed ^ 0x9e3779b9) >>> 0);
     if (this.rooms.length === 0) return;
 
     // Assign special room categories to some normal rooms (not start, not boss).
@@ -1718,7 +1721,7 @@ export class DungeonGenerator {
     const shrineLeads = floor % 2 === 0;
     // [well] Dilek Kuyusu: no monsters, a wish costs gold; never gates the stairs.
     const placeWell = (): void => {
-      if (floor < WELL_MIN_FLOOR || this.rng() >= WELL_CHANCE) return;
+      if (floor < WELL_MIN_FLOOR || wellRng() >= WELL_CHANCE) return;
       const room = take('small');
       if (!room) return;
       room.category = 'well';

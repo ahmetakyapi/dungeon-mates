@@ -247,6 +247,15 @@ function soloRun(difficulty: 'easy' | 'normal' | 'hard' | 'nightmare' = 'normal'
   room.handleReady('s');
   return room;
 }
+/** A three-hero party (the well and other budget rooms are rare on small solo floors). */
+function partyRun() {
+  const room = new GameRoom(io, 'TEST', () => {});
+  for (const id of ['s', 't', 'u']) room.addPlayer(socket(id), id);
+  room.skipToClassSelect();
+  room.handleSetDifficulty('s', 'normal');
+  for (const id of ['s', 't', 'u']) { room.handleClassSelect(id, 'warrior'); room.handleReady(id); }
+  return room;
+}
 /** Regenerate until the floor contains a room of `category` (or give up). */
 function floorWith(room: GameRoom, floor: number, category: RoomCategory): DungeonRoom | null {
   for (let i = 0; i < 300; i++) {
@@ -489,7 +498,7 @@ section('Room types');
 }
 {
   // [well] Dilek Kuyusu: gold in, a wish out; spent after WELL_TUNING.wishes.
-  const room = soloRun('normal');
+  const room = partyRun();
   const well = floorWith(room, 4, 'well');
   check('a wishing well room can be found', !!well);
   if (well) {

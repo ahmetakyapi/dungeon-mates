@@ -40,6 +40,9 @@ merdiveni kilitlemez. Merkezdeki kuyuya etkileşimle bedel (`wellWishCost`: kat�
 (`WELL_TUNING`); oda başına üç dilek (`wellWishes`), sonra kuruyup söner. Altın yetmezse yalnız o oyuncuya "Altının Yetmiyor".
 Kural `server/WellDirector.ts`, duyuru `game:floor_note` (`kind: 'well'`, `FloorNotes`), çizim `renderer/WellFx.ts`
 (kalan dilek kadar sikke), ipucu şeridi `RoomStatus` (bedel ve kalan dilek). Botlar dilek tutmaz. Denetim `check:content`.
+Yer (9 Ara 2026): kuyu sessiz odaların sonuncusu (dinlenme ve tuzak odasından sonra) ve kendi zar akışıyla atılır — önce gelip
+ana `rng`'yi çekince dinlenme odasının yerini alıyor, katın geri kalanını kaydırıyordu (`check:bossfight` 3. kat, `check:power` k9→10).
+Oda bütçesi biten küçük tek kişilik katlarda kuyu nadir; hazine odasının yerine koymak güç eğrisini bozdu (denendi, geri alındı).
 
 **Bulmaca odaları** (`'puzzle'`, `shared/puzzles.ts`): beş bulmaca (Basınç Taşları, Taş İtme,
 Mangal Sırası, Işık Aynası, Hafıza Karoları) + beş zamanlama (Diken Koridoru, Alev Çarkı,
