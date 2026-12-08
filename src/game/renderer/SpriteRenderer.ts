@@ -2965,6 +2965,28 @@ export class SpriteRenderer {
     ctx.globalAlpha = 1;
   }
 
+  /** [wall-pillar] Bevel on the open sides of a wall tile: lit west edge, shaded east edge (bake only). */
+  private sideBevel(
+    ctx: CanvasRenderingContext2D, x: number, y: number, west: boolean, east: boolean, lit: number, shade: number,
+  ): void {
+    const T = TILE_SIZE;
+    const g = ctx.createLinearGradient(x, 0, x + T, 0);
+    g.addColorStop(0, west ? `rgba(255,238,210,${lit})` : 'rgba(255,238,210,0)');
+    g.addColorStop(0.22, 'rgba(255,238,210,0)');
+    g.addColorStop(0.62, 'rgba(5,6,12,0)');
+    g.addColorStop(1, east ? `rgba(5,6,12,${shade})` : 'rgba(5,6,12,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, T, T);
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = '#05060c';
+    if (west) ctx.fillRect(x, y, 0.7, T);
+    if (east) ctx.fillRect(x + T - 0.7, y, 0.7, T);
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#fff3dc';
+    if (west) ctx.fillRect(x + 0.7, y, 0.6, T);
+    ctx.globalAlpha = 1;
+  }
+
   private drawWallTile(
     ctx: CanvasRenderingContext2D, x: number, y: number, hash: number, mask: number, hasTorch: boolean,
   ): void {
@@ -3007,6 +3029,7 @@ export class SpriteRenderer {
       if (!paintedTop && (hash >> 3) % 3 === 0) px(ctx, x + 4 + ((hash >> 5) % 7), y + 5 + ((hash >> 6) % 6), 2, 1, light);
       if (!paintedTop && (hash >> 5) % 4 === 0) px(ctx, x + 3 + ((hash >> 9) % 9), y + 9 + ((hash >> 2) % 4), 1, 1, dark);
       if (!paintedTop && (hash >> 7) % 6 === 0) px(ctx, x + 5 + ((hash >> 4) % 6), y + 6, 2, 2, t.growth);
+      if (openE && openW) this.sideBevel(ctx, x, y, true, true, 0.16, 0.3); // [wall-pillar] lone pillar top
       if (this.smoothEdges) return; // rims and seams: GroundShade
       // Edges: a bright lip where the top drops into a room, a dark seam where
       // it meets buried rock
@@ -3072,6 +3095,11 @@ export class SpriteRenderer {
     if (openW) { px(ctx, x, y, 1, T, t.mortar); px(ctx, x + 1, y + 3, 1, T - 4, light); }
     if (openE) { px(ctx, x + T - 1, y, 1, T, t.mortar); px(ctx, x + T - 2, y + 3, 1, T - 4, dark); }
     }
+
+    // [wall-pillar] (10 Ara 2026): a face that ends at a doorway was a flat square — the door
+    // pillars read as pasted-on tiles. The open side gets a lit (west) or shaded (east) bevel and a
+    // thin edge, so the end of the wall turns away like masonry. Bake only.
+    if (openE || openW) this.sideBevel(ctx, x, y, openW, openE, 0.24, 0.46);
 
     if (hasTorch) {
       this.drawWallTorch(ctx, x + 6, y + 3);

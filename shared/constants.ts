@@ -164,12 +164,13 @@ export const BOSS_PARTY_ATTACK: Readonly<Record<number, number>> = { 2: 0.78, 3:
  * modeli 2 ve 4 kişinin ortalamasını okur). 10'dan derin katlar son değeri kullanır.
  * Değişti (6 Ara 2026, büyük örneklem): 2 kişi final 2 → 2.6 ve 3 kişi 4.3 → 4.6 (check:power
  * 10. kat 2 kişi 102-109 sn, bant 110+); 4 kişi 7. kat 5.3 → 6 (check:bossfight 4 tohumda
- * 56-72 sn, bant 60+ → 67-87 sn).
+ * 56-72 sn, bant 60+ → 67-87 sn). 4 kişi final 7.5 → 6.8 (10 Ara 2026): Karanmir 179 sn ile 120-180 bandının
+ * kenarındaydı; 3 tohumda 152-159 sn.
  */
 export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> = {
   2: [1, 1, 1.3, 1.4, 1.2, 1.8, 2.4, 2.7, 2.3, 2.6],
   3: [2, 2, 3, 2.6, 2.1, 3.9, 3.7, 4, 5, 4.6],
-  4: [3, 3, 5, 4.1, 3, 6.3, 6, 6.5, 8.3, 7.5],
+  4: [3, 3, 5, 4.1, 3, 6.3, 6, 6.5, 8.3, 6.8],
 };
 /**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),
