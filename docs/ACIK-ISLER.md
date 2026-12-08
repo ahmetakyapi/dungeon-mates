@@ -38,12 +38,12 @@ zemin/duvar yüzeyi (`[world-surface]`: dama tahtası duvar gitti, süzülmüş 
 pikseline göre, telefon 3×, HiDPI 4×; parlama pusu kalktı), hikâye metni tutarlılığı (13 tutarsızlık) ve filmlere alev / kor /
 karartma / yaklaşma / gürleme vuruşları.
 
-## Sahibinin 8 Ara 2026 Akşam Listesi (yapılmadı)
+## Sahibinin 8 Ara 2026 Akşam Listesi
 
-- [ ] **Bulmaca odası anlaşılsın**: oyuncu bulmaca olduğunu anlamıyor (Mangal Sırası ekran görüntüsü); "Bu bir bulmaca" girişi,
+- [x] **Bulmaca odası anlaşılsın** ("Buradan Başla", üç adımlı kart, vektör çizim; `[puzzle-ux]`): oyuncu bulmaca olduğunu anlamıyor (Mangal Sırası ekran görüntüsü); "Bu bir bulmaca" girişi,
       başlangıç taşı vurgusu, kural kartı ve geçiş; `renderer/PuzzleFx.ts` çizimleri piksel, vektöre geçmeli.
-- [ ] **Olay odası nesneleri vektör**: tüccar, lanetli sandık, sınav taşı, totem (`renderer/EventFx.ts`) piksel duruyor.
-- [ ] **Duraklatma menüsü yeniden**: boşluklar ve alan kullanımı, zengin görsel (`PauseMenu.tsx` + `PauseMenu.module.css`).
+- [x] **Olay odası nesneleri vektör** (`[event-vector]`, `renderer/VectorDraw.ts`): tüccar, lanetli sandık, sınav taşı, totem (`renderer/EventFx.ts`) piksel duruyor.
+- [x] **Duraklatma menüsü yeniden** (`[pause-menu]`: Yetenekler sekmesi, kat şeridi, ipucu, alt alta kontroller): boşluklar ve alan kullanımı, zengin görsel (`PauseMenu.tsx` + `PauseMenu.module.css`).
 - [ ] **Dilek Kuyusu odası** (tasarlandı, kodlanmadı): kategori `well`, ortada kuyu, altın at → şifa / güç küresi / altın / tılsım / sessiz.
 - [ ] **Vuruş ve kombo zenginliği**: düşman ve hasar (alınan/verilen) daha okunur, kat içinde ne yapılacağı daha görsel.
 - Bu akşam yapılanlar: tek yürüyüş hızı (koşu yok), seviyeyle hızlanan vuruş ritmi, Gölge Adımı ve vuruş adımı kayarak
