@@ -21,7 +21,7 @@ isimsiz oyun yok, seslendirme kaldırıldı, sınıf seçimi üstüne gelmekle d
 otomatik koşu, boyama sandık/iksir/eşya (`[item-art]`), boss imza hamlesi güç toplama + iniş vuruşu (`[boss-slam]`),
 okunur hasar sayıları (`[dmg-read]`), boss çubuğunda yüzde + vuruş seli, seviye şeridi yukarıda, HUD sanat katmanı
 (`[hud-art]`: oyma bronz yetenek çubuğu, pirinç halkalı parşömen harita), atılmada kamera itmesi. Ayrıca: sınıf seçimi sanat katmanı
-(`[cs-art]`: tek sefer ayarları çubuğu, oyun tarzı çipleri "Tank / Burst Hasar / CC ve DoT"), mürekkep kâşif haritası (köşe + M),
+(`[cs-art]`: tek sefer ayarları çubuğu, oyun tarzı çipleri "Tank / Anlık Hasar / Zehir ve Buz"), mürekkep kâşif haritası (köşe + M),
 zemin/duvar yüzeyi (`[world-surface]`: dama tahtası duvar gitti, süzülmüş pişirme, oda kurgusu), netlik (`[crisp]`: kare aygıt
 pikseline göre, telefon 3×, HiDPI 4×; parlama pusu kalktı), hikâye metni tutarlılığı (13 tutarsızlık) ve filmlere alev / kor /
 karartma / yaklaşma / gürleme vuruşları.
@@ -50,6 +50,9 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
 - [ ] **Boss canı ölçeği**: 10. kat Karanmir 4 kişide 179 bin, tek kişide 25 bin (7,1×; 2. katta 4×). Süre bantları geçiyor
       (4 kişi 132 sn, tek kişi 129 sn) ama kişi başı can payı katlar arasında tutarsız; boss savunması (81, `DEF_K` 34) vuruşu
       %70 kırpıyor. Önce `FIGHT_STATS=1 npm run check:bossfight` ile kat kat tabloyu çıkar, sonra karar ver.
+- [ ] **Sade dil kuralı (sahibi, 8 Ara 2026)**: oyuncuya görünen etiketlerde Burst, DPS, CC, DoT, AoE gibi oyuncu kısaltmaları yok,
+      bilmeyen de anlasın ("Anlık Hasar", "Sürekli Hasar", "Zehir ve Buz"; "Tank" kalabilir). Kalan arayüz metinlerini (yetenek
+      açıklamaları, tılsım kartları, Kodeks, ipuçları) bu gözle bir kez tara.
 - [ ] **Zemindeki soluk lekeler**: 5. katta (Dokuyucunun Evi) zeminde bulut gibi soluk örümcek ağı / çatlak desenleri pus gibi
       okunuyor (boyama zemin dokusunun kendi deseni olabilir, `public/art/` + `PaintedWorld`). Oda kenarına yakın açık renkli
       dikdörtgen bantlar (sis maskesi kenarı ya da ışık havuzu) da sert kenarlı.

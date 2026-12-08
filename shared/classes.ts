@@ -122,16 +122,16 @@ export const CLASS_ROLES: Record<PlayerClass, string> = {
 } as const;
 
 /**
- * How the class plays, in the shorthand players use (Tank, Burst, DPS, CC, DoT), under its role.
+ * How the class plays, in plain words a newcomer reads at once (owner: "bilmeyen de anlasın"), under its role.
  * Sets apart classes whose roles read alike (Büyücü vs Simyacı).
  */
 export const CLASS_PLAYSTYLE: Record<PlayerClass, string> = {
   warrior: 'Tank',
-  mage: 'AoE Burst',
-  archer: 'Kite ve DPS',
-  healer: 'Heal ve Buff',
-  rogue: 'Burst Hasar',
-  alchemist: 'CC ve DoT',
+  mage: 'Alan Patlaması',
+  archer: 'Sürekli Hasar',
+  healer: 'İyileştirme',
+  rogue: 'Anlık Hasar',
+  alchemist: 'Zehir ve Buz',
 } as const;
 
 // --- Yetenek Cooldown Süreleri (tick cinsinden) ---
