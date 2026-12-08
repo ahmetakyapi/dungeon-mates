@@ -5,7 +5,7 @@ import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { useServerWake, WAKE_EXPECTED_MS } from '@/lib/server-wake';
 import { openWaitStory } from '@/lib/wait-story';
 import { Button, Chip, Panel, Icon } from './ui';
-import { keyLabel, type BindAction } from '@/game/input/keybindings';
+import { GAME_TIPS, fillTip } from '@/lib/game-tips';
 import { useKeyBindings } from '@/hooks/useKeyBinding';
 
 type WaitingScreenProps = {
@@ -16,23 +16,6 @@ type WaitingScreenProps = {
   onBack?: () => void;
 };
 
-/** Tips name keys as {action} (keybindings.ts): the player's binding is filled in. */
-const GAME_TIPS = [
-  'Savaşçı öne geçer; Kalkan Duvarı açıkken darbeleri o alır, takım arkasında kalır.',
-  'Büyücü güçlü ama kırılgandır. Mesafeni koru.',
-  'Okçunun menzili en uzunudur; düşman sana ulaşmadan bitir.',
-  'Sandığın yanında {interact} tuşuna bas. İçinden iksir ve güçlendirme çıkar.',
-  'Her katta canavarlar güçlenir. Dükkânı boş geçme.',
-  'Boss vurmadan önce yerde saldırı alanı belirir. Kırmızıyı görünce çekil.',
-  'Merdiven, kattaki odalar temizlenince açılır.',
-  'Altını biriktir: kat aralarında Tüccar Arin iksir ve kalıcı yükseltme satar.',
-  '{ability} tuşu sınıfının yeteneğidir; bekleme süresi alttaki çubukta görünür.',
-  '{dodge} ile takla at. Takla sırasında hasar almazsın.',
-  '{map} tuşu haritayı büyütür; gidilmemiş geçitler turuncu yanıp söner.',
-  'Tab tuşu karakter sayfasını açar: değerlerin ve aldığın ustalıklar orada.',
-  'Yere düşen arkadaşının yanında {interact} tuşuna basılı tut, kaldır.',
-  'Sunak odasında üç kutsamadan birini seçersin; inişin sonuna kadar kalır.',
-] as const;
 
 /** Socket.IO is configured for 10 attempts (useGameSocket). */
 const MAX_ATTEMPTS = 10;
@@ -173,7 +156,7 @@ export function WaitingScreen({ connectionState, reconnectAttempt, error, onRetr
           <Panel className="mt-1 w-full px-4 py-3.5 text-left">
             <Chip color="var(--gu-gold)"><Icon name="help" size={16} />İpucu</Chip>
             <p key={tipIndex} className="gu-pop mt-2 min-h-[3em] text-[16px] leading-snug text-[color:var(--gu-parch)]">
-              {GAME_TIPS[tipIndex].replace(/\{(\w+)\}/g, (m, a: string) => (a in binds ? keyLabel(binds[a as BindAction]) : m))}
+              {fillTip(GAME_TIPS[tipIndex], binds)}
             </p>
           </Panel>
         </div>

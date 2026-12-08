@@ -12,6 +12,7 @@ import {
 } from '@/game/input/keybindings';
 import { assignKey, resetBindings, setLayout } from '@/lib/keybind-store';
 import { useKeyBindings, useKeyLayout } from '@/hooks/useKeyBinding';
+import { GAME_TIPS, fillTip } from '@/lib/game-tips';
 
 type QualityLevel = 'low' | 'medium' | 'high';
 type AnyIcon = Parameters<typeof Icon>[0]['name'];
@@ -19,6 +20,8 @@ type AnyIcon = Parameters<typeof Icon>[0]['name'];
 /** The run at the moment the menu opened (GameClient snapshots it). */
 export type PauseRun = {
   floor: number;
+  /** The run's floors in order (shared/modes.ts firstFloor → nextFloor); empty for open-ended modes. */
+  path: { floor: number; boss: boolean }[];
   /** From shared/lore.ts (floorLore), never typed here. */
   floorName: string;
   className: string;
@@ -332,32 +335,39 @@ function KeyboardControls({ coop, chat, active }: { coop: boolean; chat: boolean
         {keyGroups(coop, chat, layout).map((g) => (
           <section key={g.title} className={s.group} aria-label={g.title}>
             <h3 className={s.groupTitle}>{g.title}</h3>
-            <dl className={s.rows}>
-              {g.rows.map((r) => (
-                <div key={r.label} className={s.row} data-wide={r.actions && r.actions.length > 1 ? '' : undefined}>
-                  <dt className={s.keys}>
-                    {r.actions
-                      ? r.actions.map((a) => (
-                        <button
-                          key={a}
-                          type="button"
-                          className={s.keyBtn}
-                          data-capturing={capturing === a ? '' : undefined}
-                          aria-label={`${BIND_ACTION_LABELS[a]}: ${keyLabel(binds[a])}. Değiştir`}
-                          title="Değiştir"
-                          onClick={() => startCapture(a)}
-                        >
-                          <KeyHint className={s.key}>{capturing === a ? '…' : keyLabel(binds[a])}</KeyHint>
-                        </button>
-                      ))
-                      : r.keys?.map((k) => <KeyHint key={k} className={s.key}>{k}</KeyHint>)}
-                  </dt>
-                  <dd className={s.rowText}>
-                    <span className={s.rowLabel}>{r.label}</span>
-                    {r.note && <span className={s.rowNote}>{r.note}</span>}
-                  </dd>
-                </div>
-              ))}
+            <dl className={`${s.rows} ${s.keyRows}`}>
+              {g.rows.map((r) => {
+                const cap = (a: BindAction) => (
+                  <button
+                    key={a}
+                    type="button"
+                    className={s.keyBtn}
+                    data-capturing={capturing === a ? '' : undefined}
+                    data-dir={r.actions && r.actions.length === 4 ? a : undefined}
+                    aria-label={`${BIND_ACTION_LABELS[a]}: ${keyLabel(binds[a])}. Değiştir`}
+                    title="Değiştir"
+                    onClick={() => startCapture(a)}
+                  >
+                    <KeyHint className={s.key}>{capturing === a ? '…' : keyLabel(binds[a])}</KeyHint>
+                  </button>
+                );
+                return (
+                  <div key={r.label} className={s.row}>
+                    <dt className={s.keys}>
+                      {/* [pause-menu] Movement keys sit as a small cross (up over left/down/right). */}
+                      {r.actions && r.actions.length === 4
+                        ? <span className={s.dpad}>{r.actions.map(cap)}</span>
+                        : r.actions
+                          ? r.actions.map(cap)
+                          : r.keys?.map((k) => <KeyHint key={k} className={s.key}>{k}</KeyHint>)}
+                    </dt>
+                    <dd className={s.rowText}>
+                      <span className={s.rowLabel}>{r.label}</span>
+                      {r.note && <span className={s.rowNote}>{r.note}</span>}
+                    </dd>
+                  </div>
+                );
+              })}
             </dl>
           </section>
         ))}
@@ -366,31 +376,60 @@ function KeyboardControls({ coop, chat, active }: { coop: boolean; chat: boolean
   );
 }
 
+/** [pause-menu] Run card: floor name, the run's floor path as pips (boss floors marked), class and stats. */
 function RunSummary({ run }: { run: PauseRun }) {
+  const n = run.path.length;
+  const at = run.path.findIndex((p) => p.floor === run.floor);
   return (
-    <div className={s.summary}>
+    <div className={s.summary} style={{ ['--class' as string]: run.classColor } as CSSProperties}>
       <p className={s.floor}>
         <span className={s.floorName}>{run.floorName}</span>
         <span className={`gu-num ${s.floorNum}`}>Kat {run.floor}</span>
       </p>
+      {n > 1 && (
+        <ol className={s.path} aria-label={`İniş ${at + 1} / ${n}`}>
+          {run.path.map((p) => (
+            <li
+              key={p.floor}
+              className={s.pip}
+              data-state={p.floor < run.floor ? 'done' : p.floor === run.floor ? 'here' : undefined}
+              data-boss={p.boss ? '' : undefined}
+              title={p.boss ? `Kat ${p.floor} · Boss` : `Kat ${p.floor}`}
+            />
+          ))}
+        </ol>
+      )}
+      <p className={s.classLine}>
+        <span className={s.classDot} aria-hidden />
+        <span className={s.className}>{run.className}</span>
+        <span className={`gu-num ${s.levelChip}`}>Sv {run.level}</span>
+      </p>
       <dl className={s.stats}>
-        <div className={`${s.stat} ${s.statWide}`}>
-          <dt className="sr-only">Sınıf</dt>
-          <dd className={s.statValue}>
-            <span className={s.classDot} style={{ background: run.classColor }} aria-hidden />
-            {run.className}
-            <span className={s.statDim}>Sv {run.level}</span>
-          </dd>
-        </div>
         <div className={s.stat}>
-          <dt className="sr-only">Süre</dt>
+          <dt className={s.statLabel}>Süre</dt>
           <dd className={s.statValue}><Icon name="clock" size={15} color="var(--gu-dim)" /><span className="gu-num">{formatTime(run.seconds)}</span></dd>
         </div>
         <div className={s.stat}>
-          <dt className="sr-only">Altın</dt>
+          <dt className={s.statLabel}>Altın</dt>
           <dd className={s.statValue}><Icon name="coin" size={15} color="var(--gu-gold)" /><span className="gu-num">{run.gold}</span></dd>
         </div>
       </dl>
+    </div>
+  );
+}
+
+/** [pause-menu] A tip fills the side column's free space; the button shows the next one. */
+function TipCard() {
+  const binds = useKeyBindings();
+  const [i, setI] = useState(0);
+  useEffect(() => { setI(Math.floor(Math.random() * GAME_TIPS.length)); }, []);
+  return (
+    <div className={s.tip}>
+      <div className={s.tipHead}>
+        <span className={s.tipTitle}><Icon name="help" size={15} color="var(--gu-gold)" /> İpucu</span>
+        <button type="button" className={s.tipNext} onClick={() => setI((v) => (v + 1) % GAME_TIPS.length)}>Sonraki</button>
+      </div>
+      <p key={i} className={`gu-pop ${s.tipText}`} aria-live="polite">{fillTip(GAME_TIPS[i], binds)}</p>
     </div>
   );
 }
@@ -492,6 +531,7 @@ export function PauseMenu({
           </div>
 
           {run && <RunSummary run={run} />}
+          <TipCard />
 
           <div className={s.actions}>
             <Button variant="ember" size="lg" block onClick={onResume} className={s.resume}>Devam Et</Button>

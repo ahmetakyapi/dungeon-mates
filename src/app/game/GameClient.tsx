@@ -32,7 +32,7 @@ import { ChatBox } from '@/components/game/ChatBox';
 import { Lobby } from '@/components/game/Lobby';
 import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
-import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, type ActId } from '../../../shared/types';
+import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, firstFloor, nextFloor, isBossFloor, type ActId } from '../../../shared/types';
 import { ActCard, BossFallBeat } from '@/components/game/StoryBeats';
 import { actFilmSeen, finalFilmSeen, markActFilmSeen, markFinalFilmSeen } from '@/lib/act-films';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
@@ -1498,8 +1498,17 @@ function GamePage() {
     const me = gameState.players[playerId];
     if (!me) return undefined;
     const floor = gameState.dungeon.currentFloor;
+    // [pause-menu] The run's floor path for the progress strip (none for open-ended modes).
+    const mode = gameState.mode;
+    const path: PauseRun['path'] = [];
+    if (mode !== 'endless' && mode !== 'horde') {
+      for (let f: number | null = firstFloor(mode); f !== null && path.length < 12; f = nextFloor(mode, f)) {
+        path.push({ floor: f, boss: isBossFloor(mode, f) });
+      }
+    }
     return {
       floor,
+      path,
       floorName: floorLore(floor, gameState.mode).name,
       className: CLASS_STATS[me.class].label,
       classColor: CLASS_STATS[me.class].color,

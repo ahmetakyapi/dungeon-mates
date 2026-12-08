@@ -135,11 +135,14 @@ Solo duraklatma: istemci isteği 2,5 sn'de bir yeniden bildirir (düşen olay ka
 `usePickRetry` yeniden gönderir, sonra eli açar.
 
 **Duraklatma menüsü** (`PauseMenu.tsx` + `PauseMenu.module.css`, Esc ya da sağ üstteki çark): solda başlık ("Oyun Durdu";
-co-op'ta "Sefer Sürüyor"), sefer özeti (kat adı `floorLore`'dan, kat, sınıf + seviye, süre, altın; `GameClient` açılışta
-bir kez `pauseRun` olarak dondurur) ve eylemler (Devam Et tek birincil renk, Baştan Başla, Seferden Çık kırmızı; onay aynı
+co-op'ta "Sefer Sürüyor"), sefer özeti (kat adı `floorLore`'dan, kat, seferin kat şeridi: kat başına bir nokta, boss katları
+eşkenar dörtgen, geçilen yanık, bulunulan altın — yol `firstFloor` → `nextFloor`, Sonsuz ve Kuşatma'da şerit yok; sınıf rengi
+kartın ışığı, seviye çipi, Süre / Altın kutuları; `GameClient` açılışta bir kez `pauseRun` olarak dondurur), ipucu kartı
+(`src/lib/game-tips.ts`, bekleme ekranıyla ortak, "Sonraki"; kısa ekran ve dik telefonda gizli) ve sütunun dibinde eylemler (Devam Et tek birincil renk, Baştan Başla, Seferden Çık kırmızı; onay aynı
 yerde açılır). Sağda hafif sekmeler (alt çizgi, ok tuşları/Home/End ile gezilir, yalnız seçili sekme Tab sırasında) ve sıkı
 ızgara: Kontroller Hareket / Dövüş / Arayüz üç sütun (kap container query ile; dar olunca iki sütun, Dövüş iki satır kaplar),
-tuş ve ad yan yana, kısa not altında. Tuşlar oyuncunun gerçek bağlamaları (aşağıda: Tuş atama); sabit kalanlar Tab, Esc,
+her grup kendi kutusunda, tuş sütunu grubun en geniş tuşu kadar (adlar hizalı), yürüme tuşları küçük artı biçiminde
+(`[pause-menu]`, 8 Ara 2026, sahibi: "boşluk ve alan kullanımı, zengin görsel"), kısa not altında. Tuşlar oyuncunun gerçek bağlamaları (aşağıda: Tuş atama); sabit kalanlar Tab, Esc,
 fare, co-op'ta V oy, Enter sohbet. Ulti seviyesi
 `shared/constants.ts` → `ULTIMATE_UNLOCK_LEVEL` (sunucu kuralı da oradan). Dokunmatikte tuş yerine dokunma haritası (ikon +
 ad + kısa not). Ses / Görüntü / Erişilebilirlik ayar başına bir kutu, iki sütun. Bütün sekme panelleri aynı ızgara hücresinde
