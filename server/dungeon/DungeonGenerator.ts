@@ -1769,7 +1769,6 @@ export class DungeonGenerator {
       if (room) room.category = 'champion';
     }
     if (shrineLeads) placeArena(); else placeShrine();
-    placeWell();
     // Rest room: healing fountain, no monsters.
     if (total >= 4) {
       const room = take('small');
@@ -1783,6 +1782,10 @@ export class DungeonGenerator {
       const room = take(null);
       if (room) room.category = 'trap';
     }
+    // [well] Last of the quiet rooms (9 Ara 2026): placed before the rest and trap rooms it took their slot
+    // in the room budget — the fountain before the boss went missing (check:bossfight 3. kat silinme 2 → 5/32)
+    // and the late floors lost a fight room (check:power k9→10 düşüşü).
+    placeWell();
     // A second puzzle on the deep, crowded floors.
     if (floor >= PUZZLE_SECOND_MIN_FLOOR && this.playerCount >= 3) placePuzzle(PUZZLE_SECOND_CHANCE * (PUZZLE_MODE_MULT[this.mode] ?? 1));
   }
