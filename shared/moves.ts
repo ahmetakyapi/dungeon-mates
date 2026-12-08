@@ -16,7 +16,7 @@
 //                     saldırı doğrudan kritik bir Bitiriş olur.
 //   Savuşturma      : Savaşçı'nın Kalkan Duvarı'nı kaldırdığı ilk an gelen darbe
 //                     tümüyle savuşturulur; saldıranlar sersemler, Bitiriş hazır.
-//   Ritim           : ardışık isabet sayacı (alınan darbe bozar). Her 4. isabet
+//   Kombo (Ritim)   : ardışık isabet sayacı (alınan darbe bozar). Her 4. isabet
 //                     kesin kritik; eşiklerde hasar artar, en üst eşikte her
 //                     isabet ultinin bekleme süresini kısaltır.
 //   Bağlar          : sınıf içi yetenek etkileşimleri (`SKILL_LINKS`).
@@ -247,7 +247,7 @@ export const COMBO_TUNING = {
 
 /** Sayaç eşikleri — HUD, ses ve sunucu aynı tabloyu okur. Sıralı. */
 export const COMBO_TIERS: readonly ComboTier[] = [
-  { at: 5, label: 'Ritim', damagePct: 0.05, color: '#ffd98a' },
+  { at: 5, label: 'Kombo', damagePct: 0.05, color: '#ffd98a' },
   { at: 12, label: 'Akış', damagePct: 0.1, color: '#ffb85c' },
   { at: 25, label: 'Fırtına', damagePct: 0.18, color: '#ff7b6b' },
 ] as const;

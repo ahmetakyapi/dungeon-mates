@@ -5,9 +5,15 @@
 export type LootType = 'health_potion' | 'mana_potion' | 'damage_boost' | 'speed_boost' | 'gold' | 'weapon';
 
 // Loot tablosu
+/** [harder] (8 Ara 2026, sahibi: "iksir çok fazla düşüyor, biraz zorlaştıralım"): can iksiri 0,14 → 0,09, mana 0,10 → 0,08. */
+/**
+ * Boss odasındaki çağrıların iksiri eski oranda kalır: dövüşün temposu (`check:bossfight` takım can kaybı) onlara
+ * dayanıyor; az iksir sıradan odaların derdi.
+ */
+export const BOSS_ROOM_POTION_MULT = 1.5;
 export const LOOT_TABLE: Record<LootType, { chance: number; value: number; label: string; color: string }> = {
-  health_potion: { chance: 0.14, value: 20, label: 'Can İksiri', color: '#ef4444' },
-  mana_potion: { chance: 0.10, value: 15, label: 'Mana İksiri', color: '#3b82f6' },
+  health_potion: { chance: 0.09, value: 20, label: 'Can İksiri', color: '#ef4444' },
+  mana_potion: { chance: 0.08, value: 15, label: 'Mana İksiri', color: '#3b82f6' },
   damage_boost: { chance: 0.03, value: 4, label: 'Güç Artışı', color: '#f59e0b' },
   speed_boost: { chance: 0.04, value: 0.2, label: 'Hız Artışı', color: '#06b6d4' },
   gold: { chance: 0.22, value: 8, label: 'Altın', color: '#eab308' },

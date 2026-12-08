@@ -1,7 +1,7 @@
 'use client';
 
 // ==========================================
-// Hamleler HUD — Ritim sayacı, zincir adımı, Odak
+// Hamleler HUD — Kombo sayacı, zincir adımı, Odak
 // Sayılar ve adlar shared/moves.ts'ten; istemci yalnız sunucunun gönderdiği
 // comboCount / chain / focus değerlerini gösterir.
 // ==========================================
@@ -28,24 +28,36 @@ export function MoveHud({ player, compact = false }: { player: PlayerState; comp
       <AnimatePresence>
         {combo >= SHOW_FROM && (
           <motion.div
-            key={`ritim-${tier}`}
+            key={`kombo-${tier}`}
             className="gh-combo"
-            style={{ color: def?.color ?? 'var(--gu-parch)' }}
-            initial={{ scale: 0.7, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
+            data-tier={tier}
+            style={{ ['--combo' as string]: def?.color ?? '#f3e3c3' }}
+            initial={{ scale: 0.7, opacity: 0, x: 12 }}
+            animate={{ scale: 1, opacity: 1, x: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.18, ease: EASE }}
+            transition={{ duration: 0.2, ease: EASE }}
           >
-            <motion.b
-              key={combo}
-              initial={{ scale: 1.22 }}
-              animate={{ scale: 1 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 16 }}
-            >
-              {combo}×
-            </motion.b>
-            <span>
-              {def ? `${def.label} · +%${Math.round(def.damagePct * 100)} Hasar` : next ? `${next.at} Vuruşta ${next.label}` : 'Ritim'}
+            <span className="gh-combo-num">
+              <motion.b
+                key={combo}
+                initial={{ scale: 1.28 }}
+                animate={{ scale: 1 }}
+                transition={{ type: 'spring', stiffness: 460, damping: 15 }}
+              >
+                {combo}
+              </motion.b>
+              <i>×</i>
+            </span>
+            <span className="gh-combo-side">
+              <span className="gh-combo-name">{def ? def.label : 'Kombo'}</span>
+              <span className="gh-combo-sub">
+                {def ? `+%${Math.round(def.damagePct * 100)} Hasar` : next ? `${next.at} vuruşta +%${Math.round(next.damagePct * 100)}` : ''}
+              </span>
+              {next && (
+                <span className="gh-combo-bar" aria-hidden>
+                  <i style={{ width: `${Math.min(100, Math.round(((combo - (def?.at ?? 0)) / (next.at - (def?.at ?? 0))) * 100))}%` }} />
+                </span>
+              )}
             </span>
           </motion.div>
         )}

@@ -6997,7 +6997,8 @@ export class GameRenderer {
       if (!row) continue;
       for (let tx = startX; tx <= endX; tx++) {
         const tile = row[tx];
-        if (tile === 'chest' || tile === 'stairs') {
+        // [chest-touch] Chests open when the hero walks up: no "Sandığı Aç" prompt, the glow says it.
+        if (tile === 'stairs') {
           const dx = px - (tx + 0.5);
           const dy = py - (ty + 0.5);
           if (dx * dx + dy * dy <= INTERACT_RADIUS * INTERACT_RADIUS) {
@@ -7011,7 +7012,7 @@ export class GameRenderer {
 
   /** Draw a floating interaction prompt above the player, showing what can be done */
   private drawInteractIndicator(ctx: CanvasRenderingContext2D, x: number, y: number, tileType: TileType): void {
-    const bobOffset = Math.sin(this.animFrame * 0.3) * 4;
+    const bobOffset = Math.sin(this.animFrame * 0.12) * 1.2; // [calm-guide] was a quick 4 px bob
     const iy = Math.floor(y + bobOffset);
     const ix = Math.floor(x);
 
@@ -7022,7 +7023,7 @@ export class GameRenderer {
     const pillH = 12;
 
     // Pulsing glow behind the pill (the pill and its words are WorldText's)
-    const pulse = 0.5 + Math.sin(this.animFrame * 0.5) * 0.25;
+    const pulse = 0.5 + Math.sin(this.animFrame * 0.12) * 0.12;
     ctx.globalAlpha = pulse * 0.55;
     ctx.fillStyle = accentColor;
     ctx.beginPath();

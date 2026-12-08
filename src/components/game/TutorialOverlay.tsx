@@ -36,12 +36,12 @@ function SlideControls({ touch }: { touch: boolean }) {
     return (
       <ul className="tut-grid grid gap-4 sm:grid-cols-2">
         <Row icon="boot" title="Yürü">Ekranın sol yarısına dokun ve sürükle; çubuk parmağının altında belirir.</Row>
-        <Row icon="sword" color="var(--gu-danger-hi)" title="Saldır">Sağ alttaki büyük düğme. Basılı tutup sürüklersen nişanı sen alırsın. Üçüncü vuruş sınıfının Bitiriş'idir; ara vermeden vurdukça Ritim hasarı artırır.</Row>
+        <Row icon="sword" color="var(--gu-danger-hi)" title="Saldır">Sağ alttaki büyük düğme. Basılı tutup sürüklersen nişanı sen alırsın. Üçüncü vuruş sınıfının Bitiriş'idir; ara vermeden vurdukça Kombo büyür, hasarın artar.</Row>
         <Row icon="spark" color="var(--gu-ember)" title="Yetenek">Sınıfına özel güç. Bekleme süresi düğmenin üstünde döner.</Row>
         <Row icon="spark" color="#7fb4ff" title="İkinci Yetenek">Saldırı sütununun en üstündeki mavi düğme. Mana harcar, kendi bekleme süresi vardır.</Row>
         <Row icon="star" color="var(--gu-gold)" title="Ulti">{ULTIMATE_UNLOCK_LEVEL}. seviyede açılır; hazır olduğunda yetenek düğmesinin üstünde belirir.</Row>
         <Row icon="dash" color="#6fd6e6" title="Takla">Kısa bir atılış; o sırada hasar almazsın. Darbe inerken atılırsan Kusursuz Kaçış: çevre yavaşlar, sıradaki Bitiriş kritik olur. Taklanın sonu saldırıyı bekletmez.</Row>
-        <Row icon="chest" color="var(--gu-gold)" title="Etkileşim">Sandık, merdiven ya da yerdeki arkadaşının yanında düğme kendiliğinden çıkar.</Row>
+        <Row icon="chest" color="var(--gu-gold)" title="Etkileşim">Merdiven, sunak ya da yerdeki arkadaşının yanında düğme kendiliğinden çıkar. Sandık yanına gelince açılır.</Row>
         <Row icon="map" title="Harita ve Menü">Sağ üstteki haritaya dokun, büyüsün. Çark düğmesi oyunu durdurur.</Row>
       </ul>
     );
@@ -49,12 +49,12 @@ function SlideControls({ touch }: { touch: boolean }) {
   return (
     <ul className="tut-grid grid gap-4 sm:grid-cols-2">
       <Row icon="boot" title={<>Yürü {movementKeys(binds).map((k) => <KeyHint key={k}>{k}</KeyHint>)}</>}>Kahraman hep aynı hızla yürür.</Row>
-      <Row icon="sword" color="var(--gu-danger-hi)" title={<>Saldır <BoundKey action="attack" /></>}>Sol tık da olur. Fareyle nişan alırsın; almazsan en yakın düşmana vurur. Üçüncü vuruş sınıfının Bitiriş'idir; ara vermeden vurdukça Ritim hasarı artırır.</Row>
+      <Row icon="sword" color="var(--gu-danger-hi)" title={<>Saldır <BoundKey action="attack" /></>}>Sol tık da olur. Fareyle nişan alırsın; almazsan en yakın düşmana vurur. Üçüncü vuruş sınıfının Bitiriş'idir; ara vermeden vurdukça Kombo büyür, hasarın artar.</Row>
       <Row icon="spark" color="var(--gu-ember)" title={<>Yetenek <BoundKey action="ability" /></>}>Sınıfına özel güç; bekleme süresi alttaki çubukta görünür.</Row>
       <Row icon="spark" color="#7fb4ff" title={<>İkinci Yetenek <BoundKey action="skill2" /></>}>Sağ tık da olur. Mana harcar, kendi bekleme süresi vardır.</Row>
       <Row icon="star" color="var(--gu-gold)" title={<>Ulti <BoundKey action="ultimate" /></>}>{ULTIMATE_UNLOCK_LEVEL}. seviyede açılır. Sınıfının en güçlü hamlesi.</Row>
       <Row icon="dash" color="#6fd6e6" title={<>Takla <BoundKey action="dodge" /></>}>Kısa bir atılış; o sırada hasar almazsın. Darbe inerken atılırsan Kusursuz Kaçış: çevre yavaşlar, sıradaki Bitiriş kritik olur. Taklanın sonu saldırıyı bekletmez.</Row>
-      <Row icon="chest" color="var(--gu-gold)" title={<>Etkileşim <BoundKey action="interact" /></>}>Sandık aç, merdivenden in, yere düşen arkadaşını kaldır.</Row>
+      <Row icon="chest" color="var(--gu-gold)" title={<>Etkileşim <BoundKey action="interact" /></>}>Merdivenden in, yere düşen arkadaşını kaldır. Sandık yanına gelince kendiliğinden açılır.</Row>
       <Row icon="map" title={<>Harita <BoundKey action="map" /> Karakter <KeyHint>Tab</KeyHint></>}><strong>Esc</strong> oyunu durdurur ve ayarları açar.</Row>
     </ul>
   );

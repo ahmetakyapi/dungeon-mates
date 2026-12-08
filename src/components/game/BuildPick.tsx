@@ -387,7 +387,7 @@ function TagCount({ tag, counts, upgrade, named = false }: { tag: RelicTag; coun
 
 /** HUD chip while an offer waits (monsters were near, or the player put it away). */
 export function BuildPickChip({ offer, onOpen }: { offer: BuildOfferState; onOpen: () => void }) {
-  const label = offer.source === 'level' ? 'Güç Seçimi Bekliyor' : 'Tılsım Seçimi Bekliyor';
+  const label = offer.source === 'level' ? 'Yeni Güç Seç' : 'Tılsım Seç';
   const count = offer.queued + 1;
   const cardsKey = useKeyLabel('cards');
   return (

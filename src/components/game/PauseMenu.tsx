@@ -93,7 +93,7 @@ function keyGroups(coop: boolean, chat: boolean, layout: KeyLayout): Group<KeyRo
       rows: [
         { actions: ['up', 'left', 'down', 'right'], label: 'Yürü', note: layout === 'wasd' ? 'Ok tuşları da olur' : 'Yukarı, sol, aşağı, sağ' },
         { actions: ['dodge'], label: 'Takla', note: 'O an hasar almazsın' },
-        { actions: ['interact'], label: 'Etkileşim', note: 'Sandık, merdiven, yerdekini kaldır' },
+        { actions: ['interact'], label: 'Etkileşim', note: 'Merdiven, sunak, yerdeki arkadaş; sandık yanına gelince açılır' },
       ],
     },
     {

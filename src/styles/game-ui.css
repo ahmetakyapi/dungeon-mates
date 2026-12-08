@@ -818,9 +818,21 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 
 /* Hamleler: Ritim counter, chain pips, Odak (hud/MoveHud.tsx) */
 .gh-moves { position: absolute; right: max(24px, 6vw); top: 38%; z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
-.gh-combo { text-align: right; transform-origin: right center; }
-.gh-combo b { display: block; font: 600 40px/0.85 var(--gu-display); text-shadow: 0 3px 0 #1a0e06, 0 0 20px color-mix(in srgb, currentColor 40%, transparent); }
-.gh-combo span { display: block; margin-top: 3px; font: 600 13px/1 var(--font-body), system-ui, sans-serif; letter-spacing: 0.02em; color: var(--gh-dim); }
+.gh-combo { --combo: #f3e3c3; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 12px; border-radius: 14px;
+  background: linear-gradient(100deg, rgba(14, 10, 8, 0.82), rgba(24, 16, 10, 0.72)); transform-origin: right center;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.08), 0 0 0 1px color-mix(in srgb, var(--combo) 45%, transparent), 0 6px 22px rgba(0, 0, 0, 0.45), 0 0 26px color-mix(in srgb, var(--combo) 22%, transparent); }
+.gh-combo-num { display: inline-flex; align-items: baseline; color: var(--combo); }
+.gh-combo-num b { display: block; font: 700 44px/0.85 var(--gu-display); font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #fffaf0 0%, var(--combo) 62%, color-mix(in srgb, var(--combo) 70%, #4a2208) 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 #1a0e06) drop-shadow(0 0 10px color-mix(in srgb, var(--combo) 50%, transparent)); }
+.gh-combo-num i { font: 700 22px/1 var(--gu-display); font-style: normal; margin-left: 2px; color: var(--combo); text-shadow: 0 2px 0 #1a0e06; }
+.gh-combo-side { display: flex; flex-direction: column; gap: 4px; min-width: 92px; }
+.gh-combo-name { font: 700 17px/1 var(--gu-display); color: var(--combo); text-shadow: 0 1px 0 #1a0e06, 0 0 12px color-mix(in srgb, var(--combo) 40%, transparent); }
+.gh-combo-sub { font: 700 13px/1 var(--font-body), system-ui, sans-serif; color: #f3e3c3; }
+.gh-combo-bar { display: block; height: 4px; border-radius: 4px; background: rgba(255, 236, 200, 0.12); overflow: hidden; }
+.gh-combo-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--combo) 70%, #000), var(--combo)); box-shadow: 0 0 8px var(--combo); transition: width 0.18s var(--gu-ease); }
+.gh-combo[data-tier='3'] { animation: gh-combo-heat 1.4s ease-in-out infinite; }
+@keyframes gh-combo-heat { 50% { box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.08), 0 0 0 1px var(--combo), 0 6px 22px rgba(0, 0, 0, 0.45), 0 0 34px color-mix(in srgb, var(--combo) 40%, transparent); } }
 .gh-chain { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; background: rgba(12, 10, 13, 0.62); box-shadow: var(--gu-bevel), 0 0 0 1px var(--gu-line); }
 .gh-chain-pips { display: inline-flex; gap: 4px; }
 .gh-chain-pips i { width: 7px; height: 7px; border-radius: 2px; transform: rotate(45deg); background: var(--gu-line-2); transition: background 0.12s var(--gu-ease), box-shadow 0.12s var(--gu-ease); }
@@ -830,9 +842,10 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gh-focus { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px 0 9px; border-radius: 999px; font: 600 12.5px/1 var(--font-body), system-ui, sans-serif; color: #dffaff; background: rgba(8, 40, 48, 0.72); box-shadow: 0 0 0 1px rgba(165, 243, 252, 0.35), 0 0 16px rgba(103, 232, 249, 0.18); white-space: nowrap; }
 .gh-focus > i { width: 6px; height: 6px; border-radius: 50%; background: #a5f3fc; box-shadow: 0 0 8px #67e8f9; }
 .gh-moves.is-compact { position: static; align-items: flex-start; gap: 6px; }
-.gh-moves.is-compact .gh-combo { text-align: left; transform-origin: left center; }
-.gh-moves.is-compact .gh-combo b { font-size: 32px; }
-@media (prefers-reduced-motion: reduce) { .gh-chain-pips i { transition: none; } }
+.gh-moves.is-compact .gh-combo { transform-origin: left center; padding: 6px 10px; gap: 8px; }
+.gh-moves.is-compact .gh-combo-num b { font-size: 32px; }
+.gh-moves.is-compact .gh-combo-side { min-width: 76px; }
+@media (prefers-reduced-motion: reduce) { .gh-chain-pips i, .gh-combo-bar i { transition: none; } .gh-combo[data-tier='3'] { animation: none; } }
 
 /* Phone and short landscape: one compact column each side. */
 @media (max-width: 899px), (max-height: 499px) {

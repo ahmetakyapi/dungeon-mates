@@ -315,6 +315,8 @@ export function waveMonsterCount(floor: number, players: number): number {
 export const MONSTER_XP_MULT = 1.4;
 /** Ultinin (F) açıldığı seviye: sunucu kuralı ve arayüz metni buradan okur. */
 export const ULTIMATE_UNLOCK_LEVEL = 5;
+/** [chest-touch] Kahraman sandığın merkezine bu kadar yaklaşınca sandık kendiliğinden açılır (karo). */
+export const CHEST_TOUCH_RADIUS = 1.05;
 /**
  * [level-rhythm] (8 Ara 2026, sahibi: "başlangıçta çok hızlı vuruyor, saldırı hızı artarsa artsın",
  * "seviye atladıkça güçlendiğimizi hissedelim"): temel saldırı beklemesi 1. seviyede `startMult` kat,

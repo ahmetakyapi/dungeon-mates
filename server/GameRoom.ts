@@ -19,6 +19,8 @@ import {
   MetaBonusPayload,
   TICK_MS,
   TICK_RATE,
+  CHEST_TOUCH_RADIUS,
+  BOSS_ROOM_POTION_MULT,
   MAX_PLAYERS,
   MIN_PLAYERS_TO_START,
   MONSTER_STATS,
@@ -1221,6 +1223,22 @@ export class GameRoom {
       name: 'Sistem',
       text: `${by.state.name} sunağı uyandırdı, herkes bir kutsama seçiyor.`,
     });
+  }
+
+  /** Open the chest on (tx, ty) if there is an unopened one. True when it opened. */
+  private openChestAt(tx: number, ty: number): boolean {
+    if (this.tiles[ty]?.[tx] !== 'chest' || this.openedChests.has(this.posKey(tx, ty))) return false;
+    this.openedChests.add(this.posKey(tx, ty));
+    this.partyFacts.chestsOpened += 1;
+    this.tiles[ty][tx] = 'floor';
+    this.io.to(this.roomCode).emit('game:chest_opened', { x: tx, y: ty });
+    // Sometimes the chest was a Yutan all along; its hoard drops when it dies.
+    if (this.content.onChestOpened(tx, ty)) return true;
+    // 1-2 loot düşür (sandıklar nadir, ödülü iyi)
+    const lootCount = 1 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < lootCount; i++) this.dropLoot({ x: tx + 0.5, y: ty + 0.5 });
+    this.rollWeaponLoot('chest', { x: tx + 0.5, y: ty + 0.5 });
+    return true;
   }
 
   /** Light an arena's brazier: seal the fight in and send the first wave. */
@@ -3620,6 +3638,22 @@ export class GameRoom {
     // rules live in server/CoopDirector.ts → updateRevives. [coop]
     this.coop.updateRevives();
 
+    // [chest-touch] (8 Ara 2026, owner: "chest opening should be consistent… open when you walk up"):
+    // a hero who walks up to a chest opens it — no key. R still opens it from 1.5 tiles.
+    for (const player of this.players.values()) {
+      if (!player.state.alive || player.state.ghost) continue;
+      const cx = player.state.position.x, cy = player.state.position.y;
+      const x0 = Math.max(0, Math.floor(cx - CHEST_TOUCH_RADIUS)), x1 = Math.min(this.tiles[0].length - 1, Math.floor(cx + CHEST_TOUCH_RADIUS));
+      const y0 = Math.max(0, Math.floor(cy - CHEST_TOUCH_RADIUS)), y1 = Math.min(this.tiles.length - 1, Math.floor(cy + CHEST_TOUCH_RADIUS));
+      for (let ty = y0; ty <= y1; ty++) {
+        for (let tx = x0; tx <= x1; tx++) {
+          if (this.tiles[ty][tx] !== 'chest') continue;
+          const dx = cx - (tx + 0.5), dy = cy - (ty + 0.5);
+          if (dx * dx + dy * dy <= CHEST_TOUCH_RADIUS * CHEST_TOUCH_RADIUS) this.openChestAt(tx, ty);
+        }
+      }
+    }
+
     // Sandık ve merdiven etkileşimi (R tuşu ile, 1.5 tile yarıçapında)
     const INTERACT_RADIUS = 1.5;
     for (const [socketId, player] of this.players) {
@@ -3666,23 +3700,7 @@ export class GameRoom {
           if (dx * dx + dy * dy > INTERACT_RADIUS * INTERACT_RADIUS) continue;
 
           // Sandık etkileşimi
-          if (this.tiles[ty][tx] === 'chest' && !this.openedChests.has(this.posKey(tx, ty))) {
-            this.openedChests.add(this.posKey(tx, ty));
-            this.partyFacts.chestsOpened += 1;
-            this.tiles[ty][tx] = 'floor';
-
-            this.io.to(this.roomCode).emit('game:chest_opened', { x: tx, y: ty });
-
-            // Sometimes the chest was a Yutan all along; its hoard drops when it dies.
-            if (this.content.onChestOpened(tx, ty)) continue;
-
-            // 1-2 loot düşür (sandıklar nadir, ödülü iyi)
-            const lootCount = 1 + Math.floor(Math.random() * 2);
-            for (let i = 0; i < lootCount; i++) {
-              this.dropLoot({ x: tx + 0.5, y: ty + 0.5 });
-            }
-            this.rollWeaponLoot('chest', { x: tx + 0.5, y: ty + 0.5 });
-          }
+          if (this.openChestAt(tx, ty)) continue;
 
           // Merdiven etkileşimi
           if (this.tiles[ty][tx] === 'stairs') {
@@ -3955,10 +3973,13 @@ export class GameRoom {
       ? 1.15
       : 1 + (this.playerCount - 1) * 0.15; // 2p=1.15, 3p=1.3, 4p=1.45
 
+    const roomId = this.getRoomAtPosition(position);
+    const inBossRoom = roomId !== null && this.rooms.some((r) => r.id === roomId && r.isBossRoom);
+    const potionRoomMult = inBossRoom ? BOSS_ROOM_POTION_MULT : 1; // [harder]
     for (const lootType of lootTypes) {
       const lootInfo = LOOT_TABLE[lootType];
       const isPotion = lootType === 'health_potion' || lootType === 'mana_potion';
-      if (Math.random() < lootInfo.chance * dropMultiplier * (isPotion ? this.diff.potionDrop * this.runMult('potionDrop') : 1)) {
+      if (Math.random() < lootInfo.chance * dropMultiplier * (isPotion ? this.diff.potionDrop * this.runMult('potionDrop') * potionRoomMult : 1)) {
         const lootItem: LootState = {
           id: generateLootId(),
           type: lootType,

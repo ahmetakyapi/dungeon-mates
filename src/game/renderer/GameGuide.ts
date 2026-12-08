@@ -93,6 +93,11 @@ export class GameGuide {
   private calmRoom = -1;
   private chevAlpha = 0;
   private chevAngle = 0;
+  /** [calm-guide] Smoothed edge marker position / angle. */
+  private edgeX = 0;
+  private edgeY = 0;
+  private edgeA = 0;
+  private edgeHas = false;
   private chevHas = false;
   private pathLeft = 0;
   // --- [guide] route, rooms, edge marker ---
@@ -202,7 +207,7 @@ export class GameGuide {
           let diff = target - this.chevAngle;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          this.chevAngle += diff * (1 - Math.exp(-dt * 8));
+          this.chevAngle += diff * (1 - Math.exp(-dt * 3.2)); // [calm-guide] slow turn (8 swung it about)
           this.chevHas = true;
         }
       } else if (cd < 0) {
@@ -214,7 +219,7 @@ export class GameGuide {
     }
     const on = guideEnabled();
     const show = on && this.chevHas && this.calm > CALM_DELAY && this.pathLeft > 3;
-    const want = show ? (this.calm < CALM_STRONG ? 0.95 : 0.6) : 0;
+    const want = show ? (this.calm < CALM_STRONG ? 0.8 : 0.5) : 0;
     this.chevAlpha += (want - this.chevAlpha) * (1 - Math.exp(-dt * 5));
     // [guide] Calm factor for the door glow (0 in a fight, eases in after it).
     const calmWant = on && this.calm > CALM_DELAY ? 1 : 0;
@@ -454,7 +459,7 @@ export class GameGuide {
       else if (fog[y]?.[x + 1] === 0 && walkable(tiles[y][x + 1])) hidden = true;
       if (!hidden) continue;
       const sx = wx - camX + T / 2, sy = wy - camY + T / 2;
-      const pulse = 0.5 + 0.5 * Math.sin(t * 3 + x * 0.7 + y * 0.3);
+      const pulse = 0.5; // [calm-guide] steady (a rippling wave tired the eye)
       ctx.globalAlpha = 0.18 + pulse * 0.2;
       ctx.fillStyle = '#ffb35c';
       ctx.beginPath();
@@ -477,7 +482,7 @@ export class GameGuide {
       const wx = this.objX * T + T / 2, wy = this.objY * T + T / 2;
       if (camera.isVisible(wx - 24, wy - 30, 48, 54)) {
         const sx = wx - camX, sy = wy - camY;
-        const ph = (t * 0.8) % 1;
+        const ph = (t * 0.35) % 1;
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.2;
         ctx.globalAlpha = (1 - ph) * 0.6;
@@ -485,7 +490,7 @@ export class GameGuide {
         ctx.ellipse(sx, sy + 2, 6 + ph * 12, (6 + ph * 12) * 0.55, 0, 0, Math.PI * 2);
         ctx.stroke();
         // Bobbing marker over it.
-        const by = sy - 16 + Math.sin(t * 3) * 2;
+        const by = sy - 16;
         ctx.globalAlpha = 0.92;
         ctx.fillStyle = '#0b0807';
         ctx.beginPath(); ctx.moveTo(sx - 4.6, by - 3.2); ctx.lineTo(sx + 4.6, by - 3.2); ctx.lineTo(sx, by + 3.6); ctx.closePath(); ctx.fill();
@@ -504,7 +509,7 @@ export class GameGuide {
    */
   private drawEmberDoor(ctx: CanvasRenderingContext2D, sx: number, sy: number, ix: number, iy: number, x: number, y: number, t: number): void {
     const k = this.calmK;
-    const pulse = 0.5 + 0.5 * Math.sin(t * 2.6 + x * 0.7 + y * 0.3);
+    const pulse = 0.5 + 0.2 * Math.sin(t * 0.9); // [calm-guide] slow, together
     ctx.globalAlpha = k * (0.16 + pulse * 0.14);
     ctx.fillStyle = DOOR_EMBER;
     ctx.beginPath();
@@ -515,7 +520,7 @@ export class GameGuide {
     ctx.ellipse(sx, sy, 8.5, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
     // Arrow into the room, drifting a little inward.
-    const drift = 1.5 + pulse * 2;
+    const drift = 2.5;
     const ax = sx + ix * (3 + drift), ay = sy + iy * (3 + drift);
     const px = -iy, py = ix;
     ctx.globalAlpha = k * 0.6;
@@ -547,14 +552,14 @@ export class GameGuide {
       const a = this.chevAngle;
       const ca = Math.cos(a), sa = Math.sin(a);
       // Ellipse radius: the ground is seen at a slant.
-      const breathe = Math.sin(t * 4) * 1.4;
+      const breathe = 0;
       // [guide] Larger, with a fainter second chevron behind it (it was a 5 px sliver nobody saw).
       const cx = fx + ca * (26 + breathe), cy = fy + sa * (21 + breathe);
       ctx.save();
       ctx.translate(cx, cy);
       ctx.scale(1.25, 0.9);
       ctx.rotate(a);
-      for (let c = 1; c >= 0; c--) {
+      for (let c = 0; c >= 0; c--) {
         const ox = c * -6.5;
         const k = c === 1 ? 0.45 : 1;
         ctx.globalAlpha = this.chevAlpha * 0.6 * k;
@@ -599,7 +604,7 @@ export class GameGuide {
     }
     const want = found && !hudBand.beat ? this.chevAlpha : 0;
     this.edgeAlpha += (want - this.edgeAlpha) * (1 - Math.exp(-dt * 6));
-    if (this.edgeAlpha < 0.03 || !found) return;
+    if (this.edgeAlpha < 0.03 || !found) { if (this.edgeAlpha < 0.03) this.edgeHas = false; return; }
 
     // The HUD in logical px.
     const hb = hudBand;
@@ -659,7 +664,17 @@ export class GameGuide {
     const heroFade = Math.min(1, Math.max(0, (near - EDGE_HERO_CLEAR) / EDGE_HERO_FADE));
     if (heroFade <= 0.02) return;
 
-    const a = Math.atan2(py - ey, px - ex);
+    // [calm-guide] The marker glides to its spot instead of jumping with every route step.
+    const ek = 1 - Math.exp(-dt * 3);
+    if (!this.edgeHas) { this.edgeX = ex; this.edgeY = ey; this.edgeHas = true; }
+    this.edgeX += (ex - this.edgeX) * ek; this.edgeY += (ey - this.edgeY) * ek;
+    ex = this.edgeX; ey = this.edgeY;
+    const aim = Math.atan2(py - ey, px - ex);
+    let da = aim - this.edgeA;
+    while (da > Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+    this.edgeA += da * ek;
+    const a = this.edgeA;
     const color = OBJ_COLOR[this.objKind];
     const alpha = this.edgeAlpha * heroFade;
     const t = this.time;
@@ -674,13 +689,6 @@ export class GameGuide {
     ctx.beginPath(); ctx.moveTo(10.5, 0); ctx.lineTo(5, -4.4); ctx.lineTo(5, 4.4); ctx.closePath(); ctx.fill();
     ctx.restore();
     // Disc with a slow ring while the hint is strong.
-    if (this.calm < CALM_STRONG) {
-      const ph = (t * 0.9) % 1;
-      ctx.globalAlpha = alpha * (1 - ph) * 0.55;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(ex, ey, 7 + ph * 6, 0, Math.PI * 2); ctx.stroke();
-    }
     ctx.globalAlpha = alpha;
     ctx.fillStyle = '#0b0807';
     ctx.beginPath(); ctx.arc(ex, ey, 6.2, 0, Math.PI * 2); ctx.fill();

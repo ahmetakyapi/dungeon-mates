@@ -670,6 +670,14 @@ function GamePage() {
     }
   }, [buildOffer, buildPickSeq, deferredBuildSeq, threatNear, otherOverlay]);
 
+  // [level-feel] A strip put away ("Sonra Seç") stays a chip only for that fight: once the
+  // fight is over it opens by itself again (8 picks waited unseen behind one early Esc).
+  const hadThreatRef = useRef(false);
+  useEffect(() => {
+    if (threatNear) { hadThreatRef.current = true; return; }
+    if (hadThreatRef.current) { hadThreatRef.current = false; setDeferredBuildSeq(null); }
+  }, [threatNear]);
+
   const handlePickCard = useCallback((cardId: string) => {
     buildChainRef.current = (buildOffer?.queued ?? 0) > 0;
     pickCard(cardId);
