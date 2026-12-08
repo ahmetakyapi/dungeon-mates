@@ -64,6 +64,7 @@ import {
   type TalentDef,
   type TileType,
 } from '../shared/types';
+import { CLASS_TECH_TUNING } from '../shared/moves';
 import type { Player } from './entities/Player';
 import type { Monster } from './entities/Monster';
 import type { Projectile } from './entities/Projectile';
@@ -1233,6 +1234,18 @@ export class BotController {
 
     if (!aimTaken && ready && (w.tick + this.slot) % 3 === 0) {
       if (this.classSkills(w, input, t, dist, clear)) input.aimAngle = aim;
+    }
+
+    // Vur-Kaç (CLASS_TECH_TUNING.hitAndRun): a hurt rogue rolls out right after
+    // a hit lands — the roll comes back half-refunded — instead of trading blows.
+    if (cls === 'rogue' && !aimTaken && dist < 1.8 && st.hp < st.maxHp * 0.6
+      && this.player.basicHitAge() <= CLASS_TECH_TUNING.hitAndRun.windowTicks - 2
+      && st.dodgeCooldownTicks <= 0 && st.mana >= DODGE_MANA + BOT_TUNING.manaReserve && !st.dodging
+      && dist > 0.01 && this.rollIsSafe(w, px, py, -dx / dist, -dy / dist)) {
+      this.mx = -dx / dist;
+      this.my = -dy / dist;
+      input.dodge = true;
+      return;
     }
 
     // Basic attack.

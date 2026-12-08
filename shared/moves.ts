@@ -305,6 +305,8 @@ export const CLASS_LINKS: Record<PlayerClass, { name: string; text: string }> = 
 //   Okçu     — Sıçrama Atışı : taklanın bitişindeki ilk ok delici ve sert.
 //   Büyücü   — Erime         : üşümüş ya da donmuş hedefe ateş (durum kombosu; status-combos.ts)
 //              Arkan Mızrağı : tek hedefe karşı Arkan Birikimi'nin büyük atışı delici bir mızrak olur.
+//   Şifacı   — Kutsanmış Oklar: Şifa Dalgası'ndan sonra kutsal oklar kısa süre delici ve sert.
+//   Simyacı  — Donmuş Asit   : kendi asit havuzundaki düşmana Buz Şişesi → tamamen donar.
 // Sunucu: Player (koşullar), WeaponEffects.weaponPreHitMult (isabet), CombatMoves (yazı, sersemletme).
 // ---------------------------------------------------------------------------
 
@@ -325,6 +327,10 @@ export const CLASS_TECH_TUNING = {
    * en çok `maxCrowd` düşman varsa (hedef dahil) mızrak olur: alan yok, delici, hızlı.
    */
   arcaneLance: { soloRadius: 3.2, maxCrowd: 2, damageMult: 2.2, pierce: 3, speedMult: 1.7, lifeMult: 0.6 },
+  /** Şifacı — Kutsanmış Oklar: Şifa Dalgası'ndan sonraki bu kadar tick kutsal oklar delici ve sert. */
+  blessedShots: { ticks: 40, damageMult: 1.25, pierce: 1 },
+  /** Simyacı — Donmuş Asit: kendi asit havuzunda duran düşmana Buz Şişesi değince donar (boss yarısı). */
+  frozenAcid: { freezeTicks: 36, bossFactor: 0.5 },
 } as const;
 
 /** Tekniklerin oyuncuya okunan özeti — sınıf seçimi ve Kodeks. Sırası: [ad, açıklama]. */
@@ -344,9 +350,9 @@ export const CLASS_TECHS: Record<PlayerClass, ReadonlyArray<{ name: string; text
     { name: 'Arkan Mızrağı', text: 'Tek bir hedefle dövüşürken Arkan Birikimi\'nin büyük atışı patlamaz; içinden geçen, iki katından sert bir mızrak olur.' },
   ],
   alchemist: [
-    { name: 'Şişe Tepkimeleri', text: 'Buz Şişesi\'yle üşüyen düşmana fiziksel vuruş Kırılma, zehirli düşmana ateş Patlama yapar; Kaynayan Şişe kendi havuzunu kaynatır.' },
+    { name: 'Donmuş Asit', text: 'Kendi asit havuzunda duran düşmana Buz Şişesi atarsan asit buz tutar: düşmanlar tamamen donar, fiziksel vuruşla Kırılır.' },
   ],
   healer: [
-    { name: 'Işık Zinciri', text: 'Işık Kıvılcımı\'nın patlaması dokunuş şifasını iki katına çıkarır; Kutsal Kalkan kırılınca Işık Patlaması olur.' },
+    { name: 'Kutsanmış Oklar', text: 'Şifa Dalgası\'ndan sonraki 2 saniye kutsal okların bir düşmanı deler ve %25 sert vurur: iyileştir, sonra saldır.' },
   ],
 };

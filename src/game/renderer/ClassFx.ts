@@ -394,7 +394,7 @@ export class ClassFx {
       if (!proj.empowered && !finisher && !proj.tech) continue;
       const psx = Math.floor(proj.position.x * TILE_SIZE - camX);
       const psy = Math.floor(proj.position.y * TILE_SIZE - camY);
-      if (proj.tech) drawTechTrail(ctx, psx, psy, proj.direction.x, proj.direction.y, proj.tech === 'lance', animFrame);
+      if (proj.tech) drawTechTrail(ctx, psx, psy, proj.direction.x, proj.direction.y, proj.tech, animFrame);
       if (proj.tech === 'lance') continue;
       if (proj.empowered) drawEmpoweredHalo(ctx, psx, psy, animFrame);
       else drawFinisherHalo(ctx, psx, psy, animFrame, FINISHER_HALO);

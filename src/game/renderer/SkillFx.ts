@@ -459,24 +459,26 @@ export function drawEmpoweredHalo(ctx: CanvasRenderingContext2D, sx: number, sy:
 
 /**
  * Sınıf tekniği taşıyan mermi (shared/moves.ts → CLASS_TECHS): Arkan Mızrağı mor-beyaz uzun
- * bir ışın, Sıçrama Atışı yeşil ince bir rüzgâr izi bırakır. `dx, dy` uçuş yönü (birim).
+ * bir ışın, Sıçrama Atışı yeşil ince bir rüzgâr izi, Kutsanmış Ok altın bir iz bırakır. `dx, dy` uçuş yönü (birim).
  */
 export function drawTechTrail(
-  ctx: CanvasRenderingContext2D, sx: number, sy: number, dx: number, dy: number, lance: boolean, frame: number,
+  ctx: CanvasRenderingContext2D, sx: number, sy: number, dx: number, dy: number, kind: 'lance' | 'leap_shot' | 'blessed', frame: number,
 ): void {
+  const lance = kind === 'lance';
+  const blessed = kind === 'blessed';
   const len = lance ? 34 : 22;
   const tx = sx - dx * len;
   const ty = sy - dy * len;
   ctx.lineCap = 'round';
   ctx.globalAlpha = lance ? 0.45 : 0.35;
-  ctx.strokeStyle = lance ? '#7c3aed' : '#16a34a';
+  ctx.strokeStyle = lance ? '#7c3aed' : blessed ? '#d97706' : '#16a34a';
   ctx.lineWidth = lance ? 9 : 5;
   ctx.beginPath();
   ctx.moveTo(tx, ty);
   ctx.lineTo(sx, sy);
   ctx.stroke();
   ctx.globalAlpha = 0.9;
-  ctx.strokeStyle = lance ? '#c4b5fd' : '#86efac';
+  ctx.strokeStyle = lance ? '#c4b5fd' : blessed ? '#fde68a' : '#86efac';
   ctx.lineWidth = lance ? 4 : 2;
   ctx.beginPath();
   ctx.moveTo(sx - dx * len * 0.7, sy - dy * len * 0.7);

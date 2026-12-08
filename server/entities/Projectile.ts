@@ -133,6 +133,14 @@ export class Projectile {
     this.state.tech = 'leap_shot';
   }
 
+  /** Şifacı — Kutsanmış Oklar: a holy bolt in the wake of Şifa Dalgası. `announce` false: the word is said once per wave. */
+  makeBlessed(damageMult: number, pierce: number, announce: boolean): void {
+    this.state.damage = Math.floor(this.state.damage * damageMult);
+    this.pierceRemaining += pierce;
+    this.state.tech = 'blessed';
+    this.techAnnounced = !announce;
+  }
+
   /** The tech's word has been said once (first hit only). */
   public techAnnounced = false;
 

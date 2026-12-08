@@ -11,6 +11,7 @@ import {
   TICK_RATE,
   PASSIVE_TUNING,
   SKILL_LINKS,
+  CLASS_TECH_TUNING,
   type DamageType,
   type GroundZoneKind,
   type GroundZoneState,
@@ -212,11 +213,37 @@ export class SkillEffects {
       }
       case 'frost_flask': {
         this.splash(result.position, result.radius, result.damage, player, ownerId, 'ice', 1.5, 0.35);
+        // Donmuş Asit (shared/moves.ts → CLASS_TECH_TUNING.frozenAcid): what stands in the
+        // alchemist's own acid freezes solid — before Kaynatma refreshes the pool.
+        this.freezeAcid(result.position, result.radius, ownerId, player);
         // Kaynatma: the frost flask boils an acid pool it lands in.
         this.catalyze(result.position, ownerId, 'acid');
         const zone = this.addZone('frost', ownerId, result.position, result.radius, result.durationTicks, 0, 0);
         zone.effectTicks = result.chillTicks;
         return;
+      }
+    }
+  }
+
+  /** Donmuş Asit: monsters inside both the frost burst and one of the owner's acid pools freeze. */
+  private freezeAcid(pos: Vec2, radius: number, ownerId: string, player: Player | undefined): void {
+    const F = CLASS_TECH_TUNING.frozenAcid;
+    let said = false;
+    for (const [id, monster] of this.host.monsters) {
+      if (!monster.state.alive || !this.inZone(monster, pos, radius)) continue;
+      let inAcid = false;
+      for (const zone of this.zones.values()) {
+        const s = zone.state;
+        if (s.kind !== 'acid' || s.ownerId !== ownerId) continue;
+        if (this.inZone(monster, s.position, s.radius)) { inAcid = true; break; }
+      }
+      if (!inAcid) continue;
+      const boss = monster.state.type.startsWith('boss_');
+      const ticks = Math.round(F.freezeTicks * (boss ? F.bossFactor : 1));
+      monster.state.freezeTicks = Math.max(monster.state.freezeTicks, ticks);
+      if (!said && player) {
+        said = true;
+        player.pushMoveEvent('frozen_acid', id, monster.state.position.x, monster.state.position.y, 0);
       }
     }
   }

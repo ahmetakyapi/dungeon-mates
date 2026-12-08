@@ -527,7 +527,7 @@ for (const cls of CLASS_ORDER) {
   check(`${cls}: has at least one named technique`, techs.length >= 1 && techs.every((t) => t.name.length > 3 && t.text.length > 30));
   check(`${cls}: technique names are Title Case`, techs.every((t) => t.name.split(/[ -]/).every((w) => w[0] === w[0].toLocaleUpperCase('tr-TR'))));
 }
-for (const label of ['shield_bash', 'hit_run', 'backstab', 'leap_shot', 'lance', 'melt'] as const) {
+for (const label of ['shield_bash', 'hit_run', 'backstab', 'leap_shot', 'lance', 'melt', 'blessed', 'frozen_acid'] as const) {
   check(`label "${label}" has a word`, COMBAT_LABELS[label].text.length > 3);
 }
 {
@@ -643,6 +643,48 @@ for (const label of ['shield_bash', 'hit_run', 'backstab', 'leap_shot', 'lance',
     tick(a);
     check('…and the target reels', d.state.staggerTicks >= CLASS_TECH_TUNING.shieldBash.stunTicks - 2, `${d.state.staggerTicks}`);
   }
+}
+
+{
+  // Kutsanmış Oklar: holy bolts right after Şifa Dalgası pierce and hit harder.
+  const a = makeArena(['healer']);
+  const p = reset(a, 'healer_holy_staff');
+  place(a, 3);
+  const made: Projectile[] = [];
+  spyAttacks(p, made);
+  swing(a, 1);
+  const plain = made[0];
+  p['abilityCooldownTicks'] = 0;
+  tick(a, { ability: true });
+  made.length = 0;
+  swing(a, 2);
+  // The bolt has already struck by now: its pierce is spent on the dummy it passed through.
+  const blessed = made[0];
+  check('a bolt after Şifa Dalgası is blessed', blessed?.state.tech === 'blessed'
+    && blessed.pierceRemaining + blessed.piercedIds.length >= CLASS_TECH_TUNING.blessedShots.pierce
+    && blessed.state.damage >= Math.floor((plain?.state.damage ?? 0) * CLASS_TECH_TUNING.blessedShots.damageMult) - 1,
+  `${plain?.state.damage} → ${blessed?.state.damage}`);
+  check('…its word is said once per wave', p['blessedSaid'] === true && made[1]?.state.tech === 'blessed' && made[1].techAnnounced);
+  settle(a, CLASS_TECH_TUNING.blessedShots.ticks + 5);
+  made.length = 0;
+  swing(a, 1);
+  check('the blessing runs out', made[0] !== undefined && made[0].state.tech === undefined);
+}
+{
+  // Donmuş Asit: Buz Şişesi on the alchemist's own acid pool freezes what stands in it.
+  const a = makeArena(['alchemist']);
+  const p = reset(a, 'alchemist_acid_flask');
+  const inPool = place(a, 3);
+  const outside = place(a, 3, 4);
+  p['abilityCooldownTicks'] = 0;
+  tick(a, { ability: true, aim: 0 });
+  settle(a, 6);
+  p['skill2CooldownTicks'] = 0;
+  inPool.state.freezeTicks = 0;
+  tick(a, { skill2: true, aim: 0 });
+  settle(a, 2);
+  check('frost on the acid pool freezes what stands in it', inPool.state.freezeTicks > 0, `${inPool.state.freezeTicks}`);
+  check('…but nothing outside the acid', outside.state.freezeTicks === 0);
 }
 
 finish('combo');

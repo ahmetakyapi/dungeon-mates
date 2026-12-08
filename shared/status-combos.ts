@@ -23,7 +23,7 @@ export type CombatLabel = StatusCombo | 'block' | 'barrier' | 'miss'
   /** Hamleler (shared/moves.ts): Kusursuz Kaçış, Savuşturma, Gölge İşareti infazı, Işık Patlaması. */
   | 'perfect' | 'parry' | 'execute' | 'ward_burst' | 'catalyst'
   /** Sınıf teknikleri (shared/moves.ts → CLASS_TECHS). */
-  | 'shield_bash' | 'hit_run' | 'backstab' | 'leap_shot' | 'lance';
+  | 'shield_bash' | 'hit_run' | 'backstab' | 'leap_shot' | 'lance' | 'blessed' | 'frozen_acid';
 
 export const STATUS_COMBOS: Record<StatusCombo, { name: string; description: string; color: string }> = {
   shatter: { name: 'Kırılma!', description: 'Üşüyen ya da donmuş hedefe fiziksel vuruş', color: '#bae6fd' },
@@ -50,6 +50,8 @@ export const COMBAT_LABELS: Record<CombatLabel, { text: string; color: string }>
   backstab: { text: 'Arkadan!', color: '#5eead4' },
   leap_shot: { text: 'Sıçrama Atışı!', color: '#86efac' },
   lance: { text: 'Arkan Mızrağı!', color: '#c4b5fd' },
+  blessed: { text: 'Kutsanmış Ok!', color: '#fde68a' },
+  frozen_acid: { text: 'Donmuş Asit!', color: '#a5f3fc' },
 };
 
 /** Donmuş hedefte Kırılma'nın hasar çarpanı. */

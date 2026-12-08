@@ -189,7 +189,7 @@ export type MonsterTarget = { position: Vec2; alive: boolean };
  */
 export type MoveEventKind = 'perfect' | 'parry' | 'execute' | 'burst' | 'ward_burst' | 'catalyst'
   /** Sınıf teknikleri (shared/moves.ts → CLASS_TECHS). */
-  | 'shield_bash' | 'hit_run' | 'backstab' | 'leap_shot' | 'lance';
+  | 'shield_bash' | 'hit_run' | 'backstab' | 'leap_shot' | 'lance' | 'blessed' | 'frozen_acid';
 export type MoveEvent = {
   kind: MoveEventKind;
   /** Whose / what it happened to (player id, or monster id for execute/burst). */
@@ -314,6 +314,9 @@ export class Player {
   private lastBackstabLabelTick = -1e9;
   /** Büyücü: the attack about to be built is aimed at a lone target (Arkan Mızrağı). */
   private loneTarget = false;
+  /** Şifacı: ticks left of Kutsanmış Oklar after Şifa Dalgası, and whether its word was said. */
+  private blessedTicks = 0;
+  private blessedSaid = false;
   /** Savaşçı pasifi: an ally is standing close — GameRoom refreshes this. */
   public allyNear = false;
   /** Accumulated ticks of a teammate's revive channel on this player. */
@@ -495,6 +498,8 @@ export class Player {
 
   /** Haydut — Vur-Kaç: a basic attack just landed (WeaponEffects.weaponPreHitMult). */
   noteBasicHit(): void { this.lastBasicHitTick = this.lastTick; }
+  /** Ticks since this player's last basic hit landed (Vur-Kaç window; bots read it). */
+  basicHitAge(): number { return this.lastTick - this.lastBasicHitTick; }
 
   /** Haydut — Arkadan Vuruş: may the word be said now? Spends the gap if so. */
   takeBackstabLabel(): boolean {
@@ -676,6 +681,7 @@ export class Player {
   processInput(input: PlayerInput, tiles: TileType[][], currentTick: number, monsters: MonsterTarget[] = [], droughtActive = false): Projectile | null {
     this.tickNow = currentTick;
     if (this.focusTicks > 0) this.focusTicks--;
+    if (this.blessedTicks > 0) this.blessedTicks--;
     if (this.guardTicks > 0) this.guardTicks--;
     // Tick down ability cooldown
     if (this.abilityCooldownTicks > 0) this.abilityCooldownTicks--;
@@ -901,6 +907,11 @@ export class Player {
         if (projectile && leapShot) {
           const T = CLASS_TECH_TUNING.leapShot;
           projectile.makeLeapShot(T.damageMult, T.pierce, T.speedMult);
+        }
+        if (projectile && this.blessedTicks > 0 && this.state.class === 'healer') {
+          const B = CLASS_TECH_TUNING.blessedShots;
+          projectile.makeBlessed(B.damageMult, B.pierce, !this.blessedSaid);
+          this.blessedSaid = true;
         }
         this.attackBufferTicks = 0;
         // Only commit the cooldown and swing animation if the attack actually
@@ -1729,6 +1740,9 @@ export class Player {
         this.state.mana -= cost;
         this.abilityActiveTicks = 15; // visual feedback
         this.abilityCooldownTicks = ABILITY_MAX_COOLDOWNS.healer;
+        // Kutsanmış Oklar: the wave blesses the bolts that follow it.
+        this.blessedTicks = CLASS_TECH_TUNING.blessedShots.ticks;
+        this.blessedSaid = false;
         const healAmount = Math.floor((20 + this.state.attack * 0.5) * abilityDmgMult);
         return {
           type: 'healing_wave',

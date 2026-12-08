@@ -108,6 +108,8 @@ export class CombatMoves {
       case 'backstab':
       case 'leap_shot':
       case 'lance':
+      case 'blessed':
+      case 'frozen_acid':
         this.host.label(e.targetId, e.kind, e.sourceId);
         return;
       case 'burst':
