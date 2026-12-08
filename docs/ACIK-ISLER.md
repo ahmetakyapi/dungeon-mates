@@ -77,9 +77,7 @@ duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örn
       0,17-0,45 ms, en çok 0,66 ms (bütçe 50 ms), kare 50-215 bayt. Sunucuda iyileştirme gerekmiyor; Render'da gerçek
       yükte yeniden bak.
 - [ ] **Sinematikler gerçek cihazda** (7 Ara 2026): önsöz ve sonsöz filmleri (`CinematicPlayer`, boyama karakterler, atmosfer tuvali), kat geçişi
-      kuyusu (`DescentFilm`) ve seslendirme (Web Speech, yalnız tr-TR ses) telefonda kare süresi ve sesin varlığıyla
-      denenmedi; karakter sesleri (`speakAs`) Edge'in Ahmet/Emel gibi çoklu Türkçe sesleriyle duyulmadı. Sanal makinede
-      Türkçe ses yok: seslendirme altyazıya düşüş yolundan denendi. Perde filmleri (`ACT_FILMS`) 5. kattan, final karşılaşması
+      kuyusu (`DescentFilm`) telefonda kare süresiyle denenmedi (seslendirme 8 Ara 2026'da kaldırıldı). Perde filmleri (`ACT_FILMS`) 5. kattan, final karşılaşması
       (`FINAL_BOSS_FILM`) 10. kattan başlatılan yerel seferde denendi. Sonsöz gerçek zaferde görüldü (7 Ara 2026: 10. kat, 1 insan
       + 3 bot, `DM_BOSS_ROOM=1 DM_BOSS_HP=0.02 DM_GOD=1`; Karanmir düşünce film açıldı, kadro takım + kral). `DM_GOD` artık
       hasar yolunda da en az 1 can bırakır (tick başı doldurma 10. kat vuruşlarında yetmiyordu, takım siliniyordu).

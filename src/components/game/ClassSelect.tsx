@@ -195,7 +195,7 @@ function SkillRow({ icon, skill, keyLabel, tag, name, color, up, children }: { i
  * The class's looks (`shared/cosmetics.ts`): a small portrait of each, the
  * name, and for a locked one the condition that opens it. Unlocks are local
  * (rank and achievements in the challenge store). Hovering or focusing a look
- * (locked ones too) previews it on the class's big tile.
+ * previews a locked one on the class's big tile (no hover preview).
  */
 function LookPicker({ cls, value, preview, progress, disabled, onPick, onPreview }: {
   cls: PlayerClass; value: CosmeticId; preview: CosmeticId | null; progress: ChallengeState | null; disabled: boolean;
@@ -227,10 +227,9 @@ function LookPicker({ cls, value, preview, progress, disabled, onPick, onPreview
               // Locked looks stay focusable (aria-disabled) so they can be previewed.
               disabled={disabled}
               aria-disabled={!open || undefined}
-              onClick={() => { if (open) onPick(id); }}
-              onMouseEnter={() => onPreview(id)}
-              onMouseLeave={() => onPreview(null)}
-              onFocus={() => onPreview(id)}
+              // No hover preview: a locked look is previewed by clicking it (or keyboard focus).
+              onClick={() => { if (open) onPick(id); else onPreview(id); }}
+              onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) onPreview(id); }}
               onBlur={() => onPreview(null)}
               className="gu-panel gu-cs-look flex flex-col items-center gap-1 px-1.5 pb-2 pt-1.5 text-center"
               data-tone="class"
@@ -284,9 +283,9 @@ function ClassTile({ cls, isSelected, isShown, locked, takenBy, skin, onSelect, 
         background: isSelected ? `linear-gradient(180deg, color-mix(in srgb, ${stats.color} 16%, #1d1819), #110f12 70%)` : undefined,
       } as CSSProperties}
       onClick={() => onSelect(cls)}
-      onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHover(cls); }}
-      onPointerLeave={() => onHover(null)}
-      onFocus={() => onHover(cls, true)}
+      // The pointer never swaps the detail panel (owner, 8 Ara 2026: "üstüne gelince
+      // karakter değişmesin"): only a click, or keyboard focus, shows a class.
+      onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) onHover(cls, true); }}
       onBlur={() => onHover(null)}
       disabled={locked && !isSelected}
       aria-pressed={isSelected}

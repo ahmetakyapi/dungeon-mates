@@ -19,7 +19,6 @@
  * with a 15 ms fade when full). Pitch is varied a few percent and some sounds
  * round-robin between timbres, so the hundredth hit does not sound like the first.
  */
-import { setNarratorLevel } from './narrator';
 import { AudioKit, playInstrument } from './engine/kit';
 import { Mixer } from './engine/mixer';
 import { MusicEngine } from './engine/MusicEngine';
@@ -259,7 +258,6 @@ export class SoundManager {
   }
 
   private applyVolumes(immediate = false): void {
-    setNarratorLevel(this.masterVolume, this.muted);
     const ctx = this.ctx;
     const m = this.mixer;
     if (!ctx || !m) return;

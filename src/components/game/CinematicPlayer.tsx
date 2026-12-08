@@ -5,7 +5,6 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useCoarsePointer } from './useCoarsePointer';
 import { Button } from './ui';
 import { CinemaAmbienceLayer } from '@/game/cinema/CinemaAmbience';
-import { speakAs, stopNarration } from '@/game/audio/narrator';
 import { CINEMA_ACTORS, CLASS_LORE, CLASS_STATS } from '../../../shared/types';
 import type { CinemaActorId, CinemaAmbience, CinemaCastSlot, CinemaFilm, CinemaSpeaker, PlayerClass } from '../../../shared/types';
 
@@ -13,8 +12,7 @@ import type { CinemaActorId, CinemaAmbience, CinemaCastSlot, CinemaFilm, CinemaS
  * Ara sahneler kısa film gibi: boyama arka plan yavaşça yaklaşır (Ken Burns)
  * ve renk tonu planın duygusunu taşır, boyama karakterler sahnede durur ve
  * konuşan öne çıkar (diğerleri kararır, odak dışı kalır), ad levhalı altyazı
- * kutusunda satır yazılır ve karakter kendi sesiyle söyler (narrator.speakAs;
- * Türkçe ses yoksa altyazı tek başına). Anlatıcı satırları kutusuz, sinema
+ * kutusunda satır yazılır (seslendirme yok; satır okuma süresince durur). Anlatıcı satırları kutusuz, sinema
  * altyazısı. Üstte kor, toz, kül ya da yıldız (CinemaAmbience), satırla gelen
  * parlama ve sarsıntı. Metin: shared/lore.ts (PROLOGUE_FILM, EPILOGUE_FILM).
  *
@@ -24,17 +22,17 @@ import type { CinemaActorId, CinemaAmbience, CinemaCastSlot, CinemaFilm, CinemaS
 const EASE = [0.22, 1, 0.36, 1] as const;
 /** Başlık kartı (ms): ilk planın ilk satırı bundan sonra gelir. */
 const TITLE_MS = 3600;
-/** Plan arası karartma ve yeni planda ilk satıra kadar (ms). */
-const CUT_MS = 700;
-const PREROLL_MS = 1100;
+/** Plan arası karartma, yeni planın açılışı ve ilk satıra kadar (ms). Ses kalkınca uzun siyah boşluk ölü zaman gibi duruyordu. */
+const CUT_MS = 420;
+const OPEN_MS = 700;
+const PREROLL_MS = 600;
 /** Yazı makinesi: harf başına (ms). */
 const TYPE_MS = 26;
 /** Ses yoksa okuma süresi: taban + harf başına (ms). */
 const READ_BASE_MS = 1500;
 const READ_CHAR_MS = 52;
-/** Satır söylendikten sonra bekleme ve sesin hiç bitmediği durumda üst sınır (ms). */
+/** Okuma süresinin alt sınırı (ms). */
 const HOLD_MS = 850;
-const SPEECH_CAP_CHAR_MS = 130;
 const AUTO_SKIP_MS = 240000;
 const KEN_BURNS_S = 28;
 /** Sarsıntı: kamera kısa, sönen bir titreme. */
@@ -98,8 +96,6 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
   /** -1: plan açılıyor, satır yok. */
   const [line, setLine] = useState(-1);
   const [typed, setTyped] = useState(0);
-  const [spoken, setSpoken] = useState(false);
-  const [said, setSaid] = useState(false);
   const [fading, setFading] = useState(true);
   const [showTitle, setShowTitle] = useState(true);
   const [finished, setFinished] = useState(false);
@@ -155,7 +151,6 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
   const finish = useCallback(() => {
     if (doneRef.current) return;
     doneRef.current = true;
-    stopNarration();
     onComplete();
   }, [onComplete]);
 
@@ -201,10 +196,7 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
     lineStart.current = performance.now();
     // Anlatıcı satırı yazılmaz, bütün olarak belirir (ortalı altyazıda yazı makinesi kayar).
     setTyped(reduced || cur.who === 'narrator' ? cur.text.length : 0);
-    setSpoken(false);
-    const ok = speakAs(cur.text, speakerActor(cur.who), () => setSpoken(true));
-    setSaid(ok);
-    if (!ok) setSpoken(true);
+    // Seslendirme yok (8 Ara 2026, sahibi): satır okuma süresince durur.
     if (cur.beat) {
       setBeat((b) => ({ kind: cur.beat!, n: (b?.n ?? 0) + 1 }));
       if (cur.beat === 'flash') ambRef.current?.pulse(performance.now());
@@ -224,7 +216,6 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
     if (finished) { finish(); return; }
     if (!cur) return;
     if (typed < cur.text.length) { setTyped(cur.text.length); return; }
-    stopNarration();
     if (line < def.lines.length - 1) { setLine(line + 1); return; }
     if (shot >= shots.length - 1) { setFinished(true); return; }
     setFading(true);
@@ -241,12 +232,10 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
   useEffect(() => {
     if (!cur || finished || typed < cur.text.length) return;
     const elapsed = performance.now() - lineStart.current;
-    let wait: number;
-    if (spoken) wait = said ? HOLD_MS : Math.max(HOLD_MS, READ_BASE_MS + cur.text.length * READ_CHAR_MS - elapsed);
-    else wait = Math.max(HOLD_MS, cur.text.length * SPEECH_CAP_CHAR_MS + 4000 - elapsed);
+    const wait = Math.max(HOLD_MS, READ_BASE_MS + cur.text.length * READ_CHAR_MS - elapsed);
     const id = window.setTimeout(advance, wait);
     return () => window.clearTimeout(id);
-  }, [cur, typed, spoken, said, finished, advance]);
+  }, [cur, typed, finished, advance]);
 
   // Tuşlar (yakalama evresinde: sohbet ve duraklatma menüsü görmesin).
   useEffect(() => {
@@ -282,7 +271,6 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
   }, [shots]);
   useEffect(() => { ambRef.current?.set(def.ambience, performance.now()); }, [def]);
 
-  useEffect(() => () => stopNarration(), []);
 
   const narrator = speaking === 'narrator';
   const plate = (() => {
@@ -513,7 +501,7 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
         className="pointer-events-none absolute inset-0 z-40 bg-black"
         initial={{ opacity: 1 }}
         animate={{ opacity: fading ? 1 : 0 }}
-        transition={{ duration: fading ? CUT_MS / 1000 : 1.1, ease: EASE }}
+        transition={{ duration: (fading ? CUT_MS : OPEN_MS) / 1000, ease: EASE }}
       />
     </motion.div>
   );

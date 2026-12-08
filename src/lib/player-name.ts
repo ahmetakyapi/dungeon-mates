@@ -11,7 +11,6 @@ const STORAGE_KEY = 'dungeon-mates-player-name';
 
 /** Matches the landing input; the server accepts up to 20. */
 export const PLAYER_NAME_MAX = 12;
-export const DEFAULT_PLAYER_NAME = 'Kahraman';
 
 export function cleanPlayerName(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, PLAYER_NAME_MAX);
@@ -32,8 +31,9 @@ export function savePlayerName(name: string): void {
   try { localStorage.setItem(STORAGE_KEY, clean); } catch { /* private mode */ }
 }
 
+/** A solo run; with no name the game page asks for one (no run starts nameless). */
 export function soloGameUrl(name = loadPlayerName()): string {
-  return `/game?mode=solo&name=${encodeURIComponent(name || DEFAULT_PLAYER_NAME)}`;
+  return name ? `/game?mode=solo&name=${encodeURIComponent(name)}` : '/game?mode=solo';
 }
 
 export function joinGameUrl(roomCode: string, name: string): string {

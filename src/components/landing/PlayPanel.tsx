@@ -32,9 +32,8 @@ type Problem = { field: 'name' | 'code'; text: string } | null;
  * "Tek Oyna" and, under a rule, joining by room code. The rest of the game
  * (challenges, the discovery book, profile, leaderboard) is `HeroMenu`.
  *
- * Solo never asks for a name (the game falls back to the remembered one, then
- * to "Kahraman"); creating or joining a room does, and says so next to the
- * field it needs instead of failing silently.
+ * Every way in needs a name — solo too (owner, 8 Dec 2026: no nameless runs);
+ * a missing one is said next to the field instead of failing silently.
  */
 export function PlayPanel({ state, idPrefix, onStoke }: {
   state: PlayState;
@@ -56,9 +55,10 @@ export function PlayPanel({ state, idPrefix, onStoke }: {
 
   const playSolo = useCallback(() => {
     const clean = cleanPlayerName(name);
-    if (clean) savePlayerName(clean);
-    navigate(soloGameUrl(clean || undefined), { label: 'Zindana iniliyor', edge: EMBER });
-  }, [name, navigate]);
+    if (!clean) { fail({ field: 'name', text: 'Tek oynamak için önce bir isim yaz.' }); return; }
+    savePlayerName(clean);
+    navigate(soloGameUrl(clean), { label: 'Zindana iniliyor', edge: EMBER });
+  }, [name, navigate, fail]);
 
   const createRoom = useCallback(() => {
     const clean = cleanPlayerName(name);

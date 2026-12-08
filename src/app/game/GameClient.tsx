@@ -56,7 +56,7 @@ import type { CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
 import { loadSettings, saveSettings, prefersReducedMotion, DEFAULT_SETTINGS, type GameSettings } from '@/lib/settings';
-import { DEFAULT_PLAYER_NAME, cleanPlayerName, inviteUrl, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl } from '@/lib/player-name';
+import { cleanPlayerName, inviteUrl, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl } from '@/lib/player-name';
 
 /** [predict] A server swing this soon after a predicted one was already voiced (ms). */
 const PREDICTED_SWING_MS = 400;
@@ -285,7 +285,10 @@ function GamePage() {
   // An invite link carries only the room code; the name is asked for here.
   const isInvite = !!roomParam && roomParam !== 'new' && !nameParam && modeParam !== 'solo';
   const [inviteName, setInviteName] = useState<string | null>(null);
-  const awaitingName = isInvite && inviteName === null;
+  // Solo needs a name too: a link without one (and no remembered name) asks first.
+  const [soloName, setSoloName] = useState<string | null>(null);
+  const soloNeedsName = modeParam === 'solo' && !cleanPlayerName(nameParam ?? '');
+  const awaitingName = (isInvite && inviteName === null) || (soloNeedsName && soloName === null && !loadPlayerName());
   const [roomEntryFlash, setRoomEntryFlash] = useState<{ roomId: number; roomNum: number; total: number } | null>(null);
   const [showRoomCleared, setShowRoomCleared] = useState(false);
   const previousPhaseRef = useRef<GamePhase | null>(null);
@@ -394,7 +397,9 @@ function GamePage() {
   useEffect(() => {
     // Solo mode
     if (modeParam === 'solo') {
-      createSoloRoom(cleanPlayerName(nameParam ?? '') || loadPlayerName() || DEFAULT_PLAYER_NAME, Number(searchParams.get('bots')) || 0);
+      const name = cleanPlayerName(nameParam ?? '') || loadPlayerName();
+      // No name anywhere: the prompt below asks, then handleSoloName starts the run.
+      if (name) createSoloRoom(name, Number(searchParams.get('bots')) || 0);
       return;
     }
 
@@ -424,6 +429,13 @@ function GamePage() {
     // Keep a reload in the same room under the same name.
     window.history.replaceState(window.history.state, '', joinGameUrl(code, name));
   }, [roomParam, joinRoom]);
+
+  const handleSoloName = useCallback((name: string) => {
+    savePlayerName(name);
+    setSoloName(name);
+    createSoloRoom(name, Number(searchParams.get('bots')) || 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createSoloRoom]);
 
   // Handle phase transitions
   useEffect(() => {
@@ -1504,10 +1516,12 @@ function GamePage() {
   const openPingWheel = useCallback(() => setPingWheelSignal((n) => n + 1), []);
 
   // ====== INVITE: ASK FOR A NAME ======
-  if (awaitingName && roomParam) {
+  if (awaitingName && (roomParam || modeParam === 'solo')) {
     return (
       <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
-        <JoinPrompt roomCode={roomParam} onJoin={handleInviteJoin} onBack={handleMainMenu} />
+        {modeParam === 'solo'
+          ? <JoinPrompt solo onJoin={handleSoloName} onBack={handleMainMenu} />
+          : <JoinPrompt roomCode={roomParam ?? ''} onJoin={handleInviteJoin} onBack={handleMainMenu} />}
       </MotionConfig>
     );
   }

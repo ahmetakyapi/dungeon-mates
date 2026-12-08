@@ -154,7 +154,7 @@ kadro, `late` geç gelen, satırlar `{ who, text, beat }`; `lead` oyuncunun kahr
 kararır ve odak dışı kalır; Kapı Bekçisi siluet. Karakter satırı ad levhalı kutuda yazı makinesiyle (yazılmamış kısım yer tutar),
 anlatıcı satırı kutusuz ortalı altyazı, bütün hâliyle. Atmosfer tuvali (`game/cinema/CinemaAmbience.ts`, sabit havuz, kendi rAF'ı
 yalnız film açıkken): kor/kül/ateş karakterlerin önünde, yıldız/küre/toz arkasında. Satır vuruşları: parlama (`flash`), sahne
-sarsıntısı (`shake`). Satır yazılıp söylenince (ses yoksa okuma süresiyle) kendiliğinden ilerler; tık/Boşluk önce satırı bitirir sonra
+sarsıntısı (`shake`). Satır yazılınca okuma süresi kadar durup kendiliğinden ilerler (seslendirme yok, 8 Ara 2026; plan arası karartma kısa: 420 ms kararır, 700 ms açılır); tık/Boşluk önce satırı bitirir sonra
 geçer, Esc/"Filmi Geç" atlar, son planda düğme. Dikey telefonda karakterler kutunun üstüne çıkar, yatayda ince letterbox ve kutu.
 Önsöz (`PrologueCinematic`) tek kişide "Hazırım" ile sefer başlarken (dünya durur), co-op'ta lobide açılır (`modeParam === 'solo'` — `isSolo` sunucu yanıtına
 dek yanlış). **Sonsöz** (`EpilogueCinematic`): hikâyeyle biten modlarda (`STORY_ENDING_MODES`, `modes.ts`) zaferde, sonuç
@@ -179,9 +179,9 @@ sütunu (portre kartın yüksekliğine büyür) ve altında "Hazırım" düğmes
 yan yana, beş güç değeri tek bantta, altı yetenek 2×3 ızgarada. Yetenek satırları panelden kalan yeri paylaşır; sığmayan
 metin satırın sığdığı kadar kırpılır (`useSkillClamp`, `--lines`), kırpılan satır odaklanabilir ve üstüne gelince / odakta
 tamamı komşularının üstünde kartta açılır (`[data-clip]`). Telefonda tek sütun, kaydırılır, düğme altta yapışık (yatayda ince).
-Panel imleci ~180 ms bekletir (`HOVER_INTENT_MS`; kartlar arasında gezinirken her kartta değişmesin), kart dışına çıkınca aynı
-sürede seçime döner; imleç karttan panele geçerse önizleme kalır (o sınıfın görünümü seçilebilsin). Tıklama ve klavye odağı
-anında. Değişince başlık ve yetenekler ~200 ms solup kayarak gelir, güç çubukları eski değerden yenisine ~320 ms akar
+Fare paneli hiç değiştirmez (8 Ara 2026, sahibi: "üstüne gelince karakter değişmesin"; eskiden ~180 ms sonra kartın
+sınıfına geçiyordu): panel tıklanan sınıfı ya da klavye odağını (`:focus-visible`) gösterir. Görünüm seçicide de üstüne gelme
+önizlemesi yok; kilitli görünüm tıklanınca önizlenir. Değişince başlık ve yetenekler ~200 ms solup kayarak gelir, güç çubukları eski değerden yenisine ~320 ms akar
 (azaltılmış harekette ikisi de yok). Başka sınıf önizlenirken fark seçilen sınıfa göre sayının yanında.
 
 Kısa masaüstünde (≥1024 px, ≤780 px yükseklik; 1280×720) alt başlık ve sınıfın soy satırı gizlenir (soy satırı tanıtım
