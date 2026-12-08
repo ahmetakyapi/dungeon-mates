@@ -35,7 +35,7 @@ kez; tekrarın yerine sürü gelmez). Yeni tür: istatistik + `ATTACK_PROFILES` 
 `ContentFx.drawFallbackMonster` gövdesi), YZ `ContentAI.ts` / `EnemyAI.ts`, sonra
 `npm run check:content` ve `check:enemies`.
 
-**Kalabalık** (`shared/constants.ts`): oda başına `ROOM_AREA_PER_MONSTER` 29 karo (harita genişleyince 20'den), en çok
+**Kalabalık** (`shared/constants.ts`): oda başına `ROOM_AREA_PER_MONSTER` 46 karo (harita iki kez genişleyince 20 → 29 → 46), en çok
 `MAX_MONSTERS_PER_ROOM` 10 gövde (sürü grubu tek tek sayılır), en az 3; oyuncu ölçeği
 `CROWD_BY_PLAYERS` (1: 0,85 · 2: 1,15 · 3: 1,35 · 4: 1,55; üretici ve Meydan dalgası
 `waveMonsterCount` aynı tabloyu okur). Az canavarın XP'si `MONSTER_XP_MULT` (1,4) ve

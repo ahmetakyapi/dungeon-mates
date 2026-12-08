@@ -5,7 +5,7 @@ description: Yeni oda türü (Sunak, Meydan, Şampiyon gibi), yeni bulmaca/zaman
 
 # Yeni oda türü ya da bulmaca ekle
 
-Arka plan: `.claude/rules/world.md`. Değişmeyen sözleşme: dikdörtgen oda ayak izi, koridor ve kapı 3 karo (`CORRIDOR_WIDTH`), her oda başlangıçtan kuru
+Arka plan: `.claude/rules/world.md`. Değişmeyen sözleşme: dikdörtgen oda ayak izi, koridor ve kapı 5 karo (`CORRIDOR_WIDTH`), her oda başlangıçtan kuru
 zeminde ulaşılabilir, boss odası yaprak; canavar/ganimet `GameRoom.spawnPoint` / `safePoint` ile yerleşir. `check:maps` bunları iddia eder.
 
 ## A. Yeni oda türü

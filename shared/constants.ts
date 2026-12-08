@@ -66,15 +66,16 @@ export const HERO_STANDOFF = { radiusShare: 0.9, maxPushPerTick: 0.08 } as const
 export const CORNER_SLIDE = { reach: 0.6, inputSlack: 0.6 } as const;
 export const ROOM_MIN_SIZE = 9;
 export const ROOM_MAX_SIZE = 15;
-/** En büyük haritanın kenarı (4 kişi: 80; canavar konumu buna kısılır). */
-export const DUNGEON_WIDTH = 80;
-export const DUNGEON_HEIGHT = 80;
+/** En büyük haritanın kenarı (4 kişi: 96; canavar konumu buna kısılır). */
+export const DUNGEON_WIDTH = 96;
+export const DUNGEON_HEIGHT = 96;
 /**
  * Koridor genişliği (karo). 3 karoda dörtlü takım ve iri bir canavar koridoru
  * tıkıyordu (sahibi "haritayı genişletelim" dedi, 7 Ara 2026); 4 karoda iki
- * kahraman yan yana geçer, bir vuruşun yanından dolanacak yer kalır.
+ * kahraman yan yana geçer. 5 karo (10 Ara 2026, sahibi: "koskoca ekranda gidilecek
+ * alanlar küçük kalıyor"): ekranın ~%40'ı; tek sayı, koridorun bir ortası var.
  */
-export const CORRIDOR_WIDTH = 4;
+export const CORRIDOR_WIDTH = 5;
 export const MAX_PLAYERS = 4;
 /** A multiplayer room needs this many players before the lobby can start. */
 export const MIN_PLAYERS_TO_START = 2;
@@ -120,8 +121,9 @@ export function levelFromXp(xp: number): number {
 // olur. Bu yüzden sunucunun içinde değil, doğrulanabilecekleri yerdeler.
 // Kalabalık değil nitelik: eskiden 4 kişilik 1. kat 130+ canavar, tek odada
 // 22-24 (fare sürüleri) doğuruyordu. Tavan artık sürü üyeleri dahil gövde sayısı.
-// [wide-map] Odalar ~%45 büyüdü (7 Ara 2026): 20 → 29 karo, oda başına canavar sayısı eskisi gibi.
-export const ROOM_AREA_PER_MONSTER = 29;
+// [wide-map] Odalar ~%45 büyüdü (7 Ara 2026): 20 → 29 karo; [roomy-map] odalar +3 (10 Ara 2026): 29 → 46.
+// Oda başına canavar sayısı eskisi gibi.
+export const ROOM_AREA_PER_MONSTER = 46;
 /** Bir odadaki gövde tavanı (sürü üyeleri ve elit dahil değil — elit ayrıca gelir). */
 export const MAX_MONSTERS_PER_ROOM = 10;
 export const MIN_MONSTERS_PER_ROOM = 3;
@@ -272,7 +274,7 @@ export const BOSS_WAKE_DEPTH = 1.5;
  */
 // Dalga 13 (8 Ara 2026): tek kişi can kaybı kat kat 66/87/50/94/83/91/67/40/89 — 4., 8. ve 9. kat çukurdu
 // (Cadı, Alev Şövalyesi, Kül Ejderi). Saldırıları ek çarpanla komşu katların bandına çekildi.
-export const SOLO_BOSS_ATTACK_BY_FLOOR: Readonly<Record<number, number>> = { 4: 1.2, 5: 0.6, 8: 1.15, 9: 1.35 };
+export const SOLO_BOSS_ATTACK_BY_FLOOR: Readonly<Record<number, number>> = { 3: 0.9, 4: 1.2, 5: 0.6, 8: 1.15, 9: 1.35 };
 /**
  * Tek kişide yeniden doğuş (kalan can hakkıyla): canın/mananın bu payıyla ve kısa
  * dokunulmazlıkla döner — dövüşün ortasında doğan kahraman ilk saniyede yeniden

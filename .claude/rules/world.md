@@ -68,14 +68,19 @@ Görsel deneme: `DM_ROOM=braziers DM_ROOM_START=1`.
 **Kat düzenleri** (`LayoutId`, `shared/layouts.ts`): Odalar, Mağara, Büyük Salon, Dehliz,
 Adalar, Halka, Arena. Kat başına ağırlıklı seçim `LAYOUT_WEIGHTS_BY_FLOOR`; üretici
 `server/dungeon/DungeonGenerator.ts` her düzende aynı sözleşmeyi verir (dikdörtgen oda ayak
-izi, en çok 4 karo kapı, bağlantı onarımı, boss odası yaprak). **Koridorlar 4 karo geniş** (`CORRIDOR_WIDTH`, `shared/constants.ts`;
-2 karoda kahraman koridoru dolduruyordu, 3'te dörtlü takım ve iri canavar tıkıyordu — `[wide-map]`, 7 Ara 2026): L koridor merkezden,
-dirsek tam kare; Dehliz ızgarası `MAZE_PITCH` 5 (4 zemin + 1 duvar). Harita kenarı oyuncu sayısına göre 56/64/72/80, odalar
-8-13 … 10-16 (`DUNGEON_SIZE_BY_PLAYERS`); Mağara'da odalar arası boşluk 3. Odalar büyüdüğü için `ROOM_AREA_PER_MONSTER` 29
-(20'ydi): oda başına canavar sayısı ve `check:power` eğrisi eskisi gibi. Kapı daraltması (`narrowDoorways`) ve dirsek taşmaları sonrası `widenCorridors`
-odaların dışındaki her kuru karoyu iki eksende de ≥4 açıklığa genişletir, genişleyemeyen girintiyi (yalnız iki yanı açık, yerel
+izi, en çok 5 karo kapı, bağlantı onarımı, boss odası yaprak). **Koridorlar 5 karo geniş** (`CORRIDOR_WIDTH`, `shared/constants.ts`;
+2 karoda kahraman koridoru dolduruyordu, 3'te dörtlü takım ve iri canavar tıkıyordu — `[wide-map]`, 7 Ara 2026; 4 → 5 ve odalar +3
+`[roomy-map]`, 10 Ara 2026, sahibi: "koskoca ekranda gidilecek alanlar küçük kalmıyor mu, haritayı ve bölümlerin boyutlarını elden
+geçir, tutarlı ve güzel olsun": masaüstünde ekran ~22×12,5 karo gösterirken 8-13 karo oda ve 4 karo koridor ekranın yarısı karanlık
+boşluk bırakıyordu): L koridor merkezden, dirsek tam kare; Dehliz ızgarası `MAZE_PITCH` 6 (5 zemin + 1 duvar; son hücrenin dış kenarı
+çerçeve duvarının içinde kalır). Harita kenarı oyuncu sayısına göre 68/78/88/96 (`DUNGEON_WIDTH/HEIGHT` en büyüğü, 96), odalar
+11-16 … 13-19 (`DUNGEON_SIZE_BY_PLAYERS`; ortalama oda kenarı tek kişide 10,4 → 13,7, dört kişide 13,1 → 16); oda sayısı aynı.
+Mağara'da odalar arası boşluk 3. Odalar büyüdüğü için `ROOM_AREA_PER_MONSTER` 46 (20 → 29 → 46): oda başına canavar sayısı ve
+`check:power` eğrisi eskisi gibi; büyük arenada 3. kat tek kişi boss'u biraz sertleşti (silinme 4/64 → 8/64), saldırısı
+`SOLO_BOSS_ATTACK_BY_FLOOR` 3: 0,9. Gizli kasa şekilli bir odanın (Mağara) dikdörtgenine oyulmaz. Kapı daraltması (`narrowDoorways`) ve dirsek taşmaları sonrası `widenCorridors`
+odaların dışındaki her kuru karoyu iki eksende de ≥5 açıklığa genişletir, genişleyemeyen girintiyi (yalnız iki yanı açık, yerel
 bağlantıyı kesmeyen) doldurur; iki oda arasında kalan sıkışma için ilk `STRICT_WIDTH_ATTEMPTS` (6) deneme katı yeniden üretir.
-`check:maps` bağlar: kapı ≤ 4, sıkışma kalan kat ≤ %2 (düzen başına ≤ %3; Mağara'da en çok).
+`check:maps` bağlar: kapı ≤ 5, sıkışma kalan kat ≤ %2 (düzen başına ≤ %3; Mağara'da en çok).
 Kahramanın çarpışma kutusu yarıçap 0,4 karo (`Player.collidesWithWall`); düz yürürken bir eksende duvara takılan kahraman
 en çok `CORNER_SLIDE.reach` (0,45) karo yana kayıp kapı/koridor köşesini döner (`Player.cornerSlide`, `check:core`). Odanın içi şekilli olabilir; canavar
 ve ganimet `GameRoom.spawnPoint` / `safePoint` ile yerleştirilir, dikdörtgenden rastgele

@@ -109,7 +109,8 @@ export function findVaultSites(
     }
     for (const c of edges) {
       const site = fit(tiles, c, width, depth);
-      if (site) out.push(site);
+      // A shaped room (cave) keeps rock inside its footprint: never dig into another room's rectangle.
+      if (site && !rooms.some((r) => site.x < r.x + r.width && site.x + site.w > r.x && site.y < r.y + r.height && site.y + site.h > r.y)) out.push(site);
     }
   }
   return out;

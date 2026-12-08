@@ -112,11 +112,11 @@ type Plan = {
 
 // Player count scaling tables
 const DUNGEON_SIZE_BY_PLAYERS: Record<number, { size: number; roomMin: number; roomMax: number }> = {
-  // [wide-map] +8 kenar, odalar +2 (koridor 4 karo; bkz. CORRIDOR_WIDTH).
-  1: { size: 56, roomMin: 8, roomMax: 13 },
-  2: { size: 64, roomMin: 9, roomMax: 14 },
-  3: { size: 72, roomMin: 9, roomMax: 15 },
-  4: { size: 80, roomMin: 10, roomMax: 16 },
+  // [wide-map] +8 kenar, odalar +2; [roomy-map] odalar +3, kenar ~%20 (koridor 5 karo; bkz. CORRIDOR_WIDTH).
+  1: { size: 68, roomMin: 11, roomMax: 16 },
+  2: { size: 78, roomMin: 12, roomMax: 17 },
+  3: { size: 88, roomMin: 12, roomMax: 18 },
+  4: { size: 96, roomMin: 13, roomMax: 19 },
 } as const;
 
 /** Oda nüfusu çarpanı — tek kaynak shared/constants.ts → CROWD_BY_PLAYERS. */
@@ -760,13 +760,14 @@ export class DungeonGenerator {
 
   private layoutLabyrinth(targetMin: number, targetMax: number, hasBoss: boolean): Plan {
     const P = MAZE_PITCH;
-    const cols = Math.floor((this.dungeonWidth - 6) / P) + 1;
-    const rows = Math.floor((this.dungeonHeight - 6) / P) + 1;
+    // The last cell's far edge sits at P * cols: keep it inside the border wall.
+    const cols = Math.floor((this.dungeonWidth - 3) / P);
+    const rows = Math.floor((this.dungeonHeight - 3) / P);
     const FREE = 0, ROOM = 1, PATH = 2;
     const cell = new Uint8Array(cols * rows);
     const tileX = (i: number): number => 2 + P * i;
     const tileY = (j: number): number => 2 + P * j;
-    const big = this.dungeonWidth >= 64;
+    const big = this.dungeonWidth >= 78;
 
     // --- crypt cells, snapped to the maze grid ---
     type Block = { ci: number; cj: number; cw: number; ch: number };
