@@ -1415,7 +1415,12 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .bp-strip-paused > svg { color: var(--gu-gold); flex: none; }
 .bp-strip-paused-hint { font-weight: 500; color: var(--gu-dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-.bp-strip-head { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; max-width: 100%; }
+.bp-strip-head {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; max-width: 100%;
+  /* [pick-clear] Yumuşak koyu taban: kahramanın ad etiketi ya da çip başlığın arkasından okunuyordu. */
+  padding: 4px 28px 6px; border-radius: 22px;
+  background: radial-gradient(ellipse 78% 92% at 50% 50%, rgba(5, 4, 8, 0.9), rgba(5, 4, 8, 0.72) 62%, rgba(5, 4, 8, 0));
+}
 .bp-strip-source { display: inline-flex; align-items: center; gap: 6px; font: 600 14px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-gold); }
 .bp-strip-queue { color: var(--gu-dim); font-weight: 500; }
 .bp-strip-queue > .gu-num { font: var(--chip-num); color: var(--gu-gold); }
@@ -1597,7 +1602,10 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 
 /* While the cards are up: the coach, the active powers, the weapon card and the floor notes wait. */
 html[data-dm-pick] .fl-coach, html[data-dm-pick] .gh-pow-wrap,
-html[data-dm-pick] [data-weapon-prompt-slot], html[data-dm-pick] .fl-notes, html[data-dm-pick] .fl-lore { opacity: 0; visibility: hidden; }
+html[data-dm-pick] [data-weapon-prompt-slot], html[data-dm-pick] .fl-notes, html[data-dm-pick] .fl-lore,
+html[data-dm-pick] .gu-coop-strip /* [pick-clear] Takım Hedefi çipi kart seçiminin başlığına biniyordu */ { opacity: 0; visibility: hidden; }
+/* [pick-clear] Dik telefonda başlık plakası takım avatarlarının üstüne biniyordu. */
+html[data-dm-pick] .gu-hud[data-layout='portrait'] .gh-party { opacity: 0; visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .bp-stage, .bp-veil, .bp-mini, .bp-detail, .bp-tag[data-set], .bp-mini-medal::before { animation: none; transition: none; }

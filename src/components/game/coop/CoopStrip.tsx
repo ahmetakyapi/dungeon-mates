@@ -248,7 +248,7 @@ export function CoopStrip({ gameState: gs, localId, compact = false, fold = 'non
   }
 
   return (
-    <div className={`${s.strip} ${compact ? s.compact : ''}`}>
+    <div className={`${s.strip} ${compact ? s.compact : ''} gu-coop-strip`}>
       {goal && <TeamGoal goal={goal} />}
       <AnimatePresence>{fx && <Callout key={fx.seq} fx={fx} gs={gs} small={fold === 'boss'} />}</AnimatePresence>
       {room && <RoomCard room={room} gs={gs} localId={localId} />}

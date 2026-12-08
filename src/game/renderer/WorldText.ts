@@ -12,6 +12,8 @@
 // allocates nothing (measureText runs only for a string it has not seen).
 // ==========================================
 
+import { hudBand } from './hudBand';
+
 const MAX = 96;
 
 /** What a queued string is; decides its face, size clamp and decoration. */
@@ -335,10 +337,29 @@ export class WorldText {
     const n = this.n;
     this.placed = 0;
     const gap = Math.round(2 * dpr);
-    for (let i = 0; i < n; i++) { this.dy[i] = 0; this.skip[i] = 0; }
+    for (let i = 0; i < n; i++) {
+      this.dy[i] = 0;
+      // [pick-clear] Under the card veil the name pills read through the pick's title.
+      this.skip[i] = hudBand.pick && this.kind[i] === TextKind.Tag ? 1 : 0;
+    }
+    // [text-edge] Names, pills and words stay whole on screen: a ping or a
+    // name at the view's edge slides in instead of being cut ("Bura…").
+    const viewW = ctx.canvas.width;
+    const margin = Math.round(4 * dpr);
+    for (let i = 0; i < n; i++) {
+      const ki = this.kind[i];
+      if (ki !== TextKind.Tag && ki !== TextKind.Item && ki !== TextKind.Label) continue;
+      const px = this.pxOf[i];
+      const w = ki === TextKind.Tag ? this.tagWidth(ctx, i, px) : this.width(ctx, ki, this.text[i], px) + px * 0.4;
+      const half = w / 2 + margin;
+      const cx = this.x[i] * kx;
+      if (half * 2 >= viewW) continue;
+      if (cx < half) this.x[i] = half / kx;
+      else if (cx > viewW - half) this.x[i] = (viewW - half) / kx;
+    }
     // 1. Name pills: lift above any pill already placed.
     for (let i = 0; i < n; i++) {
-      if (this.kind[i] !== TextKind.Tag) continue;
+      if (this.kind[i] !== TextKind.Tag || this.skip[i]) continue;
       const px = this.pxOf[i];
       const h = Math.round(px * 1.55);
       this.lift(i, this.tagWidth(ctx, i, px), h, kx, ky, h + gap, 6);

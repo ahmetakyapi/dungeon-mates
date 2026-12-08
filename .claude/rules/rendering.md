@@ -310,6 +310,8 @@ sandığı soluk, kapağı devrik ve boş (`PuzzleFx.drawChest`). Sunucu: düşe
 
 **Dünya yazısı yerleşimi** (`WorldText.layout`, çizimden önce): ad etiketleri önce yerleşir, sonra yerdeki eşya adları (üst
 üste binen yukarı dizilir, aynı ad aynı yerde birleşir), en son savaş sözleri ("Denge Kırıldı!") hepsinden yukarı kayar.
+Ad etiketi, eşya adı ve savaş sözü ekranın kenarından taşmaz, içeri kayar (`[text-edge]`, 10 Ara 2026; telefonda kenardaki
+işaretin "Buraya" yazısı "Bura…" diye kesiliyordu). Kart seçimi açıkken (`hudBand.pick`) ad etiketleri çizilmez (`[pick-clear]`).
 **Yerdeki eşya adları** yalnız yerel kahramana ~2,5 karo yakınken, uzaklıkla solarak (`LOOT_LABEL_NEAR`); altın küçük
 "+N" çipi; ender ve üstü silah adı her zaman.
 

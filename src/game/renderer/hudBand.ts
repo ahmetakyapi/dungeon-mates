@@ -25,6 +25,8 @@ export const hudBand = {
   cardHard: false,
   /** A story beat (act card, boss fell) is up: the guide's edge marker waits, it would sit on the card. */
   beat: false,
+  /** [pick-clear] The card pick (BuildPick) is open: the edge marker waits. */
+  pick: false,
   /**
    * [guide] The corner minimap's box (CSS px of the viewport; `bottom` 0 = not
    * measured), written by Minimap; the guide's edge marker steps around it.

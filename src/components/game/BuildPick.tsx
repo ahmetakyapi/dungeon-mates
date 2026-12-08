@@ -1,5 +1,6 @@
 'use client';
 
+import { hudBand } from '@/game/renderer/hudBand';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { usePickRetry } from './usePickRetry';
 import type { BuildOfferState, PlayerState, RelicTag, TalentBranch } from '../../../shared/types';
@@ -162,7 +163,8 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-dm-pick', '');
-    return () => root.removeAttribute('data-dm-pick');
+    hudBand.pick = true; // [pick-clear] the in-world edge marker waits too
+    return () => { root.removeAttribute('data-dm-pick'); hudBand.pick = false; };
   }, []);
 
   if (views.length === 0) return null;
