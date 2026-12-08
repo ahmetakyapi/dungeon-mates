@@ -237,6 +237,31 @@ export class CombatFx {
     this.live = 1;
   }
 
+  /**
+   * Fills a crescent from angle `tail` to `head` (either order): outer radius
+   * `rOut`, its width easing from `tailW` × `thick` at the tail to `thick` at
+   * the head. No allocation: the path is walked twice over fixed steps.
+   */
+  private taperArc(ctx: CanvasRenderingContext2D, x: number, y: number, rOut: number, thick: number, tail: number, head: number, tailW: number): void {
+    const N = 12;
+    ctx.beginPath();
+    for (let k = 0; k <= N; k++) {
+      const a = tail + (head - tail) * (k / N);
+      const px = x + Math.cos(a) * rOut;
+      const py = y + Math.sin(a) * rOut;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    for (let k = N; k >= 0; k--) {
+      const f = k / N;
+      const a = tail + (head - tail) * f;
+      const w = thick * (tailW + (1 - tailW) * f * f * (3 - 2 * f));
+      const ri = rOut - w < 1 ? 1 : rOut - w;
+      ctx.lineTo(x + Math.cos(a) * ri, y + Math.sin(a) * ri);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
   pillar(x: number, y: number, w: number, h: number, life: number, color: string): void {
     const i = this.pNext;
     this.pNext = (i + 1) % PILLARS;
@@ -455,28 +480,34 @@ export class CombatFx {
         const head = a0 + span * Math.min(1, t * 2.6);
         const tail = a0 + span * Math.max(0, (t - 0.25) / 0.75);
         if ((head - tail) * dir < 0.02) continue;
-        const lo = dir > 0 ? tail : head;
-        const hi = dir > 0 ? head : tail;
         const core = tail + (head - tail) * 0.25;
         const cLo = dir > 0 ? core : head;
         const cHi = dir > 0 ? head : core;
         const r = this.sR[i];
-        const th = this.sThick[i] * (1 - t * 0.6);
-        // Hot white body, class-coloured rim: reads on light and dark floors.
+        const th = this.sThick[i] * (1 - t * 0.5);
         const sd = this.sDim[i];
-        ctx.globalAlpha = 0.9 * (1 - t * t) * sd;
+        const fade = 1 - t * t;
+        // [slash-arc] A crescent that is thick at the blade and thins to a
+        // whisker at the tail (an even band read as a pale ribbon), over a soft
+        // additive afterglow, with a hot white core and a bright cutting edge.
+        const op = ctx.globalCompositeOperation;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.32 * fade * sd;
         ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.arc(x, y, r + 1, lo, hi, false);
-        ctx.arc(x, y, Math.max(1, r - th - 1), hi, lo, true);
-        ctx.closePath();
-        ctx.fill();
+        this.taperArc(ctx, x, y, r + 3.5, th + 4, tail, head, 0.25);
+        ctx.globalCompositeOperation = op;
+        ctx.globalAlpha = 0.92 * fade * sd;
+        this.taperArc(ctx, x, y, r + 1, th + 1, tail, head, 0.1);
         ctx.fillStyle = sd < 1 ? color : '#ffffff';
+        ctx.globalAlpha = 0.95 * fade * sd;
+        this.taperArc(ctx, x, y, r, th * 0.55, core, head, 0.2);
+        // Cutting edge: a thin bright line along the outer rim near the blade.
+        ctx.strokeStyle = '#fff8e6';
+        ctx.lineWidth = Math.max(0.6, 1.2 * (1 - t));
+        ctx.globalAlpha = 0.9 * (1 - t) * sd;
         ctx.beginPath();
-        ctx.arc(x, y, r, cLo, cHi, false);
-        ctx.arc(x, y, Math.max(1, r - th), cHi, cLo, true);
-        ctx.closePath();
-        ctx.fill();
+        ctx.arc(x, y, r + 1, cLo, cHi, false);
+        ctx.stroke();
       } else {
         const a = this.sAng[i];
         const cos = Math.cos(a);

@@ -154,7 +154,7 @@ hem yumuşatılmış merkezde, harita kenarı kıskacından sonra). Kahramanın 
 sağ kenarı/tepesi, yayın sol kenarı/tepesi. Varken sabit `setControlInsets`/`setVerticalBias` tahminlerinin yerine geçer:
 kahraman (ve takım sığdırması) üst HUD ile kontroller arasındaki **serbest bandın** ortasına konur (`freeBand`); dikte
 joystick-yay arası dar (`TOUCH_GAP_MIN`) olduğu için bütün alt kapalı sayılır (takım düğme yayının altına inmiyor), yatayda
-yalnız kontrollerin üstü. Yerden duran kart şeridi (`hudBand.foot` → `setBottomBar`) bandın tabanını yükseltir.
+yalnız kontrollerin üstü.
 **Arena** (`[camera-arena]`): boss fazında arena (duvarlar + boss başı + pay) serbest banda sığıyorsa arena çerçevelenir
 (takım yakınlığına inmez, taban yakınlıktan öteye de yaklaşmaz), ortası bandın ortasında; sığmayan büyük arena merkezine
 `ARENA_LEAN` ile çekilir. Kahraman kapıya / yandaki koridora çıkınca son arena `ARENA_STICK` (5 karo) içinde çerçevede kalır
@@ -170,7 +170,7 @@ ipuçları (WASD / Boşluk / Q; `dm-guide-hints-v1`, bir kez). Etkileşim vurgus
 `[guide]` (oyuncu "temizlenmemiş yerler belli olmalı, yönlendirmeli" dedi): ayak oku büyük ve çift (eskiden 5 px'lik,
 görülmeyen bir kıymıktı); sakinken rota ekrandan çıktığı yerde ekran kenarında hedef rengi disk + ok + hap
 ("Sıradaki Oda · 2 oda", "Merdiven", "Boss Kapısı"; oda sayısı rotanın girdiği odalar) — `renderObjectiveEdge`, GameRenderer'da
-tek satır kanca; HUD sütunlarının, koç kartının (`hudBand.card`), kart şeridinin (`foot`), dokunma kontrollerinin ve köşe
+tek satır kanca; HUD sütunlarının, koç kartının (`hudBand.card`), dokunma kontrollerinin ve köşe
 haritasının (`hudBand.map`, Minimap yazar) dışında, masaüstünde aksiyon çubuğu + koçun üstünde (alt %21); yerel kahramanın başına
 `EDGE_HERO_CLEAR` (30 px) yakınsa söner (kahraman üst kenardayken hap ad etiketine biniyordu; yerdeki ok yolu zaten gösterir). Temizlenmemiş odaya
 açılan kapı eşiğinde kor havuzu + içeri ok (sakinlik çarpanı `calmK`: dövüşte sıfır). Hedef ve yürüme rotası
@@ -315,7 +315,11 @@ geri tepme, hazırlık eğilmesi + parıltı, hamle, dönüş sıkışması, do�
 elit aurası); kahraman pozu `renderPlayers` içinde `drawHero` çevresinde dönüşüm
 (sprite kaynağına dokunmaz). Sabit havuzlu efektler `renderer/CombatFx.ts`: çarpma
 halkası, kritik parıltısı, silah izi, ışık sütunu, ölüm parçaları (canavar kendi
-resminden üçgen parçalara ayrılır). Hitstop ve kamera itmesi yalnız yerel oyuncunun
+resminden üçgen parçalara ayrılır). **Kılıç izi ve kesik** (`[slash-arc]`, `[slash-cut]`, 10 Ara 2026, sahibi: "vuruş hissi, vuruş
+animasyonu, efektler iyileşsin"): savuruş yayı eşit kalınlıkta soluk bir şerit gibi okunuyordu; artık bıçak ucunda kalın,
+kuyrukta incelen hilal (`CombatFx.taperArc`, sabit 12 adım, bellek ayırmaz), arkasında toplamsal sınıf rengi parıltı, beyaz
+çekirdek ve dış kenarda parlak kesme çizgisi. Yerel fiziksel vuruş hedefin üstünde darbeye eğik kısa parlak bir kesik bırakır
+(`GameRenderer.slashCut` → `SMEAR_THRUST`), kritikte ikinci kesikle çapraz; arkadaşların vuruşunda yalnız halka. Hitstop ve kamera itmesi yalnız yerel oyuncunun
 vuruşunda (`sourceId`); boss vuruş flaşı seyrek ve soluk; azaltılmış hareket
 (`reducedMotion` ya da sistem tercihi) sarsıntı/itme/flaşı kapatır. Telegraf ve
 kurulan tehlike kenarları efektlerin üstüne yeniden çizilir. Hasar olayları

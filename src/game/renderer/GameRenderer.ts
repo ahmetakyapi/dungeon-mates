@@ -6289,6 +6289,14 @@ export class GameRenderer {
           break;
       }
     }
+    // [slash-cut] Your own physical blow leaves a bright cut across the target,
+    // slanted to the blow; a crit crosses it with a second (an X). Teammates'
+    // hits keep the ring alone so a crowd does not turn into scribble.
+    if (local && type === 'physical') {
+      const len = crit ? 22 : 15 + pow * 4;
+      this.slashCut(x, y - 2, ang + 1.05, len, crit ? 2.2 : 1.6, crit ? '#fde68a' : '#ffffff');
+      if (crit) this.slashCut(x, y - 2, ang - 1.05, len * 0.85, 1.8, '#ffffff');
+    }
     // [anim] Your own hits get the big ring; teammates' a thin, short one, so
     // in a swarm your blows stay readable.
     const ringK = local ? 1.45 : 0.75;
@@ -6299,6 +6307,13 @@ export class GameRenderer {
       this.fx.ring(x, y, 4, local ? 26 : 18, 0.4, '#ffffff', 1);
     }
     this.fx.setDim(1);
+  }
+
+  /** [slash-cut] One cut streak centred on (x, y) along `angle`, drawn from one end. */
+  private slashCut(x: number, y: number, angle: number, len: number, thick: number, color: string): void {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    this.fx.smear(SMEAR_THRUST, x - c * len * 0.5, y - s * len * 0.5, angle, 0, len, thick, 0.13, color);
   }
 
   /**
@@ -6536,7 +6551,7 @@ export class GameRenderer {
     const mirror = step === 2 ? -1 : 1;
     switch (family) {
       case 'swing':
-        this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 2.6 * mirror, 18, 6, 0.18, color);
+        this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 2.6 * mirror, 19, 7, 0.2, color);
         break;
       case 'thrust':
         this.fx.smear(SMEAR_THRUST, cx + cos * 5, cy + sin * 5, angle, 0, 24, 2.5, 0.15, color);
