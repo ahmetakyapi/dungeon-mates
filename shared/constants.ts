@@ -23,6 +23,13 @@ export const PLAYER_BODY_RADIUS = 0.34;
 /** Koşu (Shift) hız çarpanı; sunucu ve istemcinin yerel tahmini aynı sayıyı okur. */
 export const SPRINT_SPEED_MULT = 1.32;
 /**
+ * [auto-run] A direction held this long without a swing, a dodge or a turn
+ * back breaks into a run by itself (owner, 8 Dec 2026: "hold forward and after
+ * a while it runs"). Shift still runs at once. Client-side: it only sets the
+ * input's sprint flag, the server rules are unchanged.
+ */
+export const AUTO_SPRINT_DELAY_MS = 800;
+/**
  * Takla (Q). Sunucu (`Player`) ve yerel tahmin (`LocalPredict`) aynı sayıları okur.
  * Kalkış tick'i dahil `DODGE_DURATION_TICKS` tick dokunulmazlık; hareket ilk
  * `DODGE_SPEED_CURVE.length` tick'te, hız `DODGE_SPEED_MULT × eğri[k]`. Eğri öne yüklü

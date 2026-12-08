@@ -10,7 +10,7 @@ import s from './PauseMenu.module.css';
 import {
   BIND_ACTION_LABELS, KEY_LAYOUT_IDS, KEY_LAYOUT_LABELS, keyLabel, type BindAction, type KeyLayout,
 } from '@/game/input/keybindings';
-import { assignKey, resetBindings, setLayout } from '@/lib/keybind-store';
+import { assignKey, getAutoRun, resetBindings, setAutoRun, setLayout } from '@/lib/keybind-store';
 import { useKeyBindings, useKeyLayout } from '@/hooks/useKeyBinding';
 
 type QualityLevel = 'low' | 'medium' | 'high';
@@ -247,6 +247,7 @@ function ControlsTab({ touch, coop, chat, active }: { touch: boolean; coop: bool
 /** Keyboard controls: layout switch, rebindable caps, reset. */
 function KeyboardControls({ coop, chat, active }: { coop: boolean; chat: boolean; active: boolean }) {
   const binds = useKeyBindings();
+  const [autoRunOn, setAutoRunOn] = useState(getAutoRun);
   const { layout, custom } = useKeyLayout();
   const [capturing, setCapturing] = useState<BindAction | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -328,6 +329,12 @@ function KeyboardControls({ coop, chat, active }: { coop: boolean; chat: boolean
         </Button>
       </div>
       <p className={s.bindNote} data-bad={status.bad ? '' : undefined} aria-live="polite">{status.text}</p>
+      <Toggle
+        label="Otomatik Koşu"
+        note="Bir yöne basılı tutunca kısa süre sonra kendiliğinden koşarsın; saldırı ya da geri dönüş keser."
+        checked={autoRunOn}
+        onChange={() => { const next = !autoRunOn; setAutoRun(next); setAutoRunOn(next); }}
+      />
 
       <div className={s.groups}>
         {keyGroups(coop, chat, layout).map((g) => (

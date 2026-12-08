@@ -161,6 +161,24 @@ export function markLayoutSuggested(): void {
   try { ls.setItem(SUGGEST_KEY, '1'); } catch { /* gizli pencere */ }
 }
 
+const AUTO_RUN_KEY = 'dm-auto-run-v1';
+let autoRun: boolean | null = null;
+/** [auto-run] Yön tuşu basılı kalınca kendiliğinden koşu (varsayılan açık). */
+export function getAutoRun(): boolean {
+  if (autoRun === null) {
+    const ls = storage();
+    let v: string | null = null;
+    if (ls) { try { v = ls.getItem(AUTO_RUN_KEY); } catch { v = null; } }
+    autoRun = v !== '0';
+  }
+  return autoRun;
+}
+export function setAutoRun(on: boolean): void {
+  autoRun = on;
+  const ls = storage();
+  if (ls) { try { ls.setItem(AUTO_RUN_KEY, on ? '1' : '0'); } catch { /* gizli pencere */ } }
+}
+
 /** Yalnız denetimler için: modül durumunu baştan kurar. */
 export function __resetKeybindStoreForTests(): void {
   layout = 'wasd';

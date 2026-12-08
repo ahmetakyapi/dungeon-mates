@@ -132,7 +132,13 @@ export class ClassFx {
         if (p.abilityActive && !track.ability) {
           this.spawnDash(track.x, track.y, p.position.x, p.position.y, p.facing, particlesOn, cosmeticIndex(p.class, p.cosmetic), p.weapon);
           this.sound()?.playShadowStep(p.position.x, p.position.y);
-          if (p.id === localPlayerId) this.camera.shake(1.6, 140);
+          if (p.id === localPlayerId) {
+            // [dash-feel] The view leans the way the rogue went (a punch, not a rattle).
+            const ddx = p.position.x - track.x, ddy = p.position.y - track.y;
+            const dl = Math.sqrt(ddx * ddx + ddy * ddy);
+            if (dl > 0.3) this.camera.punch(ddx / dl, ddy / dl, 4, 0.82);
+            this.camera.shake(1, 110);
+          }
         }
         // Ultimate cooldown jumping up from zero = Bıçak Fırtınası just went off.
         if (p.ultimateCooldownTicks > track.ult + 100) this.sound()?.playBladeStorm(p.position.x, p.position.y);

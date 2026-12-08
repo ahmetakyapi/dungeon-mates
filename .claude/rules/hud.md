@@ -249,3 +249,7 @@ hiçbir şey yapmıyor gibi okunuyordu; sel toplamı vuruşların ne yaptığın
 `gh-skills-crest`; süsler satır içi SVG, 760 px altında uç kıvrımları gizli), yuvalar iki tonlu pirinç halka + cam kuyu, hazır yuvada
 halkada dönen ışık (`@property --gh-glint`, azaltılmış harekette durur), bekleme süpürmesinin ucu fitil gibi parlar. Harita: pirinç
 halka, kenar ortalarında perçin, sıcak mürekkep zemini (`MinimapModel.BG` `#17120d`), sağ üstte pusula.
+
+**Otomatik koşu** (`[auto-run]`, 8 Ara 2026): bir yön `AUTO_SPRINT_DELAY_MS` (800) kesintisiz basılı kalınca `InputManager` girdinin
+`sprint` bayrağını kendisi açar (sunucu kuralı aynı; Shift hâlâ anında koşturur). Duruş, saldırı, takla ya da geri dönüş (yön çarpımı < 0)
+sayacı sıfırlar. Ayarlar → Kontroller → "Otomatik Koşu" (`keybind-store` → `dm-auto-run-v1`, varsayılan açık). Koşu süresiz (dayanıklılık yok).

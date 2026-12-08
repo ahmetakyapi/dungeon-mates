@@ -320,7 +320,7 @@ mermi olarak görünüyordu. Ulti olayları kimlikle işlenir (`GameClient` `see
 8. ultiden sonra görüntü ve ses hiç çıkmıyordu). **Yetenek görselleri** (`[skill-fx]`): Kalkan Duvarı figürü maviye boyayan iki
 disk değil, toplamsal parıltılı, dönen meridyenli, kenarında ışık gezinen enerji kubbesi (`SpriteRenderer.drawShieldDome`);
 Buz Fırtınası / Şifa Dalgası düz disk değil alan (`drawAuraField`: yumuşak ışık, kenar, dönen kesik halka) + açılışta dalga;
-Gölge Adımı atılma yolu boyunca kesik izi (`ClassFxHooks.onDash`); Yer Sarsıntısı düz parlak şok cephesi + toz bandı; Sis
+Gölge Adımı atılma yolu boyunca kesik izi (`ClassFxHooks.onDash`; yerel oyuncuda atılma yönüne kamera itmesi `[dash-feel]`); Yer Sarsıntısı düz parlak şok cephesi + toz bandı; Sis
 Bombası yumuşak yuvarlak bulutlar (kare piksel değil, orta gri — koyu ton zeminde kayboluyordu); alev alanı, ışınlanma sütunu
 ve buz kristalleri yumuşak ışık/çokgen.
 

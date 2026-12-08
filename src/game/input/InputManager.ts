@@ -6,8 +6,9 @@
 // ==========================================
 
 import type { PlayerInput } from '../../../shared/types';
+import { AUTO_SPRINT_DELAY_MS } from '../../../shared/constants';
 import { arrowFallback, type Bindings } from './keybindings';
-import { getBindings, subscribeBindings } from '../../lib/keybind-store';
+import { getAutoRun, getBindings, subscribeBindings } from '../../lib/keybind-store';
 
 // Keys come from the player's bindings (keybindings.ts defaults, keybind-store
 // overrides). Movement also always answers to the arrow keys, sprint to both
@@ -40,6 +41,10 @@ const AIM_ACTIVATE_PX = 4;
 export class InputManager {
   private readonly keysDown: Set<string> = new Set();
   private attackPressed = false;
+  /** [auto-run] When the current uninterrupted walk began (ms, 0 = standing) and its last direction. */
+  private moveSince = 0;
+  private moveDX = 0;
+  private moveDY = 0;
   private abilityPressed = false;
   private skill2Pressed = false;
   private interactPressed = false;
@@ -265,6 +270,17 @@ export class InputManager {
     // dx/dy here did nothing — the server normalises any magnitude above 1 — and
     // it made honest input indistinguishable from a speed hack.
     const isSprinting = this.isDown(this.codes.sprint) || this.isGamepadButtonDown(10); // L3
+    // [auto-run] A direction held long enough breaks into a run: stopping,
+    // swinging, dodging or turning back (dot < 0) restarts the count.
+    const nowMs = performance.now();
+    const moving = dx !== 0 || dy !== 0;
+    if (!moving) this.moveSince = 0;
+    else {
+      const turnedBack = this.moveDX * dx + this.moveDY * dy < 0;
+      if (this.moveSince === 0 || turnedBack || this.isDown(this.codes.attack) || this.dodgePressed) this.moveSince = nowMs;
+      this.moveDX = dx; this.moveDY = dy;
+    }
+    const autoRun = moving && this.moveSince > 0 && nowMs - this.moveSince >= AUTO_SPRINT_DELAY_MS && getAutoRun();
 
     // Auto-repeat attack when holding key (debounced)
     const holdingAttack = this.isDown(this.codes.attack) || this.isGamepadButtonDown(0);
@@ -293,7 +309,7 @@ export class InputManager {
     this.prevGpDodge = gpDodgeDown;
     this.prevGpUltimate = gpUltDown;
     const toggleMap = this.toggleMapPressed;
-    const sprint = isSprinting;
+    const sprint = isSprinting || autoRun;
 
     // Consume edge-triggered presses
     this.attackPressed = false;
