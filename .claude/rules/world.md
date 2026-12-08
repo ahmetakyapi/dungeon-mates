@@ -42,7 +42,8 @@ Kural `server/WellDirector.ts`, duyuru `game:floor_note` (`kind: 'well'`, `Floor
 (kalan dilek kadar sikke), ipucu şeridi `RoomStatus` (bedel ve kalan dilek). Botlar dilek tutmaz. Denetim `check:content`.
 Yer (9 Ara 2026): kuyu sessiz odaların sonuncusu (dinlenme ve tuzak odasından sonra) ve kendi zar akışıyla atılır — önce gelip
 ana `rng`'yi çekince dinlenme odasının yerini alıyor, katın geri kalanını kaydırıyordu (`check:bossfight` 3. kat, `check:power` k9→10).
-Oda bütçesi biten küçük tek kişilik katlarda kuyu nadir; hazine odasının yerine koymak güç eğrisini bozdu (denendi, geri alındı).
+Oda bütçesi biten küçük katlarda (tek kişi) kuyu boss'suz katta dinlenme odasının yerini alır (kuyu da şifa verebilir; boss
+öncesi çeşme kalır, savaş odası sayısı değişmez); hazine odasının yerine koymak güç eğrisini bozmuştu. Tek kişide kat başına ~%0-38.
 
 **Bulmaca odaları** (`'puzzle'`, `shared/puzzles.ts`): beş bulmaca (Basınç Taşları, Taş İtme,
 Mangal Sırası, Işık Aynası, Hafıza Karoları) + beş zamanlama (Diken Koridoru, Alev Çarkı,

@@ -1722,7 +1722,11 @@ export class DungeonGenerator {
     // [well] Dilek Kuyusu: no monsters, a wish costs gold; never gates the stairs.
     const placeWell = (): void => {
       if (floor < WELL_MIN_FLOOR || wellRng() >= WELL_CHANCE) return;
-      const room = take('small');
+      // Small floors (solo, early) have no budget left by now. Off the boss floors
+      // the well then stands in the rest room: a quiet room for a quiet room
+      // (the well can heal too), the fight-room count and the fountain before a
+      // boss stay as they were.
+      const room = take('small') ?? (hasBoss ? undefined : this.rooms.find((r) => r.category === 'rest'));
       if (!room) return;
       room.category = 'well';
       room.cleared = true;

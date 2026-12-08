@@ -513,18 +513,30 @@ section('Room types');
     const cost = well.wellCost ?? 0;
     p.state.gold = cost * WELL_TUNING.wishes + 7;
     const outcomes: string[] = [];
+    let paid = true;
     for (let i = 0; i < WELL_TUNING.wishes; i++) {
       broadcasts.length = 0;
+      room['loot'].clear(); // the gold outcome scatters piles the hero would pick up mid-test
+      const before = p.state.gold;
       interact(room, 's');
       const note = broadcasts.find((b) => b.event === 'game:floor_note');
-      outcomes.push((note?.data as { well?: string } | undefined)?.well ?? '?');
+      const out = (note?.data as { well?: string } | undefined)?.well ?? '?';
+      outcomes.push(out);
+      if (p.state.gold - before !== -cost) paid = false;
     }
-    check('each wish costs the price', p.state.gold === 7, `${p.state.gold} (${outcomes.join(',')})`);
+    check('each wish costs the price', paid, `${p.state.gold} (${outcomes.join(',')})`);
     check('every wish is announced with its outcome', outcomes.every((o) => o in WELL_OUTCOME_INFO && o !== 'poor'), outcomes.join(','));
     check('the well runs dry after its wishes', well.featureUsed === true && well.wellWishes === WELL_TUNING.wishes);
     broadcasts.length = 0;
     interact(room, 's');
     check('a dry well grants no more wishes', well.wellWishes === WELL_TUNING.wishes && !broadcasts.some((x) => x.event === 'game:floor_note'));
+  }
+  {
+    // Solo floors run out of room budget: off the boss floors the well takes the rest room's place.
+    const solo = soloRun('normal');
+    const w = floorWith(solo, 9, 'well');
+    check('a solo floor can hold a wishing well (in the rest room\'s place)', !!w && !solo['rooms'].some((r) => r.category === 'rest'));
+    solo.destroy();
   }
   // The outcome roll covers every result.
   const seenOut = new Set<string>();
