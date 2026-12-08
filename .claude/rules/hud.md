@@ -243,3 +243,9 @@ yumuşak kapsül (`GameRenderer.WORLD_BAR`; eskiden siyah çerçeveli 1-2 px kut
 **Boss çubuğu** (`hud/Frames.tsx` → `BossBar`, 8 Ara 2026): sağda yüzde + kısaltılmış can ("%87 · 156 bin / 179 bin", tam sayı aria'da),
 ortada takımın son vuruş seli (`useBossBurst`: 1,4 sn vuruşsuz kalınca sıfırlanır, "−12.430 · %6,9"). Tek vuruş (48) büyük havuzda (179 bin)
 hiçbir şey yapmıyor gibi okunuyordu; sel toplamı vuruşların ne yaptığını gösterir.
+
+**Sanat katmanı** (`[hud-art]`, `game-ui.css` sonu, 8 Ara 2026; "alt HUD, harita ve yetenekler sanatçı elinden çıkmış gibi olsun"): yetenek
+çubuğu oyma bronz levha (ince ahşap damarı, altın kıl çizgi, iki ucunda kıvrım süsü `gh-skills-cap`, ortada kor taşı arması
+`gh-skills-crest`; süsler satır içi SVG, 760 px altında uç kıvrımları gizli), yuvalar iki tonlu pirinç halka + cam kuyu, hazır yuvada
+halkada dönen ışık (`@property --gh-glint`, azaltılmış harekette durur), bekleme süpürmesinin ucu fitil gibi parlar. Harita: pirinç
+halka, kenar ortalarında perçin, sıcak mürekkep zemini (`MinimapModel.BG` `#17120d`), sağ üstte pusula.

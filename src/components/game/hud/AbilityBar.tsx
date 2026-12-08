@@ -201,6 +201,10 @@ export const AbilityBar = memo(function AbilityBar({ slots, movement }: { slots:
 
   return (
     <div className="gh-skills gh-frame gh-orn" role="group" aria-label="Yetenekler">
+      {/* [hud-art] Carved end scrolls and the ember crest: decoration only. */}
+      <span className="gh-skills-cap" data-side="l" aria-hidden />
+      <span className="gh-skills-cap" data-side="r" aria-hidden />
+      <span className="gh-skills-crest" aria-hidden />
       {slots.map((slot) => <Slot key={slot.id} slot={slot} setRef={setRef} />)}
       {movement.length > 0 && <span className="gh-skills-sep" aria-hidden />}
       {movement.map((slot) => (

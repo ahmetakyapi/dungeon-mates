@@ -36,7 +36,8 @@ const MAX_ROOMS = 64;
 const MAX_FRONTIER = 256;
 const MAX_FEATURES = 48;
 
-const BG = '#0c0b0f';
+/** [hud-art] Warm ink-dark parchment under the map (was a cold near-black). */
+const BG = '#17120d';
 const DANGER = '#e5484d';
 const DANGER_SAFE = '#fb923c';
 const EMBER = '#ff9a4a';
@@ -959,7 +960,7 @@ export class MinimapView {
     c.width = step; c.height = step;
     const g = c.getContext('2d');
     if (!g) { this.grid = null; return null; }
-    g.fillStyle = 'rgba(160,170,200,0.13)';
+    g.fillStyle = 'rgba(226,196,140,0.15)';
     const d = Math.max(1, Math.round(dpr));
     g.fillRect(0, 0, d, d);
     this.grid = ctx.createPattern(c, 'repeat');
@@ -973,8 +974,8 @@ export class MinimapView {
     if (this.gradKey === key && this.grads.length === 4) return this.grads;
     const mk = (x0: number, y0: number, x1: number, y1: number) => {
       const g = ctx.createLinearGradient(x0, y0, x1, y1);
-      g.addColorStop(0, 'rgba(9,10,17,0.9)');
-      g.addColorStop(1, 'rgba(9,10,17,0)');
+      g.addColorStop(0, 'rgba(18,12,7,0.92)');
+      g.addColorStop(1, 'rgba(18,12,7,0)');
       return g;
     };
     this.grads = [mk(0, 0, 0, e), mk(0, vh, 0, vh - e), mk(0, 0, e, 0), mk(vw, 0, vw - e, 0)];
