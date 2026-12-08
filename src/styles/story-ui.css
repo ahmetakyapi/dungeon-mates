@@ -56,7 +56,7 @@
 /* --- Ortak (oyunu durdurmayan) şerit kartlar -------------------------------- */
 /* Boss girişinin co-op hâli, perde kartı ve boss düştü vuruşu: üst bandın altında,
    oyun ortasını örtmez, girdiyi engellemez. */
-html[data-dm-window] .st-banner { visibility: hidden; } /* [map-over] */
+html[data-dm-window] .st-banner, html[data-dm-pick] .st-banner { visibility: hidden; } /* [map-over] [pick-center]: kart seçimi açıkken perde kartı "Oyun Durdu" çipinin üstüne biniyordu */
 .st-banner {
   position: fixed; left: 50%; z-index: 62;
   top: calc(var(--hud-band-end, 84px) + 10px);

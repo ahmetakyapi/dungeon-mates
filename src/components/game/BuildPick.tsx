@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { usePickRetry } from './usePickRetry';
 import type { BuildOfferState, PlayerState, RelicTag, TalentBranch } from '../../../shared/types';
 import {
-  OFFER_SOURCE_LABEL, RELIC_MAX_RANK, RELIC_TAG_INFO, TALENT_BRANCH_NAMES,
+  OFFER_SOURCE_LABEL, RELIC_MAX_RANK, RELIC_TAG_INFO, TALENT_BRANCH_NAMES, TALENT_TREE,
   computeBuild, decodeRelics, describeCard, type CardView,
 } from '../../../shared/types';
 import { KeyHint, Icon, type IconName } from './ui';
@@ -265,6 +265,12 @@ function StripCard({
   onChoose: (id: string) => void;
 }) {
   const branchInfo = view.talent ? TALENT_BRANCH_NAMES[player.class][view.talent.branch] : null;
+  // [branch-path] The branch card shows where the path leads, not just a one-line motto.
+  const path = useMemo(() => {
+    if (!branchPick || !view.talent) return null;
+    const t = view.talent;
+    return TALENT_TREE[player.class].filter((d) => d.branch === t.branch && d.level >= t.level);
+  }, [branchPick, view.talent, player.class]);
   const color = branchPick && view.talent ? BRANCH_COLOR[view.talent.branch] : view.color;
   const badge = branchPick && branchInfo ? `${branchInfo.name} Dalı` : view.badge;
   const name = branchPick && branchInfo ? branchInfo.name : view.name;
@@ -319,6 +325,20 @@ function StripCard({
         <span className="bp-mini-name">{name}</span>
         {!compact && <span className="bp-mini-rule" aria-hidden />}
         {!compact && <span className="bp-mini-text">{branchPick && branchInfo ? branchInfo.description : view.text}</span>}
+        {!compact && path && path.length > 0 && (
+          <span className="bp-path" style={{ ['--c' as string]: color } as CSSProperties}>
+            <span className="bp-path-now"><b>Şimdi · {path[0].name}</b>{path[0].description}</span>
+            {path.length > 1 && (
+              <span className="bp-path-next" aria-label="Sonraki seviyeler">
+                {path.slice(1).map((d, i) => (
+                  <span key={d.id} data-cap={i === path.length - 2 ? '' : undefined}>
+                    <i>Sv {d.level}</i>{d.name}
+                  </span>
+                ))}
+              </span>
+            )}
+          </span>
+        )}
         {view.tags.length > 0 && (
           <span className="bp-mini-tags">
             {view.tags.slice(0, compact ? 2 : 3).map((t) => <TagCount key={t} tag={t} counts={counts} upgrade={!!view.upgrade} named={!compact} />)}
@@ -339,6 +359,9 @@ function StripCard({
         <span className="bp-detail-name">{view.name}</span>
         <span className="bp-detail-text">{view.text}</span>
         {branchPick && branchInfo && <span className="bp-detail-note">{branchInfo.description} · seferin sonuna kadar geçerli</span>}
+        {path && path.length > 1 && (
+          <span className="bp-detail-note">Sonra: {path.slice(1).map((d) => `${d.name} (Sv ${d.level})`).join(' · ')}</span>
+        )}
         {view.tags.length > 0 && (
           <span className="bp-mini-tags">
             {view.tags.map((t) => <TagCount key={t} tag={t} counts={counts} upgrade={!!view.upgrade} named />)}
