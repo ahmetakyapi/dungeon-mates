@@ -9,7 +9,7 @@
 
 import type { PlayerClass } from '../../shared/classes';
 import {
-  CLASS_COSMETICS, defaultCosmetic, isCosmeticFor, type CosmeticId,
+  defaultCosmetic, isCosmeticFor, type CosmeticId,
 } from '../../shared/cosmetics';
 import { cosmeticUnlocked, type ChallengeState } from '../../shared/progression';
 
@@ -38,9 +38,4 @@ export function saveCosmetic(cls: PlayerClass, id: CosmeticId): void {
   const all = readAll();
   all[cls] = id;
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(all)); } catch { /* private mode */ }
-}
-
-/** Sınıfın görünümleri, açık / kilitli. */
-export function cosmeticOptions(cls: PlayerClass, state: ChallengeState | null): { id: CosmeticId; unlocked: boolean }[] {
-  return CLASS_COSMETICS[cls].map((id) => ({ id, unlocked: cosmeticUnlocked(state, id) }));
 }

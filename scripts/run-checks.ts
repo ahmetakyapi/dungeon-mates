@@ -20,11 +20,13 @@ type Job = { name: string; tier: Tier; cmd: string[]; note: string };
 const ROOT = join(__dirname, '..');
 const TSX = join(ROOT, 'node_modules', '.bin', 'tsx');
 const TSC = join(ROOT, 'node_modules', '.bin', 'tsc');
+const KNIP = join(ROOT, 'node_modules', '.bin', 'knip');
 const tsx = (file: string): string[] => [TSX, `scripts/${file}`];
 
 /** Bütün denetimler. Yeni bir betik buraya ve package.json'a (`check:<ad>`) tek satır. */
 const JOBS: Job[] = [
-  { name: 'types', tier: 'fast', cmd: [TSC, '--noEmit'], note: 'tsc --noEmit' },
+  { name: 'types', tier: 'fast', cmd: [TSC, '--noEmit'], note: 'tsc --noEmit (noUnusedLocals açık)' },
+  { name: 'dead', tier: 'fast', cmd: [KNIP, '--no-progress'], note: 'ölü kod: kullanılmayan dosya, dışa aktarım, bağımlılık (knip)' },
   // Uzun sürenler önce: paralel havuz böyle daha erken boşalır.
   { name: 'frames', tier: 'fast', cmd: tsx('frame-check.ts'), note: 'durum akışı (delta kodlama)' },
   { name: 'maps', tier: 'fast', cmd: tsx('map-check.ts'), note: 'kat üreticisi, düzenler' },
@@ -52,6 +54,7 @@ const JOBS: Job[] = [
   { name: 'camera', tier: 'fast', cmd: tsx('camera-check.ts'), note: 'kamera çerçevesi, kalite kademesi' },
   { name: 'shop', tier: 'fast', cmd: tsx('shop-check.ts'), note: 'dükkân' },
   { name: 'keybind', tier: 'fast', cmd: tsx('keybind-check.ts'), note: 'tuş atamaları, klavye düzenleri' },
+  { name: 'docs', tier: 'fast', cmd: tsx('docs-check.ts'), note: 'CLAUDE.md / kurallar / skill atıfları koda uyuyor' },
   // Yavaş benzetimler: dengeye dokununca ve yayından önce.
   { name: 'bots', tier: 'slow', cmd: tsx('bot-check.ts'), note: 'bot yoldaşlar + denge koşuları' },
   { name: 'bossfight', tier: 'slow', cmd: tsx('bossfight-sim.ts'), note: 'gerçek GameRoom boss dövüşleri' },
@@ -73,7 +76,7 @@ function run(job: Job, env: NodeJS.ProcessEnv): Promise<Result> {
     child.on('close', (code) => {
       const ok = code === 0;
       const last = output.trimEnd().split('\n').reverse().find((l) => /^(PASS|FAIL) /.test(l));
-      const count = last?.match(/— (.*)$/)?.[1] ?? (job.name === 'types' ? (ok ? 'tip hatası yok' : 'tip hatası') : `çıkış kodu ${code}`);
+      const count = last?.match(/— (.*)$/)?.[1] ?? (job.name === 'types' ? (ok ? 'tip hatası yok' : 'tip hatası') : job.name === 'dead' ? (ok ? 'ölü kod yok' : 'ölü kod var') : `çıkış kodu ${code}`);
       resolve({ job, ok, seconds: (Date.now() - started) / 1000, summary: count, output });
     });
   });

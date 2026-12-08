@@ -138,6 +138,3 @@ export function floorTheme(floor: number): FloorTheme {
   // Sonsuz Derinlik'te 10'dan sonraki katlar temayı baştan dolaşır.
   return THEMES[floor] ?? THEMES[themeFloorOf(floor)] ?? FALLBACK;
 }
-
-/** Toplam kat sayısı — tema tablosunun boyutundan türetilir. */
-export const THEMED_FLOOR_COUNT = Object.keys(THEMES).length;

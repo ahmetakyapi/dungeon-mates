@@ -67,7 +67,6 @@ import {
   inArea,
   inRoomRect,
   memoryTileAt,
-  mirrorAt,
   puzzleDamage,
   puzzleTier,
   spikeState,
@@ -469,7 +468,7 @@ export class PuzzleDirector {
    * geri itilir; aynı yöne BLOCK_PUSH_TICKS boyunca iterse blok bir karo kayar.
    */
   private blockCollision(run: Run): void {
-    const { l, s } = run;
+    const { s } = run;
     const b = s.blocks;
     if (!b) return;
     let pushed = false;

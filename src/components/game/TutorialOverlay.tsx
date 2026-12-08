@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { CLASS_ORDER, CLASS_ROLES, CLASS_SKILLS, CLASS_STATS, STORY_BOSS_FLOORS, STORY_FLOORS, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import { BoundKey, Button, KeyHint, Modal, Panel, Icon, CLASS_ICON, type IconName } from './ui';
-import { keyLabel, movementKeys } from '@/game/input/keybindings';
+import { movementKeys } from '@/game/input/keybindings';
 import { useKeyBindings } from '@/hooks/useKeyBinding';
 
 const AUTO_SKIP_MS = 30_000;

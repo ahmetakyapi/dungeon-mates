@@ -87,10 +87,6 @@ export const FLOOR_MODIFIERS: Record<FloorModifierId, FloorModifier> = {
 export const ROLLABLE_MODIFIER_IDS: readonly FloorModifierId[] = (Object.keys(FLOOR_MODIFIERS) as FloorModifierId[])
   .filter((id) => FLOOR_MODIFIERS[id].kind !== 'mutator');
 
-export function isFloorModifierId(value: unknown): value is FloorModifierId {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(FLOOR_MODIFIERS, value);
-}
-
 /** Sayısal etkiler tek yerde: sunucu bunları okuyor, arayüz açıklamayı. */
 export const MODIFIER_EFFECTS = {
   glassCannonPlayerDamage: 1.45,

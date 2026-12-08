@@ -19,8 +19,3 @@ export function publishState(state: GameState): void {
   stateFeed.state = state;
   stateFeed.arrivedAt = performance.now();
 }
-
-export function clearStateFeed(): void {
-  stateFeed.state = null;
-  stateFeed.arrivedAt = 0;
-}

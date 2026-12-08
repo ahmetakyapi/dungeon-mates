@@ -565,6 +565,7 @@ const PRED_IMPACT_MAX = 4;
 
 const PERF_SECTIONS = ['update', 'tiles', 'light', 'ground-fx', 'monsters', 'players', 'fx', 'fog', 'particles', 'overlay', 'post', 'blit', 'text', 'hero-overlay'] as const;
 
+/** @public Loaded with a dynamic import in useGameLoop. */
 export class GameRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -585,7 +586,6 @@ export class GameRenderer {
   private emitClock = 0;
   /** True on frames where the fixed 60 Hz emitter clock ticked. */
   private emit60 = false;
-  private lastTime = 0;
   private firstRender = true;
   // [camera-guide] in-world guidance (objective chevron, door glints, aggro pops, teammate arrows)
   private readonly guide = new GameGuide();
@@ -605,10 +605,6 @@ export class GameRenderer {
   private readonly governor: QualityGovernor;
 
   // Fog cache
-  private fogCacheCanvas: HTMLCanvasElement | null = null;
-  private fogCacheCtx: CanvasRenderingContext2D | null = null;
-  private fogCachePlayerTileX = -1;
-  private fogCachePlayerTileY = -1;
   private fogCacheDirty = true;
   /** [room-light] Flood-fill scratch (sized to the dungeon on first use) and its generation stamp. */
   private roomFillQueue = new Int32Array(0);
@@ -703,7 +699,6 @@ export class GameRenderer {
   // Cached vignette canvases (avoid creating gradients every frame)
   private vignetteCanvas: HTMLCanvasElement | null = null;
   private redVignetteCanvas: HTMLCanvasElement | null = null;
-  private lastRedVignetteIntensity = -1;
 
   // Cleanup counter to avoid checking prevHp/prevEntityPositions every frame
   private entityCleanupCounter = 0;
@@ -748,7 +743,6 @@ export class GameRenderer {
 
   // Boss room entrance effect
   private bossEntranceFlash = 0;
-  private bossEntranceShake = false;
 
   // Loot pickup flash
   private lootFlashAlpha = 0;
@@ -758,8 +752,6 @@ export class GameRenderer {
   private currentVisionRadius = VISION_RADIUS;
 
   // Fog noise animation timer
-  private fogNoiseTimer = 0;
-  private fogNoiseCanvas: HTMLCanvasElement | null = null;
 
   // Freeze frame (hitstop) system
   private freezeFrameMs = 0;
@@ -886,7 +878,6 @@ export class GameRenderer {
   })();
 
   // Ambient floor theme — computed per floor for themed atmosphere
-  private ambientThemeFloor = -1;
 
   // Reusable light source object for nearest-torch calc (avoids allocation)
   private readonly _lightSrc: { dx: number; dy: number; strength: number } = { dx: 0, dy: 0, strength: 0 };
@@ -1822,7 +1813,6 @@ export class GameRenderer {
     this.frameSerial++;
     this.fogDt = dt;
     const nowSec = now / 1000;
-    this.lastTime = nowSec;
     this.nowMs = now;
     this.localIdForFx = localPlayerId;
     {
@@ -1952,7 +1942,7 @@ export class GameRenderer {
       if (!frozenFrame) {
         this.predictOk = this.predict.update(localPlayer, state.tick, state.dungeon.tiles, this.lastArrivedAt, now, dt * 1000);
       }
-      this.camera.follow(this.predictOk ? this.predict.out : (this.prevEntityPositions.get(localPlayerId) ?? localPlayer.position), localPlayer.facing);
+      this.camera.follow(this.predictOk ? this.predict.out : (this.prevEntityPositions.get(localPlayerId) ?? localPlayer.position));
       this.camera.setAim(this.aimAngle);
       const lpx = localPlayer.position.x, lpy = localPlayer.position.y;
       for (let i = 0; i < playersArr.length; i++) {
@@ -2007,7 +1997,6 @@ export class GameRenderer {
       this.camera.enterBossRoom();
       // Boss entrance: red flash + a slow push-in on the arena
       this.bossEntranceFlash = 0.5;
-      this.bossEntranceShake = true;
       this.camera.beat('reveal');
       this.camera.shake(4, 360);
       if (QUALITY_PRESETS[this.quality].particles) {
@@ -5696,11 +5685,6 @@ export class GameRenderer {
       if (!p.alive) continue;
       fogHash = (Math.imul(fogHash, 1000003) ^ (Math.floor(p.position.x) * 4099 + Math.floor(p.position.y) + i * 7919 * 4099)) | 0;
     }
-    const localPlayer = state.players[localPlayerId];
-    if (localPlayer) {
-      this.fogCachePlayerTileX = Math.floor(localPlayer.position.x);
-      this.fogCachePlayerTileY = Math.floor(localPlayer.position.y);
-    }
     if (!this.fogCacheDirty && fogHash === this._fogHash && state.dungeon.tiles === this.fogTilesRef) return;
     this._fogHash = fogHash;
     this.fogTilesRef = state.dungeon.tiles;
@@ -7046,12 +7030,9 @@ export class GameRenderer {
     this.damageNumbers.length = 0;
     this.prevHp.clear();
     this.prevEntityPositions.clear();
-    this.fogCacheCanvas = null;
-    this.fogCacheCtx = null;
     this.fogGradientCanvas = null;
     this.visionFalloffCanvas = null;
     this.grainCanvas = null;
-    this.fogNoiseCanvas = null;
     this.torchPositions = [];
     this.clearDecorations();
   }

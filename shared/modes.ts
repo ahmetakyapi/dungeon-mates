@@ -264,8 +264,3 @@ export function floorProgress(mode: GameModeId, floor: number): { step: number; 
 export function runDepth(mode: GameModeId, floor: number): number {
   return mode === 'bossrush' ? Math.max(1, bossRushStage(floor)) : floor;
 }
-
-/** Kat ilerlemesi olan (kat kat inilen) modlar; Kuşatma tek meydandır. */
-export function hasFloors(mode: GameModeId): boolean {
-  return mode !== 'horde';
-}

@@ -472,15 +472,6 @@ export function unlockedMarks(state: ChallengeState): MarkId[] {
   return MARK_UNLOCKS.filter((c) => unlockMet(state, c.unlock)).map((c) => c.id);
 }
 
-export function markRequirement(id: MarkId): string {
-  const c = MARK_UNLOCKS.find((x) => x.id === id);
-  if (!c) return '';
-  if (c.unlock.kind === 'rank') return `Rütbe seviyesi ${c.unlock.level}`;
-  const unlockId = c.unlock.id;
-  const a = ACHIEVEMENTS.find((x) => x.id === unlockId);
-  return a ? `Başarım: ${a.title}` : 'Başarım';
-}
-
 export const RANK_REWARDS: readonly RankReward[] = (() => {
   const out: RankReward[] = [{ level: START_BOON_RANK, kind: 'start_boon', label: 'Başlangıç Lütfu: sefer başında tılsım seçimi' }];
   for (const c of MARK_UNLOCKS) {

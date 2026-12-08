@@ -48,7 +48,6 @@ const CLAMP: ReadonlyArray<readonly [number, number]> = [
 ];
 
 const FAMILY_BODY = 0;
-const FAMILY_DISPLAY = 1;
 /**
  * Which face each kind uses. Everything speaks the menus' sans (Space
  * Grotesk): numbers and combat words in a heavy cut, so a hit reads as the

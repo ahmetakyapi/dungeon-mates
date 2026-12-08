@@ -46,10 +46,6 @@ export type CurseLoadout = Partial<Record<CurseId, number>>;
 
 export const MAX_HEAT = CURSE_ORDER.reduce((sum, id) => sum + CURSES[id].maxRank * CURSES[id].heat, 0);
 
-export function isCurseId(value: unknown): value is CurseId {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(CURSES, value);
-}
-
 /** İstemciden gelen yükü temizle: bilinmeyen anahtar yok, kademe 0..max tam sayı. */
 export function sanitizeCurses(raw: unknown): CurseLoadout {
   const out: CurseLoadout = {};

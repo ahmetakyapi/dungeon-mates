@@ -31,7 +31,7 @@
 // Allocation-free per frame.
 // ==========================================
 
-import type { Vec2, Direction } from '../../../shared/types';
+import type { Vec2 } from '../../../shared/types';
 import { TILE_SIZE, DUNGEON_WIDTH, DUNGEON_HEIGHT } from '../../../shared/types';
 import { hudBand } from './hudBand';
 
@@ -162,7 +162,6 @@ export class Camera {
   private lookY = 0;
   private aimAngle = 0;
   private aimOn = false;
-  private playerFacing: Direction = 'down';
 
   // Framing points (teammates, boss), world px
   private readonly frameX = new Float32Array(MAX_FRAME);
@@ -206,7 +205,6 @@ export class Camera {
   // Punch + shake
   private punchX = 0;
   private punchY = 0;
-  private punchDecay = 0;
   /** [smooth-shake] The punch is a damped spring: an impulse sets its velocity. */
   private punchVX = 0;
   private punchVY = 0;
@@ -457,16 +455,12 @@ export class Camera {
   // ===== per-frame inputs =====
 
   /** Follow the local hero (tile coords). */
-  follow(target: Vec2, facing?: Direction): void {
+  follow(target: Vec2): void {
     this.fx = target.x * T;
     this.fy = target.y * T;
     this.hasFocus = true;
-    if (facing) this.playerFacing = facing;
   }
 
-  setFacing(facing: Direction): void {
-    this.playerFacing = facing;
-  }
 
   /** Manual aim angle (radians) or null for auto-aim. */
   setAim(angle: number | null): void {
@@ -854,7 +848,6 @@ export class Camera {
     const v0 = amount * Math.E * PUNCH_W * PUNCH_PEAK;
     this.punchVX = dirX * v0;
     this.punchVY = dirY * v0;
-    this.punchDecay = decayRate;
   }
 
   punchHit(dirX: number, dirY: number, strength = 2): void {

@@ -16,7 +16,7 @@ import type { Player } from './entities/Player';
 import {
   type DungeonRoom, type GameModeId, type LootType, type MonsterType, type TileType, type Vec2,
   type FloorEventId, type RunPropState, type RunPropKind, type RunEventsState, type RunEventPayload,
-  type MerchantOutcome, type TrialVariant,
+  type TrialVariant,
   FLOOR_EVENTS, FLOOR_EVENT_ORDER, FLOOR_EVENT_CHANCE, RUN_PROP_CHANCE, MAX_PROPS_PER_FLOOR,
   GOBLIN_CHANCE, GOBLIN_DELAY_MIN_TICKS, GOBLIN_DELAY_MAX_TICKS, GOBLIN_LIFETIME_TICKS, GOBLIN_HP_MULT,
   GOBLIN_SPEED, GOBLIN_SPILL_STEP, GOBLIN_JACKPOT_MULT, MERCHANT_MAX_SPINS, MERCHANT_OUTCOMES, TRIAL_INFO,

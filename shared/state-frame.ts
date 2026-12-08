@@ -67,7 +67,6 @@ export type StateFrame = {
   d?: StateDelta;
 };
 
-const isObj = (v: Json): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Deep equality for JSON values; `undefined` fields count as absent. */
 export function jsonEqual(a: Json, b: Json): boolean {

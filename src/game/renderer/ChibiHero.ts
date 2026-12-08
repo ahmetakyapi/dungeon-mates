@@ -66,8 +66,6 @@ export const newPose = (): ChibiPose => ({
 
 /** Baş merkezi (yerden), yarıçaplar. */
 const HEAD_Y = -69;
-const HEAD_RX = 26.5;
-const HEAD_RY = 24;
 const SHOULDER_Y = -43;
 const HIP_Y = -17;
 /** İç çizgi kalınlığı (dış konturdan ince). Dış kontur pişirmede ayrıca eklenir. */
@@ -157,11 +155,6 @@ const LOOKS: Readonly<Record<PlayerClass, Look>> = {
     boot: '#5a3e2c', bootS: '#36241a', bootL: '#8a6448', bootCuff: '#f0c058',
     back: '#f4b84a', backS: '#c98426', robe: false, spark: '#c9ff7a', line: '#3a2616',
   },
-};
-
-export const CHIBI_SPARK: Readonly<Record<PlayerClass, string>> = {
-  warrior: LOOKS.warrior.spark, mage: LOOKS.mage.spark, archer: LOOKS.archer.spark,
-  healer: LOOKS.healer.spark, rogue: LOOKS.rogue.spark, alchemist: LOOKS.alchemist.spark,
 };
 
 // ---------- Yol yardımcıları ----------
@@ -1513,9 +1506,6 @@ const SKINS: Readonly<Record<PlayerClass, readonly Skin[]>> = {
   ],
 };
 
-/** Bir sınıfın çizilebilen görünüm sayısı. */
-export const chibiSkinCount = (cls: PlayerClass): number => SKINS[cls].length;
-
 let skinAcc: Accessory = 'none';
 const appliedSkin: Record<PlayerClass, number> = { warrior: 0, mage: 0, archer: 0, healer: 0, rogue: 0, alchemist: 0 };
 
@@ -1529,11 +1519,6 @@ export function applyChibiSkin(cls: PlayerClass, i: number): void {
   appliedSkin[cls] = idx;
   Object.assign(LOOKS[cls], BASE_LOOK[cls], sk.look ?? {});
   Object.assign(CLASS_PAL[cls], BASE_PAL[cls], sk.art ?? {});
-}
-
-/** Görünümün kıvılcım rengi (vuruş efektleri, landing). */
-export function chibiSkinSpark(cls: PlayerClass, i: number): string {
-  return SKINS[cls][i]?.look?.spark ?? BASE_LOOK[cls].spark;
 }
 
 /** Aksesuarın baş içindeki yeri (baş merkezli tb): ön x, y, yan x, y. Arka görünüm önün aynası. */
@@ -2666,9 +2651,6 @@ export function drawChibiDowned(ctx: Ctx, cls: PlayerClass, kind: WeaponKind): v
   drawWeapon(ctx, kind, false, false);
   ctx.restore();
 }
-
-/** Başın kadrajı için: baş merkezi ve yarıçaplar. */
-export const CHIBI_HEAD = { y: HEAD_Y, rx: HEAD_RX, ry: HEAD_RY } as const;
 
 /**
  * Doğrulama (tuval gerektirmez, `check:classes` çalıştırır): her sınıfın

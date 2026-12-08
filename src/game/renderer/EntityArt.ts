@@ -195,10 +195,6 @@ export function initEntityArt(): void {
   for (const type in MONSTER_STATS) load(`mon_${type}`);
 }
 
-export function entityArtEnabled(): boolean {
-  return enabled;
-}
-
 /**
  * Draw an illustrated character standing on (cx, footY), `height` logical
  * pixels tall. Returns false when there is no image for it (yet).
@@ -920,19 +916,6 @@ function drawSolvedNow(ctx: CanvasRenderingContext2D, P: ArtPose): void {
   ctx.restore();
   ctx.globalAlpha = prevAlpha;
   ctx.imageSmoothingEnabled = smooth;
-}
-
-/**
- * Posed draw of a painted monster: solve + draw in one call (no shadow).
- * Returns false when there is no image (yet).
- */
-export function drawEntityArtPosed(
-  ctx: CanvasRenderingContext2D, key: string, cx: number, footY: number, height: number,
-  moving: boolean, attacking: boolean, faceLeft: boolean, seed: number, P: ArtPose,
-): boolean {
-  if (!solveArtPose(key, cx, footY, height, moving, attacking, faceLeft, seed, P)) return false;
-  drawSolvedArt(ctx, P);
-  return true;
 }
 
 function overlay(ctx: CanvasRenderingContext2D, token: Token, color: string, a: number): void {

@@ -3,7 +3,6 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { SkillIconName } from '@/game/ui/skillIcons';
 import { Icon, SkillIcon, type IconName } from '../ui';
-import { isBound } from '@/lib/keybind-store';
 
 /**
  * One slot of the action bar. The bar is plain data — to add an action (a

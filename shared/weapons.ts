@@ -341,13 +341,6 @@ export function weaponShopCost(def: WeaponDef, floor: number): number {
   return r.cost + Math.max(1, floor) * r.costPerFloor;
 }
 
-/** Çarpanı "+%45" / "−%10" biçiminde yazar; 1 ise boş döner. */
-export function formatWeaponMult(mult: number): string {
-  const pct = Math.round((mult - 1) * 100);
-  if (pct === 0) return '';
-  return pct > 0 ? `+%${pct}` : `−%${-pct}`;
-}
-
 /**
  * Düşecek silahı seç: yalnız takımdaki sınıfların, varsayılan olmayan silahları.
  * `exclude` (kuşanılmış ya da zaten yerde duran kimlikler) elenir; aday kalmazsa

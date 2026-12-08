@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "scripts/*.{ts,mjs}",
+    "src/app/**/{page,layout,route,opengraph-image,twitter-image,manifest,not-found,error}.{ts,tsx}"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "server/**/*.ts", "shared/**/*.ts", "scripts/**/*.{ts,mjs}"],
+  "ignoreExportsUsedInFile": true
+}

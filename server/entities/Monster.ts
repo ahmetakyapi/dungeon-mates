@@ -3,7 +3,6 @@ import {
   MonsterState,
   MonsterType,
   Vec2,
-  Direction,
   TileType,
   DamageType,
   MONSTER_STATS,
@@ -32,8 +31,6 @@ import {
   ARMORED_DEFENSE_MULT,
   SWIFT_SPEED_MULT,
   SUMMONER_COOLDOWN_TICKS,
-  DUNGEON_WIDTH,
-  DUNGEON_HEIGHT,
   ELITE_AFFIX_POOL,
   MOLTEN_TRAIL_INTERVAL,
   MOLTEN_TRAIL_RADIUS,
@@ -66,7 +63,6 @@ import {
   FLEE_TUNING,
   PARTY_SCALE,
   BOSS_PARTY_ATTACK,
-  isMiniBoss,
   BOSS_FLOOR_HP,
   BOSS_FLOOR_ATTACK,
   PARTY_SCALE_BY_FLOOR,
@@ -94,7 +90,6 @@ import {
   type HookPull,
   resolvePendingAoe,
   DETECTION_RANGE,
-  ATTACK_RANGE,
   advanceAttack,
   endAttack,
   SPIDER_WEB_COOLDOWN,
@@ -119,9 +114,6 @@ import {
 } from './MonsterAI';
 
 import {
-  BOSS_CHARGE_RANGE,
-  BOSS_CHARGE_SPEED_MULT,
-  BOSS_CHARGE_DURATION,
   BOSS_SUMMON_COOLDOWN,
   NOVA_COOLDOWN,
   FORGE_SLAM_COOLDOWN,

@@ -21,7 +21,6 @@ import { StartBoonToggle } from '@/components/game/floors/StartBoonToggle';
 import { setStartBoonPref, startBoonPref } from '@/lib/hints';
 import { loadChallenges } from '@/lib/challenge-store';
 import { useHudWindowOpen } from '@/lib/hud-windows';
-import { PlayerTitle } from '@/components/game/challenges/PlayerTitle';
 import { ClassSelect } from '@/components/game/ClassSelect';
 import { LoadingScreen } from '@/components/game/LoadingScreen';
 import { WaitingScreen } from '@/components/game/WaitingScreen';
@@ -43,7 +42,7 @@ import { EventBanner } from '@/components/game/hud/EventBanner';
 import { FloorNotes } from '@/components/game/hud/FloorNotes';
 import { PathChoice } from '@/components/game/floors/PathChoice';
 import { BuildSheet } from '@/components/game/BuildSheet';
-import { Button, Chip, Panel, Icon, Screen, CLASS_ICON } from '@/components/game/ui';
+import { Panel, Icon } from '@/components/game/ui';
 import { GameErrorBoundary } from '@/components/game/ErrorBoundary';
 import { JoinPrompt } from '@/components/game/JoinPrompt';
 import { useTransitionRouter } from '@/components/fx/PageTransition';
@@ -205,7 +204,6 @@ function GamePage() {
     monsterKillEvents,
     roomClearedEvents,
     playerDiedEvents,
-    floorCompleteEvent,
     lootPickupEvents,
     lootPickupSeq,
     monsterKillSeq,
@@ -412,7 +410,7 @@ function GamePage() {
     [phase, sendInput, inputBlocked],
   );
 
-  const { fps, isTouchDevice, setTouchCooldowns, setTouchInteractVisible, setTouchDodgeState, setTouchPlayerHp, rendererRef } = useGameLoop({
+  const { fps, isTouchDevice, setTouchCooldowns, setTouchInteractVisible, setTouchDodgeState, rendererRef } = useGameLoop({
     canvasRef,
     gameState,
     localPlayerId: playerId,
@@ -840,11 +838,6 @@ function GamePage() {
     }
     setTouchInteractVisible(near);
   }, [isTouchDevice, localPlayer?.position.x, localPlayer?.position.y, localPlayer?.class, localPlayer?.alive, localPlayer?.ghost, gameState?.dungeon.tiles, gameState?.loot, gameState?.players, gameState?.coop, setTouchInteractVisible]);
-
-  useEffect(() => {
-    if (!isTouchDevice || !localPlayer) return;
-    setTouchPlayerHp(localPlayer.hp, localPlayer.maxHp);
-  }, [isTouchDevice, localPlayer?.hp, localPlayer?.maxHp, setTouchPlayerHp]);
 
   // The server may be asleep: poke it alongside the socket (the wait screen
   // reads how long it has been waking, from the landing page on).

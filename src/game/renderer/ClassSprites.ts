@@ -6,7 +6,7 @@
 // asit / karışım alanları. Hepsi saf çizimdir: durum tutmaz, allocate etmez.
 // ==========================================
 
-import type { Direction, GroundZoneState } from '../../../shared/types';
+import type { GroundZoneState } from '../../../shared/types';
 import { TILE_SIZE } from '../../../shared/types';
 
 const px = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void => {

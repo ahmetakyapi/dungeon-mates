@@ -466,7 +466,6 @@ let skinIdx = 0;
 export function setHeroSkin(i: number): void {
   skinIdx = i > 0 && i < MAX_COSMETICS_PER_CLASS ? i | 0 : 0;
 }
-export const heroSkin = (): number => skinIdx;
 
 /**
  * Önbellekteki kareyi döndürür, yoksa pişirir. `phase` 0..7:

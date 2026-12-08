@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  motion, useInView, useScroll, useTransform,
+  motion, useInView, useScroll,
   type MotionValue,
 } from 'framer-motion';
 import { useReducedMotionSafe } from './useReducedMotionSafe';
@@ -31,7 +31,6 @@ import {
  */
 
 export const EASE = [0.22, 1, 0.36, 1] as const;
-export const DUR = { quick: 0.28, base: 0.72, slow: 1.1 } as const;
 
 /**
  * Once, as soon as the block's top is a little way into the viewport: it is
@@ -200,20 +199,4 @@ export function useSettle(ref: RefObject<HTMLElement>, p: MotionValue<number>, w
       window.removeEventListener('touchend', up);
     };
   }, [ref, p, windows, reduce]);
-}
-
-/** 0→1 across [from, to] of a scene, clamped. */
-export function useWindow(p: MotionValue<number>, from: number, to: number): MotionValue<number> {
-  return useTransform(p, [from, to], [0, 1], { clamp: true });
-}
-
-/**
- * Fades something in over [a, b] and out over [c, d] of a scene, rising as it
- * comes and lifting as it goes. Returns style-ready motion values.
- */
-export function useBeat(p: MotionValue<number>, a: number, b: number, c = 2, d = 2, rise = 28) {
-  const inputs = c >= 1 ? [a, b] : [a, b, c, d];
-  const opacity = useTransform(p, inputs, c >= 1 ? [0, 1] : [0, 1, 1, 0]);
-  const y = useTransform(p, inputs, c >= 1 ? [rise, 0] : [rise, 0, 0, -rise]);
-  return { opacity, y };
 }

@@ -4,7 +4,6 @@ import {
   ProjectileState,
   Vec2,
   TileType,
-  TILE_SIZE,
   TICK_RATE,
   type DamageType,
   type WeaponDef,

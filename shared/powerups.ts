@@ -100,10 +100,6 @@ export type PowerOrbState = {
 /** Oyuncunun etkin takviyeleri: kalan tick. */
 export type PlayerPowers = Partial<Record<PowerUpId, number>>;
 
-export function isPowerUpId(v: unknown): v is PowerUpId {
-  return typeof v === 'string' && v in POWER_UPS;
-}
-
 /** Ağırlıklı seçim; `roll` 0..1 (sunucu `Math.random`, denetim betiği sabit değer verir). */
 export function pickPowerUp(roll: number): PowerUpId {
   let total = 0;

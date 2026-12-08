@@ -47,12 +47,6 @@ const TOAST_COLOR: Record<ToastTone, string> = {
 
 let toastIdCounter = 0;
 
-export type HUDEvent =
-  | { type: 'room_cleared'; roomId: number }
-  | { type: 'level_up'; level: number }
-  | { type: 'loot_pickup'; lootType: string; value: number }
-  | { type: 'monster_killed'; playerName: string; playerClass: string; monsterName: string; xp: number };
-
 function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());

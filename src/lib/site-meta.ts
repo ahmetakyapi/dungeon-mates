@@ -13,7 +13,6 @@ import {
 
 export const SITE_URL = 'https://dungeon-mates.vercel.app';
 export const SITE_NAME = 'Dungeon Mates';
-export const SITE_HOST = 'dungeon-mates.vercel.app';
 
 /** The "Derinlik" palette (src/styles/landing.css) for icons, cards and the manifest. */
 export const BRAND = {

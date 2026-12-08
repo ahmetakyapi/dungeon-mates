@@ -709,7 +709,6 @@ function addBlock(build: ComputedBuild, block: RelicEffectBlock, times = 1): voi
  * Etikete bağlanmak (odaklı build) dağınık toplamaktan belirgin güçlü olsun diye.
  */
 export const SET_DEPTH_PER_EXTRA = 1;
-export const SET_DEPTH_NOTE = 'Üçten fazla tılsımda her fazlası üçlü bonusu bir kez daha verir';
 
 /** Bir bonusun sayısal kısmını `scale` kadar ekler (açık/kapalı etkiler ve kalkan değişmez: derinlik hasar ödülüdür). */
 function addScaledBlock(build: ComputedBuild, block: RelicEffectBlock, scale: number): void {

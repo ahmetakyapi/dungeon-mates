@@ -25,7 +25,6 @@ import {
   MIN_PLAYERS_TO_START,
   MONSTER_STATS,
   LOOT_TABLE,
-  SHOP_ITEMS,
   rollShopStock,
   rerollCost,
   FLOOR_MODIFIERS,
@@ -306,7 +305,6 @@ export class GameRoom {
   /** Next tick each player may take lava damage on — see applyHazardTile. */
   private readonly lavaTickAt: Map<string, number> = new Map();
   /** Reused per tick: who is currently being revived. Avoids a per-tick Set. */
-  private readonly _reviveTargets: Set<string> = new Set();
   private gameLoopTimer: ReturnType<typeof setInterval> | null;
   /** Solo pause (handlePause): the socket that paused, and when. */
   private pausedBy: string | null = null;

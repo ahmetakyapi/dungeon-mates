@@ -543,7 +543,6 @@ export class GameGuide {
    */
   renderChevron(ctx: CanvasRenderingContext2D, local: PlayerState | undefined, rx: number, ry: number, camX: number, camY: number): void {
     if (this.objKind === OBJ_NONE) return;
-    const t = this.time;
     const color = OBJ_COLOR[this.objKind];
     // --- chevron at the hero's feet ---
     if (local && local.alive && this.chevAlpha > 0.02) {
@@ -677,7 +676,6 @@ export class GameGuide {
     const a = this.edgeA;
     const color = OBJ_COLOR[this.objKind];
     const alpha = this.edgeAlpha * heroFade;
-    const t = this.time;
     // Arrow nub.
     ctx.save();
     ctx.translate(ex, ey);

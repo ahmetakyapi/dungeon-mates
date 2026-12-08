@@ -5,7 +5,7 @@
 
 import { itemSprite } from './ItemArt';
 import type { Direction, PlayerClass, MonsterType, TileType, LootType, ProjectileState } from '../../../shared/types';
-import { CLASS_STATS, MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
+import { MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
 import type { FloorTheme } from '../../../shared/types';
 import { drawSparkBolt } from './WeaponFx';
 import { glowSprite } from './WorldFx';
@@ -44,10 +44,6 @@ const lighten = (hex: string, amount: number): string => {
   return `rgb(${Math.min(255, Math.floor(r + (255 - r) * amount))},${Math.min(255, Math.floor(g + (255 - g) * amount))},${Math.min(255, Math.floor(b + (255 - b) * amount))})`;
 };
 
-const withAlpha = (hex: string, alpha: number): string => {
-  const [r, g, b] = hexToRgb(hex);
-  return `rgba(${r},${g},${b},${alpha})`;
-};
 
 // Pixel helper: draws a filled rect at pixel-art scale
 import {
@@ -292,8 +288,6 @@ const getCachedSprite = (
 // --- Walk animation offsets ---
 const WALK_OFFSETS = [0, -1, 0, 1] as const;
 
-// --- 4-frame smooth leg alternation offsets ---
-const LEG_CYCLE = [0, 1, 2, 1] as const; // smooth stride: neutral, forward, full, back
 
 export class SpriteRenderer {
   private readonly hitFlashTimers: Map<string, number> = new Map();
@@ -1902,7 +1896,6 @@ export class SpriteRenderer {
     px(ctx, bx + 30, by + 13 + pulse, 3, 5, '#292524');
 
     // Flaming sword (left or right based on facing)
-    const swordSide = facingRight ? 1 : -1;
     const sx = facingRight ? bx + 33 : bx + 3;
     // Blade
     px(ctx, sx, by + 4 + pulse, 2, 20, '#78350f');
@@ -2211,7 +2204,6 @@ export class SpriteRenderer {
   private drawRat(ctx: CanvasRenderingContext2D, x: number, y: number, facing: Direction, frame: number): void {
     // size 0.5 = ~8x8 pixels
     const facingRight = facing === 'right' || facing === 'down';
-    const dir = facingRight ? 1 : -1;
     // Rapid leg animation (double speed)
     const legFrame = (frame * 2) % 4;
     const legOff = legFrame % 2;
@@ -3912,12 +3904,6 @@ export class SpriteRenderer {
     // no-op: handled at cache-bake time
   }
 
-  /** Simple outline helper -- draws black border rect */
-  private drawOutline(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, _color: string): void {
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  }
 }
 
 /** [skill-fx] Kalkan Duvarı kubbesi; (cx, cy) figürün ortası, `t` ms. Bellek ayırmaz. */

@@ -602,20 +602,6 @@ export function epilogueFilmFor(solo: boolean): CinemaFilm {
   return solo ? EPILOGUE_FILM_SOLO : EPILOGUE_FILM;
 }
 
-/**
- * Oyuncunun neden indiği.
- *
- * Bir bahane değil, bir bağ: kahramanlar şehrin kapılarını dışarıdan
- * mühürleyenlerin soyundan geliyor (içeriden sürgüyü kapı bekçisi çekti) ve
- * ateş yalnızca onlara sesleniyor. Aşağıya inmelerinin sebebi cesaret değil,
- * duyabiliyor olmaları.
- */
-export const CALLING: readonly string[] = [
-  'Sen kapıları dışarıdan mühürleyenlerin soyundansın.',
-  'Ateş, mührün izini taşıyanlara seslenir. Altı yüz yıl sustu.',
-  'Geçen hafta yeniden konuştu. Ve biri sürgüleri açtı.',
-];
-
 /** Sınıfların Zephara'daki adı ve soyu: sınıf seçiminde adın altında. */
 export const CLASS_LORE: Readonly<Record<PlayerClass, { epithet: string; line: string }>> = {
   warrior: { epithet: 'Kapı Eri', line: 'Soyu yedi kapının önünde nöbet tuttu. Kapı açılınca ilk o girer.' },

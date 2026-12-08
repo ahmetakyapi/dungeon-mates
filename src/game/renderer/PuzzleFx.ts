@@ -580,7 +580,6 @@ function drawSpikes(
   ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: PuzzleState, tiles: TileType[][],
   e: number, camX: number, camY: number, frame: number,
 ): void {
-  const strips = l.strips ?? [];
   const active = s.status === PUZZLE_ACTIVE;
   for (let y = l.ry; y < l.ry + l.rh; y++) {
     for (let x = l.rx; x < l.rx + l.rw; x++) {

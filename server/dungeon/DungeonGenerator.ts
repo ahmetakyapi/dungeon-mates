@@ -470,19 +470,6 @@ export class DungeonGenerator {
     return edges;
   }
 
-  private farthestRoomFrom(idx: number): number {
-    const from = this.rooms[idx];
-    let best = idx;
-    let bestD = -1;
-    for (let i = 0; i < this.rooms.length; i++) {
-      if (i === idx) continue;
-      const dx = this.rooms[i].centerX - from.centerX;
-      const dy = this.rooms[i].centerY - from.centerY;
-      const d = dx * dx + dy * dy;
-      if (d > bestD) { bestD = d; best = i; }
-    }
-    return best;
-  }
 
   /** Index of the smallest room — a sensible place to start a floor. */
   private smallestRoom(): number {

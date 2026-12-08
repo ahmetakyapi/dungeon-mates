@@ -27,6 +27,7 @@
     "check:core": "tsx scripts/core-check.ts",
     "check:crowd": "tsx scripts/crowd-check.ts",
     "check:decals": "tsx scripts/decal-check.ts",
+    "check:docs": "tsx scripts/docs-check.ts",
     "check:enemies": "tsx scripts/enemy-check.ts",
     "check:events": "tsx scripts/event-check.ts",
     "check:floors": "tsx scripts/floor-check.ts",
@@ -44,6 +45,7 @@
     "check:shop": "tsx scripts/shop-check.ts",
     "check:smoke": "tsx scripts/smoke.mjs",
     "check:types": "tsc --noEmit",
+    "check:dead": "knip --no-progress",
     "check:weapons": "tsx scripts/weapon-check.ts",
     "build:bench": "NEXT_PUBLIC_WS_URL=http://localhost:3411 next build",
     "bench": "node scripts/perf-bench.mjs"
@@ -70,7 +72,10 @@
     "@types/react-dom": "^18.3.0",
     "autoprefixer": "^10.4.0",
     "concurrently": "^8.2.0",
+    "esbuild": "^0.27.4",
+    "knip": "^5.88.1",
     "postcss": "^8.4.0",
+    "source-map-js": "^1.2.1",
     "tsx": "^4.7.0",
     "typescript": "^5.4.0"
   },

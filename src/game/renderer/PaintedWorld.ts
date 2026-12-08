@@ -50,10 +50,6 @@ export function loadPaintedWorld(onChange?: () => void): void {
   }
 }
 
-export function unlistenPaintedWorld(onChange: () => void): void {
-  listeners.delete(onChange);
-}
-
 /** Bumps whenever a texture arrives; cache keys carry it so stale tiles drop out. */
 export function paintedVersion(): number {
   return version;

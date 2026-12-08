@@ -19,7 +19,10 @@ export const CHECK_SEED = Number(process.env.CHECK_SEED) || 20261206;
 let rng = createRng(CHECK_SEED);
 Math.random = () => rng();
 
-/** `Math.random`'ı yeni bir tohumla yeniden başlatır (koşular birbirinden bağımsız olsun diye). */
+/**
+ * `Math.random`'ı yeni bir tohumla yeniden başlatır (koşular birbirinden bağımsız olsun diye).
+ * @public Denetim betiği API'si (`.claude/rules/testing.md`).
+ */
 export function seedRandom(seed: number): void {
   rng = createRng(seed);
 }
@@ -46,7 +49,7 @@ export function check(name: string, cond: boolean, detail = ''): boolean {
   return false;
 }
 
-/** Şimdiye kadarki başarısız denetim sayısı. */
+/** Şimdiye kadarki başarısız denetim sayısı. @public Denetim betiği API'si. */
 export function failureCount(): number {
   return failures;
 }

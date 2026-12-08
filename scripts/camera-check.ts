@@ -34,7 +34,7 @@ function settle(opts: { mates: Pt[]; threat: number; boss?: Pt; arena?: boolean;
   cam.setBounds(120, 120);
   for (let i = 0; i < 400; i++) {
     cam.clearFrame();
-    cam.follow({ x: 60, y: 60 }, 'down');
+    cam.follow({ x: 60, y: 60 });
     for (const [x, y] of opts.mates) cam.addFramePoint(x, y);
     if (opts.boss) cam.setBossPoint(opts.boss[0], opts.boss[1], opts.boss[1] - 3);
     cam.setArena(opts.arena ? 50 : 0, opts.arena ? 50 : 0, opts.arena ? 22 : 0, opts.arena ? 18 : 0);
@@ -95,7 +95,7 @@ section('Telefonda güvenli bant: üst HUD ile dokunma kontrolleri arası ([came
     if (o.bar) cam.setBottomBar(o.bar[0], o.bar[1]);
     for (let i = 0; i < 400; i++) {
       cam.clearFrame();
-      cam.follow({ x: 60, y: 60 }, 'down');
+      cam.follow({ x: 60, y: 60 });
       for (const [x, y] of o.mates) cam.addFramePoint(x, y);
       if (o.boss) cam.setBossPoint(o.boss[0], o.boss[1], o.boss[1] - 3);
       if (o.arena) cam.setArena(o.arena[0], o.arena[1], o.arena[2], o.arena[3]); else cam.setArena(0, 0, 0, 0);
@@ -154,7 +154,7 @@ section('Boss fazında arena çerçevesi ([camera-arena])');
   const ax = 55, ay = 54, aw = 11, ah = 10;
   for (let i = 0; i < 400; i++) {
     cam.clearFrame();
-    cam.follow({ x: 58, y: 61 }, 'down');
+    cam.follow({ x: 58, y: 61 });
     for (const [x, y] of [[59, 61], [61, 62], [63, 61]] as Pt[]) cam.addFramePoint(x, y);
     cam.setBossPoint(60.5, 57.5, 54);
     cam.setArena(ax, ay, aw, ah);
@@ -175,7 +175,7 @@ section('Boss fazında arena çerçevesi ([camera-arena])');
   big.setBottomBar(0.107, 0.18);
   for (let i = 0; i < 400; i++) {
     big.clearFrame();
-    big.follow({ x: 60, y: 60 }, 'down');
+    big.follow({ x: 60, y: 60 });
     for (const [x, y] of party) big.addFramePoint(x, y);
     big.setBossPoint(60, 55, 52);
     big.setArena(40, 40, 40, 36);
@@ -195,7 +195,7 @@ section('Boss fazında arena çerçevesi ([camera-arena])');
     for (let i = 0; i < 400; i++) {
       const inside = i < 200;
       c.clearFrame();
-      c.follow(inside ? { x: 56, y: 58 } : { x: 53, y: 58 }, 'left');
+      c.follow(inside ? { x: 56, y: 58 } : { x: 53, y: 58 });
       c.setBossPoint(60.5, 57.5, 54);
       if (inside) c.setArena(ax, ay, aw, ah); else c.setArena(0, 0, 0, 0);
       c.setThreat(3);
@@ -486,7 +486,7 @@ section('Kamera kare hızından bağımsız ([fps])');
     for (let t = 0; t < 3.2; t += dt) {
       const hx = 40 + 5 * Math.max(0, Math.min(1.5, t - 0.5));
       cam.clearFrame();
-      cam.follow({ x: hx, y: 60 }, 'right');
+      cam.follow({ x: hx, y: 60 });
       cam.setThreat(t > 1 && t < 2 ? 3 : 0);
       if (!shook && t >= 1.2) { cam.shake(4, 300); shook = true; }
       cam.update(dt);

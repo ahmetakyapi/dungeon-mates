@@ -14,7 +14,6 @@ import {
   TileType,
   MonsterType,
   MONSTER_STATS,
-  TICK_RATE,
   TELEGRAPH_CIRCLE,
   TELEGRAPH_CONE,
   BOSS_ABILITY_WINDUP_TICKS,
@@ -569,9 +568,4 @@ export function updateBossCinderDragon(
   m.aiState = 'chase';
   m.moveToward(nearest.position, stats.speed * (phase >= 2 ? 1.15 : 1), tiles);
   return tryAttack(m, nearest, m.scaledAttack);
-}
-
-/** Speed of a boss charge in tiles per tick. */
-export function chargeStep(type: MonsterType, mult: number): number {
-  return MONSTER_STATS[type].speed * mult / TICK_RATE;
 }

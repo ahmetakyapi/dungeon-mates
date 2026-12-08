@@ -294,25 +294,3 @@ export function WeaponHud({ player, loot, coop, tick, players, isTouchDevice = f
     </>
   );
 }
-
-/** The equipped weapon, in flow inside a HUD column (under the player frame, or the map on a phone). */
-export function WeaponSlot({ player, compact = false }: { player: PlayerState; compact?: boolean }) {
-  const current = resolveWeapon(player.class, player.weapon);
-  const rarity = WEAPON_RARITY[current.rarity];
-  return (
-    <div
-      className="gu-panel gu-weapon"
-      data-hud=""
-      data-compact={compact ? '' : undefined}
-      style={{ ['--c' as string]: rarity.color } as CSSProperties}
-      data-testid="weapon-slot"
-      title={`${current.name} · ${rarity.label}${current.effect ? ` · ${current.effect}` : ''}`}
-    >
-      <span className="gu-weapon-icon"><WeaponIcon id={current.id} scale={compact ? 1 : 2} /></span>
-      <span className="min-w-0">
-        <span className="gu-weapon-name">{current.name}</span>
-        {!compact && <span className="gu-weapon-rarity">{rarity.label}</span>}
-      </span>
-    </div>
-  );
-}

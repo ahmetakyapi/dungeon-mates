@@ -96,12 +96,6 @@ export function pickPuzzleKind(themeFloor: number, area: PlayArea, rng: Rng): Pu
   return null;
 }
 
-/** Bir türün herhangi bir alana sığıp sığmadığı (DM_ROOM ile zorlanan oda için). */
-export function anyKindFits(area: PlayArea): boolean {
-  for (const kind of Object.keys(PUZZLE_INFO) as PuzzleKind[]) if (puzzleFits(kind, area.w, area.h)) return true;
-  return false;
-}
-
 const randInt = (rng: Rng, min: number, max: number): number => min + Math.floor(rng() * (max - min + 1));
 
 function shuffle<T>(rng: Rng, a: T[]): T[] {

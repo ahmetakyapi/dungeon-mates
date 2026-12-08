@@ -7,7 +7,7 @@
 
 import type { PlayerInput } from '../../../shared/types';
 import { arrowFallback, type Bindings } from './keybindings';
-import { getAutoRun, getBindings, subscribeBindings } from '../../lib/keybind-store';
+import { getBindings, subscribeBindings } from '../../lib/keybind-store';
 
 // Keys come from the player's bindings (keybindings.ts defaults, keybind-store
 // overrides). Movement also always answers to the arrow keys, sprint to both
@@ -41,9 +41,6 @@ export class InputManager {
   private readonly keysDown: Set<string> = new Set();
   private attackPressed = false;
   /** [auto-run] When the current uninterrupted walk began (ms, 0 = standing) and its last direction. */
-  private moveSince = 0;
-  private moveDX = 0;
-  private moveDY = 0;
   private abilityPressed = false;
   private skill2Pressed = false;
   private interactPressed = false;

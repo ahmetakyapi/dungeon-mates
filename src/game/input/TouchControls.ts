@@ -62,7 +62,6 @@ const AUTO_ATTACK_INITIAL_DELAY_MS = 350;
 // --- Colors (premium glass theme) ---
 const COLOR_BG_DARK = 'rgba(12,10,13,0.42)';
 const COLOR_BORDER_SUBTLE = 'rgba(212,173,104,0.28)';
-const COLOR_WHITE_5 = 'rgba(255,255,255,0.05)';
 const COLOR_WHITE_8 = 'rgba(255,255,255,0.08)';
 const COLOR_WHITE_12 = 'rgba(255,255,255,0.12)';
 const COLOR_WHITE_20 = 'rgba(255,255,255,0.2)';
@@ -76,11 +75,6 @@ function LABEL_FONT_OF(): string {
   if (!labelFont) labelFont = `700 12.5px ${uiFont()}`;
   return labelFont;
 }
-let hpFont = '';
-function HP_FONT_OF(): string {
-  if (!hpFont) hpFont = `800 9px ${uiFont()}`;
-  return hpFont;
-}
 const cdFonts = new Map<number, string>();
 /** Cooldown numeral face per size (a handful of radii; cached, no per-frame string). */
 function CD_FONT_OF(px: number): string {
@@ -89,11 +83,6 @@ function CD_FONT_OF(px: number): string {
   return f;
 }
 
-// HP bar colors
-const HP_GREEN = '#4ade80';
-const HP_YELLOW = '#fbbf24';
-const HP_RED = '#ef4444';
-const HP_BG = 'rgba(39,39,42,0.8)';
 
 type TouchState = {
   joystickId: number | null;
@@ -104,6 +93,7 @@ type TouchState = {
   interactId: number | null;
 };
 
+/** @public Loaded with a dynamic import in useGameLoop. */
 export class TouchControls {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -191,8 +181,6 @@ export class TouchControls {
   private _skill2Secs = 0;
 
   // Player HP display
-  private _playerHp = 100;
-  private _playerMaxHp = 100;
 
   private attached = false;
   private canvasWidth = 0;
@@ -333,12 +321,6 @@ export class TouchControls {
     this.iconUltimate = classSkillIcon(meta.cls, 'ultimate');
     this.classColor = CLASS_STATS[meta.cls].color;
     this.classGlow = withAlpha(this.classColor, 0.28);
-  }
-
-  /** Set player HP for the mini HP bar near joystick */
-  setPlayerHp(hp: number, maxHp: number): void {
-    this._playerHp = hp;
-    this._playerMaxHp = maxHp;
   }
 
   /** Update smoothing + animations — call once per frame */
@@ -700,66 +682,6 @@ export class TouchControls {
 
   // --- Drawing: Mini HP Bar ---
 
-  private drawMiniHpBar(ctx: CanvasRenderingContext2D): void {
-    const bx = this.joystickBaseX;
-    const by = this.joystickBaseY;
-    const barW = JOYSTICK_OUTER_RADIUS * 2 + 8;
-    const barH = 8;
-    const barX = bx - barW / 2;
-    const barY = by + JOYSTICK_OUTER_RADIUS + 10;
-
-    const hpPct = this._playerMaxHp > 0
-      ? Math.max(0, Math.min(1, this._playerHp / this._playerMaxHp))
-      : 0;
-
-    // Background
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, barH, 3);
-    ctx.fillStyle = HP_BG;
-    ctx.fill();
-
-    // HP fill
-    if (hpPct > 0) {
-      const fillW = barW * hpPct;
-      const hpColor = hpPct > 0.5 ? HP_GREEN : hpPct > 0.25 ? HP_YELLOW : HP_RED;
-      ctx.beginPath();
-      ctx.roundRect(barX, barY, fillW, barH, 3);
-      ctx.fillStyle = hpColor;
-      ctx.fill();
-
-      // Shine overlay
-      ctx.beginPath();
-      ctx.roundRect(barX, barY, fillW, barH / 2, [3, 3, 0, 0]);
-      ctx.fillStyle = 'rgba(255,255,255,0.15)';
-      ctx.fill();
-    }
-
-    // Border
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, barH, 3);
-    ctx.strokeStyle = COLOR_BORDER_SUBTLE;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // HP text overlay
-    if (this._playerMaxHp > 0) {
-      ctx.font = HP_FONT_OF();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      ctx.fillText(`${Math.ceil(this._playerHp)}/${this._playerMaxHp}`, barX + barW / 2, barY + barH / 2 + 0.5);
-    }
-
-    // Low HP pulse
-    if (hpPct > 0 && hpPct < 0.25) {
-      const pulse = Math.sin(this.readyPulseTimer * 2) * 0.3 + 0.3;
-      ctx.beginPath();
-      ctx.roundRect(barX - 2, barY - 2, barW + 4, barH + 4, 5);
-      ctx.strokeStyle = `rgba(239,68,68,${pulse})`;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-  }
 
   // --- Drawing: Action Buttons ---
 

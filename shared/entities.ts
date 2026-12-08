@@ -34,8 +34,6 @@ export type TileType =
   | 'floor' | 'wall' | 'door' | 'door_locked' | 'door_sealed'
   | 'stairs' | 'chest' | 'void' | 'lava' | 'water';
 
-/** Tiles a character can stand on. */
-export const HAZARD_TILES: ReadonlySet<TileType> = new Set<TileType>(['lava', 'water']);
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
 // --- Entity Tipleri ---
@@ -419,13 +417,6 @@ export type PlayerInput = {
    */
   aimAngle?: number;
 };
-
-// --- Yetenek Sonuçları ---
-export type AbilityResult =
-  | { type: 'shield_wall' }
-  | { type: 'ice_storm'; position: Vec2; damage: number; radius: number }
-  | { type: 'arrow_rain'; projectiles: { id: string; ownerId: string; position: Vec2; direction: Vec2; damage: number }[] }
-  | { type: 'healing_wave'; position: Vec2; healAmount: number; radius: number };
 
 // --- Ultimate Ability Sonuçları (Faz 3) ---
 export type UltimateKind =

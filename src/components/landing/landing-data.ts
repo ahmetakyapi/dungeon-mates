@@ -115,5 +115,3 @@ export function showcaseRelics(): RelicId[] {
   }
   return out;
 }
-
-export const TAG_LIST = RELIC_TAGS.map((t) => ({ id: t, ...RELIC_TAG_INFO[t] }));

@@ -61,7 +61,6 @@ import {
   type PlayerClass,
   type PlayerInput,
   type ShopItem,
-  type TalentDef,
   type TileType,
 } from '../shared/types';
 import { CLASS_TECH_TUNING } from '../shared/moves';
@@ -1843,14 +1842,6 @@ export class BotController {
 // =============================================================================
 // Choices made outside the tick: talents, blessings, the shop
 // =============================================================================
-
-/** Stay on the class's supportive branch; fall back to whatever is on offer. */
-export function botPickTalent(player: Player, offer: readonly TalentDef[]): TalentDef | null {
-  if (offer.length === 0) return null;
-  const branch = player.state.talentBranch ?? BOT_TALENT_BRANCH[player.state.class];
-  for (const talent of offer) if (talent.branch === branch) return talent;
-  return offer[0];
-}
 
 /** First boon on the class's list; never a pact. Null when only pacts are on offer. */
 export function botPickBlessing(player: Player, offer: readonly BlessingId[]): BlessingId | null {

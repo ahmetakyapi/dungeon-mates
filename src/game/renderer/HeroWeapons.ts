@@ -173,8 +173,3 @@ export function drawWeaponIcon(ctx: Ctx, id: string, x: number, y: number, scale
   ctx.drawImage(icon, Math.round(x * d) / d, Math.round(y * d) / d, WEAPON_ICON_SIZE * scale, WEAPON_ICON_SIZE * scale);
   ctx.imageSmoothingEnabled = prev;
 }
-
-/** Testler ve HMR için. */
-export function clearWeaponIcons(): void {
-  iconCache.clear();
-}

@@ -95,7 +95,6 @@ export class FloorDirector {
   private floorDowns = 0;
   private stairsAnnounced = false;
   private wispAt = -1;
-  private nearHinted = false;
   private readonly prevAlive = new Map<string, boolean>();
   private readonly lastAttack = new Map<string, number>();
   private readonly lastCombat = new Map<string, number>();
@@ -150,7 +149,6 @@ export class FloorDirector {
     this.floorDowns = 0;
     this.stairsAnnounced = false;
     this.wispAt = -1;
-    this.nearHinted = false;
     this.projectilesSeen.clear();
     this.tagged = new WeakSet();
   }

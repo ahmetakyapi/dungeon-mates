@@ -21,7 +21,6 @@ type TouchControlsAPI = {
   dodgeCooldown: number;
   ultimateReady: boolean;
   interactVisible: boolean;
-  setPlayerHp?: (hp: number, maxHp: number) => void;
   setSkillMeta?: (meta: TouchSkillMeta) => void;
 };
 
@@ -40,7 +39,6 @@ type UseGameLoopReturn = {
   setTouchCooldowns: (attack: number, skill: number, skill2?: number, meta?: TouchSkillMeta) => void;
   setTouchInteractVisible: (visible: boolean) => void;
   setTouchDodgeState: (dodgeCooldown: number, ultimateReady: boolean) => void;
-  setTouchPlayerHp: (hp: number, maxHp: number) => void;
   rendererRef: React.MutableRefObject<unknown>;
 };
 
@@ -97,12 +95,6 @@ export function useGameLoop({
     const tc = touchControlsRef.current;
     if (!tc) return;
     tc.interactVisible = visible;
-  }, []);
-
-  const setTouchPlayerHp = useCallback((hp: number, maxHp: number) => {
-    const tc = touchControlsRef.current;
-    if (!tc || !tc.setPlayerHp) return;
-    tc.setPlayerHp(hp, maxHp);
   }, []);
 
   // Initialize renderer, input, and touch controls
@@ -388,5 +380,5 @@ export function useGameLoop({
     };
   }, [canvasRef, localPlayerId, onInput]);
 
-  return { fps, isTouchDevice, setTouchCooldowns, setTouchInteractVisible, setTouchDodgeState, setTouchPlayerHp, rendererRef };
+  return { fps, isTouchDevice, setTouchCooldowns, setTouchInteractVisible, setTouchDodgeState, rendererRef };
 }

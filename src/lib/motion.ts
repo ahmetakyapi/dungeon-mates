@@ -8,17 +8,6 @@
 
 /** Long, decisive deceleration — headline reveals, panels arriving. */
 export const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
-/** Symmetric and heavy — curtains, shutters, anything that covers the screen. */
-export const EASE_IN_OUT = [0.83, 0, 0.17, 1] as const;
-/** The project's existing soft ease-out, kept for small UI. */
-export const EASE_SOFT = [0.22, 1, 0.36, 1] as const;
-
-export const DUR = {
-  fast: 0.25,
-  base: 0.5,
-  slow: 0.9,
-  cinematic: 1.4,
-} as const;
 
 /** True when the user asked the OS for less motion. Safe on the server. */
 export function prefersReducedMotion(): boolean {

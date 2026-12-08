@@ -278,10 +278,8 @@ async function main() {
       const st = ada.last;
       const me = st?.players[ada.id];
       if (st && me) {
-        let best = Infinity; let bm = null as null | { x: number; y: number };
-        for (const m of Object.values(st.monsters)) { if (!m.alive) continue; const d = Math.hypot(m.position.x - me.position.x, m.position.y - me.position.y); if (d < best) { best = d; bm = m.position; } }
-        const step = bm ? bfsStep(st, me.position, [bm]) : null;
-        const tile = st.dungeon.tiles[Math.floor(me.position.y)]?.[Math.floor(me.position.x)];
+        let best = Infinity;
+        for (const m of Object.values(st.monsters)) { if (!m.alive) continue; const d = Math.hypot(m.position.x - me.position.x, m.position.y - me.position.y); if (d < best) best = d; }
         let near = 0; for (const m of Object.values(st.monsters)) if (m.alive && Math.hypot(m.position.x - me.position.x, m.position.y - me.position.y) < 4) near++;
         console.log('dbg t', i, 'near4', near, 'nearest', best.toFixed(1), Object.values(st.players).map((p) => `${p.class?.slice(0, 3)} ${p.hp}/${p.maxHp}${p.alive ? '' : ' DOWN'}`).join(' | '), st.phase, 'room', me.position.x.toFixed(0), me.position.y.toFixed(0));
       }
