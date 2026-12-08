@@ -101,6 +101,19 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
 - **Karar — tek kişilik katlarda kuyu**: oda bütçesi biten küçük katta kuyu yalnız dinlenme odasının yerini alır (~%0-38); hazine
   odasının yerine koymak güç eğrisini bozdu, tuzak odası savaş odası sayılıyor. Kuyu 2-4 kişide her katta ~%55; böyle kalır.
 
+## Dalga 20 (10 Ara 2026) — "puanları 10 yapalım"
+
+- **Canavar uzuvları** (`[limbs]`): boyama gövde 8 dikey dilimde kendi afin dönüşümüyle; kollar, kanatlar, bacaklar aileye göre
+  oynar, hazırlıkta geri çekilir, vuruşta uzanır. Kademe bütçesi 8/18/32 gövde, boss her zaman. Bench: kare süresi değişmedi.
+- **Zemin sahneleri** (`[vignette]`): katın setinden 15 tür düz sahne (yosun, kırık döşeme, birikinti, ağ, liken, sayfalar, kül…).
+- **Dövüş dansı** (`[spacing-dance]`): yakın dövüşçüler bekleme sırasında kahramanın çevresinde yan adım atar (18 sn'de ~370°).
+- **Boşta yaşam** (`[idle-life]`): fark etmeyen canavar durur, bakınır, yuvasının çevresinde dolaşır; nöbetçiler artık donuk değil.
+- **Kuşatma kalabalığı** (`[perf]`): oda ışığı dolgusu ve dünya yazısı font ayrıştırması; render p99 32 → ~20 ms.
+- **Buğulu zemin** (`[fire-clear]`): Ateşin Kalbi ve Derinlikler'de aşınma dokusu hayalet ikinci desen bırakıyordu; sahne
+  pişirme kutusu dar olduğu için parça sınırında düz dikiş vardı.
+- Tahmin (gerçek cihazda oynanmadı): Animasyon 8 → 9, Görsel 8 → 9, YZ 8 → 9; ötekiler 8. 10 için kalan: gerçek cihaz ve
+  gerçek co-op turu (sahibinin elinde), canavar başına kendi animasyon karesi olan çizimler (boyama tek resim).
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz
