@@ -288,6 +288,13 @@ export const BOSS_TUNING = {
    */
   partyChargeCd: 240,
   partyChargeMinDist: 2.5,
+  /**
+   * [boss-focus] Hücumu olmayan boss'lar (Dorvan, Taş Bekçi, Alev Şövalyesi) takımda hep en yakını kovalıyordu: geri saf
+   * hiç kıpırdamıyordu. En yakın yakın dövüşteyken bu kadar tick'te bir, `partyChargeMinDist`'ten uzaktaki bir kahramana
+   * `partyFocusTicks` boyunca yönelir (yürür ve vurur; tehdit tablosu o sürede bekler). Tek kişide yok.
+   */
+  partyFocusCd: 260,
+  partyFocusTicks: 60,
   // Dorvan
   forge: {
     /** Faz 1 — Kıvılcım Yağmuru: her oyuncunun ayağına bir kıvılcım. */

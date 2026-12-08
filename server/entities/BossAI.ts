@@ -81,6 +81,50 @@ function partyChargeTarget(
 }
 const _partyPick: NearestPlayer = { id: '', position: { x: 0, y: 0 }, distance: 0 };
 
+/**
+ * [boss-focus] Bosses with no charge turn on the back line in a party: while the
+ * nearest hero is in melee, every BOSS_TUNING.partyFocusCd ticks the boss walks to
+ * and swings at someone standing back for BOSS_TUNING.partyFocusTicks. Solo: never.
+ * Returns the hero to chase (the nearest when there is no focus).
+ */
+function partyFocus(
+  m: MonsterContext, players: ReadonlyArray<{ id: string; position: Vec2; alive: boolean }>, nearest: NearestPlayer,
+): NearestPlayer {
+  if (m.partyFocusTicks > 0 && m.partyFocusId) {
+    for (const p of players) {
+      if (p.id !== m.partyFocusId || !p.alive) continue;
+      const dx = p.position.x - m.state.position.x;
+      const dy = p.position.y - m.state.position.y;
+      _focusPick.id = p.id;
+      _focusPick.position = p.position;
+      _focusPick.distance = Math.sqrt(dx * dx + dy * dy);
+      return _focusPick;
+    }
+    m.partyFocusTicks = 0;
+  }
+  if (m.partyChargeCd > 0 || nearest.distance > ATTACK_RANGE + 0.3) return nearest;
+  let best: { id: string; position: Vec2; alive: boolean } | null = null;
+  let bestD = 0;
+  for (const p of players) {
+    if (!p.alive || p.id === nearest.id) continue;
+    const dx = p.position.x - m.state.position.x;
+    const dy = p.position.y - m.state.position.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < BOSS_TUNING.partyChargeMinDist || d > BOSS_CHARGE_RANGE || d <= bestD) continue;
+    best = p;
+    bestD = d;
+  }
+  if (!best) return nearest;
+  m.partyChargeCd = BOSS_TUNING.partyFocusCd;
+  m.partyFocusId = best.id;
+  m.partyFocusTicks = BOSS_TUNING.partyFocusTicks;
+  _focusPick.id = best.id;
+  _focusPick.position = best.position;
+  _focusPick.distance = bestD;
+  return _focusPick;
+}
+const _focusPick: NearestPlayer = { id: '', position: { x: 0, y: 0 }, distance: 0 };
+
 /** The wind-up ran out: the run starts along the lane. */
 function startCharge(m: MonsterContext): void {
   m.aiState = 'charge';
@@ -510,10 +554,11 @@ export function updateBossForgeGuardian(
     return null;
   }
 
-  m.state.targetPlayerId = nearest.id;
+  const focus = partyFocus(m, players, nearest); // [boss-focus]
+  m.state.targetPlayerId = focus.id;
   m.aiState = 'chase';
-  m.moveToward(nearest.position, stats.speed * speedMult, tiles);
-  return tryAttack(m, nearest, Math.floor(m.scaledAttack * atkMult));
+  m.moveToward(focus.position, stats.speed * speedMult, tiles);
+  return tryAttack(m, focus, Math.floor(m.scaledAttack * atkMult));
 }
 
 // --- Stone Warden: Petrify gaze (stun), rock shield phase, ground slam ---
@@ -614,11 +659,12 @@ export function updateBossStoneWarden(
     return null;
   }
 
-  m.state.targetPlayerId = nearest.id;
+  const focus = partyFocus(m, players, nearest); // [boss-focus]
+  m.state.targetPlayerId = focus.id;
   m.aiState = 'chase';
   // Stone Warden is slow but tanky
-  m.moveToward(nearest.position, stats.speed * 0.7, tiles);
-  return tryAttack(m, nearest, m.scaledAttack);
+  m.moveToward(focus.position, stats.speed * 0.7, tiles);
+  return tryAttack(m, focus, m.scaledAttack);
 }
 
 // --- Flame Knight: Fast charges, spinning slash AoE, burn DoT ---
@@ -766,9 +812,10 @@ export function updateBossFlameKnight(
     return null;
   }
 
-  m.state.targetPlayerId = nearest.id;
+  const focus = partyFocus(m, players, nearest); // [boss-focus]
+  m.state.targetPlayerId = focus.id;
   m.aiState = 'chase';
   // Flame Knight is fast
-  m.moveToward(nearest.position, stats.speed * 1.3, tiles);
-  return tryAttack(m, nearest, m.scaledAttack);
+  m.moveToward(focus.position, stats.speed * 1.3, tiles);
+  return tryAttack(m, focus, m.scaledAttack);
 }

@@ -149,6 +149,28 @@ for (const type of ['boss_spider_queen', 'boss_demon'] as const) {
   check(`${type}: tek kişide bu hücum yok`, solo === 0, `${solo}`);
 }
 
+// --- [boss-focus] bosses with no charge turn on the back line in a party ---
+for (const type of ['boss_forge_guardian', 'boss_stone_warden', 'boss_flame_knight'] as const) {
+  const count = (party: boolean) => {
+    const m = new Monster(type, { x: 24, y: 24 }, 0);
+    const tank = { id: 'tank', position: { x: 25, y: 24 }, alive: true };
+    const back = { id: 'back', position: { x: 24, y: 29 }, alive: true };
+    const ps = party ? [tank, back] : [tank];
+    let atBack = 0;
+    for (let i = 0; i < 900; i++) {
+      tank.position.x = m.state.position.x + 1; tank.position.y = m.state.position.y;
+      back.position.x = m.state.position.x; back.position.y = m.state.position.y + 5;
+      m.update(ps, tiles);
+      if (m.state.targetPlayerId === 'back') atBack += 1;
+    }
+    return atBack;
+  };
+  const solo = count(false);
+  const party = count(true);
+  check(`${type}: takımda tank yakın dövüşteyken geri saftakine yönelir`, party >= 60, `${party} tick`);
+  check(`${type}: tek kişide yönelme yok`, solo === 0, `${solo}`);
+}
+
 // --- Selvira's and Karanmir's charge: a lane first, then the run; stepping aside dodges it ---
 for (const type of ['boss_spider_queen', 'boss_demon'] as const) {
   const run = (sidestep: boolean) => {

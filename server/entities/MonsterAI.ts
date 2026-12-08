@@ -243,6 +243,9 @@ export interface MonsterContext {
   abilityCd2: number;
   /** [boss-party] Takımda geri saftakine hücumun beklemesi (tick). */
   partyChargeCd: number;
+  /** [boss-focus] Backline target and how long the boss keeps after it. */
+  partyFocusId: string | null;
+  partyFocusTicks: number;
   abilityCd3: number;
   abilityStep: number;
   abilityTicks: number;

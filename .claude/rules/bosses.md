@@ -65,8 +65,10 @@ Kael'inki zaten öyleydi): boss'tan hedefe şerit `BOSS_TUNING.chargeWindupTicks
 (`chargeHalfWidth` + `chargeBodyMargin`) kalan herkese hücum başına bir kez değer, şeridin yanına çekilen vurulmaz (üçünde de
 aynı sınama; `BossAI.beginChargeWindup` / `runCharge`). Hücum bitince `chargeRecoveryTicks` yeniden hücum yok. Botlar boss
 hücum şeridinden yana çekilir. **Geri saf hücumu** (`[boss-party]`, `BossAI.partyChargeTarget`): takımda en yakın kahraman yakın
-dövüşteyken (eskiden hücum hiç çıkmıyordu) boss `partyChargeCd` (160 tick) bir, `partyChargeMinDist`-`BOSS_CHARGE_RANGE` arasındaki en
-uzak başka kahramana aynı telegraflı hücumu yapar; tek kişide yok (`check:boss`). **Takım baskısı** darbeden değil
+dövüşteyken (eskiden hücum hiç çıkmıyordu) boss `partyChargeCd` (240 tick) bir, `partyChargeMinDist`-`BOSS_CHARGE_RANGE` arasındaki en
+uzak başka kahramana aynı telegraflı hücumu yapar; tek kişide yok (`check:boss`). **Geri safa yönelme** (`[boss-focus]`,
+`BossAI.partyFocus`, 9 Ara 2026; açık işlerdeki "boss YZ'si takım boyuna göre hedef değiştirmiyor"): hücumu olmayan Dorvan, Taş Bekçi ve
+Alev Şövalyesi aynı koşulda `partyFocusCd` (260 tick) bir en uzak geri saftakine `partyFocusTicks` (3 sn) yürür ve vurur; tek kişide yok. **Takım baskısı** darbeden değil
 yoğunluktan: mekanik saatleri takım boyuyla (`BOSS_HASTE_BY_PARTY` 2: 0.8 · 3: 0.9 · 4: 1); faz kalıbı ve imza saatleri
 (`abilityCd*`, `sigCd*`; çekiç, halka, hücum, ağ, çağrı değil) ayrıca boss başına `BOSS_PARTY_PACE` (her kahramanın ayağına şekil
 koyan Dorvan 0.25, Morvena 0.3, Selvira 0.45, Veylin 0.5, Karanmir 0.33; Vorag 1.3) — 4 kişi can kaybı kat kat düzgün
