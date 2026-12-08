@@ -1524,6 +1524,31 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .bp-path-next > span { display: flex; align-items: baseline; gap: 7px; }
 .bp-path-next i { flex: none; min-width: 34px; font-style: normal; font-weight: 700; font-size: 12.5px; color: color-mix(in srgb, var(--c) 70%, var(--gu-dim)); }
 .bp-path-next > span[data-cap] { color: var(--gu-gold); font-weight: 700; }
+/* Phones: motto and this level's talent with its effect; the ladder lives in the long-press details (10 Ara 2026). */
+.bp-mini-body { display: contents; }
+.bp-mini-motto { font: 500 12.5px/1.35 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); text-wrap: balance; }
+.bp-strip[data-branch][data-layout='landscape'] .bp-path, .bp-strip[data-branch][data-layout='portrait'] .bp-path { gap: 5px; margin-top: 2px; }
+.bp-strip[data-branch][data-layout='landscape'] .bp-path-now, .bp-strip[data-branch][data-layout='portrait'] .bp-path-now { padding: 5px 7px; font-size: 12.5px; line-height: 1.35; }
+/* Upright branch pick: three slim full-width rows (medal | name · motto / talent: effect) between the minimap and
+   the control arc, so the stick and buttons stay free. */
+.bp-strip[data-branch][data-layout='portrait'] { place-items: end center; padding-top: max(150px, env(safe-area-inset-top)); }
+.bp-strip[data-branch][data-layout='portrait'] .bp-stage { gap: 6px; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-strip-head { padding-bottom: 4px; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-strip-head .bp-strip-lede { display: none; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-strip-title { font-size: 20px; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-strip-cards { grid-template-columns: minmax(0, 440px); justify-content: center; gap: 5px; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-mini { flex-direction: row; align-items: center; gap: 9px; padding: 7px 10px 7px 8px; text-align: left; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-mini::before { left: 10px; right: 10px; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-mini-medal { flex: none; width: 34px; height: 34px; margin: 0; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-mini-body { display: flex; flex: 1; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-mini-name { font-size: 15.5px; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-path { flex-basis: 100%; margin: 0; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-path-now { display: block; padding: 0; background: none; box-shadow: none; }
+.bp-strip[data-branch][data-layout='portrait'] .bp-path-now > b { margin-right: 6px; }
+/* Landscape: the card must end above the shield button, so motto and lede wait in the long-press details. */
+.bp-strip[data-branch][data-layout='landscape'] :is(.bp-mini-motto, .bp-strip-head .bp-strip-lede) { display: none; }
+.bp-strip[data-branch][data-layout='landscape'] .bp-path-now { display: block; }
+.bp-strip[data-branch][data-layout='landscape'] .bp-path-now > b { margin-right: 5px; }
 .bp-mini-tags { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; margin-top: auto; padding-top: 6px; }
 .bp-mini-hint {
   display: inline-flex; align-items: flex-start; gap: 5px; border-radius: 8px; padding: 5px 8px; text-align: left;
@@ -1606,6 +1631,9 @@ html[data-dm-pick] [data-weapon-prompt-slot], html[data-dm-pick] .fl-notes, html
 html[data-dm-pick] .gu-coop-strip /* [pick-clear] Takım Hedefi çipi kart seçiminin başlığına biniyordu */ { opacity: 0; visibility: hidden; }
 /* [pick-clear] Dik telefonda başlık plakası takım avatarlarının üstüne biniyordu. */
 html[data-dm-pick] .gu-hud[data-layout='portrait'] .gh-party { opacity: 0; visibility: hidden; }
+/* [branch-path] The upright branch rows start higher: the floor pill, goal chip and tracker step aside for that pick. */
+html[data-dm-pick]:has(.bp-strip[data-branch][data-layout='portrait']) :is(.gh-floor, .fl-objective, .gu-hud-tracker),
+html[data-dm-pick]:has(.bp-strip[data-branch][data-layout='landscape']) .gh-floor { opacity: 0; visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .bp-stage, .bp-veil, .bp-mini, .bp-detail, .bp-tag[data-set], .bp-mini-medal::before { animation: none; transition: none; }

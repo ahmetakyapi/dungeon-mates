@@ -182,6 +182,7 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
       data-layout={layout}
       data-touch={touch ? '' : undefined}
       data-paused={paused ? '' : undefined}
+      data-branch={branchPick ? '' : undefined}
       role="dialog"
       aria-label={`${source}: ${title}`}
     >
@@ -316,31 +317,37 @@ function StripCard({
         <span className="bp-mini-medal" style={{ ['--c' as string]: selected ? 'var(--gu-gold)' : color } as CSSProperties}>
           <Icon name={(selected ? 'check' : view.icon) as IconName} size={compact ? 22 : 32} />
         </span>
-        <span className="bp-mini-badge" style={{ color }}>
-          <span className="bp-mini-badge-text">{badge}</span>
-          {view.kind === 'relic' && view.rank !== undefined && (
-            <span className="gu-rank" aria-label={`Derece ${view.rank} / ${RELIC_MAX_RANK}`}>
-              {Array.from({ length: RELIC_MAX_RANK }, (_, r) => <i key={r} data-on={r < view.rank! ? '' : undefined} />)}
-            </span>
-          )}
-        </span>
-        <span className="bp-mini-name">{name}</span>
-        {!compact && <span className="bp-mini-rule" aria-hidden />}
-        {!compact && <span className="bp-mini-text">{branchPick && branchInfo ? branchInfo.description : view.text}</span>}
-        {!compact && path && path.length > 0 && (
-          <span className="bp-path" style={{ ['--c' as string]: color } as CSSProperties}>
-            <span className="bp-path-now"><b>Şimdi · {path[0].name}</b>{path[0].description}</span>
-            {path.length > 1 && (
-              <span className="bp-path-next" aria-label="Sonraki seviyeler">
-                {path.slice(1).map((d, i) => (
-                  <span key={d.id} data-cap={i === path.length - 2 ? '' : undefined}>
-                    <i>Sv {d.level}</i>{d.name}
-                  </span>
-                ))}
+        {/* [branch-path] On phones the branch name already says "X Dalı"; the badge would only repeat it. */}
+        {!(compact && path) && (
+          <span className="bp-mini-badge" style={{ color }}>
+            <span className="bp-mini-badge-text">{badge}</span>
+            {view.kind === 'relic' && view.rank !== undefined && (
+              <span className="gu-rank" aria-label={`Derece ${view.rank} / ${RELIC_MAX_RANK}`}>
+                {Array.from({ length: RELIC_MAX_RANK }, (_, r) => <i key={r} data-on={r < view.rank! ? '' : undefined} />)}
               </span>
             )}
           </span>
         )}
+        <span className="bp-mini-body">
+          <span className="bp-mini-name">{name}</span>
+          {compact && path && branchInfo && <span className="bp-mini-motto">{branchInfo.description}</span>}
+          {!compact && <span className="bp-mini-rule" aria-hidden />}
+          {!compact && <span className="bp-mini-text">{branchPick && branchInfo ? branchInfo.description : view.text}</span>}
+          {path && path.length > 0 && (
+            <span className="bp-path" style={{ ['--c' as string]: color } as CSSProperties}>
+              <span className="bp-path-now"><b>Şimdi · {path[0].name}</b>{path[0].description}</span>
+              {!compact && path.length > 1 && (
+                <span className="bp-path-next" aria-label="Sonraki seviyeler">
+                  {path.slice(1).map((d, i) => (
+                    <span key={d.id} data-cap={i === path.length - 2 ? '' : undefined}>
+                      <i>Sv {d.level}</i>{d.name}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </span>
+          )}
+        </span>
         {view.tags.length > 0 && (
           <span className="bp-mini-tags">
             {view.tags.slice(0, compact ? 2 : 3).map((t) => <TagCount key={t} tag={t} counts={counts} upgrade={!!view.upgrade} named={!compact} />)}
