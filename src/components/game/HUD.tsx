@@ -20,10 +20,15 @@ import { AbilityBar, type AbilitySlot } from './hud/AbilityBar';
 import { BossBar, PartyFrames, PlayerFrame, findBoss, findMiniBoss } from './hud/Frames';
 import { Icon, SkillIcon, type IconName } from './ui';
 import { classSkillIcon } from '@/game/ui/skillIcons';
+import { keyLabel } from '@/game/input/keybindings';
+import { useKeyBindings, useKeyLabel } from '@/hooks/useKeyBinding';
+import { useLayoutSuggest } from '@/hooks/useLayoutSuggest';
 import { clearHudBand, hudBand, writeHudColumn } from '@/game/renderer/hudBand';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const TOAST_DURATION = 2400;
+/** A toast that asks the player to do something reads longer. */
+const TOAST_DURATION_LONG = 7000;
 const MAX_TOASTS = 3;
 /** Level at which the ultimate unlocks (server/entities/Player.ts). */
 const ULTIMATE_LEVEL = ULTIMATE_UNLOCK_LEVEL;
@@ -52,14 +57,14 @@ function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
-  const addToast = useCallback((text: string, icon: IconName, tone: ToastTone) => {
+  const addToast = useCallback((text: string, icon: IconName, tone: ToastTone, long = false) => {
     toastIdCounter += 1;
     const id = `toast_${toastIdCounter}`;
     setToasts((prev) => [...prev.slice(-(MAX_TOASTS - 1)), { id, text, icon, tone }]);
     const timer = setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
       timersRef.current.delete(id);
-    }, TOAST_DURATION);
+    }, long ? TOAST_DURATION_LONG : TOAST_DURATION);
     timersRef.current.set(id, timer);
   }, []);
 
@@ -221,6 +226,8 @@ export function HUD({
   onPause, extraSlots, headerExtra, trackerSlot, coopExtra, dockExtra, sideExtra, onEquipWeapon, topRightExtra, onMapPing,
 }: HUDProps) {
   const { toasts, addToast } = useToasts();
+  const binds = useKeyBindings();
+  useLayoutSuggest(isTouchDevice, addToast);
   const layout = useHudLayout();
   const [tlEl, setTlEl] = useState<HTMLDivElement | null>(null);
   const [tcEl, setTcEl] = useState<HTMLDivElement | null>(null);
@@ -398,42 +405,42 @@ export function HUD({
   const slots = useMemo<AbilitySlot[]>(() => [
     {
       // The attack slot is the weapon: its own vector icon, its rarity on hover.
-      id: 'attack', keyLabel: 'Boşluk', label: 'Saldırı', color: classColor, primary: true, wide: true,
+      id: 'attack', keyLabel: keyLabel(binds.attack), label: 'Saldırı', color: classColor, primary: true, wide: true,
       iconNode: <WeaponIcon id={weapon.id} scale={1.625} />,
-      cooldown: attackCooldownPct, codes: ['Space'], buttons: [0],
+      cooldown: attackCooldownPct, codes: [binds.attack], buttons: [0],
       name: `${weapon.name} · ${rarity.label}`,
       title: `${weapon.name}: ${skills.attack}${weapon.effect ? ` ${weapon.effect}` : ''}`,
     },
     {
-      id: 'ability', keyLabel: 'E', label: skills.ability.short, skill: classSkillIcon(cls, 'ability'), color: classColor,
-      cooldown: abilityCooldownPct, seconds: abilitySecs, active: abilityActive, codes: ['KeyE'],
+      id: 'ability', keyLabel: keyLabel(binds.ability), label: skills.ability.short, skill: classSkillIcon(cls, 'ability'), color: classColor,
+      cooldown: abilityCooldownPct, seconds: abilitySecs, active: abilityActive, codes: [binds.ability],
       title: `${skills.ability.name}: ${skills.ability.description}`,
     },
     {
-      id: 'secondary', keyLabel: 'C', label: skills.secondary.short, skill: classSkillIcon(cls, 'secondary'), color: classColor,
-      cooldown: skill2Pct, seconds: skill2Secs, starved: skill2Starved ? 'Mana Yok' : undefined, codes: ['KeyC'], buttons: [2],
+      id: 'secondary', keyLabel: keyLabel(binds.skill2), label: skills.secondary.short, skill: classSkillIcon(cls, 'secondary'), color: classColor,
+      cooldown: skill2Pct, seconds: skill2Secs, starved: skill2Starved ? 'Mana Yok' : undefined, codes: [binds.skill2], buttons: [2],
       name: `${skills.secondary.name} · ${skill2Cost} Mana`,
-      title: `${skills.secondary.name}: ${skills.secondary.description} C ya da sağ tık.`,
+      title: `${skills.secondary.name}: ${skills.secondary.description} ${keyLabel(binds.skill2)} ya da sağ tık.`,
     },
     ...(extraSlots ?? []),
     {
-      id: 'ultimate', keyLabel: 'F', label: skills.ultimate.short, skill: classSkillIcon(cls, 'ultimate'), color: '#f5c04a',
-      cooldown: ultimateLocked || player.ultimateReady ? 0 : 1, seconds: ultimateSecs, codes: ['KeyF'],
+      id: 'ultimate', keyLabel: keyLabel(binds.ultimate), label: skills.ultimate.short, skill: classSkillIcon(cls, 'ultimate'), color: '#f5c04a',
+      cooldown: ultimateLocked || player.ultimateReady ? 0 : 1, seconds: ultimateSecs, codes: [binds.ultimate],
       locked: ultimateLocked ? `Sv ${ULTIMATE_LEVEL}` : undefined,
       title: `${skills.ultimate.name}: ${skills.ultimate.description}`,
     },
   ], [cls, classColor, skills, weapon, rarity, attackCooldownPct, abilityCooldownPct, abilitySecs, abilityActive, skill2Pct, skill2Secs, skill2Starved, skill2Cost, extraSlots,
-    ultimateLocked, player.ultimateReady, ultimateSecs]);
+    ultimateLocked, player.ultimateReady, ultimateSecs, binds]);
   const movement = useMemo<AbilitySlot[]>(() => [
     {
-      id: 'dodge', keyLabel: 'Q', label: 'Takla', skill: 'dodge', color: '#67d6f0', small: true,
-      cooldown: dodgeCooldownPct, codes: ['KeyQ'], title: 'Takla: kısa bir an hasar almadan yuvarlanırsın',
+      id: 'dodge', keyLabel: keyLabel(binds.dodge), label: 'Takla', skill: 'dodge', color: '#67d6f0', small: true,
+      cooldown: dodgeCooldownPct, codes: [binds.dodge], title: 'Takla: kısa bir an hasar almadan yuvarlanırsın',
     },
     {
-      id: 'run', keyLabel: 'Shift', label: 'Koş', skill: 'run', color: '#ffb85c', small: true, wide: true,
+      id: 'run', keyLabel: keyLabel(binds.sprint), label: 'Koş', skill: 'run', color: '#ffb85c', small: true, wide: true,
       cooldown: 0, title: 'Koş: basılı tutunca hızlanırsın, koşarken saldıramazsın',
     },
-  ], [dodgeCooldownPct]);
+  ], [dodgeCooldownPct, binds]);
 
   // HUD frames take the floor's own stone, the way the landing sections do.
   const theme = floorTheme(floor);
@@ -663,6 +670,8 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
   /** [coop] Son Direniş: bütün takım yerde, yenilgiden önce kalan saniye (sunucudan). */
   standSecs?: number;
 }) {
+  const rKey = useKeyLabel('interact');
+  const gKey = useKeyLabel('ping');
   // The ring drains from the first countdown seen (the server knows the bleed total).
   const totalRef = useRef(0);
   if (ghost) totalRef.current = 0;
@@ -698,17 +707,17 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
     line = 'Yanına gelen bir arkadaşın seni kaldırabilir';
     short = 'arkadaşın kaldırabilir';
     hint = lastStand
-      ? (touch ? 'Arkadaşına doğru sürün · işaret düğmesiyle yardım iste' : 'Arkadaşına doğru sürün · G ya da orta tıkla yardım iste · iki kişi daha hızlı kaldırır')
-      : 'Arkadaşın yanına gelip R tuşunu basılı tutarak seni kaldırabilir';
+      ? (touch ? 'Arkadaşına doğru sürün · işaret düğmesiyle yardım iste' : `Arkadaşına doğru sürün · ${gKey} ya da orta tıkla yardım iste · iki kişi daha hızlı kaldırır`)
+      : `Arkadaşın yanına gelip ${rKey} tuşunu basılı tutarak seni kaldırabilir`;
   }
   // Son Direniş: the whole team is down; a downed hero can lift the one beside them.
   const standing = !isSolo && (standSecs ?? 0) > 0;
   if (standing && !ghost) {
     line = 'Bütün takım yerde: biri kalkarsa sefer sürer';
-    short = touch ? 'yanındakini etkileşimle kaldır' : 'yanındakini R ile kaldır';
+    short = touch ? 'yanındakini etkileşimle kaldır' : `yanındakini ${rKey} ile kaldır`;
     hint = touch
       ? 'Yerdeki arkadaşına sürün ve etkileşim düğmesini basılı tut'
-      : 'Yerdeki arkadaşına sürün ve R tuşunu basılı tut';
+      : `Yerdeki arkadaşına sürün ve ${rKey} tuşunu basılı tut`;
   }
   const strip = touch || layout !== 'wide';
   const R = 15;

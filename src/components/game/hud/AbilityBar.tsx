@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { SkillIconName } from '@/game/ui/skillIcons';
 import { Icon, SkillIcon, type IconName } from '../ui';
+import { isBound } from '@/lib/keybind-store';
 
 /**
  * One slot of the action bar. The bar is plain data — to add an action (a
@@ -130,12 +131,12 @@ function useUnlocked(locked: boolean): number {
   return n;
 }
 
-/** Shift is held, not pressed: the run slot lights while you run. */
+/** The run key (Shift by default) is held, not pressed: the run slot lights while you run. */
 function useSprint(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
-    const down = (e: KeyboardEvent) => { if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') setOn(true); };
-    const up = (e: KeyboardEvent) => { if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') setOn(false); };
+    const down = (e: KeyboardEvent) => { if (isBound('sprint', e.code)) setOn(true); };
+    const up = (e: KeyboardEvent) => { if (isBound('sprint', e.code)) setOn(false); };
     const blur = () => setOn(false);
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);

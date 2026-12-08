@@ -8,7 +8,7 @@ import {
   computeBuild, resonanceActive, decodeBoons, decodeRelics, isEvolutionId,
 } from '../../../shared/types';
 import { formatCount, formatStat } from '@/lib/format';
-import { Bar, Button, Chip, KeyHint, Modal, Panel, Icon, SkillIcon, CLASS_ICON, iconForEmoji, type IconName } from './ui';
+import { Bar, BoundKey, Button, Chip, KeyHint, Modal, Panel, Icon, SkillIcon, CLASS_ICON, iconForEmoji, type IconName } from './ui';
 import { HudPortrait } from './hud/HudPortrait';
 import { classSkillIcon } from '@/game/ui/skillIcons';
 
@@ -226,7 +226,7 @@ export function BuildSheet({
               <li className="flex gap-2.5">
                 <span className="gu-avatar" style={{ ['--c' as string]: base.color, width: 36, height: 36 } as CSSProperties}><SkillIcon name={classSkillIcon(player.class, 'ability')} size={28} /></span>
                 <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-[14.5px] font-semibold">{skills.ability.name}<KeyHint>E</KeyHint></p>
+                  <p className="flex items-center gap-1.5 text-[14.5px] font-semibold">{skills.ability.name}<BoundKey action="ability" /></p>
                   <p className="gu-label">{skills.ability.description}</p>
                 </div>
               </li>
@@ -234,7 +234,7 @@ export function BuildSheet({
                 <span className="gu-avatar" style={{ ['--c' as string]: '#7fb4ff', width: 36, height: 36 } as CSSProperties}><SkillIcon name={classSkillIcon(player.class, 'secondary')} size={28} /></span>
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-1.5 text-[14.5px] font-semibold">
-                    {skills.secondary.name}<KeyHint>C</KeyHint><KeyHint>Sağ Tık</KeyHint>
+                    {skills.secondary.name}<BoundKey action="skill2" /><KeyHint>Sağ Tık</KeyHint>
                     <span className="gu-num text-[13px] font-medium text-[color:var(--gu-mute)]">
                       {formatStat(SECONDARY_MAX_COOLDOWNS[player.class] / TICK_RATE)} sn · {SECONDARY_MANA_COSTS[player.class]} mana
                     </span>
@@ -245,7 +245,7 @@ export function BuildSheet({
               <li className="flex gap-2.5">
                 <span className="gu-avatar" style={{ ['--c' as string]: 'var(--gu-gold)', width: 36, height: 36 } as CSSProperties}><SkillIcon name={classSkillIcon(player.class, 'ultimate')} size={28} /></span>
                 <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-[14.5px] font-semibold">{skills.ultimate.name}<KeyHint>F</KeyHint></p>
+                  <p className="flex items-center gap-1.5 text-[14.5px] font-semibold">{skills.ultimate.name}<BoundKey action="ultimate" /></p>
                   <p className="gu-label">{skills.ultimate.description}</p>
                 </div>
               </li>

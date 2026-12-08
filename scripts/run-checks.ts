@@ -51,6 +51,7 @@ const JOBS: Job[] = [
   { name: 'decals', tier: 'fast', cmd: tsx('decal-check.ts'), note: 'zemin izleri' },
   { name: 'camera', tier: 'fast', cmd: tsx('camera-check.ts'), note: 'kamera çerçevesi, kalite kademesi' },
   { name: 'shop', tier: 'fast', cmd: tsx('shop-check.ts'), note: 'dükkân' },
+  { name: 'keybind', tier: 'fast', cmd: tsx('keybind-check.ts'), note: 'tuş atamaları, klavye düzenleri' },
   // Yavaş benzetimler: dengeye dokununca ve yayından önce.
   { name: 'bots', tier: 'slow', cmd: tsx('bot-check.ts'), note: 'bot yoldaşlar + denge koşuları' },
   { name: 'bossfight', tier: 'slow', cmd: tsx('bossfight-sim.ts'), note: 'gerçek GameRoom boss dövüşleri' },

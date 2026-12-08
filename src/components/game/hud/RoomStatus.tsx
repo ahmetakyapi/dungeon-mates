@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   ARENA_WAVES, BLESSINGS, ELITE_AFFIXES, FOOT_DX, FOOT_DY, TICK_RATE, monsterDisplay,
 } from '../../../../shared/types';
-import { Bar, KeyHint, Panel, Icon, iconForEmoji, type IconName } from '../ui';
+import { Bar, BoundKey, Panel, Icon, iconForEmoji, type IconName } from '../ui';
 import { TipChip } from './FloorHeader';
 import { PuzzleStatus } from './PuzzleStatus';
 import type { BlessingId, DungeonRoom, GameState, MonsterState, PlayerState } from '../../../../shared/types';
@@ -128,7 +128,7 @@ export function RoomStatus({ gameState, player, blessings, isTouchDevice = false
           >
             <Panel hud tone="ember" className="flex items-center gap-2 px-3 py-1.5 text-[14px] font-medium">
               <Icon name={prompt.icon} size={16} color="var(--gu-torch)" />
-              {!isTouchDevice && <KeyHint>R</KeyHint>}
+              {!isTouchDevice && <BoundKey action="interact" />}
               <span>{prompt.text}</span>
             </Panel>
           </motion.div>

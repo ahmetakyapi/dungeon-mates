@@ -25,6 +25,7 @@ import {
 import { WEAPON_ICON_SIZE, drawWeaponIcon } from '@/game/renderer/HeroWeapons';
 import { useSound } from '@/hooks/useSound';
 import { compareWeapons } from './weaponCompare';
+import { useKeyLabel } from '@/hooks/useKeyBinding';
 
 const TOAST_MS = 3200;
 
@@ -173,6 +174,7 @@ type WeaponHudProps = {
 };
 
 export function WeaponHud({ player, loot, coop, tick, players, isTouchDevice = false }: WeaponHudProps) {
+  const invKey = useKeyLabel('inventory');
   const current = resolveWeapon(player.class, player.weapon);
   const sound = useSound();
 
@@ -283,7 +285,7 @@ export function WeaponHud({ player, loot, coop, tick, players, isTouchDevice = f
               <b>{toast.def.name}</b>
               {toast.short && <em data-up={toast.up ? '' : undefined}> {toast.up ? '▲' : '▼'} {toast.short}</em>}
               {toast.kind === 'equipped' && toast.other && <span className="gh-wtoast-dim"> · Envanterde: {toast.other.name}</span>}
-              {toast.kind === 'bagged' && <span className="gh-wtoast-dim"> · {isTouchDevice ? 'Envanterden seç' : 'I ile seç'}</span>}
+              {toast.kind === 'bagged' && <span className="gh-wtoast-dim"> · {isTouchDevice ? 'Envanterden seç' : `${invKey} ile seç`}</span>}
             </span>
           </motion.div>
         )}

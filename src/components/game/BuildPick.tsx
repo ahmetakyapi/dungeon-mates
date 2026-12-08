@@ -10,6 +10,8 @@ import {
 import { KeyHint, Icon, type IconName } from './ui';
 import { writeHudFoot } from '@/game/renderer/hudBand';
 import { useSound } from '@/hooks/useSound';
+import { isBound } from '@/lib/keybind-store';
+import { useKeyLabel } from '@/hooks/useKeyBinding';
 
 export type BuildPickLayout = 'wide' | 'landscape' | 'portrait';
 
@@ -47,7 +49,9 @@ const PICK_CODES: Record<string, number> = {
 };
 const REROLL_CODES = new Set(['Digit4', 'Numpad4']);
 /** Movement keys: while the strip pauses the world (solo, opened by hand) they fold it. */
-const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+/** Any movement key (the player's bindings, arrows always). */
+const isMoveKey = (code: string): boolean =>
+  isBound('up', code) || isBound('down', code) || isBound('left', code) || isBound('right', code);
 
 function typing(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -135,7 +139,7 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
   useEffect(() => {
     if (!paused) return;
     const onMove = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !MOVE_CODES.has(e.code)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !isMoveKey(e.code)) return;
       onDefer();
     };
     const onPress = (e: PointerEvent) => {
@@ -385,6 +389,7 @@ function TagCount({ tag, counts, upgrade, named = false }: { tag: RelicTag; coun
 export function BuildPickChip({ offer, onOpen }: { offer: BuildOfferState; onOpen: () => void }) {
   const label = offer.source === 'level' ? 'Güç Seçimi Bekliyor' : 'Tılsım Seçimi Bekliyor';
   const count = offer.queued + 1;
+  const cardsKey = useKeyLabel('cards');
   return (
     <button type="button" className="gu-chip gu-ready pointer-events-auto" style={{ ['--c' as string]: 'var(--gu-gold)' } as CSSProperties}
       onClick={onOpen} onMouseDown={(e) => e.preventDefault()}>
@@ -392,7 +397,7 @@ export function BuildPickChip({ offer, onOpen }: { offer: BuildOfferState; onOpe
       {label}
       {count > 1 && <span className="gu-num">×{count}</span>}
       {/* No keyboard on a touch device: the chip itself is the button. */}
-      <span className="gu-keyonly max-sm:hidden"><KeyHint>B</KeyHint></span>
+      <span className="gu-keyonly max-sm:hidden"><KeyHint>{cardsKey}</KeyHint></span>
     </button>
   );
 }

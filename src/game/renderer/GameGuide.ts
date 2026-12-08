@@ -34,6 +34,7 @@ import type { Camera } from './Camera';
 import { TextKind, type WorldText } from './WorldText';
 import { hudBand } from './hudBand';
 import { GUIDE_ROUTE_MAX, guideEnabled, guideState } from '../guide-state';
+import { liveKeyCaps } from '../../lib/keybind-store';
 
 const T = TILE_SIZE;
 const OBJ_NONE = 0;
@@ -863,9 +864,10 @@ export class GameGuide {
     if (this.hintAlpha < 0.02 || this.hintNow === 0) return;
     const x = rx * T + T / 2 - camX;
     const y = ry * T + T + 13 - camY;
-    if (this.hintNow === HINT_MOVE) text.push(TextKind.Prompt, x, y, 4.2, 'Yürü', '#f3ead6', '#05060b', this.hintAlpha, 'WASD');
-    else if (this.hintNow === HINT_ATTACK) text.push(TextKind.Prompt, x, y, 4.2, 'Saldır', '#ffb85c', '#05060b', this.hintAlpha, 'Boşluk');
-    else text.push(TextKind.Prompt, x, y, 4.2, 'Takla at, o an hasar almazsın', '#67d6f0', '#05060b', this.hintAlpha, 'Q');
+    const caps = liveKeyCaps(); // the player's keys (rebindable); no allocation
+    if (this.hintNow === HINT_MOVE) text.push(TextKind.Prompt, x, y, 4.2, 'Yürü', '#f3ead6', '#05060b', this.hintAlpha, caps.move);
+    else if (this.hintNow === HINT_ATTACK) text.push(TextKind.Prompt, x, y, 4.2, 'Saldır', '#ffb85c', '#05060b', this.hintAlpha, caps.attack);
+    else text.push(TextKind.Prompt, x, y, 4.2, 'Takla at, o an hasar almazsın', '#67d6f0', '#05060b', this.hintAlpha, caps.dodge);
   }
 
   /** Debug / tests: what the chevron points at. */

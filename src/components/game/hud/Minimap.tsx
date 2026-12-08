@@ -11,6 +11,8 @@ import { MAP_ICONS, glyphFor, iconColor, iconLabel, roomMark } from '@/game/mini
 import { Button, KeyHint, Modal, Panel, Icon, SkillIcon } from '../ui';
 import { guideEnabled, onGuideEnabled, setGuideEnabled } from '@/game/guide-state';
 import { hudBand } from '@/game/renderer/hudBand';
+import { isBound } from '@/lib/keybind-store';
+import { useKeyLabel } from '@/hooks/useKeyBinding';
 
 /**
  * Redraw check rate. 20 per second matches the server tick, so the window can
@@ -95,6 +97,7 @@ type MinimapProps = {
  */
 export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 168, scale = 3, colorSafe = false, compact = false, className = '', onPing }: MinimapProps) {
   const [open, setOpen] = useState(false);
+  const mapKey = useKeyLabel('map');
   // The open full map is a window: the card strip folds under it (hud-windows).
   useHudWindow('map', open);
   const [legend, setLegend] = useState<Legend | null>(null);
@@ -201,7 +204,7 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyM' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!isBound('map', e.code) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
       // Another dialog (pause, talent, shop) owns the screen.
@@ -231,7 +234,7 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
         role="button"
         tabIndex={0}
         aria-label={`Haritayı Aç, girilen oda ${visited} / ${rooms.length}`}
-        title="Harita (M)"
+        title={`Harita (${mapKey})`}
         onClick={() => setOpen(true)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(true); } }}
       >
@@ -240,7 +243,7 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
         </div>
         <span className="gh-map-cap" aria-hidden>
           <span className="gh-map-count">{visited}/{rooms.length}</span>
-          {compact ? <span className="gh-map-key"><SkillIcon name="map" size={13} /></span> : <span className="gh-map-key">M</span>}
+          {compact ? <span className="gh-map-key"><SkillIcon name="map" size={13} /></span> : <span className="gh-map-key">{mapKey}</span>}
         </span>
       </div>
 
@@ -323,7 +326,7 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
               </ul>
               <p className="gu-mapdlg-note">
                 {onPing && <>Haritaya tıkla: takıma <b>Buraya</b> işareti. </>}
-                Harita yalnız takımın gördüğü yerleri gösterir. Kapatmak için <KeyHint>M</KeyHint> ya da <KeyHint>Esc</KeyHint>.
+                Harita yalnız takımın gördüğü yerleri gösterir. Kapatmak için <KeyHint>{mapKey}</KeyHint> ya da <KeyHint>Esc</KeyHint>.
               </p>
             </aside>
           </div>

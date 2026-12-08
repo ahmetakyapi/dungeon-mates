@@ -57,6 +57,7 @@ import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
 import { loadSettings, saveSettings, prefersReducedMotion, DEFAULT_SETTINGS, type GameSettings } from '@/lib/settings';
 import { cleanPlayerName, inviteUrl, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl } from '@/lib/player-name';
+import { isBound } from '@/lib/keybind-store';
 
 /** [predict] A server swing this soon after a predicted one was already voiced (ms). */
 const PREDICTED_SWING_MS = 400;
@@ -703,7 +704,7 @@ function GamePage() {
   useEffect(() => {
     if (!buildOffer || buildStripShown) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyB' || e.repeat) return;
+      if (!isBound('cards', e.code) || e.repeat) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
       if (overlayOpenRef.current) return;

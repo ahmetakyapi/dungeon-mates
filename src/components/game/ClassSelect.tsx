@@ -23,6 +23,8 @@ import {
   type ChallengeState,
   type CosmeticId, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import { Bar, Button, Chip, KeyHint, Panel, Icon, Screen, SkillIcon, CLASS_ICON, iconForEmoji, type IconName } from './ui';
+import { keyLabel } from '@/game/input/keybindings';
+import { useKeyBindings } from '@/hooks/useKeyBinding';
 import { classSkillIcon, type SkillIconName } from '@/game/ui/skillIcons';
 
 const COUNTDOWN_SECONDS = 15;
@@ -329,6 +331,7 @@ export function ClassSelect({
   isSolo = false,
   headerSlot,
 }: ClassSelectProps) {
+  const binds = useKeyBindings();
   const [selected, setSelected] = useState<PlayerClass | null>(null);
   const [isReady, setIsReady] = useState(false);
   /** Class previewed in the detail panel (pointer after hover intent, or focus). */
@@ -616,9 +619,9 @@ export function ClassSelect({
               <SkillRow skill={classSkillIcon(shown, 'attack')} name="Temel Saldırı" tag="Üç Vuruşluk Zincir" color="var(--gu-parch)">
                 {skills.attack}. <strong className="text-[color:var(--gu-parch)]">{finisherFor(shown).name}</strong>: {finisherFor(shown).text}
               </SkillRow>
-              <SkillRow skill={classSkillIcon(shown, 'ability')} keyLabel="E" name={skills.ability.name} color={stats.color}>{skills.ability.description}</SkillRow>
-              <SkillRow skill={classSkillIcon(shown, 'secondary')} keyLabel="C / Sağ Tık" name={skills.secondary.name} color="#7fb4ff">{skills.secondary.description}</SkillRow>
-              <SkillRow skill={classSkillIcon(shown, 'ultimate')} keyLabel="F" name={skills.ultimate.name} color="var(--gu-gold)">
+              <SkillRow skill={classSkillIcon(shown, 'ability')} keyLabel={keyLabel(binds.ability)} name={skills.ability.name} color={stats.color}>{skills.ability.description}</SkillRow>
+              <SkillRow skill={classSkillIcon(shown, 'secondary')} keyLabel={`${keyLabel(binds.skill2)} / Sağ Tık`} name={skills.secondary.name} color="#7fb4ff">{skills.secondary.description}</SkillRow>
+              <SkillRow skill={classSkillIcon(shown, 'ultimate')} keyLabel={keyLabel(binds.ultimate)} name={skills.ultimate.name} color="var(--gu-gold)">
                 {skills.ultimate.description} {ULTIMATE_LEVEL}. seviyede açılır.
               </SkillRow>
               <SkillRow up icon={iconForEmoji(skills.passive.icon, 'shield')} tag="Pasif" name={skills.passive.name} color="var(--gu-dim)">{skills.passive.description}</SkillRow>

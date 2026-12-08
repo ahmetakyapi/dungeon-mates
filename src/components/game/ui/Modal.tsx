@@ -45,6 +45,8 @@ export function Modal({ open, onClose, labelledBy, label, tone = 'stone', width 
     dialog?.focus({ preventScroll: true });
 
     const onKey = (e: KeyboardEvent) => {
+      // A key is being captured for a binding (PauseMenu): that listener owns the key.
+      if (document.documentElement.hasAttribute('data-dm-keycapture')) return;
       if (e.key === 'Escape' && closeRef.current) {
         e.preventDefault();
         e.stopImmediatePropagation();

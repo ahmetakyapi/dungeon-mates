@@ -32,6 +32,7 @@
     "check:floors": "tsx scripts/floor-check.ts",
     "check:frames": "tsx scripts/frame-check.ts",
     "check:hazards": "tsx scripts/hazard-check.ts",
+    "check:keybind": "tsx scripts/keybind-check.ts",
     "check:leaderboard": "tsx scripts/leaderboard-check.ts",
     "check:lobby": "tsx scripts/lobby-check.ts",
     "check:maps": "tsx scripts/map-check.ts",

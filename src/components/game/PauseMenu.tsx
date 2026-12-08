@@ -7,6 +7,11 @@ import { ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import { Button, KeyHint, Modal, Panel, Icon, SkillIcon, type IconName } from './ui';
 import type { SkillIconName } from '@/game/ui/skillIcons';
 import s from './PauseMenu.module.css';
+import {
+  BIND_ACTION_LABELS, KEY_LAYOUT_IDS, KEY_LAYOUT_LABELS, keyLabel, type BindAction, type KeyLayout,
+} from '@/game/input/keybindings';
+import { assignKey, resetBindings, setLayout } from '@/lib/keybind-store';
+import { useKeyBindings, useKeyLayout } from '@/hooks/useKeyBinding';
 
 type QualityLevel = 'low' | 'medium' | 'high';
 type AnyIcon = Parameters<typeof Icon>[0]['name'];
@@ -60,23 +65,24 @@ const QUALITY_NOTES: Record<QualityLevel, string> = {
 
 /**
  * One row of the controls list. Keys are the bindings the game really reads:
- * src/game/input/InputManager.ts (KEY_BINDINGS: WASD/oklar, Space, E, C, Q,
- * Shift, R, F, Tab), Minimap (M), GameClient (B, Esc), PingWheel (G),
- * CoopStrip (V), ChatBox (Enter). Q is the roll (dodge), Shift held is the run.
+ * the player's own (src/game/input/keybindings.ts layouts + keybind-store
+ * overrides; InputManager, Minimap, WeaponInventory, GameClient B, PingWheel
+ * read the same) and the fixed ones: Tab, Esc, CoopStrip V, ChatBox Enter,
+ * mouse buttons. A row with `actions` is rebindable: its caps are buttons.
  */
-type KeyRow = { keys: string[]; label: string; note?: string };
+type KeyRow = { label: string; note?: string; actions?: BindAction[]; keys?: string[] };
 type TouchRow = { icon?: AnyIcon; skill?: SkillIconName; label: string; note: string };
 type Group<R> = { title: string; rows: R[] };
 
-function keyGroups(coop: boolean, chat: boolean): Group<KeyRow>[] {
+function keyGroups(coop: boolean, chat: boolean, layout: KeyLayout): Group<KeyRow>[] {
   const ui: KeyRow[] = [
-    { keys: ['M'], label: 'Harita' },
+    { actions: ['map'], label: 'Harita' },
     { keys: ['Tab'], label: 'Karakter Sayfası', note: 'Tılsımlar ve setler' },
-    { keys: ['B'], label: 'Güç Kartları', note: 'Bekleyen seçimi açar' },
-    { keys: ['I'], label: 'Silah Envanteri', note: 'Yan yana karşılaştır, kuşan' },
+    { actions: ['cards'], label: 'Güç Kartları', note: 'Bekleyen seçimi açar' },
+    { actions: ['inventory'], label: 'Silah Envanteri', note: 'Yan yana karşılaştır, kuşan' },
   ];
   if (coop) {
-    ui.push({ keys: ['G'], label: 'İşaret', note: 'Basılı tut, çarktan seç' });
+    ui.push({ actions: ['ping'], label: 'İşaret', note: 'Basılı tut, çarktan seç' });
     ui.push({ keys: ['V'], label: 'Oy Ver', note: 'Takım oylamasında' });
   }
   if (chat) ui.push({ keys: ['Enter'], label: 'Sohbet' });
@@ -85,20 +91,20 @@ function keyGroups(coop: boolean, chat: boolean): Group<KeyRow>[] {
     {
       title: 'Hareket',
       rows: [
-        { keys: ['WASD'], label: 'Yürü', note: 'Ok tuşları da olur' },
-        { keys: ['Shift'], label: 'Koş', note: 'Basılı tut; koşarken saldıramazsın' },
-        { keys: ['Q'], label: 'Takla', note: 'O an hasar almazsın' },
-        { keys: ['R'], label: 'Etkileşim', note: 'Sandık, merdiven, yerdekini kaldır' },
+        { actions: ['up', 'left', 'down', 'right'], label: 'Yürü', note: layout === 'wasd' ? 'Ok tuşları da olur' : 'Yukarı, sol, aşağı, sağ' },
+        { actions: ['sprint'], label: 'Koş', note: 'Basılı tut; koşarken saldıramazsın' },
+        { actions: ['dodge'], label: 'Takla', note: 'O an hasar almazsın' },
+        { actions: ['interact'], label: 'Etkileşim', note: 'Sandık, merdiven, yerdekini kaldır' },
       ],
     },
     {
       title: 'Dövüş',
       rows: [
-        { keys: ['Boşluk'], label: 'Saldırı', note: 'Sol tık da olur' },
+        { actions: ['attack'], label: 'Saldırı', note: 'Sol tık da olur' },
         { keys: ['Fare'], label: 'Nişan', note: 'Almazsan en yakın düşman' },
-        { keys: ['E'], label: 'Yetenek' },
-        { keys: ['C'], label: 'İkinci Yetenek', note: 'Sağ tık da olur; mana harcar' },
-        { keys: ['F'], label: 'Ulti', note: `${ULTIMATE_UNLOCK_LEVEL}. seviyede açılır` },
+        { actions: ['ability'], label: 'Yetenek' },
+        { actions: ['skill2'], label: 'İkinci Yetenek', note: 'Sağ tık da olur; mana harcar' },
+        { actions: ['ultimate'], label: 'Ulti', note: `${ULTIMATE_UNLOCK_LEVEL}. seviyede açılır` },
       ],
     },
     { title: 'Arayüz', rows: ui },
@@ -210,7 +216,7 @@ function SoundTab() {
   );
 }
 
-function ControlsTab({ touch, coop, chat }: { touch: boolean; coop: boolean; chat: boolean }) {
+function ControlsTab({ touch, coop, chat, active }: { touch: boolean; coop: boolean; chat: boolean; active: boolean }) {
   if (touch) {
     return (
       <div className={s.groups}>
@@ -235,24 +241,128 @@ function ControlsTab({ touch, coop, chat }: { touch: boolean; coop: boolean; cha
       </div>
     );
   }
+  return <KeyboardControls coop={coop} chat={chat} active={active} />;
+}
+
+/** Keyboard controls: layout switch, rebindable caps, reset. */
+function KeyboardControls({ coop, chat, active }: { coop: boolean; chat: boolean; active: boolean }) {
+  const binds = useKeyBindings();
+  const { layout, custom } = useKeyLayout();
+  const [capturing, setCapturing] = useState<BindAction | null>(null);
+  const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
+  const layoutId = useId();
+
+  // Leaving the tab or closing the menu ends a capture and clears the note.
+  useEffect(() => {
+    if (!active) { setCapturing(null); setNotice(null); }
+  }, [active]);
+
+  // While capturing, the next key is the binding: taken in the capture phase,
+  // before the menu (Esc closes it), the game (InputManager) or the HUD react.
+  useEffect(() => {
+    if (!capturing) return;
+    const root = document.documentElement;
+    root.setAttribute('data-dm-keycapture', '');
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (e.code === 'Escape') { setCapturing(null); setNotice(null); return; }
+      const res = assignKey(capturing, e.code);
+      if (!res.ok) { setNotice({ text: `${res.reason} · başka bir tuşa bas (Esc iptal)`, bad: true }); return; }
+      const key = keyLabel(res.bindings[capturing]);
+      const name = BIND_ACTION_LABELS[capturing];
+      setNotice({
+        text: res.swapped
+          ? `${key} artık ${name}; ${BIND_ACTION_LABELS[res.swapped.action]} eski tuşu aldı: ${keyLabel(res.swapped.code)}`
+          : `${name}: ${key}`,
+      });
+      setCapturing(null);
+    };
+    const onKeyUp = (e: KeyboardEvent) => { e.stopImmediatePropagation(); };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    return () => {
+      root.removeAttribute('data-dm-keycapture');
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+    };
+  }, [capturing]);
+
+  const startCapture = (action: BindAction) => {
+    setCapturing((cur) => (cur === action ? null : action));
+    setNotice(null);
+  };
+
+  const status = capturing
+    ? { text: `${BIND_ACTION_LABELS[capturing]}: bir tuşa bas… (Esc iptal)`, bad: false }
+    : notice ?? { text: 'Değiştirmek için bir tuşa tıkla', bad: false };
+
   return (
-    <div className={s.groups}>
-      {keyGroups(coop, chat).map((g) => (
-        <section key={g.title} className={s.group} aria-label={g.title}>
-          <h3 className={s.groupTitle}>{g.title}</h3>
-          <dl className={s.rows}>
-            {g.rows.map((r) => (
-              <div key={r.label} className={s.row}>
-                <dt className={s.keys}>{r.keys.map((k) => <KeyHint key={k} className={s.key}>{k}</KeyHint>)}</dt>
-                <dd className={s.rowText}>
-                  <span className={s.rowLabel}>{r.label}</span>
-                  {r.note && <span className={s.rowNote}>{r.note}</span>}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ))}
+    <div className={s.keyboard}>
+      <div className={s.bindBar}>
+        <span className={s.bindLabel} id={layoutId}>Klavye Düzeni</span>
+        <div role="radiogroup" aria-labelledby={layoutId} className={`gu-seg ${s.bindSeg}`}>
+          {KEY_LAYOUT_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={layout === id}
+              className="gu-seg-btn"
+              onClick={() => { setCapturing(null); setLayout(id); setNotice({ text: `Düzen: ${KEY_LAYOUT_LABELS[id]}` }); }}
+            >
+              {KEY_LAYOUT_LABELS[id]}
+            </button>
+          ))}
+          {custom && <span className={s.customTag}>Özel</span>}
+        </div>
+        <Button
+          size="sm"
+          variant="stone"
+          className={s.resetBtn}
+          disabled={!custom}
+          onClick={() => { setCapturing(null); resetBindings(); setNotice({ text: `${KEY_LAYOUT_LABELS[layout]} tuşlarına dönüldü` }); }}
+        >
+          Varsayılana Dön
+        </Button>
+      </div>
+      <p className={s.bindNote} data-bad={status.bad ? '' : undefined} aria-live="polite">{status.text}</p>
+
+      <div className={s.groups}>
+        {keyGroups(coop, chat, layout).map((g) => (
+          <section key={g.title} className={s.group} aria-label={g.title}>
+            <h3 className={s.groupTitle}>{g.title}</h3>
+            <dl className={s.rows}>
+              {g.rows.map((r) => (
+                <div key={r.label} className={s.row} data-wide={r.actions && r.actions.length > 1 ? '' : undefined}>
+                  <dt className={s.keys}>
+                    {r.actions
+                      ? r.actions.map((a) => (
+                        <button
+                          key={a}
+                          type="button"
+                          className={s.keyBtn}
+                          data-capturing={capturing === a ? '' : undefined}
+                          aria-label={`${BIND_ACTION_LABELS[a]}: ${keyLabel(binds[a])}. Değiştir`}
+                          title="Değiştir"
+                          onClick={() => startCapture(a)}
+                        >
+                          <KeyHint className={s.key}>{capturing === a ? '…' : keyLabel(binds[a])}</KeyHint>
+                        </button>
+                      ))
+                      : r.keys?.map((k) => <KeyHint key={k} className={s.key}>{k}</KeyHint>)}
+                  </dt>
+                  <dd className={s.rowText}>
+                    <span className={s.rowLabel}>{r.label}</span>
+                    {r.note && <span className={s.rowNote}>{r.note}</span>}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
@@ -323,7 +433,7 @@ export function PauseMenu({
   };
 
   const panels: Record<Tab, ReactNode> = {
-    controls: <ControlsTab touch={touch} coop={coop} chat={chat} />,
+    controls: <ControlsTab touch={touch} coop={coop} chat={chat} active={isOpen && tab === 'controls'} />,
     sound: <SoundTab />,
     display: (
       <div className={s.tiles}>

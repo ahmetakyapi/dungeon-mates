@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'framer-motion';
 import type { GameState, PlayerState, RunEventPayload, RunEventTone } from '../../../../shared/types';
 import { FLOOR_EVENTS, RUN_PROP_INFO, TRIAL_INFO, TICK_RATE } from '../../../../shared/types';
-import { KeyHint, Panel, Icon, type IconName } from '../ui';
+import { BoundKey, Panel, Icon, type IconName } from '../ui';
 
 type Entry = RunEventPayload & { _id: number };
 
@@ -176,7 +176,7 @@ export function EventBanner({ events, gameState, player, isTouchDevice = false }
 
       {prompt && (
         <Panel hud className="gu gu-event-prompt" style={{ ['--c' as string]: prompt.color } as CSSProperties} data-testid="event-prompt">
-          {!isTouchDevice && <KeyHint>R</KeyHint>}
+          {!isTouchDevice && <BoundKey action="interact" />}
           <span style={{ color: prompt.color }}>{prompt.name}</span>
           <small className={prompt.poor ? 'text-[color:var(--gu-danger-hi)]' : undefined}>{prompt.detail}</small>
         </Panel>

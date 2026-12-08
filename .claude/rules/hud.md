@@ -128,14 +128,28 @@ co-op'ta "Sefer Sürüyor"), sefer özeti (kat adı `floorLore`'dan, kat, sını
 bir kez `pauseRun` olarak dondurur) ve eylemler (Devam Et tek birincil renk, Baştan Başla, Seferden Çık kırmızı; onay aynı
 yerde açılır). Sağda hafif sekmeler (alt çizgi, ok tuşları/Home/End ile gezilir, yalnız seçili sekme Tab sırasında) ve sıkı
 ızgara: Kontroller Hareket / Dövüş / Arayüz üç sütun (kap container query ile; dar olunca iki sütun, Dövüş iki satır kaplar),
-tuş ve ad yan yana, kısa not altında. Tuşlar gerçek bağlamalar: `InputManager` `KEY_BINDINGS` (Q takla, Shift basılı koş,
-Boşluk/sol tık, E, C/sağ tık, F, R, Tab), Minimap M, GameClient B/Esc; co-op'ta G işaret, V oy, Enter sohbet. Ulti seviyesi
+tuş ve ad yan yana, kısa not altında. Tuşlar oyuncunun gerçek bağlamaları (aşağıda: Tuş atama); sabit kalanlar Tab, Esc,
+fare, co-op'ta V oy, Enter sohbet. Ulti seviyesi
 `shared/constants.ts` → `ULTIMATE_UNLOCK_LEVEL` (sunucu kuralı da oradan). Dokunmatikte tuş yerine dokunma haritası (ikon +
 ad + kısa not). Ses / Görüntü / Erişilebilirlik ayar başına bir kutu, iki sütun. Bütün sekme panelleri aynı ızgara hücresinde
 (seçili olmayan `visibility: hidden`): sekme değişince menü boyu oynamaz. 1280×720-1920×1080 ve iPhone 13 yatayda kaydırmasız
 (yatayda alt başlık gizli, düğmeler 38 px); dikte tek sütun, kart bütünüyle kayar. `Modal` Tab'ı kendisi taşır (GameClient'ın
 Tab = karakter sayfası dinleyicisi varsayılanı iptal ediyordu, menüde odak hiç ilerlemiyordu) ve görünmeyen/`tabIndex=-1`
 öğeleri atlar.
+
+**Tuş atama** (8 Ara 2026, sahibi: "Tuş atamalarını ayarlardan değiştirebilelim", "yön tuşlarıyla oynayan için tutarlı olsun"):
+eylemler, iki hazır düzen ve varsayılanlar tek kaynakta `src/game/input/keybindings.ts` (`KEY_LAYOUTS`: "WASD" = eski tuşlar;
+"Yön Tuşları" = yürüme oklarda, Z saldırı, X yetenek, C ikinci yetenek, F ulti, Boşluk takla, Shift koş, A etkileşim, M/I/B/G
+aynı; W/S/D boş). Kayıt `src/lib/keybind-store.ts` (`dungeon-mates-keybinds-v1`: düzen + tek tek değişiklikler; `window` yoksa
+varsayılan), okuma `useKeyBindings` / `useKeyLabel` (`hooks/useKeyBinding.ts`), dinleyicilerde `isBound(eylem, e.code)`,
+kapakta `BoundKey`. InputManager eylem → tuş listesini yalnız atama değişince kurar; tuvaldeki rehber ipucu `liveKeyCaps()`.
+Kontroller sekmesinin üstünde "Klavye Düzeni" (WASD · Yön Tuşları), değişiklik varsa "Özel" ve "Varsayılana Dön" (seçili düzene
+döner); satırdaki tuş kapağı düğmedir: tık → "bir tuşa bas… (Esc iptal)", sonraki tuş yakalama aşamasında alınır
+(`data-dm-keycapture`: `Modal` Esc/Tab'a karışmaz, oyun ve HUD tuşu görmez). Tuş başka eylemdeyse yer değiştirir ("E artık
+Yetenek; Takla eski tuşu aldı: Q"); atanamaz: Esc, Enter, 1-4, Tab, V, F1-F12, Ctrl/Alt/Meta; Shift yalnız Koş, oklar yalnız
+yürüme (ok tuşları her düzende yürütür). Dokunmatikte atama yok. Aksiyon çubuğu, R istemleri, B/M/I kapakları, eğitim ve
+bekleme ipuçları geçerli tuşu yazar. Düzen hiç seçilmemişken seferin ilk 3 hareket basışı ok tuşuysa bir kez tost önerir
+(`useLayoutSuggest`, cihazda bir kez). Denetim `check:keybind`.
 
 **İlk eğitim** ("Temel Kontroller", `TutorialOverlay`) seferden önce açılır: co-op'ta lobide (sınıf seçiminde saat var), soloda sınıf
 seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıksa kapanır. Kısa ekranda (≤520px yükseklik)

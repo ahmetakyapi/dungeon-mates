@@ -1,25 +1,33 @@
 // ==========================================
 // Dungeon Mates — Input Manager
 // Keyboard + Gamepad support
-// WASD/Arrows + Space/E/C/R/Shift/Tab, mouse: left = attack, right = second skill
+// Rebindable keys (keybindings.ts; defaults WASD/Space/E/C/F/Q/R/Shift) + arrows/Tab,
+// mouse: left = attack, right = second skill
 // ==========================================
 
 import type { PlayerInput } from '../../../shared/types';
+import { arrowFallback, type Bindings } from './keybindings';
+import { getBindings, subscribeBindings } from '../../lib/keybind-store';
 
-const KEY_BINDINGS = {
-  up: ['ArrowUp', 'KeyW'] as const,
-  down: ['ArrowDown', 'KeyS'] as const,
-  left: ['ArrowLeft', 'KeyA'] as const,
-  right: ['ArrowRight', 'KeyD'] as const,
-  attack: ['Space'] as const,
-  ability: ['KeyE'] as const,
-  skill2: ['KeyC'] as const,
-  interact: ['KeyR'] as const,
-  dodge: ['KeyQ'] as const,
-  ultimate: ['KeyF'] as const,
-  sprint: ['ShiftLeft', 'ShiftRight'] as const,
-  toggleMap: ['Tab'] as const,
-} as const;
+// Keys come from the player's bindings (keybindings.ts defaults, keybind-store
+// overrides). Movement also always answers to the arrow keys, sprint to both
+// Shifts, the character sheet to Tab. The per-action code lists below are
+// rebuilt only when the bindings change, never per frame.
+type InputAction = 'up' | 'down' | 'left' | 'right' | 'attack' | 'ability' | 'skill2' | 'interact' | 'dodge' | 'ultimate' | 'sprint' | 'toggleMap';
+const INPUT_ACTIONS: readonly InputAction[] = ['up', 'down', 'left', 'right', 'attack', 'ability', 'skill2', 'interact', 'dodge', 'ultimate', 'sprint', 'toggleMap'];
+
+function buildCodes(b: Bindings): Record<InputAction, string[]> {
+  const codes = {} as Record<InputAction, string[]>;
+  for (const a of INPUT_ACTIONS) {
+    if (a === 'toggleMap') { codes[a] = ['Tab']; continue; }
+    const list = [b[a]];
+    if (b[a] === 'ShiftLeft') list.push('ShiftRight');
+    const arrow = arrowFallback(b, a);
+    if (arrow && arrow !== b[a]) list.push(arrow);
+    codes[a] = list;
+  }
+  return codes;
+}
 
 const ATTACK_DEBOUNCE_MS = 200; // Auto-repeat rate when holding attack key
 
@@ -39,6 +47,12 @@ export class InputManager {
   private ultimatePressed = false;
   private toggleMapPressed = false;
   private attached = false;
+
+  // Active key codes per action and the set of every game key (preventDefault).
+  private codes: Record<InputAction, string[]> = buildCodes(getBindings());
+  private readonly gameKeys: Set<string> = new Set();
+  private unsubscribeBindings: (() => void) | null = null;
+  private readonly handleBindingsChange: () => void;
 
   // Attack debounce
   private lastAttackTime = 0;
@@ -82,6 +96,15 @@ export class InputManager {
   constructor(canvas?: HTMLCanvasElement) {
     this.canvas = canvas ?? null;
 
+    this.handleBindingsChange = () => {
+      this.codes = buildCodes(getBindings());
+      this.gameKeys.clear();
+      for (const a of INPUT_ACTIONS) for (const c of this.codes[a]) this.gameKeys.add(c);
+      // A key held across the change could belong to another action now.
+      this.keysDown.clear();
+    };
+    this.handleBindingsChange();
+
     this.handlePointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return; // touch aims via the joystick
       const dx = e.clientX - this.pointerX;
@@ -124,29 +147,29 @@ export class InputManager {
       this.keysDown.add(e.code);
 
       // Edge-triggered presses
-      if (this.isKeyInBinding(e.code, KEY_BINDINGS.attack)) {
+      if (this.isKeyInBinding(e.code, this.codes.attack)) {
         const now = performance.now();
         if (now - this.lastAttackTime >= ATTACK_DEBOUNCE_MS) {
           this.attackPressed = true;
           this.lastAttackTime = now;
         }
       }
-      if (this.isKeyInBinding(e.code, KEY_BINDINGS.ability)) {
+      if (this.isKeyInBinding(e.code, this.codes.ability)) {
         this.abilityPressed = true;
       }
-      if (!e.repeat && this.isKeyInBinding(e.code, KEY_BINDINGS.skill2)) {
+      if (!e.repeat && this.isKeyInBinding(e.code, this.codes.skill2)) {
         this.skill2Pressed = true;
       }
-      if (this.isKeyInBinding(e.code, KEY_BINDINGS.interact)) {
+      if (this.isKeyInBinding(e.code, this.codes.interact)) {
         this.interactPressed = true;
       }
-      if (!e.repeat && this.isKeyInBinding(e.code, KEY_BINDINGS.dodge)) {
+      if (!e.repeat && this.isKeyInBinding(e.code, this.codes.dodge)) {
         this.dodgePressed = true;
       }
-      if (this.isKeyInBinding(e.code, KEY_BINDINGS.ultimate)) {
+      if (this.isKeyInBinding(e.code, this.codes.ultimate)) {
         this.ultimatePressed = true;
       }
-      if (this.isKeyInBinding(e.code, KEY_BINDINGS.toggleMap)) {
+      if (this.isKeyInBinding(e.code, this.codes.toggleMap)) {
         this.toggleMapPressed = true;
       }
     };
@@ -186,6 +209,8 @@ export class InputManager {
     this.canvas?.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('gamepadconnected', this.handleGamepadConnected);
     window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
+    this.handleBindingsChange();
+    this.unsubscribeBindings = subscribeBindings(this.handleBindingsChange);
     this.attached = true;
   }
 
@@ -200,6 +225,8 @@ export class InputManager {
     this.canvas?.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('gamepadconnected', this.handleGamepadConnected);
     window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
+    this.unsubscribeBindings?.();
+    this.unsubscribeBindings = null;
     this.keysDown.clear();
     this.attached = false;
   }
@@ -212,10 +239,10 @@ export class InputManager {
     let dx = 0;
     let dy = 0;
 
-    if (this.isDown(KEY_BINDINGS.left)) dx -= 1;
-    if (this.isDown(KEY_BINDINGS.right)) dx += 1;
-    if (this.isDown(KEY_BINDINGS.up)) dy -= 1;
-    if (this.isDown(KEY_BINDINGS.down)) dy += 1;
+    if (this.isDown(this.codes.left)) dx -= 1;
+    if (this.isDown(this.codes.right)) dx += 1;
+    if (this.isDown(this.codes.up)) dy -= 1;
+    if (this.isDown(this.codes.down)) dy += 1;
 
     // Merge gamepad axes
     const gpInput = this.getGamepadAxes();
@@ -237,10 +264,10 @@ export class InputManager {
     // Sprint is a server-side movement mode; the flag below carries it. Scaling
     // dx/dy here did nothing — the server normalises any magnitude above 1 — and
     // it made honest input indistinguishable from a speed hack.
-    const isSprinting = this.isDown(KEY_BINDINGS.sprint) || this.isGamepadButtonDown(10); // L3
+    const isSprinting = this.isDown(this.codes.sprint) || this.isGamepadButtonDown(10); // L3
 
     // Auto-repeat attack when holding key (debounced)
-    const holdingAttack = this.isDown(KEY_BINDINGS.attack) || this.isGamepadButtonDown(0);
+    const holdingAttack = this.isDown(this.codes.attack) || this.isGamepadButtonDown(0);
     if (holdingAttack && !this.attackPressed && !this.gamepadAttackPressed) {
       const now = performance.now();
       if (now - this.lastAttackTime >= ATTACK_DEBOUNCE_MS) {
@@ -253,7 +280,7 @@ export class InputManager {
     const interact = this.interactPressed || this.gamepadInteractPressed;
     // Held state, read straight off the live key set rather than the consumed
     // edge flag — this is what drives the revive channel.
-    const interactHeld = this.isBindingDown(KEY_BINDINGS.interact) || this.isGamepadButtonDown(2);
+    const interactHeld = this.isBindingDown(this.codes.interact) || this.isGamepadButtonDown(2);
     // Edge-detect the gamepad buttons. isGamepadButtonDown is level-triggered, so
     // holding L1/R1 previously re-fired dodge and ultimate on every single frame.
     const gpDodgeDown = this.isGamepadButtonDown(4); // L1
@@ -329,34 +356,18 @@ export class InputManager {
   }
 
   private isKeyInBinding(code: string, binding: readonly string[]): boolean {
-    return (binding as readonly string[]).includes(code);
+    for (let i = 0; i < binding.length; i++) if (binding[i] === code) return true;
+    return false;
+  }
+
+  /** True while any key bound to this action is physically down. */
+  private isBindingDown(binding: readonly string[]): boolean {
+    return this.isDown(binding);
   }
 
   /** Check if a key code is one of our game keys */
-  /** True while any key bound to this action is physically down. */
-  private isBindingDown(binding: readonly string[]): boolean {
-    for (const code of binding) if (this.keysDown.has(code)) return true;
-    return false;
-  }
-
   private isGameKey(code: string): boolean {
-    const allBindings = [
-      KEY_BINDINGS.up,
-      KEY_BINDINGS.down,
-      KEY_BINDINGS.left,
-      KEY_BINDINGS.right,
-      KEY_BINDINGS.attack,
-      KEY_BINDINGS.ability,
-      KEY_BINDINGS.skill2,
-      KEY_BINDINGS.interact,
-      KEY_BINDINGS.sprint,
-      KEY_BINDINGS.toggleMap,
-    ] as const;
-
-    for (const binding of allBindings) {
-      if (this.isKeyInBinding(code, binding)) return true;
-    }
-    return false;
+    return this.gameKeys.has(code);
   }
 
   // --- Gamepad support ---

@@ -5,6 +5,7 @@ import { EMOTE_IDS, EMOTE_TEXT, PING_INFO, PING_KINDS } from '../../../../shared
 import type { CoopAction, EmoteId, PingKind } from '../../../../shared/types';
 import { Icon, type IconName } from '../ui';
 import s from './coop.module.css';
+import { isBound } from '@/lib/keybind-store';
 
 /** G bu kadar basılı tutulunca çark açılır (ms); daha kısası bağlamsal işarettir. */
 const HOLD_MS = 180;
@@ -122,7 +123,7 @@ export function PingWheel({ enabled, isTouch, openSignal, canGive, onAction, toW
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && openRef.current) { close(); return; }
-      if (e.code !== 'KeyG' || e.repeat || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!isBound('ping', e.code) || e.repeat || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (gDown.current) return;
       gDown.current = performance.now();
       const { x, y } = pointer.current;
@@ -135,7 +136,7 @@ export function PingWheel({ enabled, isTouch, openSignal, canGive, onAction, toW
       }, HOLD_MS);
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyG' || !gDown.current) return;
+      if (!isBound('ping', e.code) || !gDown.current) return;
       gDown.current = 0;
       if (holdTimer.current) {
         clearTimeout(holdTimer.current);

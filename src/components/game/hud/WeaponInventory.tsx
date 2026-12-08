@@ -21,6 +21,8 @@ import { useHudWindow } from '@/lib/hud-windows';
 import { Icon, KeyHint } from '../ui';
 import { WeaponCompareCard, WeaponIcon } from './WeaponHud';
 import { compareWeapons } from './weaponCompare';
+import { isBound } from '@/lib/keybind-store';
+import { useKeyLabel } from '@/hooks/useKeyBinding';
 
 const SLOT_CODES: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 };
 
@@ -50,6 +52,7 @@ export function WeaponInventory({ player, isTouchDevice, onEquip }: Props) {
     [player.class, current.id, bagKey],
   );
   const [open, setOpen] = useState(false);
+  const invKey = useKeyLabel('inventory');
   const [focus, setFocus] = useState(0);
   const [sent, setSent] = useState<string | null>(null);
   // An open panel is a window: the card strip folds under it and comes back after.
@@ -72,7 +75,7 @@ export function WeaponInventory({ player, isTouchDevice, onEquip }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
-      if (e.code === 'KeyI') {
+      if (isBound('inventory', e.code)) {
         if (!open && (bag.length === 0 || keysTaken())) return;
         e.preventDefault();
         setOpen((v) => !v);
@@ -122,7 +125,7 @@ export function WeaponInventory({ player, isTouchDevice, onEquip }: Props) {
         <WeaponIcon id={current.id} scale={0.75} />
         <span>Envanter</span>
         <span className="gu-num">{bag.length}</span>
-        {!isTouchDevice && <KeyHint>I</KeyHint>}
+        {!isTouchDevice && <KeyHint>{invKey}</KeyHint>}
       </button>
 
       <AnimatePresence>
@@ -142,7 +145,7 @@ export function WeaponInventory({ player, isTouchDevice, onEquip }: Props) {
               <span className="gh-inv-sub">{isTouchDevice ? 'Seç, sonra Kuşan' : 'Tıkla ya da 1/2/3 ile kuşan'}</span>
               <button type="button" className="gh-inv-close" onClick={() => setOpen(false)} onMouseDown={(e) => e.preventDefault()}
                 aria-label="Envanteri Kapat">
-                <Icon name="x" size={14} />{!isTouchDevice && <KeyHint>I</KeyHint>}
+                <Icon name="x" size={14} />{!isTouchDevice && <KeyHint>{invKey}</KeyHint>}
               </button>
             </div>
             <div className="gh-inv-slots" style={{ gridTemplateColumns: `repeat(${bag.length + 1}, minmax(0, 1fr))` }}>

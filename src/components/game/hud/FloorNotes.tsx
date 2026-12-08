@@ -9,7 +9,8 @@ import {
 } from '../../../../shared/types';
 import { hintSeen, markHint } from '@/lib/hints';
 import { hudBand, writeHudColumn } from '@/game/renderer/hudBand';
-import { KeyHint, Panel, Icon, type IconName } from '../ui';
+import { BoundKey, Panel, Icon, type IconName } from '../ui';
+import { useKeyLabel } from '@/hooks/useKeyBinding';
 
 type Entry = FloorNotePayload & { _id: number };
 
@@ -103,12 +104,12 @@ function noteChip(n: Entry, players: GameState['players'], selfId: string): Chip
 }
 
 /** Yanındaki parçanın etkileşim ipucu. */
-function propPrompt(p: FloorPropState, roomCleared: boolean): { name: string; detail: string; color: string } | null {
+function propPrompt(p: FloorPropState, roomCleared: boolean, key: string): { name: string; detail: string; color: string } | null {
   const info = FLOOR_PROP_INFO[p.kind];
-  if (p.kind === 'crack') return { name: info.name, detail: `Vur ya da R ile kır · ${(p.maxHp ?? 0) - (p.hp ?? 0)}/${p.maxHp ?? 0}`, color: info.color };
+  if (p.kind === 'crack') return { name: info.name, detail: `Vur ya da ${key} ile kır · ${(p.maxHp ?? 0) - (p.hp ?? 0)}/${p.maxHp ?? 0}`, color: info.color };
   if (p.kind === 'crystal') return { name: info.name, detail: `Vurarak kır · ${(p.maxHp ?? 0) - (p.hp ?? 0)}/${p.maxHp ?? 0}`, color: info.color };
   if (p.kind === 'vent') return { name: info.name, detail: `Vurarak mühürle · ${(p.maxHp ?? 0) - (p.hp ?? 0)}/${p.maxHp ?? 0}`, color: info.color };
-  if (p.kind === 'sarcophagus') return { name: info.name, detail: roomCleared ? 'R ile kapağı kaldır' : 'Önce odayı temizle', color: info.color };
+  if (p.kind === 'sarcophagus') return { name: info.name, detail: roomCleared ? `${key} ile kapağı kaldır` : 'Önce odayı temizle', color: info.color };
   return null;
 }
 
@@ -118,6 +119,7 @@ function propPrompt(p: FloorPropState, roomCleared: boolean): { name: string; de
  * yönlendirme (bu cihazda bir kez; modal yok).
  */
 export function FloorNotes({ notes, gameState, player, isTouchDevice = false, slot }: FloorNotesProps) {
+  const interactKey = useKeyLabel('interact');
   const compact = useCompactSlot();
   const compactRef = useRef(compact);
   compactRef.current = compact;
@@ -285,8 +287,8 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
     }
     if (!best) return null;
     const room = floor.setPiece ? gameState.dungeon.rooms.find((r) => r.id === floor.setPiece!.roomId) : undefined;
-    return propPrompt(best, !!room?.cleared);
-  }, [floor, px, py, player.alive, gameState.dungeon.rooms]);
+    return propPrompt(best, !!room?.cleared, isTouchDevice ? 'etkileşim' : interactKey);
+  }, [floor, px, py, player.alive, gameState.dungeon.rooms, isTouchDevice, interactKey]);
 
   const obj = floor?.objective;
   const secsLeft = obj?.deadlineTick !== undefined ? Math.max(0, Math.ceil((obj.deadlineTick - gameState.tick) / TICK_RATE)) : null;
@@ -390,7 +392,7 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
 
       {prompt && (
         <Panel hud className="gu gu-event-prompt fl-prompt" style={{ ['--c' as string]: prompt.color } as CSSProperties} data-floor-prompt>
-          {!isTouchDevice && <KeyHint>R</KeyHint>}
+          {!isTouchDevice && <BoundKey action="interact" />}
           <span style={{ color: prompt.color }}>{prompt.name}</span>
           <small>{prompt.detail}</small>
         </Panel>

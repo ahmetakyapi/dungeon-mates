@@ -4,7 +4,7 @@ export { Button } from './Button';
 export type { ButtonProps, ButtonVariant } from './Button';
 export { Bar } from './Bar';
 export { Chip } from './Chip';
-export { KeyHint } from './KeyHint';
+export { KeyHint, BoundKey } from './KeyHint';
 export { Modal } from './Modal';
 export { Screen } from './Screen';
 export { SkillIcon } from './SkillIcon';

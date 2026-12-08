@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useCallback, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { CLASS_ORDER, CLASS_ROLES, CLASS_SKILLS, CLASS_STATS, STORY_BOSS_FLOORS, STORY_FLOORS, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
-import { Button, KeyHint, Modal, Panel, Icon, CLASS_ICON, type IconName } from './ui';
+import { BoundKey, Button, KeyHint, Modal, Panel, Icon, CLASS_ICON, type IconName } from './ui';
+import { keyLabel, movementKeys } from '@/game/input/keybindings';
+import { useKeyBindings } from '@/hooks/useKeyBinding';
 
 const AUTO_SKIP_MS = 30_000;
 /** "3, 5, 7, 8 ve 10" — from shared/modes.ts, not typed here. */
@@ -29,6 +31,7 @@ function Row({ icon, color = 'var(--gu-torch)', title, children }: { icon: IconN
 }
 
 function SlideControls({ touch }: { touch: boolean }) {
+  const binds = useKeyBindings();
   if (touch) {
     return (
       <ul className="tut-grid grid gap-4 sm:grid-cols-2">
@@ -45,14 +48,14 @@ function SlideControls({ touch }: { touch: boolean }) {
   }
   return (
     <ul className="tut-grid grid gap-4 sm:grid-cols-2">
-      <Row icon="boot" title={<>Yürü <KeyHint>W</KeyHint><KeyHint>A</KeyHint><KeyHint>S</KeyHint><KeyHint>D</KeyHint></>}>Koşmak için <strong>Shift</strong> tuşunu basılı tut.</Row>
-      <Row icon="sword" color="var(--gu-danger-hi)" title={<>Saldır <KeyHint>Boşluk</KeyHint></>}>Sol tık da olur. Fareyle nişan alırsın; almazsan en yakın düşmana vurur. Üçüncü vuruş sınıfının Bitiriş'idir; ara vermeden vurdukça Ritim hasarı artırır.</Row>
-      <Row icon="spark" color="var(--gu-ember)" title={<>Yetenek <KeyHint>E</KeyHint></>}>Sınıfına özel güç; bekleme süresi alttaki çubukta görünür.</Row>
-      <Row icon="spark" color="#7fb4ff" title={<>İkinci Yetenek <KeyHint>C</KeyHint></>}>Sağ tık da olur. Mana harcar, kendi bekleme süresi vardır.</Row>
-      <Row icon="star" color="var(--gu-gold)" title={<>Ulti <KeyHint>F</KeyHint></>}>{ULTIMATE_UNLOCK_LEVEL}. seviyede açılır. Sınıfının en güçlü hamlesi.</Row>
-      <Row icon="dash" color="#6fd6e6" title={<>Takla <KeyHint>Q</KeyHint></>}>Kısa bir atılış; o sırada hasar almazsın. Darbe inerken atılırsan Kusursuz Kaçış: çevre yavaşlar, sıradaki Bitiriş kritik olur. Taklanın sonu saldırıyı bekletmez.</Row>
-      <Row icon="chest" color="var(--gu-gold)" title={<>Etkileşim <KeyHint>R</KeyHint></>}>Sandık aç, merdivenden in, yere düşen arkadaşını kaldır.</Row>
-      <Row icon="map" title={<>Harita <KeyHint>M</KeyHint> Karakter <KeyHint>Tab</KeyHint></>}><strong>Esc</strong> oyunu durdurur ve ayarları açar.</Row>
+      <Row icon="boot" title={<>Yürü {movementKeys(binds).map((k) => <KeyHint key={k}>{k}</KeyHint>)}</>}>Koşmak için <strong>{keyLabel(binds.sprint)}</strong> tuşunu basılı tut.</Row>
+      <Row icon="sword" color="var(--gu-danger-hi)" title={<>Saldır <BoundKey action="attack" /></>}>Sol tık da olur. Fareyle nişan alırsın; almazsan en yakın düşmana vurur. Üçüncü vuruş sınıfının Bitiriş'idir; ara vermeden vurdukça Ritim hasarı artırır.</Row>
+      <Row icon="spark" color="var(--gu-ember)" title={<>Yetenek <BoundKey action="ability" /></>}>Sınıfına özel güç; bekleme süresi alttaki çubukta görünür.</Row>
+      <Row icon="spark" color="#7fb4ff" title={<>İkinci Yetenek <BoundKey action="skill2" /></>}>Sağ tık da olur. Mana harcar, kendi bekleme süresi vardır.</Row>
+      <Row icon="star" color="var(--gu-gold)" title={<>Ulti <BoundKey action="ultimate" /></>}>{ULTIMATE_UNLOCK_LEVEL}. seviyede açılır. Sınıfının en güçlü hamlesi.</Row>
+      <Row icon="dash" color="#6fd6e6" title={<>Takla <BoundKey action="dodge" /></>}>Kısa bir atılış; o sırada hasar almazsın. Darbe inerken atılırsan Kusursuz Kaçış: çevre yavaşlar, sıradaki Bitiriş kritik olur. Taklanın sonu saldırıyı bekletmez.</Row>
+      <Row icon="chest" color="var(--gu-gold)" title={<>Etkileşim <BoundKey action="interact" /></>}>Sandık aç, merdivenden in, yere düşen arkadaşını kaldır.</Row>
+      <Row icon="map" title={<>Harita <BoundKey action="map" /> Karakter <KeyHint>Tab</KeyHint></>}><strong>Esc</strong> oyunu durdurur ve ayarları açar.</Row>
     </ul>
   );
 }
