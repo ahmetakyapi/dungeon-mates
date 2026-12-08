@@ -47,6 +47,13 @@ denetlenir: `npm run check:camera`.
 Map'ler `for (const [id, v] of map)` yerine `keys()` + `get` ile (giriş dizisi yok: `detectHpChanges`, `Interp.sweep`, `ClassFx`,
 `cues`, `tickFlashTimers`). Kalan ayırmanın çoğu tuval çağrılarına giden kesirli sayıların kutulanması ve React HUD'u: genç
 nesil, ucuz. Boss masaüstü 19 → 13 MB/sn.
+**Zorunlu yerleşim** (`[perf-layout]`, `[perf-trim]`, 10 Ara 2026, `bench --profile`): `resizeCanvas` her karede `clientWidth`
+okuyup React HUD commit'inden sonra eşzamanlı yerleşim zorluyordu (boss sahnesinde ~63 ms/sn, en büyük betik payı); kap artık
+`ResizeObserver` ile izlenir, boyut yalnız o ya da kademe değişince okunur (`applyFineShift` de önbellekli boyutu kullanır).
+`InputManager.pointerFx/Fy` ve nişan açısı her karede `getBoundingClientRect` yapıyordu (kalabalıkta ~32 ms/sn); kutu en çok
+`RECT_TTL_MS` (500) bir okunur. Kahraman pişirmesinin kırpması (`HeroSprites.trim`) bütün kareyi geri okuyordu (`getImageData`
+~50 ms/sn); kutu iki tam yarılamayla 1/4 kopyada bulunur, bir hücre payla. Ölçüm sonrası üçü de profilden düştü.
+Bench adresi: `[clean-urls]` eski `name`i silerken `perf`/`quality`/`bots`'u da siliyordu, bench oyuna giremiyordu; artık yalnız `name` gider.
 
 ## Akıcılık (konum, kamera, yürüyüş)
 

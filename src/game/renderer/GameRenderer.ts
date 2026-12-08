@@ -1390,8 +1390,9 @@ export class GameRenderer {
   /** [smooth-css] CSS translate of the frame layer and the visible canvas (see render). */
   private applyFineShift(zoom: number): void {
     if (!this.frameLayer) return;
-    const cw = this.canvas.clientWidth || 0;
-    const ch = this.canvas.clientHeight || 0;
+    // [perf-layout] The container size from the last resize (the canvas fills it): no layout read per frame.
+    const cw = this.cssW;
+    const ch = this.cssH;
     let x = 0, y = 0;
     if (cw > 0 && ch > 0) {
       x = -this.camera.fineX * zoom * (cw / this.logicalWidth);
@@ -1802,6 +1803,7 @@ export class GameRenderer {
 
   /** Resize the output canvas */
   resize(_w: number, _h: number): void {
+    this.sizeDirty = true;
     this.resizeCanvas();
   }
 
@@ -3214,12 +3216,33 @@ export class GameRenderer {
     this.camera.setBottomBar(this.baseBarH, this.baseBarHalfW);
   }
 
+  /**
+   * [perf-layout] (10 Ara 2026, bench --profile): reading `clientWidth` every frame forced a
+   * synchronous layout after each React HUD commit — ~63 ms/s in the boss scene, the largest
+   * single script cost. The container is watched instead; the size is re-read only when it or
+   * the quality tier (phone canvas density) changed.
+   */
+  private sizeDirty = true;
+  private sizedQuality: QualityLevel | null = null;
+  private resizeObs: ResizeObserver | null = null;
+  private cssW = 0;
+  private cssH = 0;
+
   private resizeCanvas(): void {
     const parent = this.canvas.parentElement;
     if (!parent) return;
+    if (!this.resizeObs && typeof ResizeObserver !== 'undefined') {
+      this.resizeObs = new ResizeObserver(() => { this.sizeDirty = true; });
+      this.resizeObs.observe(parent);
+    }
+    if (this.resizeObs && !this.sizeDirty && this.sizedQuality === this.quality) return;
+    this.sizeDirty = false;
+    this.sizedQuality = this.quality;
     this.attachFrameLayer();
     const w = parent.clientWidth;
     const h = parent.clientHeight;
+    this.cssW = w;
+    this.cssH = h;
     this.fitLogicalFrame(w, h);
 
     // Upright phone: player frame, floor header and map cover the top third, so the hero sits lower.
@@ -7039,6 +7062,8 @@ export class GameRenderer {
   }
 
   destroy(): void {
+    this.resizeObs?.disconnect();
+    this.resizeObs = null;
     if (this.frameLayer) { this.offscreen.remove(); this.frameLayer = false; }
     this.particles.clear();
     this.damageNumbers.length = 0;

@@ -46,6 +46,10 @@ sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil), odaklı (Uyum pl
 ortalama ≥1.25×, her sınıf ≥1.15× güç; teklif uyumu; pürüzsüz eğri — oda kaybı kat kat düşmez (≤%15), uçurum
 ≤1.6×, 10. kat 1. kattan belirgin sert, 4 kişi tek kişinin ±%35'inde, TTK kat arası ≤1.6×).
 `POWER_VERBOSE=1` sınıf ayrıntısını ve odak dökümünü yazar.
+**Sınıf teknikleri** (10 Ara 2026): model teknikleri temel hasara pay olarak sayar (`techBonus`, `MODEL.tech`): Arkadan Vuruş
+sırttan vuruş payı 0,3, Sıçrama Atışı 4 sn'de bir takla (deler, kalabalığa da), Kalkan İtmesi kalkan açık Bitiriş payı 0,25,
+Arkan Mızrağı büyük atışların yarısı tek hedefte, Kutsanmış Oklar beklemenin 40/300'ü; Erime durum kombosu, Donmuş Asit ve Vur-Kaç
+denetim/tempo, sayılmaz. 1000/3000/5000 tabanlarında 114/114.
 **Örneklem** (6 Ara 2026'da büyütüldü): oyuncu sayısı başına 64 kat tohumu (`PF_SEEDS`), eğride sınıf başına 12 yürüyüş
 (`PF_WALKS`, XP ±%15 ve tılsım teklifi evresi yayılır), sınıf tablosunda takım boyu başına 8 (`PF_CLASS_SEEDS`), Sınıf Uyumu
 16 yürüyüşte ≥ 2/3 (eski "4 sabit yürüyüşün 3'ü" Büyücü için yazı-turaydı: gerçek oranı %69-81). Eski 6 × 6 örneklemde değişmemiş kod

@@ -235,6 +235,10 @@ function poseFor(view: HeroView, action: HeroAction, phase: number, flash: boole
 /** Pişirmede yeniden kullanılan geçici tuvaller (oyun döngüsünde dokunulmaz). */
 let scrFig: HTMLCanvasElement | null = null;
 let scrOut: HTMLCanvasElement | null = null;
+/** [perf-trim] Coarse copy the trim box is read from. */
+let scrTrim: HTMLCanvasElement | null = null;
+let scrHalf: HTMLCanvasElement | null = null;
+const TRIM_STEP = 4;
 let scrTmp: HTMLCanvasElement | null = null;
 
 function scratch(c: HTMLCanvasElement | null, size: number, readBack = false): HTMLCanvasElement {
@@ -372,17 +376,39 @@ function trim(src: HTMLCanvasElement, size: number, k: number): HeroFrame {
     return { canvas: c, x: 0, y: 0, w: 1 / k, h: 1 / k, k };
   };
   if (!sctx) return empty();
-  const data = sctx.getImageData(0, 0, size, size).data;
-  let x0 = size, y0 = size, x1 = -1, y1 = -1;
-  for (let y = 0; y < size; y++) {
-    const row = y * size * 4;
-    for (let x = 0; x < size; x++) {
+  // [perf-trim] (10 Ara 2026, bench --profile: getImageData ~50 ms/s in the boss scene, every bake
+  // read size² pixels back). The box is found on a TRIM_STEP-times smaller copy (1/16 of the read),
+  // then widened by one coarse cell: a faint antialiased edge never falls outside it.
+  // Two exact halvings (a 2× bilinear step averages each 2×2 block; one 4× step would sample only
+  // the middle of each 4×4 block and could skip a thin blade).
+  const hs = Math.max(1, Math.ceil(size / 2));
+  const cs = Math.max(1, Math.ceil(size / TRIM_STEP));
+  scrHalf = scratch(scrHalf, hs, true);
+  scrTrim = scratch(scrTrim, cs, true);
+  const hctx = scrHalf.getContext('2d');
+  const tctx = scrTrim.getContext('2d');
+  if (!tctx || !hctx) return empty();
+  hctx.imageSmoothingEnabled = true;
+  hctx.drawImage(src, 0, 0, hs * 2, hs * 2, 0, 0, hs, hs);
+  tctx.imageSmoothingEnabled = true;
+  tctx.drawImage(scrHalf, 0, 0, cs * 2, cs * 2, 0, 0, cs, cs);
+  const data = tctx.getImageData(0, 0, cs, cs).data;
+  let x0 = cs, y0 = cs, x1 = -1, y1 = -1;
+  for (let y = 0; y < cs; y++) {
+    const row = y * cs * 4;
+    for (let x = 0; x < cs; x++) {
       if (data[row + x * 4 + 3] === 0) continue;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
       if (y > y1) y1 = y;
     }
+  }
+  if (x1 >= 0) {
+    x0 = Math.max(0, (x0 - 1) * TRIM_STEP);
+    y0 = Math.max(0, (y0 - 1) * TRIM_STEP);
+    x1 = Math.min(size - 1, (x1 + 2) * TRIM_STEP - 1);
+    y1 = Math.min(size - 1, (y1 + 2) * TRIM_STEP - 1);
   }
   if (x1 < 0) return empty();
   const w = x1 - x0 + 1, h = y1 - y0 + 1;

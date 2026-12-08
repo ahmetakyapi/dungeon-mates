@@ -166,12 +166,18 @@ function GamePage() {
   const [nameParam, setNameParam] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     const legacy = cleanPlayerName(searchParams.get('name') ?? '');
+    // Only `name` leaves the address bar: development aids (`perf`, `quality`, `bots`) stay —
+    // the bench lost `?perf=1` here and could not measure.
+    const rest = new URLSearchParams(window.location.search);
+    for (const k of ['name', 'room', 'mode']) rest.delete(k);
+    const tail = rest.toString();
+    const withRest = (url: string) => (tail ? `${url}&${tail}` : url);
     if (legacy && roomParam) {
       // Old link with a name: remember it and drop it from the address bar.
-      window.history.replaceState(window.history.state, '', joinGameUrl(roomParam, legacy));
+      window.history.replaceState(window.history.state, '', withRest(joinGameUrl(roomParam, legacy)));
     } else if (legacy && modeParam === 'solo') {
       savePlayerName(legacy);
-      window.history.replaceState(window.history.state, '', soloGameUrl());
+      window.history.replaceState(window.history.state, '', withRest(soloGameUrl()));
     }
     const stored = loadPlayerName();
     if (legacy) setNameParam(legacy);

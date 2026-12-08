@@ -37,6 +37,9 @@ const ATTACK_DEBOUNCE_MS = 200; // Auto-repeat rate when holding attack key
 const AIM_IDLE_RELEASE_MS = 2000;
 const AIM_ACTIVATE_PX = 4;
 
+/** [perf-layout] How long the cached canvas box is trusted. */
+const RECT_TTL_MS = 500;
+
 export class InputManager {
   private readonly keysDown: Set<string> = new Set();
   private attackPressed = false;
@@ -338,10 +341,9 @@ export class InputManager {
       this.pointerActive = false;
       return undefined;
     }
-    const rect = this.canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return undefined;
-    const cx = rect.left + rect.width * this.aimOriginX;
-    const cy = rect.top + rect.height * this.aimOriginY;
+    if (!this.canvasRect()) return undefined;
+    const cx = this.rectL + this.rectW * this.aimOriginX;
+    const cy = this.rectT + this.rectH * this.aimOriginY;
     const dx = this.pointerX - cx;
     const dy = this.pointerY - cy;
     if (Math.abs(dx) + Math.abs(dy) < 1) return undefined;
@@ -376,16 +378,35 @@ export class InputManager {
   }
 
   /** [aim] The pointer as fractions of the canvas (-1 when there is no canvas). */
+  /**
+   * [perf-layout] (10 Ara 2026, bench --profile): the renderer reads the pointer every frame and
+   * each read forced a layout (`getBoundingClientRect` ~32 ms/s in the horde scene). The canvas
+   * box barely ever moves: it is re-read at most every RECT_TTL_MS.
+   */
+  private rectL = 0;
+  private rectT = 0;
+  private rectW = 0;
+  private rectH = 0;
+  private rectAt = -Infinity;
+  private canvasRect(): boolean {
+    if (!this.canvas) return false;
+    const now = performance.now();
+    if (now - this.rectAt > RECT_TTL_MS) {
+      const r = this.canvas.getBoundingClientRect();
+      this.rectL = r.left; this.rectT = r.top; this.rectW = r.width; this.rectH = r.height;
+      this.rectAt = now;
+    }
+    return this.rectW > 0 && this.rectH > 0;
+  }
+
   get pointerFx(): number {
-    if (!this.canvas || !this.mouseSeen) return -1;
-    const r = this.canvas.getBoundingClientRect();
-    return r.width > 0 ? (this.pointerX - r.left) / r.width : -1;
+    if (!this.mouseSeen || !this.canvasRect()) return -1;
+    return (this.pointerX - this.rectL) / this.rectW;
   }
 
   get pointerFy(): number {
-    if (!this.canvas || !this.mouseSeen) return -1;
-    const r = this.canvas.getBoundingClientRect();
-    return r.height > 0 ? (this.pointerY - r.top) / r.height : -1;
+    if (!this.mouseSeen || !this.canvasRect()) return -1;
+    return (this.pointerY - this.rectT) / this.rectH;
   }
 
   /** True while the player is manually aiming (renderer draws the reticle). */

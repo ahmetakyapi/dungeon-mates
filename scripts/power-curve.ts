@@ -51,7 +51,7 @@ import {
   COMBO_TIERS, COMBO_TUNING, CLASS_WEAPONS, chainDamageFactor,
   ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, SECONDARY_TUNING, BOSS_POISE, BOSS_TUNING, WEAPON_TUNING, MINI_BOSS_BY_FLOOR,
   waveMonsterCount, MONSTER_XP_MULT, XP_SHARE_BY_PLAYERS, TELEGRAPH_WEIGHT, BOSS_PHASES,
-  difficultyFloorDamage,
+  difficultyFloorDamage, CLASS_TECH_TUNING, DODGE_COOLDOWN_TICKS, PASSIVE_TUNING,
 } from '../shared/types';
 import {
   BOSS_CHARGE_DAMAGE_MULT, DEMON_CHARGE_DAMAGE_MULT, DEMON_PHASE_ATTACK_MULT, FLAME_SPIN_DAMAGE_MULT, FORGE_OVERHEAT_ATTACK_MULT, FORGE_SLAM_DAMAGE_MULT, SUNBURST_DAMAGE_MULT,
@@ -337,6 +337,14 @@ const MODEL = {
   engagedPerPlayer: 2.5,
   /** Skills (E, C, ultimate) as a share of basic attack damage, before ability bonus. */
   abilityShare: { warrior: 0.3, mage: 0.45, archer: 0.35, healer: 0.25, rogue: 0.4, alchemist: 0.5 } as Record<PlayerClass, number>,
+  /**
+   * Sınıf teknikleri (shared/moves.ts → CLASS_TECH_TUNING), 10 Ara 2026: how often each one is up.
+   * Arkadan Vuruş: share of hits from behind. Sıçrama Atışı: a dodge every this many seconds.
+   * Kalkan İtmesi: share of finishers thrown with the shield up. Arkan Mızrağı: share of the big
+   * shots fired at a lone target (≤ 2 around it). Erime is a status combo, Donmuş Asit and Vur-Kaç
+   * are control and tempo: not counted as damage.
+   */
+  tech: { backstabUptime: 0.3, archerDodgeSec: 4, shieldBashUptime: 0.25, lanceSoloShare: 0.5 },
   /** Permanent shop stats bought per floor already behind you (rough gold model). */
   shopPerFloor: { attack: 1.6, defense: 1.6, maxHp: 6 },
   /** XP actually shared (not everyone is near every kill). */
@@ -637,6 +645,30 @@ function plainCardScore(p: Player, card: string, owned: readonly { id: RelicId; 
 const isBossFloorIndex = (f: number): boolean => [3, 5, 7, 8, 10].includes(f);
 
 /** Damage per second against a typical target, and survivability, from the real stats. */
+/**
+ * Class techniques as extra basic damage: `single` on one target, `crowd` the extra
+ * targets a piercing tech shot catches in a pack (share of basic damage).
+ */
+function techBonus(cls: PlayerClass, hitsPerSec: number): { single: number; crowd: number } {
+  if (!movesOn) return { single: 0, crowd: 0 };
+  const T = CLASS_TECH_TUNING;
+  const M = MODEL.tech;
+  switch (cls) {
+    case 'warrior': return { single: (T.shieldBash.damageMult - 1) / 3 * M.shieldBashUptime, crowd: 0 };
+    case 'rogue': return { single: (T.backstab.mult - 1) * M.backstabUptime, crowd: 0 };
+    case 'archer': {
+      const share = 1 / Math.max(1, hitsPerSec * Math.max(M.archerDodgeSec, DODGE_COOLDOWN_TICKS / TICK_RATE));
+      return { single: (T.leapShot.damageMult - 1) * share, crowd: T.leapShot.pierce * T.leapShot.damageMult * share };
+    }
+    case 'mage': return { single: (T.arcaneLance.damageMult - PASSIVE_TUNING.mage.damageMult) / PASSIVE_TUNING.mage.every * M.lanceSoloShare, crowd: 0 };
+    case 'healer': {
+      const share = T.blessedShots.ticks / ABILITY_MAX_COOLDOWNS.healer;
+      return { single: (T.blessedShots.damageMult - 1) * share, crowd: T.blessedShots.pierce * T.blessedShots.damageMult * share };
+    }
+    default: return { single: 0, crowd: 0 };
+  }
+}
+
 function snapshot(p: Player, fx: RelicEffects, cls: PlayerClass, party: number, floor: number, fs: FloorStats): Snapshot {
   const build = fx.buildOf(p);
   const pr = build.procs;
@@ -651,6 +683,7 @@ function snapshot(p: Player, fx: RelicEffects, cls: PlayerClass, party: number, 
   const ritim = !movesOn ? 1 : 1 + MODEL.streakUptime * ((COMBO_TUNING.critMult * COMBO_TUNING.critBonus - 1) / COMBO_TUNING.critEvery + COMBO_TIERS[0].damagePct);
   const avgHit = p.state.attack * weapon.damageMult * chain * ritim * (1 + crit.chance * (crit.multiplier - 1));
   const basic = avgHit * hitsPerSec * MODEL.hitRate;
+  const tech = techBonus(cls, hitsPerSec);
   const element = weapon.kind === 'staff_fire' || weapon.kind === 'flask_fire' ? 'fire' : weapon.kind === 'flask_acid' ? 'poison' : 'physical';
   const evo = evolutionFor(weapon.id, fx.relicsOf(p));
   const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
@@ -681,7 +714,7 @@ function snapshot(p: Player, fx: RelicEffects, cls: PlayerClass, party: number, 
   let evoExtra = 0;
   if (evo?.id === 'gunes_asasi') evoExtra = basic * 0.45 * 0.6;
   if (evo?.id === 'firtina_arbaleti') evoExtra = basic * crit.chance * 0.6 * 2 * 0.6;
-  let dps = basic * (1 + cond) + ability * (1 + cond * 0.5) + shatter + detonate + dots + procHits + wisps + evoExtra;
+  let dps = basic * (1 + tech.single) * (1 + cond) + ability * (1 + cond * 0.5) + shatter + detonate + dots + procHits + wisps + evoExtra;
   // On-kill blasts: chance × blast × neighbours per kill.
   const killsPerSec = dps / Math.max(1, fs.mobEhp);
   const blastChance = Math.min(1, pr.killExplodeChance + (pr.burningExplode ? burnUp : 0));
@@ -697,7 +730,7 @@ function snapshot(p: Player, fx: RelicEffects, cls: PlayerClass, party: number, 
   } else if (weapon.special === 'cleave') extraBasic = Math.min(WEAPON_TUNING.cleave.maxTargets, MODEL.crowdSize) * 0.6 - 1 + 0.6;
   else if (weapon.special === 'pierce') extraBasic = 1;
   else if (weapon.special === 'chain') extraBasic = WEAPON_TUNING.chain.jumps * WEAPON_TUNING.chain.damageMult;
-  const crowdDps = basic * (1 + extraBasic) * (1 + cond) + ability * MODEL.abilityTargets[cls] * (1 + cond * 0.5)
+  const crowdDps = basic * (1 + extraBasic + tech.crowd) * (1 + cond) + ability * MODEL.abilityTargets[cls] * (1 + cond * 0.5)
     + shatter + detonate + dots * (1 + extraBasic) + procHits + wisps + evoExtra
     + Math.min(1, killsPerSec * MODEL.crowdSize) * blastChance * p.state.attack * 0.6 * MODEL.blastNeighbours;
 
