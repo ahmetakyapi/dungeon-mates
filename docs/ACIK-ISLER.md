@@ -49,7 +49,7 @@ karartma / yaklaşma / gürleme vuruşları.
 - [x] **Olay odası nesneleri vektör** (`[event-vector]`, `renderer/VectorDraw.ts`): tüccar, lanetli sandık, sınav taşı, totem (`renderer/EventFx.ts`) piksel duruyor.
 - [x] **Duraklatma menüsü yeniden** (`[pause-menu]`: Yetenekler sekmesi, kat şeridi, ipucu, alt alta kontroller): boşluklar ve alan kullanımı, zengin görsel (`PauseMenu.tsx` + `PauseMenu.module.css`).
 - [x] **Dilek Kuyusu odası** (`[well]`, `server/WellDirector.ts`): kategori `well`, ortada kuyu, altın at → şifa / güç küresi / altın / tılsım / sessiz.
-- [ ] **Vuruş ve kombo zenginliği**: düşman ve hasar (alınan/verilen) daha okunur, kat içinde ne yapılacağı daha görsel.
+- [x] **Vuruş ve kombo zenginliği** (alınan hasar kırmızı `-N`, `[dmg-hurt]`; hedef başına birikim, rehber kenar işareti): düşman ve hasar (alınan/verilen) daha okunur, kat içinde ne yapılacağı daha görsel.
 - Bu akşam yapılanlar: tek yürüyüş hızı (koşu yok), seviyeyle hızlanan vuruş ritmi, Gölge Adımı ve vuruş adımı kayarak
   (`[dash-glide]`), sandık yanına gelince açılır, "Kombo" göstergesi, sakin rehber okları, daha az iksir, dükkândan kata tek geçiş,
   İngilizce adresler (`[clean-urls]`), Selvira geri saf hücumu 12 sn'de bir; ölü kod temizliği (6 dosya, ~1.100 satır),
@@ -69,7 +69,8 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       değişir: saldırı basılı tutmak şimdi sürekli ateş).
 - [x] **Kamera odağı** (dalga 14): keşifte taban yakınlık ×1,08 masaüstü, ×1,04 yatay telefon (`Camera.setExploreMult`; dövüş
       yakınlığı aynı), `check:camera` iki satır.
-- [ ] **Kalan piksel çizimler**: yerdeki silahlar, mermiler (her kademede `drawProjectileHD`) ve bulmaca tuş başlığı vektöre geçti
+- [x] **Kalan piksel çizimler** (9 Ara 2026 bakıldı: oyunda canlı çizilen her şey vektör ya da boyama; `SpriteRenderer`'daki `px()`
+      çizimleri yalnız görsel yüklenmezse yedek): yerdeki silahlar, mermiler (her kademede `drawProjectileHD`) ve bulmaca tuş başlığı vektöre geçti
       (dalga 14). Kalan: `SpriteRenderer` içindeki `px()` ile kare kare çizilen dekorlar; `[item-art]` yolu aynen uygulanabilir.
 - [ ] **Boss canı ölçeği**: dalga 14'te saldırı eğrisi düzeltildi (Cadı `BOSS_FLOOR_ATTACK[3]` 0,98, tek kişi 4/8/9. kat
       `SOLO_BOSS_ATTACK_BY_FLOOR`, 2 kişi `BOSS_PARTY_ATTACK` 0,78; tek kişi can kaybı kat kat 66/87/62/94/83/91/78/62/89).
@@ -82,12 +83,11 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       karoları aşınma ve renk katmanını almıyordu (oda kenarında açık, sert kenarlı şerit): `GroundCache.takesGroundTint`.
 - [ ] **Netlik bedeli gerçek telefonda**: `[crisp]` yüksek kademede telefonu 3×, HiDPI masaüstünü 4× çiziyor; gerçek telefonda kare
       süresi ve ısınma ölçülmedi (`?perf=1&quality=high`). Kademe yöneticisi yükte iner ama ilk sahnelerde takılma var mı bak.
-- [ ] **Harita kalanları**: telefonda büyük haritanın üstüne perde kartı biniyor; köşe haritasında "1/11" sayacı bir mührün üstüne
-      denk gelebiliyor; renk körlüğü modu ve co-op takım iğneleri tarayıcıda görülmedi; lav katında turuncu baskın.
+- [ ] **Harita kalanları** (perde kartı ve sayaç dalga 16'da çözüldü: `[map-over]`, `[map-count]`): renk körlüğü modu ve co-op takım iğneleri tarayıcıda görülmedi; lav katında turuncu baskın.
 - [ ] **Film kalanları**: alev satır başında bir kez yerleşir, aynı satırda `push` varsa birkaç piksel kayar (final filminin ilk satırı);
       dik telefonda `dark` ışığı dar sütun gibi; azaltılmış harekette tarayıcıda bakılmadı.
-- [ ] **Zemin kalanları**: tek karo genişliğindeki yan duvar üstleri düz koyu şerit, çapraz oda köşeleri basamaklı, kapı yanı tek karo
-      duvar yüzü kare; pişirme süresi telefonda ölçülmedi.
+- [ ] **Zemin kalanları** (tek karo duvar üstü dalga 16'da: `[wall-cap]` derzler + oda ışığı duvarın ardına bir halka): çapraz oda
+      köşeleri basamaklı, kapı yanı tek karo duvar yüzü kare; pişirme süresi telefonda ölçülmedi.
 - [ ] **Yeni yapılanlar gerçek cihazda**: otomatik koşu hissi (800 ms uygun mu), HUD sanat katmanı telefon/1280 genişlikte,
       seviye şeridi 1280×720'de kahramanı örtüyor mu, boyama eşyalar düşük kademede.
 
