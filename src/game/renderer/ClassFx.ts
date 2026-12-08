@@ -24,7 +24,7 @@ import type { Camera } from './Camera';
 import { drawGroundZone } from './ClassSprites';
 import {
   GROUND_OFFSET_X, GROUND_OFFSET_Y,
-  drawAmbushMark, drawBlindMark, drawEmpoweredHalo, drawEmpoweredMark, drawRootMark, drawSkillZone, drawWard,
+  drawAmbushMark, drawBlindMark, drawEmpoweredHalo, drawTechTrail, drawEmpoweredMark, drawRootMark, drawSkillZone, drawWard,
   drawShadowMark, drawFocusAura, drawGuardFlash, drawFinisherHalo, emitPerfectDodge, emitParry,
   emitBlink, emitEmber, emitFrostBurst, emitPuff, emitQuake, emitSmokeBurst, emitSnareSnap, emitWard, emitWardBreak,
 } from './SkillFx';
@@ -391,9 +391,11 @@ export class ClassFx {
     for (let i = 0; i < projectiles.length; i++) {
       const proj = projectiles[i];
       const finisher = (proj.chain ?? 0) >= CHAIN_LENGTH && proj.type !== 'sword_slash' && proj.type !== 'dagger_slash';
-      if (!proj.empowered && !finisher) continue;
+      if (!proj.empowered && !finisher && !proj.tech) continue;
       const psx = Math.floor(proj.position.x * TILE_SIZE - camX);
       const psy = Math.floor(proj.position.y * TILE_SIZE - camY);
+      if (proj.tech) drawTechTrail(ctx, psx, psy, proj.direction.x, proj.direction.y, proj.tech === 'lance', animFrame);
+      if (proj.tech === 'lance') continue;
       if (proj.empowered) drawEmpoweredHalo(ctx, psx, psy, animFrame);
       else drawFinisherHalo(ctx, psx, psy, animFrame, FINISHER_HALO);
     }

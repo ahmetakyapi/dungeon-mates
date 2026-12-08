@@ -30,6 +30,11 @@ import {
   CHAIN_TUNING,
   CLASS_LINKS,
   CLASS_ORDER,
+  CLASS_TECHS,
+  CLASS_TECH_TUNING,
+  DODGE_COOLDOWN_TICKS,
+  DODGE_DURATION_TICKS,
+  MELT_CHILLED_MULT,
   CLASS_WEAPONS,
   COMBAT_LABELS,
   COMBO_TIERS,
@@ -511,6 +516,132 @@ section('Class links');
     d.applyRoot(20);
     const rooted = weaponPreHitMult(arrow, d, p);
     check('a rooted target takes the Çakılı Hedef bonus', Math.abs(rooted / free - SKILL_LINKS.archerRootedMult) < 1e-6, `${free} → ${rooted}`);
+  }
+}
+
+// =====================================================================
+section('Class techs');
+// =====================================================================
+for (const cls of CLASS_ORDER) {
+  const techs = CLASS_TECHS[cls];
+  check(`${cls}: has at least one named technique`, techs.length >= 1 && techs.every((t) => t.name.length > 3 && t.text.length > 30));
+  check(`${cls}: technique names are Title Case`, techs.every((t) => t.name.split(/[ -]/).every((w) => w[0] === w[0].toLocaleUpperCase('tr-TR'))));
+}
+for (const label of ['shield_bash', 'hit_run', 'backstab', 'leap_shot', 'lance', 'melt'] as const) {
+  check(`label "${label}" has a word`, COMBAT_LABELS[label].text.length > 3);
+}
+{
+  // Erime: fire on a chilled target melts the ice.
+  const a = makeArena(['mage']);
+  reset(a, 'mage_fire_staff');
+  const base = place(a, 3);
+  const plain = base.takeDamage(100, 'normal', 'fire', 'c0');
+  const chilled = place(a, 3, 2);
+  chilled.state.chillTicks = 40;
+  const melted = chilled.takeDamage(100, 'normal', 'fire', 'c0');
+  check('fire on a chilled target is an Erime', chilled.lastCombo === 'melt' && melted >= Math.floor(plain * MELT_CHILLED_MULT) - 1, `${plain} → ${melted}`);
+  check('…and the ice is spent', chilled.state.chillTicks === 0);
+  const dot = place(a, 3, -2);
+  dot.state.chillTicks = 40;
+  dot.takeDamage(100, 'normal', 'fire');
+  check('a sourceless fire tick never melts', dot.lastCombo !== 'melt' && dot.state.chillTicks > 0);
+}
+{
+  // Arkan Mızrağı: the big shot at a lone target is a piercing lance.
+  const a = makeArena(['mage']);
+  let p = reset(a, 'mage_fire_staff');
+  place(a, 3);
+  const made: Projectile[] = [];
+  spyAttacks(p, made);
+  p['basicAttackCount'] = PASSIVE_TUNING.mage.every - 1;
+  swing(a, 1);
+  const lance = made[0];
+  check('the big shot at a lone target is a lance', lance?.state.tech === 'lance' && !lance.getIsAoe() && lance.pierceRemaining >= CLASS_TECH_TUNING.arcaneLance.pierce, `${lance?.state.tech}`);
+  p = reset(a, 'mage_fire_staff');
+  for (let i = 0; i < 4; i++) place(a, 3 + (i % 2) * 0.6, (i - 1.5) * 0.6);
+  made.length = 0;
+  p['basicAttackCount'] = PASSIVE_TUNING.mage.every - 1;
+  swing(a, 1);
+  const blast = made[0];
+  check('into a crowd it stays a blast', blast?.state.empowered === true && blast.state.tech === undefined && blast.getIsAoe(), `${blast?.state.tech}`);
+  p = reset(a, 'mage_fire_staff');
+  place(a, 3);
+  made.length = 0;
+  p['basicAttackCount'] = 0;
+  swing(a, 1);
+  check('an ordinary fireball is no lance', made[0]?.state.tech === undefined);
+}
+{
+  // Sıçrama Atışı: the first arrow out of a roll pierces.
+  const a = makeArena(['archer']);
+  let p = reset(a, 'archer_bow');
+  place(a, 4);
+  const made: Projectile[] = [];
+  spyAttacks(p, made);
+  tick(a, { dodge: true, aim: Math.PI });
+  for (let i = 0; i < DODGE_DURATION_TICKS; i++) tick(a);
+  swing(a, 1);
+  const leap = made[0];
+  check('the first arrow out of a roll is a Sıçrama Atışı', leap?.state.tech === 'leap_shot' && leap.pierceRemaining >= CLASS_TECH_TUNING.leapShot.pierce, `${leap?.state.tech} pierce ${leap?.pierceRemaining}`);
+  made.length = 0;
+  swing(a, 1);
+  check('the next arrow is an ordinary one', made[0] !== undefined && made[0].state.tech === undefined);
+  p = reset(a, 'archer_bow');
+  check('archer is reset', p.state.class === 'archer');
+}
+{
+  // Vur-Kaç: rolling right after a landed hit gives back the roll's cooldown.
+  const a = makeArena(['rogue']);
+  const p = reset(a, 'rogue_daggers');
+  place(a, 1.0);
+  swing(a, 1);
+  tick(a);
+  p['abilityCooldownTicks'] = 100;
+  tick(a, { dodge: true, aim: Math.PI });
+  check('a roll right after a hit is a Vur-Kaç', (p['dodgeCooldownTicks'] as number) < DODGE_COOLDOWN_TICKS * 0.75 && (p['abilityCooldownTicks'] as number) < 99, `${p['dodgeCooldownTicks']} / ${DODGE_COOLDOWN_TICKS}`);
+  tick(a);
+  const p2 = reset(a, 'rogue_daggers');
+  tick(a, { dodge: true, aim: Math.PI });
+  check('a roll with no hit before it is an ordinary one', (p2['dodgeCooldownTicks'] as number) >= DODGE_COOLDOWN_TICKS - 2, `${p2['dodgeCooldownTicks']}`);
+}
+{
+  // Arkadan Vuruş: a monster facing away takes more from the rogue.
+  const a = makeArena(['rogue']);
+  const p = reset(a, 'rogue_daggers');
+  const d = place(a, 1.0);
+  const made: Projectile[] = [];
+  spyAttacks(p, made);
+  swing(a, 1);
+  const cut = made[0];
+  check('a dagger cut was made', !!cut);
+  if (cut) {
+    d.state.facing = 'left'; // towards the rogue
+    const front = weaponPreHitMult(cut, d, p);
+    d.state.facing = 'right'; // away
+    const back = weaponPreHitMult(cut, d, p);
+    check('a cut in the back hits harder', Math.abs(back / front - CLASS_TECH_TUNING.backstab.mult) < 1e-6, `${front} → ${back}`);
+  }
+}
+{
+  // Kalkan İtmesi: a finisher behind the raised shield hits harder and stuns longer.
+  const a = makeArena(['warrior']);
+  const p = reset(a, 'warrior_sword');
+  const d = place(a, 1.2);
+  const made: Projectile[] = [];
+  spyAttacks(p, made);
+  primeFinisher(a, p);
+  swing(a, 1);
+  const fin = made.find((m) => m.finisher);
+  check('a finisher was thrown', !!fin);
+  if (fin) {
+    p.shieldActive = false;
+    const open = weaponPreHitMult(fin, d, p);
+    p.shieldActive = true;
+    const bash = weaponPreHitMult(fin, d, p);
+    check('behind the shield the finisher is a Kalkan İtmesi', Math.abs(bash / open - CLASS_TECH_TUNING.shieldBash.damageMult) < 1e-6, `${open} → ${bash}`);
+    d.state.staggerTicks = 0;
+    tick(a);
+    check('…and the target reels', d.state.staggerTicks >= CLASS_TECH_TUNING.shieldBash.stunTicks - 2, `${d.state.staggerTicks}`);
   }
 }
 

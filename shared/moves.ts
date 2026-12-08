@@ -293,3 +293,60 @@ export const CLASS_LINKS: Record<PlayerClass, { name: string; text: string }> = 
   rogue: { name: 'Gölge İşareti', text: 'Gölge Adımı\'nın biçtiği düşmanlar işaretlenir. Çapraz Kesik ya da Bıçak Fırtınası işaretliyi infaz eder: %60 fazla hasar, Gölge Adımı\'nın beklemesi kısalır.' },
   alchemist: { name: 'Kaynatma', text: 'Kaynayan Şişe ya da Buz Şişesi kendi asit havuzuna düşerse havuz kaynar: süresi uzar ve hemen sert bir kez vurur.' },
 };
+
+// ---------------------------------------------------------------------------
+// Sınıf teknikleri (sınıfa özel kombo hissi)
+//
+// Zincir ve Bitiriş her sınıfta aynı iskelet; teknikler sınıfları ayrıştırır.
+// Her biri oyuncunun yaptığı bir şeyi ödüllendirir ve adını ekrana yazar:
+//   Savaşçı  — Kalkan İtmesi : Kalkan Duvarı açıkken Bitiriş hedefi savurur ve uzun sersemletir.
+//   Haydut   — Vur-Kaç       : isabetin hemen ardından takla atmak taklanın beklemesini iade eder
+//              Arkadan Vuruş : yüzü dönük olmayan düşmanı sırtından vurmak daha sert.
+//   Okçu     — Sıçrama Atışı : taklanın bitişindeki ilk ok delici ve sert.
+//   Büyücü   — Erime         : üşümüş ya da donmuş hedefe ateş (durum kombosu; status-combos.ts)
+//              Arkan Mızrağı : tek hedefe karşı Arkan Birikimi'nin büyük atışı delici bir mızrak olur.
+// Sunucu: Player (koşullar), WeaponEffects.weaponPreHitMult (isabet), CombatMoves (yazı, sersemletme).
+// ---------------------------------------------------------------------------
+
+export const CLASS_TECH_TUNING = {
+  /** Savaşçı — Kalkan İtmesi. */
+  shieldBash: { damageMult: 1.2, stunTicks: 22, knockback: 14 },
+  /** Haydut — Vur-Kaç: isabetten sonra bu kadar tick içinde başlayan takla. */
+  hitAndRun: { windowTicks: 10, dodgeCdRefund: 0.5, abilityCdRefund: 0.08 },
+  /**
+   * Haydut — Arkadan Vuruş: düşmanın baktığı yön ile haydut yönünün iç çarpımı bunun
+   * altındaysa sırtındasın. Bosslar payın yarısını alır. Yazı en çok `labelGapTicks`'te bir.
+   */
+  backstab: { dot: -0.25, mult: 1.3, bossFactor: 0.5, labelGapTicks: 24 },
+  /** Okçu — Sıçrama Atışı. */
+  leapShot: { damageMult: 1.35, pierce: 2, speedMult: 1.2 },
+  /**
+   * Büyücü — Arkan Mızrağı: büyük atış sırasında hedefin `soloRadius` karo çevresinde
+   * en çok `maxCrowd` düşman varsa (hedef dahil) mızrak olur: alan yok, delici, hızlı.
+   */
+  arcaneLance: { soloRadius: 3.2, maxCrowd: 2, damageMult: 2.2, pierce: 3, speedMult: 1.7, lifeMult: 0.6 },
+} as const;
+
+/** Tekniklerin oyuncuya okunan özeti — sınıf seçimi ve Kodeks. Sırası: [ad, açıklama]. */
+export const CLASS_TECHS: Record<PlayerClass, ReadonlyArray<{ name: string; text: string }>> = {
+  warrior: [
+    { name: 'Kalkan İtmesi', text: 'Kalkan Duvarı açıkken vurduğun Ağır Darbe düşmanı geri savurur ve uzun sersemletir.' },
+  ],
+  rogue: [
+    { name: 'Vur-Kaç', text: 'Vurduktan hemen sonra takla atarsan taklanın beklemesinin yarısı geri gelir, Gölge Adımı da biraz kısalır.' },
+    { name: 'Arkadan Vuruş', text: 'Yüzü sana dönük olmayan düşmanı sırtından vurursan %30 fazla hasar verirsin.' },
+  ],
+  archer: [
+    { name: 'Sıçrama Atışı', text: 'Takla biterken attığın ilk ok iki düşmanı deler ve %35 sert vurur.' },
+  ],
+  mage: [
+    { name: 'Erime', text: 'Buz Fırtınası\'yla üşüttüğün düşmana ateş topu çarparsa buz erir: vuruş çok daha sert iner.' },
+    { name: 'Arkan Mızrağı', text: 'Tek bir hedefle dövüşürken Arkan Birikimi\'nin büyük atışı patlamaz; içinden geçen, iki katından sert bir mızrak olur.' },
+  ],
+  alchemist: [
+    { name: 'Şişe Tepkimeleri', text: 'Buz Şişesi\'yle üşüyen düşmana fiziksel vuruş Kırılma, zehirli düşmana ateş Patlama yapar; Kaynayan Şişe kendi havuzunu kaynatır.' },
+  ],
+  healer: [
+    { name: 'Işık Zinciri', text: 'Işık Kıvılcımı\'nın patlaması dokunuş şifasını iki katına çıkarır; Kutsal Kalkan kırılınca Işık Patlaması olur.' },
+  ],
+};

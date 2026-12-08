@@ -21,6 +21,8 @@ import {
   SHATTER_FROZEN_MULT,
   THRESHOLD_TUNING,
   SHATTER_CHILLED_MULT,
+  MELT_CHILLED_MULT,
+  MELT_FROZEN_MULT,
   COMBO_BOSS_FACTOR,
   SHIELD_BARRIER_FRACTION,
   SHIELD_BARRIER_RECHARGE_TICKS,
@@ -1744,6 +1746,19 @@ export class Monster implements MonsterContext {
       this.slowTicks = 0;
       this.slowMultiplier = 1;
       this.lastCombo = 'shatter';
+    }
+    // Status combo — Erime: a direct fire hit on a chilled or frozen target melts
+    // the ice (Büyücü: Buz Fırtınası → ateş topu). Same source rule as Kırılma.
+    else if (damageType === 'fire' && sourceId && (this.state.freezeTicks > 0 || this.state.chillTicks > 0)) {
+      let bonus = (this.state.freezeTicks > 0 ? MELT_FROZEN_MULT : MELT_CHILLED_MULT) - 1;
+      bonus *= opts?.comboMult ?? 1;
+      if (this.monsterType.startsWith('boss_')) bonus *= COMBO_BOSS_FACTOR;
+      damage = Math.floor(damage * (1 + bonus));
+      this.state.freezeTicks = 0;
+      this.state.chillTicks = 0;
+      this.slowTicks = 0;
+      this.slowMultiplier = 1;
+      this.lastCombo = 'melt';
     }
 
     // Hybrid mitigation: flat subtraction bottomed out at max(1, …) and made high

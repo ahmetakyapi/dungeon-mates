@@ -32,6 +32,14 @@ işaretler `ClassFx` + `SkillFx`, ses `SoundManager.syncWithState`, HUD `hud/Mov
 Kusursuz Kaçış ve Savuşturma Ritim sayacına `comboHits` (3) ekler ve sayacı tazeler; Odaklı Bitiriş'in kritiği
 `FOCUS_FINISHER_MULT` (1.35) ile ayrıca büyür. Ritim eşikleri %5 / %10 / %18. Botlar Savuşturma yapar.
 Temel saldırının mana bedeli isabette `BASIC_MANA_REFUND` oranında geri döner (`Projectile.manaRefund`; ıskalayan öder).
+**Sınıf teknikleri** (`CLASS_TECHS` metin, `CLASS_TECH_TUNING` sayılar; sınıf seçiminde "Bağ ve Teknikler" satırı):
+Savaşçı Kalkan İtmesi (Kalkan Duvarı açıkken Bitiriş ×1,2 + uzun sersemletme + savurma; `CombatMoves`), Haydut Vur-Kaç
+(isabetten ≤10 tick sonra takla: takla beklemesinin yarısı + Gölge Adımı'nın %8'i iade; `Player.noteBasicHit`) ve Arkadan Vuruş
+(canavarın `facing`'i hayduttan uzaksa ×1,3, boss'ta payın yarısı; yazı 24 tick'te bir), Okçu Sıçrama Atışı (takla bitişindeki
+ilk ok: `cancelReady` → `Projectile.makeLeapShot`, +2 delme ×1,35), Büyücü Erime (üşümüş/donmuş hedefe kaynaklı ateş vuruşu;
+durum kombosu, `Monster.takeDamage`, `MELT_*_MULT`) ve Arkan Mızrağı (Arkan Birikimi'nin büyük atışı nişandaki hedefin 3,2 karo
+çevresinde ≤2 düşman varsa alan yerine delici hızlı mızrak ×2,2: `Player.aimsAtLoneTarget` → `Projectile.makeLance`). Teknik
+mermisi `ProjectileState.tech` taşır (istemci `SkillFx.drawTechTrail` ışın/rüzgâr izi), adı ilk isabette `moveEvents` ile yazılır.
 Değişiklikten sonra `npm run check:combo` ve `check:power`.
 
 **Yer alanları**: `GameState.zones` (asit havuzu, fitilli karışım, alev, tuzak, sis, buz ve

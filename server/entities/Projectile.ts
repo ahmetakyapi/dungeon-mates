@@ -70,7 +70,7 @@ export class Projectile {
    */
   public finisher: FinisherDef | null = null;
   private radius: number;
-  private readonly isAoe: boolean;
+  private isAoe: boolean;
   private aoeRadius: number;
 
   constructor(
@@ -109,6 +109,32 @@ export class Projectile {
     this.aoeRadius *= aoeMult;
     this.state.empowered = true;
   }
+
+  /**
+   * Büyücü — Arkan Mızrağı (shared/moves.ts → CLASS_TECH_TUNING.arcaneLance): the big
+   * shot against a lone target stops being a blast and becomes a fast piercing lance.
+   */
+  makeLance(damageMult: number, pierce: number, speedMult: number, lifeMult: number): void {
+    this.state.damage = Math.floor(this.state.damage * damageMult);
+    this.isAoe = false;
+    this.aoeRadius = 0;
+    this.pierceRemaining += pierce;
+    this.setSpeed(Math.hypot(this.state.velocity.x, this.state.velocity.y) * speedMult);
+    this.setLifetimeTicks(this.state.lifetime * lifeMult);
+    this.state.empowered = true;
+    this.state.tech = 'lance';
+  }
+
+  /** Okçu — Sıçrama Atışı: the first arrow out of a roll pierces and hits harder. */
+  makeLeapShot(damageMult: number, pierce: number, speedMult: number): void {
+    this.state.damage = Math.floor(this.state.damage * damageMult);
+    this.pierceRemaining += pierce;
+    this.setSpeed(Math.hypot(this.state.velocity.x, this.state.velocity.y) * speedMult);
+    this.state.tech = 'leap_shot';
+  }
+
+  /** The tech's word has been said once (first hit only). */
+  public techAnnounced = false;
 
   /** Weapon shaping — basic attacks only (`server/WeaponEffects.ts`). */
   setSpeed(speed: number): void {

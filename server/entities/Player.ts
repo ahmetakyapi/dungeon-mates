@@ -54,6 +54,7 @@ import {
   COMBO_TUNING,
   DODGE_CANCEL,
   PARRY,
+  CLASS_TECH_TUNING,
   PERFECT_DODGE,
   FOCUS_FINISHER_MULT,
   SKILL_LINKS,
@@ -186,7 +187,9 @@ export type MonsterTarget = { position: Vec2; alive: boolean };
  * burst a broken ward, say "İnfaz!". Player records, `server/CombatMoves.ts`
  * drains once per tick. Rare, so plain objects are fine.
  */
-export type MoveEventKind = 'perfect' | 'parry' | 'execute' | 'burst' | 'ward_burst' | 'catalyst';
+export type MoveEventKind = 'perfect' | 'parry' | 'execute' | 'burst' | 'ward_burst' | 'catalyst'
+  /** Sınıf teknikleri (shared/moves.ts → CLASS_TECHS). */
+  | 'shield_bash' | 'hit_run' | 'backstab' | 'leap_shot' | 'lance';
 export type MoveEvent = {
   kind: MoveEventKind;
   /** Whose / what it happened to (player id, or monster id for execute/burst). */
@@ -304,6 +307,13 @@ export class Player {
   private tickNow = 0;
   /** Drained by server/CombatMoves.ts every tick. */
   public readonly moveEvents: MoveEvent[] = [];
+  // --- Sınıf teknikleri (shared/moves.ts → CLASS_TECH_TUNING) ---
+  /** Haydut: tick of the last landed basic hit (Vur-Kaç). */
+  private lastBasicHitTick = -1e9;
+  /** Haydut: last tick "Arkadan!" was said (one word per gap, not per dagger). */
+  private lastBackstabLabelTick = -1e9;
+  /** Büyücü: the attack about to be built is aimed at a lone target (Arkan Mızrağı). */
+  private loneTarget = false;
   /** Savaşçı pasifi: an ally is standing close — GameRoom refreshes this. */
   public allyNear = false;
   /** Accumulated ticks of a teammate's revive channel on this player. */
@@ -482,6 +492,46 @@ export class Player {
   getChainStep(): number { return this.chainStep; }
   getFocusTicks(): number { return this.focusTicks; }
   getGuardTicks(): number { return this.guardTicks; }
+
+  /** Haydut — Vur-Kaç: a basic attack just landed (WeaponEffects.weaponPreHitMult). */
+  noteBasicHit(): void { this.lastBasicHitTick = this.lastTick; }
+
+  /** Haydut — Arkadan Vuruş: may the word be said now? Spends the gap if so. */
+  takeBackstabLabel(): boolean {
+    if (this.lastTick - this.lastBackstabLabelTick < CLASS_TECH_TUNING.backstab.labelGapTicks) return false;
+    this.lastBackstabLabelTick = this.lastTick;
+    return true;
+  }
+
+  /**
+   * Büyücü — Arkan Mızrağı: the monster the aim points at stands (nearly) alone.
+   * Only a real target counts: a lance into thin air is no lance.
+   */
+  private aimsAtLoneTarget(monsters: MonsterTarget[], aimDir: Vec2): boolean {
+    const L = CLASS_TECH_TUNING.arcaneLance;
+    const range = this.getAttackRange() * 1.5;
+    let target: MonsterTarget | null = null;
+    let best = Infinity;
+    for (const m of monsters) {
+      if (!m.alive) continue;
+      const dx = m.position.x - this.state.position.x;
+      const dy = m.position.y - this.state.position.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > range || d < 0.01) continue;
+      if ((dx / d) * aimDir.x + (dy / d) * aimDir.y < 0.9) continue;
+      if (d < best) { best = d; target = m; }
+    }
+    if (!target) return false;
+    const r2 = L.soloRadius * L.soloRadius;
+    let crowd = 0;
+    for (const m of monsters) {
+      if (!m.alive) continue;
+      const dx = m.position.x - target.position.x;
+      const dy = m.position.y - target.position.y;
+      if (dx * dx + dy * dy <= r2) crowd++;
+    }
+    return crowd <= L.maxCrowd;
+  }
 
   /**
    * Which chain step the next basic attack would be. A focused attack (perfect
@@ -762,6 +812,14 @@ export class Player {
       this.perfectThisDodge = false;
       this.dodgeCooldownTicks = Math.round(DODGE_COOLDOWN_TICKS * this.metaBonuses.dodgeCdrMult);
       this.state.mana -= DODGE_MANA_COST;
+      // Haydut — Vur-Kaç: rolling out right after a hit lands is the class's rhythm.
+      if (this.state.class === 'rogue' && currentTick - this.lastBasicHitTick <= CLASS_TECH_TUNING.hitAndRun.windowTicks) {
+        const H = CLASS_TECH_TUNING.hitAndRun;
+        this.dodgeCooldownTicks = Math.floor(this.dodgeCooldownTicks * (1 - H.dodgeCdRefund));
+        this.refundAbilityCooldown(H.abilityCdRefund);
+        this.lastBasicHitTick = -1e9;
+        this.pushMoveEvent('hit_run', this.state.id, this.state.position.x, this.state.position.y, 0);
+      }
       // Dodge in movement direction, or facing direction if standing still
       if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
         this.dodgeDir = { x: dx, y: dy };
@@ -835,7 +893,15 @@ export class Player {
         const aimAngle = input.attack ? input.aimAngle : this.attackBufferAim;
         const aimDir = this.resolveAimDirection(monsters, aimAngle);
         const step = this.nextChainStep(currentTick, tickCooldown);
+        // Sınıf teknikleri: Sıçrama Atışı (the first arrow out of a roll) and Arkan Mızrağı.
+        const leapShot = this.state.class === 'archer' && this.cancelReady(currentTick);
+        this.loneTarget = this.state.class === 'mage' && aimDir !== null && this.aimsAtLoneTarget(monsters, aimDir);
         projectile = this.createAttack(aimDir ?? undefined, step);
+        this.loneTarget = false;
+        if (projectile && leapShot) {
+          const T = CLASS_TECH_TUNING.leapShot;
+          projectile.makeLeapShot(T.damageMult, T.pierce, T.speedMult);
+        }
         this.attackBufferTicks = 0;
         // Only commit the cooldown and swing animation if the attack actually
         // happened. createAttack returns null when mage/healer lack mana, and
@@ -920,7 +986,13 @@ export class Player {
       this.basicAttackCount += 1;
       if (this.basicAttackCount >= PASSIVE_TUNING.mage.every) {
         this.basicAttackCount = 0;
-        projectile.empower(PASSIVE_TUNING.mage.damageMult, PASSIVE_TUNING.mage.aoeMult);
+        if (this.loneTarget) {
+          // Arkan Mızrağı: against one foe the big shot is a lance, not a blast.
+          const L = CLASS_TECH_TUNING.arcaneLance;
+          projectile.makeLance(L.damageMult, L.pierce, L.speedMult, L.lifeMult);
+        } else {
+          projectile.empower(PASSIVE_TUNING.mage.damageMult, PASSIVE_TUNING.mage.aoeMult);
+        }
       }
     } else if (this.state.class === 'healer' && this.isSolo) {
       // Şifalı Dokunuş, tek başına: iyileştirecek takım yok, ışık düşmana döner.

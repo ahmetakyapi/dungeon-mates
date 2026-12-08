@@ -256,6 +256,8 @@ export type ProjectileState = {
   empowered?: boolean;
   /** Temel saldırının zincir adımı; CHAIN_LENGTH = Bitiriş (daha büyük çizilir). */
   chain?: number;
+  /** Sınıf tekniği taşıyan mermi (shared/moves.ts → CLASS_TECHS): mızrak ya da sıçrama oku. */
+  tech?: 'lance' | 'leap_shot';
 };
 
 export type LootState = {

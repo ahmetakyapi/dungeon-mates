@@ -15,6 +15,7 @@ import {
   MELEE_WEAPON_KINDS,
   PASSIVE_TUNING,
   SKILL_LINKS,
+  CLASS_TECH_TUNING,
   SPLASH_CROWD,
   TICK_RATE,
   comboDamageMult,
@@ -225,6 +226,34 @@ export function weaponPreHitMult(projectile: Projectile, monster: Monster, owner
   // Ritim: the streak's tier bonus (shared/moves.ts → COMBO_TIERS).
   mult *= comboDamageMult(owner.state.comboCount);
   const cls = owner.state.class;
+  // Sınıf teknikleri (shared/moves.ts → CLASS_TECHS). A tech shot says its name on its first hit.
+  const tech = projectile.state.tech;
+  if (tech && !projectile.techAnnounced) {
+    projectile.techAnnounced = true;
+    owner.pushMoveEvent(tech, ms.id, ms.position.x, ms.position.y, 0);
+  }
+  // Savaşçı — Kalkan İtmesi: a finisher thrown from behind the raised shield.
+  if (cls === 'warrior' && f && owner.shieldActive) {
+    mult *= CLASS_TECH_TUNING.shieldBash.damageMult;
+    owner.pushMoveEvent('shield_bash', ms.id, ms.position.x, ms.position.y, 0);
+  }
+  if (cls === 'rogue') {
+    if (weapon) owner.noteBasicHit(); // Vur-Kaç: the roll that follows is rewarded
+    // Arkadan Vuruş: the monster faces away from the rogue.
+    const B = CLASS_TECH_TUNING.backstab;
+    const bx = owner.state.position.x - ms.position.x;
+    const by = owner.state.position.y - ms.position.y;
+    const bd = Math.sqrt(bx * bx + by * by);
+    if (bd > 0.01) {
+      const fx = ms.facing === 'left' ? -1 : ms.facing === 'right' ? 1 : 0;
+      const fy = ms.facing === 'up' ? -1 : ms.facing === 'down' ? 1 : 0;
+      if ((fx * bx + fy * by) / bd < B.dot) {
+        const boss = ms.type.startsWith('boss_');
+        mult *= 1 + (B.mult - 1) * (boss ? B.bossFactor : 1);
+        if (owner.takeBackstabLabel()) owner.pushMoveEvent('backstab', ms.id, ms.position.x, ms.position.y, 0);
+      }
+    }
+  }
   // Okçu — Çakılı Hedef: every arrow the archer looses, skills included.
   if (cls === 'archer' && (ms.rootTicks ?? 0) > 0) mult *= SKILL_LINKS.archerRootedMult;
   // Haydut — Gölge İşareti: a finisher (Çapraz Kesik, Bıçak Fırtınası) executes the mark.

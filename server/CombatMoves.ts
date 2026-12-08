@@ -13,6 +13,7 @@
 // ==========================================
 
 import {
+  CLASS_TECH_TUNING,
   PARRY,
   PERFECT_DODGE,
   SKILL_LINKS,
@@ -89,6 +90,25 @@ export class CombatMoves {
       }
       case 'execute':
         this.host.label(e.targetId, 'execute', e.sourceId);
+        return;
+      case 'shield_bash': {
+        // Kalkan İtmesi: the finisher thrown from behind the shield sends the target reeling.
+        const T = CLASS_TECH_TUNING.shieldBash;
+        const monster = this.host.monsters.get(e.targetId);
+        if (monster?.state.alive) {
+          monster.applyStun(T.stunTicks);
+          monster.applyKnockback(e.x - player.state.position.x, e.y - player.state.position.y, T.knockback, 5);
+        }
+        this.host.label(e.targetId, 'shield_bash', e.sourceId);
+        return;
+      }
+      case 'hit_run':
+        this.host.label(player.state.id, 'hit_run', player.state.id);
+        return;
+      case 'backstab':
+      case 'leap_shot':
+      case 'lance':
+        this.host.label(e.targetId, e.kind, e.sourceId);
         return;
       case 'burst':
         POS.x = e.x;

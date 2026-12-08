@@ -457,6 +457,51 @@ export function drawEmpoweredHalo(ctx: CanvasRenderingContext2D, sx: number, sy:
   ctx.globalAlpha = 1;
 }
 
+/**
+ * Sınıf tekniği taşıyan mermi (shared/moves.ts → CLASS_TECHS): Arkan Mızrağı mor-beyaz uzun
+ * bir ışın, Sıçrama Atışı yeşil ince bir rüzgâr izi bırakır. `dx, dy` uçuş yönü (birim).
+ */
+export function drawTechTrail(
+  ctx: CanvasRenderingContext2D, sx: number, sy: number, dx: number, dy: number, lance: boolean, frame: number,
+): void {
+  const len = lance ? 34 : 22;
+  const tx = sx - dx * len;
+  const ty = sy - dy * len;
+  ctx.lineCap = 'round';
+  ctx.globalAlpha = lance ? 0.45 : 0.35;
+  ctx.strokeStyle = lance ? '#7c3aed' : '#16a34a';
+  ctx.lineWidth = lance ? 9 : 5;
+  ctx.beginPath();
+  ctx.moveTo(tx, ty);
+  ctx.lineTo(sx, sy);
+  ctx.stroke();
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = lance ? '#c4b5fd' : '#86efac';
+  ctx.lineWidth = lance ? 4 : 2;
+  ctx.beginPath();
+  ctx.moveTo(sx - dx * len * 0.7, sy - dy * len * 0.7);
+  ctx.lineTo(sx, sy);
+  ctx.stroke();
+  if (lance) {
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#f5f3ff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sx - dx * 14, sy - dy * 14);
+    ctx.lineTo(sx + dx * 4, sy + dy * 4);
+    ctx.stroke();
+    // A faint ring breathing around the tip.
+    ctx.globalAlpha = 0.5 + Math.sin(frame * 0.6) * 0.2;
+    ctx.strokeStyle = '#ddd6fe';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 6 + (frame % 4 < 2 ? 0 : 1), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+  ctx.globalAlpha = 1;
+}
+
 // ---------------------------------------------------------------------------
 // Hamleler (shared/moves.ts): marks over entities
 // ---------------------------------------------------------------------------
