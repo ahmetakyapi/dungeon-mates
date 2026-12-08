@@ -212,7 +212,7 @@ sınıfına geçiyordu): panel tıklanan sınıfı ya da klavye odağını (`:fo
 **Sanat katmanı** (`[cs-art]`, 8 Ara 2026; sahibi: "sağ üstteki 4 rozet tutarsız … premium, tutarlı, animasyonlu"): sefer ayarları
 (Mod, Başlangıç Lütfu, Bot Yoldaş, Zorluk) tek pirinç çubukta eşit dilimler (`.gu-cs-run` > `.gu-run-seg`: renkli ikon kuyusu, küçük
 etiket üstte, değer altta, ok; Lütuf'ta ok yerine anahtar); telefonda 2×2. Kartlarda kaide parıltısı, köşede sınıf arması, rol altında
-oyun tarzı çipi (`shared/classes.ts` → `CLASS_PLAYSTYLE`: "Suikast · Ani Hasar"; Büyücü ile Simyacı'yı ayırır), sırayla dağıtılma, seçili
+oyun tarzı çipi (`shared/classes.ts` → `CLASS_PLAYSTYLE`: oyuncu kısaltmaları: "Ön Saf · Tank", "Suikast · Burst Hasar", "Alan Kontrolü · CC ve DoT"; Büyücü ile Simyacı'yı ayırır), sırayla dağıtılma, seçili
 kartın kenarında dönen ışık. Ayrıntı panelinde sınıf renginde üst parıltı ve silik arma filigranı, yetenekler sırayla gelir.
 "Hazırım" seçim yokken oyma bekleyen levha, seçilince nefes alır. Azaltılmış harekette animasyon yok.
 

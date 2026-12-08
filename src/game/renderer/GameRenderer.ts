@@ -56,6 +56,8 @@ import { renderPowerOrbs, renderPowerAuras } from './PowerFx';
 // (fitLogicalFrame). 480x270 / 360x240 are the 16:9 and 3:2 cases.
 const LOGICAL_WIDTH_DESKTOP = 480;
 const LOGICAL_HEIGHT_DESKTOP = 270;
+/** [crisp] Frame density on a HiDPI desktop at the high tier (device px per logical px). */
+const CRISP_SCALE_HIDPI = 4;
 const LOGICAL_WIDTH_MOBILE = 360;
 const LOGICAL_HEIGHT_MOBILE = 240;
 /** Longest logical side; past it (ultra-wide, very tall) the short side shrinks instead. */
@@ -1201,8 +1203,13 @@ export class GameRenderer {
     a.globalAlpha = 1;
     a.imageSmoothingQuality = 'medium';
     a.drawImage(sourceCanvas, 0, 0, A.width, A.height);
+    // [crisp] A real bright-pass: the frame multiplied by itself twice (x³)
+    // before the grey. The old flat ×0.17 kept the lit floor (~0.6) at a third
+    // of a torch, so the screen pass laid a milky veil over every room.
     a.globalCompositeOperation = 'multiply';
-    a.fillStyle = '#2b2b2b';
+    a.drawImage(sourceCanvas, 0, 0, A.width, A.height);
+    a.drawImage(sourceCanvas, 0, 0, A.width, A.height);
+    a.fillStyle = '#7a7a7a';
     a.fillRect(0, 0, A.width, A.height);
     a.globalCompositeOperation = 'source-over';
 
@@ -1313,12 +1320,14 @@ export class GameRenderer {
    * quality tier, and never exceeds what the screen can actually show.
    */
   private applyRenderScale(): void {
-    const byQuality = this.quality === 'high' ? HD : this.quality === 'medium' ? 2 : 1;
-    // Desktop canvases are now backed at device density for the text pass; the
-    // frame's own density still follows CSS px there, as before.
-    const cssW = this.isMobile ? this.canvas.width : this.canvas.width / this.canvasDpr;
-    const byScreen = Math.max(1, Math.ceil(cssW / this.logicalWidth));
-    const scale = Math.max(1, Math.min(byQuality, byScreen, this.isMobile ? 2 : HD));
+    // [crisp] (8 Ara 2026, owner: "buğulu gibi, çok daha net görseller"): the frame follows the
+    // screen's device pixels, not CSS px. A HiDPI desktop on high draws at 4× (the 3× frame was
+    // stretched 2× by the compositor); a phone on high at 3× (was capped at 2×, a 240-px short side
+    // stretched ~2.4×). Medium stays 2×, low 1×; the quality governor still steps down under load.
+    const hiDpi = this.canvasDpr >= 1.75;
+    const byQuality = this.quality === 'high' ? (hiDpi ? CRISP_SCALE_HIDPI : HD) : this.quality === 'medium' ? 2 : 1;
+    const byScreen = Math.max(1, Math.ceil(this.canvas.width / this.logicalWidth));
+    const scale = Math.max(1, Math.min(byQuality, byScreen, this.isMobile ? HD : CRISP_SCALE_HIDPI));
     if (scale === this.renderScale && this.offscreen.width === this.logicalWidth * scale && this.offscreen.height === this.logicalHeight * scale) return;
     this.renderScale = scale;
     this.offscreen.width = this.logicalWidth * scale;

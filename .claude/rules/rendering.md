@@ -366,3 +366,9 @@ Kahraman vuruş parlaması yarım güçte ve sıcak tonda (tam beyaz siluet "bey
 yoğunluğunun 1,5 katı) kahramanlar (ve görülen canavar gövdeleri, yukarıda `[hi-res]`) ekran çözünürlüğünde ayrı geçişle çizilir; o geçişin yazıları (ad etiketleri, kanama sayacı) aynı kuyruğa girer
 (`worldText.worldSpace`, yeni `begin` yok) ve kuyruk geçişten sonra tek `flush` ile çizilir: savaş sözleri her kademede ad
 etiketlerinin üstüne kayar (eskiden düşük kademede ayrı iki `flush` vardı, sözler etiketlerin üstüne biniyordu).
+
+**Netlik** (`[crisp]`, 8 Ara 2026; sahibi: "buğulu gibi, çok daha net görseller"): kare yoğunluğu CSS pikseline değil ekranın aygıt
+pikseline göre (`applyRenderScale`): HiDPI masaüstü yüksek kademede 4× (`CRISP_SCALE_HIDPI`; 3× kare bileştiricide 2× geriliyordu),
+telefon yüksek kademede 3× (eskiden 2× tavan, 240 px kısa kenar ~2,4× geriliyordu); orta 2×, düşük 1×, kademe yöneticisi yükte indirir.
+Parlama (`renderBloom`) gerçek parlaklık süzgeci: kare kendisiyle iki kez çarpılır (x³) sonra gri; eski düz ×0,17 aydınlık zemini
+de taşıyıp her odaya süt gibi pus seriyordu.
