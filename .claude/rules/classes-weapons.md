@@ -48,7 +48,7 @@ Dükkândan alınan silah ele geçer, eskisi envantere. **Oto toplama** (`shared
 (`lootWanted`): can iksiri yalnız can eksikken, mana iksiri yalnız mana eksikken çekilir ve alınır (dolu iksir yerde kalır,
 ihtiyacı olan takım arkadaşına ya da sonraya); diğerleri her zaman. Botlar mıknatıs kullanmaz. Envanterden kuşanma `player:equip_weapon` (`LootDirector.equipFromBag`,
 hız sınırı + `WEAPON_SWAP_COOLDOWN_TICKS`); evrim elindeki silahı izler (`checkEvolution`). Botlar silahı kendiliğinden almaz.
-İstemci: `hud/WeaponHud.tsx` (alınamayan silahın iki sütunlu karşılaştırma kartı `WeaponCompareCard`, "Kuşanıldı: X ▲ +%N SH ·
+İstemci: `hud/WeaponHud.tsx` (alınamayan silahın iki sütunlu karşılaştırma kartı `WeaponCompareCard`, "Kuşanıldı: X ▲ +%N hasar ·
 Envanterde: Y" / "Envantere Eklendi" tostu), `hud/WeaponInventory.tsx` (envanter çipi ve paneli, I), `hud/weaponCompare.ts`
 (satırlar: Hasar, Saniyede Hasar, Bekleme, Menzil, Özel — mutlak değerler, yeni tarafta oyuncunun gözünden ▲/▼),
 `renderer/WeaponFx.ts` (yerdeki silah). Kural ve yerleşim: `.claude/rules/hud.md` → Silah envanteri. Alan saldırısı kalabalıkta büyür (`SPLASH_CROWD`: sıçrayan her ek

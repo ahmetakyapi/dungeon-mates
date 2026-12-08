@@ -29,7 +29,7 @@ export type WeaponCompare = {
   verdict: string;
   /** "Saniyede Hasar +%18" ya da "Saniyede Hasar −%3 · Geniş Yay". */
   detail: string;
-  /** Kısa biçim, tost için: "+%18 SH". */
+  /** Kısa biçim, tost için: "+%18 hasar" (sade dil: SH kısaltması yok). */
   short: string;
   rows: CompareRow[];
 };
@@ -83,7 +83,7 @@ export function compareWeapons(cls: PlayerClass, attack: number, cur: WeaponDef,
     detail: specialChanged
       ? `${specialText} · Saniyede Hasar ${signedPct(dpsPct)}`
       : `Saniyede Hasar ${signedPct(dpsPct)}`,
-    short: `${signedPct(dpsPct)} SH`,
+    short: `${signedPct(dpsPct)} hasar`,
     rows,
   };
 }

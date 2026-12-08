@@ -31,17 +31,14 @@ karartma / yaklaşma / gürleme vuruşları.
 Sahibinin sözü: "her şey gerçekten kusursuz olsun … karakterlere özel yetenek setleri, kombo mekanikleri, vur-çık, tepkime,
 vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odaklansın, göz yormasın, yazılar net, piksel art kalmasın."
 
-- [ ] **Sınıfa özel kombo mekanikleri**: her sınıfın saldırı zinciri (`shared/moves.ts`, `server/CombatMoves.ts`) var ama
-      sınıflar arasında hissi az ayrışıyor. Öneri: Savaşçı ağır 3. vuruş + kalkan itmesi; Haydut vur-çık (vuruştan sonra kısa
-      pencere içinde takla/Gölge Adımı bekleme süresi azalır, arkadan vuruş bonusu görünür); Okçu geri sıçrayarak ateş (takla
-      sonrası ilk ok delici); Büyücü yetenek sırası tepkimeleri (Buz → Ateş = Erime patlaması, görünür adla); Simyacı şişe
-      tepkimeleri zaten var, görünürlüğü artır; Şifacı ışık zinciri. Her biri `check:combo` + `check:power` bantlarıyla.
-- [ ] **Büyücü tek hedef yeteneği**: kit tamamen alan (ateş topu, Buz Fırtınası, Arkan Nova); tek hedefe karşı (boss) güçlü bir
-      seçenek yok. Öneri: ikinci yetenek ya da ateş topunu basılı tutunca yüklenen "Arkan Mızrağı" (tek hedef, delici, yükleme
-      çubuğu). Denge `check:classes`, `check:power` (sınıf gücü 0,85-1,15), `check:bossfight`.
-- [ ] **Atılma ve takla hissi**: Gölge Adımı'nda kayma (`[dash-glide]`), hayaletler, kesik izi ve kamera itmesi var. Kalan:
-      kahraman pozunda atılma boyunca uzama/eğilme (squash-stretch), varışta toz halkası, takla başında/sonunda kısa poz
-      geçişi; gerçek cihazda 144 Hz'de bak.
+- [ ] **Sınıf teknikleri gerçek oyunda** (8 Ara 2026, dalga 13): Kalkan İtmesi, Vur-Kaç, Arkadan Vuruş, Sıçrama Atışı,
+      Erime ve Arkan Mızrağı geldi (`CLASS_TECHS`, `check:combo` "Class techs"); takla pozu zamana yayıldı (kalkışta çömelme,
+      ortada yön boyunca uzama + eğilme, varışta toz halkası ve ezilme, `[dash-feel]`). Kalan: tarayıcıda/telefonda oynayarak
+      his ve yazı sıklığı ("Arkadan!" 24 tick'te bir), Arkan Mızrağı'nın boss dövüşünde tetiklenme oranı (eklenti çağıran
+      boss'larda kalabalık eşiği 2 dar olabilir), Şifacı ve Simyacı için yeni teknik (şimdilik var olan bağların özeti),
+      botlar teknikleri bilerek kullanmıyor (Haydut botu vur-kaç yapmaz). Sınıf gücü modeli (`check:power`) teknikleri saymıyor.
+- [ ] **Büyücü tek hedef**: Arkan Mızrağı ilk adım; basılı tutunca yüklenen ayrı bir yetenek hâlâ seçenek (girdi sözleşmesi
+      değişir: saldırı basılı tutmak şimdi sürekli ateş).
 - [ ] **Kamera odağı**: sahibi "kamera karaktere ve çevreye daha iyi odaklansın, göz yormasın" dedi. Bak: keşifte bir tık
       daha yakın taban yakınlık, oda girişinde odayı çerçeveleme süresi, dövüşte takım açılması, ölü bölge; `check:camera`.
 - [ ] **Kalan piksel çizimler**: yerdeki silahlar (`WeaponFx.drawGroundWeapon`), mermiler, bazı dekorlar ve
@@ -51,8 +48,8 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       (4 kişi 132 sn, tek kişi 129 sn) ama kişi başı can payı katlar arasında tutarsız; boss savunması (81, `DEF_K` 34) vuruşu
       %70 kırpıyor. Önce `FIGHT_STATS=1 npm run check:bossfight` ile kat kat tabloyu çıkar, sonra karar ver.
 - [ ] **Sade dil kuralı (sahibi, 8 Ara 2026)**: oyuncuya görünen etiketlerde Burst, DPS, CC, DoT, AoE gibi oyuncu kısaltmaları yok,
-      bilmeyen de anlasın ("Anlık Hasar", "Sürekli Hasar", "Zehir ve Buz"; "Tank" kalabilir). Kalan arayüz metinlerini (yetenek
-      açıklamaları, tılsım kartları, Kodeks, ipuçları) bu gözle bir kez tara.
+      bilmeyen de anlasın ("Anlık Hasar", "Sürekli Hasar", "Zehir ve Buz"; "Tank" kalabilir). 8 Ara 2026 taraması: `shared/` ve
+      `src/` metinlerinde İngilizce kısaltma kalmadı; silah tostundaki "SH" → "hasar". Açık soru: "Ulti" sözcüğü (HUD, ipuçları) kalsın mı?
 - [ ] **Zemindeki soluk lekeler**: 5. katta (Dokuyucunun Evi) zeminde bulut gibi soluk örümcek ağı / çatlak desenleri pus gibi
       okunuyor (boyama zemin dokusunun kendi deseni olabilir, `public/art/` + `PaintedWorld`). Oda kenarına yakın açık renkli
       dikdörtgen bantlar (sis maskesi kenarı ya da ışık havuzu) da sert kenarlı.
