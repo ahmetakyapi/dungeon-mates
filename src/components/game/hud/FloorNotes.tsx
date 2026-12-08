@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { FloorNotePayload, FloorPropState, GameState, PlayerState } from '../../../../shared/types';
 import {
-  FLOOR_OBJECTIVES, FLOOR_PATHS, FLOOR_PROP_INFO, LORE_PAGE_BY_ID, SECRET_TUNING, SET_PIECES, TICK_RATE, ACTS,
+  FLOOR_LORE, FLOOR_OBJECTIVES, FLOOR_PATHS, FLOOR_PROP_INFO, LORE_PAGE_BY_ID, SECRET_TUNING, SET_PIECES, TICK_RATE, ACTS,
 } from '../../../../shared/types';
 import { hintSeen, markHint } from '@/lib/hints';
 import { hudBand, writeHudColumn } from '@/game/renderer/hudBand';
@@ -31,7 +31,10 @@ const LORE_MS = 9000;
 const COACH_MS = 6500;
 const PROMPT_RADIUS = 1.7;
 
-type Chip = { id: number; icon: IconName; title: string; text?: string; color: string };
+/** A whisper is a sentence: it stays longer than a chip of a few words. */
+const WHISPER_MS = 6500;
+
+type Chip = { id: number; icon: IconName; title: string; text?: string; color: string; ms?: number };
 type TimedChip = Chip & { until: number };
 type Lore = { id: number; pageId: string; who: string; chip?: boolean };
 /** One thing waiting for the phone's single transient slot. */
@@ -98,6 +101,10 @@ function noteChip(n: Entry, players: GameState['players'], selfId: string): Chip
     case 'stairs_open': return { id: n._id, icon: 'stairs', title: 'Bütün Odalar Temiz', text: 'Merdiven haritada işaretli', color: '#7fd6ff' };
     case 'path': return n.path ? { id: n._id, icon: n.path === 'blood' ? 'sword' : 'star', title: FLOOR_PATHS[n.path].name, text: FLOOR_PATHS[n.path].tagline, color: FLOOR_PATHS[n.path].color } : null;
     case 'lone_wolf': return { id: n._id, icon: 'moon', title: 'Yalnız Kurt', text: 'Tek başınasın: iksir ve XP biraz daha bol, yol rüzgârı daha güçlü', color: 'var(--gu-torch)' };
+    case 'whisper': {
+      const line = n.floor !== undefined && n.line !== undefined ? FLOOR_LORE[n.floor]?.whispers?.[n.line] : undefined;
+      return line ? { id: n._id, icon: 'book', title: 'Bir İz', text: line, color: '#e8d9b0', ms: WHISPER_MS } : null;
+    }
     case 'ambush': return { id: n._id, icon: 'skull', title: 'Lahitten Bir Ölü Kalktı', text: who ? `${who} yanlış kapağı kaldırdı` : undefined, color: 'var(--gu-danger-hi)' };
     default: return null;
   }
@@ -193,7 +200,7 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
 
   const pushChip = (chip: Chip, keep = 1): void => {
     if (compactRef.current) { enqueue({ kind: 'chips', chips: [chip] }); return; }
-    setChips((prev) => [...prev.slice(-keep), { ...chip, until: Date.now() + NOTE_MS }]);
+    setChips((prev) => [...prev.slice(-keep), { ...chip, until: Date.now() + (chip.ms ?? NOTE_MS) }]);
   };
 
   // The slot: the next item shows when the current one has had its time; it
@@ -217,7 +224,10 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
   }, [active, queue]);
   useEffect(() => {
     if (!active) return;
-    const t = setTimeout(() => setActive(null), active.kind === 'lore' && !active.lore.chip ? LORE_MS : NOTE_MS);
+    const ms = active.kind === 'lore'
+      ? (active.lore.chip ? NOTE_MS : LORE_MS)
+      : active.chips.reduce((m, c) => Math.max(m, c.ms ?? NOTE_MS), NOTE_MS);
+    const t = setTimeout(() => setActive(null), ms);
     return () => clearTimeout(t);
   }, [active]);
 

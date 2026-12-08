@@ -14,7 +14,7 @@ import type { FloorDirector } from '../server/FloorDirector';
 import { DungeonGenerator } from '../server/dungeon/DungeonGenerator';
 import { placeVaults, type SecretVault } from '../server/dungeon/SecretRooms';
 import {
-  ACTS, ACHIEVEMENTS, MARK_IDS, MARK_UNLOCKS, FLOOR_PATHS, FLOOR_PATH_ORDER, LAYOUT_INFO, LORE_PAGES, LORE_PAGE_BY_ID,
+  ACTS, ACHIEVEMENTS, FLOOR_LORE, WHISPER_ROOMS, MARK_IDS, MARK_UNLOCKS, FLOOR_PATHS, FLOOR_PATH_ORDER, LAYOUT_INFO, LORE_PAGES, LORE_PAGE_BY_ID,
   RANK_REWARDS, START_BOON_RANK, applyRunToCodex, codexProgress, createRng, emptyChallengeState, emptyCodex,
   emptyFloorFacts, floorStatsAfterRun, isMarkId, lorePagesForFloor, nearestCodexSection, nextRankReward,
   normalizeCodex, objectivesBlockedBy, pathsAllowed, rankLevelForXp, resolvePathVote, startBoonUnlocked, totalXpForRankLevel,
@@ -313,6 +313,33 @@ section('Kat hedefi ile Takım Hedefi çakışmaz');
   check('odada "Kimse Düşmesin" çıkınca kat hedefi "Kırılmayan Zincir" olmaz', clashes === 0, `${clashes}/${pairs}`);
 }
 
+section('Kat fısıltıları');
+{
+  let ok = true;
+  for (let f = 1; f <= 10; f++) {
+    const w = FLOOR_LORE[f]?.whispers;
+    if (!w || w.length !== WHISPER_ROOMS.length || w.some((t) => t.length < 20 || t.length > 110)) ok = false;
+  }
+  check('1-10. katın her birinde iki fısıltı, 20-110 harf', ok);
+  const room = startRun([['a', 'warrior']], true);
+  sustain(room);
+  const rooms = (room['rooms'] as DungeonRoom[]).filter((r) => !r.isBossRoom);
+  const pl = playersOf(room).get('a')!;
+  const before = notes().filter((n) => n.kind === 'whisper').length;
+  for (let i = 0; i < Math.min(rooms.length, 6); i++) {
+    const r = rooms[i];
+    pl.state.position.x = r.centerX + 0.5;
+    pl.state.position.y = r.centerY + 0.5;
+    sustain(room);
+    tick(room, 10);
+  }
+  const ws = notes().filter((n) => n.kind === 'whisper').slice(before);
+  check('odalar keşfedildikçe iki fısıltı, sırayla, bir kez', ws.length === 2 && ws[0].line === 0 && ws[1].line === 1 && ws[0].floor === room['currentFloor'],
+    ws.map((n) => `${n.floor}:${n.line}`).join(' '));
+  room.destroy();
+}
+
+// ---------------------------------------------------------------------------
 section('Ara sahne filmleri');
 {
   const films: Array<[string, CinemaFilm]> = [['önsöz', PROLOGUE_FILM], ['sonsöz', EPILOGUE_FILM], ['tek kişi sonsöz', EPILOGUE_FILM_SOLO], ['Perde II', ACT_FILMS[2]!], ['Perde III', ACT_FILMS[3]!], ['final', FINAL_BOSS_FILM]];

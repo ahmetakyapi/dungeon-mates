@@ -26,7 +26,7 @@ import {
   FLOOR_PATHS, FLOOR_PATH_ORDER, SET_PIECES, SET_PIECE_BY_ACT, SECRET_TUNING, LORE_TUNING, SET_PIECE_TUNING,
   WISP_ROAM, OBJECTIVE_TUNING, TRAVEL_HASTE, LONE_WOLF, STEADY_FLOOR_HEAL_MULT, FLOOR_OBJECTIVES,
   pathsAllowed, resolvePathVote, isFloorPathId, emptyFloorFacts, lorePagesForFloor, actForFloor, LORE_PAGES,
-  MONSTER_POOL_BY_FLOOR, composePack, themeFloorOf, isBossMonster, decodeRelics, createRng, hashSeed,
+  FLOOR_LORE, WHISPER_ROOMS, MONSTER_POOL_BY_FLOOR, composePack, themeFloorOf, isBossMonster, decodeRelics, createRng, hashSeed,
 } from '../shared/types';
 import { placeVaults, type SecretVault } from './dungeon/SecretRooms';
 
@@ -140,6 +140,8 @@ export class FloorDirector {
   }
 
   private clearFloor(): void {
+    this.whisperRooms.clear();
+    this.whisperSaid = 0;
     this.props = [];
     this.hazards = [];
     this.setPiece = null;
@@ -347,6 +349,7 @@ export class FloorDirector {
   update(): void {
     const tick = this.host.getTick();
     this.trackParty(tick);
+    if (tick % 10 === 0) this.tickWhispers();
     this.applyPath();
     this.travelHaste(tick);
     if (this.props.length === 0 && this.hazards.length === 0 && !this.objective && this.wispAt < 0 && !this.setPiece) {
@@ -373,6 +376,28 @@ export class FloorDirector {
   }
 
   /** Düşüşler, görülen canavarlar, tılsım ve silah örnekleri. */
+  // ---------- Kat fısıltıları ----------
+
+  private readonly whisperRooms = new Set<number>();
+  private whisperSaid = 0;
+
+  /** İnsanların girdiği odaları sayar; eşikte katın sıradaki çevre satırını duyurur (metin istemcide). */
+  private tickWhispers(): void {
+    if (this.whisperSaid >= WHISPER_ROOMS.length) return;
+    const floor = this.host.getFloor();
+    const lines = FLOOR_LORE[floor]?.whispers;
+    if (!lines) return;
+    for (const p of this.host.players.values()) {
+      if (p.state.isBot || !p.state.alive) continue;
+      const r = this.host.roomAt(p.state.position);
+      if (r) this.whisperRooms.add(r.id);
+    }
+    if (this.whisperRooms.size >= WHISPER_ROOMS[this.whisperSaid]) {
+      this.host.emit({ kind: 'whisper', floor, line: this.whisperSaid });
+      this.whisperSaid += 1;
+    }
+  }
+
   private trackParty(tick: number): void {
     for (const p of this.host.players.values()) {
       const was = this.prevAlive.get(p.state.id);

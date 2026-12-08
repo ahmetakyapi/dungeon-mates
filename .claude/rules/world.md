@@ -78,7 +78,8 @@ Tüccar (kumar), Lanetli Sandık (pusu), Sınav Taşı, Diriliş Totemi, Hazine 
 **Kat keşfi** (`shared/floors.ts`, `server/FloorDirector.ts`, GameRoom'da yalnız kancalar): gizli kasalar
 (`server/dungeon/SecretRooms.ts`, saf: oda duvarının ardına oyulur, çatlak karo `wall` kalır; vuruşla ya da R ile
 açılır, içinde altın + Kayıp Sayfa), Kayıp Sayfalar (`lore.ts` → `LORE_PAGES`, perde başına 5), perde odası
-(Lahit Odası / Kristal Mağarası / Kor Bacaları), kat hedefi, Gezgin Ruh, temiz alanda yol rüzgârı (hız). Kat arası
+(Lahit Odası / Kristal Mağarası / Kor Bacaları), kat hedefi, Gezgin Ruh, temiz alanda yol rüzgârı (hız), **kat fısıltıları** (1-10. katta iki kısa çevre satırı `FLOOR_LORE.whispers`;
+bir insan katta `WHISPER_ROOMS` (2, 4) ayrı odaya girince not `whisper` {floor, line}, metin istemcide, çip "Bir İz" 6,5 sn). Kat arası
 dükkânda **yol seçimi** (Kervan Yolu, Kanlı Geçit, Fısıltı Patikası; `player:pick_path`, oy, eşitlikte oda sahibi).
 Botsuz solo **Yalnız Kurt** (`LONE_WOLF`), rütbe ödülü **Başlangıç Lütfu** (`MetaBonusPayload.startBoon`).
 Durum `GameState.floor`, duyuru `game:floor_note`, teklif `game:path_offer`; sayaçlar `RunPartyFacts.floors`.

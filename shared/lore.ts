@@ -78,6 +78,11 @@ export type FloorLore = {
    */
   reveal: string;
   icon: string;
+  /**
+   * Kat içinde, odalar keşfedildikçe çıkan iki kısa çevre satırı (`FloorNotes`, not türü `whisper`):
+   * reveal'i söylemez, ona doğru iz bırakır. Yalnız 1-10. katlar.
+   */
+  whispers?: readonly [string, string];
 };
 
 export const FLOOR_LORE: Readonly<Record<number, FloorLore>> = {
@@ -86,60 +91,70 @@ export const FLOOR_LORE: Readonly<Record<number, FloorLore>> = {
     lore: 'Zephara\'nın kapıları altı yüz yıldır kapalı. Bu gece aralık duruyor.',
     reveal: 'Sürgüler içeriden çekilmiş. Onları çeken, kendini de içeride bıraktığını biliyordu.',
     icon: '🚪',
+    whispers: ['Eşikte derin çizikler var: biri bu kapıyı içeriden kazımaya çalışmış.', 'Duvarda soluk bir yazı: "Sürgüyü ben çektim. Beni arayan olmasın."'],
   },
   2: {
     name: 'Sessiz Sokaklar',
     lore: 'Evler boş, sofralar kurulu. İskeletler hâlâ nöbet yerlerinde duruyor.',
     reveal: 'Nöbetçiler kaçmamış. Altı yüz yıldır aynı köşeyi tutuyorlar. Kimse onlara "bitti" demedi.',
     icon: '🏚️',
+    whispers: ['Bir sofrada yarım kalmış bir mektup: "Akşama dönerim." Altı yüz yıldır akşam olmamış.', 'Bir iskelet mızrağını hâlâ sokağın ağzına doğrultuyor. Kimi beklediğini o da unutmuş.'],
   },
   3: {
     name: 'Demircinin Ocağı',
     lore: 'Dökümhaneler soğumuş, çekiçler susmuş. Yalnız bir ocak hâlâ sıcak.',
     reveal: 'Son döküm bir silah değildi. Bir zincirdi, kralın kendi bileğine göre ölçülmüş. Dorvan, kimse kırmasın diye hâlâ başında.',
     icon: '🔨',
+    whispers: ['Örsün üstünde soğumuş bir kalıp: bir bilezik, içi dikenli.', 'Körük kendi kendine soluyor. Ocağı söndürmeye kimse cesaret edememiş.'],
   },
   4: {
     name: 'Terk Edilmiş Pazar',
     lore: 'Tezgâhlar devrilmiş, altınlar yerde. Kimse eğilip almamış.',
     reveal: 'Altına kimsenin dokunmaması tesadüf değil. Ateş önce altını ısıttı. Sonra eli tutanı.',
     icon: '⚖️',
+    whispers: ['Terazinin bir kefesinde altın, ötekinde bir avuç kül. Kefeler eşit.', 'Bir tezgâhın altında küçük ayak izleri. Kapıya değil, aşağı iniyorlar.'],
   },
   5: {
     name: 'Dokuyucunun Evi',
     lore: 'Selvira\'nın karantina hattı. Ağlar duvar değil, mühür. Bir fısıltı: "Geçmeyin."',
     reveal: 'Selvira düşman değildi. Aşağıyı yukarıdan ayırmakla görevliydi ve görevini hâlâ bırakmadı. İkna olmazdı. Geçmenin tek yolu onu yenmekti.',
     icon: '🕸️',
+    whispers: ['Ağların arasında asılı bir kalkan: Selvira\'nın arması, ters çevrilmiş.', 'İpeğe atılmış düğümler var. Biri saymış: her yıl için bir düğüm.'],
   },
   6: {
     name: 'Yıkık Kütüphane',
     lore: 'Zephara\'nın bütün bilgisi buradaydı. Şimdi sayfaları hayaletler ve raflara kök salmış bir kâtip çeviriyor.',
     reveal: 'Kralın geri getirmediği kitap bağlama ayiniydi. Raftaki kopyanın son satırında titrek bir el: "Bedeli ben ödeyeceğim."',
     icon: '📚',
+    whispers: ['Yerde açık kalmış bir kitap. Sayfaların yarısı yırtılmış, kalanında kral mührü.', 'Raflardan biri boş. Tozda tek bir kitabın izi kalmış.'],
   },
   7: {
     name: 'Taş Bahçeler',
     lore: 'Burada bir zamanlar çiçek açardı. Şimdi her şey taş. Heykeller koşarken donmuş.',
     reveal: 'Heykellerin hepsi yukarı, kapıya doğru koşuyor. Taşa dönmeleri lanet değil, merhametti: ateşi yukarı taşımadan durduruldular.',
     icon: '🗿',
+    whispers: ['Bir heykelin elinde taşa dönmüş bir çiçek. Yüzü yukarıda, kapıya bakıyor.', 'İki heykel el ele donmuş. Biri öbürünü durdurmaya çalışıyor gibi.'],
   },
   8: {
     name: 'Lav Nehirleri',
     lore: 'Sıcak nefes kesiyor. Lavın arasından tek bir yol geçiyor; ucunda boş bir zırh nöbet tutuyor.',
     reveal: 'Prens ateşi babasından zorla almaya kalkmış; ateş onu içten yakmış. Kral o gün inandı: bu yük kimseye geçmez.',
     icon: '🌋',
+    whispers: ['Lavın kıyısında erimiş bir taç parçası. Üstündeki ad hâlâ okunuyor.', 'Taşlara ayak izleri işlenmiş. Hepsi aşağı iniyor, hiçbiri geri dönmüyor.'],
   },
   9: {
     name: 'Ruhlar Tapınağı',
     lore: 'Dualar lanete dönmüş. Rahiplerin ruhları huzur arıyor, bulamıyor.',
     reveal: 'Rahipler krala dua etmiyordu. Yükü onunla bölüşmeye gönüllüydüler. Karanmir "hayır" dedi ve ateşi kimseyle paylaşmadı.',
     icon: '⛩️',
+    whispers: ['Sunakta yüzlerce mum var. Hiçbiri yakılmamış, hepsinin fitili kesilmiş.', 'Bir rahibin ruhu aynı sözü fısıldıyor: "Bölüşelim. Bölüşelim."'],
   },
   10: {
     name: 'Taht Salonu',
     lore: 'Karanmir burada bekliyor. Altı yüz yıldır. Her saniyesini hatırlayarak.',
     reveal: 'Ateş artık sende, Karanmir\'in bıraktığı yerden yanıyor. Tek soru kaldı: onu yalnız mı taşıyacaksın, bölüşecek misin?',
     icon: '👑',
+    whispers: ['Tahta giden halıda tek bir yol aşınmış: yüzyıllardır aynı adımlar, gidip gelmiş.', 'Duvar boyunca çentikler, her yıl için bir tane. Sonuncusu yarım kalmış.'],
   },
 };
 

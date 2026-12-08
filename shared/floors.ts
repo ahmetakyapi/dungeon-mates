@@ -227,7 +227,7 @@ export type FloorState = {
 
 export type FloorNoteKind =
   | 'secret_near' | 'secret_found' | 'lore' | 'setpiece_enter' | 'setpiece_done' | 'objective'
-  | 'objective_done' | 'objective_failed' | 'wisp' | 'wisp_caught' | 'stairs_open' | 'path' | 'lone_wolf' | 'ambush';
+  | 'objective_done' | 'objective_failed' | 'wisp' | 'wisp_caught' | 'stairs_open' | 'path' | 'lone_wolf' | 'ambush' | 'whisper';
 
 export type FloorNotePayload = {
   kind: FloorNoteKind;
@@ -237,6 +237,9 @@ export type FloorNotePayload = {
   text?: string;
   playerId?: string;
   path?: FloorPathId;
+  /** `whisper`: kat (`FLOOR_LORE`) ve satır sırası; metin istemcide `lore.ts`'ten. */
+  floor?: number;
+  line?: number;
 };
 
 /** Kat arası dükkânda: bir sonraki katın yol oylaması. */
@@ -294,6 +297,12 @@ export const SECRET_TUNING = {
   goldPiles: 3,
   goldMult: 2,
 } as const;
+
+/**
+ * Kat fısıltıları (`FLOOR_LORE.whispers`): bir insanın o katta girdiği ayrı oda sayısı bu eşiklere
+ * varınca sıradaki satır çıkar (başlangıç odası sayılır: ikinci odada ilki, dördüncüde ikincisi; tek kişilik küçük katta 5 oda var).
+ */
+export const WHISPER_ROOMS: readonly number[] = [2, 4];
 
 export const LORE_TUNING = {
   /** Kasadan başka, katta yerde bir sayfa çıkma şansı. */
