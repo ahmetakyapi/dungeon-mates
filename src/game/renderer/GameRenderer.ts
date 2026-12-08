@@ -17,7 +17,7 @@ import { initEntityArt } from './EntityArt';
 import { LocalPredictor } from './LocalPredict'; // [predict]
 import { inputLog } from '../inputLog';
 import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2, DungeonRoom } from '../../../shared/types';
-import { TILE_SIZE, TICK_MS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE } from '../../../shared/types';
+import { TILE_SIZE, TICK_MS, DODGE_DURATION_TICKS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
 import { hudBand } from './hudBand';
@@ -368,6 +368,9 @@ const SIGHT_OCTANTS: ReadonlyArray<readonly [number, number, number, number]> = 
 
 /** Hero reaction poses (HeroSprites: hurt, revive, levelup, settle), ms. */
 const HURT_POSE_MS = 220;
+/** [dash-feel] The roll's pose clock (its server length) and the landing squash. */
+const DODGE_POSE_MS = DODGE_DURATION_TICKS * TICK_MS;
+const LAND_SQUASH_MS = 140;
 const REVIVE_POSE_MS = 640;
 const LEVEL_POSE_MS = 720;
 const SETTLE_POSE_MS = 340;
@@ -402,6 +405,8 @@ type HeroAnim = {
   lastAction: number; lastPhase: number; lastFrame: number; blendAt: number; blendAction: number; blendPhase: number;
   /** Dodge start (the roll plays dive → tuck → tuck → land from it). */
   dodgeAt: number; wasDodging: boolean;
+  /** [dash-feel] Roll's end: the landing squash and dust ring play from it. */
+  landAt: number;
   /** Dodge afterimages: ring buffer of tile-corner world positions + phase. */
   trail: Float32Array; trailHead: number; trailN: number; trailAt: number;
   /** [coop] Son nefes: the longest bleed seen this time down (countdown ring), ruh edges. */
@@ -4467,7 +4472,7 @@ export class GameRenderer {
           atkStart: -1e9, castStart: -1e9, wasAttacking: false, prevCd: player.abilityCooldownTicks,
           predAtkSeen: inputLog.attackAt, predAtkAt: -1e9, predChain: 0,
           smeared: true, deathAt: -1e9, reviveAt: -1e9, popAt: -1e9, level: player.level, levelAt: -1e9, stopAt: -1e9, moveAt: -1e9,
-          wasAlive: player.alive, seen: false, prevWalk: -1, prevMoving: false, dodgeAt: -1e9, wasDodging: false,
+          wasAlive: player.alive, seen: false, prevWalk: -1, prevMoving: false, dodgeAt: -1e9, wasDodging: false, landAt: -1e9,
           speed: 0, walkDist: 0, walkFrame: -1, prevCd2: player.skill2CooldownTicks ?? 0,
           lastAction: -1, lastPhase: 0, lastFrame: -1, blendAt: -1e9, blendAction: 0, blendPhase: 0,
           trail: new Float32Array(TRAIL_LEN * 3), trailHead: 0, trailN: 0, trailAt: 0,
@@ -4615,6 +4620,13 @@ export class GameRenderer {
           this.particles.emitDodge(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2, CLASS_STATS[player.class].color);
         }
       }
+      // [dash-feel] The roll lands: a soft dust ring at the feet and a short squash.
+      if (anim.wasDodging && !heroDodging) {
+        anim.landAt = nowMs;
+        if (QUALITY_PRESETS[this.quality].particles) {
+          this.particles.burst(wx + TILE_SIZE / 2, wy + TILE_SIZE - 2, 9, DUST, 16, 34, 1.5, 3, 0.22, 0.4, -6, 0.86, 0, Math.PI * 2, 'circle', 0);
+        }
+      }
       anim.wasDodging = heroDodging;
       if (heroDodging) {
         heroAction = HERO_ACTION.dodge;
@@ -4724,10 +4736,28 @@ export class GameRenderer {
           }
         }
       } else if (heroAction === HERO_ACTION.dodge) {
-        // Stretch along the roll.
-        if (fdx !== 0) { scX = 1.12; scY = 0.9; } else { scX = 0.92; scY = 1.1; }
+        // [dash-feel] Squash-stretch over the roll: crouch to push off (first ~50 ms), stretch
+        // along the burst (peaks with the front-loaded speed), ease back towards the landing.
+        const t = Math.min(1, (nowMs - anim.dodgeAt) / DODGE_POSE_MS);
+        const push = t < 0.14 ? 1 - t / 0.14 : 0;
+        const stretch = t < 0.14 ? t / 0.14 : 1 - (t - 0.14) / 0.86 * 0.75;
+        if (fdx !== 0) {
+          scX = 1 - 0.06 * push + 0.2 * stretch;
+          scY = 1 - 0.12 * push - 0.13 * stretch;
+        } else {
+          scX = 1 + 0.08 * push - 0.1 * stretch;
+          scY = 1 - 0.12 * push + 0.16 * stretch;
+        }
+        offX = -fdx * 1.5 * push + fdx * 1.2 * stretch;
+        offY = -fdy * 1.5 * push;
       } else if (heroAction === HERO_ACTION.cast) {
         scY = 1.04; scX = 0.98; offY = -1;
+      }
+      // [dash-feel] Landing: a quick squash that springs back.
+      const landK = heroAction !== HERO_ACTION.dodge ? decay01(nowMs - anim.landAt, LAND_SQUASH_MS) : 0;
+      if (landK > 0) {
+        scX += 0.1 * landK;
+        scY -= 0.1 * landK;
       }
       anim.prevWalk = heroAction === HERO_ACTION.walk ? heroPhase : -1;
       if (anim.prevMoving && !plrMoving && QUALITY_PRESETS[this.quality].particles) {
@@ -4745,6 +4775,8 @@ export class GameRenderer {
         offY += react.hitDY * 2 * hk;
         rot = react.hitDX * 0.16 * hk * motion;
       }
+      // [dash-feel] Lean into the roll's sideways burst.
+      if (heroAction === HERO_ACTION.dodge && fdx !== 0) rot += fdx * 0.12 * motion * (1 - Math.min(1, (nowMs - anim.dodgeAt) / DODGE_POSE_MS));
       // Turning round: a quick horizontal pinch.
       scX *= 1 - 0.3 * decay01(nowMs - react.flipAt, FLIP_MS);
       // Level-up / revive pop: a springy bounce.
