@@ -4005,6 +4005,37 @@ export class GameRoom {
     if (withBoost) this.spawnLoot('damage_boost', { x: position.x, y: position.y - 0.5 }, LOOT_TABLE.damage_boost.value);
   }
 
+  /**
+   * [loot-reach] (9 Ara 2026, sahibi: "yerde toplanamayan altınlar varmış gibi duruyor"): düşen eşya
+   * ±0,75 karo saçılır ama yalnız açık zemine (zemin, kapı) oturur — duvar dibinde ölen canavarın
+   * altını duvarın, lavın ya da suyun içine düşüp yerde toplanamaz görünüyordu.
+   */
+  private lootSpot(base: Vec2): Vec2 {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const x = base.x + (Math.random() - 0.5) * 1.5;
+      const y = base.y + (Math.random() - 0.5) * 1.5;
+      if (this.lootOpen(x, y)) return { x, y };
+    }
+    if (this.lootOpen(base.x, base.y)) return { x: base.x, y: base.y };
+    const bx = Math.floor(base.x), by = Math.floor(base.y);
+    let best: Vec2 | null = null;
+    let bestD = Infinity;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const cx = bx + dx + 0.5, cy = by + dy + 0.5;
+        if (!this.lootOpen(cx, cy)) continue;
+        const d = (cx - base.x) ** 2 + (cy - base.y) ** 2;
+        if (d < bestD) { bestD = d; best = { x: cx, y: cy }; }
+      }
+    }
+    return best ?? { x: base.x, y: base.y };
+  }
+
+  private lootOpen(x: number, y: number): boolean {
+    const t = this.tiles[Math.floor(y)]?.[Math.floor(x)];
+    return t === 'floor' || t === 'door';
+  }
+
   private dropLoot(position: Vec2): void {
     const lootTypes: LootType[] = ['health_potion', 'mana_potion', 'damage_boost', 'speed_boost', 'gold'];
     // Solo mode: slight boost; multiplayer: small scale up to compensate split
@@ -4022,10 +4053,7 @@ export class GameRoom {
         const lootItem: LootState = {
           id: generateLootId(),
           type: lootType,
-          position: {
-            x: position.x + (Math.random() - 0.5) * 1.5,
-            y: position.y + (Math.random() - 0.5) * 1.5,
-          },
+          position: this.lootSpot(position),
           value: lootType === 'gold'
             ? Math.max(1, Math.round(goldValueForFloor(this.currentFloor) * this.diff.gold
               * (this.hasModifier('bounty') ? MODIFIER_EFFECTS.bountyGoldMult : 1) * this.runMult('gold')))

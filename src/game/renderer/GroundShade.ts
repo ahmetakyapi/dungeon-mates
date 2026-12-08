@@ -123,7 +123,7 @@ const BASE_DRESS: ReadonlyArray<FootDress> = [
   { debris: 0.42, kind: 2, growth: 0.34 }, // Ateşin Kalbi: cinders and embers
 ];
 const LICHEN = '#7ff0dc';
-const EMBER = '#ffa04a';
+const EMBER = '#e0502a'; // [loot-reach] kırmızı kor: sarı-turuncu altın beneği gibi okunuyordu
 
 /** Unit fraction 0-1 from 8 bits of a hash. */
 const frac = (h: number, shift: number): number => ((h >>> shift) & 255) / 255;

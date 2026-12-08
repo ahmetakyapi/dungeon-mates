@@ -39,7 +39,6 @@ export const PROP_LAVA_ROCK = 17;
 export const PROP_OBSIDIAN = 18;
 export const PROP_FIRE_BOWL = 19;
 export const PROP_BRAZIER = 20;
-export const PROP_COINS = 21;
 export const PROP_WEAPON_RACK = 22;
 export const PROP_BEDROLL = 23;
 export const PROP_CHAR_BONES = 24;
@@ -316,20 +315,32 @@ const DEFS: Record<number, PropDef> = {
     },
   },
   [PROP_CRATE]: {
+    // [loot-reach] (9 Ara 2026): açık çam tahtadan, çivili X kuşaklı yük kasası — koyu kahve, demir köşeli
+    // eski kasa sandığa benziyor, "açılamayan sandık" gibi okunuyordu. Kapak yok, üstü tahta aralıklı.
     w: 14, h: 15, ax: 7, ay: 13,
     paint: (g, v) => {
-      contactShadow(g, 7, 13.2, 6.6, 2, 0.55);
-      // 3/4 box: top + front
-      rrect(g, 1.5, 5, 11, 8.5, 0.4, lin(g, 0, 5, 0, 13.5, [[0, '#8a5e36'], [1, '#4e321c']]));
-      rrect(g, 1.5, 1.5, 11, 4, 0.4, lin(g, 1, 1, 12, 5, [[0, '#b0804c'], [1, '#86603a']]));
-      g.strokeStyle = '#3a2412'; g.lineWidth = 0.45;
-      g.strokeRect(1.5, 5, 11, 8.5); g.strokeRect(1.5, 1.5, 11, 3.5);
-      g.beginPath(); g.moveTo(2, 5.5); g.lineTo(12, 13); g.moveTo(1.5, 9.2); g.lineTo(12.5, 9.2); g.stroke();
-      g.fillStyle = '#9aa0aa'; // iron corners
-      g.fillRect(1.5, 5, 1.2, 1); g.fillRect(11.3, 5, 1.2, 1); g.fillRect(1.5, 12.5, 1.2, 1); g.fillRect(11.3, 12.5, 1.2, 1);
-      if (v % 2 === 1) { // a second, smaller crate stacked beside
-        rrect(g, 8.5, 8.5, 5, 5, 0.3, '#6a4628');
-        g.strokeStyle = '#3a2412'; g.strokeRect(8.5, 8.5, 5, 5);
+      contactShadow(g, 7, 13.2, 6.6, 2, 0.5);
+      // Üst yüz: tahtalar arası koyu aralık
+      rrect(g, 1.5, 2, 11, 3.4, 0.3, lin(g, 1, 2, 12, 5.4, [[0, '#e2c48e'], [1, '#c8a46a']]));
+      g.fillStyle = 'rgba(70,46,20,0.55)';
+      g.fillRect(1.8, 3.05, 10.4, 0.35); g.fillRect(1.8, 4.2, 10.4, 0.35);
+      // Ön yüz: yatay tahtalar
+      rrect(g, 1.5, 5.4, 11, 8, 0.3, lin(g, 0, 5.4, 0, 13.4, [[0, '#cfa86c'], [1, '#9c7642']]));
+      g.fillStyle = 'rgba(80,52,22,0.45)';
+      g.fillRect(1.8, 8, 10.4, 0.3); g.fillRect(1.8, 10.7, 10.4, 0.3);
+      // X kuşak ve çerçeve (daha koyu tahta)
+      g.strokeStyle = '#7a5428'; g.lineWidth = 1.1; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(2.6, 6.4); g.lineTo(11.4, 12.4); g.moveTo(11.4, 6.4); g.lineTo(2.6, 12.4); g.stroke();
+      g.strokeStyle = '#5c3c1a'; g.lineWidth = 0.5;
+      g.strokeRect(1.5, 5.4, 11, 8); g.strokeRect(1.5, 2, 11, 3.4);
+      // Çiviler
+      g.fillStyle = '#4a3a2a';
+      g.fillRect(2.2, 6, 0.6, 0.6); g.fillRect(11.2, 6, 0.6, 0.6); g.fillRect(2.2, 12.3, 0.6, 0.6); g.fillRect(11.2, 12.3, 0.6, 0.6);
+      g.lineCap = 'butt';
+      if (v % 2 === 1) { // yanında küçük ikinci kasa
+        rrect(g, 8.5, 9, 5, 4.5, 0.3, '#b89058');
+        g.strokeStyle = '#5c3c1a'; g.lineWidth = 0.45; g.strokeRect(8.5, 9, 5, 4.5);
+        g.beginPath(); g.moveTo(8.9, 9.4); g.lineTo(13.1, 13.1); g.stroke();
       }
     },
   },
@@ -569,20 +580,6 @@ const DEFS: Record<number, PropDef> = {
       ellipse(g, 9, 6, 3.4, 0.8, '#ffe08a');
     },
   },
-  [PROP_COINS]: {
-    w: 16, h: 10, ax: 8, ay: 7,
-    paint: (g, v) => {
-      contactShadow(g, 8, 7.5, 7, 2, 0.4);
-      const r = rng(v + 91);
-      ellipse(g, 8, 6.4, 6, 2.6, '#8a6418');
-      ellipse(g, 8, 5.8, 4.6, 2, '#c8961e');
-      for (let i = 0; i < 12; i++) {
-        const x = 2.5 + r() * 11, y = 3.5 + r() * 5;
-        ellipse(g, x, y, 1.1, 0.6, r() < 0.5 ? '#ffd65a' : '#e8b030');
-        g.fillStyle = 'rgba(255,250,210,0.8)'; g.fillRect(x - 0.4, y - 0.4, 0.4, 0.25);
-      }
-    },
-  },
   [PROP_WEAPON_RACK]: {
     w: 16, h: 20, ax: 8, ay: 18,
     paint: (g) => {
@@ -679,11 +676,18 @@ const DECAL_DEFS: Record<number, PropDef> = {
       const gr = g.createRadialGradient(9, 7, 0, 9, 7, 8);
       gr.addColorStop(0, 'rgba(14,8,6,0.75)'); gr.addColorStop(1, 'rgba(14,8,6,0)');
       g.fillStyle = gr; g.fillRect(0, 0, 18, 14);
-      g.shadowColor = '#ff5a10'; g.shadowBlur = 1.5;
-      for (let i = 0; i < 9; i++) {
-        const x = 4 + r() * 10, y = 3 + r() * 8;
-        g.fillStyle = r() < 0.3 ? '#ffd27a' : '#ff6a20';
-        g.fillRect(x, y, 0.7, 0.7);
+      // [loot-reach] (9 Ara 2026): sarı-turuncu benekler yerde saçılmış altın gibi okunuyordu. Kül lekesi:
+      // gri kül pulları + az sayıda sönük koyu kırmızı kor, sarı yok.
+      for (let i = 0; i < 7; i++) {
+        const x = 3.5 + r() * 11, y = 3 + r() * 8;
+        g.fillStyle = r() < 0.5 ? 'rgba(120,112,104,0.7)' : 'rgba(70,64,60,0.8)';
+        g.beginPath(); g.ellipse(x, y, 0.9, 0.5, r() * 3, 0, Math.PI * 2); g.fill();
+      }
+      g.shadowColor = '#b8320c'; g.shadowBlur = 1;
+      for (let i = 0; i < 3; i++) {
+        const x = 5 + r() * 8, y = 4.5 + r() * 5;
+        g.fillStyle = 'rgba(196,58,20,0.75)';
+        g.beginPath(); g.arc(x, y, 0.35, 0, Math.PI * 2); g.fill();
       }
       g.shadowBlur = 0;
     },

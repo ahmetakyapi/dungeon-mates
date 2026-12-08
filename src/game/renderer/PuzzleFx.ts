@@ -263,15 +263,16 @@ function drawChest(ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: PuzzleStat
   const y = l.cy * T - camY;
   shadow(ctx, x + 8, y + 14.2, 7, 1.8);
   if (s.status === PUZZLE_FAILED) {
-    rr(ctx, x + 2, y + 6, 12, 8, 2, '#3f3f46');
-    rr(ctx, x + 2, y + 3.5, 12, 4, 2, '#52525b');
-    // Zincir çarpısı.
-    ctx.strokeStyle = '#9ca3af';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(x + 3, y + 4); ctx.lineTo(x + 13, y + 13);
-    ctx.moveTo(x + 13, y + 4); ctx.lineTo(x + 3, y + 13);
-    ctx.stroke();
+    // [loot-reach] (9 Ara 2026): mühürlü sandık kapalı ve zincirli çizildiğinde "açılamayan sandık" gibi
+    // duruyordu. Artık soluk, kapağı devrik, içi boş ve küllü: tükendiği bir bakışta okunur.
+    ctx.globalAlpha = 0.55;
+    rr(ctx, x + 2, y + 7, 12, 7, 1.8, '#3f3f46');
+    rr(ctx, x + 3, y + 7.6, 10, 2.6, 1, '#18181b');
+    ctx.fillStyle = '#52525b';
+    ctx.fillRect(x + 2, y + 10.6, 12, 0.9);
+    // Devrik kapak arkada, yarı açık.
+    rr(ctx, x + 2.6, y + 3.4, 10.8, 3, 1.4, '#52525b');
+    ctx.globalAlpha = 1;
     return;
   }
   const won = s.status === PUZZLE_WON;

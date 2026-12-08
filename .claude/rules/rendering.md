@@ -279,6 +279,12 @@ altın 16 px kutuda `ITEM_HD` (8) çözünürlükte degrade, kenar ışığı ve
 `CHEST_HD` (8). Kare kopyası yumuşak; üst geçişte (`heroOverlay`) aydınlık karodakiler ekran çözünürlüğünde yeniden çizilir
 (`Features.renderChestsOver`, `renderLootArtOver`). Eski piksel çizimleri yalnız yedek.
 
+**Ganimet sanılan süs yok** (`[loot-reach]`, 9 Ara 2026, sahibi: "yerde toplanamayan altınlar, açılamayan sandıklar varmış gibi
+duruyor"): süs altın yığını kaldırıldı (hazine odası vazo + mum), kasa açık çam tahta + X kuşak (koyu kahve, demir köşeli kapaklı
+kasa sandık sanılıyordu), kor süsü sarı benek değil kül lekesi + sönük kırmızı kor, duvar dibi koru kırmızı. Kaybedilen bulmacanın
+sandığı soluk, kapağı devrik ve boş (`PuzzleFx.drawChest`). Sunucu: düşen eşya yalnız açık zemine (zemin, kapı) saçılır
+(`GameRoom.lootSpot`; duvarın, lavın, suyun içine düşüp toplanamıyordu).
+
 **Dünya yazısı yerleşimi** (`WorldText.layout`, çizimden önce): ad etiketleri önce yerleşir, sonra yerdeki eşya adları (üst
 üste binen yukarı dizilir, aynı ad aynı yerde birleşir), en son savaş sözleri ("Denge Kırıldı!") hepsinden yukarı kayar.
 **Yerdeki eşya adları** yalnız yerel kahramana ~2,5 karo yakınken, uzaklıkla solarak (`LOOT_LABEL_NEAR`); altın küçük
