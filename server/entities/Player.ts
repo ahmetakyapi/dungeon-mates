@@ -1779,6 +1779,8 @@ export class Player {
         if (this.state.mana < cost) return null;
         this.state.mana -= cost;
         this.abilityCooldownTicks = 300;
+        // [skill-fx] Visual window only: without it the frost field was never drawn.
+        this.abilityActiveTicks = 16;
         return {
           type: 'ice_storm',
           position: { ...this.state.position },

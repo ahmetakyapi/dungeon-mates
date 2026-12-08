@@ -370,7 +370,7 @@ sunucunun döndürdüğü yüzden. Eskiden yalnız flaş + parçacıktı; beş k
 mermi olarak görünüyordu. Ulti olayları kimlikle işlenir (`GameClient` `seenUltRef`; liste 8'de kırpıldığı için indeksle
 8. ultiden sonra görüntü ve ses hiç çıkmıyordu). **Yetenek görselleri** (`[skill-fx]`): Kalkan Duvarı figürü maviye boyayan iki
 disk değil, toplamsal parıltılı, dönen meridyenli, kenarında ışık gezinen enerji kubbesi (`SpriteRenderer.drawShieldDome`);
-Buz Fırtınası / Şifa Dalgası düz disk değil alan (`drawAuraField`: yumuşak ışık, kenar, dönen kesik halka) + açılışta dalga;
+Buz Fırtınası / Şifa Dalgası düz disk değil alan (`drawAuraField`: yumuşak ışık, kenar, dönen kesik halka) + açılışta dalga, ikisi de gerçek isabet yarıçapında (`SKILL_GEO`, 4 karo; 3 karoda çiziliyordu). Büyücü yeteneği sunucuda `abilityActiveTicks` kurmuyordu: alan hiç çizilmiyor, Buz Fırtınası yalnız isabet kıvılcımı gibi okunuyordu (10 Ara 2026, sahibi: "skillerin görsel efektleri"); artık 16 tick görsel pencere, açılışta buz halkası + ışık sütunu;
 Gölge Adımı atılma yolu boyunca kesik izi (`ClassFxHooks.onDash`; yerel oyuncuda atılma yönüne kamera itmesi `[dash-feel]`); Yer Sarsıntısı düz parlak şok cephesi + toz bandı; Sis
 Bombası yumuşak yuvarlak bulutlar (kare piksel değil, orta gri — koyu ton zeminde kayboluyordu); alev alanı, ışınlanma sütunu
 ve buz kristalleri yumuşak ışık/çokgen.

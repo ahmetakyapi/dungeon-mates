@@ -17,7 +17,7 @@ import { initEntityArt } from './EntityArt';
 import { LocalPredictor } from './LocalPredict'; // [predict]
 import { inputLog } from '../inputLog';
 import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2, DungeonRoom, AimSlot } from '../../../shared/types';
-import { TILE_SIZE, TICK_MS, DODGE_DURATION_TICKS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE } from '../../../shared/types';
+import { TILE_SIZE, TICK_MS, DODGE_DURATION_TICKS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE, SKILL_GEO } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
 import { hudBand } from './hudBand';
@@ -4812,7 +4812,7 @@ export class GameRenderer {
       if (player.abilityActive && player.class === 'mage') {
         const cx = sx + TILE_SIZE / 2;
         const cy = sy + TILE_SIZE / 2 + 4;
-        drawAuraField(ctx, cx, cy, 48, nowMs, '#38bdf8', '#e0f2fe', '#bae6fd');
+        drawAuraField(ctx, cx, cy, SKILL_GEO.iceStormRadius * TILE_SIZE, nowMs, '#38bdf8', '#e0f2fe', '#bae6fd');
         if (this.emit60) this.particles.emitIceStorm(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2);
       }
 
@@ -5035,7 +5035,7 @@ export class GameRenderer {
 
       // Healing wave for healer ability — [skill-fx] the same field in gold.
       if (player.abilityActive && player.class === 'healer') {
-        drawAuraField(ctx, sx + TILE_SIZE / 2, sy + TILE_SIZE / 2 + 4, TILE_SIZE * 3, nowMs, '#fbbf24', '#fffbeb', '#fde68a');
+        drawAuraField(ctx, sx + TILE_SIZE / 2, sy + TILE_SIZE / 2 + 4, SKILL_GEO.healWaveRadius * TILE_SIZE, nowMs, '#fbbf24', '#fffbeb', '#fde68a');
       }
 
       // Speed boost trail particles
@@ -6086,8 +6086,14 @@ export class GameRenderer {
           this.particles.emitMagicBurst(wx, wy);
           // [skill-fx] The cast lands: a wave rolls out to the field's edge.
           const ice = p.class === 'mage';
-          this.fx.ring(wx, wy + 4, 6, 50, 0.45, ice ? '#7dd3fc' : '#fcd34d', 3, 0.7);
-          this.fx.ring(wx, wy + 4, 4, 36, 0.35, '#ffffff', 1.5, 0.7);
+          // The wave rolls out to the real hit edge (SKILL_GEO), not short of it.
+          const edge = (ice ? SKILL_GEO.iceStormRadius : SKILL_GEO.healWaveRadius) * TILE_SIZE;
+          this.fx.ring(wx, wy + 4, 6, edge, 0.5, ice ? '#7dd3fc' : '#fcd34d', 3.5, 0.75);
+          this.fx.ring(wx, wy + 4, 4, edge * 0.72, 0.4, '#ffffff', 1.8, 0.75);
+          if (ice) {
+            this.fx.ring(wx, wy + 4, 8, edge * 0.9, 0.62, '#e0f2fe', 2.2, 0.75);
+            this.fx.pillar(wx, wy + 6, 10, 46, 0.5, '#bae6fd');
+          }
           this.fx.glint(wx, wy - 12, 14, 0.3, ice ? '#e0f2fe' : '#fffbeb');
           if (!ice) this.fx.pillar(wx, wy + 6, 12, 54, 0.6, '#fde68a');
         }
