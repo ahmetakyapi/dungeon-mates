@@ -25,9 +25,10 @@ const H = 270;
 const BASE = 1.12;
 
 type Pt = [number, number];
-function settle(opts: { mates: Pt[]; threat: number; boss?: Pt; arena?: boolean; phone?: boolean }): Camera {
+function settle(opts: { mates: Pt[]; threat: number; boss?: Pt; arena?: boolean; phone?: boolean; explore?: number }): Camera {
   const cam = new Camera(W, H);
   cam.setBaseZoom(opts.phone ? 1.06 : BASE);
+  if (opts.explore) cam.setExploreMult(opts.explore);
   // GameRenderer: phones take ~half the party pull-back (PHONE_PARTY_STRENGTH).
   if (opts.phone) cam.setPartyStrength(0.55);
   cam.setBounds(120, 120);
@@ -66,6 +67,11 @@ section('Takım dövüşünde kamera ([camera-party])');
   check('yatay telefonda dört kişi dövüşte ~0,86 (yarım açılma)', near(phone.zoom, 0.86, 0.03), phone.zoom.toFixed(3));
   const explore = settle({ mates: party, threat: 0 });
   check('keşifte takım yakınlığı değişmez', near(explore.zoom, BASE, 0.01) && explore.partyFight === 0, explore.zoom.toFixed(3));
+  // [camera-focus] The calm view sits a step closer; the fight pulls back exactly as before.
+  const calm = settle({ mates: [], threat: 0, explore: 1.08 });
+  check('keşifte görüntü bir adım yakın (×1,08)', near(calm.zoom, BASE * 1.08, 0.01), calm.zoom.toFixed(3));
+  const calmFight = settle({ mates: [], threat: 3, explore: 1.08 });
+  check('yakın keşif dövüş yakınlığını değiştirmez', near(calmFight.zoom, BASE * 0.93, 0.01), calmFight.zoom.toFixed(3));
 }
 
 // ---------------------------------------------------------------------------

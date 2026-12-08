@@ -238,6 +238,16 @@ export class Camera {
     this.baseZoom = z;
   }
 
+  /**
+   * [camera-focus] Exploration only: how much closer than the resting zoom the calm view sits
+   * (owner: "kamera karaktere ve çevreye daha iyi odaklansın"). Fights, arenas and party framing
+   * keep their numbers — the calm view is a step closer, the fight pulls back from it as before.
+   */
+  setExploreMult(m: number): void {
+    this.exploreMult = Math.max(1, Math.min(1.2, m));
+  }
+  private exploreMult = 1;
+
   /** Pinch / settings zoom, a multiplier on the base (1 = default). */
   setZoom(zoom: number): void {
     this.userZoom = Math.max(0.75, Math.min(1.35, zoom));
@@ -648,7 +658,7 @@ export class Camera {
     let ctx = bossCtx ? CTX_BOSS
       : this.ctxThreat === 2 ? CTX_BIG_FIGHT
       : this.ctxThreat === 1 ? CTX_FIGHT
-      : CTX_EXPLORE;
+      : CTX_EXPLORE * this.exploreMult;
     // [camera-party] Party size × spread: 2 heroes a third of the way, 4 all of it.
     let partyK = 0;
     if (ctx < CTX_EXPLORE && framed > 0) {

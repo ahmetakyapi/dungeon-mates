@@ -3234,6 +3234,8 @@ export class GameRenderer {
     // back from it in fights (×0.93 / ×0.88), boss arenas (×0.86) and to keep
     // teammates in shot; see Camera.ts and CLAUDE.md for the numbers.
     this.camera.setBaseZoom(!this.isMobile ? 1.12 : h > w * 1.3 ? 1.1 : sideways ? 1.06 : 1.16);
+    // [camera-focus] Calm exploration a step closer: desktop ×1.08, landscape phone ×1.04, portrait as is (narrow).
+    this.camera.setExploreMult(!this.isMobile ? 1.08 : h > w * 1.3 ? 1 : 1.04);
     // [camera-party] Phones take ~half the party-fight pull-back (landscape fight ~0.86, boss ~0.80).
     this.camera.setPartyStrength(this.isMobile ? PHONE_PARTY_STRENGTH : 1);
     if (this.isMobile) {
@@ -4233,9 +4235,10 @@ export class GameRenderer {
       const dirX = proj.direction?.x ?? proj.velocity.x;
       const dirY = proj.direction?.y ?? proj.velocity.y;
 
-      // [world-visual] Medium/high: vector projectiles at sub-pixel positions
-      // with element glow (ProjectileFx); low keeps the pixel sprites.
-      if (this.quality !== 'low' && drawProjectileHD(
+      // [world-visual] Vector projectiles at sub-pixel positions with element glow
+      // (ProjectileFx) on every tier — the owner's rule: nothing reads as pixel art.
+      // The pixel sprites below stay only as a fallback for an unknown type.
+      if (drawProjectileHD(
         ctx, wx - camX, wy - camY, proj.type, this.worldTime, this.animFrame,
         proj.velocity.x, proj.velocity.y, dirX, dirY, proj.lifetime,
       )) continue;

@@ -52,7 +52,6 @@ import {
   traceBeam,
 } from '../../../shared/types';
 import { drawArenaBrazier } from './ContentSprites';
-import { drawPixelTextOutlined, measurePixelText } from './PixelFont';
 
 const T = TILE_SIZE;
 const TAU = Math.PI * 2;
@@ -283,8 +282,26 @@ function drawPrompt(
   ctx.lineWidth = 1;
   ctx.strokeRect(sx - 1.5, sy - 1.5, T + 3, T + 3);
   ctx.globalAlpha = 1;
-  drawPixelTextOutlined(ctx, sx + T / 2 - measurePixelText('R') / 2, sy - 9 + bob, 'R', ACCENT_HI, 1);
+  // [item-art] Key cap with a smooth letter (no pixel font): reads at any zoom.
+  const kx = sx + T / 2;
+  const ky = sy - 6 + bob;
+  ctx.fillStyle = 'rgba(12, 10, 8, 0.82)';
+  ctx.beginPath();
+  ctx.roundRect(kx - 5, ky - 5, 10, 10, 2.5);
+  ctx.fill();
+  ctx.strokeStyle = ACCENT_HI;
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.fillStyle = ACCENT_HI;
+  ctx.font = KEY_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('R', kx, ky + 0.5);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
 }
+
+const KEY_FONT = '700 7.5px Nunito, system-ui, sans-serif';
 
 // ---------------------------------------------------------------------------
 // Bulmaca türleri

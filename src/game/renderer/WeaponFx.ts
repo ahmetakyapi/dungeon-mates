@@ -3,22 +3,16 @@
 //
 // Yerde duran silah: nadirlik renginde nabız atan hale + ikonun kendisi
 // (`HeroWeapons.drawWeaponIcon`, oyunun yoğunluğunda pişmiş vektör ikon). Fırtına Kitabı'nın
-// yıldırım oku da burada. Kare başına nesne üretilmez; yalnız dikdörtgen çizilir.
+// yıldırım oku da burada. Kare başına nesne üretilmez; parıltılar önbellekli sprite (`WorldFx`).
 // ==========================================
 
 import { TILE_SIZE, WEAPON_BY_ID, WEAPON_RARITY, type WeaponDef } from '../../../shared/types';
 import { WEAPON_ICON_SIZE, drawWeaponIcon } from './HeroWeapons';
 import { heroDensity } from './HeroSprites';
+import { glowSprite, softDot } from './WorldFx';
 
 type Ctx = CanvasRenderingContext2D;
 
-const px = (ctx: Ctx, x: number, y: number, w: number, h: number, color: string): void => {
-  ctx.fillStyle = color;
-  ctx.fillRect(Math.floor(x), Math.floor(y), w, h);
-};
-
-/** Halenin basamaklı elmas satırları: [yarı genişlik] — ortadan dışa. */
-const HALO_ROWS = [11, 10, 8, 5, 2] as const;
 
 /** Yerdeki silahın tanımı; bilinmeyen kimlikte `undefined`. */
 export function groundWeaponDef(weaponId: string | undefined): WeaponDef | undefined {
@@ -37,35 +31,40 @@ export function drawGroundWeapon(ctx: Ctx, x: number, y: number, def: WeaponDef,
   const pulse = 0.5 + Math.sin(frame * 0.12) * 0.5;
   const prevAlpha = ctx.globalAlpha;
 
-  // Zeminde nabız atan basamaklı hale
-  ctx.globalAlpha = 0.26 + pulse * 0.2;
-  for (let i = 0; i < HALO_ROWS.length; i++) {
-    const half = HALO_ROWS[i];
-    px(ctx, cx - half, baseY - i, half * 2, 1, rarity.glow);
-    if (i > 0) px(ctx, cx - half, baseY + i, half * 2, 1, rarity.glow);
+  // [item-art] Soft glow pool on the floor (cached radial sprite, squashed into an ellipse) — no stepped pixel diamond.
+  const glow = glowSprite(rarity.glow);
+  if (glow) {
+    ctx.globalAlpha = 0.45 + pulse * 0.25;
+    ctx.drawImage(glow, cx - 15, baseY - 5, 30, 10);
   }
-  ctx.globalAlpha = 0.6 + pulse * 0.35;
-  px(ctx, cx - 7, baseY, 14, 1, rarity.color);
-  px(ctx, cx - 4, baseY - 1, 8, 1, rarity.color);
+  ctx.globalAlpha = 0.55 + pulse * 0.35;
+  ctx.strokeStyle = rarity.color;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(cx, baseY, 8 + pulse, 2.6 + pulse * 0.4, 0, 0, Math.PI * 2);
+  ctx.stroke();
 
-  // Destansı: ışık sütunu
-  if (def.rarity === 'epic') {
-    ctx.globalAlpha = 0.1 + pulse * 0.08;
-    px(ctx, cx - 2, baseY - 30, 4, 30, rarity.glow);
-    ctx.globalAlpha = 0.22 + pulse * 0.12;
-    px(ctx, cx - 1, baseY - 34, 2, 34, rarity.color);
+  // Destansı: ışık sütunu (yumuşak kenarlı)
+  if (def.rarity === 'epic' && glow) {
+    ctx.globalAlpha = 0.16 + pulse * 0.1;
+    ctx.drawImage(glow, cx - 5, baseY - 38, 10, 40);
+    ctx.globalAlpha = 0.28 + pulse * 0.14;
+    ctx.fillStyle = rarity.color;
+    ctx.fillRect(cx - 0.75, baseY - 34, 1.5, 34);
   }
 
-  // İkon — hafifçe süzülür
+  // İkon — hafifçe süzülür (alt piksel: yuvarlanmaz, basamaklanmaz)
   ctx.globalAlpha = 1;
-  const bob = Math.round(Math.sin(frame * 0.1) * 1.5);
+  const bob = Math.sin(frame * 0.1) * 1.5;
   drawWeaponIcon(ctx, def.id, cx - WEAPON_ICON_SIZE / 2, baseY - WEAPON_ICON_SIZE + 2 + bob, 1, heroDensity());
 
-  // Dönen iki kıvılcım
+  // Dönen iki ışık zerresi
   const a = frame * 0.09;
+  const dot = softDot('#ffffff');
+  const dot2 = softDot(rarity.color);
   ctx.globalAlpha = 0.9;
-  px(ctx, cx + Math.cos(a) * 9, baseY - 10 + Math.sin(a) * 5, 1, 1, '#ffffff');
-  px(ctx, cx - Math.cos(a) * 9, baseY - 10 - Math.sin(a) * 5, 1, 1, rarity.color);
+  if (dot) ctx.drawImage(dot, cx + Math.cos(a) * 9 - 2, baseY - 12 + Math.sin(a) * 5, 4, 4);
+  if (dot2) ctx.drawImage(dot2, cx - Math.cos(a) * 9 - 2, baseY - 12 - Math.sin(a) * 5, 4, 4);
   ctx.globalAlpha = prevAlpha;
 }
 
@@ -76,14 +75,26 @@ export function drawSparkBolt(ctx: Ctx, x: number, y: number, frame: number, vx:
   const dy = vy / len;
   const jitter = frame % 2 === 0 ? 1 : -1;
   const prevAlpha = ctx.globalAlpha;
-  ctx.globalAlpha = 0.35;
-  px(ctx, x - dx * 6 - dy * jitter, y - dy * 6 + dx * jitter, 2, 2, '#a78bfa');
-  ctx.globalAlpha = 0.65;
-  px(ctx, x - dx * 4 + dy * jitter, y - dy * 4 - dx * jitter, 2, 2, '#c4b5fd');
-  px(ctx, x - dx * 2 - dy * jitter, y - dy * 2 + dx * jitter, 2, 2, '#ddd6fe');
+  // A jagged stroke (three kinks that flip every frame) and a hot soft core — no square dots.
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = 0.45;
+  ctx.strokeStyle = '#a78bfa';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x - dx * 9, y - dy * 9);
+  ctx.lineTo(x - dx * 6 - dy * jitter * 2, y - dy * 6 + dx * jitter * 2);
+  ctx.lineTo(x - dx * 3 + dy * jitter * 2, y - dy * 3 - dx * jitter * 2);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  ctx.globalAlpha = 0.95;
+  ctx.strokeStyle = '#ede9fe';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  const core = softDot('#fde047');
   ctx.globalAlpha = 1;
-  px(ctx, x - 1, y - 1, 3, 3, '#fde047');
-  px(ctx, x, y, 1, 1, '#ffffff');
-  px(ctx, x + dx * 2, y + dy * 2, 1, 1, '#fef9c3');
+  if (core) ctx.drawImage(core, x - 3.5, y - 3.5, 7, 7);
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
   ctx.globalAlpha = prevAlpha;
 }
