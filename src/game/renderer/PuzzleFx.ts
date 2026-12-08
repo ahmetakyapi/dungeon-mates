@@ -610,13 +610,23 @@ function drawMirrors(ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: PuzzleSt
     const y = pts[i + 1] * T - camY;
     const slash = ((s.mask >> (i >> 1)) & 1) === 0;
     shadow(ctx, x + 8, y + 13.5, 6, 1.8, 0.4);
-    rr(ctx, x + 3, y + 10.5, 10, 3.5, 1.5, STONE_HI);
+    // [puzzle-text] Yuvarlak taş kaide + bronz çerçeveli gümüş ayna (eskiden çıplak ince çizgi).
+    ctx.fillStyle = STONE_LO;
+    ctx.beginPath(); ctx.ellipse(x + 8, y + 12.6, 5.6, 2.2, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = STONE_HI;
+    ctx.beginPath(); ctx.ellipse(x + 8, y + 12, 5.2, 1.9, 0, 0, TAU); ctx.fill();
     // Ayna: parlak çapraz levha, '/' ya da '\'.
     const ax = slash ? x + 3 : x + 13;
     const bx = slash ? x + 13 : x + 3;
     ctx.lineCap = 'round';
+    ctx.strokeStyle = '#8a5a24';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(ax, y + 12);
+    ctx.lineTo(bx, y + 1.5);
+    ctx.stroke();
     ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
     ctx.moveTo(ax, y + 12);
     ctx.lineTo(bx, y + 1.5);
@@ -648,6 +658,14 @@ function drawMemory(ctx: CanvasRenderingContext2D, l: PuzzleLayout, s: PuzzleSta
       ctx.globalAlpha = 1;
     }
     slab(ctx, x, y, lit ? '#fde047' : s.status === PUZZLE_WON ? '#3f6212' : '#4b4a58');
+    // [puzzle-text] Oyulmuş iç yüz + ortada küçük göz rünü: düz gri kare değil, basılacak bir taş.
+    rr(ctx, x + 3.5, y + 3.2, 9, 8, 2, lit ? '#fef08a' : 'rgba(20,18,28,0.45)');
+    ctx.strokeStyle = lit ? '#a16207' : 'rgba(200,190,230,0.5)';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.ellipse(x + 8, y + 7.2, 2.6, 1.5, 0, 0, TAU);
+    ctx.stroke();
+    dot(ctx, x + 8, y + 7.2, 0.8, lit ? '#a16207' : 'rgba(200,190,230,0.6)');
     if (!lit && input) {
       ctx.globalAlpha = 0.45 + Math.sin(frame * 0.09) * 0.2;
       rrLine(ctx, x + 3, y + 3, 10, 9, 2.5, '#fde68a', 1);
