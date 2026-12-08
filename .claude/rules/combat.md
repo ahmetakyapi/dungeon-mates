@@ -38,8 +38,11 @@ Savaşçı Kalkan İtmesi (Kalkan Duvarı açıkken Bitiriş ×1,2 + uzun sersem
 (canavarın `facing`'i hayduttan uzaksa ×1,3, boss'ta payın yarısı; yazı 24 tick'te bir), Okçu Sıçrama Atışı (takla bitişindeki
 ilk ok: `cancelReady` → `Projectile.makeLeapShot`, +2 delme ×1,35), Büyücü Erime (üşümüş/donmuş hedefe kaynaklı ateş vuruşu;
 durum kombosu, `Monster.takeDamage`, `MELT_*_MULT`) ve Arkan Mızrağı (Arkan Birikimi'nin büyük atışı nişandaki hedefin 3,2 karo
-çevresinde ≤2 düşman varsa alan yerine delici hızlı mızrak ×2,2: `Player.aimsAtLoneTarget` → `Projectile.makeLance`). Teknik
-mermisi `ProjectileState.tech` taşır (istemci `SkillFx.drawTechTrail` ışın/rüzgâr izi), adı ilk isabette `moveEvents` ile yazılır.
+çevresinde ≤2 düşman varsa alan yerine delici hızlı mızrak ×2,2: `Player.aimsAtLoneTarget` → `Projectile.makeLance`), Şifacı
+Kutsanmış Oklar (Şifa Dalgası'ndan sonraki 40 tick kutsal ok ×1,25 + 1 delme: `Player.blessedTicks` → `Projectile.makeBlessed`; 70 tick
+4 kişilik takımın 1-2. katını `check:bots` bandının altına indiriyordu) ve Simyacı Donmuş Asit (Buz Şişesi kendi asit havuzundaki
+canavarları dondurur, boss'ta yarı süre: `SkillEffects.freezeAcid`). Haydut botu Vur-Kaç yapar (`BotController.act`, canı <%60). Teknik
+mermisi `ProjectileState.tech` taşır (istemci `SkillFx.drawTechTrail` ışın/rüzgâr izi), adı ilk isabette `moveEvents` ile yazılır; sesi `SoundManager.playTechStrike` (`GameClient` → `TECH_SOUND`).
 Değişiklikten sonra `npm run check:combo` ve `check:power`.
 
 **Yer alanları**: `GameState.zones` (asit havuzu, fitilli karışım, alev, tuzak, sis, buz ve

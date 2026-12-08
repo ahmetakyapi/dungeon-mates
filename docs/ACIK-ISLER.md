@@ -13,7 +13,14 @@ Eğlence 7 · Ustalık 6 · Zorluk 6 · Bosslar 7 · Yapay zekâ 7 · Vuruş his
 Co-op 7 · Kararlılık 8 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 8 · Landing 8
 
 Puanlar kod okuması, denetimler ve başsız tarayıcı ekran görüntüleriyle verildi; gerçek cihazda oynanarak verilmedi.
-Dalga 13 (8 Ara 2026, sınıf teknikleri + takla pozu) sonrası tahmin, tam denetim turu yapılmadı: Ustalık 7 · Vuruş hissi 7 · Animasyon 7 · Bosslar 7 (Büyücü Arkan Mızrağı); diğerleri aynı.
+Dalga 13-14 (8 Ara 2026) sonrası tahmin (kod, denetimler ve başsız tarayıcı; gerçek cihazda oynanmadı): Eğlence 7 · Ustalık 8 · Zorluk 8 ·
+Bosslar 8 · YZ 7 · Vuruş hissi 8 · Animasyon 8 · Görsel 7 · Kamera 8 · Co-op 7 · Kararlılık 8 · Performans 8 · İçerik 8 · Hikâye 7 · HUD 8 · Landing 8.
+Dalga 14: Şifacı Kutsanmış Oklar + Simyacı Donmuş Asit (altı sınıfın hepsinde teknik), haydut botu Vur-Kaç, teknik sesleri
+(`playTechStrike`; eskiden "Blok" sesi), kamera keşif yakınlığı (`setExploreMult`), vektör mermi ve yer silahı, yumuşak tuş başlığı,
+boss eğrisi (Cadı ve 8-9. kat tek kişi) ve 2 kişi kat düşüşü düzeltmesi, kısa varlık kimlikleri (dövüş akışı 1,41 → 1,25 KB/tick).
+8'in altında kalanlar ve yolu: Eğlence/Co-op (takım tekniği: iki sınıfın teknikleri birbirini tetiklesin; oda çeşitliliği),
+YZ (botlar Sıçrama Atışı/Arkan Mızrağı'nı bilerek kurmuyor; boss YZ'si takım boyuna göre hedef değiştirmiyor),
+Görsel (SpriteRenderer `px()` dekorları, 5. kat zemin pusu), Hikâye (kat içi anlatı anları: Kayıp Sayfa dışında sahne yok).
 Önceki (dalga 10, 6 Ara 2026): Eğlence 7 · Ustalık 6 · Zorluk 5 · Bosslar 6 · YZ 7 · Vuruş 7 · Animasyon 6 · Görsel 6 ·
 Kamera 5 · Co-op 7 · Kararlılık 7 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 6 · Landing 8.
 
@@ -32,22 +39,20 @@ karartma / yaklaşma / gürleme vuruşları.
 Sahibinin sözü: "her şey gerçekten kusursuz olsun … karakterlere özel yetenek setleri, kombo mekanikleri, vur-çık, tepkime,
 vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odaklansın, göz yormasın, yazılar net, piksel art kalmasın."
 
-- [ ] **Sınıf teknikleri gerçek oyunda** (8 Ara 2026, dalga 13): Kalkan İtmesi, Vur-Kaç, Arkadan Vuruş, Sıçrama Atışı,
-      Erime ve Arkan Mızrağı geldi (`CLASS_TECHS`, `check:combo` "Class techs"); takla pozu zamana yayıldı (kalkışta çömelme,
-      ortada yön boyunca uzama + eğilme, varışta toz halkası ve ezilme, `[dash-feel]`). Kalan: tarayıcıda/telefonda oynayarak
-      his ve yazı sıklığı ("Arkadan!" 24 tick'te bir), Arkan Mızrağı'nın boss dövüşünde tetiklenme oranı (eklenti çağıran
-      boss'larda kalabalık eşiği 2 dar olabilir), Şifacı ve Simyacı için yeni teknik (şimdilik var olan bağların özeti),
-      botlar teknikleri bilerek kullanmıyor (Haydut botu vur-kaç yapmaz). Sınıf gücü modeli (`check:power`) teknikleri saymıyor.
+- [ ] **Sınıf teknikleri gerçek oyunda** (8 Ara 2026, dalga 13-14): altı sınıfın hepsinde teknik var (`CLASS_TECHS`; Şifacı
+      Kutsanmış Oklar 2 sn, Simyacı Donmuş Asit), Haydut botu Vur-Kaç yapar, her tekniğin kendi sesi var. Kalan: tarayıcıda/telefonda
+      oynayarak his ve yazı sıklığı, Arkan Mızrağı'nın eklenti çağıran boss'larda tetiklenme oranı, botlar Sıçrama Atışı'nı bilerek
+      kurmuyor, `check:power` teknikleri saymıyor. Kutsanmış Oklar 3,5 sn'de 4 kişilik takımın 1-2. katını bot bandının altına
+      indiriyordu (`check:bots` %28 → %18); 2 sn'de %23.
 - [ ] **Büyücü tek hedef**: Arkan Mızrağı ilk adım; basılı tutunca yüklenen ayrı bir yetenek hâlâ seçenek (girdi sözleşmesi
       değişir: saldırı basılı tutmak şimdi sürekli ateş).
-- [ ] **Kamera odağı**: sahibi "kamera karaktere ve çevreye daha iyi odaklansın, göz yormasın" dedi. Bak: keşifte bir tık
-      daha yakın taban yakınlık, oda girişinde odayı çerçeveleme süresi, dövüşte takım açılması, ölü bölge; `check:camera`.
-- [ ] **Kalan piksel çizimler**: yerdeki silahlar (`WeaponFx.drawGroundWeapon`), mermiler, bazı dekorlar ve
-      `SpriteRenderer` içindeki `px()` ile kare kare çizilen her şey; bulmaca yazıları `PixelFont`. `[item-art]` yolu
-      (yüksek çözünürlükte bir kez pişir, üst geçişte keskin çiz) aynen uygulanabilir.
-- [ ] **Boss canı ölçeği**: 10. kat Karanmir 4 kişide 179 bin, tek kişide 25 bin (7,1×; 2. katta 4×). Süre bantları geçiyor
-      (4 kişi 132 sn, tek kişi 129 sn) ama kişi başı can payı katlar arasında tutarsız; boss savunması (81, `DEF_K` 34) vuruşu
-      %70 kırpıyor. Önce `FIGHT_STATS=1 npm run check:bossfight` ile kat kat tabloyu çıkar, sonra karar ver.
+- [x] **Kamera odağı** (dalga 14): keşifte taban yakınlık ×1,08 masaüstü, ×1,04 yatay telefon (`Camera.setExploreMult`; dövüş
+      yakınlığı aynı), `check:camera` iki satır.
+- [ ] **Kalan piksel çizimler**: yerdeki silahlar, mermiler (her kademede `drawProjectileHD`) ve bulmaca tuş başlığı vektöre geçti
+      (dalga 14). Kalan: `SpriteRenderer` içindeki `px()` ile kare kare çizilen dekorlar; `[item-art]` yolu aynen uygulanabilir.
+- [ ] **Boss canı ölçeği**: dalga 14'te saldırı eğrisi düzeltildi (Cadı `BOSS_FLOOR_ATTACK[3]` 0,98, tek kişi 4/8/9. kat
+      `SOLO_BOSS_ATTACK_BY_FLOOR`, 2 kişi `BOSS_PARTY_ATTACK` 0,78; tek kişi can kaybı kat kat 66/87/62/94/83/91/78/62/89).
+      Can tarafı (Karanmir 4 kişide 7,1×, 2. katta 4×; boss savunması vuruşu %70 kırpıyor) dokunulmadı, süre bantları geçiyor.
 - [ ] **Sade dil kuralı (sahibi, 8 Ara 2026)**: oyuncuya görünen etiketlerde Burst, DPS, CC, DoT, AoE gibi oyuncu kısaltmaları yok,
       bilmeyen de anlasın ("Anlık Hasar", "Sürekli Hasar", "Zehir ve Buz"; "Tank" kalabilir). 8 Ara 2026 taraması: `shared/` ve
       `src/` metinlerinde İngilizce kısaltma kalmadı; silah tostundaki "SH" → "hasar". "Ulti" kalır (sahibi, 8 Ara 2026).
@@ -71,7 +76,7 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       sayıya (boss masaüstü ayırma 19 → 13 MB/sn), kare başı Map dolaşımları giriş dizisiz, perde kartı dövüşte ince şerit
       (boss odasında boss'u ve takımı örtüyordu), yön işareti kahramanın başında söner. Kalan: Kuşatma 17. dalga telefonda
       ~27 fps (başsız tarayıcı, yazılım çizimi; gerçek telefonda ölçülmedi) ve kare başı ~7,5 KB durum (canavar konumu +
-      hızı + kimlik; istemci hızı kullanıyor); canavar kimlikleri kısaltılırsa ~%20 iner. Boss üstünde savaş sözleri
+      hızı + kimlik; istemci hızı kullanıyor); kimlikler dalga 14'te kısaldı (`m1`, `p1`, `l1`; dövüş akışı %11 küçüldü). Boss üstünde savaş sözleri
       ("Patlama!", "Çapraz Ateş", "Kırılma!") dört kişide üst üste yığılabiliyor — hedef başına 2 söz sınırı eklendi (`[word-cap]`).
 - [x] **Işık ve zemin** (7 Ara 2026): bulunulan oda bütünüyle aydınlık (`[room-light]`), görülmüş örtü açıldı, kat başına
       zemin rengi (`[floor-mood]`); yeni kat olayı Fısıltı Gecesi. Gerçek cihazda bakılmadı.
@@ -102,7 +107,8 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       üç ek geçiş) telefonda kare/pişirme süresiyle ölçülmedi.
 - [x] **Harita genişletme** (7 Ara 2026): koridor 4 (`CORRIDOR_WIDTH`), odalar +2, harita 56-80; `ROOM_AREA_PER_MONSTER`
       29 ile canavar sayısı eskisi gibi; `check:full` + `check:live` geçti.
-- [ ] **2 kişi Zor/Kâbus 3. kat düşüşü**: `check:power` "oda zorluğu kat kat yükselir" `PF_SEED_BASE=3000` ve
+- [x] **2 kişi Zor/Kâbus 3. kat düşüşü** (dalga 14'te çözüldü: `PARTY_SCALE_BY_FLOOR[2]` 2-3. kat 1,65/1,4, 6-8. kat 1,45/1,02/0,85;
+      varsayılan, 3000 ve 19000 tohumlarında geçer): `check:power` "oda zorluğu kat kat yükselir" `PF_SEED_BASE=3000` ve
       `19000`'de kırılıyor (2:nightmare k2→3 35→28; 19000'de 2:normal k6→7 de). Zorluk değişikliğinden önce de vardı
       (eski `difficulty.ts` ile aynı). `PARTY_SCALE_BY_FLOOR[2][2]` 1,2 → 1,3 yalnız bir puan kıpırdattı; düşüş
       2. katın 1,85 takım ölçeğinden geliyor. Kan Kokusu denetimi artık 19000'de geçiyor.

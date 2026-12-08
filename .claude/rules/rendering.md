@@ -131,7 +131,7 @@ Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
 merkez etrafında): hız öngörüsü + nişan eğilimi, 10×8 px ölü bölge (`[calm-camera]`: oyuncu "kamera çok hareket ediyor, başım dönüyor" dedi — öngörü en çok 1,1 karo / 0,16 sn, nişan eğilimi 0,35 karo, takip `FOLLOW_RATE` 5,5, yakınlık yayı yavaş ve dövüş bağlamı tehdit düşünce `CTX_HOLD` 2,2 sn tutulur, sarsıntı en çok 4,5 px ve kare hızından bağımsız (`[smooth-shake]`: 45 ms yumuşak giriş, iki sinüsün toplamı, gürültü değil; vuruş itmesi kritik sönümlü yay `PUNCH_W` 28 — eskiden tek karede sıçrıyordu); takım/boss çerçeve noktaları ara değerlenmiş konumdan), takım çerçevesi (`addFramePoint`:
 15 karoya kadar normal taban, 30 karoya kadar `FRAME_RANGE_WIDE` — takım dağılınca yakınlık taban yakınlığın
 %60'ına kadar yavaşça açılır, grup sığıyorsa ortası çerçevelenir, sığmıyorsa yerel kahraman önce; daha uzaktakine
-kenar oku), bağlama göre yakınlık (keşif 1 · dövüş 0.93/0.88 · boss 0.86; **takım dövüşü** `[camera-party]`: çerçevedeki
+kenar oku), bağlama göre yakınlık (keşif 1 × `setExploreMult` — masaüstü 1,08, yatay telefon 1,04, dik telefon 1 · dövüş 0.93/0.88 · boss 0.86; **takım dövüşü** `[camera-party]`: çerçevedeki
 arkadaş sayısı × dağılım oranında `CTX_*_PARTY`'ye iner — 4 kişide masaüstü dövüş ~0.80, boss ~0.75, taban `ZOOM_MIN_PARTY`;
 tek kişide değişmez; telefonda açılmanın ~yarısı, `PHONE_PARTY_STRENGTH` 0.55 → yatay ~0.86; ışık haritası en düşük yakınlıkta da görüşü kaplar, `LIGHT_MIN_ZOOM`), oda girişinde yumuşak geçiş
 (`setRoom`), arena/boss çerçevesi (`setArena`, `setBossPoint(x, y, tepe)` — boss kutusunun ortası ve boyanmış

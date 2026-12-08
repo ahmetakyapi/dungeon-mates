@@ -23,7 +23,8 @@ SFX `SoundManager.begin()`'den geçer: bekleme, müziği bastırma (`DUCK_DEPTH`
 pan/uzaklık, sabit ses bütçesi. Oyun sayfası her durumda `sound.syncWithState(phase, state, id)`
 çağırır; ses için ayrı socket olayı yok. Oynanış ipuçları `audio/cues.ts` (`CueWatcher`, saf: durum farkından
 canavar işaretleri, tehlike inişleri, güç küreleri, boss yorgunluğu/kırılması/faz kartı, kanama kalbi, ruh,
-kaldırma); aynı sesten en çok `MAX_SAME` ses çalar (sürü yığılmaz). Liderlik sırası `playRankSting`.
+kaldırma); aynı sesten en çok `MAX_SAME` ses çalar (sürü yığılmaz). Liderlik sırası `playRankSting`. Sınıf tekniklerinin adı yazılınca kendi tınısı (`playTechStrike`: impact, blade, whoosh,
+pierce, frost, steam; eşleme `GameClient` → `TECH_SOUND`; eskiden "Blok" sesi çalıyordu).
 Takım sesleri `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:audio`.
 
 **Seslendirme yok** (8 Ara 2026, sahibi): tarayıcı konuşma sentezi (`audio/narrator.ts`, Web Speech) kaldırıldı; robotik
