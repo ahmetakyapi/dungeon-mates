@@ -25,6 +25,7 @@ Yalnız üretim dışı; açıkken sefer liderliğe sayılmaz (`RunSummary.ranke
 | `DM_RELICS=kor_tasi:3,ruh_feneri` | başta bu tılsımlar |
 | `DM_BUILD_OFFER=treasure` | başta bir tılsım teklifi |
 | `DM_ROOM=<bulmaca türü>` | her katta başlangıca en yakın sığan odaya o bulmaca |
+| `DM_ROOM_START=1` | `DM_ROOM` ile: takım bulmaca odasının içinde, başlangıç taşının 2-3 karo yanında başlar (görsel deneme, ekran görüntüsü) |
 | `DM_PATH=whisper\|blood\|steady` | oylama yoksa her katın yolu |
 | `DM_LEVEL=n` | herkes n. seviyeden başlar |
 | `DM_TEAM_VOTE=1` | katın Takım Hedefi her 30 sn'de tamamlanır; oylama arayüzü denemesi |

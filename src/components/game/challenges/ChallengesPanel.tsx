@@ -22,7 +22,7 @@ type TabId = 'challenges' | 'achievements' | 'titles';
 export function RewardChips({ shards, xp }: { shards: number; xp: number }) {
   return (
     <span className={styles.rewards}>
-      {shards > 0 && <span className={`${styles.chip} ${styles.chipShard}`}>+{num(shards)} Şard</span>}
+      {shards > 0 && <span className={`${styles.chip} ${styles.chipShard}`}>+{num(shards)} Altın</span>}
       {xp > 0 && <span className={`${styles.chip} ${styles.chipXp}`}>+{num(xp)} XP</span>}
     </span>
   );
@@ -246,7 +246,7 @@ function Titles({ state }: { state: ChallengeState }) {
 }
 
 /**
- * Mücadeleler paneli: rütbe, seri ve şard özeti; günün ve haftanın hedefleri,
+ * Mücadeleler paneli: rütbe, seri ve kadim altın özeti; günün ve haftanın hedefleri,
  * Haftalık Sefer, başarımlar ve unvanlar. Kendi içinde kapalıdır — açıp
  * kapatan `ChallengesButton`.
  */
@@ -310,7 +310,7 @@ export function ChallengesPanel({ open, onClose }: { open: boolean; onClose: () 
               </p>
             </div>
             <div className={styles.tile}>
-              <p className={`dm-label ${styles.tileLabel}`}>Kadim Şard</p>
+              <p className={`dm-label ${styles.tileLabel}`}>Kadim Altın</p>
               <p className={styles.tileValue} style={{ color: 'var(--ch-gold)' }}>{num(shards)}</p>
               <p className={styles.tileNote}>Kadim Kalıntılar’da kalıcı güce çevrilir.</p>
             </div>

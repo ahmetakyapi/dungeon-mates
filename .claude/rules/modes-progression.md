@@ -47,7 +47,7 @@ boşluk yarıkları açar (`abyssal`), seviye 10 + altınla başlar (`ABYSS_*`).
 20 dalga (`shared/horde.ts`; işaretli doğma, her 3 dalgada elit, her 5'te boss, XP taşları, skor dalga +
 süre, faz `boss`'a geçmez). Hız Koşusu 5 kat + genel saat (`shared/time-rush.ts`; oda/temiz/kat bonusu,
 ara zamanlar, rekor yerelde `src/lib/mode-records.ts`). Lanetli Sefer seçilen lanetlerin ısısı
-(`shared/curses.ts`, `room:set_curses`, oda sahibi; çarpanlar zorluğun üstüne, şard bonusu `curseShards`).
+(`shared/curses.ts`, `room:set_curses`, oda sahibi; çarpanlar zorluğun üstüne, kadim altın bonusu `curseShards`).
 Durum `GameState.horde` / `.rush` / `.curses`, sonuç `RunSummary.modeResult`. İstemci `hud/ModeHud.tsx`,
 `CursePicker.tsx`, `ModeResultPanel.tsx`.
 
@@ -74,7 +74,10 @@ seviye, 10 adlı rütbe), unvanlar (`TITLES`; `player:set_title` → `PlayerStat
 adın altında), günlük seri (bir gün kaçırmak bozmaz, uzun arada yarıya iner), 23 başarım
 (`ACHIEVEMENTS`, ilerleme `LifetimeStats`'tan). `applyRun` özeti bir kez işler (`runId`),
 ödülü bir kez verir. Yerel kayıt `src/lib/challenge-store.ts` (`dungeon-mates-challenges-v1`;
-ilk açılışta eski meta kayıttan kurulur, şard meta kaydına **eklenir**, hiçbir şey silinmez).
+ilk açılışta eski meta kayıttan kurulur, kadim altın meta kaydına **eklenir**, hiçbir şey silinmez).
+
+**Kadim Altın** (8 Ara 2026, sahibi: "şard yerine altın yapalım"): meta para birimi oyuncuya "Kadim Altın" (kısa çipte "+6 Altın"),
+kodda `shards` adı kalır; eski "şard" sözü arayüzde yok. Sefer içi altınla aynı ekranda "Kadim" ile ayrılır.
 
 **Kalıntılar** (`META_UPGRADES`): beş birinci kademe + altı ikinci kademe (`tier: 2`). Yeni
 bonus: `MetaBonusPayload` alanı + `GameRoom.handleClassSelect`'te `clampMeta` + `Player`.

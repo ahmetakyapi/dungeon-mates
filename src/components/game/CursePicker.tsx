@@ -33,7 +33,7 @@ export function CursePicker({ value, canEdit, onChange }: CursePickerProps) {
           <span className="text-[color:var(--gu-dim)]"> / {MAX_HEAT}</span>
         </p>
         <p className="gu-label text-[color:var(--gu-gold)]">
-          {heat > 0 ? `Şard ödülü +%${Math.round(heat * CURSE_REWARD_PER_HEAT * 100)}` : 'Lanet yoksa ödül de yok'}
+          {heat > 0 ? `Altın ödülü +%${Math.round(heat * CURSE_REWARD_PER_HEAT * 100)}` : 'Lanet yoksa ödül de yok'}
         </p>
       </div>
 

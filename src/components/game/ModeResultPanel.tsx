@@ -103,7 +103,7 @@ export function ModeResultPanel({ summary }: ModeResultPanelProps) {
       <div className="gu-mode-stats">
         <div className="gu-mode-stat"><b>{result.heat}</b><span>Isı</span></div>
         <div className="gu-mode-stat"><b>+%{Math.round(result.heat * CURSE_REWARD_PER_HEAT * 100)}</b><span>Ödül Artışı</span></div>
-        <div className="gu-mode-stat"><b className="text-[#7fd6ff]">+{formatCount(bonus)}</b><span>Lanet Şardı</span></div>
+        <div className="gu-mode-stat"><b className="text-[#7fd6ff]">+{formatCount(bonus)}</b><span>Lanet Altını</span></div>
       </div>
       {names.length > 0 ? (
         <div className="flex flex-wrap gap-1.5">

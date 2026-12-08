@@ -243,7 +243,7 @@ export function GameOverScreen({
           <Tile icon="up" label="Seviye" value={stats.level} note={stats.deaths > 0 ? `${stats.deaths} kez yere düştün` : 'Hiç yere düşmedin'} />
           <Tile
             icon="gem"
-            label="Kadim Şard"
+            label="Kadim Altın"
             value={<CountUp value={earnedShards} prefix="+" delay={0.45} />}
             note="Kalıcı yükseltmeler için"
             color="#7fd6ff"

@@ -124,7 +124,7 @@ export function HeroMenu({ className = '', label = 'Oyun menüsü' }: { classNam
       <ul>
         <Cell
           glyph="flag" name="Mücadeleler" onClick={() => setOpen('challenges')}
-          desc="Günlük ve haftalık hedefler; şard ve rütbe kazandırır"
+          desc="Günlük ve haftalık hedefler; kadim altın ve rütbe kazandırır"
           side={left !== null && (
             <span className="lp-menu-pill" data-done={left === 0 ? 'true' : undefined}>
               {left === 0 ? 'Bugün Tamam' : `${left} Hedef Kaldı`}

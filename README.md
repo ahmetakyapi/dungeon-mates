@@ -108,7 +108,7 @@ Oda sahibi lobide (solo oyuncu sınıf seçiminde) belirler; yukarıdaki ölçe�
 | Canavar Canı | 0,8× | 1× | 1,25× | 1,55× |
 | Canavar Hasarı | 0,75× | 1× | 1,25× | 1,5× |
 | Altın / XP | 0,9× / 0,9× | 1× / 1× | 1,25× / 1,15× | 1,6× / 1,3× |
-| Kadim Şard | 0,75× | 1× | 1,5× | 2,25× |
+| Kadim Altın | 0,75× | 1× | 1,5× | 2,25× |
 | Solo Can | 3 | 2 | 2 | 1 |
 
 Kaynak: `shared/difficulty.ts`.

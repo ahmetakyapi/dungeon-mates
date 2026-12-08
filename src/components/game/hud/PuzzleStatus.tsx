@@ -70,21 +70,39 @@ export function PuzzleStatus({ room, state: s, tick }: PuzzleStatusProps) {
             <Icon name={KIND_ICON[l.kind] ?? 'help'} size={16} color={timing ? 'var(--gu-danger-hi)' : 'var(--gu-torch)'} />
             <span className="gu-display truncate text-[18px] text-[color:var(--gu-parch)]">{info.name}</span>
           </span>
-          <Chip color={timing ? '#f87171' : '#5ec8f0'}>{timing ? 'Zamanlama' : 'Bulmaca'}</Chip>
+          <Chip color={timing ? '#f87171' : '#5ec8f0'}>{timing ? 'Zamanlama Odası' : 'Bulmaca Odası'}</Chip>
         </div>
 
+        {/* [puzzle-ux] Girişte üç adım: nerede başlar, ne yapılır, ne kazanılır. Oyuncu odanın bir bulmaca
+            olduğunu anlamıyordu (8 Ara 2026, sahibi). İstemeyen geçer: oda merdiveni kilitlemez. */}
         {s.status === PUZZLE_IDLE && (
-          <>
-            <p className="mt-0.5 text-[14px] leading-snug text-[color:var(--gu-parch)]">{info.rule}</p>
-            <p className="gu-label mt-1 flex items-center gap-1.5">
-              <Icon name="spark" size={14} color="#5ec8f0" />
-              Başlamak için parlayan taşa bas · ödül sandığı hıza ve hasarsızlığa göre
-            </p>
-          </>
+          <motion.ol
+            key="idle"
+            className="mt-1 space-y-1 text-[14px] leading-snug text-[color:var(--gu-parch)]"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            <li className="flex items-start gap-2">
+              <span className="gu-num mt-px grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-[#5ec8f0] text-[12px] font-bold text-[#08121c]">1</span>
+              <span><b className="font-semibold text-[#c8f1ff]">Parlayan taşa bas</b>, oda başlasın</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="gu-num mt-px grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-[color:var(--gu-torch)] text-[12px] font-bold text-[#1a1208]">2</span>
+              <span>{info.rule}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="gu-num mt-px grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-[#facc15] text-[12px] font-bold text-[#1a1208]">3</span>
+              <span>{timing ? 'Hızlı ve hasarsız bitir' : 'Hızlı ve hatasız bitir'}: <b className="font-semibold" style={{ color: PUZZLE_TIER_COLORS[3] }}>Altın Sandık</b></span>
+            </li>
+            <li className="gu-label flex items-center gap-1.5 pl-[26px] text-[13px] text-[color:var(--gu-dim)]">
+              İstemezsen geç, yolun açık
+            </li>
+          </motion.ol>
         )}
 
         {s.status === PUZZLE_ACTIVE && (
-          <>
+          <motion.div key="active" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25 }}>
             {/* Telefonda süren odada kural saklanır: panel sahayı örtmesin (girişte okundu). */}
             <p className="mt-0.5 hidden text-[13px] leading-snug text-[color:var(--gu-dim)] sm:block">{info.rule}</p>
             {total > 0 && (
@@ -107,17 +125,20 @@ export function PuzzleStatus({ room, state: s, tick }: PuzzleStatusProps) {
                 </span>
               )}
             </div>
-          </>
+          </motion.div>
         )}
 
         {s.status === PUZZLE_WON && (
-          <p className="mt-0.5 flex items-center gap-2 text-[15px] font-semibold" style={{ color: PUZZLE_TIER_COLORS[s.tier] }}>
+          <motion.p
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 22 }} className="mt-0.5 flex items-center gap-2 text-[15px] font-semibold" style={{ color: PUZZLE_TIER_COLORS[s.tier] }}>
             <Icon name="chest" size={16} color={PUZZLE_TIER_COLORS[s.tier]} />
             {PUZZLE_TIER_NAMES[s.tier]} Sandık Açıldı
             <span className="gu-num text-[13px] font-medium text-[color:var(--gu-dim)]">
               {((s.done - s.t0) / TICK_RATE).toFixed(1)} sn{timing ? ` · ${s.hits} vuruş` : ''}{s.miss > 0 ? ` · ${s.miss} yanlış` : ''}
             </span>
-          </p>
+          </motion.p>
         )}
 
         {s.status === PUZZLE_FAILED && (

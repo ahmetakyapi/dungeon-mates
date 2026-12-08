@@ -10,7 +10,7 @@ const num = (n: number): string => Math.round(n).toLocaleString('tr-TR');
 
 /**
  * Oyun sonu bloğu: bu seferin mücadelelere kattığı ilerleme, tamamlananlar ve
- * kazanılan şard / XP. Sonucu `ChallengeRuntime` işler; burası yalnız gösterir.
+ * kazanılan kadim altın / XP. Sonucu `ChallengeRuntime` işler; burası yalnız gösterir.
  * `runId` o ekranın seferidir — başka bir seferin sonucu gösterilmez.
  */
 export function ChallengeResults({ runId, className = '' }: { runId: string | undefined | null; className?: string }) {
@@ -56,7 +56,7 @@ export function ChallengeResults({ runId, className = '' }: { runId: string | un
         <div className={styles.resultExtras}>
           {result.streak !== null && (
             <span className={styles.chip}>
-              Seri {result.streak}. Gün{result.streakBonus > 0 ? ` · +${result.streakBonus} Şard` : ''}
+              Seri {result.streak}. Gün{result.streakBonus > 0 ? ` · +${result.streakBonus} Altın` : ''}
             </span>
           )}
           {result.levelAfter > result.levelBefore && (

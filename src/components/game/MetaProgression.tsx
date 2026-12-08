@@ -59,7 +59,7 @@ export function MetaProgression({ open, onClose }: { open: boolean; onClose: () 
             <div className="flex min-w-0 flex-col gap-1.5">
               <h2 id="meta-title" className="gu-title gu-title--md">Kadim Kalıntılar</h2>
               <p className="gu-lede text-[15px]">
-                Her sefer kalıcı güç bırakır. Şardları harca, bir sonraki inişe daha hazır başla.
+                Her sefer kalıcı güç bırakır. Kadim altını harca, bir sonraki inişe daha hazır başla.
               </p>
             </div>
             <Button variant="quiet" size="sm" iconOnly onClick={onClose} aria-label="Kapat">
@@ -70,7 +70,7 @@ export function MetaProgression({ open, onClose }: { open: boolean; onClose: () 
           <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-5 py-5 sm:px-6">
             {/* Currency + lifetime stats */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <StatTile label="Şard" value={meta.shards} color={SHARD} icon="gem" />
+              <StatTile label="Kadim Altın" value={meta.shards} color={SHARD} icon="gem" />
               <StatTile label="En İyi Kat" value={`${meta.bestFloor}/${STORY_FLOORS}`} />
               <StatTile label="Sefer" value={meta.totalRuns} />
               <StatTile label="Zafer" value={meta.victories} />
@@ -92,7 +92,7 @@ export function MetaProgression({ open, onClose }: { open: boolean; onClose: () 
 
             {meta.totalRuns === 0 && (
               <p className="gu-label text-center">
-                Henüz bir sefer tamamlamadın. İlk inişini yap, şardlar burada birikmeye başlasın.
+                Henüz bir sefer tamamlamadın. İlk inişini yap, kadim altın burada birikmeye başlasın.
               </p>
             )}
           </div>
@@ -142,7 +142,7 @@ function UpgradeGroup({ title, ids, meta, onBuy }: { title: string; ids: MetaUpg
                   className="shrink-0"
                   onClick={() => onBuy(id)}
                   disabled={!affordable}
-                  aria-label={`${def.name}: ${cost} şard`}
+                  aria-label={`${def.name}: ${cost} kadim altın`}
                 >
                   <span className="gu-figure">{cost}</span>
                   <Icon name="gem" size={15} color={affordable ? undefined : SHARD} />

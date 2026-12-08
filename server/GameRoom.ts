@@ -2379,6 +2379,25 @@ export class GameRoom {
     this.coop.onFloorGenerated(); // [coop] takım odaları ve Takım Hedefi
     this.floors.onFloorGenerated(floor, objectivesBlockedBy(this.coop.currentGoalId())); // Kat keşfi: kasa, perde odası, sayfa, hedef (Takım Hedefiyle çakışmadan)
     if (this.devBossRoom) this.devSkipToBoss();
+    if (this.devRoom && process.env.DM_ROOM_START === '1') this.devStartInPuzzle();
+  }
+
+  /** DM_ROOM_START=1 (DM_ROOM ile): takım bulmaca odasının içinde, başlangıç taşının yakınında başlar (görsel deneme). */
+  private devStartInPuzzle(): void {
+    const room = this.rooms.find((r) => r.puzzle);
+    const l = room?.puzzle;
+    if (!room || !l) return;
+    // Taşın üstü bulmacayı başlatır: taştan 2-3 karo uzakta, odanın içinde bir zemin karosu.
+    let spot: Vec2 | null = null;
+    for (const [dx, dy] of [[0, 3], [0, -3], [3, 0], [-3, 0], [2, 2], [-2, 2], [2, -2], [-2, -2], [0, 2], [2, 0]]) {
+      const x = l.sx + dx, y = l.sy + dy;
+      if (this.tiles[y]?.[x] === 'floor' && this.getRoomAtPosition({ x: x + 0.5, y: y + 0.5 }) === room.id) { spot = { x: x + 0.5, y: y + 0.5 }; break; }
+    }
+    if (!spot) return;
+    for (const player of this.players.values()) {
+      player.state.position = { x: spot.x, y: spot.y };
+      player.setSpawnPosition({ x: spot.x, y: spot.y });
+    }
   }
 
   /** DM_BOSS_ROOM=1: boss girişini ve düşüşünü gerçek dövüşte denemek için. */

@@ -4,7 +4,7 @@
 // Hesap yok: günlük/haftalık ilerleme, rütbe XP'si, seri, başarımlar ve seçili
 // unvan bu cihazda durur. Kurallar shared/challenges.ts ve shared/progression.ts
 // içindeki saf fonksiyonlardır; burası yalnız okur, yazar ve bileşenlere haber
-// verir. Şard meta ilerlemenin kendi kaydında kalır (meta-progression.ts) —
+// verir. Kadim altın meta ilerlemenin kendi kaydında kalır (meta-progression.ts) —
 // oradaki anahtar ve veriler değişmez, yalnız üstüne eklenir.
 //
 // Her localStorage erişimi try/catch içindedir: gizli sekme, dolu kota ya da
@@ -77,8 +77,8 @@ function persist(state: ChallengeState): void {
 
 /**
  * Durumu yükle. İlk kez açılıyorsa mevcut meta kayıttan (rekorlar, son seferler)
- * başlangıç durumu kurulur ve hak edilmiş başarımların şardı eklenir; oyuncunun
- * eski şardı ve kayıtları olduğu gibi kalır.
+ * başlangıç durumu kurulur ve hak edilmiş başarımların kadim altını eklenir; oyuncunun
+ * eski kadim altını ve kayıtları olduğu gibi kalır.
  */
 export function loadChallenges(now: Date = new Date()): ChallengeState {
   if (cache) {

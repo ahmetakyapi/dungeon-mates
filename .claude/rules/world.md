@@ -45,6 +45,10 @@ vuruşa göre; kaybetmek yalnız sandığı mühürler. Sayılar ve kat/mod ağ�
 kurallar `server/PuzzleDirector.ts` (`GameState.puzzles`), istemci `renderer/PuzzleFx.ts` +
 `hud/PuzzleStatus.tsx`. Botlar başlatmaz, iterek/basarak bozmaz, süren odadan çıkar,
 Basınç Taşları'nda boştaki taşı tutar. Değişiklikten sonra `npm run check:puzzles`.
+Anlatım (`[puzzle-ux]`, 8 Ara 2026, sahibi: oyuncu odanın bulmaca olduğunu anlamıyordu): başlangıç taşının üstünde
+"Buradan Başla" etiketi ve genişleyen halkalar; HUD kartı girişte üç numaralı adım yazar (taşa bas → kural → Altın Sandık)
+ve "İstemezsen geç". Çizim vektör (`[puzzle-vector]`: yuvarlak köşeli levha, gölge, çizgi; karo boyu `px` yalnız zemin dolgusu).
+Görsel deneme: `DM_ROOM=braziers DM_ROOM_START=1`.
 
 **Kat düzenleri** (`LayoutId`, `shared/layouts.ts`): Odalar, Mağara, Büyük Salon, Dehliz,
 Adalar, Halka, Arena. Kat başına ağırlıklı seçim `LAYOUT_WEIGHTS_BY_FLOOR`; üretici

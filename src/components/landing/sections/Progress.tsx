@@ -38,7 +38,7 @@ export function Progress({ onOpenRelics, metaVersion }: { onOpenRelics: () => vo
         <header className="lp-head lp-head--center">
           <Lines id="ilerleme-title" className="lp-serif lp-h2" text="Ölsen de Eli Boş Dönmezsin" />
           <Reveal as="p" className="lp-lead" delay={0.15}>
-            Her gün üç yeni hedef, her hafta üç büyük hedef. Kazandığın şardlar kalıcı güçlere, deneyim {lowerWord(RANKS.length)} rütbeye
+            Her gün üç yeni hedef, her hafta üç büyük hedef. Kazandığın kadim altın kalıcı güçlere, deneyim {lowerWord(RANKS.length)} rütbeye
             ve {MAX_RANK_LEVEL} seviyeye, sayaçların {ACHIEVEMENTS.length} başarıma dönüşür.
           </Reveal>
         </header>
@@ -62,7 +62,7 @@ export function Progress({ onOpenRelics, metaVersion }: { onOpenRelics: () => vo
                     </div>
                     <p className="lp-goal-side">
                       <span className="lp-goal-count">{done ? 'Tamam' : `${prog} / ${c.target}`}</span>
-                      <span className="lp-goal-reward">+{c.reward.shards} şard</span>
+                      <span className="lp-goal-reward">+{c.reward.shards} altın</span>
                     </p>
                     <span className="lp-goal-bar" aria-hidden><i style={{ transform: `scaleX(${done ? 1 : prog / Math.max(1, c.target)})` }} /></span>
                   </li>
@@ -79,7 +79,7 @@ export function Progress({ onOpenRelics, metaVersion }: { onOpenRelics: () => vo
             </div>
             <div className="lp-shards">
               <p className="lp-serif lp-shards-n"><Rolling value={shards} /></p>
-              <p className="lp-shards-label">{shards > 0 ? 'Harcanmayı Bekleyen Şard' : 'İlk İnişten Sonra Birikmeye Başlar'}</p>
+              <p className="lp-shards-label">{shards > 0 ? 'Harcanmayı Bekleyen Kadim Altın' : 'İlk İnişten Sonra Birikmeye Başlar'}</p>
             </div>
             <ul className="lp-relics">
               {UPGRADES.map((id) => {

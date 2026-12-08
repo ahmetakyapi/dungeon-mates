@@ -66,7 +66,7 @@ export type MetaUpgradeDef = {
   description: string;
   emoji: string;
   maxRank: number;
-  /** Her rank için maliyet (kadim şard). */
+  /** Her rank için maliyet (kadim altın). */
   costPerRank: number;
   /** 2: ikinci kademe (pahalı, uzun vadeli). Yoksa birinci kademe. */
   tier?: 2;
@@ -166,7 +166,7 @@ export const META_UPGRADES: Record<MetaUpgradeId, MetaUpgradeDef> = {
 export type MetaState = {
   /** Harcanabilir meta para. */
   shards: number;
-  /** Bugüne kadar kazanılan toplam şard (istatistik). */
+  /** Bugüne kadar kazanılan toplam kadim altın (istatistik). */
   lifetimeShards: number;
   upgrades: Partial<Record<MetaUpgradeId, number>>;
   /** En iyi run'lar, en yeniden eskiye, en fazla 20 kayıt. */
@@ -342,7 +342,7 @@ export function metaBonuses(state: MetaState): MetaBonuses {
 }
 
 /**
- * Sefer dışı kazanç (mücadele, başarım, rütbe ödülü): şardı ekler, başka hiçbir
+ * Sefer dışı kazanç (mücadele, başarım, rütbe ödülü): kadim altını ekler, başka hiçbir
  * kayda dokunmaz.
  */
 export function grantShards(state: MetaState, amount: number): MetaState {

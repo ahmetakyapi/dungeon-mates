@@ -241,7 +241,7 @@ takımı ~4 sn örtüyordu, oda kenarı kıskacı yüzünden kamera onu atlatam�
 
 Oyun sonu telefonda sıkı başlık (simge + başlık tek satır, giriş metni yok), liderlik satırı sayıların hemen altında.
 Oyun sonu (`GameOverScreen`, 7 Ara 2026): "Tekrar Oyna / Ana Sayfa" altta yapışkan çubukta (`.go-actions`, sayfa altından
-akar); süre kartı küçük birimli tek satır (`DurationValue`; "2 dk 57 sn" iki satıra kırılıyordu); canavar ve şard sayıları
+akar); süre kartı küçük birimli tek satır (`DurationValue`; "2 dk 57 sn" iki satıra kırılıyordu); canavar ve kadim altın sayıları
 sayarak yükselir (`CountUp`, azaltılmış harekette yok), bölümler sırayla belirir (`rise`). Kalan can ve rekor başlık çipinde;
 tek kişilik listede kartta zaten olan "Öldürülen canavar" yok (iki kez yazıyordu). Ayrı "en derin iniş" paneli kalktı.
 

@@ -31,7 +31,7 @@ export type DifficultyDef = {
   soloLives: number;
   /** İksir düşme şansı çarpanı. */
   potionDrop: number;
-  /** Run sonunda kazanılan kadim şard çarpanı (meta ilerleme). */
+  /** Run sonunda kazanılan kadim altın çarpanı (meta ilerleme). */
   shardMult: number;
   // --- Davranış (sayı değil, dövüşün kendisi) ---
   /**

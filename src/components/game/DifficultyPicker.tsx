@@ -32,7 +32,7 @@ export function DifficultyPicker({ value, canEdit, onChange, compact = false, cl
     ['Canavar hasarı', pct(active.monsterDamage)],
     ['Altın', pct(active.gold)],
     ['Deneyim', pct(active.xp)],
-    ['Kadim Şard', `×${active.shardMult}`],
+    ['Kadim Altın', `×${active.shardMult}`],
   ];
 
   return (

@@ -3,7 +3,7 @@
 //
 // Seferden önce oda sahibi lanet seçer. Her lanetin kademeleri vardır; her
 // kademe `heat` kadar ısı ekler. Isı, zorluk kademesinin üstüne biner (çarpanlar
-// çarpılır) ve seferin sonunda şard ödülünü büyütür (`curseShards`). Lanetler
+// çarpılır) ve seferin sonunda kadim altın ödülünü büyütür (`curseShards`). Lanetler
 // yalnız Lanetli Sefer'de geçerlidir.
 //
 // Sunucu çarpanları `curseMults` ile okur (server/ModeDirector.ts); arayüz
@@ -101,8 +101,8 @@ export function curseMults(loadout: CurseLoadout | undefined): CurseMults {
 export const CURSE_REWARD_PER_HEAT = 0.1;
 
 /**
- * Seferin sonunda lanet ödülü (şard): ısı × (biten kat + zaferde 5) / 2.
- * Isı 10 ile kazanılan sefer: 10 × 15 / 2 = 75 şard.
+ * Seferin sonunda lanet ödülü (kadim altın): ısı × (biten kat + zaferde 5) / 2.
+ * Isı 10 ile kazanılan sefer: 10 × 15 / 2 = 75 kadim altın.
  */
 export function curseShards(heat: number, floorsCleared: number, won: boolean): number {
   if (heat <= 0) return 0;

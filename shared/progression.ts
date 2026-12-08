@@ -59,7 +59,7 @@ export function rankLevelForXp(xp: number): number {
   return level;
 }
 
-/** Seviye atlayınca verilen şard. */
+/** Seviye atlayınca verilen kadim altın. */
 export function levelUpShards(level: number): number {
   return 4 + level;
 }
@@ -518,7 +518,7 @@ export function cosmeticRequirement(id: CosmeticId): string {
 
 /** Bir gün kaçırmak seriyi bozmaz. */
 export const STREAK_GRACE_DAYS = 1;
-/** Seri bonusu: o günün ilk günlük mücadelesinde, seri günü başına şard (tavanlı). */
+/** Seri bonusu: o günün ilk günlük mücadelesinde, seri günü başına kadim altın (tavanlı). */
 export const STREAK_BONUS_CAP = 7;
 
 export type StreakState = {
@@ -548,7 +548,7 @@ export function streakAfterDaily(streak: StreakState, today: string): StreakStat
   return { count, lastDay: today, best: Math.max(streak.best, count) };
 }
 
-/** Serinin o günkü şard bonusu. */
+/** Serinin o günkü kadim altın bonusu. */
 export function streakBonus(count: number): number {
   return Math.max(0, Math.min(STREAK_BONUS_CAP, count));
 }
@@ -755,11 +755,11 @@ export type ApplyRunResult = {
   /** İlerleyen ya da tamamlanan hedefler. */
   lines: ChallengeProgressLine[];
   achievements: AchievementDef[];
-  /** Toplam kazanılan şard: hedefler + başarımlar + seviye + seri bonusu. */
+  /** Toplam kazanılan kadim altın: hedefler + başarımlar + seviye + seri bonusu. */
   shards: number;
   xp: number;
   streakBonus: number;
-  /** Lanetli Sefer'in ısı ödülü (şard; `shards`'ın içinde). */
+  /** Lanetli Sefer'in ısı ödülü (kadim altın; `shards`'ın içinde). */
   curseBonus: number;
   levelBefore: number;
   levelAfter: number;
@@ -804,7 +804,7 @@ function betterWeekly(a: WeeklyRunResult | undefined, b: WeeklyRunResult): Weekl
 /**
  * Bitmiş bir seferin özetini duruma işle: hedef ilerlemesi, ödüller (bir kez),
  * seri, yaşam boyu sayaçlar, başarımlar, seviye. Aynı `runId` ikinci kez gelirse
- * hiçbir şey değişmez. Şardı çağıran taraf meta ilerlemeye ekler.
+ * hiçbir şey değişmez. Kadim altını çağıran taraf meta ilerlemeye ekler.
  */
 export function applyRun(input: ChallengeState, run: RunSummary, playerId: string, now: Date = new Date()): ApplyRunResult {
   let state = rollPeriods(input, now);
@@ -855,7 +855,7 @@ export function applyRun(input: ChallengeState, run: RunSummary, playerId: strin
   state.daily = apply(state.daily, active.daily, 'daily');
   state.weekly = apply(state.weekly, active.weekly, 'weekly');
   shards += bonus;
-  // Lanetli Sefer: ısı, biten katlar ve zafer kadar şard.
+  // Lanetli Sefer: ısı, biten katlar ve zafer kadar kadim altın.
   const curseBonus = facts.mode === 'cursed' ? curseShards(facts.heat, facts.floorsCleared, facts.outcome === 'victory') : 0;
   shards += curseBonus;
 
@@ -939,7 +939,7 @@ export type LegacyMeta = {
 /**
  * Mücadele katmanı gelmeden önce oynamış birinin ilk durumu: eldeki kayıtlardan
  * (rekorlar ve son seferler) çıkarılabilen sayaçlar dolu başlar, hak edilmiş
- * başarımlar hemen verilir. Mevcut şard ve kayıtlara dokunulmaz; dönen `shards`
+ * başarımlar hemen verilir. Mevcut kadim altın ve kayıtlara dokunulmaz; dönen `shards`
  * üstüne eklenir.
  */
 export function createInitialState(meta: LegacyMeta | null, now: Date = new Date()): { state: ChallengeState; shards: number; achievements: AchievementDef[] } {
