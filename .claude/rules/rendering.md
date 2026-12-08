@@ -192,6 +192,11 @@ liken, Ateşin Kalbi kor kıvılcımı — karo içinde kalır), duvar yüzünü
 0,20/0,18. Hepsi yalnız pişirmede; kare maliyeti aynı, yeni bellek tek küçük derinlik tuvali (~12×12 px). Telefonda kare `renderScale`
 2'de (240 mantıksal px kısa kenar) CSS ile ~2,4× gerildiği için hâlâ yumuşak; bu `GameRenderer.applyRenderScale`'in konusu.
 
+**Dikişsiz zemin** (`[world-seam]`, 9 Ara 2026, sahibi: "yerdeki kaplama ve çevre kalitesi"): oda ışık havuzu yalnız ortayı
+aydınlatır ve oda dikdörtgeninin içinde söner (kenar kararması kırpma kenarında kesiliyor, oda açık girinti ya da koridor ağzıyla
+bitince zeminde sert ton çizgisi bırakıyordu); açık kapının eşik şeridi kalktı (4 karoluk kapıda zeminin ortasında boydan boya açık
+çizgiler kalıyordu), açık kapı yalnız katlanmış kanadıyla görünür. Ölçüm: 2× yoğunlukta `?perf=1&quality=high` ile ekran görüntüsü.
+
 **Zemin nesneleri vektör** (`[puzzle-vector]`, `[event-vector]`, 8 Ara 2026; "piksel nesneler vektör olsun"): bulmaca parçaları
 (`PuzzleFx`) ve sefer olayı nesneleri (`EventFx`: tüccar, lanetli sandık, sınav taşı, totem, cüce parıltısı, Kuşatma işaretleri
 ve XP taşları) yuvarlak köşeli şekil, temas gölgesi ve çizgiyle çizilir; ortak yardımcılar `renderer/VectorDraw.ts`

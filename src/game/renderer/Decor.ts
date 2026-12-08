@@ -427,10 +427,12 @@ export class Decor {
       g.translate(rx + rw / 2, ry + rh / 2);
       g.scale(rw * 0.62, rh * 0.62);
       const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      // [world-seam] (9 Ara 2026) Yalnız ortadaki aydınlık, kırpma kenarına varmadan söner. Kenar kararması
+      // (0,06-0,2) oda dikdörtgeninde kesiliyordu: oda duvarla değil açık girinti ya da koridor ağzıyla bitince
+      // zeminde sert dikey/yatay bir ton çizgisi kalıyordu. Duvar diplerini 5. adımdaki gölge zaten koyultur.
       gr.addColorStop(0, ROOM_POOL_CENTRE);
       gr.addColorStop(0.5, 'rgba(255,240,214,0)');
-      gr.addColorStop(0.78, 'rgba(6,6,14,0.06)');
-      gr.addColorStop(1, ROOM_POOL_EDGE);
+      gr.addColorStop(1, 'rgba(255,240,214,0)');
       g.fillStyle = gr;
       g.fillRect(-1, -1, 2, 2);
       g.restore();
@@ -537,9 +539,8 @@ export class Decor {
   }
 }
 
-/** [world-surface] Room light pool: lift at the centre, sink at the margins. */
+/** [world-surface] Room light pool: a lift at the centre that fades out well inside the room. */
 const ROOM_POOL_CENTRE = 'rgba(255,240,214,0.09)';
-const ROOM_POOL_EDGE = 'rgba(6,6,14,0.2)';
 
 // --- Occlusion gradients (cached per y/x origin would allocate; these are
 // created only during a chunk bake, never per frame).

@@ -439,14 +439,12 @@ function paintOpen(front: boolean, side: number): HTMLCanvasElement {
     g.fillStyle = 'rgba(255,230,190,0.18)';
     if (vertical) g.fillRect(x + 0.4, y, 0.5, h); else g.fillRect(x, y + 0.4, w, 0.5);
   };
+  // [world-seam] (9 Ara 2026) Eşik şeridi yok: 4 karoluk kapıda her karonun bandı ya da iki kenar çizgisi zeminin
+  // ortasında boydan boya açık çizgiler bırakıyor, dikiş gibi okunuyordu. Açık kapı yalnız katlanmış kanadıyla görünür.
   if (front) {
-    g.fillStyle = lin(g, 0, 13, 0, 16, [[0, 'rgba(160,150,140,0.4)'], [1, 'rgba(30,28,34,0.5)']]);
-    g.fillRect(0, 13.6, 16, 2.4);
     if (side === 0) plank(0.3, 1.5, 2.6, 12, true);
     else if (side === 1) plank(13.1, 1.5, 2.6, 12, true);
   } else {
-    g.fillStyle = 'rgba(150,140,130,0.22)';
-    g.fillRect(0, 0, 1.4, 16); g.fillRect(14.6, 0, 1.4, 16);
     if (side === 0) plank(2, 0.3, 12, 2.6, false);
     else if (side === 1) plank(2, 13.1, 12, 2.6, false);
   }
