@@ -329,6 +329,10 @@ yerine — dört kişilik boss dövüşünde "Patlama!", "Kırılma!", "Yoruldu!
 yoğunluğu da aynı oranda; landing, portre ve sınıf seçimi 1). Etiket, işaret ve rozetler `GAME_HEAD_ROOM` ile; can/mana
 çubukları ayağın altında değişmez. 1 ölçekte figür ~1,8 karo boyundaydı, odayı dolduruyordu.
 
+**Büyücü asası** (`[staff]`, 9 Ara 2026, sahibi: "büyücünün elinde asa olsun"): `ChibiHero.staffShaft` uzun ve kalın sap
+(-40..34, 4,8) + altın uç, tutamak ve yaka; ateş/buz/kutsal başları büyük (küre baş hizasında, parıltı 22). Silah ikonları kırpılmaz
+(`hero-sheet.mjs` → ikon sayfası).
+
 **Yetenek vurgusu** (`[cast-fx]`, `castBurst`): E ya da C bekleme süresi sıçrayınca (yeni olay yok) ayakta sınıf renginde
 halka + beyaz iç halka, E'de kısa ışık sütunu, kıvılcım ve figürde `CAST_FLASH_MS` sıcak parlama; müttefikte küçük ve soluk.
 Ulti `triggerUltimateBurst` + **ulti sinematiği** (`[ult-fx]`, `renderer/UltFx.ts`, 7 Ara 2026): her ultinin zamana yayılmış

@@ -1838,44 +1838,51 @@ function drawSpear(ctx: Ctx): void {
   paint(ctx, blob([39, 1, 36, 9, 33, 8, 37, 1]), '#e2344c', '#a01d38', WL, 1, null, 1);
 }
 
+/**
+ * [staff] Asa: kahramanın boyuna yakın, kalın gövde, altın uç ve bağ (9 Ara 2026, sahibi: "büyücünün elinde asa
+ * olsun"; eski 60 tb'lik ince gövde oyun boyunda değnek gibi okunuyordu).
+ */
 function staffShaft(ctx: Ctx, c: { m: string; s: string; l: string }): void {
-  stick(ctx, -30, 30, 3.6, c);
+  stick(ctx, -40, 34, 4.8, c);
+  // Alt uç ve tutamak bağı.
+  flat(ctx, rrect(-42, -3, 5, 6, 1.6), GD.m, WL, 1);
+  flat(ctx, rrect(-4, -3.1, 7, 6.2, 1.4), GD.s, WL, 1);
+  flat(ctx, rrect(29, -3.4, 4.5, 6.8, 1.4), GD.m, WL, 1);
 }
 
 function drawFireStaff(ctx: Ctx, glow: boolean): void {
   staffShaft(ctx, WD);
   // Kıvrık baş, ortasında kor küre
   ctx.lineCap = 'round';
-  strokeCurve(ctx, 28, -1, 38, -10, 40, 2, WL, 5.6);
-  strokeCurve(ctx, 28, -1, 38, -10, 40, 2, WD.m, 3.4);
-  if (glow) glowDot(ctx, 36, 0, 16, '#ffb03a', 0.7);
-  paint(ctx, ell(35, 0, 5.2, 5.2), '#ff7a2a', '#d23a1a', WL, 2, '#ffe08a', 1.2);
-  flat(ctx, ell(33.6, -1.6, 1.6, 1.6), '#fff6d0');
+  strokeCurve(ctx, 32, -1, 48, -16, 51, 3, WL, 7.4);
+  strokeCurve(ctx, 32, -1, 48, -16, 51, 3, WD.m, 4.6);
+  if (glow) glowDot(ctx, 42, 0, 22, '#ffb03a', 0.75);
+  paint(ctx, ell(42, 0, 7.2, 7.2), '#ff7a2a', '#d23a1a', WL, 2.2, '#ffe08a', 1.4);
+  flat(ctx, ell(40, -2.2, 2.2, 2.2), '#fff6d0');
 }
 
 function drawFrostStaff(ctx: Ctx, glow: boolean): void {
   staffShaft(ctx, { m: '#b8d0ea', s: '#6a86b0', l: '#eef6ff' });
-  if (glow) glowDot(ctx, 36, 0, 16, '#9ae6ff', 0.7);
-  paint(ctx, poly([30, 0, 36, -6, 46, 0, 36, 6]), '#9ae6ff', '#3c9ad8', WL, 2, '#e8fbff', 1.2);
-  paint(ctx, poly([31, -2, 33, -10, 37, -4]), '#c8f4ff', '#5ab4e6', WL, 1, null, 1);
-  paint(ctx, poly([31, 2, 33, 10, 37, 4]), '#c8f4ff', '#5ab4e6', WL, 1, null, 1);
-  flat(ctx, ell(37, -1.5, 1.4, 1.4), '#ffffff');
+  if (glow) glowDot(ctx, 43, 0, 22, '#9ae6ff', 0.75);
+  paint(ctx, poly([34, 0, 42, -8.5, 56, 0, 42, 8.5]), '#9ae6ff', '#3c9ad8', WL, 2.2, '#e8fbff', 1.4);
+  paint(ctx, poly([35, -2.5, 37, -13, 42, -5]), '#c8f4ff', '#5ab4e6', WL, 1.1, null, 1);
+  paint(ctx, poly([35, 2.5, 37, 13, 42, 5]), '#c8f4ff', '#5ab4e6', WL, 1.1, null, 1);
+  flat(ctx, ell(43, -2, 1.8, 1.8), '#ffffff');
 }
 
 function drawHolyStaff(ctx: Ctx, glow: boolean): void {
   staffShaft(ctx, { m: '#fdfcff', s: '#bcb6d8', l: '#ffffff' });
-  flat(ctx, rrect(24, -2.6, 4, 5.2, 1.2), GD.m, WL, 1);
-  if (glow) glowDot(ctx, 37, 0, 17, '#fff3a0', 0.75);
+  if (glow) glowDot(ctx, 44, 0, 22, '#fff3a0', 0.8);
   // Altın halka, ortada turkuaz taş, yanlarda kanatçık
-  ctx.lineWidth = 4.6;
+  ctx.lineWidth = 5.6;
   ctx.strokeStyle = WL;
-  ctx.beginPath(); ctx.ellipse(37, 0, 7.5, 7.5, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.ellipse(44, 0, 9.5, 9.5, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 3.2;
   ctx.strokeStyle = GD.m;
   ctx.stroke();
-  paint(ctx, poly([33, 0, 37, -4.5, 41, 0, 37, 4.5]), '#3cc9c0', '#1f8c8a', WL, 1.2, '#b8fff6', 1);
-  paint(ctx, blob([30, -4, 27, -12, 33, -8]), '#ffffff', '#c8c2e0', WL, 0.8, null, 1);
-  paint(ctx, blob([30, 4, 27, 12, 33, 8]), '#ffffff', '#c8c2e0', WL, 0.8, null, 1);
+  paint(ctx, poly([39, 0, 44, -5.5, 49, 0, 44, 5.5]), '#3cc9c0', '#1f8c8a', WL, 1.3, '#b8fff6', 1);
+  paint(ctx, blob([35, -5, 31, -15, 38, -10]), '#ffffff', '#c8c2e0', WL, 0.9, null, 1);
+  paint(ctx, blob([35, 5, 31, 15, 38, 10]), '#ffffff', '#c8c2e0', WL, 0.9, null, 1);
 }
 
 function drawMace(ctx: Ctx, glow: boolean): void {
