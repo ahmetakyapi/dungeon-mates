@@ -15,6 +15,9 @@ function emit(): void {
   const next = open.size > 0;
   if (next === snapshot) return;
   snapshot = next;
+  // [map-over] Story banners (perde kartı, boss düştü) sit above the modal scrim
+  // (z 62 > 60) and covered the big map on phones; CSS hides them while open.
+  if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-dm-window', next);
   for (const l of listeners) l();
 }
 

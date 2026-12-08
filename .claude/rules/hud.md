@@ -283,7 +283,10 @@ hiçbir şey yapmıyor gibi okunuyordu; sel toplamı vuruşların ne yaptığın
 çubuğu oyma bronz levha (ince ahşap damarı, altın kıl çizgi, iki ucunda kıvrım süsü `gh-skills-cap`, ortada kor taşı arması
 `gh-skills-crest`; süsler satır içi SVG, 760 px altında uç kıvrımları gizli), yuvalar iki tonlu pirinç halka + cam kuyu, hazır yuvada
 halkada dönen ışık (`@property --gh-glint`, azaltılmış harekette durur), bekleme süpürmesinin ucu fitil gibi parlar. Harita: pirinç
-halka, kenar ortalarında perçin, sıcak mürekkep zemini (`MinimapModel.BG` `#17120d`), sağ üstte pusula.
+halka, kenar ortalarında perçin, sıcak mürekkep zemini (`MinimapModel.BG` `#17120d`), sağ üstte pusula. Oda sayacı ("1/6") tuş kapağıyla aynı
+pirinç plakada (`[map-count]`, 9 Ara 2026: çıplak yazı bir oda mührünün üstüne denk gelebiliyordu). Büyük harita ya da envanter
+açıkken `<html data-dm-window>`: perde kartı ve diğer şerit kartlar (`.st-banner`, z 62 > pencere örtüsü 60) gizlenir (`[map-over]`;
+telefonda büyük haritanın üstüne biniyordu).
 
 **Tek hız** (`[one-speed]`, 8 Ara 2026; sahibi: "Shift'e gerek kaldı mı", "biraz daha yavaş ve tutarlı"): insan oyuncu için koşu yok
 (Shift ve otomatik koşu kalktı, `InputManager` `sprint` hep false; aksiyon çubuğunda Koş yuvası, menüde Koş satırı ve "Otomatik Koşu"

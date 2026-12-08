@@ -757,7 +757,8 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gh-map:hover .gh-map-inner > canvas { filter: brightness(1.1); }
 .gh-map:focus-visible { outline: 2px solid var(--gh-gold-hi); outline-offset: 3px; }
 .gh-map-cap { position: absolute; left: 10px; right: 10px; bottom: 9px; z-index: 2; display: flex; align-items: center; gap: 6px; pointer-events: none; }
-.gh-map-count { font: 600 12.5px/1 var(--gu-mono); color: var(--gh-text); text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+/* [map-count] own plate: on the map it sat bare and could land on a room seal */
+.gh-map-count { height: 18px; padding: 0 6px; border-radius: 5px; display: grid; place-items: center; font: 600 12.5px/1 var(--gu-mono); color: var(--gh-text); background: rgba(18, 14, 13, 0.88); box-shadow: 0 0 0 1px rgba(212, 173, 104, 0.4); }
 .gh-map-key { margin-left: auto; min-width: 19px; height: 18px; padding: 0 5px; border-radius: 5px; display: grid; place-items: center; font: 600 12.5px/1 var(--gu-mono); color: var(--gh-text); background: rgba(18, 14, 13, 0.9); box-shadow: 0 0 0 1px rgba(212, 173, 104, 0.5); }
 .gh-map[data-compact] { padding: 3px; border-radius: 12px; }
 .gh-map[data-compact] .gh-map-inner { border-radius: 9px; }
@@ -2244,4 +2245,4 @@ html[data-dm-pick] [data-weapon-prompt-slot]:not([data-touch]) { bottom: calc(va
   background: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 40 40%27%3E%3Cg fill=%27none%27 stroke=%27%23e8c27a%27 stroke-opacity=%27.55%27%3E%3Ccircle cx=%2720%27 cy=%2720%27 r=%2712%27 stroke-width=%271%27/%3E%3Ccircle cx=%2720%27 cy=%2720%27 r=%2715.5%27 stroke-width=%27.6%27 stroke-dasharray=%271.5 2.5%27/%3E%3C/g%3E%3Cpath d=%27M20 3l3.2 14.2L20 20l-3.2-2.8z%27 fill=%27%23ff9a4a%27/%3E%3Cpath d=%27M20 37l-3.2-14.2L20 20l3.2 2.8z%27 fill=%27%23e8d8b8%27 fill-opacity=%27.7%27/%3E%3Cpath d=%27M3 20l14.2-3.2L20 20l-2.8 3.2zM37 20l-14.2 3.2L20 20l2.8-3.2z%27 fill=%27%23e8d8b8%27 fill-opacity=%27.45%27/%3E%3Ccircle cx=%2720%27 cy=%2720%27 r=%271.8%27 fill=%27%23ffe2a0%27/%3E%3C/svg%3E") center / contain no-repeat; opacity: 0.85;
 }
 .gh-map[data-compact]::before { width: 18px; height: 18px; right: 7px; top: 7px; }
-.gh-map-key { background: linear-gradient(180deg, #4a3624, #1e150e); box-shadow: 0 0 0 1px #070504, 0 0 0 2px rgba(214, 170, 96, 0.6); }
+.gh-map-key, .gh-map-count { background: linear-gradient(180deg, #4a3624, #1e150e); box-shadow: 0 0 0 1px #070504, 0 0 0 2px rgba(214, 170, 96, 0.6); }

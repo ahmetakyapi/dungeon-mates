@@ -196,6 +196,11 @@ liken, Ateşin Kalbi kor kıvılcımı — karo içinde kalır), duvar yüzünü
 aydınlatır ve oda dikdörtgeninin içinde söner (kenar kararması kırpma kenarında kesiliyor, oda açık girinti ya da koridor ağzıyla
 bitince zeminde sert ton çizgisi bırakıyordu); açık kapının eşik şeridi kalktı (4 karoluk kapıda zeminin ortasında boydan boya açık
 çizgiler kalıyordu), açık kapı yalnız katlanmış kanadıyla görünür. Ölçüm: 2× yoğunlukta `?perf=1&quality=high` ile ekran görüntüsü.
+`[wall-cap]` (9 Ara 2026): boyalı duvar üstü dokusu düşük kontrastlı gürültü, ağır ton (0,5) ve karartmayla (0,3) tek karo duvar düz koyu
+şerit gibi okunuyordu; ton 0,3 / karartma 0,1 ve kenar duvar üstlerine kapak taşı derzleri (`SpriteRenderer.capstones`: duvarın
+akışına dik, karo başına kaydırılmış iki yumuşak derz + açık kıl çizgi, blok tonu; yalnız pişirmede). `[room-light]` dolgusu oda
+duvarının ardındaki bir halka kayayı da görünür sayar (yalnız kaya; gizli oda ve koridor kapalı kalır): sis yumuşatması bir karo
+yayıldığı için ötedeki karanlık tek karoluk duvarın üstüne biniyordu.
 
 **Zemin nesneleri vektör** (`[puzzle-vector]`, `[event-vector]`, 8 Ara 2026; "piksel nesneler vektör olsun"): bulmaca parçaları
 (`PuzzleFx`) ve sefer olayı nesneleri (`EventFx`: tüccar, lanetli sandık, sınav taşı, totem, cüce parıltısı, Kuşatma işaretleri

@@ -5768,7 +5768,19 @@ export class GameRenderer {
       const x = i % dw, y = (i - x) / dw;
       this.fogGrid[y][x] = 2;
       const t = tiles[y][x];
-      if (t === 'wall' || t === 'void') continue;
+      if (t === 'wall' || t === 'void') {
+        // [room-light] One more ring of rock behind the room's wall: the soft fog
+        // blur spreads a tile, and it was laying the dark beyond across the wall
+        // itself (a one-tile wall read as a flat murky strip). Rock only, so a
+        // secret room or the corridor past the wall stays dark.
+        for (let d = 0; d < 8; d++) {
+          const nx = x + ROOM_FILL_DX[d], ny = y + ROOM_FILL_DY[d];
+          if (nx < 0 || ny < 0 || nx >= dw || ny >= dh) continue;
+          const tt = tiles[ny][nx];
+          if (tt === 'wall' || tt === 'void') this.fogGrid[ny][nx] = 2;
+        }
+        continue;
+      }
       for (let d = 0; d < 8; d++) {
         const nx = x + ROOM_FILL_DX[d], ny = y + ROOM_FILL_DY[d];
         if (nx < x0 || ny < y0 || nx > x1 || ny > y1) continue;

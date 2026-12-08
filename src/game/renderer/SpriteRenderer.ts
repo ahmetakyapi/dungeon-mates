@@ -2940,6 +2940,31 @@ export class SpriteRenderer {
    * along whichever sides drop into a room. Fully buried rock goes almost
    * black so the mass recedes and the rooms read as carved out of it.
    */
+  /** [wall-cap] Capstone seams on a painted wall top (bake only; fractional strokes). */
+  private capstones(
+    ctx: CanvasRenderingContext2D, x: number, y: number, hash: number, alongY: boolean, dark: string, hi: string,
+  ): void {
+    const T = TILE_SIZE;
+    const a = 3 + (hash % 6);
+    const b = a + 7 + ((hash >> 4) % 3);
+    // block tones: one of the two blocks a touch lighter, the other darker
+    ctx.fillStyle = (hash >> 7) & 1 ? hi : dark;
+    ctx.globalAlpha = 0.1;
+    if (alongY) ctx.fillRect(x, y + a, T, Math.min(b, T) - a);
+    else ctx.fillRect(x + a, y, Math.min(b, T) - a, T);
+    for (let k = 0; k < 2; k++) {
+      const s = k === 0 ? a : b;
+      if (s >= T - 0.5) continue;
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = dark;
+      if (alongY) ctx.fillRect(x + 0.6, y + s, T - 1.2, 0.8); else ctx.fillRect(x + s, y + 0.6, 0.8, T - 1.2);
+      ctx.globalAlpha = 0.24;
+      ctx.fillStyle = hi;
+      if (alongY) ctx.fillRect(x + 0.6, y + s + 0.8, T - 1.2, 0.6); else ctx.fillRect(x + s + 0.8, y + 0.6, 0.6, T - 1.2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   private drawWallTile(
     ctx: CanvasRenderingContext2D, x: number, y: number, hash: number, mask: number, hasTorch: boolean,
   ): void {
@@ -2957,7 +2982,7 @@ export class SpriteRenderer {
       // [world-surface] Buried rock carries the same painted top as the rim
       // tiles; GroundShade then eases it into darkness by distance from the
       // room. A flat colour here made a checkerboard of square blocks.
-      const paintedTop = (!buried || this.smoothEdges) && this.paintSurface(ctx, 'top', x, y, base, 0.5, 0.3);
+      const paintedTop = (!buried || this.smoothEdges) && this.paintSurface(ctx, 'top', x, y, base, 0.3, 0.1);
       if (!paintedTop) px(ctx, x, y, T, T, buried ? this.wallDeep : this.wallTop);
       if (buried && paintedTop) return;
       if (buried) {
@@ -2967,7 +2992,11 @@ export class SpriteRenderer {
       // Capstones: the top is the brightest part of a wall, split into blocks
       const j = 4 + (hash % 8);
       if (paintedTop) {
-        // the texture carries its own blocks
+        // [wall-cap] The painted top is low-contrast noise: under the tint a rim
+        // wall read as a flat dark strip. Soft capstone seams split it into blocks
+        // (course across the run of the wall, staggered per tile), each block with
+        // a faint lit top edge and its own tone.
+        this.capstones(ctx, x, y, hash, openE || openW, dark, hi);
       } else if (openE || openW) {
         px(ctx, x, y + j, T, 1, dark);
         ctx.globalAlpha = 0.25; px(ctx, x, y + j + 1, T, 1, hi); ctx.globalAlpha = 1;
