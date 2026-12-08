@@ -186,11 +186,11 @@ yalnız film açıkken): kor/kül/ateş karakterlerin önünde, yıldız/küre/t
 değişmez). **Satır vuruşları** (`CinemaBeat`, 8 Ara 2026; sahibi: "karakter yanacaksa alev falan da gözükmeli, gerçek bir sanat filmi
 gibi"): `beat` tek vuruş ya da en çok üç vuruşluk dizi — parlama (`flash`), kısa sarsıntı (`shake`), uzun gürleme (`rumble`, sahnede
 tek sarsıntı), kamera yaklaşması (`push`: arka plan ve kadro konuşana doğru ×1,1, 3,2 sn), tek ışık (`dark`: ekran kararır, konuşanın
-ya da `at` hedefinin üstünde dar bir ışık kalır, `.cin-dark`), kor fırtınası (`ember`: ekranın dibinden kıvılcım) ve alev (`fire`:
+ya da `at` hedefinin üstünde dar bir ışık kalır, `.cin-dark`; ışığın eni ekranın kısa kenarına göre — `[film-dark]`, 10 Ara 2026: dik telefonda %22 en dar bir sütundu), kor fırtınası (`ember`: ekranın dibinden kıvılcım) ve alev (`fire`:
 `at` hedefinin — yoksa konuşanın; `party` bütün kahramanlar — kutusunun gövdesinde yükselen alev dilleri, kıvılcım, ince duman ve
 titreyen hale; hedef yoksa sahnenin dibinden; yanan karakterin kenarı kor gibi parlar `data-burn`). Alev ayrı tuvalde karakterlerin
 önünde (`.cin-fx`, `CinemaAmbienceLayer.burn/storm/quench`): sabit 420'lik parçacık ve 6'lık kaynak havuzu, alev/hale lekeleri
-kurulumda pişer (karede gradyan ve bellek yok); satır değişince alev 0,7 sn'de söner. Satırda `**…**` vurgulu söz: parlak altın
+kurulumda pişer (karede gradyan ve bellek yok); satır değişince alev 0,7 sn'de söner. Aynı satırda kamera yaklaşıyorsa (`push`) alev karakterle birlikte kayıp büyür (`[film-push]`, `CinemaAmbienceLayer.pushLast`; eskiden satır başındaki yerinde kalıp birkaç piksel kayıyordu). Satırda `**…**` vurgulu söz: parlak altın
 (`.cin-em`), alevli satırda kor gibi titrer; yazı makinesi işaretsiz harfleri sayar (`cinemaPlainText`), başka ekranlarda işaret
 yazılmaz. Azaltılmış harekette sarsıntı/gürleme/yaklaşma yok, alev seyrek ve sakin, titreşimler durur. Hangi satırda hangi vuruş:
 `lore.ts`; "yanıyor / yakıyor / yaksın / yanarak" geçen satırda alev ya da kor zorunlu (`check:floors`). Satır yazılınca okuma süresi kadar durup kendiliğinden ilerler (seslendirme yok, 8 Ara 2026; plan arası karartma kısa: 420 ms kararır, 700 ms açılır); tık/Boşluk önce satırı bitirir sonra

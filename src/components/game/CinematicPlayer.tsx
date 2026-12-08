@@ -287,6 +287,11 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
         if (!el) continue;
         const r = el.getBoundingClientRect();
         amb.burn((r.left + r.width / 2 - box.left) * k, (r.bottom - box.top - r.height * BURN_BASE) * k, r.width * BURN_W * k, r.height * BURN_H * k, now);
+        // [film-push] Aynı satırda kamera yaklaşıyorsa alev karakterle birlikte kayar (sabit kalınca birkaç piksel kayıyordu).
+        // Önceki satır da yaklaştırdıysa kadro zaten büyük: kalan oran kadar.
+        const cast = el.parentElement?.getBoundingClientRect();
+        const left = cast && cast.width > 0 ? PUSH_SCALE / (cast.width / box.width) : PUSH_SCALE;
+        if (pushing && left > 1.005) amb.pushLast((box.width * (focusX / 100)) * k, box.height * 0.62 * k, left, PUSH_S * 1000);
         lit++;
       }
       // Hedef sahnede değilse (anlatıcı): alev sahnenin dibinden yükselir.

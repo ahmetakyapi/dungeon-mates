@@ -33,7 +33,7 @@ Dalga 17 (10 Ara 2026, sahibinin istekleri): temel saldırı önizlemesi kalktı
 ortasında dik büyük kartlar (`[pick-center]`), vurulan kahramanın itilmesi ve donması tahmin ediliyor (`[predict-kb]`; takılıp ışınlanma),
 harita ekrana göre büyüdü (`[roomy-map]`: 5 karo koridor, odalar +3, kenar 68-96), kılıç izi hilal ve vuruşta parlak kesik
 (`[slash-arc]`, `[slash-cut]`). Açık: büyük haritanın gerçek oyunda temposu (oda arası yürüyüş uzadı mı), yakın dövüş atılması
-(0,12 karo; Bitiriş 0,3-0,5) tahmin edilmiyor, yeni efektler gerçek cihazda ve kalabalıkta görülmedi.
+(0,12 karo; Bitiriş 0,3-0,5) tahmin edilmiyor, büyük haritada odaları gezme yolu ~%20 uzadı (tek kişi 181 → 215 karo; oda alanı %67 büyüdü), yeni efektler gerçek cihazda ve kalabalıkta görülmedi.
 Önceki (dalga 10, 6 Ara 2026): Eğlence 7 · Ustalık 6 · Zorluk 5 · Bosslar 6 · YZ 7 · Vuruş 7 · Animasyon 6 · Görsel 6 ·
 Kamera 5 · Co-op 7 · Kararlılık 7 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 6 · Landing 8.
 
@@ -89,8 +89,8 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
 - [ ] **Netlik bedeli gerçek telefonda**: `[crisp]` yüksek kademede telefonu 3×, HiDPI masaüstünü 4× çiziyor; gerçek telefonda kare
       süresi ve ısınma ölçülmedi (`?perf=1&quality=high`). Kademe yöneticisi yükte iner ama ilk sahnelerde takılma var mı bak.
 - [ ] **Harita kalanları** (perde kartı ve sayaç dalga 16'da çözüldü: `[map-over]`, `[map-count]`): renk körlüğü modu ve co-op takım iğneleri tarayıcıda görülmedi; lav katında turuncu baskın.
-- [ ] **Film kalanları**: alev satır başında bir kez yerleşir, aynı satırda `push` varsa birkaç piksel kayar (final filminin ilk satırı);
-      dik telefonda `dark` ışığı dar sütun gibi; azaltılmış harekette tarayıcıda bakılmadı.
+- [x] **Film kalanları** (dalga 17): alev aynı satırdaki kamera yaklaşmasıyla birlikte kayar (`[film-push]`), dik telefonda karartma
+      ışığı kısa kenara göre geniş (`[film-dark]`). Azaltılmış harekette tarayıcıda hâlâ bakılmadı.
 - [ ] **Zemin kalanları** (tek karo duvar üstü dalga 16'da: `[wall-cap]` derzler + oda ışığı duvarın ardına bir halka): çapraz oda
       köşeleri basamaklı, kapı yanı tek karo duvar yüzü kare; pişirme süresi telefonda ölçülmedi.
 - [ ] **Yeni yapılanlar gerçek cihazda**: otomatik koşu hissi (800 ms uygun mu), HUD sanat katmanı telefon/1280 genişlikte,

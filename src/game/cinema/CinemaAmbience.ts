@@ -97,6 +97,15 @@ export class CinemaAmbienceLayer {
   private readonly eStart = new Float64Array(EMIT);
   private readonly eEnd = new Float64Array(EMIT);
   private readonly eAcc = new Float32Array(EMIT);
+  // [film-push] Kamera yaklaşırken alev karakterle birlikte kayar: taban konum/boy ve yaklaşma.
+  private readonly bx = new Float32Array(EMIT);
+  private readonly by = new Float32Array(EMIT);
+  private readonly bw = new Float32Array(EMIT);
+  private readonly bh = new Float32Array(EMIT);
+  private readonly zx = new Float32Array(EMIT);
+  private readonly zy = new Float32Array(EMIT);
+  private readonly zs = new Float32Array(EMIT);
+  private readonly zMs = new Float32Array(EMIT);
   private readonly eKind = new Uint8Array(EMIT);
   private eNext = 0;
 
@@ -160,6 +169,15 @@ export class CinemaAmbienceLayer {
     this.emitter(0, x, y, w, h, now, ms);
   }
 
+  /**
+   * [film-push] Son yakılan alev, sahne (ox, oy) çevresinde `pushMs` boyunca `scale` kat
+   * yaklaşırken karakterle birlikte kayar ve büyür (kameranın ease-out eğrisiyle).
+   */
+  pushLast(ox: number, oy: number, scale: number, pushMs: number): void {
+    const i = (this.eNext + EMIT - 1) % EMIT;
+    this.zx[i] = ox; this.zy[i] = oy; this.zs[i] = scale; this.zMs[i] = pushMs;
+  }
+
   /** Kor fırtınası: ekranın dibinden (`y`) bütün genişlikte kıvılcım. */
   storm(y: number, now: number, ms = 3200): void {
     this.emitter(1, this.w * 0.5, y, this.w, this.h * 0.5, now, ms);
@@ -175,6 +193,8 @@ export class CinemaAmbienceLayer {
     this.eNext = (i + 1) % EMIT;
     this.eKind[i] = kind;
     this.ex[i] = x; this.ey[i] = y; this.ew[i] = Math.max(8, w); this.eh[i] = Math.max(8, h);
+    this.bx[i] = x; this.by[i] = y; this.bw[i] = this.ew[i]; this.bh[i] = this.eh[i];
+    this.zs[i] = 1; this.zMs[i] = 0;
     this.eStart[i] = now;
     this.eEnd[i] = now + ms;
     this.eAcc[i] = 0;
@@ -223,6 +243,14 @@ export class CinemaAmbienceLayer {
       const k = Math.min(1, age / 260) * Math.min(1, (end - now) / 900);
       if (k <= 0) continue;
       any = Math.max(any, k);
+      if (this.zMs[e] > 0) {
+        const u = Math.min(1, age / this.zMs[e]);
+        const sc = 1 + (this.zs[e] - 1) * (1 - Math.pow(1 - u, 5));
+        this.ex[e] = this.zx[e] + (this.bx[e] - this.zx[e]) * sc;
+        this.ey[e] = this.zy[e] + (this.by[e] - this.zy[e]) * sc;
+        this.ew[e] = this.bw[e] * sc;
+        this.eh[e] = this.bh[e] * sc;
+      }
       const x0 = this.ex[e]; const y0 = this.ey[e]; const ew = this.ew[e]; const eh = this.eh[e];
       if (this.eKind[e] === 0) {
         // Gövde boyunca alev: tabanda yoğun, yukarı doğru seyrek.
