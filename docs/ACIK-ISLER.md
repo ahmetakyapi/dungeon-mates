@@ -21,8 +21,8 @@ takla + Sıçrama Atışı, teknik sesleri (`playTechStrike`; eskiden "Blok" ses
 mermi ve yer silahı, yumuşak tuş başlığı, boss eğrisi (Cadı ve 8-9. kat tek kişi) ve 2 kişi kat düşüşü düzeltmesi, kısa varlık
 kimlikleri (dövüş akışı 1,41 → 1,25 KB/tick). Dalga 15: takım uyumu Fırsat Vuruşu (dostun sersemlettiği canavara +%35), kat
 fısıltıları (1-10. katta odalar keşfedildikçe iki çevre satırı, `FLOOR_LORE.whispers`).
-10'a giden yol: Eğlence/Co-op (oda çeşitliliği, takım tekniklerinin gerçek co-op'ta hissi), YZ (boss YZ'si takım boyuna göre hedef
-değiştirmiyor; botlar Arkan Mızrağı'nı bilerek kurmuyor), Görsel (5. kat zemin pusu, `SpriteRenderer` yedek piksel çizimleri —
+10'a giden yol: Eğlence/Co-op (oda çeşitliliği, takım tekniklerinin gerçek co-op'ta hissi), YZ (dalga 16'da: hücumsuz bosslar geri safa
+yönelir `[boss-focus]`, botlar Sıçrama Atışı ve Arkan Mızrağı'nı bilerek kurar `[bot-tech]`; gerçek co-op'ta denenmedi), Görsel (5. kat zemin pusu, `SpriteRenderer` yedek piksel çizimleri —
 kapılar `Features`'te boyanıyor, yedekler yalnız görsel yüklenmezse), Hikâye (fısıltıların gerçek oyunda okunurluğu, perde içi
 ara anlar), gerçek cihaz turu (telefon kare süresi, 144/240 Hz).
 Dalga 16 (9 Ara 2026, sahibinin istekleri): büyücü asası büyük (`[staff]`), bulmaca yazıları keskin yazı katmanında ve tutarlı

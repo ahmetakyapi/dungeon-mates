@@ -41,7 +41,10 @@ durum kombosu, `Monster.takeDamage`, `MELT_*_MULT`) ve Arkan Mızrağı (Arkan B
 çevresinde ≤2 düşman varsa alan yerine delici hızlı mızrak ×2,2: `Player.aimsAtLoneTarget` → `Projectile.makeLance`), Şifacı
 Kutsanmış Oklar (Şifa Dalgası'ndan sonraki 40 tick kutsal ok ×1,25 + 1 delme: `Player.blessedTicks` → `Projectile.makeBlessed`; 70 tick
 4 kişilik takımın 1-2. katını `check:bots` bandının altına indiriyordu) ve Simyacı Donmuş Asit (Buz Şişesi kendi asit havuzundaki
-canavarları dondurur, boss'ta yarı süre: `SkillEffects.freezeAcid`). Haydut botu Vur-Kaç yapar (`BotController.act`, canı <%60). Teknik
+canavarları dondurur, boss'ta yarı süre: `SkillEffects.freezeAcid`). Haydut botu Vur-Kaç yapar (`BotController.act`, canı <%60). Okçu botu Sıçrama Atışı'nı bilerek kurar (`[bot-tech]`, 9 Ara 2026: bantta,
+takla hazır, mana ve can yarıdan fazlayken en çok `BOT_TUNING.leapRollGapTicks` (8 sn) bir, iki yandan güvenli olana takla — açılmamış odaya
+taşımaz; yakında boss varken yok — orada takla şeritlere ve çemberlere saklanır), Büyücü botu Arkan Birikimi'nin büyük atışı sıradayken yalnız duran düşmanı yeğler (boss dövüşünde değil; `lanceLoneBonus`,
+`Player.arcaneBigNext`). `check:bots` sayar: varsayılan tohumda okçu botları 10 → 43 Sıçrama Atışı, büyücü botları 65 → 82 Mızrak. Teknik
 mermisi `ProjectileState.tech` taşır (istemci `SkillFx.drawTechTrail` ışın/rüzgâr izi), adı ilk isabette `moveEvents` ile yazılır; sesi `SoundManager.playTechStrike` (`GameClient` → `TECH_SOUND`).
 Değişiklikten sonra `npm run check:combo` ve `check:power`.
 

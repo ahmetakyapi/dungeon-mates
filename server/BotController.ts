@@ -209,6 +209,9 @@ export class BotController {
   private kiteDir = -1;
   /** Okçu: kaçarken takla iste (Sıçrama Atışı, `act` tüketir). */
   private wantLeapRoll = false;
+  private leapPlanTick = -1000;
+  /** [bot-tech] A boss is among the threats (set by pickTarget). */
+  private bossNear = false;
   private kiteTick = 0;
   private evading = false;
 
@@ -1014,6 +1017,14 @@ export class BotController {
     let best: Monster | null = null;
     let bestScore = -Infinity;
     const focus = w.pingFocus?.() ?? null; // [coop]
+    // [bot-tech] Not in a boss fight: the boss stays the target, adds are not chased
+    // for a lance, and the archer keeps its roll for the boss's lanes and circles.
+    this.bossNear = false;
+    for (let i = 0; i < this.threatCount; i++) {
+      const m = this.threats[i];
+      if (m && isBossMonster(m.state.type)) { this.bossNear = true; break; }
+    }
+    const lance = !this.bossNear && this.player.arcaneBigNext();
     for (let i = 0; i < this.threatCount; i++) {
       const m = this.threats[i];
       if (!m) continue;
@@ -1039,6 +1050,8 @@ export class BotController {
         score += (1 - ms.hp / Math.max(1, ms.maxHp)) * 2;
         if (RANGED_MONSTERS.has(ms.type) || ms.type === 'bomber') score += 1.5;
         if (d <= reach && !this.shotClear(w, ms.position.x, ms.position.y)) score -= 5;
+        // [bot-tech] Arkan Mızrağı: the big shot is next — a foe standing alone makes it a lance.
+        if (lance && this.loneAt(m)) score += BOT_TUNING.lanceLoneBonus;
       }
       if (score > bestScore) {
         bestScore = score;
@@ -1051,6 +1064,20 @@ export class BotController {
       const delay = randInt(BOT_TUNING.aimDelayMinTicks, BOT_TUNING.aimDelayMaxTicks);
       this.aimReadyTick = w.tick + (role === 'tank' || role === 'flanker' ? delay >> 1 : delay);
     }
+  }
+
+  /** [bot-tech] At most one other threat within Arkan Mızrağı's crowd radius of `m`. */
+  private loneAt(m: Monster): boolean {
+    const r2 = CLASS_TECH_TUNING.arcaneLance.soloRadius * CLASS_TECH_TUNING.arcaneLance.soloRadius;
+    let crowd = 0;
+    for (let k = 0; k < this.threatCount; k++) {
+      const o = this.threats[k];
+      if (!o || o === m) continue;
+      const dx = o.state.position.x - m.state.position.x;
+      const dy = o.state.position.y - m.state.position.y;
+      if (dx * dx + dy * dy <= r2 && ++crowd >= CLASS_TECH_TUNING.arcaneLance.maxCrowd) return false;
+    }
+    return true;
   }
 
   private fightMove(w: BotWorld): void {
@@ -1143,6 +1170,28 @@ export class BotController {
     if (dist > band.max || !clear) {
       this.moveTo(w, tx, ty, clear ? band.max - 0.5 : 1.6);
       return;
+    }
+    // [bot-tech] Sıçrama Atışı on purpose: in the band with the roll ready and mana to
+    // spare, now and then roll sideways — the first arrow after it pierces. Not on a
+    // boss: there the roll is kept for its lanes and circles.
+    if (st.class === 'archer' && clear && !this.bossNear && st.dodgeCooldownTicks <= 0 && !st.dodging
+      && st.mana >= DODGE_MANA + BOT_TUNING.manaReserve * 2 && st.hp > st.maxHp * 0.5 && w.tick - this.leapPlanTick >= BOT_TUNING.leapRollGapTicks
+      && dist > 0.01) {
+      this.leapPlanTick = w.tick;
+      const side = (w.tick + this.slot) & 1 ? 1 : -1;
+      const sx = -(ty - st.position.y) / dist;
+      const sy = (tx - st.position.x) / dist;
+      // Either side, as long as the whole roll (and a margin past it) stays on open,
+      // opened ground — a roll must never carry a bot into a room no human opened.
+      for (let k = 0; k < 2; k++) {
+        const sgn = k === 0 ? side : -side;
+        if (!this.rollIsSafe(w, st.position.x, st.position.y, sx * sgn, sy * sgn)
+          || this.blockedRoomAt(w, st.position.x + sx * sgn * 5, st.position.y + sy * sgn * 5, st.position.x, st.position.y)) continue;
+        this.mx = sx * sgn;
+        this.my = sy * sgn;
+        this.wantLeapRoll = true;
+        return;
+      }
     }
     // In the band with a clear shot: stay with the party rather than drift.
     if (this.leader && this.leader.state.alive && this.leaderDist > 6.5) {

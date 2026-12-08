@@ -295,6 +295,10 @@ export class Player {
   private ambushTicks = 0;
   /** Büyücü pasifi: fireballs thrown since the last empowered one. */
   private basicAttackCount = 0;
+  /** [bot-tech] Büyücü: the next basic cast is Arkan Birikimi's big one. */
+  arcaneBigNext(): boolean {
+    return this.state.class === 'mage' && this.basicAttackCount >= PASSIVE_TUNING.mage.every - 1;
+  }
   // --- Hamleler (shared/moves.ts) ---
   /** Last executed chain step (0 = no live chain). */
   private chainStep = 0;

@@ -404,6 +404,9 @@ class Human {
 }
 
 type RunResult = {
+  /** [bot-tech] Bot projectiles that left as a technique (Sıçrama Atışı, Arkan Mızrağı). */
+  botLeap: number;
+  botLance: number;
   floorsCleared: number;
   reachedFloor: number;
   outcome: 'cleared' | 'defeat' | 'timeout';
@@ -441,6 +444,7 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
   const human = new Human(room);
   const startFloor = floorOf(room);
   const result: RunResult = {
+    botLeap: 0, botLance: 0,
     floorsCleared: 0, reachedFloor: startFloor, outcome: 'timeout', ticks: 0,
     humanDamage: 0, botDamage: [], humanDeaths: 0, botDeaths: 0, lavaTicks: 0,
     botOpenedRoom: 0, stairsByBot: 0, levelAt: [], relicsAt: [], botClasses: [],
@@ -456,6 +460,7 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
     result.relicsAt[f] = ps.reduce((a, p) => a + fx.relicsOf(p).length, 0) / ps.length;
   };
   const humanRooms = room['humanRooms'] as Set<number>;
+  const seenTech = new Set<string>();
   for (let t = 0; t < maxTicks; t++) {
     const phase = room.getPhase();
     if (phase === 'defeat') { result.outcome = 'defeat'; break; }
@@ -478,6 +483,12 @@ function playFloors(room: GameRoom, floors: number, maxTicks: number): RunResult
     const pressed = !!inputsOf(room).get(HUMAN)?.interact;
     tick(room);
     result.ticks++;
+    for (const pr of (room['projectiles'] as Map<string, { state: { id: string; ownerId: string; tech?: string } }>).values()) {
+      const tech = pr.state.tech;
+      if ((tech !== 'leap_shot' && tech !== 'lance') || seenTech.has(pr.state.id) || !pr.state.ownerId.startsWith('bot_')) continue;
+      seenTech.add(pr.state.id);
+      if (tech === 'leap_shot') result.botLeap++; else result.botLance++;
+    }
     let bossFight = false;
     if (floorBefore <= 2) for (const m of monstersOf(room).values()) if (m.state.alive && m.state.targetPlayerId && isBossMonster(m.state.type)) { bossFight = true; break; }
     for (const p of playersOf(room).values()) {
@@ -1115,6 +1126,10 @@ section('Balance: floors 1-3 with the floor-3 boss (Normal, 1 human + 3 bots)');
   let stairsByBot = 0;
   let opened = 0;
   const teamDips: number[] = [];
+  let leaps = 0;
+  let lances = 0;
+  let archerBots = 0;
+  let mageBots = 0;
   for (let i = Number(process.env.BOT_FIRST) || 0; i < runs; i++) {
     reseed(200 + i);
     const cls = humans[i % humans.length];
@@ -1128,10 +1143,17 @@ section('Balance: floors 1-3 with the floor-3 boss (Normal, 1 human + 3 bots)');
     topBotVsHuman += Math.max(...r.botDamage) / Math.max(1, r.humanDamage);
     stairsByBot += r.stairsByBot;
     opened += r.botOpenedRoom;
+    leaps += r.botLeap;
+    lances += r.botLance;
+    archerBots += r.botClasses.filter((c) => c === 'archer').length;
+    mageBots += r.botClasses.filter((c) => c === 'mage').length;
     teamDips.push(r.memberDip12.reduce((a, d) => a + d, 0) / Math.max(1, r.memberDip12.length));
     console.log(`    run ${i + 1}: human ${cls.padEnd(9)} ${r.outcome.padEnd(7)} floors ${r.floorsCleared}/3 in ${(r.ticks / TICK_RATE / 60).toFixed(1)} min · human ${Math.round(r.humanDamage)} dmg, bots ${r.botDamage.map((d, k) => `${r.botClasses[k]} ${Math.round(d)}`).join(' / ')} · deaths human ${r.humanDeaths}, bots ${r.botDeaths} · level/relics f2 ${r.levelAt[2]?.toFixed(1)}/${r.relicsAt[2]?.toFixed(1)} f3 ${r.levelAt[3]?.toFixed(1)}/${r.relicsAt[3]?.toFixed(1)} · floors 1-2 deepest dip ${r.memberDip12.map((d) => pct(d)).join('/')}`);
   }
   const rate = cleared / runs;
+  // [bot-tech] Bots play the techniques on purpose, not only by accident.
+  if (archerBots > 0) check('archer bots land Sıçrama Atışı (leap shot) in fights', leaps >= archerBots * 3, `${leaps} over ${archerBots} archer bots`);
+  if (mageBots > 0) check('mage bots turn the big cast into Arkan Mızrağı on lone targets', lances >= mageBots, `${lances} over ${mageBots} mage bots`);
   const avgBot = botDmg / 3 / Math.max(1, humanDmg);
   check('clears floors 1-3 most of the time', rate > 0.5, `${cleared}/${runs} runs (${pct(rate)}), ${(floorsSum / runs).toFixed(1)} floors on average`);
   check('a bot deals about what the human does, not far more', avgBot < 1.35, `average bot = ${pct(avgBot)} of the human's damage; best bot = ${pct(topBotVsHuman / runs)}`);

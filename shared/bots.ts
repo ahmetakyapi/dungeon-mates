@@ -100,6 +100,13 @@ const s = (seconds: number): number => Math.round(seconds * TICK_RATE);
  */
 export const BOT_TUNING = {
   /**
+   * [bot-tech] Okçu botu Sıçrama Atışı'nı yalnız sıkışınca kullanıyordu: bantta, takla hazır ve mana bolken en çok bu kadar
+   * tick'te bir yana takla atar (ilk ok delici). Büyücü botu Arkan Birikimi'nin büyük atışı sıradayken yalnız duran
+   * düşmanı bu kadar puanla yeğler (Arkan Mızrağı).
+   */
+  leapRollGapTicks: 160,
+  lanceLoneBonus: 2.5,
+  /**
    * İnsana bu kadar yaklaşınca durur (bot sırasına göre biraz açılır). `PLAYER_SPACING.minDist`'ten
    * büyük kalmalı: altında bot durduğu yerden insanı iter, insan bekledikçe kayar.
    */
