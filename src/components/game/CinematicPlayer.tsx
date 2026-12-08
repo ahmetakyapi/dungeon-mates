@@ -1,20 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useCoarsePointer } from './useCoarsePointer';
 import { Button } from './ui';
 import { CinemaAmbienceLayer } from '@/game/cinema/CinemaAmbience';
 import { CINEMA_ACTORS, CLASS_LORE, CLASS_STATS } from '../../../shared/types';
-import type { CinemaActorId, CinemaAmbience, CinemaCastSlot, CinemaFilm, CinemaSpeaker, PlayerClass } from '../../../shared/types';
+import { cinemaBeats, cinemaPlainText } from '../../../shared/lore';
+import type { CinemaActorId, CinemaAmbience, CinemaCastSlot, CinemaFilm, CinemaLine, CinemaSpeaker, PlayerClass } from '../../../shared/types';
 
 /**
  * Ara sahneler kısa film gibi: boyama arka plan yavaşça yaklaşır (Ken Burns)
  * ve renk tonu planın duygusunu taşır, boyama karakterler sahnede durur ve
  * konuşan öne çıkar (diğerleri kararır, odak dışı kalır), ad levhalı altyazı
  * kutusunda satır yazılır (seslendirme yok; satır okuma süresince durur). Anlatıcı satırları kutusuz, sinema
- * altyazısı. Üstte kor, toz, kül ya da yıldız (CinemaAmbience), satırla gelen
- * parlama ve sarsıntı. Metin: shared/lore.ts (PROLOGUE_FILM, EPILOGUE_FILM).
+ * altyazısı. Üstte kor, toz, kül ya da yıldız (CinemaAmbience). Satır vuruşları
+ * (`CinemaBeat`): parlama, sarsıntı, gürleme, kameranın yaklaşması, tek ışığa
+ * karartma, kor fırtınası ve karakterin üstünde yükselen alev; `**…**` arası
+ * vurgulu söz. Metin: shared/lore.ts (PROLOGUE_FILM, EPILOGUE_FILM…).
  *
  * Tıkla / Boşluk: satırı bitir, sonra sonraki satır. Esc / düğme: filmi geç.
  */
@@ -35,11 +38,52 @@ const READ_CHAR_MS = 52;
 const HOLD_MS = 850;
 const AUTO_SKIP_MS = 240000;
 const KEN_BURNS_S = 28;
-/** Sarsıntı: kamera kısa, sönen bir titreme. */
+/** Sarsıntı: kamera kısa, sönen bir titreme; gürleme: uzun, derinden, ince. */
 const STAGE_MOVES = {
   still: { x: 0, y: 0 },
   shake: { x: [0, -8, 8, -6, 6, -3, 3, 0], y: [0, 4, -4, 3, -2, 1, 0, 0], transition: { duration: 0.75, ease: 'easeOut' as const } },
+  rumble: {
+    x: [0, -2, 3, -3, 2, -3, 3, -2, 2, -1, 1, 0],
+    y: [0, 2, -1, 2, -2, 1, -2, 2, -1, 1, 0, 0],
+    transition: { duration: 1.8, ease: 'linear' as const },
+  },
 };
+/** Kamera yaklaşması: konuşana doğru (s), satır boyunca. */
+const PUSH_SCALE = 1.1;
+const PUSH_S = 3.2;
+/** Alev satırında hedefin görselinin kapladığı pay (kutu karedir, görsel daha dar). */
+const BURN_W = 0.42;
+const BURN_H = 0.82;
+/** Alevin tabanı kutunun dibinden bu kadar yukarıda: ayak altyazı kutusunun ardında kalır, alev gövdeyi sarar. */
+const BURN_BASE = 0.12;
+
+type Move = 'shake' | 'rumble';
+type Seg = { text: string; em: boolean };
+
+/** `**…**` işaretli satırı parçalara böler (işaretler ekranda görünmez). */
+function parseEm(text: string): Seg[] {
+  const out: Seg[] = [];
+  const parts = text.split('**');
+  for (let i = 0; i < parts.length; i++) if (parts[i].length > 0) out.push({ text: parts[i], em: i % 2 === 1 });
+  return out;
+}
+
+/** Parçaların [from, to) aralığını çizer; vurgulu parça parlak. */
+function renderSegs(segs: readonly Seg[], from: number, to: number): ReactNode[] {
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    const a = Math.max(from, at);
+    const b = Math.min(to, at + seg.text.length);
+    if (b > a) {
+      const piece = seg.text.slice(a - at, b - at);
+      out.push(seg.em ? <strong key={i} className="cin-em">{piece}</strong> : <span key={i}>{piece}</span>);
+    }
+    at += seg.text.length;
+  }
+  return out;
+}
 
 const ART = '/art/cinema';
 /** Uzaktaki ışık (yıldız, küre, toz) karakterlerin arkasında; kor, kül ve ateş önünde. */
@@ -99,11 +143,15 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
   const [fading, setFading] = useState(true);
   const [showTitle, setShowTitle] = useState(true);
   const [finished, setFinished] = useState(false);
-  const [beat, setBeat] = useState<{ kind: 'flash' | 'shake'; n: number } | null>(null);
+  const [move, setMove] = useState<Move | null>(null);
+  const [flash, setFlash] = useState<number | null>(null);
   const lineStart = useRef(0);
   const doneRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fxCanvasRef = useRef<HTMLCanvasElement>(null);
   const ambRef = useRef<CinemaAmbienceLayer | null>(null);
+  /** Sahnedeki karakter kutuları (alevin konumu için), anahtar `${plan}-${karakter}`. */
+  const actorEls = useRef(new Map<string, HTMLDivElement>());
 
   const leadCls: PlayerClass = lead?.cls ?? party?.[0] ?? 'warrior';
   const partyList = useMemo(() => {
@@ -147,6 +195,28 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
 
   const speakerActor = (who: CinemaSpeaker): CinemaActorId | 'narrator' => (who === 'lead' ? leadCls : who);
   const speaking = cur ? speakerActor(cur.who) : null;
+  const segs = useMemo(() => (cur ? parseEm(cur.text) : []), [cur]);
+  const plainLen = useMemo(() => (cur ? cinemaPlainText(cur.text).length : 0), [cur]);
+  const beats = cur ? cinemaBeats(cur) : null;
+  const pushing = !!beats && beats.includes('push') && !reduced;
+  const darkening = !!beats && beats.includes('dark');
+  const burningLine = !!beats && beats.includes('fire');
+
+  // Alevin yandığı karakterler: `at` (party → seferin kahramanları), yoksa konuşan.
+  const fireTargets = useCallback((l: CinemaLine): CinemaActorId[] => {
+    if (l.at === 'party') return partyList.slice();
+    if (l.at === 'lead') return [leadCls];
+    if (l.at) return [l.at];
+    if (l.who === 'narrator') return [];
+    return [l.who === 'lead' ? leadCls : l.who];
+  }, [partyList, leadCls]);
+  const burning = useMemo(() => (cur && burningLine ? new Set<CinemaActorId>(fireTargets(cur)) : null), [cur, burningLine, fireTargets]);
+  // Kameranın yaklaştığı ve tek ışığın düştüğü yer: konuşan (anlatıcıda hedef ya da orta).
+  const focusX = (() => {
+    const target = speaking && speaking !== 'narrator' ? speaking : cur?.at && cur.at !== 'party' ? (cur.at === 'lead' ? leadCls : cur.at) : null;
+    const slot = target ? slots.find((x) => x.actor === target) : undefined;
+    return slot ? slot.x : 50;
+  })();
 
   const finish = useCallback(() => {
     if (doneRef.current) return;
@@ -190,32 +260,53 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
     return () => window.clearTimeout(t);
   }, [finish]);
 
-  // Yeni satır: yaz, söyle, vuruşu çal.
+  // Yeni satır: yaz, vuruşu çal.
   useEffect(() => {
+    const now = performance.now();
+    const amb = ambRef.current;
+    // Önceki satırın alevi yavaşça söner (plan arasında da).
+    amb?.quench(now);
     if (!cur) return;
-    lineStart.current = performance.now();
+    lineStart.current = now;
     // Anlatıcı satırı yazılmaz, bütün olarak belirir (ortalı altyazıda yazı makinesi kayar).
-    setTyped(reduced || cur.who === 'narrator' ? cur.text.length : 0);
+    setTyped(reduced || cur.who === 'narrator' ? cinemaPlainText(cur.text).length : 0);
     // Seslendirme yok (8 Ara 2026, sahibi): satır okuma süresince durur.
-    if (cur.beat) {
-      setBeat((b) => ({ kind: cur.beat!, n: (b?.n ?? 0) + 1 }));
-      if (cur.beat === 'flash') ambRef.current?.pulse(performance.now());
+    const list = cinemaBeats(cur);
+    if (list.includes('rumble') && !reduced) setMove('rumble');
+    else if (list.includes('shake') && !reduced) setMove('shake');
+    if (list.includes('flash')) { setFlash((n) => (n ?? 0) + 1); amb?.pulse(now); }
+    const canvas = fxCanvasRef.current;
+    if (!amb || !canvas) return;
+    const box = canvas.getBoundingClientRect();
+    const k = box.width > 0 ? canvas.width / box.width : 1;
+    if (list.includes('ember')) amb.storm(canvas.height * 0.92, now);
+    if (list.includes('fire')) {
+      let lit = 0;
+      for (const a of fireTargets(cur)) {
+        const el = actorEls.current.get(`${def.id}-${a}`);
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        amb.burn((r.left + r.width / 2 - box.left) * k, (r.bottom - box.top - r.height * BURN_BASE) * k, r.width * BURN_W * k, r.height * BURN_H * k, now);
+        lit++;
+      }
+      // Hedef sahnede değilse (anlatıcı): alev sahnenin dibinden yükselir.
+      if (lit === 0) amb.burn(canvas.width / 2, canvas.height * 0.97, canvas.width * 0.92, canvas.height * 0.24, now);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shot, line]);
 
   // Yazı makinesi.
   useEffect(() => {
-    if (!cur || typed >= cur.text.length) return;
-    const id = window.setTimeout(() => setTyped((n) => Math.min(cur.text.length, n + 1)), TYPE_MS);
+    if (!cur || typed >= plainLen) return;
+    const id = window.setTimeout(() => setTyped((n) => Math.min(plainLen, n + 1)), TYPE_MS);
     return () => window.clearTimeout(id);
-  }, [cur, typed]);
+  }, [cur, typed, plainLen]);
 
   const advance = useCallback(() => {
     if (doneRef.current) return;
     if (finished) { finish(); return; }
     if (!cur) return;
-    if (typed < cur.text.length) { setTyped(cur.text.length); return; }
+    if (typed < plainLen) { setTyped(plainLen); return; }
     if (line < def.lines.length - 1) { setLine(line + 1); return; }
     if (shot >= shots.length - 1) { setFinished(true); return; }
     setFading(true);
@@ -226,16 +317,16 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
       setFading(false);
       window.setTimeout(() => { if (!doneRef.current) setLine((l) => (l === -1 ? 0 : l)); }, PREROLL_MS);
     }, CUT_MS);
-  }, [finished, finish, cur, typed, line, def, shot, shots.length]);
+  }, [finished, finish, cur, typed, plainLen, line, def, shot, shots.length]);
 
   // Kendiliğinden ilerleme: satır yazıldı ve söylendi (ya da okunacak kadar durdu).
   useEffect(() => {
-    if (!cur || finished || typed < cur.text.length) return;
+    if (!cur || finished || typed < plainLen) return;
     const elapsed = performance.now() - lineStart.current;
-    const wait = Math.max(HOLD_MS, READ_BASE_MS + cur.text.length * READ_CHAR_MS - elapsed);
+    const wait = Math.max(HOLD_MS, READ_BASE_MS + plainLen * READ_CHAR_MS - elapsed);
     const id = window.setTimeout(advance, wait);
     return () => window.clearTimeout(id);
-  }, [cur, typed, finished, advance]);
+  }, [cur, typed, plainLen, finished, advance]);
 
   // Tuşlar (yakalama evresinde: sohbet ve duraklatma menüsü görmesin).
   useEffect(() => {
@@ -250,9 +341,10 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
   // Atmosfer tuvali: film açıkken kendi karesi.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const fxCanvas = fxCanvasRef.current;
+    if (!canvas || !fxCanvas) return;
     let layer: CinemaAmbienceLayer;
-    try { layer = new CinemaAmbienceLayer(canvas); } catch { return; }
+    try { layer = new CinemaAmbienceLayer(canvas, fxCanvas); } catch { return; }
     ambRef.current = layer;
     const fit = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -270,6 +362,7 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', fit); ambRef.current = null; };
   }, [shots]);
   useEffect(() => { ambRef.current?.set(def.ambience, performance.now()); }, [def]);
+  useEffect(() => { ambRef.current?.setReduced(reduced); }, [reduced]);
 
 
   const narrator = speaking === 'narrator';
@@ -286,8 +379,7 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
     const a = CINEMA_ACTORS[speaking];
     return { name: a.name, title: a.title, color: ACCENT[speaking] ?? '#f0c05a' };
   })();
-  const text = cur ? cur.text.slice(0, typed) : '';
-  const typing = !!cur && typed < cur.text.length;
+  const typing = !!cur && typed < plainLen;
   const kbDir = shot % 2 === 0 ? 1 : -1;
 
   return (
@@ -305,9 +397,16 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
       <motion.div
         className="cin-stage"
         variants={STAGE_MOVES}
-        animate={beat?.kind === 'shake' && !reduced ? 'shake' : 'still'}
-        onAnimationComplete={(v) => { if (v === 'shake') setBeat(null); }}
+        animate={move && !reduced ? move : 'still'}
+        onAnimationComplete={(v) => { if (v === 'shake' || v === 'rumble') setMove(null); }}
       >
+       {/* Kamera: vuruşla konuşana doğru yavaşça yaklaşır (arka plan ve renk tonu) */}
+       <motion.div
+        className="cin-cam"
+        style={{ transformOrigin: `${focusX}% 62%` }}
+        animate={{ scale: pushing ? PUSH_SCALE : 1 }}
+        transition={{ duration: pushing ? PUSH_S : 1.4, ease: EASE }}
+       >
         {/* Arka plan: yavaş yaklaşma ve planın renk tonu */}
         <motion.img
           key={`bg-${def.id}`}
@@ -321,9 +420,16 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
           transition={{ duration: KEN_BURNS_S, ease: 'linear' }}
         />
         <div className="cin-grade" data-grade={def.grade} aria-hidden />
+       </motion.div>
 
-        {/* Karakterler */}
-        <div className="cin-cast" data-n={slots.length}>
+        {/* Karakterler (kamerayla birlikte yaklaşır; atmosfer tuvali arka planla aralarında kalır) */}
+        <motion.div
+          className="cin-cast"
+          data-n={slots.length}
+          style={{ transformOrigin: `${focusX}% 62%` }}
+          animate={{ scale: pushing ? PUSH_SCALE : 1 }}
+          transition={{ duration: pushing ? PUSH_S : 1.4, ease: EASE }}
+        >
           <AnimatePresence>
             {slots.map((s, i) => {
               if (!visible(s.actor)) return null;
@@ -333,7 +439,9 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
               return (
                 <motion.div
                   key={s.key}
+                  ref={(el: HTMLDivElement | null) => { if (el) actorEls.current.set(s.key, el); else actorEls.current.delete(s.key); }}
                   className="cin-actor"
+                  data-burn={burning?.has(s.actor) ? '' : undefined}
                   data-back={s.back ? '' : undefined}
                   data-silhouette={s.actor === 'gatekeeper' ? '' : undefined}
                   data-echo={def.echoes?.includes(s.actor) ? '' : undefined}
@@ -367,10 +475,21 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
               );
             })}
           </AnimatePresence>
-        </div>
+        </motion.div>
+        {/* Atmosfer sahnenin içinde: sarsıntıda da arka planla karakterlerin arasındaki yerini korur */}
+        <canvas ref={canvasRef} className="cin-amb" data-under={UNDER_CAST.has(def.ambience) ? '' : undefined} aria-hidden />
       </motion.div>
 
-      <canvas ref={canvasRef} className="cin-amb" data-under={UNDER_CAST.has(def.ambience) ? '' : undefined} aria-hidden />
+      {/* Tek ışık: ekran kararır, yalnız konuşanın üstünde ışık kalır */}
+      <motion.div
+        className="cin-dark"
+        aria-hidden
+        style={{ ['--fx' as string]: `${focusX}%` }}
+        initial={false}
+        animate={{ opacity: darkening ? 1 : 0 }}
+        transition={{ duration: darkening ? (reduced ? 0.6 : 1.1) : 0.9, ease: EASE }}
+      />
+      <canvas ref={fxCanvasRef} className="cin-fx" aria-hidden />
       <div className="cin-vignette" aria-hidden />
       <div className="cin-grain" aria-hidden />
 
@@ -420,12 +539,13 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
               <motion.p
                 key={`${def.id}-${line}`}
                 className="cin-narr"
+                data-fire={burningLine ? '' : undefined}
                 initial={{ opacity: 0, y: reduced ? 0 : 8, filter: reduced ? 'none' : 'blur(4px)' }}
                 animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                 exit={{ opacity: 0, transition: { duration: 0.25 } }}
                 transition={{ duration: 0.9, ease: EASE }}
               >
-                {cur.text}
+                {renderSegs(segs, 0, plainLen)}
               </motion.p>
             ) : (
               <motion.div
@@ -443,8 +563,8 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
                     <span className="cin-plate-title">{plate.title}</span>
                   </p>
                 )}
-                <p className="cin-line">
-                  {text}<span className="cin-ghost" aria-hidden>{cur.text.slice(typed)}</span>
+                <p className="cin-line" data-fire={burningLine ? '' : undefined}>
+                  {renderSegs(segs, 0, typed)}<span className="cin-ghost" aria-hidden>{renderSegs(segs, typed, plainLen)}</span>
                   {!typing && <span className="cin-caret" aria-hidden />}
                 </p>
               </motion.div>
@@ -473,7 +593,7 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
       <div className="cin-strip" aria-hidden>
         {shots.map((s, i) => (
           <span key={s.id} data-s={i < shot || (i === shot && finished) ? 'done' : i === shot ? 'here' : undefined}>
-            {i === shot && !finished && <i style={{ transform: `scaleX(${line < 0 ? 0 : (line + (cur ? typed / Math.max(1, cur.text.length) : 0)) / def.lines.length})` }} />}
+            {i === shot && !finished && <i style={{ transform: `scaleX(${line < 0 ? 0 : (line + (cur ? typed / Math.max(1, plainLen) : 0)) / def.lines.length})` }} />}
           </span>
         ))}
       </div>
@@ -483,15 +603,15 @@ export function CinematicPlayer({ film, lead, party, finishLabel, skipLabel = 'F
 
       {/* Parlama */}
       <AnimatePresence>
-        {beat?.kind === 'flash' && (
+        {flash !== null && (
           <motion.div
-            key={`f${beat.n}`}
+            key={`f${flash}`}
             className="cin-flash"
             aria-hidden
             initial={{ opacity: 0 }}
             animate={{ opacity: [0, reduced ? 0.25 : 0.85, 0] }}
             transition={{ duration: 1.1, times: [0, 0.12, 1] }}
-            onAnimationComplete={() => setBeat(null)}
+            onAnimationComplete={() => setFlash(null)}
           />
         )}
       </AnimatePresence>

@@ -27,7 +27,8 @@ import { existsSync } from 'node:fs';
 import { STORY_BOSS_BY_FLOOR } from '../shared/bosses';
 import { STORY_FLOORS } from '../shared/modes';
 import { join } from 'node:path';
-import { ACT_FILMS, FINAL_BOSS_FILM, FINAL_BOSS_TYPE, CINEMA_ACTORS, EPILOGUE_FILM, EPILOGUE_FILM_SOLO, PROLOGUE_FILM, epilogueFilmFor, type CinemaFilm } from '../shared/lore';
+import { ACT_FILMS, FINAL_BOSS_FILM, FINAL_BOSS_TYPE, CINEMA_ACTORS, CINEMA_BEATS, EPILOGUE_FILM, EPILOGUE_FILM_SOLO, PROLOGUE_FILM, cinemaBeats, cinemaPlainText, epilogueFilmFor, type CinemaFilm } from '../shared/lore';
+import * as LORE from '../shared/lore';
 
 const broadcasts: Array<{ event: string; data: unknown }> = [];
 const io: Server = Object.assign(Object.create(null), {
@@ -331,14 +332,52 @@ section('Ara sahne filmleri');
         if (l.who === 'narrator') continue;
         if (l.who === 'lead') { if (!hasHeroSlot) bad++; continue; }
         if (!shot.cast.includes(l.who) && !(hasHeroSlot && heroes.has(l.who))) bad++;
-        if (l.text.length > 110 || /^["“]/.test(l.text)) bad++;
+        if (cinemaPlainText(l.text).length > 110 || /^["“]/.test(cinemaPlainText(l.text))) bad++;
       }
       for (const late of shot.late ?? []) if (!shot.lines.some((l) => l.who === late)) bad++;
     }
     check(`${name}: her satırın konuşanı sahnede, satırlar kısa`, bad === 0, String(bad));
     check(`${name}: bütün arka plan ve karakter görselleri var`, missing === 0, String(missing));
     check(`${name}: boş plan yok, başlık ve alt başlık dolu`, empty === 0 && film.title.length > 0 && film.subtitle.length > 0);
+
+    // Vuruşlar ve vurgu.
+    let badBeat = 0; let badTarget = 0; let badEm = 0; let unlit = 0; let fires = 0; let narrLong = 0;
+    for (const shot of film.shots) {
+      const hasHeroSlot = shot.cast.includes('lead') || shot.cast.includes('party');
+      for (const l of shot.lines) {
+        const list = cinemaBeats(l);
+        if (list.length > 3 || new Set(list).size !== list.length || list.some((b) => !CINEMA_BEATS.includes(b))) badBeat++;
+        // Bir satırda tek kamera sarsıntısı: kısa (shake) ya da uzun (rumble).
+        if (list.includes('shake') && list.includes('rumble')) badBeat++;
+        if (list.includes('fire')) fires++;
+        // Alevin hedefi sahnede durur; hedef yalnız alevli satırda yazılır.
+        if (l.at) {
+          if (!list.includes('fire')) badTarget++;
+          const onStage = l.at === 'party' || l.at === 'lead' ? hasHeroSlot : shot.cast.includes(l.at) || (hasHeroSlot && heroes.has(l.at));
+          if (!onStage) badTarget++;
+        }
+        // Vurgu işaretleri çift, boş vurgu yok.
+        const marks = l.text.split('**').length - 1;
+        if (marks % 2 !== 0 || l.text.includes('****')) badEm++;
+        // Biri yanıyorsa ya da yakılmak isteniyorsa alev görünür.
+        if (/yan(ıyor|arak)|yaksın|yakıyor/i.test(cinemaPlainText(l.text)) && !list.includes('fire') && !list.includes('ember')) unlit++;
+        if (l.who === 'narrator' && cinemaPlainText(l.text).length > 110) narrLong++;
+      }
+    }
+    check(`${name}: vuruşlar tanımlı, satır başına en çok üç ve tek sarsıntı`, badBeat === 0, String(badBeat));
+    check(`${name}: alev hedefi sahnede ve yalnız alevli satırda`, badTarget === 0, String(badTarget));
+    check(`${name}: vurgu işaretleri (**) çift ve dolu`, badEm === 0, String(badEm));
+    check(`${name}: yanan / yakılan satırda alev ya da kor var`, unlit === 0, String(unlit));
+    check(`${name}: anlatıcı satırı da kısa (işaretsiz en çok 110)`, narrLong === 0, String(narrLong));
+    if (film === PROLOGUE_FILM || film === FINAL_BOSS_FILM || film === EPILOGUE_FILM || film === EPILOGUE_FILM_SOLO) {
+      check(`${name}: ateşin el değiştirdiği filmde alev görünür`, fires > 0, String(fires));
+    }
   }
+  check('vuruş türleri: parlama, sarsıntı, gürleme, yaklaşma, karartma, kor, alev', CINEMA_BEATS.length === 7 && ['flash', 'shake', 'rumble', 'push', 'dark', 'ember', 'fire'].every((b) => (CINEMA_BEATS as readonly string[]).includes(b)));
+  check('vurgu işareti ekranda görünmez', cinemaPlainText('Ve **Ateş-i Kadim** sönüyordu.') === 'Ve Ateş-i Kadim sönüyordu.');
+  const loreText = JSON.stringify(Object.values(LORE));
+  check('anlatıda eski adlar yok (Mor\'Khan, İlk Ateş)', !/Mor'?Khan|İlk Ateş/i.test(loreText));
+  check('vurgu işareti yalnız filmlerde (başka ekran işareti çizmez)', JSON.stringify([LORE.FLOOR_LORE, LORE.BOSS_LORE, LORE.MINI_BOSS_LORE, LORE.LORE_PAGES, LORE.ACTS, LORE.PROLOGUE, LORE.EPILOGUE, LORE.EPILOGUE_SOLO, LORE.MERCHANT_LINES, LORE.BOSS_FIGHT_LINES, LORE.BOSS_LAST_STAND_LINES]).indexOf('**') < 0);
   check('her karakterin ad levhası var', (['karanmir', 'morvena', 'selvira', 'priest', 'arin', 'gatekeeper'] as const).every((a) => CINEMA_ACTORS[a].name.length > 0));
   check('perde filmi yalnız perde başlarında (II, III)', !ACT_FILMS[1] && !!ACT_FILMS[2] && !!ACT_FILMS[3]);
   check('final filmi hikâyenin son boss\'u için', STORY_BOSS_BY_FLOOR[STORY_FLOORS] === FINAL_BOSS_TYPE, String(STORY_BOSS_BY_FLOOR[STORY_FLOORS]));

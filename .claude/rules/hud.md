@@ -178,8 +178,18 @@ kadro, `late` geç gelen, satırlar `{ who, text, beat }`; `lead` oyuncunun kahr
 üstünde durur, nefes alır, görsel sahnedeki yere göre aynalanır (`FACES_LEFT`); konuşan öne çıkar ve konuşurken sallanır, diğerleri
 kararır ve odak dışı kalır; Kapı Bekçisi siluet. Karakter satırı ad levhalı kutuda yazı makinesiyle (yazılmamış kısım yer tutar),
 anlatıcı satırı kutusuz ortalı altyazı, bütün hâliyle. Atmosfer tuvali (`game/cinema/CinemaAmbience.ts`, sabit havuz, kendi rAF'ı
-yalnız film açıkken): kor/kül/ateş karakterlerin önünde, yıldız/küre/toz arkasında. Satır vuruşları: parlama (`flash`), sahne
-sarsıntısı (`shake`). Satır yazılınca okuma süresi kadar durup kendiliğinden ilerler (seslendirme yok, 8 Ara 2026; plan arası karartma kısa: 420 ms kararır, 700 ms açılır); tık/Boşluk önce satırı bitirir sonra
+yalnız film açıkken): kor/kül/ateş karakterlerin önünde, yıldız/küre/toz arkasında (tuval sahnenin içinde: sarsıntıda da yeri
+değişmez). **Satır vuruşları** (`CinemaBeat`, 8 Ara 2026; sahibi: "karakter yanacaksa alev falan da gözükmeli, gerçek bir sanat filmi
+gibi"): `beat` tek vuruş ya da en çok üç vuruşluk dizi — parlama (`flash`), kısa sarsıntı (`shake`), uzun gürleme (`rumble`, sahnede
+tek sarsıntı), kamera yaklaşması (`push`: arka plan ve kadro konuşana doğru ×1,1, 3,2 sn), tek ışık (`dark`: ekran kararır, konuşanın
+ya da `at` hedefinin üstünde dar bir ışık kalır, `.cin-dark`), kor fırtınası (`ember`: ekranın dibinden kıvılcım) ve alev (`fire`:
+`at` hedefinin — yoksa konuşanın; `party` bütün kahramanlar — kutusunun gövdesinde yükselen alev dilleri, kıvılcım, ince duman ve
+titreyen hale; hedef yoksa sahnenin dibinden; yanan karakterin kenarı kor gibi parlar `data-burn`). Alev ayrı tuvalde karakterlerin
+önünde (`.cin-fx`, `CinemaAmbienceLayer.burn/storm/quench`): sabit 420'lik parçacık ve 6'lık kaynak havuzu, alev/hale lekeleri
+kurulumda pişer (karede gradyan ve bellek yok); satır değişince alev 0,7 sn'de söner. Satırda `**…**` vurgulu söz: parlak altın
+(`.cin-em`), alevli satırda kor gibi titrer; yazı makinesi işaretsiz harfleri sayar (`cinemaPlainText`), başka ekranlarda işaret
+yazılmaz. Azaltılmış harekette sarsıntı/gürleme/yaklaşma yok, alev seyrek ve sakin, titreşimler durur. Hangi satırda hangi vuruş:
+`lore.ts`; "yanıyor / yakıyor / yaksın / yanarak" geçen satırda alev ya da kor zorunlu (`check:floors`). Satır yazılınca okuma süresi kadar durup kendiliğinden ilerler (seslendirme yok, 8 Ara 2026; plan arası karartma kısa: 420 ms kararır, 700 ms açılır); tık/Boşluk önce satırı bitirir sonra
 geçer, Esc/"Filmi Geç" atlar, son planda düğme. Dikey telefonda karakterler kutunun üstüne çıkar, yatayda ince letterbox ve kutu.
 Önsöz (`PrologueCinematic`) tek kişide "Hazırım" ile sefer başlarken (dünya durur), co-op'ta lobide açılır (`modeParam === 'solo'` — `isSolo` sunucu yanıtına
 dek yanlış). **Sonsöz** (`EpilogueCinematic`): hikâyeyle biten modlarda (`STORY_ENDING_MODES`, `modes.ts`) zaferde, sonuç

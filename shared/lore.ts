@@ -1,29 +1,31 @@
 // ==========================================
 // Dungeon Mates — Zephara Anlatısı
 //
-// Hikâye dokuz ayrı dosyaya dağılmıştı: prolog kendi metnini, kat geçişi kendi
-// metnini, dükkân kendi diyaloğunu taşıyordu ve hiçbiri diğerini bilmiyordu.
-// İki isim çoktan ayrılmıştı bile — anlatı boyunca kral "Karanmir"ken can
-// çubuğunda "Kral Mor'Khan" yazıyordu. Tek kaynak burası.
+// Anlatının tek kaynağı burası: önsöz, kat geçişi, dükkân, boss girişi ve
+// sonsöz aynı metni okur. Eskiden her ekran kendi metnini taşıyordu ve
+// adlar birbirinden ayrılmıştı; o yüzden adı ya da olayı burada değiştir.
 //
 // Anlatının şekli
 //
-// Oyuncuya söylenen şey: aşağıda lanetli bir kral var, onu öldür.
-// Aşağıda bulduğu şey: kral başarısız olmadı. Başardı.
+// Oyuncuya söylenen: aşağıda lanetli bir kral var, onu durdur.
+// Aşağıda bulduğu: kral başarısız olmadı. Başardı.
 //
-// Kanca: altı yüz yıl sonra Ateş yeniden çağırıyor ve sürgüler açık. Biri
-// onları senin için çekmiş (Kayıp Sayfalar'ın gizemi; cevabı epilogda: tüccar
+// Kanca: altı yüz yıl sonra ateş yeniden çağırıyor ve sürgüler açık. Biri
+// onları senin için çekmiş (Kayıp Sayfalar'ın gizemi; cevabı sonsözde: tüccar
 // Arin, sürgüleri altı yüz yıl önce çeken kapı bekçisi).
 // Bedel: taşıyıcısı tükenen ateş ya söner ya da yukarı taşar.
-// Her boss krala ve Ateş'e bağlı bir insan: zinciri döken usta (Dorvan), kapıları
+// Her boss krala ve ateşe bağlı bir insan: zinciri döken usta (Dorvan), kapıları
 // mühürleyen kraliçe (Selvira), kaçanları taşa çeviren bahçıvan (Miran),
 // ateşi babasından almaya kalkan oğul (Kael). Kralın reddettiği tek şey
-// yükü paylaşmaktı; takımın yaptığı da tam olarak bu (epilog).
+// yükü paylaşmaktı; takımın sonunda yaptığı da bu (sonsöz).
 //
-// Ateş-i Kadim sönüyordu; Karanmir onu kendine bağladı ve hâlâ yanıyor olmasının
-// bedeli şehir oldu. Yani zindanın dibindeki şey bir canavar değil, altı yüz
-// yıldır sönmeyi reddeden bir adam. Onu öldürmek Ateş'i söndürür — biri yerine
+// Ateş-i Kadim sönüyordu; Karanmir onu kendine bağladı ve ateşin hâlâ yanmasının
+// bedeli şehir oldu. Zindanın dibindeki şey bir canavar değil, altı yüz
+// yıldır sönmeyi reddeden bir adam. Onu öldürmek ateşi söndürür; biri yerine
 // geçmezse. Oyuncunun indiği şey bir infaz değil, bir devir teslim.
+//
+// Yazım: "Ateş-i Kadim" özel ad; kısaca anılınca küçük harfle "ateş"
+// (cümle başı dışında). Perde adı "Ateşin Kalbi", kesmesiz.
 //
 // Her katın kendi açığa çıkışı var (`reveal`), böylece inmek yalnızca zorlaşmak
 // değil, öğrenmek de oluyor.
@@ -55,13 +57,13 @@ export const ACTS: readonly Act[] = [
   {
     id: 2, roman: 'Perde II', name: 'Derinlikler',
     question: 'Neden hâlâ kimse çıkmadı?',
-    opening: 'Selvira\'nın yedi kapısı. Ağlar canavarları değil, aşağıdaki ateşi tutuyor.',
+    opening: 'Selvira\'nın yedi kapısı. Ağlar canavarları tutmuyor; aşağıdaki ateşi tutuyor.',
     floors: [5, 6, 7],
   },
   {
     id: 3, roman: 'Perde III', name: 'Ateşin Kalbi',
     question: 'Kral canavar mı, yoksa kilit mi?',
-    opening: 'Lav yukarıdan, taht salonundan akıyor. Ateş hâlâ yanıyor ve taşıyanı da yakıyor.',
+    opening: 'Lav aşağıdan, taht salonundan yükseliyor. Ateş hâlâ yanıyor. Taşıyanı da yakarak.',
     floors: [8, 9, 10],
   },
 ];
@@ -81,62 +83,62 @@ export type FloorLore = {
 export const FLOOR_LORE: Readonly<Record<number, FloorLore>> = {
   1: {
     name: 'Yıkık Kapılar',
-    lore: 'Zephara\'nın kapıları içeriden sürgülenmiş. Kimse girmesin diye değil, kimse çıkmasın diye.',
-    reveal: 'Sürgüler içeriden çekilmiş. Bunu yapan biri, kendini de içeride bıraktığını biliyordu.',
+    lore: 'Zephara\'nın kapıları altı yüz yıldır kapalı. Bu gece aralık duruyor.',
+    reveal: 'Sürgüler içeriden çekilmiş. Onları çeken, kendini de içeride bıraktığını biliyordu.',
     icon: '🚪',
   },
   2: {
     name: 'Sessiz Sokaklar',
     lore: 'Evler boş, sofralar kurulu. İskeletler hâlâ nöbet yerlerinde duruyor.',
-    reveal: 'Nöbetçiler kaçmamış. Altı yüz yıldır aynı köşeleri tutuyorlar, çünkü kimse onlara "bitti" demedi.',
+    reveal: 'Nöbetçiler kaçmamış. Altı yüz yıldır aynı köşeyi tutuyorlar. Kimse onlara "bitti" demedi.',
     icon: '🏚️',
   },
   3: {
     name: 'Demircinin Ocağı',
-    lore: 'Dökümhaneler soğumuş. Çekiç sesleri kesileli çok olmuş, ama ocak hâlâ sıcak.',
-    reveal: 'Son döküm bir silah değildi. Bir zincirdi ve kralın kendi bileğine göre ölçülmüştü. Dorvan onu kimse kırmasın diye hâlâ bekliyor.',
+    lore: 'Dökümhaneler soğumuş, çekiçler susmuş. Yalnız bir ocak hâlâ sıcak.',
+    reveal: 'Son döküm bir silah değildi. Bir zincirdi, kralın kendi bileğine göre ölçülmüş. Dorvan, kimse kırmasın diye hâlâ başında.',
     icon: '🔨',
   },
   4: {
     name: 'Terk Edilmiş Pazar',
     lore: 'Tezgâhlar devrilmiş, altınlar yerde. Kimse eğilip almamış.',
-    reveal: 'Altına kimsenin dokunmaması tesadüf değil. Burada para değerini yitirmeden önce insanlar kendini yitirdi.',
+    reveal: 'Altına kimsenin dokunmaması tesadüf değil. Ateş önce altını ısıttı. Sonra eli tutanı.',
     icon: '⚖️',
   },
   5: {
     name: 'Dokuyucunun Evi',
     lore: 'Selvira\'nın karantina hattı. Ağlar duvar değil, mühür. Bir fısıltı: "Geçmeyin."',
-    reveal: 'Selvira düşman değildi. Aşağıyı yukarıdan ayırmakla görevliydi ve görevini hâlâ bırakmadı. Onu ikna etmenin yolu yoktu; geçmek için yenmek gerekiyordu.',
+    reveal: 'Selvira düşman değildi. Aşağıyı yukarıdan ayırmakla görevliydi ve görevini hâlâ bırakmadı. İkna olmazdı. Geçmenin tek yolu onu yenmekti.',
     icon: '🕸️',
   },
   6: {
     name: 'Yıkık Kütüphane',
-    lore: 'Zephara\'nın bütün bilgisi buradaydı. Şimdi sayfaları yalnızca hayaletler ve raflara kök salmış bir kâtip çeviriyor.',
-    reveal: 'Bağlama ayini yarım kalmamış. Sonuna kadar okunmuş. Son satırın kenarına biri titrek bir elle not düşmüş: "Bedeli ben ödeyeceğim."',
+    lore: 'Zephara\'nın bütün bilgisi buradaydı. Şimdi sayfaları hayaletler ve raflara kök salmış bir kâtip çeviriyor.',
+    reveal: 'Kralın geri getirmediği kitap bağlama ayiniydi. Raftaki kopyanın son satırında titrek bir el: "Bedeli ben ödeyeceğim."',
     icon: '📚',
   },
   7: {
     name: 'Taş Bahçeler',
-    lore: 'Bir zamanlar burada çiçek açardı. Şimdi her şey taş; heykeller kaçarken donup kalmış.',
-    reveal: 'Heykeller aşağı bakmıyor. Hepsi yukarı, kapıya doğru koşuyordu. Taş kesilmeleri lanet değil, merhametti: yayılmadan durduruldular.',
+    lore: 'Burada bir zamanlar çiçek açardı. Şimdi her şey taş. Heykeller koşarken donmuş.',
+    reveal: 'Heykellerin hepsi yukarı, kapıya doğru koşuyor. Taşa dönmeleri lanet değil, merhametti: ateşi yukarı taşımadan durduruldular.',
     icon: '🗿',
   },
   8: {
     name: 'Lav Nehirleri',
-    lore: 'Sıcaklık dayanılmaz. Magmanın arasından tek bir yol geçiyor; ucunda boş bir zırh nöbet tutuyor.',
-    reveal: 'Prens ateşi babasından almaya kalkmış; ateş onu içinden yakmış. Kral o günden sonra yükü kimseye uzatmadı.',
+    lore: 'Sıcak nefes kesiyor. Lavın arasından tek bir yol geçiyor; ucunda boş bir zırh nöbet tutuyor.',
+    reveal: 'Prens ateşi babasından zorla almaya kalkmış; ateş onu içten yakmış. Kral o gün inandı: bu yük kimseye geçmez.',
     icon: '🌋',
   },
   9: {
     name: 'Ruhlar Tapınağı',
-    lore: 'Dualar lanete dönmüş. Rahiplerin ruhları huzur arıyor ve bulamıyor.',
-    reveal: 'Rahipler krala dua etmiyordu. Yükü onunla bölüşmeye gönüllü olmuşlardı ve reddedildiler. Karanmir ateşi kimseyle paylaşmadı.',
+    lore: 'Dualar lanete dönmüş. Rahiplerin ruhları huzur arıyor, bulamıyor.',
+    reveal: 'Rahipler krala dua etmiyordu. Yükü onunla bölüşmeye gönüllüydüler. Karanmir "hayır" dedi ve ateşi kimseyle paylaşmadı.',
     icon: '⛩️',
   },
   10: {
     name: 'Taht Salonu',
-    lore: 'Karanmir burada bekliyor. Altı yüz yıldır, her saniyeyi hatırlayarak.',
-    reveal: 'Ateş sende. Karanmir\'in bıraktığı yerden yanıyor. Şimdi soru şu: onu tek başına mı taşıyacaksın, yoksa bölüşecek misin?',
+    lore: 'Karanmir burada bekliyor. Altı yüz yıldır. Her saniyesini hatırlayarak.',
+    reveal: 'Ateş artık sende, Karanmir\'in bıraktığı yerden yanıyor. Tek soru kaldı: onu yalnız mı taşıyacaksın, bölüşecek misin?',
     icon: '👑',
   },
 };
@@ -158,49 +160,49 @@ export const BOSS_LORE: Readonly<Record<string, BossLore>> = {
   boss_forge_guardian: {
     name: 'Dorvan', title: 'Zinciri Döken Usta', floor: 3,
     intro: [
-      'Soğumuş ocak bir kez daha kızarıyor. Örsün başında dev bir gölge doğruluyor.',
+      'Ocak bir kez daha kızarıyor. Örsün başında dev bir gölge doğruluyor.',
       '"Kralımın zincirini ben döktüm. Kırmaya gelen, önce beni kırar."',
     ],
-    fall: 'Çekiç yere düşüyor. "Zincir... hâlâ sağlam mı?" Altı yüz yıl sonra ocakta ilk sessizlik.',
-    note: 'Ateş-i Kadim\'i krala bağlayan zinciri döken usta. Kimse bir anahtar dökmesin diye ocağın başından ayrılmadı.',
+    fall: 'Çekiç yere düşüyor. "Zincir... hâlâ sağlam mı?" Altı yüz yıl sonra ocak ilk kez soğuyor.',
+    note: 'Ateş-i Kadim\'i krala bağlayan zinciri döken usta. Kimse ona anahtar dökmesin diye ocağın başından ayrılmadı.',
   },
   boss_spider_queen: {
     name: 'Selvira', title: 'Kraliçe, Yedi Kapının Dokuyucusu', floor: 5,
     intro: [
       'Ağlar geriliyor. Karanlıkta sekiz göz birden açılıyor.',
-      '"Geri dönün. Bu ağlar sizi tutmak için değil, aşağıdakini tutmak için."',
+      '"Geri dönün. Bu ağlar sizi tutmak için örülmedi. Aşağıdakini tutmak için."',
     ],
     fall: '"Kapıyı arkanızdan kapatın. Ve ona söyleyin: ben bekledim." Ağlar gevşiyor, karantina bozuluyor.',
-    note: 'Karanmir\'in eşi, şehrin baş mimarı. Ateş yayılınca yedi kapıyı içeriden mühürledi ve kimse kalmadığı hâlde hâlâ açmıyor.',
+    note: 'Karanmir\'in eşi, şehrin baş mimarı. Ateş yayılınca yedi kapıyı içeriden mühürledi. Ardında kimse kalmadı; o yine de açmıyor.',
   },
   boss_stone_warden: {
     name: 'Miran', title: 'Taş Bahçenin Muhafızı', floor: 7,
     intro: [
       'Heykellerden biri başını çeviriyor. Bahçe nefes alıyor.',
-      '"Kaçanları taşa ben çevirdim, ateş onlarla yukarı çıkmasın diye. Sen de kaçacak mısın?"',
+      '"Kaçanları taşa ben çevirdim. Ateş onlarla yukarı çıkmasın diye. Sen de mi kaçacaksın?"',
     ],
     fall: 'Taş kabuk dökülüyor. Altından çıkan yüz bir canavarın değil, yorgun bir bahçıvanın.',
-    note: 'Saray bahçelerinin bekçisi. Ateşi taşıyarak kaçanları merhametle taşa çevirdi; o günden beri bahçeden ayrılmadı.',
+    note: 'Saray bahçelerinin bekçisi. Ateşi üstünde taşıyıp kaçanları merhametle taşa çevirdi; o günden beri bahçeden ayrılmadı.',
   },
   boss_flame_knight: {
     name: 'Kael', title: 'Kralın Oğlu, Boş Zırh', floor: 8,
     intro: [
       'Lav yarılıyor. İçinden kızıl bir zırh yükseliyor; miğferin ardında yüz yok.',
-      '"Ateşi babamdan ben alacaktım. Aldım da. Bak, benden geriye ne kaldı."',
+      '"Ateşi babamdan ben alacaktım. Aldım da. Bak, geriye ne kaldı."',
     ],
-    fall: 'Zırh soğuyor ve parçalarına ayrılıyor. İçi yıllardır boş. Miğferden son bir fısıltı: "Babama iyi bak."',
-    note: 'Karanmir\'in oğlu. Babasını kurtarmak için ateşi kendine çekmeye kalktı; ateş onu içinden yaktı, geriye zırhı kaldı.',
+    fall: 'Zırh soğuyor, parça parça dağılıyor. İçi yıllardır boş. Miğferden son bir fısıltı: "Babama iyi bak."',
+    note: 'Karanmir\'in oğlu. Babasını kurtarmak için ateşi kendine çekmeye kalktı; ateş onu içten yaktı, geriye zırhı kaldı.',
   },
   boss_demon: {
     name: 'Karanmir', title: 'Zephara\'nın Son Kralı', floor: 10,
     intro: [
       'Taht salonu ısınıyor. Işık tahttan değil, üzerinde oturandan geliyor.',
-      '"Sürgüleri açan sen misin? İyi. Biri gelmeliydi."',
-      '"Ateş sönüyordu. Onu kendime bağladım. Şehir bedeli oldu ve ben bunu her gün hatırladım."',
-      '"Şimdi göster bana: onu benden daha iyi taşıyabilir misin?"',
+      '"Demek sürgüler açıldı. İyi. Biri gelmeliydi."',
+      '"Ateş sönüyordu. Onu kendime bağladım. Bedelini şehir ödedi; ben her gününü hatırladım."',
+      '"Göster bakalım: onu benden iyi taşıyabilecek misin?"',
     ],
-    fall: 'Karanmir dizlerinin üstüne çöküyor. Ateş göğsünden sıyrılıp size doğru akıyor.\n"Ağırdır. Tek başına taşıma."',
-    note: 'Ateş-i Kadim\'i sönmesin diye kendi canına bağlayan kral. Altı yüz yıldır yanıyor ve yükü kimseyle bölüşmedi.',
+    fall: 'Karanmir dizlerinin üstüne çöküyor. Ateş göğsünden sıyrılıp sana doğru akıyor.\n"Ağırdır. Tek başına taşıma."',
+    note: 'Ateş-i Kadim\'i sönmesin diye kendi canına bağlayan kral. Altı yüz yıldır yanıyor; yükü kimseyle bölüşmedi.',
   },
 };
 
@@ -218,16 +220,16 @@ export const MINI_BOSS_LORE: Readonly<Record<string, BossLore>> = {
       '"Zephara\'da geçiş bedava değil. Altı yüz yıldır değil."',
     ],
     fall: 'Taç yuvarlanıyor. İçine kazınmış bir mühür: şehrin eski vergi memurluğu.',
-    note: 'Şehir düştüğünde vergi memuruydu. Hâlâ topluyor, artık kimden topladığını bilmeden.',
+    note: 'Şehir düştüğünde vergi memuruydu. Hâlâ topluyor; kimden topladığını artık bilmiyor.',
   },
   boss_hag: {
     name: 'Morvena', title: 'Pazarın Son Falcısı', floor: 4,
     intro: [
       'Devrik tezgâhların arasında tek bir kazan hâlâ kaynıyor.',
-      '"Ateşin söneceğini krala ben söyledim. Sana da söyleyeyim mi, aşağıda ne göreceğini?"',
+      '"Ateşin söneceğini krala ben söyledim. Aşağıda ne göreceğini sana da söyleyeyim mi?"',
     ],
     fall: '"Bu sefer... yanılmış olayım." Kazan soğuyor.',
-    note: 'Ateş-i Kadim\'in söneceğini ilk o gördü ve krala söyledi. Kral ona inandı; felaket de oradan başladı.',
+    note: 'Ateş-i Kadim\'in söneceğini ilk o gördü ve krala söyledi. Kral ona inandı; felaket oradan başladı.',
   },
   boss_spriggan: {
     name: 'Veylin', title: 'Sayfaları Saran Kök', floor: 6,
@@ -236,7 +238,7 @@ export const MINI_BOSS_LORE: Readonly<Record<string, BossLore>> = {
       '"Kral bir kitap ödünç aldı ve geri getirmedi. O gelene kadar kimse bir sayfa daha almayacak."',
     ],
     fall: 'Kökler gevşiyor. Altlarından el değmemiş tek bir defter çıkıyor; kenarında aynı not: "Ödünç süresi: sonsuz."',
-    note: 'Kütüphanenin kâtibiydi; ateşin sızıntısında iç bahçenin fidanıyla birleşti. Kralın götürdüğü kitabı hâlâ bekliyor.',
+    note: 'Kütüphanenin kâtibiydi; ateş sızınca iç bahçenin fidanıyla birleşti. Kralın götürdüğü kitabı hâlâ bekliyor.',
   },
   boss_cinder_dragon: {
     name: 'Vorag', title: 'Kül Ejderi', floor: 9,
@@ -245,7 +247,7 @@ export const MINI_BOSS_LORE: Readonly<Record<string, BossLore>> = {
       '"Rahipler ateşi paylaşmak için yalvardı. Kral duymadı. Ben duydum."',
     ],
     fall: 'Vorag\'ın nefesi sönüyor. Külleri altı yüz yıllık duaların üstüne yağıyor.',
-    note: 'Ateşi kralla bölüşmek isteyen yedi rahibin reddedilen duasından doğdu. Tapınağı yakan o değil, onu ayakta tutan o.',
+    note: 'Ateşi kralla bölüşmek isteyen yedi rahibin reddedilen duasından doğdu. Tapınağı yakan o değil; ayakta tutan o.',
   },
 };
 
@@ -256,18 +258,19 @@ export function bossLore(type: string): BossLore | undefined {
 
 /** Açılış anlatısının kısa hâli (önsözü görmüş oyuncuya hatırlatma). Her satır kendi sahnesi. */
 export const PROLOGUE: readonly string[] = [
-  'Ateş-i Kadim altı yüz yıl Zephara\'yı ısıttı.',
+  'Ateş-i Kadim çağlar boyu Zephara\'yı ısıttı.',
   'Sonra sönmeye başladı.',
-  'Kral Karanmir sönmesine izin vermedi. Ateşi kendi canına bağladı.',
+  'Kral Karanmir buna izin vermedi. Ateşi kendi canına bağladı.',
   'Ateş yanmaya devam etti. Bedelini şehir ödedi.',
   'Kapılar içeriden sürgülendi. Altı yüz yıl kimse inmedi.',
-  'Şimdi Ateş yeniden çağırıyor. Ve sürgüler açık.',
+  'Şimdi ateş yeniden çağırıyor. Ve sürgüler açık.',
 ];
 
-// ── Ara sahneler (önsöz ve sonsöz filmleri) ────────────────────────────────
+// ── Ara sahneler (önsöz, perde, final ve sonsöz filmleri) ──────────────────
 // Kısa film: her plan bir arka plan, bir renk tonu, sahnedeki karakterler ve
-// sırayla konuşulan satırlar. Görüntü ve ses istemcide (CinematicPlayer);
-// kim ne diyor burada.
+// sırayla konuşulan satırlar. Görüntü istemcide (CinematicPlayer); kim ne
+// diyor ve satırın vuruşu burada. Satırda `**…**` arasındaki söz vurgulanır
+// (parlak renkte yazılır; işaretler ekranda görünmez).
 
 /** Filmde görünen ve konuşan karakterler (kahramanlar sınıf adıyla). */
 export type CinemaActorId = 'karanmir' | 'morvena' | 'selvira' | 'priest' | 'arin' | 'gatekeeper' | PlayerClass;
@@ -279,12 +282,45 @@ export type CinemaBackdrop = 'cave' | 'hall' | 'ritual' | 'night' | 'stair';
 export type CinemaGrade = 'ember' | 'warm' | 'blood' | 'teal' | 'night' | 'dawn';
 export type CinemaAmbience = 'embers' | 'dust' | 'orb' | 'fire' | 'ash' | 'stars';
 
+/**
+ * Satırla gelen vuruş (sanat filmi dili):
+ * - `flash`: beyaz-sıcak parlama
+ * - `shake`: kısa, sert sarsıntı
+ * - `rumble`: uzun, derinden gelen titreme (yer gürlüyor)
+ * - `push`: kamera konuşana doğru yavaşça yaklaşır
+ * - `dark`: ekran kararır, konuşanın (anlatıcıda ortanın) üstünde tek ışık kalır
+ * - `ember`: kor fırtınası, ekranın dibinden yükselen kıvılcımlar
+ * - `fire`: hedef karakterin (yoksa konuşanın; anlatıcıda sahnenin dibinin) üstünde yükselen alev
+ */
+export type CinemaBeat = 'flash' | 'shake' | 'rumble' | 'push' | 'dark' | 'ember' | 'fire';
+export const CINEMA_BEATS: readonly CinemaBeat[] = ['flash', 'shake', 'rumble', 'push', 'dark', 'ember', 'fire'];
+
 export type CinemaLine = {
   who: CinemaSpeaker;
+  /** Satır; `**…**` arası vurgulu. */
   text: string;
-  /** Satırla gelen vuruş: beyaz parlama ya da sarsıntı. */
-  beat?: 'flash' | 'shake';
+  /** Satırla gelen vuruş(lar). */
+  beat?: CinemaBeat | readonly CinemaBeat[];
+  /** Alevin (`fire`) yandığı karakter; yoksa konuşan. `party`: seferin bütün kahramanları. */
+  at?: CinemaCastSlot;
 };
+
+const NO_BEATS: readonly CinemaBeat[] = [];
+const ONE_BEAT: Readonly<Record<CinemaBeat, readonly CinemaBeat[]>> = {
+  flash: ['flash'], shake: ['shake'], rumble: ['rumble'], push: ['push'], dark: ['dark'], ember: ['ember'], fire: ['fire'],
+};
+
+/** Satırın vuruşları dizi olarak (bellek ayırmaz). */
+export function cinemaBeats(line: CinemaLine): readonly CinemaBeat[] {
+  const b = line.beat;
+  if (!b) return NO_BEATS;
+  return typeof b === 'string' ? ONE_BEAT[b] : b;
+}
+
+/** Vurgu işaretleri (`**`) çıkarılmış, ekranda okunan metin. */
+export function cinemaPlainText(text: string): string {
+  return text.indexOf('**') < 0 ? text : text.split('**').join('');
+}
 
 export type CinemaShot = {
   id: string;
@@ -315,7 +351,7 @@ export const CINEMA_ACTORS: Readonly<Record<Exclude<CinemaActorId, PlayerClass>,
   selvira: { name: 'Selvira', title: 'Kraliçe, Yedi Kapının Dokuyucusu' },
   priest: { name: 'Başrahip', title: 'Ruhlar Tapınağı' },
   arin: { name: 'Arin', title: 'Merdivenin Tüccarı' },
-  gatekeeper: { name: 'Kapı Bekçisi', title: 'Yedinci Kapı' },
+  gatekeeper: { name: 'Kapı Bekçisi', title: 'Zephara\'nın Kapıları' },
 };
 
 /** Önsöz filminin açılış başlık kartı (film başında, ilk planın üstünde). */
@@ -330,16 +366,18 @@ export const PROLOGUE_FILM: CinemaFilm = {
     {
       id: 'origin', label: 'Altı Yüz Yıl Önce', backdrop: 'cave', grade: 'ember', ambience: 'orb', cast: [],
       lines: [
-        { who: 'narrator', text: 'Altı yüz yıl önce yerin altında bir şehir vardı: Zephara.' },
-        { who: 'narrator', text: 'Güneşi gökte değil, ayaklarının altındaydı: Ateş-i Kadim. Ve sönüyordu.' },
+        { who: 'narrator', text: 'Altı yüz yıl önce, yerin altında bir şehir vardı: **Zephara**.', beat: 'push' },
+        { who: 'narrator', text: 'Güneşi gökte değil, ayaklarının altındaydı: **Ateş-i Kadim**.', beat: 'ember' },
+        { who: 'narrator', text: 'Ve sönüyordu.', beat: 'dark' },
       ],
     },
     {
       id: 'omen', label: 'Taht Salonu · Zephara', backdrop: 'hall', grade: 'warm', ambience: 'dust', cast: ['morvena', 'karanmir'],
       lines: [
-        { who: 'morvena', text: 'Kralım, kartları üç kez açtım. Üçünde de aynı şey çıktı: Ateş sönüyor.' },
+        { who: 'morvena', text: 'Kralım, kartları üç kez açtım. Üçünde de aynısı çıktı.' },
+        { who: 'morvena', text: '**Ateş sönüyor.**', beat: 'push' },
         { who: 'karanmir', text: 'Ne kadar zamanımız var, Morvena?' },
-        { who: 'morvena', text: 'İki yüz yıl. Sonra bu şehirde ne ışık kalacak ne sıcak.' },
+        { who: 'morvena', text: 'İki yüz yıl. Sonra bu şehirde ne ışık kalır ne sıcak.', beat: 'dark' },
       ],
     },
     {
@@ -347,46 +385,46 @@ export const PROLOGUE_FILM: CinemaFilm = {
       lines: [
         { who: 'selvira', text: 'Kapıları kapatalım. Yedisini de ben çizdim; hiçbir şey geçemez.' },
         { who: 'priest', text: 'Yükü bölüşelim, kralım. Biz yedi rahip, ateşi birlikte taşırız.' },
-        { who: 'karanmir', text: 'Hayır. Bölünen ateş, bölünen şehir demektir. Bedeli ben ödeyeceğim.' },
+        { who: 'karanmir', text: 'Hayır. Bölünen ateş, bölünen şehir demektir. **Bedeli ben ödeyeceğim.**', beat: 'push' },
         { who: 'selvira', text: 'Karanmir... Ateş yalnız yakmayı bilir.' },
-        { who: 'karanmir', text: 'O hâlde beni yaksın.' },
+        { who: 'karanmir', text: 'O hâlde **beni** yaksın.', beat: ['dark', 'fire'] },
       ],
     },
     {
       id: 'ritual', label: 'Ateş-i Kadim\'in Çekirdeği', backdrop: 'ritual', grade: 'ember', ambience: 'orb', cast: ['karanmir'],
       lines: [
-        { who: 'karanmir', text: 'Zincir bileğime oturdu. Ateş beni tanıyor.' },
-        { who: 'karanmir', text: 'Yanıyor... Yeniden yanıyor!', beat: 'flash' },
+        { who: 'karanmir', text: 'Zincir bileğime oturdu. **Ateş beni tanıyor.**', beat: 'rumble' },
+        { who: 'karanmir', text: 'Yanıyor... **Yeniden yanıyor!**', beat: ['flash', 'fire'] },
       ],
     },
     {
       id: 'catastrophe', label: 'Bağlanma Gecesi', backdrop: 'ritual', grade: 'blood', ambience: 'fire', cast: ['karanmir', 'gatekeeper'], late: ['gatekeeper'],
       lines: [
-        { who: 'narrator', text: 'Ama ateş taşıyanla yetinmedi. Duvarlardan, kanallardan, sofralardan halka yayıldı.', beat: 'shake' },
-        { who: 'karanmir', text: 'Kapatın kapıları! Kimse çıkmasın!' },
-        { who: 'gatekeeper', text: 'Emredersiniz, kralım. Sürgüler içeriden çekildi.' },
+        { who: 'narrator', text: 'Ama ateş taşıyanla yetinmedi. Duvarlardan, kanallardan, sofralardan **halka** yayıldı.', beat: ['shake', 'fire'] },
+        { who: 'karanmir', text: 'Kapatın kapıları! **Kimse çıkmasın!**', beat: ['rumble', 'fire'] },
+        { who: 'gatekeeper', text: 'Emredersiniz, kralım. Sürgüleri içeriden çekiyorum.', beat: 'dark' },
       ],
     },
     {
       id: 'seal', label: 'Sabah', backdrop: 'cave', grade: 'teal', ambience: 'ash', cast: ['selvira'],
       lines: [
-        { who: 'narrator', text: 'Zephara uyandığında halkı artık insan değildi.' },
-        { who: 'selvira', text: 'Yedi kapı, yedi mühür. Ağlar canavarları değil, ateşi tutacak.' },
-        { who: 'selvira', text: 'Ona söyleyin... Ben burada bekleyeceğim.' },
-        { who: 'narrator', text: 'Kral tahtında kaldı: ne diri ne ölü, yanmaya devam ederek.' },
+        { who: 'narrator', text: 'Zephara uyandığında halkı artık **insan değildi**.', beat: 'dark' },
+        { who: 'selvira', text: 'Yedi kapı, yedi mühür. Ağlar canavarları değil, **ateşi** tutacak.' },
+        { who: 'selvira', text: 'Ona söyleyin... Ben burada bekleyeceğim.', beat: 'push' },
+        { who: 'narrator', text: 'Kral tahtında kaldı. Ne diri, ne ölü. **Yanarak.**', beat: ['dark', 'fire'] },
       ],
     },
     {
-      id: 'present', label: 'Bugün · Yedinci Kapının Önü', backdrop: 'night', grade: 'night', ambience: 'stars',
+      id: 'present', label: 'Bugün · Zephara\'nın Kapıları', backdrop: 'night', grade: 'night', ambience: 'stars',
       cast: ['warrior', 'archer', 'mage', 'healer', 'rogue', 'alchemist'],
       lines: [
-        { who: 'narrator', text: 'Altı yüz yıl kimse inmedi.' },
-        { who: 'archer', text: 'Siz de gördünüz mü? Aynı rüya. Yerin altında bir nabız.' },
-        { who: 'warrior', text: 'Kapıları mühürleyenlerin torunlarıyız. Hepimiz aynı sesi duyduk.' },
-        { who: 'healer', text: 'Ateş tükeniyor. Taşıyıcısı düşerse ya sönecek ya yukarı taşacak.' },
-        { who: 'rogue', text: 'Sürgüler açık. Biri onları bizim için çekmiş.' },
+        { who: 'narrator', text: 'Altı yüz yıl boyunca kimse inmedi.' },
+        { who: 'archer', text: 'Siz de gördünüz mü? Aynı rüya. Yerin altında bir nabız.', beat: 'rumble' },
+        { who: 'warrior', text: 'Kapıları dışarıdan mühürleyenlerin torunlarıyız. Hepimiz aynı sesi duyduk.' },
+        { who: 'healer', text: 'Taşıyıcısı tükeniyor. O düşerse ateş ya söner ya yukarı taşar.', beat: 'ember' },
+        { who: 'rogue', text: 'Sürgüler açık. **Biri** onları bizim için çekmiş.', beat: 'push' },
         { who: 'mage', text: 'Kim olduğunu aşağıda öğreniriz.' },
-        { who: 'alchemist', text: 'O hâlde inelim.' },
+        { who: 'alchemist', text: 'O hâlde inelim.', beat: 'push' },
       ],
     },
   ],
@@ -400,26 +438,26 @@ export const EPILOGUE_FILM: CinemaFilm = {
     {
       id: 'throne', label: 'Ateşin Kalbi · Taht', backdrop: 'ritual', grade: 'ember', ambience: 'embers', cast: ['party', 'karanmir'],
       lines: [
-        { who: 'karanmir', text: 'Demek... sonunda taşıyabilecek biri geldi.' },
-        { who: 'karanmir', text: 'Altı yüz yıl tek başıma taşıdım. Ağırdır. Siz bölüşün.' },
-        { who: 'narrator', text: 'Ateş kralın göğsünden sıyrıldı ve aranızda bölündü: her birinize bir kor.', beat: 'flash' },
-        { who: 'lead', text: 'Yakmıyor... Isıtıyor.' },
+        { who: 'karanmir', text: 'Demek... sonunda taşıyabilecek biri geldi.', beat: 'fire' },
+        { who: 'karanmir', text: 'Altı yüz yıl tek başıma taşıdım. **Ağırdır.** Siz bölüşün.', beat: 'push' },
+        { who: 'narrator', text: 'Ateş kralın göğsünden sıyrıldı ve aranızda bölündü: her birinize **bir kor**.', beat: ['flash', 'ember', 'fire'], at: 'party' },
+        { who: 'lead', text: 'Yakmıyor... **Isıtıyor.**', beat: 'fire' },
       ],
     },
     {
       id: 'stairs', label: 'Merdivenin Başı', backdrop: 'stair', grade: 'warm', ambience: 'dust', cast: ['lead', 'arin'],
       lines: [
         { who: 'arin', text: 'Sürgüleri altı yüz yıl önce ben çektim. Geçen hafta da ben açtım.' },
-        { who: 'lead', text: 'Kapı bekçisi... Sendin.' },
-        { who: 'arin', text: 'Ateş-demirine dokunan yaşlanmıyor. Beklemek zor değildi; umut etmek zordu.' },
-        { who: 'arin', text: 'Ama anahtar ben değildim. Sizdiniz.' },
+        { who: 'lead', text: 'Kapı bekçisi... **Sendin.**', beat: 'push' },
+        { who: 'arin', text: 'Ateş-demirine dokunan yaşlanmaz. Beklemek zor değildi; umut etmek zordu.' },
+        { who: 'arin', text: 'Ama anahtar ben değildim. **Sizdiniz.**', beat: 'push' },
       ],
     },
     {
       id: 'dawn', label: 'Altı Yüz Yıl Sonra', backdrop: 'night', grade: 'dawn', ambience: 'stars', cast: ['party'],
       lines: [
-        { who: 'narrator', text: 'Kralın altı yüz yıl reddettiğini siz yaptınız. Yük bölününce ateş yakmıyor, ısıtıyor.' },
-        { who: 'narrator', text: 'Zephara\'nın tavanında, altı yüz yıl sonra ilk kez bir yıldız yanıyor.' },
+        { who: 'narrator', text: 'Kralın altı yüz yıl reddettiğini siz yaptınız. Yük bölününce ateş yakmıyor, **ısıtıyor**.', beat: 'ember' },
+        { who: 'narrator', text: 'Zephara\'nın tavanında, altı yüz yıl sonra ilk kez **bir yıldız** parlıyor.', beat: 'push' },
       ],
     },
   ],
@@ -433,26 +471,26 @@ export const EPILOGUE_FILM_SOLO: CinemaFilm = {
     {
       id: 'throne', label: 'Ateşin Kalbi · Taht', backdrop: 'ritual', grade: 'ember', ambience: 'embers', cast: ['lead', 'karanmir'],
       lines: [
-        { who: 'karanmir', text: 'Demek... taşıyabilecek biri geldi. Hem de tek başına.' },
-        { who: 'karanmir', text: 'Ağırdır. Tek başına taşıma. Benim yaptığımı yapma.' },
-        { who: 'narrator', text: 'Ateş kralın göğsünden sıyrılıp sana geçti: sıcak, ağır ve sabırsız.', beat: 'flash' },
-        { who: 'lead', text: 'Ağır... Ama taşıyabilirim.' },
+        { who: 'karanmir', text: 'Demek... taşıyabilecek biri geldi. Hem de tek başına.', beat: 'fire' },
+        { who: 'karanmir', text: '**Ağırdır.** Tek başına taşıma. Benim yaptığımı yapma.', beat: 'push' },
+        { who: 'narrator', text: 'Ateş kralın göğsünden sıyrılıp sana geçti: sıcak, ağır, **sabırsız**.', beat: ['flash', 'fire'], at: 'lead' },
+        { who: 'lead', text: 'Ağır... Ama **taşıyabilirim**.', beat: 'fire' },
       ],
     },
     {
       id: 'stairs', label: 'Merdivenin Başı', backdrop: 'stair', grade: 'warm', ambience: 'dust', cast: ['lead', 'arin'],
       lines: [
         { who: 'arin', text: 'Sürgüleri altı yüz yıl önce ben çektim. Geçen hafta da ben açtım.' },
-        { who: 'lead', text: 'Kapı bekçisi... Sendin.' },
-        { who: 'arin', text: 'Ateş-demirine dokunan yaşlanmıyor. Beklemek zor değildi; umut etmek zordu.' },
-        { who: 'arin', text: 'Ama anahtar ben değildim. Sendin.' },
+        { who: 'lead', text: 'Kapı bekçisi... **Sendin.**', beat: 'push' },
+        { who: 'arin', text: 'Ateş-demirine dokunan yaşlanmaz. Beklemek zor değildi; umut etmek zordu.' },
+        { who: 'arin', text: 'Ama anahtar ben değildim. **Sendin.**', beat: 'push' },
       ],
     },
     {
       id: 'dawn', label: 'Altı Yüz Yıl Sonra', backdrop: 'night', grade: 'dawn', ambience: 'stars', cast: ['lead'],
       lines: [
-        { who: 'narrator', text: 'Yukarı çıkan merdiven altı yüz yıldır ilk kez boş.' },
-        { who: 'narrator', text: 'Yanına kimi alacağın sana kalmış.' },
+        { who: 'narrator', text: 'Yukarı çıkan merdiven altı yüz yıldır ilk kez boş.', beat: 'ember' },
+        { who: 'narrator', text: 'Yanına kimi alacağın **sana kalmış**.', beat: 'push' },
       ],
     },
   ],
@@ -473,17 +511,17 @@ export const ACT_FILMS: Readonly<Partial<Record<ActId, CinemaFilm>>> = {
         lines: [
           { who: 'arin', text: 'Burası Selvira\'nın hattı. Yedi kapının ilki.' },
           { who: 'lead', text: 'Kapılar açık. Neden kimse çıkmamış?' },
-          { who: 'arin', text: 'Kapılar açık, mühürler değil. Kraliçe hâlâ nöbette.' },
-          { who: 'arin', text: 'Bir kez daha düşün. Geçen olursa ateş de onun peşinden yukarı bakar.' },
-          { who: 'lead', text: 'Ateş zaten yukarı bakıyor. Rüyalarımıza kadar.' },
+          { who: 'arin', text: 'Kapılar açık, **mühürler değil**. Kraliçe hâlâ nöbette.', beat: 'push' },
+          { who: 'arin', text: 'Bir daha düşün. Biri geçerse ateş de onun peşinden yukarı bakar.' },
+          { who: 'lead', text: 'Ateş zaten yukarı bakıyor. **Rüyalarımıza kadar.**', beat: 'ember' },
         ],
       },
       {
         id: 'veil', label: 'Yedinci Ağın Ardı', backdrop: 'cave', grade: 'teal', ambience: 'dust', cast: ['selvira'], echoes: ['selvira'],
         lines: [
-          { who: 'narrator', text: 'Ağların arasından bir ses geliyor. Altı yüz yıl önceki hâliyle, bir yankı gibi.' },
-          { who: 'selvira', text: 'Geri dönün. Ağlar canavarları değil, ateşi tutuyor.' },
-          { who: 'selvira', text: 'Altı yüz yıldır kimseyi geçirmedim. Sizi de geçirmeyeceğim.', beat: 'shake' },
+          { who: 'narrator', text: 'Ağların arasından bir ses geliyor. Altı yüz yıl önceki hâliyle, bir yankı gibi.', beat: 'dark' },
+          { who: 'selvira', text: 'Geri dön. Ağlar canavarları değil, **ateşi** tutuyor.' },
+          { who: 'selvira', text: 'Altı yüz yıldır kimseyi geçirmedim. **Seni de geçirmeyeceğim.**', beat: ['shake', 'push'] },
         ],
       },
     ],
@@ -495,18 +533,18 @@ export const ACT_FILMS: Readonly<Partial<Record<ActId, CinemaFilm>>> = {
       {
         id: 'threshold', label: 'Sarayın Eşiği', backdrop: 'ritual', grade: 'ember', ambience: 'embers', cast: ['lead', 'arin'],
         lines: [
-          { who: 'arin', text: 'Buradan sonrası kralın sarayı. Duvarlar bile sıcak.' },
+          { who: 'arin', text: 'Buradan sonrası kralın sarayı. Duvarlar bile sıcak.', beat: 'ember' },
           { who: 'lead', text: 'Sen hiç buraya kadar indin mi?' },
-          { who: 'arin', text: 'Bir kez. Altı yüz yıl önce, bir emir almak için.' },
+          { who: 'arin', text: 'Bir kez. Altı yüz yıl önce, **bir emir** almak için.', beat: 'push' },
           { who: 'lead', text: 'Ne emri?' },
-          { who: 'arin', text: 'Bunu kral sana söylesin. Hâlâ söyleyebiliyorsa.' },
+          { who: 'arin', text: 'Onu kral söylesin. Hâlâ söyleyebiliyorsa.', beat: 'dark' },
         ],
       },
       {
         id: 'voice', label: 'Taht Salonundan Bir Ses', backdrop: 'ritual', grade: 'blood', ambience: 'fire', cast: ['karanmir'],
         lines: [
-          { who: 'karanmir', text: 'Ayak sesi... Altı yüz yıldır ilk kez.' },
-          { who: 'karanmir', text: 'Gelin öyleyse. Ateş sizi de tanıyacak mı, görelim.', beat: 'flash' },
+          { who: 'karanmir', text: 'Ayak sesi... Altı yüz yıldır **ilk kez**.', beat: 'rumble' },
+          { who: 'karanmir', text: 'Gel öyleyse. Ateş seni de tanıyacak mı, görelim.', beat: ['flash', 'fire'] },
         ],
       },
     ],
@@ -515,7 +553,7 @@ export const ACT_FILMS: Readonly<Partial<Record<ActId, CinemaFilm>>> = {
 
 /**
  * Final boss'la karşılaşma (tek kişilik hikâye, boss girişinin yerine, cihazda
- * bir kez): Arin'in "kral sana söylesin" dediği emir burada söylenir.
+ * bir kez): Arin'in "kral söylesin" dediği emir burada söylenir.
  */
 export const FINAL_BOSS_FILM: CinemaFilm = {
   title: 'Son Kral',
@@ -524,19 +562,19 @@ export const FINAL_BOSS_FILM: CinemaFilm = {
     {
       id: 'arrival', label: 'Taht Salonu', backdrop: 'ritual', grade: 'ember', ambience: 'embers', cast: ['lead', 'karanmir'],
       lines: [
-        { who: 'narrator', text: 'Taht salonu ısınıyor. Işık tahttan değil, üzerinde oturandan geliyor.' },
-        { who: 'karanmir', text: 'Sürgüleri açan sen misin? İyi. Biri gelmeliydi.' },
+        { who: 'narrator', text: 'Taht salonu ısınıyor. Işık tahttan değil, **üzerinde oturandan** geliyor.', beat: ['push', 'fire'], at: 'karanmir' },
+        { who: 'karanmir', text: 'Demek sürgüler açıldı. İyi. Biri gelmeliydi.' },
         { who: 'lead', text: 'Arin, emri senden duymamı istedi. Ne emrettin?' },
-        { who: 'karanmir', text: 'Kapatın kapıları, kimse çıkmasın. Halkımı kendi şehrine kilitledim.' },
-        { who: 'karanmir', text: 'Ateş sönüyordu. Onu kendime bağladım. Şehir bedeli oldu ve ben bunu her gün hatırladım.' },
+        { who: 'karanmir', text: 'Emrim şuydu: "Kapatın kapıları, kimse çıkmasın." Halkımı kendi şehrine **kilitledim**.', beat: 'dark' },
+        { who: 'karanmir', text: 'Ateş sönüyordu. Onu kendime bağladım. Bedelini şehir ödedi.', beat: 'fire' },
       ],
     },
     {
       id: 'challenge', label: 'Ateşin Kalbi', backdrop: 'ritual', grade: 'blood', ambience: 'fire', cast: ['lead', 'karanmir'],
       lines: [
         { who: 'lead', text: 'Rahipler yükü bölüşmeyi teklif etmişti. Neden reddettin?' },
-        { who: 'karanmir', text: 'Bölünen ateş, bölünen şehir demektir. Öyle sandım.' },
-        { who: 'karanmir', text: 'Şimdi göster bana: onu benden daha iyi taşıyabilir misin?', beat: 'flash' },
+        { who: 'karanmir', text: 'Bölünen ateş, bölünen şehir demektir. **Öyle sandım.**', beat: 'push' },
+        { who: 'karanmir', text: 'Göster bakalım: onu **benden iyi** taşıyabilecek misin?', beat: ['flash', 'fire', 'rumble'] },
       ],
     },
   ],
@@ -552,14 +590,15 @@ export function epilogueFilmFor(solo: boolean): CinemaFilm {
 /**
  * Oyuncunun neden indiği.
  *
- * Bir bahane değil, bir bağ: kahramanlar mührü atanların soyundan geliyor ve
- * Ateş yalnızca onlara sesleniyor. Aşağıya inmelerinin sebebi cesaret değil,
+ * Bir bahane değil, bir bağ: kahramanlar şehrin kapılarını dışarıdan
+ * mühürleyenlerin soyundan geliyor (içeriden sürgüyü kapı bekçisi çekti) ve
+ * ateş yalnızca onlara sesleniyor. Aşağıya inmelerinin sebebi cesaret değil,
  * duyabiliyor olmaları.
  */
 export const CALLING: readonly string[] = [
-  'Sen kapıları mühürleyenlerin soyundansın.',
-  'Ateş, üzerinde işareti olanlara seslenir. Altı yüz yıldır sessizdi.',
-  'Geçen hafta yeniden başladı. Ve biri sürgüleri açtı.',
+  'Sen kapıları dışarıdan mühürleyenlerin soyundansın.',
+  'Ateş, mührün izini taşıyanlara seslenir. Altı yüz yıl sustu.',
+  'Geçen hafta yeniden konuştu. Ve biri sürgüleri açtı.',
 ];
 
 /** Sınıfların Zephara'daki adı ve soyu: sınıf seçiminde adın altında. */
@@ -567,8 +606,8 @@ export const CLASS_LORE: Readonly<Record<PlayerClass, { epithet: string; line: s
   warrior: { epithet: 'Kapı Eri', line: 'Soyu yedi kapının önünde nöbet tuttu. Kapı açılınca ilk o girer.' },
   mage: { epithet: 'Ayaz Bilgesi', line: 'Ateşin karşısına soğuğu koyan bilgelerin son öğrencisi.' },
   archer: { epithet: 'Karanlık Gözü', line: 'Zephara\'nın haritasını çıkaran izcilerin torunu; karanlıkta yolu o görür.' },
-  healer: { epithet: 'Ak Ocak', line: 'Rahiplerin bölüşmek istediği ateşi yanında taşır: ısıtır, yakmaz.' },
-  rogue: { epithet: 'Gölge Adım', line: 'Sürgülerin ardından geçmeyi bilen tek soyun son ferdi.' },
+  healer: { epithet: 'Ak Ocak', line: 'Rahiplerin bölüşmek istediği ateşten bir kıvılcım taşır: ısıtır, yakmaz.' },
+  rogue: { epithet: 'Gölge Adım', line: 'Sürgülü kapıdan geçmeyi bilen tek soyun son ferdi.' },
   alchemist: { epithet: 'Kazan Ustası', line: 'Morvena\'nın kazanını bilen, külden ilaç, korkudan barut yapan usta.' },
 };
 
@@ -583,13 +622,13 @@ export const EPILOGUE: readonly string[] = [
   'Kralın altı yüz yıl reddettiğini siz yaptınız. Yük bölününce ateş yakmıyor, ısıtıyor.',
   'Merdivenin başında tüccar Arin bekliyor. Elinde eski bir kapı defteri var.',
   '"Sürgüleri altı yüz yıl önce ben çektim," diyor. "Açmak da bana düştü. Ama anahtar ben değildim."',
-  'Zephara\'nın tavanında, altı yüz yıl sonra ilk kez bir yıldız yanıyor.',
+  'Zephara\'nın tavanında, altı yüz yıl sonra ilk kez bir yıldız parlıyor.',
 ];
 
 export const EPILOGUE_SOLO: readonly string[] = [
   'Karanmir düştü. Ateş sönmedi.',
   'Göğsünden sıyrılıp sana geçti: sıcak, ağır ve sabırsız.',
-  '"Tek başına taşıma," demişti kral. Kendisinin hiç yapamadığı tek şey.',
+  '"Tek başına taşıma," demişti kral. Kendisinin bir türlü yapamadığını.',
   'Merdivenin başında tüccar Arin bekliyor. Elinde eski bir kapı defteri var.',
   '"Sürgüleri altı yüz yıl önce ben çektim," diyor. "Açmak da bana düştü. Ama anahtar ben değildim."',
   'Yukarı çıkan merdiven altı yüz yıldır ilk kez boş. Yanına kimi alacağın sana kalmış.',
@@ -602,20 +641,20 @@ export function epilogueFor(solo: boolean): readonly string[] {
 
 /** Yenilgi: sefer hangi perdede bittiyse onun cümlesi. */
 export const DEFEAT_LINES: Readonly<Record<ActId, string>> = {
-  1: 'Zephara\'nın yüzeyi seni geri itti. Sürgüler hâlâ açık, Ateş hâlâ çağırıyor.',
-  2: 'Selvira\'nın kapıları bu sefer kapandı. Ama sen artık yolu biliyorsun.',
-  3: 'Ateşin kalbine bu kadar yaklaşan olmamıştı. Karanmir bir gün daha dayanacak; senin için.',
+  1: 'Zephara\'nın yüzeyi seni geri itti. Sürgüler hâlâ açık, ateş hâlâ çağırıyor.',
+  2: 'Selvira\'nın kapıları bu sefer kapandı. Ama artık yolu biliyorsun.',
+  3: 'Ateşin Kalbi\'ne bu kadar yaklaşan olmamıştı. Karanmir bir gün daha dayanacak. Seni bekleyerek.',
 };
 
 export function defeatLine(floor: number): string {
   return DEFEAT_LINES[actForFloor(floor).id];
 }
 
-/** Tüccar Arin'in perde perde değişen tavrı (kim olduğu epilogda açılır). */
+/** Tüccar Arin'in perde perde değişen tavrı (kim olduğu sonsözde açılır). */
 export const MERCHANT_LINES: Readonly<Record<ActId, string>> = {
   1: 'Yukarıdan gelen ilk müşterim. Kapılar mı? Onları iyi bilirim. Altının varsa Zephara\'nın kalıntılarından bir şeyler bulurum.',
-  2: 'Selvira\'yı geçtiniz demek. Yedi kapının hepsini ezbere bilirim; birini ben kilitlemiştim. Aşağısı artık sizin yolunuz.',
-  3: 'Bu kadar aşağı inen olmamıştı. Ellerime bakmayın: ateş-demiri yakmaz, yalnızca yaşlanmayı unutturur. Alabildiğinizi alın.',
+  2: 'Selvira\'yı geçtiniz demek. Onun yedi kapısını ezbere bilirim; yukarıdaki sürgüleri de. Aşağısı artık sizin yolunuz.',
+  3: 'Bu kadar aşağı inen olmamıştı. Ellerime bakmayın: ateş-demiri yakmaz, yalnız yaşlanmayı unutturur. Alabildiğinizi alın.',
 };
 
 export function merchantLine(rawFloor: number): string {
@@ -633,7 +672,7 @@ export function actForFloor(floor: number): Act {
 
 /** Sonsuz Derinlik: tüccarın 10. kattan sonraki tek cümlesi. */
 export const MERCHANT_ENDLESS_LINE =
-  'Karanmir\'den sonrası haritada yok. Neden hâlâ burada olduğumu ben de bilmiyorum. Ama tezgâh açık.';
+  'Karanmir\'den sonrası haritada yok. Neden hâlâ burada olduğumu ben de bilmiyorum. Ama tezgâhım açık.';
 
 /** Her turun (10 kat) adı: 11-20 "Yankı", 21-30 "İkinci Yankı"… */
 const LOOP_ORDINALS: readonly string[] = ['', 'İkinci ', 'Üçüncü ', 'Dördüncü ', 'Beşinci ', 'Altıncı ', 'Yedinci ', 'Sekizinci ', 'Dokuzuncu '];
@@ -652,8 +691,8 @@ export function floorLore(floor: number, mode?: string): FloorLore {
   const ordinal = LOOP_ORDINALS[loop - 1] ?? `${loop}. `;
   return {
     name: `${base.name} · ${ordinal}Yankı`,
-    lore: `Derinlik ${floor}. Ateş burada aynı yeri yeniden kuruyor: ${base.name}, ama daha eski ve daha öfkeli.`,
-    reveal: 'Aşağıda yeni bir şey yok. Yalnızca aynı şehrin, kendini unutmamak için tekrar ettiği katlar var.',
+    lore: `Derinlik ${floor}. Ateş aynı yeri yeniden kuruyor: ${base.name}. Daha eski, daha öfkeli.`,
+    reveal: 'Aşağıda yeni bir şey yok. Yalnız kendini unutmamak için aynı katları yeniden kuran bir şehir var.',
     icon: base.icon,
   };
 }
@@ -679,49 +718,49 @@ export const LORE_PAGES: readonly LorePage[] = [
   // Perde I — Yüzey: "Bu şehre ne oldu?"
   {
     id: 'y_surgu', act: 1, title: 'Kapı Defteri', source: 'Kapı bekçisinin nöbet defteri',
-    text: 'Bugün kapıları kapatma emri geldi. İçeriden. "Kimse çıkmayacak" dediler, "ateş dinene kadar." Sordum: hangi ateş? Kimse cevap vermedi. Sürgüleri ben çektim; anahtarı yanımda tutacağım. — A.',
+    text: 'Emri bugün kralın ağzından aldım: kapılar kapanacak, kimse çıkmayacak. "Ne zamana dek?" dedim. "Ateş dinene dek." Hangi ateş, diye soramadım. Sürgüleri ben çektim; anahtar bende kalacak. — A.',
   },
   {
     id: 'y_sofra', act: 1, title: 'Yarım Kalan Mektup', source: 'Sessiz Sokaklar, kurulu bir sofranın altında',
-    text: 'Annecim, ekmek fırında, sen gelene kadar kızarır. Bu akşam herkes evde kalsın diyorlar; saray bir dua edecekmiş. Işıklar titredi şimdi. Mutfakta bir sıcaklık var, fırından gelmiyor.',
+    text: 'Annecim, ekmek fırında, sen gelene kadar kızarır. Bu akşam herkes evde kalsın diyorlar; sarayda bir ayin varmış. Işıklar az önce titredi. Mutfakta bir sıcaklık var. Fırından gelmiyor.',
   },
   {
     id: 'y_zincir', act: 1, title: 'Döküm Siparişi', source: 'Demircinin Ocağı, örsün yanındaki çivi',
-    text: 'Saraydan sipariş: tek halka, kırılmaz. Ölçü: bir bilek. Malzeme: Ateş-i Kadim\'e değmiş demir. Altına kralın mührü basılmış. Usta sordu: "Kimin bileği?" Haberci gülümsedi.',
+    text: 'Saraydan sipariş: tek halka, kırılmaz. Ölçü: bir bilek. Malzeme: Ateş-i Kadim\'e değmiş demir. Altına kralın mührü basılmış. Usta sordu: "Kimin bileği?" Haberci yalnızca gülümsedi.',
   },
   {
     id: 'y_terazi', act: 1, title: 'Tüccarın Hesabı', source: 'Terk Edilmiş Pazar, devrik bir tezgâh',
-    text: 'Üç gündür kimse altın almıyor. Ekmek istiyorlar, su istiyorlar, gölge istiyorlar. Altın ellerini yakıyor diyorlar. Ben de artık dokunamıyorum. Terazinin iki kefesi de boş, ikisi de aşağı iniyor.',
+    text: 'Üç gündür kimse altın almıyor. Ekmek istiyorlar, su istiyorlar, gölge istiyorlar. Altın elimizi yakıyor. Ben de artık dokunamıyorum. Terazinin iki kefesi de boş; ikisi de aşağı iniyor.',
   },
   {
     id: 'y_nobet', act: 1, title: 'Son Nöbet Emri', source: 'Bir iskeletin göğüs zırhına kazınmış',
-    text: 'Nöbet devredilene kadar yerinizden ayrılmayın. İmza: Komutan. Altına başka bir el eklemiş: Devralacak kimse kalmadı. Kalıyoruz.',
+    text: 'Nöbet devredilene dek yerinizden ayrılmayın. İmza: Komutan. Altına başka bir el eklemiş: Devralacak kimse kalmadı. Kalıyoruz.',
   },
   // Perde II — Derinlikler: "Neden hâlâ kimse çıkmadı?"
   {
     id: 'd_ag', act: 2, title: 'Karantina Çizimi', source: 'Selvira\'nın mimar masası',
-    text: 'Yedi kapı, yedi kilit. Biri açılırsa ötekiler kapanır. Karanmir\'e göstermedim; o ateşe bakıyor, ben aşağıdan yukarı sızan şeye. Haklı çıkmamayı dilerdim.',
+    text: 'Yedi kapı, yedi kilit. Biri açılırsa ötekiler kapanır. Bu yanını Karanmir\'e göstermedim; o ateşe bakıyor, ben aşağıdan sızan şeye. Keşke haksız çıksam.',
   },
   {
     id: 'd_kutuphane', act: 2, title: 'Ödünç Kayıtları', source: 'Yıkık Kütüphane, kâtibin defteri',
-    text: 'Kral aynı kitabı kırk gün üst üste aldı. Her sabah iade etti, her akşam yeniden istedi. Kırk birinci gün geri getirmedi. Kenarına not düştüm: "Ödünç süresi: sonsuz."',
+    text: 'Kral aynı kitabı kırk gün üst üste aldı. Her sabah iade etti, her akşam yeniden istedi. Kırk birinci gün geri getirmedi. Defterin kenarına yazdım: "Ödünç süresi: sonsuz."',
   },
   {
     id: 'd_heykel', act: 2, title: 'Bahçıvanın Notu', source: 'Taş Bahçeler, bir heykelin avucunda',
-    text: 'Taşlaşan çiçekleri sulamaya devam ediyorum. Belki bir gün geri dönerler. Muhafız beni de taşa çevirebilirdi; çevirmedi. "Sen kaçmıyorsun" dedi. Haklı. Nereye kaçayım?',
+    text: 'Taşlaşan çiçekleri sulamaya devam ediyorum. Belki bir gün geri dönerler. Muhafız beni de taşa çevirebilirdi; çevirmedi. "Sen kaçmıyorsun" dedi. Haklıydı. Nereye kaçayım?',
   },
   {
     id: 'd_magara', act: 2, title: 'Madencinin Kazıması', source: 'Kristal mağarasının duvarı',
-    text: 'Kristaller şarkı söylüyor. Ateş yaklaştıkça sesleri tizleşiyor. Ustabaşı "kazmaya devam" diyor. Ben duydum: kristaller ağlamıyor, uyarıyor. Kapı bekçisi bize ekmek getirdi dün; elleri yanmıyordu. Ateş-demirine dokunan el yanmazmış.',
+    text: 'Kristaller şarkı söylüyor. Ateş yaklaştıkça sesleri tizleşiyor. Ustabaşı "kazmaya devam" diyor. Ben duydum: kristaller ağlamıyor, uyarıyor. Dün kapı bekçisi bize ekmek getirdi; elleri yanmıyordu. Ateş-demirine dokunan el yanmazmış.',
   },
   {
     id: 'd_muhur', act: 2, title: 'Yedinci Kapının Mührü', source: 'Derinliklerin son kapısı',
-    text: 'Bu kapıyı kapatan elim, yukarıdakileri korumak içindi. Yukarıdakiler artık yok. Kapı hâlâ kapalı. Belki koruduğum şey hiçbir zaman onlar değildi. İmza: S.',
+    text: 'Bu kapıyı yukarıdakileri korumak için kapattım. Yukarıdakiler artık yok. Kapı hâlâ kapalı. Belki koruduğum hiçbir zaman onlar değildi. İmza: S.',
   },
   // Perde III — Ateşin Kalbi: "Kral canavar mı, yoksa kilit mi?"
   {
     id: 'a_ayin', act: 3, title: 'Ayinin Son Satırı', source: 'Lav Nehirleri, yanmayan bir parşömen',
-    text: 'Taşıyıcı ateşi kendi canıyla besler. Ateş sönmez, taşıyıcı ölmez. Taşıyıcı ayrılırsa ateş söner. Bu üç cümleyi okuyan herkes ayini bırakır. Karanmir üçüncüyü okuyup devam etti.',
+    text: 'Taşıyıcı ateşi kendi canıyla besler. Ateş sönmez, taşıyıcı ölmez. Taşıyıcı düşerse ateş ya söner ya taşar. Bu üç cümleyi okuyan herkes ayini bırakır. Karanmir üçüncüyü okudu ve devam etti.',
   },
   {
     id: 'a_rahip', act: 3, title: 'Reddedilen Dilekçe', source: 'Ruhlar Tapınağı, sunağın altında',
@@ -729,15 +768,15 @@ export const LORE_PAGES: readonly LorePage[] = [
   },
   {
     id: 'a_kor', act: 3, title: 'Kor Ustasının Uyarısı', source: 'Kor bacalarının dibinde',
-    text: 'Bacaları kapatmak ateşi boğmaz, yalnızca yönünü değiştirir. Her kapattığımız baca, taht salonuna giden sıcağı artırıyor. Kral bunu biliyor. "Kapatın" diyor yine de. Bütün sıcak bana gelsin diye.',
+    text: 'Bacaları kapatmak ateşi boğmaz, yalnızca yönünü değiştirir. Her kapattığımız baca, taht salonuna giden sıcağı artırıyor. Kral bunu biliyor. Yine de "Kapatın" diyor. Bütün sıcak bana gelsin diye.',
   },
   {
     id: 'a_tac', act: 3, title: 'Tacın İç Yüzü', source: 'Taht salonunun önünde, erimiş bir taç',
-    text: 'Tacın içine kazınmış küçük harfler: "Kral şehrine hizmet eder, şehir krala değil." Altı yüz yıl önce taç giyme gününde okunmuş. Harfler erimemiş. Taç erimiş.',
+    text: 'Tacın içine kazınmış küçük harfler: "Kral şehrine hizmet eder, şehir krala değil." Altı yüz yıl önce taç giyme gününde okunmuş. Taç erimiş. Harfler erimemiş.',
   },
   {
     id: 'a_devir', act: 3, title: 'Devir Teslim', source: 'Bir kapı defterinden koparılmış son yaprak',
-    text: 'Bu sayfayı bulan biri aşağıya iniyor demektir. İyi. Sürgüleri altı yüz yıl önce ben çektim; geçen hafta ben açtım. Ateşi almaya değil, bölüşmeye gel. Kral bir canavar değil, bir kilit. Anahtar artık sende.',
+    text: 'Bu sayfayı bulduysan aşağı iniyorsun demektir. İyi. Sürgüleri altı yüz yıl önce ben çektim; geçen hafta ben açtım. Ateşi almaya değil, bölüşmeye gel. Kral bir canavar değil, bir kilit. Anahtar artık sende.',
   },
 ];
 
@@ -776,17 +815,17 @@ export const BOSS_FIGHT_LINES: Readonly<Record<string, Readonly<Record<number, s
   },
   boss_stone_warden: {
     1: 'Kaçanları taşa çevirdim. Merhametti bu.',
-    2: 'Bahçem seni de tutar. Acımaz, söz.',
+    2: 'Bahçem seni de tutar. Acıtmaz, söz veriyorum.',
   },
   boss_flame_knight: {
-    1: 'Babamı ben kurtaracaktım. Ateş beni seçmedi.',
+    1: 'Babamı ben kurtaracaktım. Ateş beni istemedi.',
     2: 'Zırhımın içi boş, yeminim dolu!',
   },
   boss_goblin_king: {
     1: 'Çocuklar! Vergi günü!',
   },
   boss_hag: {
-    1: 'Falına baktım: kıpırdamayan ölür.',
+    1: 'Falına baktım: yerinde duran ölür.',
     2: 'Kuklalarım, pazar açıldı!',
   },
   boss_spriggan: {
@@ -817,12 +856,12 @@ export const BOSS_LAST_STAND_LINES: Readonly<Record<string, string>> = {
 
 /**
  * Derin Zindan: Karanmir düştükten sonra açılan beş kat (16-20). Ateş-i
- * Kadim'in kökü: zindanın en eski yerleri, Ateş'in kendini hatırladığı biçimde.
+ * Kadim'in kökü: zindanın en eski yerleri, ateşin kendini hatırladığı biçimde.
  */
 export const ABYSS_FLOOR_LORE: Readonly<Record<number, FloorLore>> = {
   16: { name: 'Kök Mağarası', lore: 'Karanmir\'in tahtının altında bir kapı vardı. Açıldı.', reveal: 'Duvarlar sıcak; taşın içinde bir nabız atıyor.', icon: '🕳️' },
   17: { name: 'Mühürlü Bahçe', lore: 'Miran\'ın bahçesinin aslı. Heykeller burada daha eski.', reveal: 'Mühürler kırılmış: biri ya da bir şey buradan çıkmış.', icon: '🗿' },
-  18: { name: 'Kor Damarı', lore: 'Ateş-i Kadim\'in yeryüzüne çıkmadan önce aktığı yatak.', reveal: 'Kael\'in zırhı buradan dövülmüş.', icon: '🔥' },
-  19: { name: 'Küllerin Sessizliği', lore: 'Burada ses yanıyor. Konuşulan her söz kor olup düşüyor.', reveal: 'Vorag\'ın küllerinin geldiği yer burası.', icon: '🌫️' },
-  20: { name: 'Ateş-i Kadim\'in Kalbi', lore: 'Ateş\'in kendisi. Karanmir onu taşıdı, şimdi o seni tartıyor.', reveal: 'Söndürmek mi, taşımak mı? Önce dayanman lazım.', icon: '❤️‍🔥' },
+  18: { name: 'Kor Damarı', lore: 'Ateş-i Kadim\'in şehre yükselmeden önce aktığı yatak.', reveal: 'Kael\'in zırhı buradan dövülmüş.', icon: '🔥' },
+  19: { name: 'Küllerin Sessizliği', lore: 'Burada ses yanıyor. Söylenen her söz kor olup yere düşüyor.', reveal: 'Vorag\'ın küllerinin geldiği yer burası.', icon: '🌫️' },
+  20: { name: 'Ateş-i Kadim\'in Kalbi', lore: 'Ateşin kendisi. Karanmir onu taşıdı; şimdi o seni tartıyor.', reveal: 'Söndürmek mi, taşımak mı? Önce dayanabilmelisin.', icon: '❤️‍🔥' },
 };

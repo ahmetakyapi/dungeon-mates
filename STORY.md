@@ -4,7 +4,7 @@
 > — Karanmir'in son sözü
 
 Bu belge evrenin uzun anlatımıdır. Oyunda görünen her metnin (perdeler, kat adları,
-boss adları ve sözleri, önsöz, epilog, Kayıp Sayfalar, tüccar) **tek kaynağı
+boss adları ve sözleri, önsöz, sonsöz, Kayıp Sayfalar, tüccar) **tek kaynağı
 `shared/lore.ts`**; ekrandaki ad ise `shared/monster-names.ts` ile aynıdır
 (`npm run check:content` denetler). Bu belge değişirse önce `lore.ts` değişir.
 
@@ -14,8 +14,9 @@ boss adları ve sözleri, önsöz, epilog, Kayıp Sayfalar, tüccar) **tek kayna
 
 Yerin altında, güneşi **Ateş-i Kadim** olan bir şehir: **Zephara**. Ateş sönmeye
 başlayınca Kral **Karanmir** onu kendi canına bağladı. Ateş yandı; ama taşıyanla
-yetinmedi, şehrin duvarlarından, kanallarından, sofralarından halka yayıldı. Kraliçe
-**Selvira** yedi kapıyı mühürledi, kapı bekçisi sürgüleri içeriden çekti. Altı yüz yıl
+yetinmedi, şehrin duvarlarından, kanallarından, sofralarından halka yayıldı. Kral
+"Kimse çıkmasın" emrini verdi: kapı bekçisi şehrin sürgülerini içeriden çekti,
+kraliçe **Selvira** derinlerdeki yedi kapıyı mühürledi. Altı yüz yıl
 kimse inmedi.
 
 Şimdi ateş yeniden çağırıyor, çünkü taşıyıcısı tükeniyor. Taşıyıcısız kalan ateş ya
@@ -34,8 +35,8 @@ Ve altı yüz yıl boyunca reddettiği tek şey yükü paylaşmaktı.
 | **Kanca** | Ateş yeniden çağırıyor ve sürgüler açık. Kim açtı? (önsözün son satırı) |
 | **Bedel** | Taşıyıcı düşerse ateş ya söner (Zephara ölür) ya taşar (yukarısı yanar). |
 | **Gizem** | Kayıp Sayfalar'da üç perdeye dağılmış bir el yazısı: kapı bekçisi "A." |
-| **Cevap** | Epilog: tüccar **Arin**, sürgüleri altı yüz yıl önce çeken ve geçen hafta açan kapı bekçisi. Ateş-demirine dokunduğu için yaşlanmadı. "Anahtar ben değildim." |
-| **Tema** | Karanmir yükü kimseyle bölüşmedi; rahipleri de oğlunu da geri çevirdi. Takım ateşi aralarında bölüşür ve ateş artık yakmaz, ısıtır. Tek kişi taşıyıcı olur ve kimi yanına alacağını seçer. |
+| **Cevap** | Sonsöz: tüccar **Arin**, sürgüleri altı yüz yıl önce çeken ve geçen hafta açan kapı bekçisi. Ateş-demirine dokunduğu için yaşlanmadı. "Anahtar ben değildim." |
+| **Tema** | Karanmir yükü kimseyle bölüşmedi: rahiplerin teklifini geri çevirdi, ateşi zorla almaya kalkan oğlunu ateşe kaptırdı. Takım ateşi aralarında bölüşür ve ateş artık yakmaz, ısıtır. Tek kişi taşıyıcı olur ve kimi yanına alacağını seçer. |
 
 ---
 
@@ -52,13 +53,14 @@ bileğine göre ölçülmüştü. Pazarın falcısı ateşin söneceğini krala 
 
 ### Perde II · Derinlikler (Kat 5–7) — "Neden hâlâ kimse çıkmadı?"
 Selvira'nın yedi kapısı. Ağlar canavarları değil, aşağıdaki ateşi tutuyor. Kütüphanede
-kral aynı kitabı kırk gün okumuş ve geri getirmemiş. Taş bahçede heykeller aşağı değil,
+kral bağlama ayinini kırk gün okumuş ve kitabı geri getirmemiş; raftaki kopyanın son
+satırında kendi eli: "Bedeli ben ödeyeceğim." Taş bahçede heykeller aşağı değil,
 yukarı, kapıya doğru koşarken donmuş: taşa çevrilmeleri merhametti.
 **Dönemeç:** kimse çıkmadı, çünkü çıkan ateşi yukarı taşıyacaktı.
 
 ### Perde III · Ateşin Kalbi (Kat 8–10) — "Kral canavar mı, yoksa kilit mi?"
-Lav yukarıdan, taht salonundan akıyor. Kralın oğlu ateşi babasından almaya kalkmış ve
-içi boş bir zırh kalmış. Rahipler yükü bölüşmek istemiş, reddedilmişler.
+Lav aşağıdan, taht salonundan yükseliyor. Kralın oğlu ateşi babasından zorla almaya kalkmış;
+geriye içi boş bir zırh kalmış. Rahipler yükü bölüşmek istemiş, reddedilmişler.
 **Dönemeç:** kral bir kilit; anahtar artık sende.
 
 ---
@@ -87,8 +89,10 @@ Her boss krala ve Ateş-i Kadim'e bağlı bir insan; hiçbiri kötü değil, hep
 | 9 | **Vorag** | Kül Ejderi | Ateşi kralla bölüşmek isteyen yedi rahibin reddedilen duasından doğdu. |
 
 ### Ötekiler
-- **Arin**, tüccar: her perdede biraz daha çok şey bilir; epilogda kapı bekçisi olduğu açılır.
-- **Kahramanlar**: kapıları mühürleyenlerin torunları; ateş yalnız onlara seslenir.
+- **Arin**, tüccar: her perdede biraz daha çok şey bilir; sonsözde kapı bekçisi olduğu açılır.
+  Emri altı yüz yıl önce kralın ağzından aldı (Perde III filmi, final filminde kral söyler).
+- **Kahramanlar**: şehrin kapılarını dışarıdan mühürleyenlerin torunları (sürgüyü içeriden kapı
+  bekçisi çekti); ateş yalnız mührün izini taşıyanlara seslenir.
   Sınıfların Zephara'daki adları (`CLASS_LORE`, sınıf seçiminde): Savaşçı *Kapı Eri*,
   Büyücü *Ayaz Bilgesi*, Okçu *Karanlık Gözü*, Şifacı *Ak Ocak*, Haydut *Gölge Adım*,
   Simyacı *Kazan Ustası*.
@@ -103,7 +107,7 @@ Her perdede beş sayfa; sırayla okununca perdenin sorusuna tanıkların ağzın
 verir. Gizemin ipliği üç sayfada: **Kapı Defteri** (Perde I, imza "A.", anahtarı
 yanında tutuyor), **Madencinin Kazıması** (Perde II, kapı bekçisinin elleri
 yanmıyordu: ateş-demiri) ve **Devir Teslim** (Perde III, aynı defterden koparılmış son
-yaprak: "Sürgüleri ben çektim; geçen hafta ben açtım"). Cevabı epilog verir.
+yaprak: "Sürgüleri ben çektim; geçen hafta ben açtım"). Cevabı sonsöz verir.
 
 ---
 
@@ -111,13 +115,13 @@ yaprak: "Sürgüleri ben çektim; geçen hafta ben açtım"). Cevabı epilog ver
 
 | An | Nerede | Davranış |
 |---|---|---|
-| Önsöz | `PrologueCinematic.tsx` → `CinematicPlayer` ← `PROLOGUE_FILM` | Konuşmalı kısa film, yedi plan (önce, Morvena'nın kehaneti, konsey gecesi, çekirdek, bağlanma gecesi, sabah, bugün: kapı önünde altı kahraman). Boyama karakterler, her biri kendi sesiyle. Cihazda bir kez; co-op'ta yalnız lobide. Boşluk / tık satırı bitirir ve geçer, Esc atlar. |
+| Önsöz | `PrologueCinematic.tsx` → `CinematicPlayer` ← `PROLOGUE_FILM` | Konuşmalı kısa film, yedi plan (önce, Morvena'nın kehaneti, konsey gecesi, çekirdek, bağlanma gecesi, sabah, bugün: Zephara'nın kapılarında altı kahraman). Boyama karakterler; satır vuruşları (parlama, sarsıntı, gürleme, yaklaşma, karartma, kor, alev) ve vurgulu sözler. Cihazda bir kez; co-op'ta yalnız lobide. Boşluk / tık satırı bitirir ve geçer, Esc atlar. |
 | Sonsöz | `EpilogueCinematic.tsx` ← `EPILOGUE_FILM` / `EPILOGUE_FILM_SOLO` | Hikâye zaferinde sonuç ekranından önce: Karanmir ateşi bırakır, Arin sürgülerin sırrını açar, yıldız (takım) ya da boş merdiven (tek kişi). |
 | Perde kartı | `StoryBeats.tsx` → `ActCard` ← `ACTS` | Yeni perdenin ilk katında, kat geçişi kalkınca ~5 sn. Oyunu durdurmaz, tuş almaz; dokununca kapanır. |
 | Boss girişi | `BossIntro.tsx` ← `bossLore` | Tek kişi: tam ekran (dünya durur); boyama portre siluetten renge çıkar, ad harf harf yükselir, unvan, sözler sırayla. Co-op: üst bantta kısa, girdiyi engellemeyen şerit (dünya durmaz). |
 | Dövüş sözleri | `BOSS_FIGHT_LINES` + `BOSS_LAST_STAND_LINES` → `BOSS_PHASE_LINES` | Faz başına bir satır, boss çubuğunun altında (`game:boss_dialogue`). |
 | Boss düştü | sunucu `phase: 99` → `BossFallBeat` | Adın üstü çizilir, "Düştü" damgası, son söz. Oyunu durdurmaz. |
-| Epilog | `GameOverScreen` ← `epilogueFor(solo)` / `defeatLine(kat)` | Zaferde satır satır (takım ve tek kişi ayrı son); yenilgide seferin bittiği perdenin cümlesi. |
+| Sonuç ekranı | `GameOverScreen` ← `epilogueFor(solo)` / `defeatLine(kat)` | Zaferde satır satır (takım ve tek kişi ayrı son); yenilgide seferin bittiği perdenin cümlesi. |
 
 ---
 
@@ -136,5 +140,5 @@ bekçileri. Bütün adlar `shared/monster-names.ts`.
 
 Karanmir düştükten sonra tahtın altındaki kapı açılır (16–20. katlar, `ABYSS_FLOOR_LORE`):
 Kök Mağarası, Mühürlü Bahçe (Miran'ın bahçesinin aslı), Kor Damarı (Kael'in
-zırhının döküldüğü yer), Küllerin Sessizliği (Vorag'ın külleri), Ateş-i Kadim'in
+zırhının dövüldüğü yer), Küllerin Sessizliği (Vorag'ın külleri), Ateş-i Kadim'in
 Kalbi. Sonsuz Derinlik aynı katları daha derinde "Yankı" olarak yeniden kurar.
