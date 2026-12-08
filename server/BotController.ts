@@ -208,6 +208,8 @@ export class BotController {
   private groundReactTick = 0;
   private groundIgnore = false;
   private kiteDir = -1;
+  /** Okçu: kaçarken takla iste (Sıçrama Atışı, `act` tüketir). */
+  private wantLeapRoll = false;
   private kiteTick = 0;
   private evading = false;
 
@@ -1133,6 +1135,9 @@ export class BotController {
     if (this.nearestDist < band.min && this.nearest
       && this.shotClear(w, this.nearest.state.position.x, this.nearest.state.position.y)) {
       this.kite(w, band.max);
+      // Sıçrama Atışı (CLASS_TECH_TUNING.leapShot): a cornered archer rolls out and
+      // the first arrow after the roll pierces — act() presses the roll.
+      if (st.class === 'archer' && this.nearestDist < 1.5) this.wantLeapRoll = true;
       return;
     }
     const clear = this.shotClear(w, tx, ty);
@@ -1197,6 +1202,8 @@ export class BotController {
 
   private act(w: BotWorld, input: PlayerInput): void {
     const st = this.player.state;
+    const leapRoll = this.wantLeapRoll;
+    this.wantLeapRoll = false;
     if (st.stunTicks > 0) return;
     // Track when the last swing actually went out, to pace the next one.
     if (st.lastAttackTime !== this.lastAttackSeen) {
@@ -1234,6 +1241,14 @@ export class BotController {
 
     if (!aimTaken && ready && (w.tick + this.slot) % 3 === 0) {
       if (this.classSkills(w, input, t, dist, clear)) input.aimAngle = aim;
+    }
+
+    if (leapRoll) {
+      if (!aimTaken && st.dodgeCooldownTicks <= 0 && st.mana >= DODGE_MANA + BOT_TUNING.manaReserve && !st.dodging
+        && (this.mx !== 0 || this.my !== 0) && this.rollIsSafe(w, px, py, this.mx, this.my)) {
+        input.dodge = true;
+        return;
+      }
     }
 
     // Vur-Kaç (CLASS_TECH_TUNING.hitAndRun): a hurt rogue rolls out right after

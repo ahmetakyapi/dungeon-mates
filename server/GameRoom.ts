@@ -277,7 +277,7 @@ export function resetLootIds(): void { nextLootId = 0; }
 
 const generateLootId = (): string => {
   nextLootId += 1;
-  return `loot_${nextLootId}_${Date.now()}`;
+  return `l${nextLootId.toString(36)}`;
 };
 
 /** Lava: a cost you can choose to pay, not an instant death. */

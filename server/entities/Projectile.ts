@@ -16,7 +16,7 @@ export function resetProjectileIds(): void { nextProjectileId = 0; }
 
 const generateProjectileId = (): string => {
   nextProjectileId += 1;
-  return `proj_${nextProjectileId}_${Date.now()}`;
+  return `p${nextProjectileId.toString(36)}`;
 };
 
 export const PROJECTILE_CONFIG = {

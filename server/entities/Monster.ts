@@ -215,7 +215,7 @@ export function resetMonsterIds(): void { nextMonsterId = 0; }
 
 const generateMonsterId = (): string => {
   nextMonsterId += 1;
-  return `mon_${nextMonsterId}_${Date.now()}`;
+  return `m${nextMonsterId.toString(36)}`;
 };
 
 export class Monster implements MonsterContext {
