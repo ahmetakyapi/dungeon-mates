@@ -141,7 +141,7 @@ kartın ışığı, seviye çipi, Süre / Altın kutuları; `GameClient` açıl�
 (`src/lib/game-tips.ts`, bekleme ekranıyla ortak, "Sonraki"; kısa ekran ve dik telefonda gizli) ve sütunun dibinde eylemler (Devam Et tek birincil renk, Baştan Başla, Seferden Çık kırmızı; onay aynı
 yerde açılır). Sağda sekmeler; ilki ve açılıştaki **Yetenekler** (`PauseSkills.tsx`, 8 Ara 2026, sahibi: "yeteneklerin ne işe yaradığını
 nasıl görüyor"; yetenek çubuğu açıklamayı yalnız fare üstündeyken gösteriyordu, telefonda hiç): sınıfın saldırısı (elindeki
-silahın adıyla), yeteneği, ikinci yeteneği (mana), ultisi (kilitliyse açılacağı seviye), pasifi ve teknikleri kart kart, metin
+silahın adıyla), yeteneği, ikinci yeteneği (mana), ultisi (kilitliyse açılacağı seviye), pasifi ve teknikleri tam genişlik satırlarda (büyük ikon, ad + tür, açıklama, sağda tuşlar; pasif ve teknikler ayrı bölüm), metin
 `CLASS_SKILLS` / `CLASS_TECHS`'ten, masaüstünde tuşlarıyla. Sekmeler hafif (alt çizgi, ok tuşları/Home/End ile gezilir, yalnız seçili sekme Tab sırasında) ve sıkı
 ızgara: Kontroller Hareket / Dövüş / Arayüz,
 gruplar alt alta, her grup satırı dolduran esnek kutucuklar (boş sütun kalmaz; kısa ekranda başlıklar ekran okuyucuya

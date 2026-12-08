@@ -1,6 +1,6 @@
 'use client';
 
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { CLASS_SKILLS, CLASS_STATS, CLASS_TECHS, SECONDARY_MANA_COSTS, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import type { PlayerClass } from '../../../shared/types';
 import { classSkillIcon } from '@/game/ui/skillIcons';
@@ -11,79 +11,73 @@ import s from './PauseMenu.module.css';
 
 type Props = { cls: PlayerClass; level: number; weaponName: string; touch: boolean };
 
+type RowProps = {
+  icon: ReactNode;
+  name: string;
+  tag: string;
+  tone?: 'mana' | 'gold' | 'dim';
+  desc: string;
+  keys?: string[];
+  locked?: boolean;
+};
+
+function SkillRow({ icon, name, tag, tone, desc, keys, locked }: RowProps) {
+  return (
+    <li className={s.skillRow} data-tone={tone} data-locked={locked ? '' : undefined}>
+      <span className={s.skillIcon}>{icon}</span>
+      <div className={s.skillText}>
+        <p className={s.skillHead}>
+          <span className={s.skillName}>{name}</span>
+          <span className={s.skillTag}>{locked && <Icon name="lock" size={12} />}{tag}</span>
+        </p>
+        <p className={s.skillDesc}>{desc}</p>
+      </div>
+      {keys && keys.length > 0 && (
+        <span className={s.skillKeys}>
+          {keys.map((k) => <KeyHint key={k} className={s.key}>{k}</KeyHint>)}
+        </span>
+      )}
+    </li>
+  );
+}
+
 /**
  * [pause-menu] "Yetenekler" tab: what the class's every action does, in the words of shared/classes.ts
  * (CLASS_SKILLS) and shared/moves.ts (CLASS_TECHS). The ability bar only told this on mouse hover, a phone
- * never saw it (8 Ara 2026, sahibi: "yeteneklerin ne işe yaradığını nasıl görüyor kullanıcı").
+ * never saw it (8 Ara 2026, sahibi: "yeteneklerin ne işe yaradığını nasıl görüyor kullanıcı"). One full-width
+ * row per action, so every description reads in one or two lines and the column fills evenly.
  */
 export function SkillsTab({ cls, level, weaponName, touch }: Props) {
   const binds = useKeyBindings();
   const k = CLASS_SKILLS[cls];
-  const color = CLASS_STATS[cls].color;
+  const stats = CLASS_STATS[cls];
   const ultLocked = level < ULTIMATE_UNLOCK_LEVEL;
-  const key = (a: BindAction, extra?: string) => (touch ? null : (
-    <span className={s.skillKeys}>
-      <KeyHint className={s.key}>{keyLabel(binds[a])}</KeyHint>
-      {extra && <KeyHint className={s.key}>{extra}</KeyHint>}
-    </span>
-  ));
+  const keys = (a: BindAction, mouse?: string): string[] | undefined =>
+    touch ? undefined : mouse ? [keyLabel(binds[a]), mouse] : [keyLabel(binds[a])];
+  const sicon = (slot: 'attack' | 'ability' | 'secondary' | 'ultimate') => <SkillIcon name={classSkillIcon(cls, slot)} size={34} />;
   return (
-    <div className={s.skills} style={{ ['--class' as string]: color } as CSSProperties}>
+    <div className={s.skills} style={{ ['--class' as string]: stats.color } as CSSProperties}>
       <p className={s.skillLede}>
-        <b>{CLASS_STATS[cls].label}</b> · {k.tagline}
+        <span className={s.skillClass}>{stats.label}</span>
+        <span>{k.tagline}</span>
       </p>
-      <ul className={s.skillGrid}>
-        <li className={s.skillCard}>
-          <span className={s.skillIcon}><SkillIcon name={classSkillIcon(cls, 'attack')} size={30} /></span>
-          <div className={s.skillText}>
-            <p className={s.skillHead}><span className={s.skillName}>Saldırı · {weaponName}</span>{key('attack', touch ? undefined : 'Sol Tık')}</p>
-            <p className={s.skillDesc}>{k.attack}</p>
-          </div>
-        </li>
-        <li className={s.skillCard}>
-          <span className={s.skillIcon}><SkillIcon name={classSkillIcon(cls, 'ability')} size={30} /></span>
-          <div className={s.skillText}>
-            <p className={s.skillHead}><span className={s.skillName}>{k.ability.name}</span>{key('ability')}</p>
-            <p className={s.skillDesc}>{k.ability.description}</p>
-          </div>
-        </li>
-        <li className={s.skillCard}>
-          <span className={s.skillIcon}><SkillIcon name={classSkillIcon(cls, 'secondary')} size={30} /></span>
-          <div className={s.skillText}>
-            <p className={s.skillHead}>
-              <span className={s.skillName}>{k.secondary.name}</span>
-              <span className={s.skillTag}>{SECONDARY_MANA_COSTS[cls]} Mana</span>
-              {key('skill2', touch ? undefined : 'Sağ Tık')}
-            </p>
-            <p className={s.skillDesc}>{k.secondary.description}</p>
-          </div>
-        </li>
-        <li className={s.skillCard} data-locked={ultLocked ? '' : undefined}>
-          <span className={s.skillIcon}><SkillIcon name={classSkillIcon(cls, 'ultimate')} size={30} /></span>
-          <div className={s.skillText}>
-            <p className={s.skillHead}>
-              <span className={s.skillName}>{k.ultimate.name}</span>
-              <span className={s.skillTag} data-gold="">{ultLocked ? `Ulti · Sv ${ULTIMATE_UNLOCK_LEVEL}'te açılır` : 'Ulti'}</span>
-              {key('ultimate')}
-            </p>
-            <p className={s.skillDesc}>{k.ultimate.description}</p>
-          </div>
-        </li>
-        <li className={`${s.skillCard} ${s.skillWide}`}>
-          <span className={s.skillIcon}><Icon name="shield" size={20} color={color} /></span>
-          <div className={s.skillText}>
-            <p className={s.skillHead}><span className={s.skillName}>{k.passive.name}</span><span className={s.skillTag}>Pasif · hep açık</span></p>
-            <p className={s.skillDesc}>{k.passive.description}</p>
-          </div>
-        </li>
+      <ul className={s.skillList} aria-label="Etkin yetenekler">
+        <SkillRow icon={sicon('attack')} name={weaponName} tag="Saldırı" desc={k.attack} keys={keys('attack', 'Sol Tık')} />
+        <SkillRow icon={sicon('ability')} name={k.ability.name} tag="Yetenek" desc={k.ability.description} keys={keys('ability')} />
+        <SkillRow
+          icon={sicon('secondary')} name={k.secondary.name} tag={`İkinci Yetenek · ${SECONDARY_MANA_COSTS[cls]} Mana`} tone="mana"
+          desc={k.secondary.description} keys={keys('skill2', 'Sağ Tık')}
+        />
+        <SkillRow
+          icon={sicon('ultimate')} name={k.ultimate.name} tag={ultLocked ? `Ulti · ${ULTIMATE_UNLOCK_LEVEL}. seviyede açılır` : 'Ulti'} tone="gold"
+          desc={k.ultimate.description} keys={keys('ultimate')} locked={ultLocked}
+        />
+      </ul>
+      <h3 className={s.skillSection}>Pasif ve Teknikler</h3>
+      <ul className={s.skillList} aria-label="Pasif ve teknikler">
+        <SkillRow icon={<Icon name="shield" size={22} color={stats.color} />} name={k.passive.name} tag="Pasif, hep açık" tone="dim" desc={k.passive.description} />
         {CLASS_TECHS[cls].map((t) => (
-          <li key={t.name} className={`${s.skillCard} ${s.skillWide}`}>
-            <span className={s.skillIcon}><Icon name="bolt" size={20} color="var(--gu-gold)" /></span>
-            <div className={s.skillText}>
-              <p className={s.skillHead}><span className={s.skillName}>{t.name}</span><span className={s.skillTag} data-gold="">Teknik</span></p>
-              <p className={s.skillDesc}>{t.text}</p>
-            </div>
-          </li>
+          <SkillRow key={t.name} icon={<Icon name="bolt" size={22} color="var(--gu-gold)" />} name={t.name} tag="Teknik" tone="gold" desc={t.text} />
         ))}
       </ul>
     </div>
