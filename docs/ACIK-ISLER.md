@@ -111,6 +111,9 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
 - **Kuşatma kalabalığı** (`[perf]`): oda ışığı dolgusu ve dünya yazısı font ayrıştırması; render p99 32 → ~20 ms.
 - **Buğulu zemin** (`[fire-clear]`): Ateşin Kalbi ve Derinlikler'de aşınma dokusu hayalet ikinci desen bırakıyordu; sahne
   pişirme kutusu dar olduğu için parça sınırında düz dikiş vardı.
+- **Takım dövüşünde okunurluk**: zehir ve buz gövdeyi soldurmuyor, yalnız rengini değiştiriyor (`[status-hue]`); seviye kartı
+  perde kartının altına iniyor (`[beat-slot]`); arkadaşın ad etiketi senin gövdenin üstünde çizilmiyor (`[tag-body]`); canavar kahramanı
+  fark edince kısa bir sıçrama yapıyor (`[alert-hop]`).
 - Tahmin (gerçek cihazda oynanmadı): Animasyon 8 → 9, Görsel 8 → 9, YZ 8 → 9; ötekiler 8. 10 için kalan: gerçek cihaz ve
   gerçek co-op turu (sahibinin elinde), canavar başına kendi animasyon karesi olan çizimler (boyama tek resim).
 
