@@ -176,7 +176,12 @@ export class GroundCache {
     g.clearRect(0, 0, size, size);
     const wx0 = cx * CHUNK_PX, wy0 = cy * CHUNK_PX;
     g.setTransform(s, 0, 0, s, -wx0 * s, -wy0 * s);
-    g.imageSmoothingEnabled = false;
+    // [world-surface] Tiles are rasterised at HD (3 px per world px); below
+    // that density a nearest-neighbour copy dropped texels and the painted
+    // stone read as pixel art. Each tile fills an exact integer rect, so a
+    // filtered copy leaves no seams.
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
 
     const tx1 = Math.min(width, (cx + 1) * CHUNK_TILES);
     const ty1 = Math.min(height, (cy + 1) * CHUNK_TILES);

@@ -97,6 +97,166 @@ const LAVA_GLOW = '#ff7a2e';
 /** Tone patches: one soft blob per cell of this size (world px). */
 const PATCH = 44;
 
+// ---------------------------------------------------------------------------
+// [world-surface] Depth of buried rock. Every wall top carries the painted
+// texture; how far a wall tile is from open ground (Chebyshev, in tiles) sets
+// how dark it gets. The values go into a tiny canvas, one pixel per tile, that
+// is drawn stretched with bilinear filtering and clipped to the wall tops, so
+// the rock falls off into darkness in a smooth ramp instead of square steps
+// (a flat colour on buried tiles used to make a checkerboard). One scratch
+// canvas, reused; bake time only.
+// ---------------------------------------------------------------------------
+const DEPTH_ALPHA = [0, 0, 0.42, 0.64, 0.76] as const;
+const DEPTH_REACH = DEPTH_ALPHA.length - 1;
+let depthCanvas: HTMLCanvasElement | null = null;
+let depthCtx: CanvasRenderingContext2D | null = null;
+let depthData: ImageData | null = null;
+
+/**
+ * Wall-foot dressing per act: chance a wall-side floor tile gets debris, the
+ * growth kind (0 moss · 1 glowing lichen · 2 embers) and its chance.
+ */
+type FootDress = { readonly debris: number; readonly kind: 0 | 1 | 2; readonly growth: number };
+const BASE_DRESS: ReadonlyArray<FootDress> = [
+  { debris: 0.5, kind: 0, growth: 0.36 },  // Yüzey: rubble and moss in the ruins
+  { debris: 0.46, kind: 1, growth: 0.3 },  // Derinlikler: scree and teal lichen
+  { debris: 0.42, kind: 2, growth: 0.34 }, // Ateşin Kalbi: cinders and embers
+];
+const LICHEN = '#7ff0dc';
+const EMBER = '#ffa04a';
+
+/** Unit fraction 0-1 from 8 bits of a hash. */
+const frac = (h: number, shift: number): number => ((h >>> shift) & 255) / 255;
+
+/** A small shaded stone at (x, y), radius r (world px), with its contact shadow. */
+function pebble(g: CanvasRenderingContext2D, x: number, y: number, r: number, body: string, lightC: string, rot: number): void {
+  g.globalAlpha = 0.4; g.fillStyle = SHADOW;
+  g.beginPath(); g.ellipse(x + r * 0.25, y + r * 0.45, r * 1.15, r * 0.7, rot, 0, Math.PI * 2); g.fill();
+  g.globalAlpha = 1; g.fillStyle = body;
+  g.beginPath(); g.ellipse(x, y, r, r * 0.72, rot, 0, Math.PI * 2); g.fill();
+  g.globalAlpha = 0.5; g.fillStyle = lightC;
+  g.beginPath(); g.ellipse(x - r * 0.28, y - r * 0.26, r * 0.5, r * 0.3, rot, 0, Math.PI * 2); g.fill();
+}
+
+/**
+ * Debris and growth at the foot of a wall, inside tile (x, y). `side` is the
+ * edge the wall is on: 0 N, 1 S, 2 W, 3 E. Everything stays inside the tile
+ * (chunks are cut on tile edges, so nothing is clipped at a chunk seam).
+ */
+function wallFoot(
+  g: CanvasRenderingContext2D, x: number, y: number, side: number, h: number,
+  dress: FootDress, theme: FloorTheme, count: number,
+): void {
+  const base = theme.floor[1], light = theme.floor[2], hi = theme.floor[3];
+  for (let i = 0; i < count; i++) {
+    const hh = hash2(h + i * 7919, side + 13);
+    const a = 2.6 + frac(hh, 0) * (T - 5.2);
+    const d = 2.4 + frac(hh, 8) * 3;
+    const px = side === 0 || side === 1 ? x + a : side === 2 ? x + d : x + T - d;
+    const py = side === 2 || side === 3 ? y + a : side === 0 ? y + d : y + T - d;
+    const r = 0.95 + frac(hh, 16) * 1.35;
+    pebble(g, px, py, r, (hh & 3) === 0 ? base : light, hi, frac(hh, 24) * 3);
+  }
+  if (frac(h, 20) >= dress.growth) return;
+  const ga = 4 + frac(h, 12) * (T - 8);
+  const gd = 2.2 + frac(h, 4) * 2;
+  const ex = side === 0 || side === 1 ? x + ga : side === 2 ? x + gd : x + T - gd;
+  const ey = side === 2 || side === 3 ? y + ga : side === 0 ? y + gd : y + T - gd;
+  if (dress.kind === 0) {
+    // Moss tuft: a soft cushion with a few blades catching the light.
+    g.globalAlpha = 0.45; g.fillStyle = theme.growth;
+    g.beginPath(); g.ellipse(ex, ey, 3, 1.5, 0, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 0.85; g.strokeStyle = theme.growth; g.lineWidth = 0.45; g.lineCap = 'round';
+    g.beginPath();
+    for (let b = 0; b < 5; b++) {
+      const bx = ex - 2.2 + b * 1.1;
+      g.moveTo(bx, ey + 0.5);
+      g.lineTo(bx + (frac(h, b * 4) - 0.5) * 1.4, ey - 1 - frac(h, b * 5 + 1) * 1.4);
+    }
+    g.stroke();
+    g.globalAlpha = 0.3; g.strokeStyle = hi; g.lineWidth = 0.3;
+    g.beginPath(); g.moveTo(ex - 0.9, ey - 0.3); g.lineTo(ex - 0.6, ey - 1.7); g.stroke();
+    g.lineCap = 'butt';
+  } else {
+    // Lichen (Derinlikler) or embers (Ateşin Kalbi): a few glowing specks.
+    const op = g.globalCompositeOperation;
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = dress.kind === 1 ? LICHEN : EMBER;
+    for (let b = 0; b < 4; b++) {
+      const r = 0.3 + frac(h, b * 5 + 2) * 0.45;
+      const sx = Math.min(x + T - 1.4, Math.max(x + 1.4, ex + (frac(h, b * 6) - 0.5) * 5.5));
+      const sy = Math.min(y + T - 1.4, Math.max(y + 1.4, ey + (frac(h, b * 6 + 3) - 0.5) * 2.2));
+      g.globalAlpha = 0.16; g.beginPath(); g.arc(sx, sy, r * 2.4, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 0.7; g.beginPath(); g.arc(sx, sy, r, 0, Math.PI * 2); g.fill();
+    }
+    g.globalCompositeOperation = op;
+  }
+  g.globalAlpha = 1;
+}
+
+/**
+ * Darken buried wall tops of [tx0, tx1) × [ty0, ty1) by their distance from
+ * open ground, through a bilinear-stretched one-pixel-per-tile mask.
+ */
+function shadeDepth(
+  g: CanvasRenderingContext2D, at: (x: number, y: number) => TileType | undefined,
+  tx0: number, ty0: number, tx1: number, ty1: number,
+): void {
+  const w = tx1 - tx0 + 2, h = ty1 - ty0 + 2;
+  if (w <= 2 || h <= 2) return;
+  if (!depthCanvas || depthCanvas.width < w || depthCanvas.height < h) {
+    depthCanvas = document.createElement('canvas');
+    depthCanvas.width = Math.max(w, 12);
+    depthCanvas.height = Math.max(h, 12);
+    depthCtx = depthCanvas.getContext('2d');
+    depthData = depthCtx ? depthCtx.createImageData(depthCanvas.width, depthCanvas.height) : null;
+  }
+  if (!depthCtx || !depthData) return;
+  const d = depthData.data;
+  const stride = depthCanvas.width;
+  g.save();
+  g.beginPath();
+  let anyTop = false;
+  let anyDeep = false;
+  for (let j = 0; j < h; j++) {
+    const ty = ty0 - 1 + j;
+    for (let i = 0; i < w; i++) {
+      const tx = tx0 - 1 + i;
+      let a = 0;
+      if (isSolid(at(tx, ty))) {
+        // Ring by ring outward until open ground turns up.
+        let dist = DEPTH_REACH;
+        for (let r = 1; r < DEPTH_REACH && dist === DEPTH_REACH; r++) {
+          for (let yy = -r; yy <= r && dist === DEPTH_REACH; yy++) {
+            const step = yy === -r || yy === r ? 1 : 2 * r;
+            for (let xx = -r; xx <= r; xx += step) {
+              if (isGround(at(tx + xx, ty + yy))) { dist = r; break; }
+            }
+          }
+        }
+        a = DEPTH_ALPHA[dist];
+        if (a > 0) anyDeep = true;
+        // Clip: the region's wall tops (a wall face, ground to the south, keeps its own shading).
+        if (i > 0 && j > 0 && i < w - 1 && j < h - 1 && !isGround(at(tx, ty + 1))) {
+          g.rect(tx * T, ty * T, T, T);
+          anyTop = true;
+        }
+      }
+      const o = (j * stride + i) * 4;
+      d[o] = 4; d[o + 1] = 5; d[o + 2] = 10; d[o + 3] = Math.round(a * 255);
+    }
+  }
+  if (anyTop && anyDeep) {
+    depthCtx.putImageData(depthData, 0, 0, 0, 0, w, h);
+    g.clip();
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'low'; // plain bilinear: a straight ramp between tile centres
+    g.globalAlpha = 1;
+    g.drawImage(depthCanvas, 0, 0, w, h, (tx0 - 1) * T, (ty0 - 1) * T, w * T, h * T);
+  }
+  g.restore();
+}
+
 /**
  * Shade the ground tiles of [tx0, tx1) × [ty0, ty1) into `g`, whose transform
  * maps world px to its pixels. `act` 0-2 picks the per-act patch strength.
@@ -144,8 +304,33 @@ export function shadeGround(
         g.drawImage(light ? blobLight : blobDark, px - r, py - r, r * 2, r * 2);
       }
     }
+    // [world-surface] Grime where the floor meets a wall: a ragged band of soft
+    // dark blobs, so the room's edge is worn rather than a ruled line. Tiles one
+    // beyond the region are visited too (their blobs reach in), which keeps
+    // neighbouring chunks seamless.
+    for (let ty = ty0 - 1; ty <= ty1; ty++) {
+      for (let tx = tx0 - 1; tx <= tx1; tx++) {
+        if (at(tx, ty) !== 'floor') continue;
+        const hb = hash2(tx + 4127, ty + 9311);
+        for (let side = 0; side < 4; side++) {
+          const nx = side === 2 ? tx - 1 : side === 3 ? tx + 1 : tx;
+          const ny = side === 0 ? ty - 1 : side === 1 ? ty + 1 : ty;
+          if (!isSolid(at(nx, ny))) continue;
+          const hs = hash2(hb + side * 131, side);
+          const a = 0.2 + frac(hs, 0) * 0.6;
+          const r = 4.5 + frac(hs, 8) * 4.5;
+          const ex = side === 2 ? tx * T : side === 3 ? tx * T + T : tx * T + a * T;
+          const ey = side === 0 ? ty * T : side === 1 ? ty * T + T : ty * T + a * T;
+          g.globalAlpha = (0.12 + frac(hs, 16) * 0.12) * strength;
+          g.drawImage(blobDark, ex - r, ey - r * 0.8, r * 2, r * 1.6);
+        }
+      }
+    }
   }
   g.restore();
+
+  // ---- 1b. Buried rock falls off into darkness ----
+  shadeDepth(g, at, tx0, ty0, tx1, ty1);
 
   // ---- 2. Per-tile structure ----
   const hi = theme.wall[3];
@@ -171,6 +356,18 @@ export function shadeGround(
         if (cornerBlob) {
           if (!sN && !sW && isSolid(at(tx - 1, ty - 1))) { g.globalAlpha = 0.4; g.drawImage(cornerBlob, x - 7, y - 7, 14, 14); }
           if (!sN && !sE && isSolid(at(tx + 1, ty - 1))) { g.globalAlpha = 0.4; g.drawImage(cornerBlob, x + T - 7, y - 7, 14, 14); }
+        }
+        // [world-surface] Debris and growth at the wall's foot; inner corners
+        // collect a bigger heap. Drawn over the occlusion.
+        if (t === 'floor' && (sN || sS || sE || sW)) {
+          const dress = BASE_DRESS[act] ?? BASE_DRESS[0];
+          const hf = hash2(tx + 2203, ty + 6007);
+          const corner = (sN || sS) && (sW || sE);
+          const side = sN ? 0 : sS ? 1 : sW ? 2 : 3;
+          if (corner || frac(hf, 0) < dress.debris) {
+            wallFoot(g, x, y, side, hf, dress, theme, corner ? 3 + (hf & 1) : 1 + ((hf >>> 9) & 1));
+            if (corner) wallFoot(g, x, y, sW ? 2 : 3, hf ^ 0x5bd1e995, dress, theme, 2);
+          }
         }
         // Lava beside the floor warms its edge (lava itself is drawn per frame).
         if (t === 'floor') {
@@ -202,6 +399,10 @@ export function shadeGround(
         // Overhang shadow under the lip.
         g.globalAlpha = 0.55; g.fillStyle = SHADOW; g.fillRect(x, y + 2.1, T, 0.6);
         g.globalAlpha = 0.4; g.drawImage(down, x, y + 2.7, T, 3);
+        // [world-surface] Base course: a darker plinth with a lit top edge, so
+        // the face stands on the floor instead of ending in a flat stripe.
+        g.globalAlpha = 0.3; g.fillStyle = SHADOW; g.fillRect(x, y + T - 3.4, T, 2.7);
+        g.globalAlpha = 0.22; g.fillStyle = lit; g.fillRect(x, y + T - 3.7, T, 0.4);
         // Contact line where the face meets the floor.
         g.globalAlpha = 0.7; g.fillStyle = SHADOW; g.fillRect(x, y + T - 0.7, T, 0.7);
         // Ends of a face: a lit bevel on the left, a shaded one on the right.

@@ -2775,7 +2775,10 @@ export class SpriteRenderer {
     const T = TILE_SIZE;
     const detail = hash % 10;
 
-    const paintedFloor = this.paintSurface(ctx, 'floor', x, y, base, 0.25, FLOOR_SHADE_BY_ACT[paintedAct(this.themeFloor)] + tone * 0.04);
+    // [world-surface] With smooth edges on, tone drift comes from GroundShade's
+    // soft patches; a per-4×4-tile shade step here showed as hard block edges.
+    const toneShade = this.smoothEdges ? 0 : tone * 0.04;
+    const paintedFloor = this.paintSurface(ctx, 'floor', x, y, base, 0.25, FLOOR_SHADE_BY_ACT[paintedAct(this.themeFloor)] + toneShade);
     if (paintedFloor) {
       // surface comes from the texture
     } else if (pattern === 'cobble') {
@@ -2959,8 +2962,12 @@ export class SpriteRenderer {
     if (!openS) {
       // ---- Top surface ----
       const buried = !openN && !openE && !openW;
-      const paintedTop = !buried && this.paintSurface(ctx, 'top', x, y, base, 0.5, 0.3);
+      // [world-surface] Buried rock carries the same painted top as the rim
+      // tiles; GroundShade then eases it into darkness by distance from the
+      // room. A flat colour here made a checkerboard of square blocks.
+      const paintedTop = (!buried || this.smoothEdges) && this.paintSurface(ctx, 'top', x, y, base, 0.5, 0.3);
       if (!paintedTop) px(ctx, x, y, T, T, buried ? this.wallDeep : this.wallTop);
+      if (buried && paintedTop) return;
       if (buried) {
         if ((hash >> 3) % 5 === 0) px(ctx, x + 3 + (hash % 8), y + 4 + ((hash >> 6) % 8), 2, 1, this.wallTop);
         return;

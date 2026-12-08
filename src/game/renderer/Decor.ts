@@ -121,6 +121,8 @@ export class Decor {
   readonly shafts: Shaft[] = [];
   private readonly patches: Patch[] = [];
   private readonly rugs: Rug[] = [];
+  /** [world-surface] Rooms of the floor, for the baked pool of light in each. */
+  private rooms: ReadonlyArray<DungeonRoom> = [];
   boss: BossArena | null = null;
   private occupied: Uint8Array = new Uint8Array(0);
   private width = 0;
@@ -142,6 +144,7 @@ export class Decor {
     this.patches.length = 0; this.rugs.length = 0;
     this.boss = null;
     this.occupied = new Uint8Array(d.width * d.height);
+    this.rooms = d.rooms;
 
     const tf = themeFloorOf(d.currentFloor);
     const pools = POOLS[tf] ?? POOLS[1];
@@ -337,13 +340,13 @@ export class Decor {
     for (let y = y0 + 1; y <= y1; y++) {
       for (const x of [x0, x1]) {
         const against = x === x0 ? wall(x - 1, y) : wall(x + 1, y);
-        if (!against || !usable(x, y) || rnd() >= 0.16) continue;
+        if (!against || !usable(x, y) || rnd() >= 0.2) continue; // [world-surface] 0.16
         this.take(x, y);
         place(pick(pools.small), x * T + T / 2 + (x === x0 ? -2 : 2), y * T + T - 3);
       }
     }
     for (let x = x0 + 1; x < x1; x++) {
-      if (!wall(x, y1 + 1) || !usable(x, y1) || rnd() >= 0.14) continue;
+      if (!wall(x, y1 + 1) || !usable(x, y1) || rnd() >= 0.18) continue; // [world-surface] 0.14
       this.take(x, y1);
       place(pick(pools.small), x * T + T / 2, y1 * T + T - 2);
     }
@@ -401,6 +404,28 @@ export class Decor {
       else { gr.addColorStop(0, 'rgba(255,236,200,0.07)'); gr.addColorStop(1, 'rgba(255,236,200,0)'); }
       g.fillStyle = gr;
       g.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      g.restore();
+    }
+
+    // 1b. [world-surface] Each room is composed around a pool of light: the
+    // middle lifts a little, the margins sink toward the walls, so a room
+    // reads as a lit space with a focus instead of one flat sheet of stone.
+    for (const room of this.rooms) {
+      const rx = room.x * T, ry = room.y * T, rw = room.width * T, rh = room.height * T;
+      if (!hit(rx, ry, rw, rh) || room.width < 4 || room.height < 4) continue;
+      g.save();
+      g.beginPath();
+      g.rect(rx, ry, rw, rh);
+      g.clip();
+      g.translate(rx + rw / 2, ry + rh / 2);
+      g.scale(rw * 0.62, rh * 0.62);
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gr.addColorStop(0, ROOM_POOL_CENTRE);
+      gr.addColorStop(0.5, 'rgba(255,240,214,0)');
+      gr.addColorStop(0.78, 'rgba(6,6,14,0.06)');
+      gr.addColorStop(1, ROOM_POOL_EDGE);
+      g.fillStyle = gr;
+      g.fillRect(-1, -1, 2, 2);
       g.restore();
     }
 
@@ -504,6 +529,10 @@ export class Decor {
     return c;
   }
 }
+
+/** [world-surface] Room light pool: lift at the centre, sink at the margins. */
+const ROOM_POOL_CENTRE = 'rgba(255,240,214,0.09)';
+const ROOM_POOL_EDGE = 'rgba(6,6,14,0.2)';
 
 // --- Occlusion gradients (cached per y/x origin would allocate; these are
 // created only during a chunk bake, never per frame).

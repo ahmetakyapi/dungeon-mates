@@ -176,6 +176,19 @@ açılan kapı eşiğinde kor havuzu + içeri ok (sakinlik çarpanı `calmK`: d�
 
 **Dokular**: zemin parçaları (`GroundCache`) pişirmede perde başına ikinci malzemeyle (`wear_*`)
 dünyaya bağlı yumuşak maskeyle karıştırılır (`PaintedWorld.blendWear`, yalnız pişirmede).
+**Zemin ve duvar yüzeyi** (`[world-surface]`, 8 Ara 2026; "zemin ve kaplama kalitesi, hiçbir şey piksel art gibi
+durmasın"): parça pişirmesi (`GroundCache.bake`) HD (3×) karoları süzülmüş kopyalar (`imageSmoothingQuality 'high'`; düşük/orta
+kademede en yakın komşu kopyası doku tekselleri atıyor, taş piksel gibi okunuyordu). Gömülü kaya artık düz `wallDeep` kare değil,
+kenar karolarıyla aynı boyalı üst dokuyu taşır; `GroundShade.shadeDepth` her duvar karosunun açık zemine Chebyshev uzaklığını
+(`DEPTH_ALPHA` 0 / 0 / 0,42 / 0,64 / 0,76) karo başına bir piksellik küçük tuvale yazar, duvar üstlerine kırpıp çift doğrusal
+gererek çizer: kaya odadan uzaklaştıkça yumuşak rampayla kararır (eskiden boyalı ve düz karolar dama tahtası yapıyordu). Zemin
+karosunun 4×4 karo bloklarındaki ton adımı (`tone × 0.04`) kalktı (sert blok kenarı); ton değişimi yumuşak lekelerden. Oda
+kurgusu: duvar diplerinde dünya-sabit düzensiz kir bandı (komşu parçalara taşan bloblar bir karo pay ile çizilir, dikiş yok),
+duvar dibi döküntüsü (gölgeli vektör çakıl, iç köşelerde yığın; `BASE_DRESS`: Yüzey yosun öbeği, Derinlikler ışıldayan turkuaz
+liken, Ateşin Kalbi kor kıvılcımı — karo içinde kalır), duvar yüzünün altında koyu süpürgelik + açık üst çizgi, her odada pişmiş
+ışık havuzu (`Decor` 1b: orta hafif aydınlık, kenarlar duvara doğru koyu; `ROOM_POOL_*`) ve duvar dibi küçük eşya oranı 0,16/0,14 →
+0,20/0,18. Hepsi yalnız pişirmede; kare maliyeti aynı, yeni bellek tek küçük derinlik tuvali (~12×12 px). Telefonda kare `renderScale`
+2'de (240 mantıksal px kısa kenar) CSS ile ~2,4× gerildiği için hâlâ yumuşak; bu `GameRenderer.applyRenderScale`'in konusu.
 
 **Canavar görselleri**: `public/art/tokens/` dosyalarının beyaz çıkartma kenarı çevrimdışı temizlendi
 (`python3 scripts/defringe-tokens.py`, tekrar çalıştırmak güvenli; landing aynı dosyaları kullanır). İkinci geçiş (`seams`,
