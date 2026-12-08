@@ -53,6 +53,34 @@ function beginChargeWindup(m: MonsterContext, nearest: NearestPlayer, tiles: Til
   );
 }
 
+/**
+ * [boss-party] The nearest hero is in melee: in a party, now and then the charge
+ * goes to someone standing back instead (BOSS_TUNING.partyChargeCd). Solo: never.
+ */
+function partyChargeTarget(
+  m: MonsterContext, players: ReadonlyArray<{ id: string; position: Vec2; alive: boolean }>, nearest: NearestPlayer,
+): NearestPlayer | null {
+  if (m.partyChargeCd > 0 || m.attackCooldown > 0 || nearest.distance > ATTACK_RANGE + 0.3) return null;
+  let best: { id: string; position: Vec2; alive: boolean } | null = null;
+  let bestD = 0;
+  for (const p of players) {
+    if (!p.alive || p.id === nearest.id) continue;
+    const dx = p.position.x - m.state.position.x;
+    const dy = p.position.y - m.state.position.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < BOSS_TUNING.partyChargeMinDist || d > BOSS_CHARGE_RANGE || d <= bestD) continue;
+    best = p;
+    bestD = d;
+  }
+  if (!best) return null;
+  m.partyChargeCd = BOSS_TUNING.partyChargeCd;
+  _partyPick.id = best.id;
+  _partyPick.position = best.position;
+  _partyPick.distance = bestD;
+  return _partyPick;
+}
+const _partyPick: NearestPlayer = { id: '', position: { x: 0, y: 0 }, distance: 0 };
+
 /** The wind-up ran out: the run starts along the lane. */
 function startCharge(m: MonsterContext): void {
   m.aiState = 'charge';
@@ -285,6 +313,12 @@ export function updateBossSpiderQueen(
     beginChargeWindup(m, nearest, tiles, queenCharge);
     return null;
   }
+  const backline = partyChargeTarget(m, players, nearest); // [boss-party]
+  if (backline) {
+    m.state.targetPlayerId = backline.id;
+    beginChargeWindup(m, backline, tiles, queenCharge);
+    return null;
+  }
 
   m.aiState = 'chase';
   m.moveToward(nearest.position, stats.speed * (phase2 ? 1.2 : 1.0), tiles);
@@ -395,6 +429,12 @@ export function updateBossDemon(
     m.attackCooldown <= 0
   ) {
     beginChargeWindup(m, nearest, tiles, demonCharge);
+    return null;
+  }
+  const backline = partyChargeTarget(m, players, nearest); // [boss-party]
+  if (backline) {
+    m.state.targetPlayerId = backline.id;
+    beginChargeWindup(m, backline, tiles, demonCharge);
     return null;
   }
 

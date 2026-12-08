@@ -125,6 +125,30 @@ console.log('\nBoss fights');
   check('walking out of the nova avoids it', fled < stood, `stood=${stood} fled=${fled}`);
 }
 
+// --- [boss-party] a tank in melee: now and then the charge goes to the hero standing back ---
+for (const type of ['boss_spider_queen', 'boss_demon'] as const) {
+  const count = (party: boolean) => {
+    const m = new Monster(type, { x: 24, y: 24 }, 0);
+    const tank = { id: 'tank', position: { x: 25, y: 24 }, alive: true };
+    const back = { id: 'back', position: { x: 24, y: 29 }, alive: true };
+    const ps = party ? [tank, back] : [tank];
+    let atBack = 0;
+    for (let i = 0; i < 900; i++) {
+      // the tank stays glued to the boss, the archer five tiles off
+      tank.position.x = m.state.position.x + 1; tank.position.y = m.state.position.y;
+      back.position.x = m.state.position.x; back.position.y = m.state.position.y + 5;
+      const cd = m.partyChargeCd;
+      m.update(ps, tiles);
+      if (m.partyChargeCd > cd && m.chargeDir && m.chargeDir.y > 0.8) atBack += 1;
+    }
+    return atBack;
+  };
+  const solo = count(false);
+  const party = count(true);
+  check(`${type}: takımda tank yakın dövüşteyken geri saftakine hücum`, party >= 2, `${party} hücum`);
+  check(`${type}: tek kişide bu hücum yok`, solo === 0, `${solo}`);
+}
+
 // --- Selvira's and Karanmir's charge: a lane first, then the run; stepping aside dodges it ---
 for (const type of ['boss_spider_queen', 'boss_demon'] as const) {
   const run = (sidestep: boolean) => {

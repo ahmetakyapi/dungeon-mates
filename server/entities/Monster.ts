@@ -333,6 +333,7 @@ export class Monster implements MonsterContext {
   /** Generic ability cooldowns / counters; meaning is per type (see the AI). */
   public abilityCd = 0;
   public abilityCd2 = 0;
+  public partyChargeCd = 0;
   public abilityCd3 = 0;
   public abilityStep = 0;
   public abilityTicks = 0;
@@ -780,6 +781,7 @@ export class Monster implements MonsterContext {
       this.patternAcc -= 1;
       if (this.abilityCd > 0) this.abilityCd -= 1;
       if (this.abilityCd2 > 0) this.abilityCd2 -= 1;
+      if (this.partyChargeCd > 0) this.partyChargeCd -= 1;
       if (this.abilityCd3 > 0) this.abilityCd3 -= 1;
       if (this.sigCd > 0) this.sigCd -= 1;
       if (this.sigCd2 > 0) this.sigCd2 -= 1;

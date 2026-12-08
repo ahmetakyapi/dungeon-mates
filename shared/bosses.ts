@@ -280,6 +280,13 @@ export const BOSS_TUNING = {
   chargeHalfWidth: 0.8,
   /** Şeridin dışında kalan kahramanın gövdesine bu kadar pay: şeridin yanına çekilen vurulmaz. */
   chargeBodyMargin: 0.3,
+  /**
+   * [boss-party] Takımda biri boss'la yakın dövüşteyken hücum hiç çıkmıyordu (hücum yalnız en yakın oyuncuya, menzil
+   * dışındaysa): geri saftakiler hiç kaçmıyordu. Şimdi en yakın yakın dövüşteyken boss bu kadar tick'te bir, menzildeki
+   * (yakın dövüş dışı, `BOSS_CHARGE_RANGE` içi) başka bir kahramana aynı telegraflı hücumu yapar. Tek kişide yok.
+   */
+  partyChargeCd: 160,
+  partyChargeMinDist: 2.5,
   // Dorvan
   forge: {
     /** Faz 1 — Kıvılcım Yağmuru: her oyuncunun ayağına bir kıvılcım. */

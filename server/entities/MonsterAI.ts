@@ -241,6 +241,8 @@ export interface MonsterContext {
   channeling: boolean;
   abilityCd: number;
   abilityCd2: number;
+  /** [boss-party] Takımda geri saftakine hücumun beklemesi (tick). */
+  partyChargeCd: number;
   abilityCd3: number;
   abilityStep: number;
   abilityTicks: number;
