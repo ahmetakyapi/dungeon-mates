@@ -7,15 +7,47 @@ sil, yenisini ekle. Sistemlerin kuralları `.claude/rules/`, geçmiş `git log`.
 dalgası → doğrulama (`npm run check:full`, `check:live`, build, tarayıcı) → main → Vercel/Render
 ve canlıda deneme → yeniden denetim. Sahibinin kalıcı main'e alma izni var.
 
-## Son Denetim Puanları (dalga 10, 6 Ara 2026)
+## Son Denetim Puanları (dalga 12, 8 Ara 2026)
 
-Eğlence 7 · Ustalık 6 · Zorluk 5 · Bosslar 6 · Yapay zekâ 7 · Vuruş hissi 7 · Animasyon 6 ·
-Görsel 6 · Kamera 5 · Co-op 7 · Kararlılık 7 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 6 · Landing 8
+Eğlence 7 · Ustalık 6 · Zorluk 6 · Bosslar 7 · Yapay zekâ 7 · Vuruş hissi 7 · Animasyon 7 · Görsel 7 · Kamera 6 ·
+Co-op 7 · Kararlılık 8 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 8 · Landing 8
 
-Dalga 11 (7 Ara 2026, main ab6d1a4) sonrası yeniden denetlenmedi; sıradaki ilk iş bu.
-Dalga 11'de gelenler: ara değerlemeli akıcı hareket, %26 küçük kahraman, yetenek vurgusu,
-3 karo koridorlar ve köşe kaydırma, oto kuşanma + silah envanteri (I) + oto toplama,
-duraklatma menüsü, harita rehberi, kaydırmasız sınıf seçimi, büyük örneklemle denge.
+Puanlar kod okuması, denetimler ve başsız tarayıcı ekran görüntüleriyle verildi; gerçek cihazda oynanarak verilmedi.
+Önceki (dalga 10, 6 Ara 2026): Eğlence 7 · Ustalık 6 · Zorluk 5 · Bosslar 6 · YZ 7 · Vuruş 7 · Animasyon 6 · Görsel 6 ·
+Kamera 5 · Co-op 7 · Kararlılık 7 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 6 · Landing 8.
+
+Dalga 11-12'de (7-8 Ara 2026) gelenler: 30/60/144/240 Hz bağımsızlığı, boss kapı eşiğinden uyanmaz (`[boss-wake]`),
+isimsiz oyun yok, seslendirme kaldırıldı, sınıf seçimi üstüne gelmekle değişmez, ayarlardan tuş atama + Yön Tuşları düzeni,
+otomatik koşu, boyama sandık/iksir/eşya (`[item-art]`), boss imza hamlesi güç toplama + iniş vuruşu (`[boss-slam]`),
+okunur hasar sayıları (`[dmg-read]`), boss çubuğunda yüzde + vuruş seli, seviye şeridi yukarıda, HUD sanat katmanı
+(`[hud-art]`: oyma bronz yetenek çubuğu, pirinç halkalı parşömen harita), atılmada kamera itmesi.
+
+## Sıradaki Büyük İşler (sahibinin 8 Ara 2026 listesi)
+
+Sahibinin sözü: "her şey gerçekten kusursuz olsun … karakterlere özel yetenek setleri, kombo mekanikleri, vur-çık, tepkime,
+vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odaklansın, göz yormasın, yazılar net, piksel art kalmasın."
+
+- [ ] **Sınıfa özel kombo mekanikleri**: her sınıfın saldırı zinciri (`shared/moves.ts`, `server/CombatMoves.ts`) var ama
+      sınıflar arasında hissi az ayrışıyor. Öneri: Savaşçı ağır 3. vuruş + kalkan itmesi; Haydut vur-çık (vuruştan sonra kısa
+      pencere içinde takla/Gölge Adımı bekleme süresi azalır, arkadan vuruş bonusu görünür); Okçu geri sıçrayarak ateş (takla
+      sonrası ilk ok delici); Büyücü yetenek sırası tepkimeleri (Buz → Ateş = Erime patlaması, görünür adla); Simyacı şişe
+      tepkimeleri zaten var, görünürlüğü artır; Şifacı ışık zinciri. Her biri `check:combo` + `check:power` bantlarıyla.
+- [ ] **Büyücü tek hedef yeteneği**: kit tamamen alan (ateş topu, Buz Fırtınası, Arkan Nova); tek hedefe karşı (boss) güçlü bir
+      seçenek yok. Öneri: ikinci yetenek ya da ateş topunu basılı tutunca yüklenen "Arkan Mızrağı" (tek hedef, delici, yükleme
+      çubuğu). Denge `check:classes`, `check:power` (sınıf gücü 0,85-1,15), `check:bossfight`.
+- [ ] **Atılma ve takla hissi**: Gölge Adımı'nda kayma (`[dash-glide]`), hayaletler, kesik izi ve kamera itmesi var. Kalan:
+      kahraman pozunda atılma boyunca uzama/eğilme (squash-stretch), varışta toz halkası, takla başında/sonunda kısa poz
+      geçişi; gerçek cihazda 144 Hz'de bak.
+- [ ] **Kamera odağı**: sahibi "kamera karaktere ve çevreye daha iyi odaklansın, göz yormasın" dedi. Bak: keşifte bir tık
+      daha yakın taban yakınlık, oda girişinde odayı çerçeveleme süresi, dövüşte takım açılması, ölü bölge; `check:camera`.
+- [ ] **Kalan piksel çizimler**: yerdeki silahlar (`WeaponFx.drawGroundWeapon`), mermiler, bazı dekorlar ve
+      `SpriteRenderer` içindeki `px()` ile kare kare çizilen her şey; bulmaca yazıları `PixelFont`. `[item-art]` yolu
+      (yüksek çözünürlükte bir kez pişir, üst geçişte keskin çiz) aynen uygulanabilir.
+- [ ] **Boss canı ölçeği**: 10. kat Karanmir 4 kişide 179 bin, tek kişide 25 bin (7,1×; 2. katta 4×). Süre bantları geçiyor
+      (4 kişi 132 sn, tek kişi 129 sn) ama kişi başı can payı katlar arasında tutarsız; boss savunması (81, `DEF_K` 34) vuruşu
+      %70 kırpıyor. Önce `FIGHT_STATS=1 npm run check:bossfight` ile kat kat tabloyu çıkar, sonra karar ver.
+- [ ] **Yeni yapılanlar gerçek cihazda**: otomatik koşu hissi (800 ms uygun mu), HUD sanat katmanı telefon/1280 genişlikte,
+      seviye şeridi 1280×720'de kahramanı örtüyor mu, boyama eşyalar düşük kademede.
 
 ## Açık Kalanlar
 
