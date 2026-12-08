@@ -134,7 +134,8 @@ type DamageNumber = {
   prio: number;
 };
 
-const DAMAGE_NUMBER_DURATION = 0.8;
+/** [dmg-read] 0.8 → 0.95 s: a number lives long enough to be read in a flurry (owner, 8 Dec 2026). */
+const DAMAGE_NUMBER_DURATION = 0.95;
 /** [dmg-clear] On-screen cap (was 16: a 4-hero boss fight stacked a wall of numbers). */
 const MAX_DAMAGE_NUMBERS = 12;
 // Merge window: same entity (or <8px when unknown) within 350ms → add to existing
@@ -455,8 +456,18 @@ const REAR_UP_MS = 280;
 const REAR_HOLD_MS = 520;
 const REAR_DOWN_MS = 360;
 /** [boss-pose] Casting crouch: how far a fully armed danger bends the boss, and how fast it follows (1/s). */
-const BOSS_CAST_DEPTH = 0.7;
+const BOSS_CAST_DEPTH = 0.9;
 const BOSS_CAST_RATE = 6;
+/**
+ * [boss-slam] "The boss only seems to move" (owner, 8 Dec 2026): a signature
+ * move now gathers (warm motes rise round the body while a danger arms, from
+ * this much charge) and lands (a ground ring, dust and a short camera beat when
+ * the armed danger goes off). The lunge lasts longer than a mob's strike.
+ */
+const BOSS_CHARGE_FROM = 0.3;
+const BOSS_CHARGE_MOTES = 26;
+const BOSS_STRIKE_MS = 340;
+const BOSS_SLAM_COLOR = '#ffb04a';
 /** [boss-pose] Idle heave of bosses and of big painted monsters (box size ≥ BIG_MONSTER_SIZE). */
 const BOSS_BREATH = 1;
 const BIG_MONSTER_BREATH = 0.5;
@@ -629,6 +640,25 @@ export class GameRenderer {
   /** Is this tile in sight right now? Text over the fog would give away what it hides. */
   private isTileLit(x: number, y: number): boolean {
     return this.fogGrid[Math.floor(y)]?.[Math.floor(x)] === 2;
+  }
+  /** Bound once: handed to Features.renderChestsOver every frame without a closure. */
+  private readonly isTileLitFn = (x: number, y: number): boolean => this.isTileLit(x, y);
+
+  /**
+   * [item-art] Painted pickups again at screen resolution (hi-res pass), over
+   * the frame's softer copy; glow, sparkle and names stay in the frame.
+   */
+  private renderLootArtOver(ctx: CanvasRenderingContext2D, lootEntries: LootState[], camX: number, camY: number): void {
+    for (let i = 0; i < lootEntries.length; i++) {
+      const loot = lootEntries[i];
+      if (loot.type === 'weapon' || !this.isTileLit(loot.position.x, loot.position.y)) continue;
+      const lio = this.interp.out;
+      const lHas = this.interp.sample(loot.id);
+      const wx = (lHas ? lio.x : loot.position.x) * TILE_SIZE;
+      const wy = (lHas ? lio.y : loot.position.y) * TILE_SIZE;
+      if (!this.camera.isVisible(wx, wy, TILE_SIZE, TILE_SIZE)) continue;
+      this.sprites.drawLootArt(ctx, wx - camX, wy - camY, loot.type, this.animFrame);
+    }
   }
   private levelTag(level: number): string {
     let t = this.levelTags[level];
@@ -2532,6 +2562,8 @@ export class GameRenderer {
         // stand over the frame's copy), then the rest and the local hero.
         setArtDensity(Math.min(devSX, devSY) * zoom);
         g.imageSmoothingEnabled = true;
+        this.features.renderChestsOver(g, camX, camY, this.isTileLitFn);
+        this.renderLootArtOver(g, lootArr, camX, camY);
         this.renderMonsterBodies(g, monstersArr, false);
         if (hasBoss) {
           this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt, 1);
@@ -3913,8 +3945,28 @@ export class GameRenderer {
         const castTarget = monster.exposed ? 0 : this.bossArm * BOSS_CAST_DEPTH;
         react.cast += (castTarget - react.cast) * Math.min(1, dt * BOSS_CAST_RATE);
         pose.cast = react.cast * motion;
-        const fired = decay01(nowMs - this.bossDangerFireAt, STRIKE_MS) * motion;
+        const fired = decay01(nowMs - this.bossDangerFireAt, BOSS_STRIKE_MS) * motion;
         if (fired > pose.strike) pose.strike = fired;
+        // [boss-slam] Gathering: motes rise off the body while it winds up.
+        if (react.cast > BOSS_CHARGE_FROM * BOSS_CAST_DEPTH && preset.particles && Math.random() < dt * BOSS_CHARGE_MOTES * react.cast) {
+          this.particles.burst(
+            wx + renderSize * (0.15 + Math.random() * 0.7), wy + renderSize * (0.55 + Math.random() * 0.4), 1, this.moteColors(BOSS_SLAM_COLOR),
+            10, 26, 1, 2, 0.45, 0.9, -40, 0.97, -Math.PI / 2, 0.5, 'square', 0,
+          );
+        }
+        // [boss-slam] Landing: once per danger that goes off.
+        if (this.bossSlamFxAt !== this.bossDangerFireAt) {
+          this.bossSlamFxAt = this.bossDangerFireAt;
+          if (nowMs - this.bossDangerFireAt < 120) {
+            const fx = wx + renderSize / 2, fy = wy + renderSize;
+            this.fx.ring(fx, fy, 4, renderSize * 0.9, 0.5, BOSS_SLAM_COLOR, 2.6, 0.45);
+            this.fx.ring(fx, fy, 2, renderSize * 0.55, 0.32, '#ffffff', 1.4, 0.45);
+            if (preset.particles) {
+              this.particles.burst(fx, fy, 10, this.moteColors('#9a8a78'), 20, 60, 1, 2.5, 0.35, 0.7, 30, 0.9, -Math.PI / 2, Math.PI, 'square', 0);
+            }
+            if (!this.reducedMotion) { this.shake(2.2, 0.16); this.camera.beat('slam'); }
+          }
+        }
         // A blow that landed hard (crit, or a big share of the bar) rocks it back.
         if (react.hitCrit) pose.rot += react.hitDX * 0.08 * rk * motion;
         pose.breath = BOSS_BREATH;
@@ -5054,6 +5106,7 @@ export class GameRenderer {
   private bossArm = 0;
   private bossArmPrev = 0;
   private bossDangerFireAt = -1e9;
+  private bossSlamFxAt = -1e9;
   /** [hi-res] Monster bodies go to the overlay pass this frame (renderMonsters defers them). */
   private monsterOverlay = false;
   /** [hi-res] Deferred bodies: monster index, EntityArt record (-1 none), frame-space origin, flags (1 boss, 2 flash). */
@@ -5182,8 +5235,9 @@ export class GameRenderer {
       // A long merged chain grows on its own (5+ hits).
       const chain = !isLabel && dn.hits >= 5 && !isCrit ? 1 : 0;
       // [anim] The local player's numbers stand out; others are smaller and dimmer.
-      const prioK = isLabel ? 1 : dn.prio === 1 ? 1.08 : 0.8;
-      const size = ((isCrit ? 9 : isLabel ? (dn.scale > 1 ? 7.5 : 5.6) : 6) + pop * 1.6 + chain * 1.2) * prioK;
+      // [dmg-read] Bigger own hits (6 → 7, crit 9 → 10.5), a stronger pop, and a wider gap to teammates' numbers.
+      const prioK = isLabel ? 1 : dn.prio === 1 ? 1.12 : 0.74;
+      const size = ((isCrit ? 10.5 : isLabel ? (dn.scale > 1 ? 7.5 : 5.6) : 7) + pop * 2.2 + chain * 1.4) * prioK;
 
       // Alpha: fade out in last 30%
       const alpha = (progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3)) * (isLabel || dn.prio === 1 ? 1 : 0.72);

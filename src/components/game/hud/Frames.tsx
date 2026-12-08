@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameState, MonsterState, PlayerState } from '../../../../shared/types';
 import { CLASS_STATS, TICK_RATE, isMiniBoss, monsterDisplay, totalXpForLevel, xpForLevel } from '../../../../shared/types';
 import { Icon } from '../ui';
@@ -109,9 +109,44 @@ export const PartyFrames = memo(function PartyFrames({ mates, compact = false }:
   );
 });
 
+/** A burst ends after this long without a hit (ms). */
+const BURST_IDLE_MS = 1400;
+
+/**
+ * The team's damage since the last pause, summed: one hit is a sliver of a
+ * boss's pool (48 against 179 bin on floor 10), so single numbers read as if
+ * nothing happened. The burst says what the flurry did, in points and in bar
+ * share (owner, 8 Dec 2026: "damage and boss health feel inconsistent").
+ */
+function useBossBurst(boss: MonsterState): { dmg: number; key: number } {
+  const prev = useRef({ id: boss.id, hp: boss.hp });
+  const [burst, setBurst] = useState({ dmg: 0, key: 0 });
+  useEffect(() => {
+    const p = prev.current;
+    const drop = p.id === boss.id ? p.hp - boss.hp : 0;
+    prev.current = { id: boss.id, hp: boss.hp };
+    if (drop > 0) setBurst((b) => ({ dmg: b.dmg + drop, key: b.key }));
+  }, [boss.id, boss.hp]);
+  useEffect(() => {
+    if (burst.dmg <= 0) return;
+    const t = window.setTimeout(() => setBurst((b) => ({ dmg: 0, key: b.key + 1 })), BURST_IDLE_MS);
+    return () => window.clearTimeout(t);
+  }, [burst.dmg]);
+  return burst;
+}
+
+/** "179,4 bin" — a boss pool at a glance; exact numbers stay in the aria label. */
+function compactHp(n: number): string {
+  const v = Math.max(0, Math.ceil(n));
+  if (v < 10000) return v.toLocaleString('tr-TR');
+  return `${(v / 1000).toLocaleString('tr-TR', { maximumFractionDigits: v < 100000 ? 1 : 0 })} bin`;
+}
+
 /** Boss bar: the name between two rules, a wide trimmed bar, the line it just spoke. */
 export const BossBar = memo(function BossBar({ boss, dialogue }: { boss: MonsterState; dialogue?: string | null }) {
   const info = monsterDisplay(boss.type);
+  const burst = useBossBurst(boss);
+  const pct = boss.maxHp > 0 ? Math.max(0, boss.hp) / boss.maxHp : 0;
   return (
     <div className="gh-boss" role="status" aria-label={`${info.name} canı`}>
       <div className="gh-boss-head"><span className="gh-boss-name">{info.name}</span></div>
@@ -123,7 +158,15 @@ export const BossBar = memo(function BossBar({ boss, dialogue }: { boss: Monster
           {boss.bossPhase > 1 ? `${boss.bossPhase}. Evre` : ''}
           {boss.enraged ? `${boss.bossPhase > 1 ? ' · ' : ''}Öfkeli` : ''}
         </span>
-        <span className="gh-boss-num">{Math.max(0, Math.ceil(boss.hp)).toLocaleString('tr-TR')} / {boss.maxHp.toLocaleString('tr-TR')}</span>
+        {burst.dmg > 0 && (
+          <span key={burst.key} className="gh-boss-burst gu-pop" aria-hidden>
+            −{Math.round(burst.dmg).toLocaleString('tr-TR')}
+            <small> · %{(burst.dmg / Math.max(1, boss.maxHp) * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</small>
+          </span>
+        )}
+        <span className="gh-boss-num" aria-label={`${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`}>
+          <b>%{Math.ceil(pct * 100)}</b> · {compactHp(boss.hp)} / {compactHp(boss.maxHp)}
+        </span>
       </div>
       {/* Some lore lines carry their own quote marks: one pair only. */}
       {dialogue && <p key={dialogue} className="gh-boss-line gu-pop">&ldquo;{dialogue.replace(/^["“”]+|["“”]+$/g, '')}&rdquo;</p>}

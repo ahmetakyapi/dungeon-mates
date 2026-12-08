@@ -247,6 +247,7 @@ export function simulateBossFight(floor: number, party: number, humanClass: Play
   const bossHp = boss.state.maxHp;
   const maxHpSum = [...players.values()].reduce((a, p) => a + p.state.maxHp, 0);
   for (const p of players.values()) { p.damageTakenTotal = 0; p.state.totalDamageDealt = 0; }
+  if (process.env.FIGHT_STATS) console.log(`    [boss] ${boss.state.type} hp ${bossHp}`);
   let downs = 0;
   let humanDowns = 0;
   let humanLoss60 = -1;

@@ -3,6 +3,7 @@
 // Detailed pixel-art drawing with off-screen cache
 // ==========================================
 
+import { itemSprite } from './ItemArt';
 import type { Direction, PlayerClass, MonsterType, TileType, LootType, ProjectileState } from '../../../shared/types';
 import { CLASS_STATS, MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
 import type { FloorTheme } from '../../../shared/types';
@@ -3655,6 +3656,9 @@ export class SpriteRenderer {
     ctx.beginPath(); ctx.ellipse(x + 8, y + 13, 5.5, 1.6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
 
+    // [item-art] The painted sprite; the old pixel drawings stay as the fallback.
+    const art = itemSprite(type);
+    if (art) { ctx.drawImage(art, x, ly, TILE_SIZE, TILE_SIZE); return; }
     switch (type) {
       case 'health_potion': this.drawHealthPotion(ctx, x, ly, frame); break;
       case 'mana_potion': this.drawManaPotion(ctx, x, ly, frame); break;
@@ -3662,6 +3666,12 @@ export class SpriteRenderer {
       case 'speed_boost': this.drawSpeedBoost(ctx, x, ly, frame); break;
       case 'gold': this.drawGoldLoot(ctx, x, ly, frame); break;
     }
+  }
+
+  /** [item-art] Only the painted item (no shadow or glow): the hi-res overlay draws it over the frame's copy. */
+  drawLootArt(ctx: CanvasRenderingContext2D, x: number, y: number, type: LootType, frame: number): void {
+    const art = itemSprite(type);
+    if (art) ctx.drawImage(art, x, y + Math.sin(frame * 0.15) * 3.5, TILE_SIZE, TILE_SIZE);
   }
 
   private drawHealthPotion(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number): void {

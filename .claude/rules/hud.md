@@ -73,7 +73,7 @@ sabit 150 px boss fazında boss çubuğunun üstündeydi).
 telefonda kat notu yuvası ve hikâye kartı bu ikisinin arasında (eski `62vh` kenarı etkileşim düğmesinin altına giriyordu).
 
 **Kart şeridi** (`BuildPick.tsx`, seviye ve tılsım teklifleri): tam ekran panel değil, üç küçük kart. Masaüstünde aksiyon
-çubuğunun üstünde (açıkken aktif güç sırası şeridin üstüne çıkar, koç gizlenir: `html[data-dm-pick]`), yatay telefonda
+çubuğunun üstünde, arada nefes payıyla (`bottom: sb + clamp(116px, 15vh, 160px)`; 8 Ara 2026: çubuğa yapışık dipte gözden kaçıyordu, daha yukarısı kahramanı örtüyordu) (açıkken aktif güç sırası şeridin üstüne çıkar, koç gizlenir: `html[data-dm-pick]`), yatay telefonda
 iki kontrolün arasında altta (sol 140, sağ 192 px boşluk: düğme yayına binmez; aynı yuvayı paylaşan kat notu/Kayıp Sayfa
 şeridin üstüne çıkar, `--bp-top`), dik telefonda düğme yayının hemen üstünde
 (`--touch-arc-h`; eskiden üst bandın altından sarkıyor, kamera kahramanı onun altına, düğme yayının üstüne itiyordu; ayrıntı
@@ -239,3 +239,7 @@ kart adları, kat girişi ve boss adı Fredoka (`--font-display`; `/game`'de `--
 ile okur (dokunma düğmeleri, seviye madalyonu). Tuş kapağı (`.gu-key`, `.gh-skill-key`) yuvarlak, açık yüzlü, kalın;
 HUD çubukları kapsül (`.gh-bar` yarıçap `--h/2`), mana çubuğu 14 px ve sayılı ("30/30"). Kahramanın üstündeki çubuklar
 yumuşak kapsül (`GameRenderer.WORLD_BAR`; eskiden siyah çerçeveli 1-2 px kutulardı).
+
+**Boss çubuğu** (`hud/Frames.tsx` → `BossBar`, 8 Ara 2026): sağda yüzde + kısaltılmış can ("%87 · 156 bin / 179 bin", tam sayı aria'da),
+ortada takımın son vuruş seli (`useBossBurst`: 1,4 sn vuruşsuz kalınca sıfırlanır, "−12.430 · %6,9"). Tek vuruş (48) büyük havuzda (179 bin)
+hiçbir şey yapmıyor gibi okunuyordu; sel toplamı vuruşların ne yaptığını gösterir.

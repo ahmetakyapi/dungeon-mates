@@ -254,6 +254,11 @@ Asıl kırmızı halka yığını `GameClient.tsx`'teki boss evresi effect'iydi:
 `triggerBossPhase` (90 px `#ef4444` halkalar, kırmızı flaş, hitstop, müzik kısma) her karede yeniden çalışıyordu; artık
 `firedBossPhaseRef` ile her `bossPhaseEvent` bir kez tetiklenir.
 
+**Eşya görselleri** (`[item-art]`, `renderer/ItemArt.ts`, 8 Ara 2026; "sandık ve iksirler piksel, okunmuyor"): iksirler, Güç/Hız Artışı,
+altın 16 px kutuda `ITEM_HD` (8) çözünürlükte degrade, kenar ışığı ve koyu çizgiyle bir kez boyanır; sandık `Features.paintChest`
+`CHEST_HD` (8). Kare kopyası yumuşak; üst geçişte (`heroOverlay`) aydınlık karodakiler ekran çözünürlüğünde yeniden çizilir
+(`Features.renderChestsOver`, `renderLootArtOver`). Eski piksel çizimleri yalnız yedek.
+
 **Dünya yazısı yerleşimi** (`WorldText.layout`, çizimden önce): ad etiketleri önce yerleşir, sonra yerdeki eşya adları (üst
 üste binen yukarı dizilir, aynı ad aynı yerde birleşir), en son savaş sözleri ("Denge Kırıldı!") hepsinden yukarı kayar.
 **Yerdeki eşya adları** yalnız yerel kahramana ~2,5 karo yakınken, uzaklıkla solarak (`LOOT_LABEL_NEAR`); altın küçük
@@ -281,14 +286,15 @@ ağır basar — adımda toz, boss'ta hafif sarsıntı —, büyücü süzülür
 boyanmış boss kıpırdamıyordu. Karede en çok kurulmuş tehlikenin ilerlemesi (`bossArm`) yumuşatılıp `pose.cast` olur (hazırlık
 şekli, kırmızı parıltısız; `BOSS_CAST_DEPTH`); kurulmaya yakın biri patlayınca vuruş atılımı; `bossPhase` değişimi ya da
 `phaseShift` şaha kalkma (`pose.rear`: `REAR_UP/HOLD/DOWN_MS`); kritik vuruş geri tepme eğimi; durunca nefes (`pose.breath`:
-boss 1, kutusu ≥1,4 olan canavar 0,5). `solveArtPose`
+boss 1, kutusu ≥1,4 olan canavar 0,5). `[boss-slam]` (8 Ara 2026): kurulma sürerken gövdeden sıcak kıvılcım yükselir (`BOSS_CHARGE_*`),
+tehlike patlayınca ayakta turuncu + beyaz halka, toz, küçük sarsıntı ve `slam` kamera vuruşu; atılım `BOSS_STRIKE_MS` (340). `solveArtPose`
 → gölge (`outLift` ile küçülür) → `drawSolvedArt`; resim 4 yatay şeritte kaydırılarak eğilir (`bend`). Saldırı
 aileye göre hazırlık → vuruş → toparlanma (`recover`, sunucu `attackPhase/attackProgress`), vuruşta tepe darbe
 yönüne savrulur, itilmede eğilir, dönüş daralıp ters yüze geçer, boss açığında sendeler + sıcak ton. Ölüm
 `deathStyle`: kemik/taş parçalanır, gövde darbe yönüne yığılır, slime yayılır, uçan düşüp seker, ruh ışığa
 dönüşür (`CombatFx.corpse`, sabit havuz). Kalabalıkta: yerel vuruşun halkası/parlaması büyük, başkalarınınki
 ince ve soluk doğar (`CombatFx.setDim`: 2 kişi `OTHERS_FX_DIM` 0,62, 4 kişi 0,4; daha az kıvılcım, kamera yalnız yerel
-kritikte sarsılır); sayılar hedef başına birikir (`[dmg-clear]`: ekranda en çok `MAX_DAMAGE_NUMBERS` 12, kalabalık eşiği `DMG_CROWDED` 7;
+kritikte sarsılır); sayılar hedef başına birikir (`[dmg-read]`, 8 Ara 2026: yerel düz vuruş 7, kritik 10,5 mantıksal px, ömür 0,95 sn, başkasınınki 0,74×; `[dmg-clear]`: ekranda en çok `MAX_DAMAGE_NUMBERS` 12, kalabalık eşiği `DMG_CROWDED` 7;
 kahramanın aldığı hasar figürün solunda, şifa sağında başlar (`HERO_NUM_SIDE`), başka hedefin sayısı yerel kahramanın gövde
 kutusunda doğmaz, yana kayar; `DMG_MERGE_WINDOW`; boss'ta `[boss-numbers]`: sayılar boyanmış başın üstünde, darbe yönünün
 yanında, bütün düz vuruşlar tek toplamda `BOSS_DMG_MERGE_WINDOW`, en çok `BOSS_DMG_LIVE` sayı, başkasının düz vuruşu yalnız

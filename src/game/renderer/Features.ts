@@ -19,13 +19,16 @@ const GLOW_CHEST_RARE = 2;
 const GLOW_SEAL = 3;
 const GLOW_LOCK = 4;
 
-function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
+/** [item-art] Chests are painted finer than doors and stairs: they are looked at up close and drawn again in the hi-res pass. */
+const CHEST_HD = 8;
+
+function canvas(w: number, h: number, hd = HD): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
-  c.width = w * HD; c.height = h * HD;
+  c.width = w * hd; c.height = h * hd;
   const g = c.getContext('2d');
   if (!g) return null;
-  g.scale(HD, HD);
+  g.scale(hd, hd);
   g.lineCap = 'round';
   g.lineJoin = 'round';
   return [c, g];
@@ -93,6 +96,12 @@ export class Features {
   private readonly ocOn = new Uint8Array(CHEST_OPEN.slots);
   private ocNext = 0;
 
+  /** [item-art] Chests drawn this frame, replayed at screen resolution in the hi-res pass. */
+  private readonly chX = new Int16Array(MAX_GLOWS);
+  private readonly chY = new Int16Array(MAX_GLOWS);
+  private readonly chRare = new Uint8Array(MAX_GLOWS);
+  private chN = 0;
+
   // Glow queue (preallocated)
   private readonly gx = new Float32Array(MAX_GLOWS);
   private readonly gy = new Float32Array(MAX_GLOWS);
@@ -109,6 +118,7 @@ export class Features {
     }
     this.time += dt;
     this.gn = 0;
+    this.chN = 0;
     let open = true;
     const rooms = state.dungeon.rooms;
     for (let i = 0; i < rooms.length; i++) {
@@ -117,6 +127,20 @@ export class Features {
     }
     this.stairsOpen = open;
     if (!this.built) this.build();
+  }
+
+  /**
+   * [item-art] Draw this frame's chests again into the hi-res overlay (world
+   * coordinates, same transform as the frame), only those on a lit tile — the
+   * fog would have hidden the rest.
+   */
+  renderChestsOver(ctx: CanvasRenderingContext2D, camX: number, camY: number, lit: (x: number, y: number) => boolean): void {
+    for (let i = 0; i < this.chN; i++) {
+      const tx = this.chX[i], ty = this.chY[i];
+      if (!lit(tx, ty)) continue;
+      const spr = this.chRare[i] ? this.chestRare : this.chest;
+      if (spr) ctx.drawImage(spr, tx * T - camX, ty * T - camY - 2, T, T + 2);
+    }
   }
 
   get isStairsOpen(): boolean {
@@ -144,6 +168,7 @@ export class Features {
       const spr = rare ? this.chestRare : this.chest;
       // a little bob of the lid glint is in the glow; the chest itself sits still
       if (spr) ctx.drawImage(spr, x, y - 2, T, T + 2);
+      if (this.chN < MAX_GLOWS) { this.chX[this.chN] = tx; this.chY[this.chN] = ty; this.chRare[this.chN] = rare ? 1 : 0; this.chN++; }
       this.queue(tx * T + T / 2, ty * T + T / 2 + 2, rare ? GLOW_CHEST_RARE : GLOW_CHEST);
       return true;
     }
@@ -237,7 +262,7 @@ export class Features {
       const hingeY = y + 3.6;
       ctx.globalAlpha = fade;
       // Gövde (kaynak resmin alt kısmı)
-      ctx.drawImage(spr, 0, 8.4 * HD, T * HD, (T + 2 - 8.4) * HD, x + jitter, y + 8.4, T, T + 2 - 8.4);
+      ctx.drawImage(spr, 0, 8.4 * CHEST_HD, T * CHEST_HD, (T + 2 - 8.4) * CHEST_HD, x + jitter, y + 8.4, T, T + 2 - 8.4);
       // İç ışık: açılınca ağız parlar
       if (lidP > 0) {
         const glow = this.glows[rare ? GLOW_CHEST_RARE : GLOW_CHEST];
@@ -271,7 +296,7 @@ export class Features {
       ctx.save();
       ctx.translate(x + T / 2 + jitter, hingeY - lidP * 1.2);
       ctx.scale(1, c === 0 ? 0.001 : c);
-      ctx.drawImage(spr, 0, 0, T * HD, 8.6 * HD, -T / 2, -3.6, T, 8.6);
+      ctx.drawImage(spr, 0, 0, T * CHEST_HD, 8.6 * CHEST_HD, -T / 2, -3.6, T, 8.6);
       ctx.restore();
       ctx.globalAlpha = 1;
     }
@@ -514,35 +539,86 @@ function paintStairs(): HTMLCanvasElement {
   return c;
 }
 
-/** Treasure chest; the rare one is darker wood with gold trim and a gem lock. */
+/**
+ * Treasure chest; the rare one is dark lacquered wood with gold trim and a gem
+ * lock. [item-art] Painted at CHEST_HD: planks with grain, iron bands with
+ * rivets, a domed lid, a lock plate, rim light and a dark outline. The lid
+ * (y < 8.6) and body (y ≥ 8.4) are cut apart by the opening animation.
+ */
 function paintChest(rare: boolean): HTMLCanvasElement {
-  const made = canvas(T, T + 2);
+  const made = canvas(T, T + 2, CHEST_HD);
   if (!made) return document.createElement('canvas');
   const [c, g] = made;
+  const OUT = 'rgba(14,9,8,0.95)';
   // contact shadow
-  const sh = g.createRadialGradient(8, 15.6, 0, 8, 15.6, 7.5);
-  sh.addColorStop(0, 'rgba(4,4,10,0.6)'); sh.addColorStop(1, 'rgba(4,4,10,0)');
-  g.fillStyle = sh; g.fillRect(0, 12, 16, 6);
-  const wood = rare ? ['#6a2a3a', '#3a1420', '#24101a'] : ['#9a6a3a', '#6a4424', '#3a2412'];
-  const trim = rare ? ['#ffe28a', '#c8941e'] : ['#a8acb6', '#5a5e68'];
-  // body
-  g.fillStyle = lin(g, 0, 8, 0, 16, [[0, wood[1]], [1, wood[2]]]);
-  g.fillRect(2, 8, 12, 7.5);
-  // lid (rounded)
-  g.beginPath();
-  g.moveTo(2, 8.5); g.lineTo(2, 6); g.quadraticCurveTo(8, 1.8, 14, 6); g.lineTo(14, 8.5); g.closePath();
-  g.fillStyle = lin(g, 0, 3, 0, 8.5, [[0, wood[0]], [1, wood[1]]]); g.fill();
-  // bands
-  g.fillStyle = lin(g, 0, 0, 0, 16, [[0, trim[0]], [1, trim[1]]]);
-  g.fillRect(4, 3.6, 1.2, 12); g.fillRect(10.8, 3.6, 1.2, 12);
-  g.fillRect(2, 8.2, 12, 0.9);
-  // lock
-  g.fillStyle = trim[0];
-  g.fillRect(7, 7.6, 2, 2.8);
-  if (rare) { g.fillStyle = '#4ad8ff'; g.fillRect(7.5, 8.2, 1, 1); }
-  else { g.fillStyle = '#1a1210'; g.fillRect(7.7, 8.8, 0.6, 1); }
-  // highlights
-  g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = 0.4;
-  g.beginPath(); g.moveTo(3, 5.8); g.quadraticCurveTo(8, 2.6, 13, 5.8); g.stroke();
+  const sh = g.createRadialGradient(8, 16, 0, 8, 16, 8);
+  sh.addColorStop(0, 'rgba(4,4,10,0.7)'); sh.addColorStop(1, 'rgba(4,4,10,0)');
+  g.fillStyle = sh; g.fillRect(0, 12.5, 16, 5.5);
+  const wood = rare ? ['#8a3448', '#5a1a2c', '#2c0c16'] : ['#c08850', '#8a5a30', '#4a2c14'];
+  const grain = rare ? 'rgba(20,4,10,0.45)' : 'rgba(50,26,8,0.45)';
+  const metal = rare ? ['#fff0b0', '#e2a830', '#8a5a10'] : ['#e4e8ee', '#9aa0aa', '#4a4e58'];
+  // ---- body (front face) ----
+  const bodyG = g.createLinearGradient(0, 8.4, 0, 16);
+  bodyG.addColorStop(0, wood[1]); bodyG.addColorStop(1, wood[2]);
+  g.fillStyle = bodyG;
+  g.beginPath(); g.roundRect(1.6, 8.4, 12.8, 7.4, 0.8); g.fill();
+  // planks + grain
+  g.strokeStyle = grain; g.lineWidth = 0.35;
+  for (const y of [10.9, 13.4]) { g.beginPath(); g.moveTo(1.8, y); g.lineTo(14.2, y); g.stroke(); }
+  g.strokeStyle = 'rgba(255,230,190,0.12)'; g.lineWidth = 0.3;
+  g.beginPath(); g.moveTo(2.4, 9.6); g.bezierCurveTo(5, 9.3, 7, 10, 9.6, 9.6); g.moveTo(6.2, 12.2); g.bezierCurveTo(8.4, 11.9, 10.6, 12.5, 13.4, 12.1); g.stroke();
+  g.beginPath(); g.roundRect(1.6, 8.4, 12.8, 7.4, 0.8); g.lineWidth = 0.8; g.strokeStyle = OUT; g.stroke();
+  // ---- lid (domed) ----
+  const lidPath = (): void => {
+    g.beginPath();
+    g.moveTo(1.4, 8.8); g.lineTo(1.4, 5.8); g.bezierCurveTo(1.6, 2.2, 14.4, 2.2, 14.6, 5.8); g.lineTo(14.6, 8.8); g.closePath();
+  };
+  lidPath();
+  const lidG = g.createLinearGradient(0, 2.6, 0, 8.8);
+  lidG.addColorStop(0, wood[0]); lidG.addColorStop(1, wood[1]);
+  g.fillStyle = lidG; g.fill();
+  g.save(); lidPath(); g.clip();
+  g.strokeStyle = grain; g.lineWidth = 0.35;
+  g.beginPath(); g.moveTo(1.4, 6.2); g.bezierCurveTo(4, 4.4, 12, 4.4, 14.6, 6.2); g.stroke();
+  // rim light on the dome
+  g.strokeStyle = 'rgba(255,240,210,0.45)'; g.lineWidth = 0.7;
+  g.beginPath(); g.moveTo(2.6, 5.2); g.bezierCurveTo(4.6, 3.3, 11.4, 3.3, 13.4, 5.2); g.stroke();
+  g.restore();
+  lidPath(); g.lineWidth = 0.8; g.strokeStyle = OUT; g.stroke();
+  // lid edge band (seam between lid and body)
+  const bandG = g.createLinearGradient(0, 7.9, 0, 9.3);
+  bandG.addColorStop(0, metal[0]); bandG.addColorStop(0.5, metal[1]); bandG.addColorStop(1, metal[2]);
+  g.fillStyle = bandG;
+  g.beginPath(); g.roundRect(1.2, 7.9, 13.6, 1.3, 0.4); g.fill();
+  g.lineWidth = 0.5; g.strokeStyle = OUT; g.stroke();
+  // vertical iron straps over lid and body
+  for (const x of [3.6, 11.2]) {
+    const sG = g.createLinearGradient(x, 0, x + 1.3, 0);
+    sG.addColorStop(0, metal[0]); sG.addColorStop(0.55, metal[1]); sG.addColorStop(1, metal[2]);
+    g.fillStyle = sG;
+    g.beginPath(); g.moveTo(x, 4); g.quadraticCurveTo(x + 0.65, 3.2, x + 1.3, 4); g.lineTo(x + 1.3, 15.8); g.lineTo(x, 15.8); g.closePath(); g.fill();
+    g.lineWidth = 0.45; g.strokeStyle = OUT; g.stroke();
+    // rivets
+    g.fillStyle = metal[0];
+    for (const y of [5.4, 10.2, 14.4]) { g.beginPath(); g.arc(x + 0.65, y, 0.32, 0, Math.PI * 2); g.fill(); }
+  }
+  // ---- lock plate ----
+  const lockG = g.createLinearGradient(6.6, 7.4, 9.4, 11);
+  lockG.addColorStop(0, metal[0]); lockG.addColorStop(0.5, metal[1]); lockG.addColorStop(1, metal[2]);
+  g.fillStyle = lockG;
+  g.beginPath(); g.moveTo(6.6, 7.6); g.lineTo(9.4, 7.6); g.lineTo(9.4, 10.2); g.lineTo(8, 11.2); g.lineTo(6.6, 10.2); g.closePath(); g.fill();
+  g.lineWidth = 0.5; g.strokeStyle = OUT; g.stroke();
+  if (rare) {
+    const gem = g.createRadialGradient(7.8, 8.7, 0, 8, 9, 1);
+    gem.addColorStop(0, '#e0fbff'); gem.addColorStop(0.5, '#38bdf8'); gem.addColorStop(1, '#0c4a6e');
+    g.fillStyle = gem; g.beginPath(); g.arc(8, 9, 0.95, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 0.35; g.strokeStyle = OUT; g.stroke();
+  } else {
+    g.fillStyle = '#1a1210';
+    g.beginPath(); g.arc(8, 8.8, 0.45, 0, Math.PI * 2); g.fill();
+    g.fillRect(7.8, 8.9, 0.4, 1);
+  }
+  g.fillStyle = 'rgba(255,255,255,0.7)';
+  g.beginPath(); g.arc(7.2, 8.1, 0.25, 0, Math.PI * 2); g.fill();
   return c;
 }
