@@ -28,7 +28,7 @@ import { installCanvasShims } from '../compat';
 import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y, monsterArtHeight } from './SpriteRenderer';
 import { WorldText, TextKind } from './WorldText';
 import { drawShrineAltar, drawArenaBrazier } from './ContentSprites';
-import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE } from '../../../shared/types';
+import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE, levelAttackMult } from '../../../shared/types';
 import { ParticleSystem } from './ParticleSystem';
 import { ClassFx } from './ClassFx';
 import { renderDangers, renderMonsterLinks, drawMonsterMarks, setHotGround, strokeEdge } from './ContentFx';
@@ -1329,8 +1329,11 @@ export class GameRenderer {
     // screen's device pixels, not CSS px. A HiDPI desktop on high draws at 4× (the 3× frame was
     // stretched 2× by the compositor); a phone on high at 3× (was capped at 2×, a 240-px short side
     // stretched ~2.4×). Medium stays 2×, low 1×; the quality governor still steps down under load.
-    const hiDpi = this.canvasDpr >= 1.75;
-    const byQuality = this.quality === 'high' ? (hiDpi ? CRISP_SCALE_HIDPI : HD) : this.quality === 'medium' ? 2 : 1;
+    const hiDpi = this.devicePixelRatio >= 1.75;
+    // [crisp-phone] (8 Ara 2026, owner's phone screenshot: hero and potions sharp, floor, walls and
+    // props a soft blur): on a dense screen every tier draws one step finer — a 3-dpr phone on medium
+    // stretched the 2× frame ~2.4×, on low the 1× frame ~5×. Medium 3×, low 2× there.
+    const byQuality = this.quality === 'high' ? (hiDpi ? CRISP_SCALE_HIDPI : HD) : this.quality === 'medium' ? (hiDpi ? HD : 2) : (hiDpi ? 2 : 1);
     const byScreen = Math.max(1, Math.ceil(this.canvas.width / this.logicalWidth));
     const scale = Math.max(1, Math.min(byQuality, byScreen, this.isMobile ? HD : CRISP_SCALE_HIDPI));
     if (scale === this.renderScale && this.offscreen.width === this.logicalWidth * scale && this.offscreen.height === this.logicalHeight * scale) return;
@@ -6522,7 +6525,7 @@ export class GameRenderer {
   }
 
   private attackCdTicks(p: PlayerState): number {
-    return Math.ceil(CLASS_STATS[p.class].attackCooldown * resolveWeapon(p.class, p.weapon).cooldownMult / TICK_MS);
+    return Math.ceil(CLASS_STATS[p.class].attackCooldown * resolveWeapon(p.class, p.weapon).cooldownMult * levelAttackMult(p.level) / TICK_MS); // [level-rhythm]
   }
 
   private spawnSmear(

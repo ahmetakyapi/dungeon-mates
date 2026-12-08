@@ -131,32 +131,12 @@ function useUnlocked(locked: boolean): number {
   return n;
 }
 
-/** The run key (Shift by default) is held, not pressed: the run slot lights while you run. */
-function useSprint(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => { if (isBound('sprint', e.code)) setOn(true); };
-    const up = (e: KeyboardEvent) => { if (isBound('sprint', e.code)) setOn(false); };
-    const blur = () => setOn(false);
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
-    window.addEventListener('blur', blur);
-    return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
-      window.removeEventListener('blur', blur);
-    };
-  }, []);
-  return on;
-}
-
 /**
  * Bottom-centre action bar (keyboard players; touch draws its own buttons).
  * Pressing a slot's key dips it for as long as the key is held; that is a DOM
  * attribute set from the listener, so it costs no React render.
  */
 export const AbilityBar = memo(function AbilityBar({ slots, movement }: { slots: AbilitySlot[]; movement: AbilitySlot[] }) {
-  const sprint = useSprint();
   const els = useRef(new Map<string, HTMLDivElement>());
   const slotsRef = useRef<AbilitySlot[]>([]);
   slotsRef.current = slots.concat(movement);
@@ -208,7 +188,7 @@ export const AbilityBar = memo(function AbilityBar({ slots, movement }: { slots:
       {slots.map((slot) => <Slot key={slot.id} slot={slot} setRef={setRef} />)}
       {movement.length > 0 && <span className="gh-skills-sep" aria-hidden />}
       {movement.map((slot) => (
-        <Slot key={slot.id} slot={slot.id === 'run' ? { ...slot, active: sprint } : slot} setRef={setRef} />
+        <Slot key={slot.id} slot={slot} setRef={setRef} />
       ))}
     </div>
   );

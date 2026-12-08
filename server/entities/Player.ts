@@ -18,6 +18,7 @@ import {
   PASSIVE_TUNING,
   BASIC_MANA_REFUND,
   PLAYER_SPEED,
+  levelAttackMult,
   PLAYER_BODY_RADIUS,
   SPRINT_SPEED_MULT,
   DODGE_SPEED_MULT,
@@ -645,7 +646,7 @@ export class Player {
 
   /** Basic attack cooldown in ticks, weapon included. */
   getAttackCooldownTicks(): number {
-    const ms = CLASS_STATS[this.state.class].attackCooldown * this.getWeapon().cooldownMult * this.powerAttackMult;
+    const ms = CLASS_STATS[this.state.class].attackCooldown * this.getWeapon().cooldownMult * this.powerAttackMult * levelAttackMult(this.state.level); // [level-rhythm]
     return Math.ceil(ms / (1000 / TICK_RATE));
   }
 

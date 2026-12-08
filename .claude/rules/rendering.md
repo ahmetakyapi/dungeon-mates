@@ -372,5 +372,7 @@ etiketlerinin üstüne kayar (eskiden düşük kademede ayrı iki `flush` vardı
 **Netlik** (`[crisp]`, 8 Ara 2026; sahibi: "buğulu gibi, çok daha net görseller"): kare yoğunluğu CSS pikseline değil ekranın aygıt
 pikseline göre (`applyRenderScale`): HiDPI masaüstü yüksek kademede 4× (`CRISP_SCALE_HIDPI`; 3× kare bileştiricide 2× geriliyordu),
 telefon yüksek kademede 3× (eskiden 2× tavan, 240 px kısa kenar ~2,4× geriliyordu); orta 2×, düşük 1×, kademe yöneticisi yükte indirir.
+Yoğun ekranda (`devicePixelRatio` ≥ 1,75) her kademe bir adım ince (`[crisp-phone]`: orta 3×, düşük 2×; 3 dpr telefonda orta
+kademenin 2× karesi ~2,4×, düşük kademenin 1× karesi ~5× geriliyordu, sahibinin ekran görüntüsünde zemin ve nesneler buğuluydu).
 Parlama (`renderBloom`) gerçek parlaklık süzgeci: kare kendisiyle iki kez çarpılır (x³) sonra gri; eski düz ×0,17 aydınlık zemini
 de taşıyıp her odaya süt gibi pus seriyordu.

@@ -6,7 +6,6 @@
 // ==========================================
 
 import type { PlayerInput } from '../../../shared/types';
-import { AUTO_SPRINT_DELAY_MS } from '../../../shared/constants';
 import { arrowFallback, type Bindings } from './keybindings';
 import { getAutoRun, getBindings, subscribeBindings } from '../../lib/keybind-store';
 
@@ -266,22 +265,8 @@ export class InputManager {
       dy *= INV_SQRT2;
     }
 
-    // Sprint is a server-side movement mode; the flag below carries it. Scaling
-    // dx/dy here did nothing — the server normalises any magnitude above 1 — and
-    // it made honest input indistinguishable from a speed hack.
-    const isSprinting = this.isDown(this.codes.sprint) || this.isGamepadButtonDown(10); // L3
-    // [auto-run] A direction held long enough breaks into a run: stopping,
-    // swinging, dodging or turning back (dot < 0) restarts the count.
-    const nowMs = performance.now();
-    const moving = dx !== 0 || dy !== 0;
-    if (!moving) this.moveSince = 0;
-    else {
-      const turnedBack = this.moveDX * dx + this.moveDY * dy < 0;
-      if (this.moveSince === 0 || turnedBack || this.isDown(this.codes.attack) || this.dodgePressed) this.moveSince = nowMs;
-      this.moveDX = dx; this.moveDY = dy;
-    }
-    const autoRun = moving && this.moveSince > 0 && nowMs - this.moveSince >= AUTO_SPRINT_DELAY_MS && getAutoRun();
-
+    // [one-speed] (8 Ara 2026, owner: "is Shift even needed?", "consistent, a bit slower"): no run
+    // mode any more. Shift and the auto-run both made the hero lurch faster mid-walk; one walk speed.
     // Auto-repeat attack when holding key (debounced)
     const holdingAttack = this.isDown(this.codes.attack) || this.isGamepadButtonDown(0);
     if (holdingAttack && !this.attackPressed && !this.gamepadAttackPressed) {
@@ -309,7 +294,7 @@ export class InputManager {
     this.prevGpDodge = gpDodgeDown;
     this.prevGpUltimate = gpUltDown;
     const toggleMap = this.toggleMapPressed;
-    const sprint = isSprinting || autoRun;
+    const sprint = false;
 
     // Consume edge-triggered presses
     this.attackPressed = false;

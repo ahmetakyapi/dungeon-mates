@@ -6,6 +6,11 @@
 export const TICK_RATE = 20; // server tick/saniye
 export const TICK_MS = 1000 / TICK_RATE;
 export const TILE_SIZE = 16;
+/**
+ * Yürüyüş hızı birimi (karo/sn; sınıf hızıyla çarpılır). 1,8'di: Savaşçı ~4, Haydut 5,4, koşuda 7 karo/sn —
+ * 0,74 ölçekli kahraman için "ışınlanıyor gibi" okunuyordu (sahibi, 8 Ara 2026: "biraz daha yavaş ve tutarlı").
+ * Takla mesafesi değişmesin diye `DODGE_SPEED_MULT` aynı oranda büyüdü.
+ */
 export const PLAYER_SPEED = 1.8; // tile/saniye
 /**
  * Köşe kaydırma (Player hareketi): kahraman bir eksende duvara takılıp öteki eksende
@@ -21,14 +26,14 @@ export const PLAYER_SPEED = 1.8; // tile/saniye
  */
 export const PLAYER_BODY_RADIUS = 0.34;
 /** Koşu (Shift) hız çarpanı; sunucu ve istemcinin yerel tahmini aynı sayıyı okur. */
-export const SPRINT_SPEED_MULT = 1.32;
+export const SPRINT_SPEED_MULT = 1.22;
 /**
  * [auto-run] A direction held this long without a swing, a dodge or a turn
  * back breaks into a run by itself (owner, 8 Dec 2026: "hold forward and after
  * a while it runs"). Shift still runs at once. Client-side: it only sets the
  * input's sprint flag, the server rules are unchanged.
  */
-export const AUTO_SPRINT_DELAY_MS = 800;
+export const AUTO_SPRINT_DELAY_MS = 1200;
 /**
  * Takla (Q). Sunucu (`Player`) ve yerel tahmin (`LocalPredict`) aynı sayıları okur.
  * Kalkış tick'i dahil `DODGE_DURATION_TICKS` tick dokunulmazlık; hareket ilk
@@ -36,7 +41,7 @@ export const AUTO_SPRINT_DELAY_MS = 800;
  * (çıkışta patlama, sonda yavaşlama; ortalaması 1, mesafe eskisiyle aynı): sabit hız
  * "kayıyor" gibi okunuyordu (sahibi "Q'yu iyileştirelim" dedi, 7 Ara 2026).
  */
-export const DODGE_SPEED_MULT = 3.5;
+export const DODGE_SPEED_MULT = 3.7;
 export const DODGE_DURATION_TICKS = 6;
 export const DODGE_SPEED_CURVE = [1.3, 1.15, 1.0, 0.85, 0.7] as const;
 export const DODGE_COOLDOWN_TICKS = 30;
@@ -310,6 +315,17 @@ export function waveMonsterCount(floor: number, players: number): number {
 export const MONSTER_XP_MULT = 1.4;
 /** Ultinin (F) açıldığı seviye: sunucu kuralı ve arayüz metni buradan okur. */
 export const ULTIMATE_UNLOCK_LEVEL = 5;
+/**
+ * [level-rhythm] (8 Ara 2026, sahibi: "başlangıçta çok hızlı vuruyor, saldırı hızı artarsa artsın",
+ * "seviye atladıkça güçlendiğimizi hissedelim"): temel saldırı beklemesi 1. seviyede `startMult` kat,
+ * her seviyede eşit adımla azalır, `fullAtLevel`'da sınıfın kendi hızına iner (tılsım ve silah çarpanları ayrıca).
+ */
+export const LEVEL_ATTACK_RHYTHM = { startMult: 1.15, fullAtLevel: 7 } as const;
+export function levelAttackMult(level: number): number {
+  const steps = LEVEL_ATTACK_RHYTHM.fullAtLevel - 1;
+  const left = Math.max(0, LEVEL_ATTACK_RHYTHM.fullAtLevel - Math.max(1, level));
+  return 1 + (LEVEL_ATTACK_RHYTHM.startMult - 1) * (left / steps);
+}
 /**
  * Öfke Hücumu: beş kesik nişan yönünde dizilir (ilki firstOffset, sonra stepOffset aralıkla, sağlı sollu
  * sideTilt radyan), savaşçı lunge karo öne atılır. Öndeki hedef beşini de yer.

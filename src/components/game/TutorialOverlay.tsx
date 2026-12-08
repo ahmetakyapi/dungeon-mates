@@ -48,7 +48,7 @@ function SlideControls({ touch }: { touch: boolean }) {
   }
   return (
     <ul className="tut-grid grid gap-4 sm:grid-cols-2">
-      <Row icon="boot" title={<>Yürü {movementKeys(binds).map((k) => <KeyHint key={k}>{k}</KeyHint>)}</>}>Koşmak için <strong>{keyLabel(binds.sprint)}</strong> tuşunu basılı tut.</Row>
+      <Row icon="boot" title={<>Yürü {movementKeys(binds).map((k) => <KeyHint key={k}>{k}</KeyHint>)}</>}>Kahraman hep aynı hızla yürür.</Row>
       <Row icon="sword" color="var(--gu-danger-hi)" title={<>Saldır <BoundKey action="attack" /></>}>Sol tık da olur. Fareyle nişan alırsın; almazsan en yakın düşmana vurur. Üçüncü vuruş sınıfının Bitiriş'idir; ara vermeden vurdukça Ritim hasarı artırır.</Row>
       <Row icon="spark" color="var(--gu-ember)" title={<>Yetenek <BoundKey action="ability" /></>}>Sınıfına özel güç; bekleme süresi alttaki çubukta görünür.</Row>
       <Row icon="spark" color="#7fb4ff" title={<>İkinci Yetenek <BoundKey action="skill2" /></>}>Sağ tık da olur. Mana harcar, kendi bekleme süresi vardır.</Row>

@@ -56,3 +56,8 @@ düşman sıçrama hasarını herkese +%15, en çok 4; `WeaponEffects.splashCrow
 — Büyücü/Simyacı kalabalıkta, Okçu/Haydut tek hedefte öne çıkar. Değişiklikten sonra `npm run check:weapons`.
 
 Kahraman görünümleri, pozlar ve `SKINS` çizimi: `.claude/rules/rendering.md` → Kahraman.
+
+
+**Seviye ritmi** (`[level-rhythm]`, `shared/constants.ts` → `LEVEL_ATTACK_RHYTHM`, 8 Ara 2026; sahibi: "başlangıçta çok hızlı vuruyor"):
+temel saldırı beklemesi 1. seviyede ×1,15, her seviyede eşit adımla azalır, 7. seviyede sınıfın kendi hızı (`levelAttackMult`; sunucu
+`Player.getAttackCooldownTicks`, istemci tahmini ve çubuk aynı işlevi okur).

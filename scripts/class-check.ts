@@ -612,7 +612,7 @@ console.log('— attack buffer —');
   const press = idleInput();
   press.attack = true;
   ok(p.processInput(press, tiles, 100, []) !== null, 'first swing fires');
-  const cd = Math.ceil(CLASS_STATS.warrior.attackCooldown / (1000 / TICK_RATE));
+  const cd = p.getAttackCooldownTicks(); // [level-rhythm] level 1 is a little slower
   // Press 2 ticks early; the swing should come out on the first legal tick.
   const early = idleInput();
   early.attack = true;

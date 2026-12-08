@@ -51,7 +51,7 @@ import { CoopDock, CoopGoalSide, CoopStrip } from '@/components/game/coop/CoopSt
 import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
 import type { PlayerInput, GamePhase, PlayerState, Direction, GameState } from '../../../shared/types';
-import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, DODGE_COOLDOWN_TICKS, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, REVIVE_TUNING, comboTierOf } from '../../../shared/types';
+import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, DODGE_COOLDOWN_TICKS, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, REVIVE_TUNING, comboTierOf, levelAttackMult } from '../../../shared/types';
 import type { CombatLabel, CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
@@ -735,7 +735,7 @@ function GamePage() {
   const attackCooldownPct = useMemo(() => {
     if (!localPlayer || !gameState) return 0;
     const cdMs = CLASS_STATS[localPlayer.class].attackCooldown
-      * resolveWeapon(localPlayer.class, localPlayer.weapon).cooldownMult;
+      * resolveWeapon(localPlayer.class, localPlayer.weapon).cooldownMult * levelAttackMult(localPlayer.level);
     const cdTicks = Math.ceil(cdMs / (1000 / TICK_RATE));
     const elapsed = gameState.tick - localPlayer.lastAttackTime;
     if (elapsed >= cdTicks) return 0;

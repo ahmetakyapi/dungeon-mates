@@ -436,10 +436,6 @@ export function HUD({
       id: 'dodge', keyLabel: keyLabel(binds.dodge), label: 'Takla', skill: 'dodge', color: '#67d6f0', small: true,
       cooldown: dodgeCooldownPct, codes: [binds.dodge], title: 'Takla: kısa bir an hasar almadan yuvarlanırsın',
     },
-    {
-      id: 'run', keyLabel: keyLabel(binds.sprint), label: 'Koş', skill: 'run', color: '#ffb85c', small: true, wide: true,
-      cooldown: 0, title: 'Koş: basılı tutunca hızlanırsın, koşarken saldıramazsın',
-    },
   ], [dodgeCooldownPct, binds]);
 
   // HUD frames take the floor's own stone, the way the landing sections do.

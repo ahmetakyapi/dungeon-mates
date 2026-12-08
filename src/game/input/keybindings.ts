@@ -142,7 +142,6 @@ export function rejectReason(action: BindAction, rawCode: string): string | null
   if (code === 'Tab') return 'Tab karakter sayfasına ayrılmış';
   if (code === 'KeyV') return 'V takım oyuna ayrılmış';
   if (/^F\d+$/.test(code)) return 'F1-F12 tarayıcıya ayrılmış';
-  if (code === 'ShiftLeft' && action !== 'sprint') return 'Shift yalnız Koş için';
   if (RESERVED.has(code)) return 'Bu tuş atanamaz';
   return null;
 }

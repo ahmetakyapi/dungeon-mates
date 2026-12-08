@@ -64,8 +64,8 @@ section('Değiştirme ve yer değiştirme');
 }
 {
   const r = assignBinding(DEFAULT_BINDINGS, 'sprint', 'KeyQ');
-  // Shift takla'ya geçemez: takla düzenin tuşuna (Q) döner ama Q artık koşun → reddedilir.
-  check('Shift Koş dışına geçemiyorsa atama reddedilir, hiçbir şey değişmez', !r.ok);
+  // [one-speed] Koşu yok, Shift serbest: takla Shift'i alır.
+  check('Shift başka eyleme geçebilir (Q ↔ Shift)', r.ok && r.bindings.dodge === 'ShiftLeft' && unique(r.bindings));
 }
 {
   const r = assignBinding(ARROW_BINDINGS, 'up', 'KeyZ', 'arrows');
@@ -101,7 +101,7 @@ for (const code of ['Escape', 'Enter', 'NumpadEnter', 'Digit1', 'Digit4', 'Numpa
   check(`${code} atanamaz`, rejectReason('ability', code) !== null && !assignBinding(DEFAULT_BINDINGS, 'ability', code).ok);
 }
 check('Digit5 atanabilir', rejectReason('ability', 'Digit5') === null);
-check('Shift yalnız Koş için', rejectReason('dodge', 'ShiftLeft') !== null && rejectReason('sprint', 'ShiftRight') === null);
+check('Koşu yok: Shift başka eyleme atanabilir', rejectReason('dodge', 'ShiftLeft') === null);
 check('ok tuşu yalnız yürümeye', rejectReason('attack', 'ArrowUp') !== null && rejectReason('up', 'ArrowUp') === null);
 check('ShiftRight kayıtta ShiftLeft olur', (() => { const r = assignBinding(ARROW_BINDINGS, 'sprint', 'ShiftRight', 'arrows'); return r.ok && r.bindings.sprint === 'ShiftLeft'; })());
 

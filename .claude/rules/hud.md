@@ -278,6 +278,7 @@ hiçbir şey yapmıyor gibi okunuyordu; sel toplamı vuruşların ne yaptığın
 halkada dönen ışık (`@property --gh-glint`, azaltılmış harekette durur), bekleme süpürmesinin ucu fitil gibi parlar. Harita: pirinç
 halka, kenar ortalarında perçin, sıcak mürekkep zemini (`MinimapModel.BG` `#17120d`), sağ üstte pusula.
 
-**Otomatik koşu** (`[auto-run]`, 8 Ara 2026): bir yön `AUTO_SPRINT_DELAY_MS` (800) kesintisiz basılı kalınca `InputManager` girdinin
-`sprint` bayrağını kendisi açar (sunucu kuralı aynı; Shift hâlâ anında koşturur). Duruş, saldırı, takla ya da geri dönüş (yön çarpımı < 0)
-sayacı sıfırlar. Ayarlar → Kontroller → "Otomatik Koşu" (`keybind-store` → `dm-auto-run-v1`, varsayılan açık). Koşu süresiz (dayanıklılık yok).
+**Tek hız** (`[one-speed]`, 8 Ara 2026; sahibi: "Shift'e gerek kaldı mı", "biraz daha yavaş ve tutarlı"): insan oyuncu için koşu yok
+(Shift ve otomatik koşu kalktı, `InputManager` `sprint` hep false; aksiyon çubuğunda Koş yuvası, menüde Koş satırı ve "Otomatik Koşu"
+anahtarı yok; Shift başka eyleme atanabilir). Yürürken kendiliğinden 1,32 kat hızlanmak tutarsız okunuyordu. Botlar lidere yetişmek için
+sunucunun koşusunu hâlâ kullanır (`SPRINT_SPEED_MULT`). Haydut 3,0 → 2,7, Okçu 2,8 → 2,6 sınıf hızı.
