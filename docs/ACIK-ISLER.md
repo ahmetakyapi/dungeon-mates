@@ -91,6 +91,15 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
   karanlığa gömülüyordu; sis artık kahramanlardan önce çizilir (telefon yolu zaten böyleydi).
 - **Duraklatma sekmeleri** (`[pause-tabs]`): dik telefonda 3 + 2 ızgara, "Erişilebilirlik" kesilmiyor.
 - Not edilen, dokunulmayan: 4 kişilik telefon dövüşünde ad etiketleri sık (kamera geniş açıp etiketleri zaten sadeleştiriyor).
+- **Dal seçimi telefonda** (`[branch-path]`): kartta "Şimdi · ustalık" ve etkisi; dik ekranda üç ince satır kontrol yayının üstünde,
+  yatayda kart kalkan butonuna binmez. **Kart seçimi kahramanı örtüyor mu** (gerçek cihaz turundan): evet, dik ekranda örtüyordu —
+  joystick tutulurken şerit solar ve dokunuşları geçirir (`[pick-steer]`). Seviye şeridi 1280×720'de ekran görüntüsüyle bakıldı, sığıyor.
+- **Dokunmatik saldırı** (`[touch-attack]`): basış dokunma olayından gider (< 1 ms), basılı tutma 150 ms (sunucu tamponu içinde),
+  erken basışın savuruşu tahminde bekleme dolunca başlar. Yazı fontu yalnız değişince kurulur (`[font-cache]`).
+- **Karar — büyük haritanın temposu**: gezme yolu ~%19 uzadı (181 → 215 karo), ama temizlenmiş odalarda ve koridorlarda yol rüzgârı
+  yürüyüşü ×1,3 hızlandırıyor (`TRAVEL_HASTE`), fazlası karşılanıyor; ek hız yok (sahibinin "koşu yok" kararı).
+- **Karar — tek kişilik katlarda kuyu**: oda bütçesi biten küçük katta kuyu yalnız dinlenme odasının yerini alır (~%0-38); hazine
+  odasının yerine koymak güç eğrisini bozdu, tuzak odası savaş odası sayılıyor. Kuyu 2-4 kişide her katta ~%55; böyle kalır.
 
 ## Açık Kalanlar
 
@@ -98,5 +107,6 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
       ekranda ve Render sunucusunun gerçek gecikmesiyle oynanmadı): telefon kare süresi ve ısınma (`?perf=1&quality=high`,
       `[crisp]` telefonu 3× çiziyor), ilk karelerde takılma, pişirme süresi (zemin, sandık açılışı, `tintGround`); akıcılık
       (yerel tahmin, takla, kamera, ince kaydırma, kare hızı bağımsızlığı); sınıf tekniklerinin hissi ve yazı sıklığı, Simyacı
-      ve Büyücü hissi; dik telefonda kart seçimi kahramanı örtüyor mu, seviye şeridi 1280×720; sinematikler ve kat geçişi kuyusu
+      ve Büyücü hissi; dokunmatik saldırının gerçek parmakla hissi (`[touch-attack]`); sinematikler ve kat geçişi kuyusu
       telefonda; 4 kişilik gerçek co-op boss dövüşünde kalabalık ve savaş sözleri. Kuşatma 17. dalga başsız telefonda ~27 fps.
+      Bu madde yalnız sahibinin elinde, gerçek cihazda kapanır; emülasyonda ölçülebilen alt maddeler dalga 19'da kapatıldı.

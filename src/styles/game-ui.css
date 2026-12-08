@@ -1631,6 +1631,14 @@ html[data-dm-pick] [data-weapon-prompt-slot], html[data-dm-pick] .fl-notes, html
 html[data-dm-pick] .gu-coop-strip /* [pick-clear] Takım Hedefi çipi kart seçiminin başlığına biniyordu */ { opacity: 0; visibility: hidden; }
 /* [pick-clear] Dik telefonda başlık plakası takım avatarlarının üstüne biniyordu. */
 html[data-dm-pick] .gu-hud[data-layout='portrait'] .gh-party { opacity: 0; visibility: hidden; }
+/* [pick-steer] Phone: while the stick is held the strip fades (the hero walks under it) and lets touches through;
+   lifting the thumb brings it back. */
+/* filter, not opacity: the stage's entry animation holds opacity (fill both). */
+.bp-strip[data-touch] .bp-stage { transition: filter 0.18s var(--gu-ease); }
+html[data-dm-steer] .bp-strip[data-touch] .bp-stage { filter: opacity(0.22); }
+.bp-strip[data-touch] .bp-veil { transition: filter 0.18s var(--gu-ease); }
+html[data-dm-steer] .bp-strip[data-touch] .bp-veil { filter: opacity(0.25); }
+html[data-dm-steer] .bp-strip[data-touch] .bp-stage > * { pointer-events: none; }
 /* [branch-path] The upright branch rows start higher: the floor pill, goal chip and tracker step aside for that pick. */
 html[data-dm-pick]:has(.bp-strip[data-branch][data-layout='portrait']) :is(.gh-floor, .fl-objective, .gu-hud-tracker),
 html[data-dm-pick]:has(.bp-strip[data-branch][data-layout='landscape']) .gh-floor { opacity: 0; visibility: hidden; }

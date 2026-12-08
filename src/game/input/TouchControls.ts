@@ -116,6 +116,7 @@ export class TouchControls {
 
   // Edge-triggered actions
   private attackPressed = false;
+  private steerFlag = false;
   /** [touch-attack] Called from the touch handler when an action button is pressed (useGameLoop sends at once). */
   onPress: (() => void) | null = null;
   private skillPressed = false;
@@ -257,6 +258,8 @@ export class TouchControls {
     this.attached = false;
     this.unpublishArc();
     if (typeof document !== 'undefined') {
+      document.documentElement.removeAttribute('data-dm-steer');
+      this.steerFlag = false;
       document.documentElement.style.removeProperty('--touch-arc-w');
       document.documentElement.style.removeProperty('--touch-joy-w');
       document.documentElement.style.removeProperty('--touch-joy-h');
@@ -336,6 +339,14 @@ export class TouchControls {
     this.smoothDy += (this.rawDy - this.smoothDy) * ease;
     if (Math.abs(this.smoothDx) < 0.01) this.smoothDx = 0;
     if (Math.abs(this.smoothDy) < 0.01) this.smoothDy = 0;
+    // [pick-steer] While the stick is held the card strip steps aside (game-ui.css), so the hero
+    // under it can be steered; written only on change.
+    const steering = this.state.joystickId !== null;
+    if (steering !== this.steerFlag && typeof document !== 'undefined') {
+      this.steerFlag = steering;
+      if (steering) document.documentElement.setAttribute('data-dm-steer', '');
+      else document.documentElement.removeAttribute('data-dm-steer');
+    }
 
     // Auto-attack: when attack button is held, fire repeatedly
     if (this.state.attackId !== null) {
