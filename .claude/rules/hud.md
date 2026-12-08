@@ -241,7 +241,8 @@ satırının ipucunda), güç çubuklarının üst yazısı gizlenir, yetenekler
 (`align-content: space-evenly`). Dik telefonda hazır çubuğu tek satır (not sarılır, düğme sabit).
 
 **Perde kartı** (`StoryBeats`): açıkken `hudBand.beat`; rehberin kenar işareti kart kalkana dek bekler (kartın üstüne
-biniyordu). Dik telefonda kart küçük (ad 28 px, uzun açılış satırı gizli). Dövüşte (`html[data-dm-combat]`) kart tek satırlık
+biniyordu); seviye kartı (`.gh-lvl-slot`) kartın altına iner (`--story-beat-end`; `[beat-slot]`, 10 Ara 2026: kat başında
+"Seviye Atladın" ile "Perde I · Yüzey" üst üste biniyordu). Dik telefonda kart küçük (ad 28 px, uzun açılış satırı gizli). Dövüşte (`html[data-dm-combat]`) kart tek satırlık
 yarı saydam şeride iner ("Perde II · Derinlikler", soru ve açılış gizli; `story-ui.css`): tam kart dar boss odasında boss'u ve
 takımı ~4 sn örtüyordu, oda kenarı kıskacı yüzünden kamera onu atlatamıyordu. Soru anlatıcıyla yine duyulur. Kat hedefinin kural satırı dik telefonda en çok
 196 px genişlikte sarılır (sol sütundaki kart seçimi çipine biniyordu).

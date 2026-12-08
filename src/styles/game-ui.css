@@ -1650,6 +1650,8 @@ html[data-dm-pick]:has(.bp-strip[data-branch][data-layout='landscape']) .gh-floo
 }
 
 /* ── Level-up toast: gold medal with the number (mono), serif title, light sweep ── */
+/* [beat-slot] Kat başında perde kartı (StoryBeats → --story-beat-end) asılıyken seviye kartı onun altına iner; eskiden üst üste biniyordu. */
+.gh-lvl-slot { top: max(24%, calc(var(--story-beat-end, 0px) + 10px)); }
 .gh-lvl {
   --gh-edge: rgba(240, 192, 90, 0.6);
   display: flex; align-items: center; gap: 14px;

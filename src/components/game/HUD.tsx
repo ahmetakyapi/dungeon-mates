@@ -605,7 +605,7 @@ export function HUD({
       <AnimatePresence>
         {showLevelUp && (
           <motion.div
-            className="pointer-events-none absolute inset-x-0 top-[24%] z-40 flex justify-center"
+            className="gh-lvl-slot pointer-events-none absolute inset-x-0 z-40 flex justify-center"
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -14 }}
