@@ -88,11 +88,11 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       karoları aşınma ve renk katmanını almıyordu (oda kenarında açık, sert kenarlı şerit): `GroundCache.takesGroundTint`.
 - [ ] **Netlik bedeli gerçek telefonda**: `[crisp]` yüksek kademede telefonu 3×, HiDPI masaüstünü 4× çiziyor; gerçek telefonda kare
       süresi ve ısınma ölçülmedi (`?perf=1&quality=high`). Kademe yöneticisi yükte iner ama ilk sahnelerde takılma var mı bak.
-- [ ] **Harita kalanları** (perde kartı ve sayaç dalga 16'da çözüldü: `[map-over]`, `[map-count]`): renk körlüğü modu ve co-op takım iğneleri tarayıcıda görülmedi; lav katında turuncu baskın.
+- [ ] **Harita kalanları** (perde kartı ve sayaç dalga 16'da çözüldü: `[map-over]`, `[map-count]`): renk körlüğü modu ve co-op takım iğneleri tarayıcıda görülmedi. Lav katında havuzlar artık koyu kabuk + altın damar (`[map-lava]`, dalga 17).
 - [x] **Film kalanları** (dalga 17): alev aynı satırdaki kamera yaklaşmasıyla birlikte kayar (`[film-push]`), dik telefonda karartma
       ışığı kısa kenara göre geniş (`[film-dark]`). Azaltılmış harekette tarayıcıda hâlâ bakılmadı.
 - [ ] **Zemin kalanları** (tek karo duvar üstü dalga 16'da: `[wall-cap]` derzler + oda ışığı duvarın ardına bir halka): çapraz oda
-      köşeleri basamaklı, kapı yanı tek karo duvar yüzü kare; pişirme süresi telefonda ölçülmedi.
+      köşeleri basamaklı (dalga 17'de bakıldı: karo oyunu için olağan; gerçek çapraz duvar çizim + çarpışma sözleşmesini değiştirir, ertelendi), kapı yanı tek karo duvar yüzü kare; pişirme süresi telefonda ölçülmedi.
 - [ ] **Yeni yapılanlar gerçek cihazda**: otomatik koşu hissi (800 ms uygun mu), HUD sanat katmanı telefon/1280 genişlikte,
       seviye şeridi 1280×720'de kahramanı örtüyor mu, boyama eşyalar düşük kademede.
 

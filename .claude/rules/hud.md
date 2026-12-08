@@ -50,7 +50,7 @@ Odalar karo karo değil, "karo iskeleti" (karo merkezleri komşularına bağlan�
 çaprazlar kapatılır) ile yumuşak köşeli şekil: mürekkep kenar + gölge, içte ince açık kenar, durum tonunda üstten aydınlık degrade
 (bulunduğun oda açık parşömen, temizlenmemiş kor-kırmızı, boss koyu kırmızı ve büyük mühür, özel oda kategorisinin renginde, temiz
 oda sakin, görülüp girilmeyen kâğıda solmuş + kesikli çerçeve). Koridorlar daha dar mürekkep yol, kapı ağzında odanın çizgisini açar;
-oda ve koridorun çevresinde taramalı kaya bandı; kapılar pirinç çizgi; lav/su parlak çekirdekli havuz; hepsinin üstünde kâğıt
+oda ve koridorun çevresinde taramalı kaya bandı; kapılar pirinç çizgi; lav/su parlak çekirdekli havuz (lav koyu kabuk + ince erimiş altın damar — `[map-lava]`, 10 Ara 2026: eski pas rengi temizlenmemiş odanın kor dolgusuyla aynıydı, lav katında havuzlar oda sanılıyordu); hepsinin üstünde kâğıt
 dokusu. Rozetler mum mühür (mürekkep halka, pirinç halka, kubbeli renk diski; `icons.ts` → `drawBadge` boyut/durum başına pişirilmiş
 tuval, açıklamadaki SVG `MapBadge` aynı). Her karede: önbellekli kâğıt zemin + ince harita çizgileri, kahramanın çevresinde kor ışığı,
 gidilmemiş geçitlerde parlayan kor, temizlenmemiş odada nabız atan köşe parantezleri, rehber rotası noktalı mürekkep iz, takım beyaz

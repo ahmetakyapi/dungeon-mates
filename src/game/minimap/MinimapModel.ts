@@ -56,8 +56,13 @@ const BOSS = '#8e1d26';
 const BOSS_SAFE = '#a2541a';
 const DOOR = '#d9ad62';
 const DOOR_LOCKED = '#f2c14e';
-const LAVA = '#8f3517';
-const LAVA_HI = '#d9662a';
+/**
+ * [map-lava] Lava is a dark crust with a thin molten-gold vein: the old rust
+ * (#8f3517) was the uncleared rooms' ember wash, and on lava floors the
+ * pools and the rooms still to clear read as the same orange blocks.
+ */
+const LAVA = '#3e1810';
+const LAVA_HI = '#f2a93b';
 const WATER = '#285f9c';
 const WATER_HI = '#4a8ccc';
 /** Region code for corridor and doorway tiles (rooms use index + 1). */
