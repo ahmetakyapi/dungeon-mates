@@ -2341,6 +2341,33 @@ export class GameRenderer {
     this.renderProjectiles(ctx, projectilesArr, camX, camY);
 
     this.ps(4);
+    // 8c. Fog of war, now drawn OVER the entities.
+    //
+    // [fog-heroes] Over the mobs, projectiles and loot, under the heroes and
+    // what hangs on them: the party always sees itself (its own tiles are lit),
+    // but the soft fog field spreads a tile, so a hero hugging a one-tile wall
+    // with an unexplored room behind it sank half into the dark. The hi-res
+    // tier already drew heroes after the fog (overlay pass); both tiers agree now.
+    //
+    // It used to run before them, with a comment saying entities "stay bright" —
+    // but that meant every monster on the floor was visible at full brightness
+    // through solid walls, in rooms the player had never entered. Occluding them
+    // is both the correct read and a real gameplay change: scouting now requires
+    // actually going there. Particles, damage numbers and UI still draw on top.
+    this.renderFog(ctx, state, camX, camY, startTileX, startTileY, endTileX, endTileY, localPlayerId, playersArr);
+    // [camera-guide] The camera may look past the map's edge; that ground is
+    // "unexplored", in the fog's own colour, not a hard black band.
+    {
+      const vw = this.logicalWidth / zoom, vh = this.logicalHeight / zoom;
+      const vx = camX - (vw - this.logicalWidth) / 2, vy = camY - (vh - this.logicalHeight) / 2;
+      const mw = state.dungeon.width * TILE_SIZE, mh = state.dungeon.height * TILE_SIZE;
+      ctx.fillStyle = CLEAR_BY_ACT[actOfFloor(state.dungeon.currentFloor)] ?? CLEAR_BY_ACT[0];
+      if (vx < 0) ctx.fillRect(vx - camX - 2, vy - camY - 2, -vx + 2, vh + 4);
+      if (vx + vw > mw) ctx.fillRect(mw - camX, vy - camY - 2, vx + vw - mw + 2, vh + 4);
+      if (vy < 0) ctx.fillRect(vx - camX - 2, vy - camY - 2, vw + 4, -vy + 2);
+      if (vy + vh > mh) ctx.fillRect(vx - camX - 2, mh - camY, vw + 4, vy + vh - mh + 2);
+    }
+
     // 8. Render players (dash afterimages first, so the rogue stands on top of them)
     this.classFx.renderGhosts(ctx, camX, camY, this.animFrame);
     // [boss-layer] Boss above every mob and effect under it; heroes standing
@@ -2363,31 +2390,11 @@ export class GameRenderer {
     // Second-skill marks on top of entities (ward shell, roots, blindness…).
     this.classFx.renderOverlays(ctx, playersArr, monstersArr, projectilesArr, camX, camY, this.animFrame);
     this.ps(5);
-    // Weapon smears, impact rings, glints, light pillars, death shards. Before
-    // the fog, so nothing glows through walls.
+    // Weapon smears, impact rings, glints, light pillars, death shards: after
+    // the fog with the heroes they burst from ([fog-heroes]); they only happen
+    // where the party is, which is lit ground.
     if (!monsterOverlay) this.fx.render(ctx, camX, camY);
     this.ps(6);
-
-    // 8c. Fog of war, now drawn OVER the entities.
-    //
-    // It used to run before them, with a comment saying entities "stay bright" —
-    // but that meant every monster on the floor was visible at full brightness
-    // through solid walls, in rooms the player had never entered. Occluding them
-    // is both the correct read and a real gameplay change: scouting now requires
-    // actually going there. Particles, damage numbers and UI still draw on top.
-    this.renderFog(ctx, state, camX, camY, startTileX, startTileY, endTileX, endTileY, localPlayerId, playersArr);
-    // [camera-guide] The camera may look past the map's edge; that ground is
-    // "unexplored", in the fog's own colour, not a hard black band.
-    {
-      const vw = this.logicalWidth / zoom, vh = this.logicalHeight / zoom;
-      const vx = camX - (vw - this.logicalWidth) / 2, vy = camY - (vh - this.logicalHeight) / 2;
-      const mw = state.dungeon.width * TILE_SIZE, mh = state.dungeon.height * TILE_SIZE;
-      ctx.fillStyle = CLEAR_BY_ACT[actOfFloor(state.dungeon.currentFloor)] ?? CLEAR_BY_ACT[0];
-      if (vx < 0) ctx.fillRect(vx - camX - 2, vy - camY - 2, -vx + 2, vh + 4);
-      if (vx + vw > mw) ctx.fillRect(mw - camX, vy - camY - 2, vx + vw - mw + 2, vh + 4);
-      if (vy < 0) ctx.fillRect(vx - camX - 2, vy - camY - 2, vw + 4, -vy + 2);
-      if (vy + vh > mh) ctx.fillRect(vx - camX - 2, mh - camY, vw + 4, vy + vh - mh + 2);
-    }
 
     // 8b. Aim reticle + the enemy the shot will actually snap to. Without this the
     // player has no way to know whether manual aim or auto-target is in control.
@@ -2581,7 +2588,6 @@ export class GameRenderer {
       if (subX !== 0 || subY !== 0) g.translate(-subX, -subY);
       this.pxQ = Math.min(devSX, devSY) * zoom;
       setHeroDensity(Math.min(devSX, devSY) * this.camera.densityZoom * HERO_GAME_SCALE); // [camera-guide] [hero-size]
-      this.heroOverlayPass = true;
       // The words this pass queues (name tags, the Son nefes countdown) go into
       // the frame's queue, flushed once below: one layout for all of them.
       this.worldText.worldSpace(zoom, this.logicalWidth / 2, this.logicalHeight / 2, subX, subY);
@@ -2609,7 +2615,6 @@ export class GameRenderer {
       } else {
         this.renderPlayers(g, playersArr, state, camX, camY, localPlayerId, dt);
       }
-      this.heroOverlayPass = false;
       // [boss-layer] Heroes sit on top in this pass: the ring goes over them here.
       if (this.bossRingN > 0) this.renderBossRings(g, playersArr, camX, camY);
       g.restore();
@@ -4456,8 +4461,8 @@ export class GameRenderer {
       if (part !== 0 && (isLocal ? part === 1 : (player.position.y + 1 <= this.bossFootY) !== (part === 1))) continue;
       // Every hero frame drawn for this player (body, flash, afterimages) uses its look.
       setHeroSkin(cosmeticIndex(player.class, player.cosmetic));
-      // Overlay pass (drawn above the fog): only allies the party can see.
-      if (this.heroOverlayPass && player.id !== localPlayerId
+      // Heroes are drawn above the fog on every tier ([fog-heroes]): only allies the party can see.
+      if (player.id !== localPlayerId
         && this.fogGrid[Math.floor(player.position.y + 0.5)]?.[Math.floor(player.position.x + 0.5)] !== 2) continue;
       let anim = this.heroAnim.get(player.id);
       if (!anim) {
@@ -5119,8 +5124,6 @@ export class GameRenderer {
   }
 
   private tagCount = 0;
-  /** True while renderPlayers draws the screen-resolution hero overlay. */
-  private heroOverlayPass = false;
   /** [hero-over-boss] Soft dark ellipse sprite, baked once. */
   private heroPool: HTMLCanvasElement | null = null;
   private heroPoolSprite(): HTMLCanvasElement | null {

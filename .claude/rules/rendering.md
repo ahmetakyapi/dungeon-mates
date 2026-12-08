@@ -25,7 +25,7 @@ takım sığdırmasını düğmesiz alana göre yapar).
 pencerede, çok kötü (1,7×) tek pencerede bir kademe iner (telefonda dövüş başında kademe ~1 sn'de düşer); geri çıkış histerezisli — inişten
 sonraki ilk pencerenin betik maliyeti "kalabalık tabanı" olur, yük onun %62'sinin altına düşünce (dövüş bitti) sakin sayılır;
 başarısız deneme 45 sn sonra unutulur (kademe oturum boyu kilitlenmez). Sis yalnız bir kahraman karo değiştirince, görüş ya da
-karolar değişince yeniden dökülür; yumuşak sis tamponu pencere/sis değişmedikçe yeniden bulanıklaştırılmaz; lav ışığı karo
+karolar değişince yeniden dökülür. Sis sıradan canavarların, mermilerin ve ganimetin üstüne, kahramanların ve onlara bağlı efektlerin (vuruş izleri, tılsım ve ikinci yetenek işaretleri) altına çizilir; görünmeyen arkadaş çizilmez (`[fog-heroes]`, 10 Ara 2026: yumuşak sis bir karo taşıdığı için tek karo duvarın ardında keşfedilmemiş oda olan yerde kahraman yarıya kadar karanlığa gömülüyordu; ince ekran katmanı zaten böyleydi); yumuşak sis tamponu pencere/sis değişmedikçe yeniden bulanıklaştırılmaz; lav ışığı karo
 seti başına çeyrek çözünürlüklü dünya katmanına pişer (tek kopya); meşale havuzları görüş dışında çizilmez. Kare
 kopyalanmaz: offscreen tuval görünür tuvalin altına sayfaya konur ve CSS ile gerilir (`attachFrameLayer`; her kademede
 süzülmüş `image-rendering: auto` ve `imageSmoothingEnabled` açık — 7 Ara 2026'ya dek 1×'te `pixelated` idi, düşük kademede
