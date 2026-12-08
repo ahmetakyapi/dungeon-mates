@@ -60,9 +60,9 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
 - [ ] **Sade dil kuralı (sahibi, 8 Ara 2026)**: oyuncuya görünen etiketlerde Burst, DPS, CC, DoT, AoE gibi oyuncu kısaltmaları yok,
       bilmeyen de anlasın ("Anlık Hasar", "Sürekli Hasar", "Zehir ve Buz"; "Tank" kalabilir). 8 Ara 2026 taraması: `shared/` ve
       `src/` metinlerinde İngilizce kısaltma kalmadı; silah tostundaki "SH" → "hasar". "Ulti" kalır (sahibi, 8 Ara 2026).
-- [ ] **Zemindeki soluk lekeler**: 5. katta (Dokuyucunun Evi) zeminde bulut gibi soluk örümcek ağı / çatlak desenleri pus gibi
-      okunuyor (boyama zemin dokusunun kendi deseni olabilir, `public/art/` + `PaintedWorld`). Oda kenarına yakın açık renkli
-      dikdörtgen bantlar (sis maskesi kenarı ya da ışık havuzu) da sert kenarlı.
+- [x] **Zemindeki soluk lekeler** (dalga 16): Derinlikler'in aşınma katmanı (soluk arnavut kaldırımı yumuşak maskeyle) zemini
+      pus gibi gösteriyordu: `WEAR_COVER` 0,62 → 0,44, `WEAR_ALPHA` 0,6 → 0,42, turkuaz yıkama 0,18 → 0,1. Kapı/merdiven/sandık
+      karoları aşınma ve renk katmanını almıyordu (oda kenarında açık, sert kenarlı şerit): `GroundCache.takesGroundTint`.
 - [ ] **Netlik bedeli gerçek telefonda**: `[crisp]` yüksek kademede telefonu 3×, HiDPI masaüstünü 4× çiziyor; gerçek telefonda kare
       süresi ve ısınma ölçülmedi (`?perf=1&quality=high`). Kademe yöneticisi yükte iner ama ilk sahnelerde takılma var mı bak.
 - [ ] **Harita kalanları**: telefonda büyük haritanın üstüne perde kartı biniyor; köşe haritasında "1/11" sayacı bir mührün üstüne

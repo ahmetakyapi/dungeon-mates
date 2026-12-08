@@ -92,8 +92,8 @@ export function drawPainted(
 
 /** Blob grid (world px), share of cells that get a blob, and layer opacity, per act. */
 const WEAR_CELL = 56;
-const WEAR_COVER = [0.5, 0.62, 0.55] as const;
-const WEAR_ALPHA = [0.55, 0.6, 0.62] as const;
+const WEAR_COVER = [0.5, 0.44, 0.55] as const;
+const WEAR_ALPHA = [0.55, 0.42, 0.62] as const;
 
 let wearScratch: HTMLCanvasElement | null = null;
 let wearMask: HTMLCanvasElement | null = null;
@@ -192,7 +192,7 @@ function floorRects(
 /** Per act: [wash colour, wash alpha, patch colour, patch cover, patch alpha, patch cell px]. */
 export const VERDANT: ReadonlyArray<{ wash: string; washA: number; patch: string; cover: number; patchA: number; cell: number; deep: string; deepA: number }> = [
   { wash: '#f0f2d8', washA: 0.2, patch: '#78a04a', cover: 0.48, patchA: 0.42, cell: 40, deep: '#3f6e2c', deepA: 0.34 },
-  { wash: '#d8f2ec', washA: 0.18, patch: '#3aa898', cover: 0.4, patchA: 0.36, cell: 36, deep: '#1f7a7c', deepA: 0.28 },
+  { wash: '#d8f2ec', washA: 0.1, patch: '#3aa898', cover: 0.4, patchA: 0.36, cell: 36, deep: '#1f7a7c', deepA: 0.28 },
   { wash: '#ffe8cc', washA: 0.28, patch: '#d88a48', cover: 0.32, patchA: 0.26, cell: 44, deep: '#9a4a2c', deepA: 0.18 },
 ];
 

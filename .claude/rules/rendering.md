@@ -175,7 +175,9 @@ açılan kapı eşiğinde kor havuzu + içeri ok (sakinlik çarpanı `calmK`: d�
 ## Dünya ve canavar görselleri
 
 **Dokular**: zemin parçaları (`GroundCache`) pişirmede perde başına ikinci malzemeyle (`wear_*`)
-dünyaya bağlı yumuşak maskeyle karıştırılır (`PaintedWorld.blendWear`, yalnız pişirmede).
+dünyaya bağlı yumuşak maskeyle karıştırılır (`PaintedWorld.blendWear`, yalnız pişirmede). Derinlikler'de katman hafif (`WEAR_COVER`/`WEAR_ALPHA`
+0,44/0,42; 0,62/0,6'da soluk kaldırım taşları pus gibi okunuyordu); zemin, kapı, merdiven ve sandık karoları katmanı alır
+(`GroundCache.takesGroundTint`; eskiden yalnız zemin, kapı sırası açık şerit kalıyordu).
 **Zemin ve duvar yüzeyi** (`[world-surface]`, 8 Ara 2026; "zemin ve kaplama kalitesi, hiçbir şey piksel art gibi
 durmasın"): parça pişirmesi (`GroundCache.bake`) HD (3×) karoları süzülmüş kopyalar (`imageSmoothingQuality 'high'`; düşük/orta
 kademede en yakın komşu kopyası doku tekselleri atıyor, taş piksel gibi okunuyordu). Gömülü kaya artık düz `wallDeep` kare değil,

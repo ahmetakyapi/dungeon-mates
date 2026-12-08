@@ -36,6 +36,14 @@ function wantsFloorUnder(t: TileType | undefined): boolean {
   return t !== undefined && t !== 'wall' && t !== 'void';
 }
 
+/**
+ * Karo, zeminin aşınma ve renk katmanını alır mı: zemin ve üstüne zemin çizilen kapı, merdiven, sandık.
+ * Eskiden yalnız 'floor' alıyordu; kapı sırası katmansız kalıp oda kenarında açık, sert kenarlı şerit oluyordu.
+ */
+function takesGroundTint(t: TileType | undefined): boolean {
+  return t === 'floor' || t === 'door' || t === 'door_locked' || t === 'door_sealed' || t === 'stairs' || t === 'chest';
+}
+
 function tileCode(t: TileType | undefined): number {
   if (t === 'wall') return 1;
   if (t === 'void' || t === undefined) return 2;
@@ -200,9 +208,9 @@ export class GroundCache {
     // [camera-guide] Second material through a soft mask: breaks the repeat.
     const act = paintedAct(sprites.getThemeFloor());
     const cx0 = cx * CHUNK_TILES, cy0 = cy * CHUNK_TILES;
-    blendWear(g, act, s, cx0, cy0, tx1, ty1, (x, y) => tiles[y]?.[x] === 'floor');
+    blendWear(g, act, s, cx0, cy0, tx1, ty1, (x, y) => takesGroundTint(tiles[y]?.[x]));
     // [verdant] Moss / lichen / ember dust and a lifting wash, per act.
-    tintGround(g, act, s, cx0, cy0, tx1, ty1, (x, y) => tiles[y]?.[x] === 'floor', sprites.getThemeFloor()); // [floor-mood]
+    tintGround(g, act, s, cx0, cy0, tx1, ty1, (x, y) => takesGroundTint(tiles[y]?.[x]), sprites.getThemeFloor()); // [floor-mood]
     g.setTransform(s, 0, 0, s, -wx0 * s, -wy0 * s);
     shadeGround(g, tiles, width, height, cx * CHUNK_TILES, cy * CHUNK_TILES, tx1, ty1, sprites.getTheme(), paintedAct(sprites.getThemeFloor()));
     decor.bake(g, wx0, wy0, wx0 + CHUNK_PX, wy0 + CHUNK_PX, tiles);
