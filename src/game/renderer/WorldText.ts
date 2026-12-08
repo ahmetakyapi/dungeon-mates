@@ -197,6 +197,13 @@ export class WorldText {
     }
   }
 
+  /** [font-cache] The font last set on the context during a flush: the setter parses its string, so only changes reach it. */
+  private curFont = '';
+
+  private setFont(ctx: CanvasRenderingContext2D, f: string): void {
+    if (f !== this.curFont) { ctx.font = f; this.curFont = f; }
+  }
+
   private font(kind: number, px: number): string {
     const key = kind * 1000 + px;
     let f = this.fonts.get(key);
@@ -213,10 +220,10 @@ export class WorldText {
     let w = cache.get(s);
     if (w === undefined) {
       if (cache.size > 400) cache.clear();
-      const prev = ctx.font;
-      ctx.font = this.font(kind, 100);
+      const prev = this.curFont;
+      this.setFont(ctx, this.font(kind, 100));
       w = ctx.measureText(s).width;
-      ctx.font = prev;
+      if (prev) this.setFont(ctx, prev);
       cache.set(s, w);
     }
     return (w * px) / 100;
@@ -231,6 +238,7 @@ export class WorldText {
     const n = this.n;
     if (n === 0) return;
     this.readFamilies();
+    this.curFont = '';
     const kt = Math.sqrt(kx * ky);
     for (let i = 0; i < n; i++) {
       const kind = this.kind[i];
@@ -257,7 +265,7 @@ export class WorldText {
       const cy = this.y[i] * ky + this.dy[i];
       const text = this.text[i];
       ctx.globalAlpha = this.alpha[i];
-      ctx.font = this.font(kind, px);
+      this.setFont(ctx, this.font(kind, px));
 
       switch (kind) {
         case TextKind.Tag: this.drawTag(ctx, i, cx, cy, px, dpr); break;
@@ -284,7 +292,7 @@ export class WorldText {
           if (sub) {
             // Chain tag ("x3") beside the number, smaller, in the Hits face.
             const sp = Math.round(px * 0.55);
-            ctx.font = this.font(TextKind.Hits, sp);
+            this.setFont(ctx, this.font(TextKind.Hits, sp));
             const sx = x0 + w + Math.round(px * 0.18);
             const sy = Math.round(y0 - px * 0.18);
             ctx.lineWidth = Math.max(2, sp * 0.22);
@@ -296,6 +304,7 @@ export class WorldText {
       }
     }
     ctx.restore();
+    this.curFont = '';
   }
 
   /** Pill width of tag `i` at `px` (name, gap, level, padding). */
@@ -459,11 +468,9 @@ export class WorldText {
     ctx.fillStyle = this.color[i];
     ctx.fillText(text, x0 + padX, Math.round(cy + px * 0.04));
     if (sub) {
-      const prev = ctx.font;
-      ctx.font = this.font(TextKind.Tag, Math.round(px * 0.86));
+      this.setFont(ctx, this.font(TextKind.Tag, Math.round(px * 0.86)));
       ctx.fillStyle = local ? SUB_TONE_LOCAL : SUB_TONE;
       ctx.fillText(sub, x0 + padX + w + gap, Math.round(cy + px * 0.06));
-      ctx.font = prev;
     }
   }
 
@@ -507,10 +514,9 @@ export class WorldText {
     ctx.lineWidth = Math.max(1, Math.round(dpr));
     ctx.strokeStyle = accent;
     ctx.stroke();
-    const font = ctx.font;
-    ctx.font = this.font(TextKind.Key, px);
+    this.setFont(ctx, this.font(TextKind.Key, px));
     this.drawKey(ctx, key, x0 + pad + kw / 2, cy, px, dpr, accent);
-    ctx.font = font;
+    this.setFont(ctx, this.font(TextKind.Prompt, px));
     ctx.fillStyle = accent;
     ctx.fillText(verb, x0 + pad + kw + gap, Math.round(cy + px * 0.04));
   }

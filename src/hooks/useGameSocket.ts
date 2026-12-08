@@ -751,7 +751,9 @@ export function useGameSocket(): UseGameSocketReturn {
     // the hero felt heavy to steer.
     const now = performance.now();
     // (analog sticks wobble every frame: only a real turn counts)
-    const steer = Math.abs(input.dx - lastSentDxRef.current) + Math.abs(input.dy - lastSentDyRef.current) > 0.3 || pendingDodgeRef.current;
+    // [touch-attack] A pressed attack or skill goes at once too: it waited up to 45 ms here.
+    const steer = Math.abs(input.dx - lastSentDxRef.current) + Math.abs(input.dy - lastSentDyRef.current) > 0.3 || pendingDodgeRef.current
+      || pendingAttackRef.current || pendingAbilityRef.current || pendingSkill2Ref.current || pendingUltimateRef.current;
     const gap = now - lastInputTimeRef.current;
     if (gap < (steer ? 16 : 45)) return;
     lastInputTimeRef.current = now;

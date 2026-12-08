@@ -22,6 +22,7 @@ type TouchControlsAPI = {
   ultimateReady: boolean;
   interactVisible: boolean;
   setSkillMeta?: (meta: TouchSkillMeta) => void;
+  onPress: (() => void) | null;
 };
 
 type UseGameLoopOptions = {
@@ -191,6 +192,10 @@ export function useGameLoop({
 
           touchControls = new TouchControls(touchOverlayCanvas) as unknown as TouchControlsAPI;
           touchControls.attach();
+          // [touch-attack] Action presses are sent from the touch handler; getInput consumes them, so
+          // the next frame does not send them twice.
+          const tcNow = touchControls;
+          touchControls.onPress = () => onInput(tcNow.getInput());
           touchControlsRef.current = touchControls;
           if (lastSkillMetaRef.current) touchControlsRef.current.setSkillMeta?.(lastSkillMetaRef.current);
         }
@@ -374,6 +379,7 @@ export function useGameLoop({
       inputManager?.destroy();
 
       if (touchControls) {
+        touchControls.onPress = null;
         touchControls.detach();
       }
       if (touchOverlayCanvas) {

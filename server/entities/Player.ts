@@ -23,6 +23,7 @@ import {
   DODGE_SPEED_MULT,
   DODGE_DURATION_TICKS,
   DODGE_SPEED_CURVE,
+  ATTACK_BUFFER_TICKS,
   DODGE_COOLDOWN_TICKS,
   DODGE_MANA_COST,
   AIM_SNAP_TOLERANCE,
@@ -141,12 +142,8 @@ const ACID_DEFAULT_THROW = SKILL_GEO.acid.fallback;
 const BREW_RADIUS = SKILL_GEO.brewRadius;
 const BREW_FUSE_TICKS = Math.round(1.2 * TICK_RATE);
 
-/**
- * Input buffer: an attack pressed this many ticks before the cooldown ends still
- * fires the moment it does. Without it a press that lands 50ms early is simply
- * dropped, and every class feels like it "eats" inputs at high attack speed.
- */
-const ATTACK_BUFFER_TICKS = 4;
+// Input buffer (ATTACK_BUFFER_TICKS, shared/constants.ts): an attack pressed that many ticks before the
+// cooldown ends still fires the moment it does; without it every class "eats" early presses.
 /** Forward nudge on a melee swing, in tiles. Sells the weight of the hit. */
 const MELEE_LUNGE = 0.12;
 

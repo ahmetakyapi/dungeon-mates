@@ -48,6 +48,13 @@ export const SPRINT_SPEED_MULT = 1.22;
 export const DODGE_SPEED_MULT = 3.7;
 export const DODGE_DURATION_TICKS = 6;
 export const DODGE_SPEED_CURVE = [1.3, 1.15, 1.0, 0.85, 0.7] as const;
+
+/**
+ * Saldırı tamponu: bekleme bitmeden bu kadar tick önce basılan saldırı, bekleme biter bitmez çıkar
+ * (erken basış yutulmasın). İstemci tahmini de aynı pencereyi bekler, dokunmatik basılı tutma tekrarı
+ * bu pencerenin içinde kalır (`[touch-attack]`).
+ */
+export const ATTACK_BUFFER_TICKS = 4;
 export const DODGE_COOLDOWN_TICKS = 30;
 export const DODGE_MANA_COST = 5;
 /** Nişan yakalama: fare yönüne bu açı (radyan) içindeki düşmana kilitlenir (sunucu ve istemcinin isabet tahmini). */

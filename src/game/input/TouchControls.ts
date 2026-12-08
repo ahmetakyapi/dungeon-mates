@@ -7,7 +7,7 @@
 
 import { uiFont } from '../uiFont';
 import type { PlayerClass, PlayerInput } from '../../../shared/types';
-import { CLASS_STATS } from '../../../shared/types';
+import { CLASS_STATS, ATTACK_BUFFER_TICKS, TICK_MS } from '../../../shared/types';
 import { classSkillIcon, drawSkillIcon, type SkillIconName } from '../ui/skillIcons';
 
 // --- Constants ---
@@ -55,9 +55,11 @@ const HAPTIC_STRONG = 25; // Stronger haptic for attack
 /** Screen px the thumb must travel before a tap counts as an aimed drag. */
 const AIM_DRAG_DEADZONE = 18;
 
-// Auto-attack: hold attack button to repeat
-const AUTO_ATTACK_INTERVAL_MS = 280;
-const AUTO_ATTACK_INITIAL_DELAY_MS = 350;
+// Auto-attack: hold attack button to repeat. [touch-attack] The repeat stays inside the server's
+// attack buffer (ATTACK_BUFFER_TICKS × TICK_MS = 200 ms), so a held button swings exactly on the
+// cooldown; the old fixed 280 ms beat against each class's cooldown and dropped every other swing.
+const AUTO_ATTACK_INTERVAL_MS = ATTACK_BUFFER_TICKS * TICK_MS - 50;
+const AUTO_ATTACK_INITIAL_DELAY_MS = 220;
 
 // --- Colors (premium glass theme) ---
 const COLOR_BG_DARK = 'rgba(12,10,13,0.42)';
@@ -114,6 +116,8 @@ export class TouchControls {
 
   // Edge-triggered actions
   private attackPressed = false;
+  /** [touch-attack] Called from the touch handler when an action button is pressed (useGameLoop sends at once). */
+  onPress: (() => void) | null = null;
   private skillPressed = false;
   private interactPressed = false;
 
@@ -341,7 +345,7 @@ export class TouchControls {
         this.attackPressed = true;
         this.autoAttackTimer = 0;
         this.autoAttackInitial = false;
-        this.haptic(HAPTIC_DURATION);
+        // No buzz per repeat: the vibration call every 150 ms was felt as a stutter on Android.
       }
     } else {
       this.autoAttackTimer = 0;
@@ -485,6 +489,9 @@ export class TouchControls {
         this.haptic(HAPTIC_DURATION);
       }
     }
+    // [touch-attack] An action press goes out from the touch handler itself, not on the next frame
+    // (a slow phone frame added up to ~33 ms before the server even heard of it).
+    if (this.onPress && (this.attackPressed || this.skillPressed || this.skill2Pressed || this.dodgePressed || this.ultimatePressed)) this.onPress();
   }
 
   private onTouchMove(e: TouchEvent): void {

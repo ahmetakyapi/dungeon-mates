@@ -17,7 +17,7 @@ import { initEntityArt } from './EntityArt';
 import { LocalPredictor } from './LocalPredict'; // [predict]
 import { inputLog } from '../inputLog';
 import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2, DungeonRoom, AimSlot } from '../../../shared/types';
-import { TILE_SIZE, TICK_MS, DODGE_DURATION_TICKS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE, SKILL_GEO } from '../../../shared/types';
+import { TILE_SIZE, TICK_MS, ATTACK_BUFFER_TICKS, DODGE_DURATION_TICKS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE, SKILL_GEO } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
 import { hudBand } from './hudBand';
@@ -389,6 +389,8 @@ type HeroAnim = {
   atkStart: number; castStart: number; wasAttacking: boolean; prevCd: number;
   /** [predict] Own swing drawn ahead of the server: press seen, start time, chain step guessed. */
   predAtkSeen: number; predAtkAt: number; predChain: number;
+  /** [touch-attack] A press waiting for the cooldown (until this time), and the tick our own predicted swing landed on. */
+  predWantUntil: number; predSwingTick: number;
   /** The strike smear of the current swing has been spawned. */
   smeared: boolean;
   deathAt: number; reviveAt: number; popAt: number; level: number; wasAlive: boolean; seen: boolean;
@@ -4469,7 +4471,7 @@ export class GameRenderer {
         if (this.heroAnim.size > 32) this.heroAnim.clear();
         anim = {
           atkStart: -1e9, castStart: -1e9, wasAttacking: false, prevCd: player.abilityCooldownTicks,
-          predAtkSeen: inputLog.attackAt, predAtkAt: -1e9, predChain: 0,
+          predAtkSeen: inputLog.attackAt, predAtkAt: -1e9, predChain: 0, predWantUntil: 0, predSwingTick: -1e9,
           smeared: true, deathAt: -1e9, reviveAt: -1e9, popAt: -1e9, level: player.level, levelAt: -1e9, stopAt: -1e9, moveAt: -1e9,
           wasAlive: player.alive, seen: false, prevWalk: -1, prevMoving: false, dodgeAt: -1e9, wasDodging: false, landAt: -1e9,
           speed: 0, walkDist: 0, walkFrame: -1, prevCd2: player.skill2CooldownTicks ?? 0,
@@ -4553,16 +4555,26 @@ export class GameRenderer {
       // [predict] Own swing starts on the press when the server will surely
       // take it (cooldown over, not sprinting); the confirmation ~1 RTT later
       // does not restart it. Damage is still the server's.
+      // [touch-attack] A press made before the cooldown ends waits, like the server's buffer,
+      // and starts the predicted swing the frame it becomes ready (it used to draw a round trip late).
       if (isLocal && inputLog.attackAt > anim.predAtkSeen) {
         anim.predAtkSeen = inputLog.attackAt;
-        if (this.swingReady(player, state.tick)) {
+        anim.predWantUntil = nowMs + ATTACK_BUFFER_TICKS * TICK_MS;
+      }
+      if (isLocal && nowMs <= anim.predWantUntil) {
+        if (this.swingReady(player, state.tick, anim)) {
+          anim.predWantUntil = 0;
           anim.atkStart = nowMs; anim.smeared = false; anim.predAtkAt = nowMs;
           inputLog.swingPredAt = performance.now();
           inputLog.onPredictedSwing?.();
-          const last = player.lastAttackTime;
+          // The chain step continues our own unconfirmed swing when there is one.
+          const nowTick = state.tick + Math.floor(this.predict.ticksAhead());
+          const own = anim.predSwingTick > player.lastAttackTime;
+          const last = own ? anim.predSwingTick : player.lastAttackTime;
           const cd = this.attackCdTicks(player);
-          const ch = player.chain ?? 0;
-          anim.predChain = ch > 0 && ch < CHAIN_LENGTH && state.tick - last <= cd + CHAIN_TUNING.windowTicks ? ch + 1 : 1;
+          const ch = own ? anim.predChain : (player.chain ?? 0);
+          anim.predChain = ch > 0 && ch < CHAIN_LENGTH && nowTick - last <= cd + CHAIN_TUNING.windowTicks ? ch + 1 : 1;
+          anim.predSwingTick = nowTick;
           // [hit-predict] Melee only: a shot's flight is the server's to show.
           if (CLASS_STATS[player.class].attackRange < 2) {
             this.predImpactAt = nowMs + PRED_IMPACT_DELAY_MS;
@@ -6536,16 +6548,21 @@ export class GameRenderer {
    * casts. Aimed along manual aim for the local hero, else along facing.
    */
   /** [predict] Will the server take a basic attack pressed now? (conservative) */
-  private swingReady(p: PlayerState, tick: number): boolean {
+  private swingReady(p: PlayerState, tick: number, anim: HeroAnim): boolean {
     // Sprinting is no bar: a swing stops the sprint on the server (Player wantsSwing).
     if (!p.alive || p.ghost || p.dodging || p.stunTicks > 0) return false;
     const cd = this.attackCdTicks(p);
-    const rec = (p.chain ?? 0) >= CHAIN_LENGTH ? Math.ceil(cd * CHAIN_TUNING.finisherRecoveryMult) : cd;
+    // Our own predicted swing counts before the server's copy arrives, or a held button
+    // predicted a second swing on the stale snapshot right after the first.
+    const own = anim.predSwingTick > p.lastAttackTime;
+    const chain = own ? anim.predChain : (p.chain ?? 0);
+    const last = own ? anim.predSwingTick : p.lastAttackTime;
+    const rec = chain >= CHAIN_LENGTH ? Math.ceil(cd * CHAIN_TUNING.finisherRecoveryMult) : cd;
     // The tick the server will take this press on, not the snapshot's: the
     // snapshot is half a round trip old and the press takes the other half, so
     // on a real link most swings the server took were judged "not ready" and
     // drew a round trip late.
-    return tick + Math.floor(this.predict.ticksAhead()) - p.lastAttackTime >= rec;
+    return tick + Math.floor(this.predict.ticksAhead()) - last >= rec;
   }
 
   private attackCdTicks(p: PlayerState): number {

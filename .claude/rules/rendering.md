@@ -134,6 +134,14 @@ Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
   başlamaz, kıvılcım/ses yinelenmez (kritik yine parlar), sayı sunucudan. Mızrak dürtüşü, çift kesik ve menzilli silahlar
   tahmin edilmez. Hasar yine yalnız sunucuda. Ölçülen (yapay 100 ms gecikme): vuruş tepkisi ~200-260 → ~95 ms, yanlış
   tahmin 10'da ~1.
+- **Dokunmatik saldırı** (`[touch-attack]`, 10 Ara 2026, sahibi: "mobilde saldırı düğmesinde gecikme var, biraz kasıyor"):
+  eylem düğmesine basış dokunma olayının içinden gönderilir (`TouchControls.onPress` → `useGameLoop`; bir sonraki kareyi
+  beklemiyordu ama yavaş telefon karesi ~33 ms ekliyordu); basılı saldırı ya da yetenek 45 ms'lik gönderme kısıtına takılmaz.
+  Basılı tutma tekrarı sunucunun saldırı tamponunun içinde (`ATTACK_BUFFER_TICKS` × `TICK_MS` − 50 = 150 ms, ilk tekrar 220 ms;
+  eski sabit 280 ms her sınıfın beklemesiyle çakışıp savuruşları atlatıyordu), tekrarda titreşim yok. Bekleme bitmeden
+  basılan saldırı tahminde de tamponda bekler ve bekleme dolduğu karede tahmini savuruşu başlatır (eskiden bir gidiş-dönüş geç
+  çiziliyordu); tahmin kendi onaylanmamış savuruşunu da sayar (`predSwingTick`, zincir adımı dahil). Ölçülen: dokunuştan
+  pakete < 1 ms, basılı tutmada paketler 150 ms arayla.
 - Ölçüm: tarayıcıda yürürken kahramanın dünya konumunun kare başına adımı, tuştan harekete süre ve kaydırma adımı;
   tarayıcısız `npm run check:camera` → "Varlık ara değerlemesi" ve "Yerel kahraman tahmini" (20 Hz sunucu benzetimi:
   basınca yürür, sıçramaz, dururken geri kaymaz).
