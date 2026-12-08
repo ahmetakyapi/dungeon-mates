@@ -55,6 +55,12 @@ arası, kılıcın erişiminde), yüzü kahramanda; sürüde kendi kuşatma yuva
 beklemenin bitmesine yetecek kadar önce yaklaşmaya döner. Toparlanma penceresinde kımıldamaz (oyuncunun cezalandırma anı).
 Yön kimlikten türetilir: `Math.random` tohumlu denetimlerin zar akışını kaydırıyordu (bütün denge bantları oynadı).
 `check:crowd` → "Dövüş dansı": 18 sn'de ~370° dönüş, savuruş sıklığı düşmez.
+**Boşta yaşam** (`[idle-life]`, 10 Ara 2026, sahibi: "puanları 10 yapalım"): fark etmeyen canavarlar ya düz çizgide sonsuza dek
+kayıyor ya da (iskelet, goblin, büyücüler, ağır vuruşçular, kalkanlı) kahraman gelene dek donuk duruyordu. Artık her dolaşma
+parçası bir süre durup bir süre yürür, yürürken yüzü gittiği yönde, yuvasından `IDLE_TUNING.homeRadius` (2,5 karo) uzaklaşınca
+geri meyleder (`MonsterAI.idleWander`; zar sayısı eskisiyle aynı, durma payı açıdan türer). Nöbetçiler `idlePatrol` ile çoğunlukla
+yerinde durup arada birkaç adım atar; yön kimlikten (zar yok, denge bantları oynamadı). Yarasa ve hayalet eski uçuşunda.
+`check:crowd` → "Boşta yaşam": zamanın %25-80'i durarak, yuvadan en çok 5 karo.
 Sıcak döngüde bellek ayırma yok. Değişiklikten sonra `npm run check:crowd`.
 
 **Tehlike alanları** (`GameState.dangers`, `shared/dangers.ts`): canavar tarafının zemin

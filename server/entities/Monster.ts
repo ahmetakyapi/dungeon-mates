@@ -218,6 +218,8 @@ export class Monster implements MonsterContext {
   private readonly monsterType: MonsterType;
   public wanderDir: Vec2;
   public wanderTimer: number;
+  public idleWalk = 0;
+  public idleSeg = 0;
   public chargeTimer: number;
   public chargeDir: Vec2;
   public summonCooldown: number;

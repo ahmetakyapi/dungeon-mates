@@ -170,6 +170,32 @@ section('Dövüş dansı');
   check('dansta kılıç erişiminde kalır', farthest < p.range + 0.6, `en uzak ${farthest.toFixed(2)} karo`);
 }
 
+section('Boşta yaşam');
+{
+  // [idle-life] Nobody around: a monster rests part of the time, faces where it
+  // strolls, and stays near its post instead of drifting across the room.
+  const tiles = room(40, 40);
+  const far: Ref = { id: 'p1', position: { x: 2.5, y: 2.5 }, alive: true };
+  const mobs = [new Monster('skeleton', { x: 20, y: 20 }, 0), new Monster('goblin', { x: 24, y: 22 }, 0), new Monster('slime', { x: 18, y: 25 }, 0)];
+  let still = 0;
+  let total = 0;
+  let drift = 0;
+  const prev = mobs.map((m) => ({ x: m.state.position.x, y: m.state.position.y }));
+  sim(tiles, mobs, [far], 1200, () => {
+    mobs.forEach((m, i) => {
+      const moved = d(m.state.position, prev[i]) > 1e-4;
+      if (!moved) still++;
+      total++;
+      prev[i].x = m.state.position.x;
+      prev[i].y = m.state.position.y;
+      drift = Math.max(drift, d(m.state.position, m.spawnPosition));
+    });
+  });
+  const share = still / total;
+  check('fark etmeyen canavar arada durur', share > 0.25 && share < 0.8, `zamanın %${(share * 100).toFixed(0)}'i durarak`);
+  check('dolaşırken yuvasının yakınında kalır', drift < 5, `en uzak ${drift.toFixed(2)} karo`);
+}
+
 section('Menzilli ve korkak');
 {
   // Caster behind a wall within range: walks out for a clear shot.

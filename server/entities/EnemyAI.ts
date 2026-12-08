@@ -30,7 +30,7 @@ import {
   type NearestPlayer,
   type AttackResult,
   DETECTION_RANGE,
-  WANDER_CHANGE_INTERVAL,
+  idleWander,
   tryAttack,
   startBossAoe,
   updateRangedCaster,
@@ -40,20 +40,6 @@ import { beginCast, tickCast, setTelegraph, clearTelegraph, rayLength, stopChann
 
 type PlayerRef = { id: string; position: Vec2; alive: boolean };
 
-function wander(m: MonsterContext, speed: number, tiles: TileType[][]): null {
-  m.aiState = 'idle';
-  m.state.targetPlayerId = null;
-  m.wanderTimer -= 1;
-  if (m.wanderTimer <= 0) {
-    const angle = Math.random() * Math.PI * 2;
-    m.wanderDir.x = Math.cos(angle);
-    m.wanderDir.y = Math.sin(angle);
-    m.wanderTimer = WANDER_CHANGE_INTERVAL + Math.floor(Math.random() * 30);
-  }
-  const step = speed / TICK_RATE;
-  m.tryMove(m.wanderDir.x * step, m.wanderDir.y * step, tiles);
-  return null;
-}
 
 function retreat(m: MonsterContext, from: Vec2, speed: number, tiles: TileType[][]): boolean {
   const dx = m.state.position.x - from.x;
@@ -124,7 +110,7 @@ export function updateGraveHound(
     return null;
   }
 
-  if (!nearest || nearest.distance > DETECTION_RANGE + 1) return wander(m, stats.speed * 0.35, tiles);
+  if (!nearest || nearest.distance > DETECTION_RANGE + 1) return idleWander(m, stats.speed * 0.35, tiles, 30);
   m.state.targetPlayerId = nearest.id;
 
   if (
@@ -178,7 +164,7 @@ export function updateDarkNun(
     return null;
   }
 
-  if (!nearest || nearest.distance > DETECTION_RANGE + 2) return wander(m, stats.speed * 0.3, tiles);
+  if (!nearest || nearest.distance > DETECTION_RANGE + 2) return idleWander(m, stats.speed * 0.3, tiles, 30);
   m.state.targetPlayerId = nearest.id;
 
   // ContentDirector only hands her an ally that is hurt enough.
@@ -243,7 +229,7 @@ export function updateChainJailer(
     return null;
   }
 
-  if (!nearest || nearest.distance > DETECTION_RANGE + 2) return wander(m, stats.speed * 0.3, tiles);
+  if (!nearest || nearest.distance > DETECTION_RANGE + 2) return idleWander(m, stats.speed * 0.3, tiles, 30);
   m.state.targetPlayerId = nearest.id;
 
   if (
@@ -297,7 +283,7 @@ export function updateGoblinBombardier(
     return null;
   }
 
-  if (!nearest || nearest.distance > DETECTION_RANGE + 3) return wander(m, stats.speed * 0.3, tiles);
+  if (!nearest || nearest.distance > DETECTION_RANGE + 3) return idleWander(m, stats.speed * 0.3, tiles, 30);
   m.state.targetPlayerId = nearest.id;
 
   if (nearest.distance < cfg.preferredMin) {
@@ -344,7 +330,7 @@ export function updateDeepSpawner(
     return null;
   }
 
-  if (!nearest || nearest.distance > DETECTION_RANGE + 1) return wander(m, stats.speed * 0.4, tiles);
+  if (!nearest || nearest.distance > DETECTION_RANGE + 1) return idleWander(m, stats.speed * 0.4, tiles, 30);
   m.state.targetPlayerId = nearest.id;
 
   if (m.abilityCd <= 0 && m.raisedAlive < cfg.maxBrood) {
@@ -399,7 +385,7 @@ export function updateRiftAssassin(
     return null;
   }
 
-  if (!nearest || nearest.distance > DETECTION_RANGE + 2) return wander(m, stats.speed * 0.35, tiles);
+  if (!nearest || nearest.distance > DETECTION_RANGE + 2) return idleWander(m, stats.speed * 0.35, tiles, 30);
   m.state.targetPlayerId = nearest.id;
 
   if (m.abilityCd <= 0 && nearest.distance <= cfg.maxDist && nearest.distance > 1.4) {
@@ -440,7 +426,7 @@ export function updateCrystalGolem(
     return null;
   }
 
-  if (!nearest || nearest.distance > DETECTION_RANGE + 1) return wander(m, stats.speed * 0.3, tiles);
+  if (!nearest || nearest.distance > DETECTION_RANGE + 1) return idleWander(m, stats.speed * 0.3, tiles, 30);
   m.state.targetPlayerId = nearest.id;
 
   if (m.abilityCd <= 0 && nearest.distance <= cfg.waveTrigger) {
@@ -546,7 +532,7 @@ export function updateEmberElemental(
     return null;
   }
 
-  if (!nearest || nearest.distance > DETECTION_RANGE + 1) return wander(m, stats.speed * 0.3, tiles);
+  if (!nearest || nearest.distance > DETECTION_RANGE + 1) return idleWander(m, stats.speed * 0.3, tiles, 30);
   m.state.targetPlayerId = nearest.id;
 
   // The trail: a small burning patch behind it every so often while it moves.

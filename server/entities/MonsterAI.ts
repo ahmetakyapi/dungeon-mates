@@ -11,6 +11,7 @@ import {
   TELEGRAPH_CONE,
   TELEGRAPH_CIRCLE,
   MONSTER_BEHAVIOR,
+  IDLE_TUNING,
   TICK_RATE,
   DUNGEON_WIDTH,
   DUNGEON_HEIGHT,
@@ -36,6 +37,77 @@ export const MUSHROOM_POISON_INTERVAL = 15; // ticks
 export const DETECTION_RANGE = 7;
 export const ATTACK_RANGE = 1.2;
 export const WANDER_CHANGE_INTERVAL = 60; // ticks
+
+/**
+ * [idle-life] An unaware monster's life: each segment it stands a while (facing
+ * where it last looked), then turns and strolls, leaning home once it has
+ * wandered off its post. Same two dice per segment as the old straight drift,
+ * so the seeded checks keep their stream; the rest share comes from the angle.
+ */
+export function idleWander(
+  m: MonsterContext, speed: number, tiles: TileType[][], spread: number, base = WANDER_CHANGE_INTERVAL,
+): null {
+  m.wanderTimer -= 1;
+  if (m.wanderTimer <= 0) {
+    const angle = Math.random() * Math.PI * 2;
+    const timer = base + Math.floor(Math.random() * spread);
+    idleSegment(m, angle, timer, IDLE_TUNING.restMin + IDLE_TUNING.restSpan * ((angle * 7.31) % 1));
+  }
+  return idleStep(m, speed, tiles);
+}
+
+/**
+ * [idle-life] Sentries (skeleton, goblin, casters, heavies) used to stand frozen
+ * until a hero came close. They now mostly hold their post and now and then
+ * pace a few steps. No dice: the stroll comes from the id, so adding it did not
+ * shift any seeded check's random stream.
+ */
+export function idlePatrol(m: MonsterContext, speed: number, tiles: TileType[][]): null {
+  m.wanderTimer -= 1;
+  if (m.wanderTimer <= 0) {
+    const id = m.state.id;
+    let h = Math.imul(++m.idleSeg, 0x9e3779b1) >>> 0;
+    for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193) >>> 0;
+    const angle = ((h & 0xffff) / 0x10000) * Math.PI * 2;
+    const timer = WANDER_CHANGE_INTERVAL + ((h >>> 16) % 50);
+    idleSegment(m, angle, timer, IDLE_TUNING.patrolRestMin + IDLE_TUNING.patrolRestSpan * (((h >>> 8) & 0xff) / 0xff));
+  }
+  return idleStep(m, speed, tiles);
+}
+
+function idleSegment(m: MonsterContext, angle: number, timer: number, rest: number): void {
+  let dx = Math.cos(angle);
+  let dy = Math.sin(angle);
+  const hx = m.spawnPosition.x - m.state.position.x;
+  const hy = m.spawnPosition.y - m.state.position.y;
+  const hd = Math.sqrt(hx * hx + hy * hy);
+  if (hd > IDLE_TUNING.homeRadius) {
+    const w = Math.min(1, (hd - IDLE_TUNING.homeRadius) / IDLE_TUNING.homeRadius) * 0.8;
+    dx = dx * (1 - w) + (hx / hd) * w;
+    dy = dy * (1 - w) + (hy / hd) * w;
+    const n = Math.sqrt(dx * dx + dy * dy) || 1;
+    dx /= n;
+    dy /= n;
+  }
+  m.wanderDir.x = dx;
+  m.wanderDir.y = dy;
+  m.wanderTimer = timer;
+  m.idleWalk = Math.max(8, Math.round(timer * (1 - rest)));
+}
+
+function idleStep(m: MonsterContext, speed: number, tiles: TileType[][]): null {
+  m.aiState = 'idle';
+  m.state.targetPlayerId = null;
+  if (m.wanderTimer > m.idleWalk) {
+    m.state.velocity.x = 0;
+    m.state.velocity.y = 0;
+    return null;
+  }
+  const step = speed / TICK_RATE;
+  m.tryMove(m.wanderDir.x * step, m.wanderDir.y * step, tiles);
+  m.updateFacing(m.wanderDir.x, m.wanderDir.y);
+  return null;
+}
 export const GOBLIN_RETREAT_HP_RATIO = 0.3;
 
 // --- Types for monster context passed to AI functions ---
@@ -163,6 +235,10 @@ export interface MonsterContext {
   aiState: AIState;
   wanderDir: Vec2;
   wanderTimer: number;
+  /** [idle-life] Ticks of the current wander segment spent walking (the rest stands). */
+  idleWalk: number;
+  idleSeg: number;
+  readonly spawnPosition: Vec2;
   attackCooldown: number;
   scaledAttack: number;
   slowMultiplier: number;
@@ -506,21 +582,7 @@ export function updateSlime(
     return tryAttack(m, nearest, m.scaledAttack);
   }
 
-  // Random wander
-  m.aiState = 'idle';
-  m.state.targetPlayerId = null;
-  m.wanderTimer -= 1;
-
-  if (m.wanderTimer <= 0) {
-    const angle = Math.random() * Math.PI * 2;
-    m.wanderDir = { x: Math.cos(angle), y: Math.sin(angle) };
-    m.wanderTimer = WANDER_CHANGE_INTERVAL + Math.floor(Math.random() * 40);
-  }
-
-  const speed = stats.speed * 0.3 / TICK_RATE;
-  m.tryMove(m.wanderDir.x * speed, m.wanderDir.y * speed, tiles);
-
-  return null;
+  return idleWander(m, stats.speed * 0.3, tiles, 40);
 }
 
 // --- Skeleton: direct chase ---
@@ -538,10 +600,7 @@ export function updateSkeleton(
     return tryAttack(m, nearest, m.scaledAttack);
   }
 
-  m.aiState = 'idle';
-  m.state.targetPlayerId = null;
-  m.state.velocity = { x: 0, y: 0 };
-  return null;
+  return idlePatrol(m, stats.speed * IDLE_TUNING.patrolSpeed, tiles);
 }
 
 // --- Bat: fast, erratic ---
@@ -624,10 +683,7 @@ export function updateGoblin(
     return tryAttack(m, nearest, m.scaledAttack);
   }
 
-  m.aiState = 'idle';
-  m.state.targetPlayerId = null;
-  m.state.velocity = { x: 0, y: 0 };
-  return null;
+  return idlePatrol(m, stats.speed * IDLE_TUNING.patrolSpeed, tiles);
 }
 
 // --- Rat: very fast, erratic chase, small ---
@@ -664,20 +720,7 @@ export function updateRat(
   }
 
   // Fast random wander
-  m.aiState = 'idle';
-  m.state.targetPlayerId = null;
-  m.wanderTimer -= 1;
-
-  if (m.wanderTimer <= 0) {
-    const angle = Math.random() * Math.PI * 2;
-    m.wanderDir = { x: Math.cos(angle), y: Math.sin(angle) };
-    m.wanderTimer = 15 + Math.floor(Math.random() * 20);
-  }
-
-  const speed = stats.speed * 0.5 / TICK_RATE;
-  m.tryMove(m.wanderDir.x * speed, m.wanderDir.y * speed, tiles);
-
-  return null;
+  return idleWander(m, stats.speed * 0.5, tiles, 20, 15);
 }
 
 // --- Spider: slow chase, web shot to slow players ---
@@ -714,20 +757,7 @@ export function updateSpider(
   }
 
   // Idle wander like slime
-  m.aiState = 'idle';
-  m.state.targetPlayerId = null;
-  m.wanderTimer -= 1;
-
-  if (m.wanderTimer <= 0) {
-    const angle = Math.random() * Math.PI * 2;
-    m.wanderDir = { x: Math.cos(angle), y: Math.sin(angle) };
-    m.wanderTimer = WANDER_CHANGE_INTERVAL + Math.floor(Math.random() * 40);
-  }
-
-  const speed = stats.speed * 0.3 / TICK_RATE;
-  m.tryMove(m.wanderDir.x * speed, m.wanderDir.y * speed, tiles);
-
-  return null;
+  return idleWander(m, stats.speed * 0.3, tiles, 40);
 }
 
 // --- Wraith: phases through walls, periodic invulnerability ---
@@ -873,10 +903,7 @@ export function updateRangedCaster(
   const profile = ATTACK_PROFILES[m.state.type as MonsterType];
 
   if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
-    m.aiState = 'idle';
-    m.state.targetPlayerId = null;
-    m.state.velocity = { x: 0, y: 0 };
-    return null;
+    return idlePatrol(m, stats.speed * IDLE_TUNING.patrolSpeed, tiles);
   }
 
   m.state.targetPlayerId = nearest.id;
@@ -926,10 +953,7 @@ export function updateHeavyMelee(
   const stats = MONSTER_STATS[m.state.type as MonsterType];
 
   if (!nearest || nearest.distance > DETECTION_RANGE + 3) {
-    m.aiState = 'idle';
-    m.state.targetPlayerId = null;
-    m.state.velocity = { x: 0, y: 0 };
-    return null;
+    return idlePatrol(m, stats.speed * IDLE_TUNING.patrolSpeed, tiles);
   }
 
   m.aiState = 'chase';
@@ -955,17 +979,7 @@ export function updateLavaSlime(
     return tryAttack(m, nearest, m.scaledAttack);
   }
 
-  m.aiState = 'idle';
-  m.state.targetPlayerId = null;
-  m.wanderTimer -= 1;
-  if (m.wanderTimer <= 0) {
-    const angle = Math.random() * Math.PI * 2;
-    m.wanderDir = { x: Math.cos(angle), y: Math.sin(angle) };
-    m.wanderTimer = WANDER_CHANGE_INTERVAL + Math.floor(Math.random() * 30);
-  }
-  const speed = stats.speed * 0.35 / TICK_RATE;
-  m.tryMove(m.wanderDir.x * speed, m.wanderDir.y * speed, tiles);
-  return null;
+  return idleWander(m, stats.speed * 0.35, tiles, 30);
 }
 
 // ==========================================================================
@@ -973,19 +987,6 @@ export function updateLavaSlime(
 // Tunables live in shared/monsters.ts (MONSTER_BEHAVIOR) and shared/combat.ts.
 // ==========================================================================
 
-/** Shared idle wander for the new types. */
-function wanderIdle(m: MonsterContext, speed: number, tiles: TileType[][]): void {
-  m.aiState = 'idle';
-  m.state.targetPlayerId = null;
-  m.wanderTimer -= 1;
-  if (m.wanderTimer <= 0) {
-    const angle = Math.random() * Math.PI * 2;
-    m.wanderDir = { x: Math.cos(angle), y: Math.sin(angle) };
-    m.wanderTimer = WANDER_CHANGE_INTERVAL + Math.floor(Math.random() * 30);
-  }
-  const step = speed / TICK_RATE;
-  m.tryMove(m.wanderDir.x * step, m.wanderDir.y * step, tiles);
-}
 
 /** Straight-line walkability check between two points, sampled every half tile. */
 export function hasLineOfSight(tiles: TileType[][], ax: number, ay: number, bx: number, by: number): boolean {
@@ -1018,7 +1019,7 @@ export function updateBomber(
   const cfg = MONSTER_BEHAVIOR.bomber;
 
   if (!nearest || nearest.distance > DETECTION_RANGE + 1) {
-    wanderIdle(m, stats.speed * 0.4, tiles);
+    idleWander(m, stats.speed * 0.4, tiles, 30);
     return null;
   }
 
@@ -1094,11 +1095,7 @@ export function updateShieldBearer(
   const cfg = MONSTER_BEHAVIOR.shield_bearer;
 
   if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
-    m.aiState = 'idle';
-    m.state.targetPlayerId = null;
-    m.state.velocity.x = 0;
-    m.state.velocity.y = 0;
-    return null;
+    return idlePatrol(m, stats.speed * IDLE_TUNING.patrolSpeed, tiles);
   }
 
   m.aiState = 'chase';
@@ -1146,7 +1143,7 @@ export function updateFrostSpirit(
   const cfg = MONSTER_BEHAVIOR.frost_spirit;
 
   if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
-    wanderIdle(m, stats.speed * 0.3, tiles);
+    idleWander(m, stats.speed * 0.3, tiles, 30);
     return null;
   }
 
@@ -1211,7 +1208,7 @@ export function updateFireImp(
   m.phaseActive = false;
 
   if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
-    wanderIdle(m, stats.speed * 0.35, tiles);
+    idleWander(m, stats.speed * 0.35, tiles, 30);
     return null;
   }
 

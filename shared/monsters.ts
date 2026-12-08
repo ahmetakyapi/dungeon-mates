@@ -405,6 +405,21 @@ export const MONSTER_FLEE_HP: Partial<Record<MonsterType, number>> = {
 export const SPACING_MONSTERS: ReadonlySet<MonsterType> = new Set<MonsterType>([
   'skeleton', 'goblin', 'spider', 'wraith', 'dark_knight', 'chaos_spawn',
 ]);
+/** [idle-life] Unaware monsters rest, look around and stroll near their post
+ *  instead of drifting in a straight line forever. Fractions of a wander segment. */
+export const IDLE_TUNING = {
+  /** Beyond this many tiles from its spawn a stroll leans back home. */
+  homeRadius: 2.5,
+  /** Share of each segment spent standing still: restMin..restMin+restSpan. */
+  restMin: 0.35,
+  restSpan: 0.35,
+  /** Sentries mostly hold their post: patrolRestMin..+patrolRestSpan stands. */
+  patrolRestMin: 0.55,
+  patrolRestSpan: 0.3,
+  /** Sentry stroll speed, share of the type's speed. */
+  patrolSpeed: 0.25,
+} as const;
+
 export const SPACING_TUNING = {
   /** Dans bandının dışı = saldırı menzili + bu (karo): kılıcın erişiminde kalır; içi menzilin %85'i. */
   gap: 0.3,

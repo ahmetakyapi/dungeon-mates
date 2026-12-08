@@ -33,7 +33,7 @@ import {
   type NearestPlayer,
   type AttackResult,
   DETECTION_RANGE,
-  WANDER_CHANGE_INTERVAL,
+  idleWander,
   tryAttack,
   updateRangedCaster,
   hasLineOfSight,
@@ -101,18 +101,6 @@ export function clearTelegraph(m: MonsterContext): void {
   m.state.attackProgress = 0;
 }
 
-function wander(m: MonsterContext, speed: number, tiles: TileType[][]): void {
-  m.aiState = 'idle';
-  m.state.targetPlayerId = null;
-  m.wanderTimer -= 1;
-  if (m.wanderTimer <= 0) {
-    const angle = Math.random() * Math.PI * 2;
-    m.wanderDir = { x: Math.cos(angle), y: Math.sin(angle) };
-    m.wanderTimer = WANDER_CHANGE_INTERVAL + Math.floor(Math.random() * 30);
-  }
-  const step = speed / TICK_RATE;
-  m.tryMove(m.wanderDir.x * step, m.wanderDir.y * step, tiles);
-}
 
 function retreatFrom(m: MonsterContext, from: Vec2, speed: number, tiles: TileType[][]): void {
   const dx = m.state.position.x - from.x;
@@ -140,7 +128,7 @@ export function updateBruiser(
     m.moveToward(nearest.position, stats.speed, tiles);
     return tryAttack(m, nearest, m.scaledAttack);
   }
-  wander(m, stats.speed * 0.3, tiles);
+  idleWander(m, stats.speed * 0.3, tiles, 30);
   return null;
 }
 
@@ -190,7 +178,7 @@ export function updateGhoul(
   }
 
   if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
-    wander(m, stats.speed * 0.35, tiles);
+    idleWander(m, stats.speed * 0.35, tiles, 30);
     return null;
   }
 
@@ -237,7 +225,7 @@ export function updateCursedSkull(
 ): AttackResult {
   const stats = MONSTER_STATS.cursed_skull;
   if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
-    wander(m, stats.speed * 0.3, tiles);
+    idleWander(m, stats.speed * 0.3, tiles, 30);
     return null;
   }
   m.state.targetPlayerId = nearest.id;
@@ -458,7 +446,7 @@ export function updateNaga(
   }
 
   if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
-    wander(m, stats.speed * 0.3, tiles);
+    idleWander(m, stats.speed * 0.3, tiles, 30);
     return null;
   }
   m.state.targetPlayerId = nearest.id;
@@ -665,7 +653,7 @@ export function updateVoidLeech(
   }
 
   if (!nearest || nearest.distance > DETECTION_RANGE + 2) {
-    wander(m, stats.speed * 0.35, tiles);
+    idleWander(m, stats.speed * 0.35, tiles, 30);
     return null;
   }
   m.state.targetPlayerId = nearest.id;
