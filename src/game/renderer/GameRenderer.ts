@@ -3212,9 +3212,9 @@ export class GameRenderer {
     // the open middle.
     const sideways = this.isMobile && w > h && h < 500;
     this.camera.setControlInsets(sideways ? 0.14 : 0, sideways ? 0.12 : 0);
-    // [camera-safe] Desktop: the ability bar (~90 px tall, ~390 px wide) at the bottom centre.
-    this.baseBarH = this.isMobile ? 0 : 96 / Math.max(1, h);
-    this.baseBarHalfW = this.isMobile ? 0 : 210 / Math.max(1, w) + 0.03;
+    // [camera-safe] Desktop: the ability bar (~115 px tall, ~580 px wide with its end scrolls, [hud-art]) at the bottom centre.
+    this.baseBarH = this.isMobile ? 0 : 120 / Math.max(1, h);
+    this.baseBarHalfW = this.isMobile ? 0 : 300 / Math.max(1, w) + 0.03;
     this.applyBottomBar();
     // [camera-guide] Resting (exploration) zoom per device. The camera pulls
     // back from it in fights (×0.93 / ×0.88), boss arenas (×0.86) and to keep

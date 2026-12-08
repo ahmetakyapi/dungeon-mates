@@ -406,7 +406,7 @@ export function HUD({
     {
       // The attack slot is the weapon: its own vector icon, its rarity on hover.
       id: 'attack', keyLabel: keyLabel(binds.attack), label: 'Saldırı', color: classColor, primary: true, wide: true,
-      iconNode: <WeaponIcon id={weapon.id} scale={1.625} />,
+      iconNode: <WeaponIcon id={weapon.id} scale={1.875} />,
       cooldown: attackCooldownPct, codes: [binds.attack], buttons: [0],
       name: `${weapon.name} · ${rarity.label}`,
       title: `${weapon.name}: ${skills.attack}${weapon.effect ? ` ${weapon.effect}` : ''}`,

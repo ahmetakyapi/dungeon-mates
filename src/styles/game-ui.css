@@ -1978,7 +1978,7 @@ html[data-dm-pick] [data-weapon-prompt-slot]:not([data-touch]) { bottom: calc(va
    crest; the slots are sockets with a glass well; the map is an old parchment chart in a riveted brass ring. ══ */
 .gh-skills {
   --brass-hi: #f4d58e; --brass: #b8873c; --brass-lo: #5a3c18;
-  padding: 11px 18px 12px; gap: 12px; border-radius: 16px; overflow: visible;
+  padding: 13px 26px 14px; gap: 16px; border-radius: 18px; overflow: visible;
   background:
     radial-gradient(120% 140% at 50% -40%, rgba(255, 196, 120, 0.16), transparent 60%),
     repeating-linear-gradient(92deg, rgba(255, 240, 210, 0.018) 0 2px, transparent 2px 7px),
@@ -2010,8 +2010,15 @@ html[data-dm-pick] [data-weapon-prompt-slot]:not([data-touch]) { bottom: calc(va
   background: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 96 22%27%3E%3Cdefs%3E%3ClinearGradient id=%27l%27 x1=%270%27 x2=%271%27%3E%3Cstop offset=%270%27 stop-color=%27%23c8963e%27 stop-opacity=%270%27/%3E%3Cstop offset=%27.5%27 stop-color=%27%23ffe2a0%27/%3E%3Cstop offset=%271%27 stop-color=%27%23c8963e%27 stop-opacity=%270%27/%3E%3C/linearGradient%3E%3CradialGradient id=%27e%27 cx=%27.42%27 cy=%27.35%27 r=%27.7%27%3E%3Cstop offset=%270%27 stop-color=%27%23fff6d0%27/%3E%3Cstop offset=%27.4%27 stop-color=%27%23ffa040%27/%3E%3Cstop offset=%271%27 stop-color=%27%237a2206%27/%3E%3C/radialGradient%3E%3ClinearGradient id=%27g%27 x1=%270%27 y1=%270%27 x2=%270%27 y2=%271%27%3E%3Cstop offset=%270%27 stop-color=%27%23ffe6a6%27/%3E%3Cstop offset=%271%27 stop-color=%27%238a5e22%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%27M2 13h34M60 13h34%27 stroke=%27url(%23l)%27 stroke-width=%271.6%27/%3E%3Cpath d=%27M36 13c4 0 6-3 8-6M60 13c-4 0-6-3-8-6%27 fill=%27none%27 stroke=%27url(%23g)%27 stroke-width=%271.8%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M48 1l9 11-9 9-9-9z%27 fill=%27%23120c08%27/%3E%3Cpath d=%27M48 3l7 9-7 7-7-7z%27 fill=%27url(%23e)%27 stroke=%27url(%23g)%27 stroke-width=%271.4%27/%3E%3Cpath d=%27M45 9l3-4 2 3%27 fill=%27none%27 stroke=%27%23fffbe8%27 stroke-width=%271%27 stroke-linecap=%27round%27/%3E%3C/svg%3E") center / contain no-repeat;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 6px rgba(255, 150, 60, 0.35));
 }
-.gh-skills-sep { width: 10px; height: 46px; background: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 10 46%27%3E%3Cdefs%3E%3ClinearGradient id=%27l%27 x1=%270%27 y1=%270%27 x2=%270%27 y2=%271%27%3E%3Cstop offset=%270%27 stop-color=%27%23c8963e%27 stop-opacity=%270%27/%3E%3Cstop offset=%27.5%27 stop-color=%27%23e8c27a%27/%3E%3Cstop offset=%271%27 stop-color=%27%23c8963e%27 stop-opacity=%270%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%27M5 0v46%27 stroke=%27url(%23l)%27 stroke-width=%271.2%27/%3E%3Cpath d=%27M5 18l4 5-4 5-4-5z%27 fill=%27%23ffb050%27 stroke=%27%23120c08%27 stroke-width=%271%27/%3E%3C/svg%3E") center / contain no-repeat; }
+.gh-skills-sep { width: 10px; height: 52px; margin: 0 4px; background: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 10 46%27%3E%3Cdefs%3E%3ClinearGradient id=%27l%27 x1=%270%27 y1=%270%27 x2=%270%27 y2=%271%27%3E%3Cstop offset=%270%27 stop-color=%27%23c8963e%27 stop-opacity=%270%27/%3E%3Cstop offset=%27.5%27 stop-color=%27%23e8c27a%27/%3E%3Cstop offset=%271%27 stop-color=%27%23c8963e%27 stop-opacity=%270%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%27M5 0v46%27 stroke=%27url(%23l)%27 stroke-width=%271.2%27/%3E%3Cpath d=%27M5 18l4 5-4 5-4-5z%27 fill=%27%23ffb050%27 stroke=%27%23120c08%27 stroke-width=%271%27/%3E%3C/svg%3E") center / contain no-repeat; }
 
+/* [hud-art] Bigger sockets, spread wider (owner: "the HUD could spread a little, skills sit better like real games"). */
+.gh-skill { --s: 60px; }
+.gh-skill[data-size='lg'] { --s: 72px; }
+.gh-skill[data-size='sm'] { --s: 46px; }
+.gh-skill-secs { font-size: 19px; }
+.gh-skill[data-size='lg'] .gh-skill-secs { font-size: 22px; }
+@media (max-height: 760px) { .gh-skill { --s: 54px; } .gh-skill[data-size='lg'] { --s: 64px; } .gh-skill[data-size='sm'] { --s: 42px; } .gh-skills { gap: 13px; padding: 11px 22px 12px; } }
 /* Sockets: a two-tone brass rim round a glass well. */
 .gh-skill-bezel {
   padding: 3px;

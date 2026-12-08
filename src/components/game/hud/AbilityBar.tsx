@@ -70,7 +70,7 @@ const Slot = memo(function Slot({ slot, setRef }: { slot: AbilitySlot; setRef: (
       { duration: big ? 720 : 380, easing: 'ease-out' },
     );
   }, [readyFlash, unlocked]);
-  const iconSize = slot.primary ? 40 : slot.small ? 24 : 34;
+  const iconSize = slot.primary ? 46 : slot.small ? 28 : 40; // [hud-art] grows with the wider sockets
   const [head, ...rest] = (slot.title ?? slot.label).split(': ');
   return (
     <div
