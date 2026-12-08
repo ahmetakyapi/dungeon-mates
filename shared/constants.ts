@@ -140,7 +140,9 @@ export const PARTY_SCALE = { monsterHp: 0.2, bossHp: 0.7, attack: 0.15 } as cons
  * kişide kırılgan kahraman iki-üç darbede düşüyor, takımı siliyordu (check:bossfight 2 kişi).
  * Kalabalık takımın baskısı darbeden değil, fazladan şekil ve yardımcıdan gelir (`partyExtra`).
  */
-export const BOSS_PARTY_ATTACK: Readonly<Record<number, number>> = { 2: 0.7, 3: 0.85, 4: 1 };
+// 2: 0.7 → 0.78 (8 Ara 2026, dalga 13): iki kişi boss dövüşünde 1 ve 4 kişiden belirgin rahattı
+// (2. kat %39, 4. kat %15 takım canı kaybı; 1 kişi %97/%49, 4 kişi %51/%40).
+export const BOSS_PARTY_ATTACK: Readonly<Record<number, number>> = { 2: 0.78, 3: 0.85, 4: 1 };
 /**
  * Boss canında "fazladan oyuncu" sayısı, takım boyu × kat (can payı
  * `PARTY_SCALE.bossHp` bununla çarpılır; saldırı `BOSS_PARTY_ATTACK`). Kat kat
@@ -175,8 +177,10 @@ export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> =
  * için doğrusal değil: check:power her boyu tek kişiyle aynı oda zorluğunda tutar.
  */
 export const PARTY_SIZE_WEIGHT: Record<number, number> = { 1: 0, 2: 0.83, 3: 1.43, 4: 3 };
+// 2 kişi (dalga 13): 2-3. kat 1.85/1.2 → 1.65/1.4, 6-8. kat 1.51/0.9/0.81 → 1.45/1.02/0.85 — oda zorluğu Zor/Kâbus
+// 3. katta ve Normal 7. katta düşüyordu (PF_SEED_BASE 3000/19000); şimdi üç tohumda kat kat yükselir.
 export const PARTY_SCALE_BY_FLOOR: Readonly<Record<number, readonly number[]>> = {
-  2: [1.35, 1.85, 1.2, 1.6, 1.15, 1.51, 0.9, 0.81, 1.1, 1.1],
+  2: [1.35, 1.65, 1.4, 1.6, 1.15, 1.45, 1.02, 0.85, 1.1, 1.1],
   3: [2.1, 2.25, 1.5, 1.79, 1.05, 1.09, 1.05, 1.1, 1.05, 0.9],
   4: [1, 1.65, 1.45, 1.5, 1.1, 1.03, 0.92, 0.83, 0.96, 0.74],
 };
@@ -257,7 +261,9 @@ export const BOSS_WAKE_DEPTH = 1.5;
  * kısmak tek başına (0.85 → 0.72, dövüş 65 → 55 sn) silinmeyi düşürmedi. 0.72 can + 0.6 saldırı:
  * 4 tohum × 32 koşuda 13/128 → ~%8-10, can kaybı %145-170 → %100-130.
  */
-export const SOLO_BOSS_ATTACK_BY_FLOOR: Readonly<Record<number, number>> = { 5: 0.6 };
+// Dalga 13 (8 Ara 2026): tek kişi can kaybı kat kat 66/87/50/94/83/91/67/40/89 — 4., 8. ve 9. kat çukurdu
+// (Cadı, Alev Şövalyesi, Kül Ejderi). Saldırıları ek çarpanla komşu katların bandına çekildi.
+export const SOLO_BOSS_ATTACK_BY_FLOOR: Readonly<Record<number, number>> = { 4: 1.2, 5: 0.6, 8: 1.15, 9: 1.35 };
 /**
  * Tek kişide yeniden doğuş (kalan can hakkıyla): canın/mananın bu payıyla ve kısa
  * dokunulmazlıkla döner — dövüşün ortasında doğan kahraman ilk saniyede yeniden
@@ -283,7 +289,8 @@ export const BOSS_FLOOR_HP: readonly number[] = [1, 2.3, 1.06, 1.7, 1.2, 2, 1.08
  * katlarda tam güç. Gerçek dövüş simülasyonu (check:bossfight) 2. kat
  * Bekçi'sinin takımları sildiğini gösterdi; bu eğri ona göre.
  */
-export const BOSS_FLOOR_ATTACK: readonly number[] = [1, 0.7, 0.75, 0.82, 0.88, 0.92, 0.95, 1, 1, 1];
+// 4. kat 0.82 → 0.98 (dalga 13): Cadı her takım boyunda 3. ve 5. katın boss'undan belirgin kolaydı (eğri çukuru).
+export const BOSS_FLOOR_ATTACK: readonly number[] = [1, 0.7, 0.75, 0.98, 0.88, 0.92, 0.95, 1, 1, 1];
 
 export function mobFloorCurve(floor: number): { hp: number; attack: number } {
   const i = Math.max(0, Math.min(MOB_FLOOR_CURVE.hp.length - 1, Math.floor(floor) - 1));
