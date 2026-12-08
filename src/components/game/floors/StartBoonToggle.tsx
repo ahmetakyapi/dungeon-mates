@@ -2,6 +2,7 @@
 
 import { START_BOON_RANK, startBoonUnlocked } from '../../../../shared/types';
 import { useChallenges } from '@/lib/challenge-store';
+import type { CSSProperties } from 'react';
 import { Icon } from '../ui';
 
 /**
@@ -14,24 +15,26 @@ export function StartBoonToggle({ on, onChange }: { on: boolean; onChange: (on: 
   const unlocked = startBoonUnlocked(state);
   if (!unlocked) {
     return (
-      <span className="gu-chip" title={`Zindan Rütbesi ${START_BOON_RANK}'te açılır`} data-start-boon="locked">
-        <Icon name="lock" size={14} /> Başlangıç Lütfu · Rütbe {START_BOON_RANK}
+      <span className="gu-run-seg" title={`Zindan Rütbesi ${START_BOON_RANK}'te açılır`} data-start-boon="locked" data-locked="">
+        <span className="gu-run-ico"><Icon name="lock" size={18} /></span>
+        <span className="gu-run-txt"><span className="gu-run-k">Başlangıç Lütfu</span><span className="gu-run-v">Rütbe {START_BOON_RANK}</span></span>
       </span>
     );
   }
   return (
     <button
       type="button"
-      className="gu-btn"
+      className="gu-btn gu-run-seg"
       role="switch"
       aria-checked={on}
       onClick={() => onChange(!on)}
       data-start-boon={on ? 'on' : 'off'}
+      style={{ ['--c' as string]: on ? 'var(--gu-gold)' : 'var(--gu-mute)' } as CSSProperties}
       title="Sefer başında üç tılsımdan birini seç"
     >
-      <Icon name="gem" size={16} color={on ? 'var(--gu-gold)' : 'var(--gu-mute)'} />
-      <span className="text-[14px] font-medium text-[color:var(--gu-dim)]">Başlangıç Lütfu</span>
-      <span style={{ color: on ? 'var(--gu-gold)' : 'var(--gu-mute)' }}>{on ? 'Açık' : 'Kapalı'}</span>
+      <span className="gu-run-ico"><Icon name="gem" size={18} /></span>
+      <span className="gu-run-txt"><span className="gu-run-k">Başlangıç Lütfu</span><span className="gu-run-v">{on ? 'Açık' : 'Kapalı'}</span></span>
+      <span className="gu-run-switch" aria-hidden />
     </button>
   );
 }

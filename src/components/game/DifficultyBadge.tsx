@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { DIFFICULTIES } from '../../../shared/types';
 import type { DifficultyId } from '../../../shared/types';
 import { DifficultyPicker } from './DifficultyPicker';
@@ -41,11 +41,13 @@ export function DifficultyBadge({ value, canEdit, onChange }: DifficultyBadgePro
       <Button
         aria-expanded={open}
         aria-controls="difficulty-panel"
+        className="gu-run-seg"
+        style={{ ['--c' as string]: def.color } as CSSProperties}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="font-[family-name:var(--font-body)] text-[14px] font-medium text-[color:var(--gu-dim)]">Zorluk</span>
-        <span style={{ color: def.color }}>{def.name}</span>
-        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
+        <span className="gu-run-ico"><Icon name="skull" size={18} /></span>
+        <span className="gu-run-txt"><span className="gu-run-k">Zorluk</span><span className="gu-run-v">{def.name}</span></span>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} className="gu-run-chev" />
       </Button>
       {open && (
         <Panel

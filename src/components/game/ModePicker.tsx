@@ -139,11 +139,13 @@ export function ModeBadge({ value, canEdit, onChange, curses, onCursesChange }: 
       <Button
         aria-expanded={open}
         aria-controls="mode-panel"
+        className="gu-run-seg"
+        style={{ ['--c' as string]: def.color } as CSSProperties}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="font-[family-name:var(--font-body)] text-[14px] font-medium text-[color:var(--gu-dim)]">Mod</span>
-        <span style={{ color: def.color }}>{def.name}</span>
-        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
+        <span className="gu-run-ico"><Icon name="map" size={18} /></span>
+        <span className="gu-run-txt"><span className="gu-run-k">Mod</span><span className="gu-run-v">{def.name}</span></span>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} className="gu-run-chev" />
       </Button>
       {open && (
         <Panel

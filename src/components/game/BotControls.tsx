@@ -127,10 +127,16 @@ export function BotControls({ players, canEdit, onAdd, onRemove, variant = 'pane
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
-      <Button aria-expanded={open} aria-controls="bot-panel" onClick={() => setOpen((v) => !v)}>
-        <span className="font-[family-name:var(--font-body)] text-[14px] font-medium text-[color:var(--gu-dim)]">Botlar</span>
-        <span className="gu-num">{bots.length}/{MAX_BOTS}</span>
-        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} />
+      <Button
+        aria-expanded={open}
+        aria-controls="bot-panel"
+        className="gu-run-seg"
+        style={{ ['--c' as string]: bots.length > 0 ? 'var(--gu-torch)' : 'var(--gu-parch)' } as CSSProperties}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="gu-run-ico"><Icon name="user" size={18} /></span>
+        <span className="gu-run-txt"><span className="gu-run-k">Bot Yoldaş</span><span className="gu-run-v gu-num">{bots.length} / {MAX_BOTS}</span></span>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} className="gu-run-chev" />
       </Button>
       {open && (
         <Panel

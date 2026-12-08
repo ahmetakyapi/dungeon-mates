@@ -1606,7 +1606,7 @@ function GamePage() {
           // Solo has no lobby, so the tier is chosen here; in co-op the host can
           // still change it until the run starts.
           headerSlot={(
-            <>
+            <div className="gu-cs-run" role="group" aria-label="Sefer ayarları">
               <ModeBadge value={mode} canEdit={isSolo || hostId === playerId} onChange={setMode} curses={curses} onCursesChange={setCurses} />
               <StartBoonToggle on={startBoon} onChange={toggleStartBoon} />
               <BotControls variant="badge" players={players} canEdit={hostId === playerId} onAdd={addBot} onRemove={removeBot} />
@@ -1615,7 +1615,7 @@ function GamePage() {
                 canEdit={(isSolo || hostId === playerId) && !modeDef(mode).fixedDifficulty}
                 onChange={setDifficulty}
               />
-            </>
+            </div>
           )}
         />
         <ChallengeRuntime playerId={playerId} phase={phase} runSummary={runSummary} runProgress={runProgress} onTitle={setTitle} />

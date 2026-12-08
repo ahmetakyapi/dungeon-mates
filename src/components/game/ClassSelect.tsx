@@ -9,6 +9,7 @@ import {
   CLASS_LINKS,
   CLASS_ORDER,
   CLASS_ROLES,
+  CLASS_PLAYSTYLE,
   CLASS_LORE,
   CLASS_SKILLS,
   CLASS_STATS,
@@ -258,6 +259,8 @@ function LookPicker({ cls, value, preview, progress, disabled, onPick, onPreview
 
 // ─── CLASS TILE ───────────────────────────────────────────
 type ClassTileProps = {
+  /** Place in the roster: staggers the cards' entrance. */
+  index: number;
   cls: PlayerClass;
   isSelected: boolean;
   isShown: boolean;
@@ -272,7 +275,7 @@ type ClassTileProps = {
 };
 
 /** One class in the roster: portrait, name, role. The detail lives beside it. */
-function ClassTile({ cls, isSelected, isShown, locked, takenBy, skin, onSelect, onHover }: ClassTileProps) {
+function ClassTile({ cls, index, isSelected, isShown, locked, takenBy, skin, onSelect, onHover }: ClassTileProps) {
   const stats = CLASS_STATS[cls];
   return (
     <button
@@ -280,8 +283,12 @@ function ClassTile({ cls, isSelected, isShown, locked, takenBy, skin, onSelect, 
       className="gu-panel gu-card gu-cs-tile items-center px-2 pb-2.5 pt-3 text-center"
       data-tone="class"
       data-flat={isSelected ? undefined : ''}
+      data-sel={isSelected ? '' : undefined}
+      data-shown={isShown ? '' : undefined}
       style={{
         ['--c' as string]: isSelected || isShown ? stats.color : 'rgba(239, 230, 214, 0.14)',
+        ['--k' as string]: stats.color,
+        ['--i' as string]: index,
         background: isSelected ? `linear-gradient(180deg, color-mix(in srgb, ${stats.color} 16%, #1d1819), #110f12 70%)` : undefined,
       } as CSSProperties}
       onClick={() => onSelect(cls)}
@@ -293,11 +300,15 @@ function ClassTile({ cls, isSelected, isShown, locked, takenBy, skin, onSelect, 
       aria-pressed={isSelected}
     >
       {/* Portrait slot: one replaceable element, nothing layered on top of it. */}
+      <span className="gu-cs-tile-emblem" aria-hidden><Icon name={CLASS_ICON[cls]} size={16} /></span>
       <span className="gu-cs-portrait">
         <ClassPortrait cls={cls} height={96} className="dm-cs-portrait" greet={isSelected || isShown} greetOnMount={false} skin={skin} />
       </span>
       <span className="gu-name mt-2 block text-[21px] sm:text-[23px]" style={{ color: isSelected || isShown ? stats.color : undefined }}>{stats.label}</span>
-      <span className="gu-label mt-1 block">{CLASS_ROLES[cls]}</span>
+      <span className="gu-cs-tile-role mt-1">
+        <span>{CLASS_ROLES[cls]}</span>
+        <span className="gu-cs-tile-style">{CLASS_PLAYSTYLE[cls]}</span>
+      </span>
       {isSelected && (
         <span className="gu-chip absolute left-1.5 top-1.5" data-solid="" style={{ ['--c' as string]: stats.color } as CSSProperties}>
           <Icon name="check" size={16} />Seçildi
@@ -528,10 +539,11 @@ export function ClassSelect({
               (display: contents) so the ready bar can come after the detail. */}
           <div className="gu-cs-side">
             <div className="gu-cs-roster" role="group" aria-label="Sınıflar">
-              {CLASSES.map((cls) => (
+              {CLASSES.map((cls, i) => (
                 <ClassTile
                   key={cls}
                   cls={cls}
+                  index={i}
                   isSelected={selected === cls}
                   // Only the pointer / focus lights a tile up besides the pick: the
                   // beginner preview in the detail panel used to colour the
@@ -577,6 +589,8 @@ export function ClassSelect({
             onPointerEnter={holdPreview}
             onPointerLeave={(e: ReactPointerEvent) => { if (e.pointerType === 'mouse' && hoveredClass) previewClass(null); }}
           >
+            {/* Class crest, a faint watermark behind the head; and a glow band in the class colour. */}
+            <span key={`crest-${shown}`} className="gu-cs-crest" aria-hidden><Icon name={CLASS_ICON[shown]} size={260} /></span>
             <div key={`head-${shown}`} className="gu-cs-swap gu-cs-head">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -584,7 +598,7 @@ export function ClassSelect({
                   {shown === BEGINNER_CLASS && <Chip color="var(--gu-gold)"><Icon name="star" size={16} />Yeni Başlayana Uygun</Chip>}
                 </div>
                 <p className="mt-1 text-[15px] font-semibold text-[color:var(--gu-parch)]">
-                  {CLASS_ROLES[shown]}
+                  {CLASS_ROLES[shown]} <span className="font-medium text-[color:var(--gu-dim)]">· {CLASS_PLAYSTYLE[shown]}</span>
                   {CLASS_LORE[shown] && <span className="font-[family-name:var(--font-serif)] font-normal italic text-[color:var(--gu-gold)]"> · {CLASS_LORE[shown].epithet}</span>}
                 </p>
                 <p className="gu-lede mt-2 text-[16px] leading-snug" title={CLASS_LORE[shown]?.line}>{skills.tagline}</p>

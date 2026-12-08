@@ -1094,6 +1094,151 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   .gu-cs-stats .gu-bar-fill { transition: none; }
 }
 
+/* ── Class select · art pass (`[cs-art]`, 8 Ara 2026) ─────
+ * Owner: "sağ üstteki 4 rozet tutarsız … her şey premium, tutarlı, animasyonlu olsun".
+ * Run settings: one brass bar of equal segments (icon well, small label over the
+ * value, chevron), instead of four buttons of four sizes. Tiles: a pedestal
+ * glow, the class emblem in the corner, a rotating rim on the pick, a staggered
+ * entrance. Detail: a glow band in the class colour and a faint crest watermark.
+ */
+.gu-cs-run {
+  display: inline-flex; flex-wrap: wrap; align-items: stretch; gap: 0; padding: 4px; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(40, 32, 26, 0.92), rgba(17, 14, 15, 0.94));
+  box-shadow: 0 0 0 1px rgba(212, 173, 104, 0.32), inset 0 1px 0 rgba(255, 228, 176, 0.08), 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+.gu-cs-run > * { display: flex; position: relative; }
+.gu-cs-run > * + *::before {
+  content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(212, 173, 104, 0.38), transparent);
+}
+.gu-run-seg {
+  --c: var(--gu-parch);
+  display: inline-flex; align-items: center; gap: 10px; min-height: 52px; min-width: 150px; padding: 0 14px 0 8px;
+  border-radius: 10px; background: transparent; box-shadow: none; color: var(--gu-parch); text-align: left;
+  transition: background 160ms var(--gu-ease), box-shadow 160ms var(--gu-ease);
+}
+.gu-run-seg.gu-btn, .gu-run-seg.gu-btn:active:not(:disabled) { background: transparent; box-shadow: none; transform: none; }
+.gu-run-seg.gu-btn:hover:not(:disabled), .gu-run-seg.gu-btn[aria-expanded='true'] {
+  background: linear-gradient(180deg, rgba(255, 226, 168, 0.08), rgba(255, 226, 168, 0.02));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent);
+}
+.gu-run-ico {
+  display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 9px; color: var(--c);
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--c) 26%, #1a1512), #0e0b0c 78%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent), inset 0 1px 0 rgba(255, 236, 200, 0.12);
+  transition: transform 220ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.gu-run-seg:hover .gu-run-ico, .gu-run-seg[aria-expanded='true'] .gu-run-ico { transform: rotate(-6deg) scale(1.08); }
+.gu-run-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.gu-run-k { font: 600 12.5px/1.1 var(--font-body), sans-serif; color: var(--gu-mute); letter-spacing: 0.01em; }
+.gu-run-v { font: 600 16.5px/1.15 var(--font-display, var(--font-body)), sans-serif; color: var(--c); white-space: nowrap; }
+.gu-run-chev { flex: none; color: var(--gu-mute); transition: transform 200ms var(--gu-ease), color 160ms; }
+.gu-run-seg:hover .gu-run-chev { color: var(--gu-parch); transform: translateY(1px); }
+.gu-run-seg[data-locked] { cursor: help; --c: var(--gu-mute); }
+.gu-run-seg[data-locked] .gu-run-v { color: var(--gu-dim); }
+/* The start boon's switch: a little brass toggle in place of the chevron. */
+.gu-run-switch {
+  position: relative; flex: none; width: 30px; height: 17px; border-radius: 99px;
+  background: #0c0a0b; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, transparent);
+}
+.gu-run-switch::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--c); transition: transform 200ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+[data-start-boon='on'] .gu-run-switch::after { transform: translateX(13px); box-shadow: 0 0 8px var(--c); }
+@media (max-width: 1023px) {
+  .gu-cs-run { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .gu-cs-run > * > .gu-run-seg { width: 100%; min-width: 0; }
+  .gu-cs-run > :nth-child(odd)::before { display: none; }
+}
+@media (max-width: 479px) {
+  .gu-run-seg { min-height: 46px; gap: 8px; padding: 0 8px 0 6px; }
+  .gu-run-ico { width: 30px; height: 30px; }
+  .gu-run-v { font-size: 15px; }
+}
+.gu-cs-run > div > .gu-run-seg, .gu-cs-run > .gu-run-seg { flex: 1 1 auto; }
+
+/* Tiles */
+.gu-cs-tile { isolation: isolate; animation: gu-cs-deal 460ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both; animation-delay: calc(var(--i, 0) * 55ms); }
+@keyframes gu-cs-deal { from { opacity: 0; transform: translateY(14px) scale(0.96); } to { opacity: 1; transform: none; } }
+.gu-cs-tile .gu-cs-portrait {
+  background:
+    radial-gradient(ellipse 46% 14% at 50% 97%, rgba(0, 0, 0, 0.55), transparent 80%),
+    radial-gradient(ellipse 62% 58% at 50% 88%, color-mix(in srgb, var(--k) 20%, transparent), transparent 76%);
+  transition: filter 220ms var(--gu-ease);
+}
+.gu-cs-tile:not([data-sel]):not([data-shown]) .gu-cs-portrait > canvas { filter: saturate(0.82) brightness(0.9); transition: filter 220ms var(--gu-ease); }
+.gu-cs-tile:hover .gu-cs-portrait > canvas { filter: none; }
+.gu-cs-tile:hover .gu-cs-portrait { filter: brightness(1.12); }
+.gu-cs-tile-emblem {
+  position: absolute; right: 8px; top: 8px; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  color: var(--k); background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--k) 22%, #1a1512), #0d0a0b 80%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 42%, transparent);
+  opacity: 0.7; transition: opacity 180ms, transform 220ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.gu-cs-tile:hover .gu-cs-tile-emblem, .gu-cs-tile[data-sel] .gu-cs-tile-emblem { opacity: 1; transform: scale(1.1) rotate(-8deg); }
+/* The pick: a slow light running round its rim, and the class colour under the portrait. */
+@property --gu-cs-spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.gu-cs-tile[data-sel]::before {
+  content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit; padding: 1.5px;
+  background: conic-gradient(from var(--gu-cs-spin), transparent 0 70%, color-mix(in srgb, var(--k) 70%, #fff) 82%, transparent 94%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: gu-cs-rim 3.6s linear infinite;
+}
+@keyframes gu-cs-rim { to { --gu-cs-spin: 360deg; } }
+.gu-cs-tile[data-sel] { box-shadow: 0 0 0 1.5px var(--k), 0 0 30px color-mix(in srgb, var(--k) 30%, transparent), var(--gu-bevel), var(--gu-shadow); }
+.gu-cs-tile[data-sel] .gu-cs-portrait {
+  background:
+    radial-gradient(ellipse 46% 14% at 50% 97%, rgba(0, 0, 0, 0.5), transparent 80%),
+    radial-gradient(ellipse 66% 64% at 50% 86%, color-mix(in srgb, var(--k) 38%, transparent), transparent 76%);
+}
+.gu-cs-tile-role { display: flex; flex-direction: column; align-items: center; gap: 3px; font: 600 13px/1.15 var(--font-body), sans-serif; color: var(--gu-dim); }
+.gu-cs-tile-style {
+  display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  color: color-mix(in srgb, var(--k) 75%, #f3e6d0); background: color-mix(in srgb, var(--k) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 30%, transparent);
+}
+.gu-cs-tile .gu-name { transition: color 180ms, text-shadow 180ms; }
+.gu-cs-tile[data-sel] .gu-name { text-shadow: 0 0 18px color-mix(in srgb, var(--k) 55%, transparent); }
+
+/* Detail panel: glow band and crest */
+.gu-cs-detail { overflow: hidden; isolation: isolate; }
+.gu-cs-detail::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 180px; z-index: -1; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(ellipse 70% 100% at 18% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%);
+  transition: background 300ms var(--gu-ease);
+}
+.gu-cs-crest {
+  position: absolute; right: -36px; bottom: -48px; z-index: -1; pointer-events: none; color: var(--c);
+  opacity: 0.05; transform: rotate(-12deg); animation: gu-cs-crest 600ms var(--gu-ease) both;
+}
+@keyframes gu-cs-crest { from { opacity: 0; transform: rotate(-4deg) scale(0.9); } to { opacity: 0.05; transform: rotate(-12deg); } }
+.gu-cs-detail .gu-title--md { text-shadow: 0 0 24px color-mix(in srgb, var(--c) 40%, transparent); }
+.gu-cs-skill-icon {
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--c, var(--gu-gold)) 22%, #1d1715), #0d0b0c 80%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--gu-gold)) 45%, transparent), inset 0 1px 0 rgba(255, 236, 200, 0.12), 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+.gu-cs-skills > li { animation: gu-cs-swap 260ms var(--gu-ease) both; }
+.gu-cs-skills > li:nth-child(2) { animation-delay: 30ms; } .gu-cs-skills > li:nth-child(3) { animation-delay: 60ms; }
+.gu-cs-skills > li:nth-child(4) { animation-delay: 90ms; } .gu-cs-skills > li:nth-child(5) { animation-delay: 120ms; }
+.gu-cs-skills > li:nth-child(6) { animation-delay: 150ms; }
+
+/* Ready: an engraved, waiting slab until a class is picked; then it breathes. */
+.gu-cs-ready .gu-btn[data-variant='ember']:disabled {
+  opacity: 1; color: var(--gu-dim);
+  background: linear-gradient(180deg, #221c1a, #161213); box-shadow: inset 0 0 0 1px rgba(212, 173, 104, 0.22), inset 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.gu-cs-ready .gu-btn[data-variant='ember']:not(:disabled) { animation: gu-cs-ready 2.4s ease-in-out infinite; }
+@keyframes gu-cs-ready {
+  0%, 100% { box-shadow: 0 0 0 1px var(--rim), inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 6px 18px rgba(255, 128, 48, 0.2); }
+  50% { box-shadow: 0 0 0 1px var(--rim), inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 8px 30px rgba(255, 128, 48, 0.45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gu-cs-tile, .gu-cs-crest, .gu-cs-skills > li, .gu-cs-ready .gu-btn[data-variant='ember']:not(:disabled), .gu-cs-tile[data-sel]::before { animation: none; }
+  .gu-cs-crest { opacity: 0.05; }
+}
+
 /* ── Segmented choice (difficulty, quality, tabs) ──────── */
 
 .gu-seg {

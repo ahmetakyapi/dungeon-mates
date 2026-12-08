@@ -198,6 +198,13 @@ sınıfına geçiyordu): panel tıklanan sınıfı ya da klavye odağını (`:fo
 önizlemesi yok; kilitli görünüm tıklanınca önizlenir. Değişince başlık ve yetenekler ~200 ms solup kayarak gelir, güç çubukları eski değerden yenisine ~320 ms akar
 (azaltılmış harekette ikisi de yok). Başka sınıf önizlenirken fark seçilen sınıfa göre sayının yanında.
 
+**Sanat katmanı** (`[cs-art]`, 8 Ara 2026; sahibi: "sağ üstteki 4 rozet tutarsız … premium, tutarlı, animasyonlu"): sefer ayarları
+(Mod, Başlangıç Lütfu, Bot Yoldaş, Zorluk) tek pirinç çubukta eşit dilimler (`.gu-cs-run` > `.gu-run-seg`: renkli ikon kuyusu, küçük
+etiket üstte, değer altta, ok; Lütuf'ta ok yerine anahtar); telefonda 2×2. Kartlarda kaide parıltısı, köşede sınıf arması, rol altında
+oyun tarzı çipi (`shared/classes.ts` → `CLASS_PLAYSTYLE`: "Suikast · Ani Hasar"; Büyücü ile Simyacı'yı ayırır), sırayla dağıtılma, seçili
+kartın kenarında dönen ışık. Ayrıntı panelinde sınıf renginde üst parıltı ve silik arma filigranı, yetenekler sırayla gelir.
+"Hazırım" seçim yokken oyma bekleyen levha, seçilince nefes alır. Azaltılmış harekette animasyon yok.
+
 Kısa masaüstünde (≥1024 px, ≤780 px yükseklik; 1280×720) alt başlık ve sınıfın soy satırı gizlenir (soy satırı tanıtım
 satırının ipucunda), yetenekler kırpılmadan sığar; uzun ekranda kısa metinli sınıfın satırları boşluğu paylaşır
 (`align-content: space-evenly`). Dik telefonda hazır çubuğu tek satır (not sarılır, düğme sabit).

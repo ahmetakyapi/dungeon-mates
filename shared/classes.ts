@@ -121,6 +121,19 @@ export const CLASS_ROLES: Record<PlayerClass, string> = {
   alchemist: 'Alan Kontrolü',
 } as const;
 
+/**
+ * How the class plays, in two words, under its role ("Suikast · Ani Hasar").
+ * Sets apart classes whose roles read alike (Büyücü vs Simyacı).
+ */
+export const CLASS_PLAYSTYLE: Record<PlayerClass, string> = {
+  warrior: 'Darbe Emer',
+  mage: 'Patlayıcı Büyü',
+  archer: 'Sürekli Baskı',
+  healer: 'Hayatta Tutma',
+  rogue: 'Ani Hasar',
+  alchemist: 'Zemin ve Tepkime',
+} as const;
+
 // --- Yetenek Cooldown Süreleri (tick cinsinden) ---
 export const ABILITY_MAX_COOLDOWNS: Record<PlayerClass, number> = {
   warrior: 240,
