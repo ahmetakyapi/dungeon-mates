@@ -238,6 +238,9 @@ Pişirmede sol üstten sıcak kenar ışığı (`RIM_COLOR`) ve biraz daha parla
 canavarlar parlak vektör kahramanlarla aynı dünyada durur; ortam ışığı (`AMBIENT_BY_ACT` / `_BOSS` / `_DARKNESS`) iki kademe
 açık, kahramanın taşıdığı ışık `HERO_LIGHT_R` (102 px; Karanlık'ta 62) — yatay telefonda yalnız küçük bir aydınlık daire
 kalıyordu, meşale havuzları yine seçilir.
+Durum tonları (yanma, zehir, buz, öfke, açık pencere) bütün gövdeye biner; gövde `STATUS_TINT_REF_H` (48 px) boyundan uzunsa
+ton orantılı hafifler, en az `STATUS_TINT_MIN` (0,45) (`[status-tint]`, 10 Ara 2026: takım dövüşünde yanan Dorvan düz turuncu bir
+kesik gibi okunuyordu, dokusu kayboluyordu).
 
 **Ekran çözünürlüğünde gövdeler** (`[hi-res]`): kare ekrandan çok kaba olunca (`heroOverlay`: orta/düşük kademe, telefonlar,
 HiDPI masaüstü) kahramanlarla birlikte görülen canavarların ve boss'ların boyama gövdesi de üst geçişte çizilir. `renderMonsters`

@@ -405,6 +405,9 @@ export function resetArtPose(time: number): ArtPose {
 }
 
 const TINT_BURN = '#ff7a1a';
+/** [status-tint] Body height (px) up to which status tints are full strength; taller bodies scale down to the floor. */
+const STATUS_TINT_REF_H = 48;
+const STATUS_TINT_MIN = 0.45;
 const TINT_FREEZE = '#a5e4ff';
 const TINT_POISON = '#9b7bff';
 const TINT_ENRAGE = '#ff3b3b';
@@ -901,13 +904,16 @@ function drawSolvedNow(ctx: CanvasRenderingContext2D, P: ArtPose): void {
       drawBody(ctx, glow);
     }
   }
-  if (P.burn > 0) overlay(ctx, token, TINT_BURN, alpha * P.burn * (0.24 + Math.sin(P.time * 9) * 0.06));
-  if (P.poison > 0) overlay(ctx, token, TINT_POISON, alpha * P.poison * (0.22 + Math.sin(P.time * 5) * 0.05));
-  if (P.freeze > 0) overlay(ctx, token, TINT_FREEZE, alpha * P.freeze * 0.5);
-  if (P.enrage > 0) overlay(ctx, token, TINT_ENRAGE, alpha * P.enrage * (0.16 + Math.sin(P.time * 8) * 0.06));
+  // [status-tint] Full-body tints lighten on big bodies: on a boss (3× the box)
+  // a burning Dorvan read as a flat orange cut-out in every party fight.
+  const st = alpha * Math.min(1, Math.max(STATUS_TINT_MIN, STATUS_TINT_REF_H / Math.max(1, h)));
+  if (P.burn > 0) overlay(ctx, token, TINT_BURN, st * P.burn * (0.24 + Math.sin(P.time * 9) * 0.06));
+  if (P.poison > 0) overlay(ctx, token, TINT_POISON, st * P.poison * (0.22 + Math.sin(P.time * 5) * 0.05));
+  if (P.freeze > 0) overlay(ctx, token, TINT_FREEZE, st * P.freeze * 0.5);
+  if (P.enrage > 0) overlay(ctx, token, TINT_ENRAGE, st * P.enrage * (0.16 + Math.sin(P.time * 8) * 0.06));
   // Open window: a warm pulse over the whole body — readable in a crowd, from across the room.
   if (P.exposed > 0) {
-    overlay(ctx, token, P.exposed >= 2 ? TINT_BROKEN : TINT_EXPOSED, alpha * (0.2 + Math.sin(P.time * 9) * 0.12));
+    overlay(ctx, token, P.exposed >= 2 ? TINT_BROKEN : TINT_EXPOSED, st * (0.2 + Math.sin(P.time * 9) * 0.12));
   }
   if (P.flash > 0.01 && token.flashMips.length) {
     ctx.globalAlpha = alpha * Math.min(1, P.flash);
