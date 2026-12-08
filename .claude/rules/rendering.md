@@ -107,7 +107,13 @@ Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
   reddederse yay geri alır; poz ve kalkış tozu da aynı karede (`predict.dodging`). Takla sürerken düzeltme yayı yürüyüş hızında.
   Sunucu `state.sprinting`'i hiç yazmıyordu: tahmin koşuyu hızlı yürüyüş sanıp ileri fırlıyor, geri düzeltiyordu (koşu izi de hiç
   çizilmiyordu). Shift basılıyken saldırı artık koşuyu keser ve savurur (`Player` → `wantsSwing`; eskiden tuş yutuluyordu),
-  savuruş tahmini koşarken de çalışır. Sersemleme, geri itme, vuruş donması ve ruhta tahmin yok: son sunucu konumu
+  savuruş tahmini koşarken de çalışır. **Vuruşla itilme ve donma** (`[predict-kb]`, 10 Ara 2026, sahibi: "bir engelle
+  karşılaşınca takılıyor gibi sonra ışınlanıyor") da tahmin edilir: sunucu itme sürerken de yürütür, tahmin itmeyi
+  (`PlayerState.knockbackVx/Vy`, `PLAYER_KNOCKBACK` sönümü, duvarda durur) yürüyüşün üstüne koyar, kalan donma tick'lerinde
+  hiçbir şey kımıldamaz; eskiden tahmin durup itme 20 Hz sıçramalarla geliyordu. Kahramanın donması da kısaldı
+  (`PLAYER_HITSTOP_TICKS` 1/2/3, 2/3/4'tü). `check:camera` itilen kahramanın düzeltmesini ölçer: 0,48 → 0,32 karo (kalanı
+  vuruşun bir gidiş-dönüş geç öğrenilmesi). Benzetimde rastgele yürüyüşte duvar teması ile 8 ms alt adım sunucuyla aynı
+  sonucu veriyor (sapmanın çoğu yön değişiminde, ≤ 0,4 karo). Sersemleme, Gölge Adımı kayması ve ruhta tahmin yok: son sunucu konumu
   hızıyla en çok 100 ms ileri taşınır. Kamera tahmini konumu aynı karede izler (bir kare gecikme kahramanı zemine göre
   oynatıyordu). Saldırı da tahmin edilir: bekleme dolmuşsa savuruş pozu, izi (zincir adımı tahminiyle) ve sesi
   basıldığı karede başlar (`swingReady`); sunucunun onayı `PREDICT_SWING_CONFIRM_MS` içinde gelirse baştan başlamaz. Hasar

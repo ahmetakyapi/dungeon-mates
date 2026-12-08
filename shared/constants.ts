@@ -25,6 +25,17 @@ export const PLAYER_SPEED = 1.8; // tile/saniye
  * ağzında ve dirseklerde takılıyordu. Darbe alanı (`Player.getRadius`) 0,4 kalır.
  */
 export const PLAYER_BODY_RADIUS = 0.34;
+/**
+ * Kahramanın geri itilmesi: tick başına hız çarpanı ve sıfırlandığı alt sınır (karo/sn). Sunucu
+ * (`Player`) ve yerel tahmin (`LocalPredict`, `[predict-kb]`) aynı sayıyı okur.
+ */
+export const PLAYER_KNOCKBACK = { decay: 0.82, min: 0.02 } as const;
+/**
+ * [hitstop-victim] Kahraman vurulunca donduğu tick (normal / kritik / boss). 2/3/4 idi: her vuruşta
+ * 100-200 ms yürüyüş durup itmeyle sıçrıyordu (10 Ara 2026, sahibi: "bir engelle karşılaşınca takılıyor
+ * gibi sonra ışınlanıyor").
+ */
+export const PLAYER_HITSTOP_TICKS = { normal: 1, crit: 2, boss: 3 } as const;
 /** Koşu (Shift) hız çarpanı; sunucu ve istemcinin yerel tahmini aynı sayıyı okur. */
 export const SPRINT_SPEED_MULT = 1.22;
 /**

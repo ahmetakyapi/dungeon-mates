@@ -17,6 +17,8 @@ import {
   PLAYER_SPEED,
   levelAttackMult,
   PLAYER_BODY_RADIUS,
+  PLAYER_HITSTOP_TICKS,
+  PLAYER_KNOCKBACK,
   SPRINT_SPEED_MULT,
   DODGE_SPEED_MULT,
   DODGE_DURATION_TICKS,
@@ -153,12 +155,9 @@ const POST_CAP_HP_PER_LEVEL = 12;
 const POST_CAP_ATTACK_PER_LEVEL = 3;
 const POST_CAP_DEFENSE_PER_LEVEL = 2;
 
-// Premium combat feel — tick counts @ 20 TPS
-const HITSTOP_NORMAL_TICKS = 2;   // ~100ms
-const HITSTOP_CRIT_TICKS = 3;     // ~150ms
-const HITSTOP_BOSS_TICKS = 4;     // ~200ms
-const KNOCKBACK_DECAY = 0.82;     // per tick
-const KNOCKBACK_MIN = 0.02;
+// Premium combat feel: shared/constants.ts → PLAYER_HITSTOP_TICKS, PLAYER_KNOCKBACK.
+const KNOCKBACK_DECAY = PLAYER_KNOCKBACK.decay;
+const KNOCKBACK_MIN = PLAYER_KNOCKBACK.min;
 
 const SOLO_MANA_REGEN = 0.06;
 const SOLO_HP_REGEN = 0.01;
@@ -1339,9 +1338,9 @@ export class Player {
     const thornsDamage = this.talentBonuses.thornsDamage;
 
     // Hit-stop: auto-apply based on severity for "weight"
-    const hitStop = severity === 'boss' ? HITSTOP_BOSS_TICKS
-      : severity === 'crit' ? HITSTOP_CRIT_TICKS
-      : HITSTOP_NORMAL_TICKS;
+    const hitStop = severity === 'boss' ? PLAYER_HITSTOP_TICKS.boss
+      : severity === 'crit' ? PLAYER_HITSTOP_TICKS.crit
+      : PLAYER_HITSTOP_TICKS.normal;
     this.applyHitStop(hitStop);
 
     // Combo break on damage taken

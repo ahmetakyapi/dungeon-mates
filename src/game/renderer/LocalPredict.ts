@@ -21,9 +21,9 @@ import type { Direction, PlayerState, TileType } from '../../../shared/types';
 import { CLASS_STATS } from '../../../shared/types';
 import {
   DODGE_COOLDOWN_TICKS, DODGE_DURATION_TICKS, DODGE_MANA_COST, DODGE_SPEED_CURVE, DODGE_SPEED_MULT,
-  PLAYER_BODY_RADIUS, PLAYER_SPEED, SPRINT_SPEED_MULT, TICK_MS, TICK_RATE,
+  PLAYER_BODY_RADIUS, PLAYER_KNOCKBACK, PLAYER_SPEED, SPRINT_SPEED_MULT, TICK_MS, TICK_RATE,
 } from '../../../shared/constants';
-import { moveBody } from '../../../shared/movement';
+import { bodyHitsWall, moveBody } from '../../../shared/movement';
 import { inputLog } from '../inputLog';
 
 /**
@@ -63,7 +63,7 @@ const DODGE_CD_MS = DODGE_COOLDOWN_TICKS * TICK_MS;
 /** What the predictor reads of the local hero. */
 export type PredictedHero = Pick<PlayerState, 'id' | 'class' | 'alive' | 'ghost' | 'dodging' | 'stunTicks'
   | 'knockbackTicks' | 'hitStopTicks' | 'sprinting' | 'position' | 'velocity' | 'inputSeq'
-  | 'dodgeCooldownTicks' | 'mana' | 'facing'>;
+  | 'dodgeCooldownTicks' | 'mana' | 'facing'> & Partial<Pick<PlayerState, 'knockbackVx' | 'knockbackVy'>>;
 
 export class LocalPredictor {
   readonly out = { x: 0, y: 0 };
@@ -91,6 +91,10 @@ export class LocalPredictor {
   dodging = false;
   /** [dash-glide] Offset still to cover (tiles) at glide start, and its start time; gT0 < 0 = none. */
   private gX = 0; private gY = 0; private gT0 = -1;
+  /** [predict-kb] The base's knockback (tiles/s) and its ticks left; kbN 0 = none. */
+  private kbVx = 0; private kbVy = 0; private kbN = 0;
+  /** [predict-kb] Hit-stop ticks left at the base: the walk and the push wait them out. */
+  private hsN = 0;
 
   reset(): void {
     this.dSeq = -1; this.dTick = -1; this.dodging = false;
@@ -129,8 +133,17 @@ export class LocalPredictor {
       if (this.dSeq >= 0 && this.dTick < 0 && this.ack >= this.dSeq) {
         if (p.dodging) this.dTick = tick; else this.dSeq = -1;
       }
+      // [predict-kb] (10 Ara 2026, sahibi: "bir engelle karşılaşınca takılıyor gibi sonra ışınlanıyor"): a
+      // push from a hit is predicted on top of the walk (the server walks during it too); it used to stop the
+      // prediction and arrive as 20 Hz jumps. A glide (knockback ticks with no push: Gölge Adımı) still holds.
+      const kbT = p.knockbackTicks ?? 0;
+      const kbx = p.knockbackVx ?? 0, kby = p.knockbackVy ?? 0;
+      const pushed = kbT > 0 && (kbx !== 0 || kby !== 0);
+      this.kbN = pushed ? kbT : 0; this.kbVx = kbx; this.kbVy = kby;
+      // The hit-stop freeze is predicted too: nothing moves until its ticks are over.
+      this.hsN = Math.max(0, p.hitStopTicks ?? 0);
       this.eligible = p.alive && !p.ghost && (!p.dodging || this.dTick >= 0) && p.stunTicks <= 0
-        && (p.knockbackTicks ?? 0) <= 0 && (p.hitStopTicks ?? 0) <= 0 && this.ack >= 0;
+        && (kbT <= 0 || pushed) && this.ack >= 0;
       const ai = this.find(this.ack);
       if (ai < 0) this.eligible = false;
       if (ai >= 0 && this.ack !== this.lastAckSeen) {
@@ -245,8 +258,11 @@ export class LocalPredictor {
     const we = ws + DODGE_MOVE_MS;
     let t = this.tS;
     if (now - t > MAX_REPLAY_MS) t = now - MAX_REPLAY_MS;
+    if (t < this.tS + this.hsN * TICK_MS) t = this.tS + this.hsN * TICK_MS;
     const pos = this.pos;
     pos.x = sx; pos.y = sy;
+    const tFree = this.tS + this.hsN * TICK_MS;
+    if (this.kbN > 0) this.knock(tiles, pos, now - tFree);
     // Walk the log oldest → newest from the acked input on.
     const n = inputLog.n;
     let started = false;
@@ -274,6 +290,23 @@ export class LocalPredictor {
       if (m >= 1e-3 && end > wa) this.walk(tiles, pos, dx, dy, speed, wa, end);
     }
     this.mx = pos.x; this.my = pos.y;
+  }
+
+  /** [predict-kb] The push's ticks after the base, `el` ms of them (the server's per-tick decay and wall stop). */
+  private knock(tiles: TileType[][], pos: { x: number; y: number }, el: number): void {
+    let vx = this.kbVx, vy = this.kbVy;
+    for (let i = 0; i < this.kbN; i++) {
+      const part = (el - i * TICK_MS) / TICK_MS;
+      if (part <= 0) break;
+      const f = (part > 1 ? 1 : part) / TICK_RATE;
+      const nx = pos.x + vx * f;
+      if (!bodyHitsWall(tiles, nx, pos.y, PLAYER_BODY_RADIUS)) pos.x = nx; else vx = 0;
+      const ny = pos.y + vy * f;
+      if (!bodyHitsWall(tiles, pos.x, ny, PLAYER_BODY_RADIUS)) pos.y = ny; else vy = 0;
+      vx *= PLAYER_KNOCKBACK.decay; vy *= PLAYER_KNOCKBACK.decay;
+      if (Math.abs(vx) < PLAYER_KNOCKBACK.min) vx = 0;
+      if (Math.abs(vy) < PLAYER_KNOCKBACK.min) vy = 0;
+    }
   }
 
   /** Walk [a, b) ms in SUB_MS steps. */

@@ -802,33 +802,36 @@ section('Dodging telegraphs');
     room.destroy();
   }
 
-  // A caster's aimed shot.
+  // A caster's aimed shot. Four seeds pooled, 8 shots a seed on average (10 Ara 2026): one alone swings between 6 and 9 a minute.
   {
-    reseed(30);
-    const room = startRun('healer', ['archer']);
-    arena(room);
-    const me = playersOf(room).get(HUMAN)!;
-    const bot = [...botsOf(room).values()][0];
-    place(me, 23.5, 23.5);
-    place(bot.player, 8.5, 10.5);
-    const m = spawn(room, 'gargoyle', 13.5, 10.5, 1e9);
-    const human = new Human(room);
-    human.mode = 'hold';
     let shots = 0;
     let hits = 0;
-    for (let t = 0; t < 60 * TICK_RATE; t++) {
-      heal(bot.player);
-      heal(me);
-      bot.player.state.mana = bot.player.state.maxMana;
-      m.addThreat(bot.player.state.id, 50);
-      const taken = bot.player.damageTakenTotal;
-      human.step();
-      tick(room);
-      if (m.pendingProjectile) shots++;
-      if (bot.player.damageTakenTotal > taken) hits++;
+    const SEEDS = [30, 31, 32, 33];
+    for (const seed of SEEDS) {
+      reseed(seed);
+      const room = startRun('healer', ['archer']);
+      arena(room);
+      const me = playersOf(room).get(HUMAN)!;
+      const bot = [...botsOf(room).values()][0];
+      place(me, 23.5, 23.5);
+      place(bot.player, 8.5, 10.5);
+      const m = spawn(room, 'gargoyle', 13.5, 10.5, 1e9);
+      const human = new Human(room);
+      human.mode = 'hold';
+      for (let t = 0; t < 60 * TICK_RATE; t++) {
+        heal(bot.player);
+        heal(me);
+        bot.player.state.mana = bot.player.state.maxMana;
+        m.addThreat(bot.player.state.id, 50);
+        const taken = bot.player.damageTakenTotal;
+        human.step();
+        tick(room);
+        if (m.pendingProjectile) shots++;
+        if (bot.player.damageTakenTotal > taken) hits++;
+      }
+      room.destroy();
     }
-    check('caster bolts: most of them miss the bot', shots >= 8 && hits < shots / 2, `${shots - hits}/${shots} avoided`);
-    room.destroy();
+    check('caster bolts: most of them miss the bot', shots >= 8 * SEEDS.length && hits < shots / 2, `${shots - hits}/${shots} avoided`);
   }
 }
 

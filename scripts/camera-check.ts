@@ -14,7 +14,8 @@ import { ParticleSystem } from '../src/game/renderer/ParticleSystem';
 import { LocalPredictor } from '../src/game/renderer/LocalPredict';
 import { inputLog } from '../src/game/inputLog';
 import { moveBody } from '../shared/movement';
-import { DODGE_DURATION_TICKS, DODGE_SPEED_CURVE, DODGE_SPEED_MULT, PLAYER_BODY_RADIUS, PLAYER_SPEED, TICK_MS } from '../shared/constants';
+import { DODGE_DURATION_TICKS, DODGE_SPEED_CURVE, DODGE_SPEED_MULT, PLAYER_BODY_RADIUS, PLAYER_HITSTOP_TICKS, PLAYER_KNOCKBACK, PLAYER_SPEED, TICK_MS } from '../shared/constants';
+import { bodyHitsWall } from '../shared/movement';
 import { CLASS_STATS } from '../shared/types';
 import type { TileType } from '../shared/types';
 import type { PredictedHero } from '../src/game/renderer/LocalPredict';
@@ -355,6 +356,70 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
   check('dururken geri kaymaz (geri hız ≤ 0,35 karo/sn)' + at, backWorst <= 0.35, `${backWorst.toFixed(2)} karo/sn`);
   check('sonunda sunucunun konumunda durur' + at, restWorst < 0.01, `fark ${restWorst.toFixed(3)}`);
   }
+}
+
+// [predict-kb] Hit while walking: the server freezes the hero (PLAYER_HITSTOP_TICKS) and pushes it for 5 ticks
+// while the walk goes on. The prediction carries the push (it used to stop and take it as 20 Hz jumps: "takılıyor
+// sonra ışınlanıyor"), so the correction stays small.
+{
+  section('Vuruşla itilme tahmini');
+  const N = 40;
+  const tiles: TileType[][] = [];
+  for (let y = 0; y < N; y++) { const row: TileType[] = []; for (let x = 0; x < N; x++) row.push(x === 0 || y === 0 || x === N - 1 || y === N - 1 ? 'wall' : 'floor'); tiles.push(row); }
+  const UNIT = CLASS_STATS.warrior.speed * PLAYER_SPEED;
+  const FRAME = 1000 / 60, LAT = 40;
+  let worstOff = 0;
+  for (const phase of [0, 13, 27, 41]) {
+    inputLog.reset();
+    const pred = new LocalPredictor();
+    const srv = { x: 10.5, y: 20.5 };
+    const sent: { t: number; seq: number }[] = [];
+    const snaps: { at: number; tick: number; x: number; y: number; seq: number; vx: number; kvx: number; kvy: number; kt: number; hs: number }[] = [];
+    let appliedSeq = -1, tick = 0, lastSend = -1e9, hs = 0, kt = 0, kvx = 0, kvy = 0;
+    const p: PredictedHero = {
+      id: 'me', class: 'warrior', alive: true, dodging: false, stunTicks: 0, knockbackTicks: 0, hitStopTicks: 0,
+      sprinting: false, position: { x: srv.x, y: srv.y }, velocity: { x: 0, y: 0 }, inputSeq: -1,
+      dodgeCooldownTicks: 0, mana: 100, facing: 'right', knockbackVx: 0, knockbackVy: 0,
+    };
+    let cur = -1;
+    const hitTick = 30 + (phase % 3);
+    for (let t = 0; t < 3200; t += FRAME) {
+      if (t - lastSend >= 45) { const seq = inputLog.nextSeq(); inputLog.record(seq, 1, 0, false, t); sent.push({ t, seq }); lastSend = t; }
+      while ((tick + 1) * TICK_MS <= t) {
+        tick++;
+        const tt = tick * TICK_MS;
+        for (const s of sent) if (s.t + LAT <= tt && s.seq > appliedSeq) appliedSeq = s.seq;
+        let vx = 0;
+        if (hs > 0) hs--;
+        else {
+          if (kt > 0) {
+            kt--;
+            const nx = srv.x + kvx / 20; if (!bodyHitsWall(tiles, nx, srv.y, PLAYER_BODY_RADIUS)) srv.x = nx; else kvx = 0;
+            const ny = srv.y + kvy / 20; if (!bodyHitsWall(tiles, srv.x, ny, PLAYER_BODY_RADIUS)) srv.y = ny; else kvy = 0;
+            kvx *= PLAYER_KNOCKBACK.decay; kvy *= PLAYER_KNOCKBACK.decay;
+            if (Math.abs(kvx) < PLAYER_KNOCKBACK.min) kvx = 0;
+            if (Math.abs(kvy) < PLAYER_KNOCKBACK.min) kvy = 0;
+            if (kt === 0) { kvx = 0; kvy = 0; }
+          }
+          if (appliedSeq >= 0) { moveBody(tiles, srv, 1, 0, UNIT / 20, PLAYER_BODY_RADIUS); vx = UNIT / 20; }
+        }
+        // A monster in front hits: freeze, then a push back and to the side.
+        if (tick === hitTick) { hs = PLAYER_HITSTOP_TICKS.normal; kvx = -2.4; kvy = 1.8; kt = 5; }
+        snaps.push({ at: tt + LAT, tick, x: srv.x, y: srv.y, seq: appliedSeq, vx, kvx, kvy, kt, hs });
+      }
+      while (cur + 1 < snaps.length && snaps[cur + 1].at <= t) cur++;
+      if (cur < 0) continue;
+      const s = snaps[cur];
+      p.position.x = s.x; p.position.y = s.y; p.velocity.x = s.vx; p.inputSeq = s.seq;
+      p.knockbackVx = s.kvx; p.knockbackVy = s.kvy; p.knockbackTicks = s.kt; p.hitStopTicks = s.hs;
+      if (!pred.update(p, s.tick, tiles, s.at, t, FRAME)) continue;
+      const pr = pred as unknown as { offX: number; offY: number };
+      if (t > 1200) worstOff = Math.max(worstOff, Math.hypot(pr.offX, pr.offY));
+    }
+  }
+  // The hit itself is known only when its snapshot lands (~1 round trip late): ~0.3 tile of it is unavoidable.
+  // Before the push and the freeze were predicted: 0.48.
+  check('itilen kahramanın düzeltmesi küçük (≤ 0,36 karo)', worstOff <= 0.36, `en büyük ${worstOff.toFixed(2)} karo`);
 }
 
 // [dash-glide] A server dash (Gölge Adımı, 3,6 karo) glides over ~120 ms instead of
