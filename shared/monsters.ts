@@ -397,6 +397,31 @@ export const MONSTER_FLEE_HP: Partial<Record<MonsterType, number>> = {
   rat: 0.2,
 };
 
+/**
+ * [spacing-dance] Bekleme süresi dolarken yakın dövüşçü kahramana yapışıp durmaz: menzilinin biraz dışında,
+ * kahramanın çevresinde yan yan döner, bekleme bitmeden yeniden yaklaşır (10 Ara 2026, sahibi: "puanları 10 yapalım" —
+ * düşmanlar dövüşte kıpırtısız duruyordu). Yalnız listedeki türler; sürü (fare, yarasa) zaten dağınık saldırır.
+ */
+export const SPACING_MONSTERS: ReadonlySet<MonsterType> = new Set<MonsterType>([
+  'skeleton', 'goblin', 'spider', 'wraith', 'dark_knight', 'chaos_spawn',
+]);
+export const SPACING_TUNING = {
+  /** Dans bandının dışı = saldırı menzili + bu (karo): kılıcın erişiminde kalır; içi menzilin %85'i. */
+  gap: 0.3,
+  /** Yan adım hızı, türün hızına oranla. */
+  speedMult: 0.85,
+  /** Tick başına dönüş açısı (radyan). */
+  strafeRad: 0.12,
+  /** Yaklaşmaya bu kadar tick erken başlar (geç kalıp vuruş kaçırmasın). */
+  returnLead: 4,
+  /** Dans yalnız hedef bu kadar yakınken (menzil + karo). */
+  engageRange: 2.2,
+  /** Sürüde kendi kuşatma yuvasının iki yanına en çok bu kadar salınır (radyan; yuva aralığının %30'u). */
+  packSway: 0.45,
+  /** Yön en çok bu kadar tickte bir kendiliğinden döner. */
+  flipTicks: 50,
+} as const;
+
 export const FLEE_TUNING = {
   /** Kaçışı tetikleyen oyuncu uzaklığı (karo). */
   triggerRange: 3.5,

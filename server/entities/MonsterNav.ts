@@ -326,6 +326,7 @@ export class MonsterNav {
       m.navSlotY = Math.sin(a);
       m.navSlotId = playerId;
       m.navSlotTick = this.tick;
+      m.navSlotN = n;
     }
   }
 

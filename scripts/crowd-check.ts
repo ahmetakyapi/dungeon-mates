@@ -15,7 +15,7 @@ import { GameRoom } from '../server/GameRoom';
 import { Monster } from '../server/entities/Monster';
 import { MonsterNav } from '../server/entities/MonsterNav';
 import {
-  MAX_MONSTERS_PER_ROOM, MONSTER_GROUP_SIZE, CROWD_BY_PLAYERS, FLEE_TUNING, waveMonsterCount, createRng,
+  MAX_MONSTERS_PER_ROOM, MONSTER_GROUP_SIZE, ATTACK_PROFILES, CROWD_BY_PLAYERS, FLEE_TUNING, waveMonsterCount, createRng,
   type DungeonRoom, type MonsterType, type PlayerClass, type TileType, type Vec2,
 } from '../shared/types';
 
@@ -138,6 +138,36 @@ section('Ayrışma ve kuşatma');
   check('yakın dövüşçüler oyuncunun çevresine dağılır', bunching < 0.6, `toplanma ${bunching.toFixed(2)} (1 = tek yanda)`);
   const close = pack.filter((m) => d(m.state.position, player.position) < 1.6).length;
   check('kuşatanlar vuruş menzilinde kalır', close >= 3, `${close}/4 menzilde`);
+}
+
+section('Dövüş dansı');
+{
+  // [spacing-dance] A skeleton beside the player: while its swing cools down it
+  // circles instead of standing still, and still swings about as often.
+  const tiles = room(30, 30);
+  const player: Ref = { id: 'p1', position: { x: 15.5, y: 15.5 }, alive: true };
+  const sk = new Monster('skeleton', { x: 17, y: 15.5 }, 0);
+  let swings = 0;
+  let prevPhase = 'idle';
+  let turned = 0;
+  let prevA = Math.atan2(sk.state.position.y - player.position.y, sk.state.position.x - player.position.x);
+  let farthest = 0;
+  const T = 400;
+  sim(tiles, [sk], [player], T, (t) => {
+    if (sk.state.attackPhase === 'windup' && prevPhase !== 'windup') swings++;
+    prevPhase = sk.state.attackPhase;
+    const a = Math.atan2(sk.state.position.y - player.position.y, sk.state.position.x - player.position.x);
+    let da = a - prevA;
+    if (da > Math.PI) da -= Math.PI * 2; else if (da < -Math.PI) da += Math.PI * 2;
+    if (t > 40) { turned += Math.abs(da); farthest = Math.max(farthest, d(sk.state.position, player.position)); }
+    prevA = a;
+  });
+  const p = ATTACK_PROFILES.skeleton;
+  const cycle = p.windupTicks + p.activeTicks + p.recoveryTicks + p.cooldownTicks;
+  const expected = (T - 40) / cycle;
+  check('bekleme sırasında kahramanın çevresinde döner', turned > Math.PI, `${(turned * 180 / Math.PI).toFixed(0)}° dönüş`);
+  check('dans saldırı sıklığını düşürmez', swings >= expected * 0.85, `${swings} savuruş / ~${expected.toFixed(1)} beklenen`);
+  check('dansta kılıç erişiminde kalır', farthest < p.range + 0.6, `en uzak ${farthest.toFixed(2)} karo`);
 }
 
 section('Menzilli ve korkak');

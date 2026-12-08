@@ -48,6 +48,13 @@ bir tazelenir), karo kovası komşuluk, kütle ağırlıklı ayrışma (tick ba�
 hedef çevresinde halka yuvası (4 tick'te bir dağıtılır), DDA görüş hattı. `Monster.moveToward` görüş
 yoksa akış alanından yürür, köşede serbest eksende kayar; menzilli görüş yoksa görüş alacak yere
 yürür; `MONSTER_FLEE_HP` türleri (elit/şampiyon değil) düşük canda `FLEE_TUNING` bütçesiyle kaçar.
+**Dövüş dansı** (`[spacing-dance]`, 10 Ara 2026, sahibi: "puanları 10 yapalım" — düşmanlar vuruşlar arasında kahramana yapışıp
+kıpırdamıyordu): `SPACING_MONSTERS` (iskelet, goblin, örümcek, hayalet, kara şövalye, kaos yavrusu) saldırı beklemesi sürerken
+kahramanın çevresinde yan adım atar (`Monster.spacingStep`, `SPACING_TUNING`): uzaklığı korur (menzilin %85'i ile menzil + 0,3
+arası, kılıcın erişiminde), yüzü kahramanda; sürüde kendi kuşatma yuvasının iki yanına salınır (`navSlotN`, yuva aralığının %30'u),
+beklemenin bitmesine yetecek kadar önce yaklaşmaya döner. Toparlanma penceresinde kımıldamaz (oyuncunun cezalandırma anı).
+Yön kimlikten türetilir: `Math.random` tohumlu denetimlerin zar akışını kaydırıyordu (bütün denge bantları oynadı).
+`check:crowd` → "Dövüş dansı": 18 sn'de ~370° dönüş, savuruş sıklığı düşmez.
 Sıcak döngüde bellek ayırma yok. Değişiklikten sonra `npm run check:crowd`.
 
 **Tehlike alanları** (`GameState.dangers`, `shared/dangers.ts`): canavar tarafının zemin

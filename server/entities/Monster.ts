@@ -61,6 +61,8 @@ import {
   MONSTER_ROLE,
   MONSTER_FLEE_HP,
   FLEE_TUNING,
+  SPACING_MONSTERS,
+  SPACING_TUNING,
   PARTY_SCALE,
   BOSS_PARTY_ATTACK,
   BOSS_FLOOR_HP,
@@ -415,6 +417,8 @@ export class Monster implements MonsterContext {
   public navSlotY = 0;
   public navSlotId = '';
   public navSlotTick = -1;
+  /** [spacing-dance] How many share the ring (slot spacing 2π/n). */
+  public navSlotN = 0;
   private navLosTarget: Vec2 | null = null;
   private navLosTick = -99;
   private navLos = true;
@@ -1412,6 +1416,9 @@ export class Monster implements MonsterContext {
   private wallSlideDir = 0; // -1 or 1 for perpendicular slide direction
   private detourTicks = 0;
   private lastChaseDist = 0;
+  /** [spacing-dance] Side the monster circles to (-1 / 1) and ticks until it may switch. */
+  private strafeDir = 0;
+  private strafeTicks = 0;
 
   /** Yakın dövüşçü mü (kuşatma yuvası alır)? */
   usesSurroundSlot(): boolean {
@@ -1487,6 +1494,8 @@ export class Monster implements MonsterContext {
             this.updateFacing(target.x - this.state.position.x, target.y - this.state.position.y);
             return;
           }
+        } else if (this.spacingStep(target, speed, tiles)) {
+          return;
         } else if (this.navSlotTick >= 0 && this.navSlotId === fieldId && nav.tick - this.navSlotTick <= 8) {
           const dx = target.x - this.state.position.x;
           const dy = target.y - this.state.position.y;
@@ -1507,6 +1516,55 @@ export class Monster implements MonsterContext {
       }
     }
     this.moveRaw(target, speed, tiles, false);
+  }
+
+  /**
+   * [spacing-dance] While the attack cools down, circle the target just outside
+   * reach instead of pressing into it; head back in time for the next swing.
+   * True when it moved this tick.
+   */
+  private spacingStep(target: Vec2, speed: number, tiles: TileType[][]): boolean {
+    if (!SPACING_MONSTERS.has(this.monsterType) || this.state.attackPhase !== 'idle' || this.attackCooldown <= 0) return false;
+    const range = ATTACK_PROFILES[this.monsterType].range;
+    const dx = this.state.position.x - target.x;
+    const dy = this.state.position.y - target.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d > range + SPACING_TUNING.engageRange || d < 0.05) return false;
+    // Ticks it needs to step back in: leave early enough not to lose the swing.
+    const perTick = Math.max(0.01, (speed * this.slowMultiplier) / TICK_RATE);
+    const lead = Math.ceil(Math.max(0, d - range * 0.85) / perTick) + SPACING_TUNING.returnLead;
+    if (this.attackCooldown <= lead) return false;
+    // No Math.random here: the seeded checks share one dice stream; the side comes from the id.
+    if (this.strafeDir === 0) {
+      const id = this.state.id;
+      this.strafeDir = (id.charCodeAt(id.length - 1) & 1) ? 1 : -1;
+    }
+    if (--this.strafeTicks <= 0) {
+      this.strafeTicks = SPACING_TUNING.flipTicks + ((this.state.id.charCodeAt(0) * 7 + this.attackCooldown * 13) % SPACING_TUNING.flipTicks);
+      this.strafeDir = -this.strafeDir;
+    }
+    // Keep the current distance (a sidestep, not a retreat), pushed just inside the dance band.
+    const want = Math.min(range + SPACING_TUNING.gap, Math.max(range * 0.85, d));
+    let a = Math.atan2(dy, dx) + this.strafeDir * SPACING_TUNING.strafeRad;
+    const nav = this.nav;
+    if (nav && this.navSlotTick >= 0 && nav.tick - this.navSlotTick <= 8 && this.navSlotN >= 2) {
+      // In a pack: sway round its own ring slot, never into the neighbour's.
+      const slotA = Math.atan2(this.navSlotY, this.navSlotX);
+      const amp = Math.min(SPACING_TUNING.packSway, (Math.PI * 2 / this.navSlotN) * 0.3);
+      a = slotA + this.strafeDir * amp;
+    }
+    const px = target.x + Math.cos(a) * want;
+    const py = target.y + Math.sin(a) * want;
+    if (!this.canStandAt(px, py, tiles)) {
+      this.strafeDir = -this.strafeDir; // a wall that way: circle the other way next tick
+      return false;
+    }
+    this.navPoint.x = px;
+    this.navPoint.y = py;
+    this.moveRaw(this.navPoint, speed * SPACING_TUNING.speedMult, tiles, true);
+    this.updateFacing(-dx, -dy);
+    this.aiState = 'chase';
+    return true;
   }
 
   private moveRaw(target: Vec2, speed: number, tiles: TileType[][], guided: boolean): void {
