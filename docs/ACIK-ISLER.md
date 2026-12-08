@@ -38,6 +38,19 @@ zemin/duvar yüzeyi (`[world-surface]`: dama tahtası duvar gitti, süzülmüş 
 pikseline göre, telefon 3×, HiDPI 4×; parlama pusu kalktı), hikâye metni tutarlılığı (13 tutarsızlık) ve filmlere alev / kor /
 karartma / yaklaşma / gürleme vuruşları.
 
+## Sahibinin 8 Ara 2026 Akşam Listesi (yapılmadı)
+
+- [ ] **Bulmaca odası anlaşılsın**: oyuncu bulmaca olduğunu anlamıyor (Mangal Sırası ekran görüntüsü); "Bu bir bulmaca" girişi,
+      başlangıç taşı vurgusu, kural kartı ve geçiş; `renderer/PuzzleFx.ts` çizimleri piksel, vektöre geçmeli.
+- [ ] **Olay odası nesneleri vektör**: tüccar, lanetli sandık, sınav taşı, totem (`renderer/EventFx.ts`) piksel duruyor.
+- [ ] **Duraklatma menüsü yeniden**: boşluklar ve alan kullanımı, zengin görsel (`PauseMenu.tsx` + `PauseMenu.module.css`).
+- [ ] **Dilek Kuyusu odası** (tasarlandı, kodlanmadı): kategori `well`, ortada kuyu, altın at → şifa / güç küresi / altın / tılsım / sessiz.
+- [ ] **Vuruş ve kombo zenginliği**: düşman ve hasar (alınan/verilen) daha okunur, kat içinde ne yapılacağı daha görsel.
+- Bu akşam yapılanlar: tek yürüyüş hızı (koşu yok), seviyeyle hızlanan vuruş ritmi, Gölge Adımı ve vuruş adımı kayarak
+  (`[dash-glide]`), sandık yanına gelince açılır, "Kombo" göstergesi, sakin rehber okları, daha az iksir, dükkândan kata tek geçiş,
+  İngilizce adresler (`[clean-urls]`), Selvira geri saf hücumu 12 sn'de bir; ölü kod temizliği (6 dosya, ~1.100 satır),
+  `noUnusedLocals`, `check:dead` (knip) ve `check:docs` denetimleri, CLAUDE.md "Çalışma Döngüsü".
+
 ## Sıradaki Büyük İşler (sahibinin 8 Ara 2026 listesi)
 
 Sahibinin sözü: "her şey gerçekten kusursuz olsun … karakterlere özel yetenek setleri, kombo mekanikleri, vur-çık, tepkime,

@@ -62,4 +62,6 @@ Power modeli bossfight'a kalibredir: boss sayısını değiştirince ikisini de 
 6. Commit mesajı `balance: …`; neyin neden değiştiğini ve önce/sonra ölçümünü yaz.
 
 Benzetimler tohumludur (`CHECK_SEED`, `BOT_SEED`, `FIGHT_SEED`): aynı kod aynı sonucu verir; sonuç bir tohuma çok duyarlıysa farklı
-tohumla bir kez daha koş.
+tohumla bir kez daha koş. Takım baskısı bandı (4 kişi, ≤ %100 can kaybı) kat başına 8 koşunun ortalamasıdır ve koşular arası yayılım
+büyüktür (aynı katta %74-190): ortalamayı birkaç `FIGHT_SEED`'de ~%85'in altına indir, tek tohumda %99'la geçmek yayında kırılır
+(`FIGHT_FLOORS=5 FIGHT_PARTIES=4 FIGHT_SOLO_RUNS=0 FIGHT_STILL_RUNS=0 FIGHT_HUG_RUNS=0` tek katı ~40 sn'de ölçer).

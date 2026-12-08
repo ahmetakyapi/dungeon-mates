@@ -33,6 +33,15 @@ Kademeler ve ne zaman koşulacakları kök `CLAUDE.md` → Test Akışı. Bu dos
 4. Denge bantları (`check:power`, `check:bossfight`) tasarım kararıdır: bandı geçmek için gevşetme, sayıyı düzelt
    (bkz. `balance-change` skill'i). Bant gerçekten değişiyorsa sahibine sor.
 
+## Kod ve belge sağlığı
+
+- `types` `tsc --noEmit`, `noUnusedLocals` açık: kullanılmayan yerel/içe aktarım hata. Sunucu tarafı ayrıca `tsconfig.server.json`.
+- `dead` (`npm run check:dead`, knip, ayarı `knip.json`): kullanılmayan dosya, dışa aktarım (kendi dosyasında kullanılan sayılmaz),
+  bağımlılık. Dinamik `import()` ile yüklenen ya da betik API'si olan dışa aktarımı `/** @public */` ile işaretle.
+- `docs` (`scripts/docs-check.ts`): CLAUDE.md, `.claude/rules`, `.claude/skills`, `docs` içindeki ters tırnaklı her yol repoda var mı
+  (kısa biçim olur: `renderer/EntityArt.ts`), her `npm run <ad>` package.json'da mı, CLAUDE.md "Denetimler" satırı `run-checks` işleriyle aynı mı.
+  Kaldırılmış dosyadan söz ederken ters tırnak kullanma. Yeni denetim işi eklerken CLAUDE.md satırına da yaz.
+
 ## Canlı denetimler
 
 `npm run check:live` kendi sunucusunu `CHECK_PORT` (varsayılan 3417) portunda açar, `smoke.mjs` (tek kişilik 60 sn sefer)

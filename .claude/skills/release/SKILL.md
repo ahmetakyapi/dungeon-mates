@@ -18,6 +18,9 @@ npm run build:server        # sunucu derlemesi (Render bunu çalıştırır)
 npm run check:live          # socket/oda akışı değiştiyse: kendi sunucusuyla smoke + co-op
 ```
 
+`check` takımı `dead` (knip: kullanılmayan dosya/dışa aktarım/bağımlılık) ve `docs` (belgelerdeki yollar, komutlar, denetim listesi)
+işlerini de koşar: silinen ya da yeniden adlandırılan dosya belgede kaldıysa yayından önce burada düşer.
+
 Sonra tarayıcıda (`npm run dev`, :3002): değişen ekranı masaüstü 1440 ve telefon 390 (dikey + yatay) genişlikte, solo ve botlu
 (`?bots=3`) aç; dövüşte ve sakinken bak. Görsel değişiklikte taşma, üst üste binme, kırpılan metin olmamalı.
 

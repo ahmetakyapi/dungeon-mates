@@ -217,10 +217,8 @@ dungeon-mates/
     │   │   ├── GameOverScreen.tsx   # Bitiş istatistikleri
     │   │   ├── ChatBox.tsx          # Oyun içi sohbet
     │   │   ├── WaitingScreen.tsx    # Sunucu bekleme ekranı
-    │   │   └── ...                  # +18 diğer bileşen
-    │   └── ui/
-    │       ├── PixelButton.tsx      # Pixel-art buton
-    │       └── PixelInput.tsx       # Pixel-art input
+    │   │   ├── ui/                  # Oyun içi düğme, çip, panel, ikon
+    │   │   └── ...                  # hud/, coop/, codex/, floors/ ve diğerleri
     ├── hooks/
     │   ├── useGameSocket.ts     # WebSocket bağlantı & event yönetimi
     │   ├── useGameLoop.ts       # Oyun döngüsü (requestAnimationFrame)

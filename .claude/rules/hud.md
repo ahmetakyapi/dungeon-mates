@@ -150,14 +150,14 @@ Tab = karakter sayfası dinleyicisi varsayılanı iptal ediyordu, menüde odak h
 
 **Tuş atama** (8 Ara 2026, sahibi: "Tuş atamalarını ayarlardan değiştirebilelim", "yön tuşlarıyla oynayan için tutarlı olsun"):
 eylemler, iki hazır düzen ve varsayılanlar tek kaynakta `src/game/input/keybindings.ts` (`KEY_LAYOUTS`: "WASD" = eski tuşlar;
-"Yön Tuşları" = yürüme oklarda, Z saldırı, X yetenek, C ikinci yetenek, F ulti, Boşluk takla, Shift koş, A etkileşim, M/I/B/G
+"Yön Tuşları" = yürüme oklarda, Z saldırı, X yetenek, C ikinci yetenek, F ulti, Boşluk takla, A etkileşim, M/I/B/G
 aynı; W/S/D boş). Kayıt `src/lib/keybind-store.ts` (`dungeon-mates-keybinds-v1`: düzen + tek tek değişiklikler; `window` yoksa
 varsayılan), okuma `useKeyBindings` / `useKeyLabel` (`hooks/useKeyBinding.ts`), dinleyicilerde `isBound(eylem, e.code)`,
 kapakta `BoundKey`. InputManager eylem → tuş listesini yalnız atama değişince kurar; tuvaldeki rehber ipucu `liveKeyCaps()`.
 Kontroller sekmesinin üstünde "Klavye Düzeni" (WASD · Yön Tuşları), değişiklik varsa "Özel" ve "Varsayılana Dön" (seçili düzene
 döner); satırdaki tuş kapağı düğmedir: tık → "bir tuşa bas… (Esc iptal)", sonraki tuş yakalama aşamasında alınır
 (`data-dm-keycapture`: `Modal` Esc/Tab'a karışmaz, oyun ve HUD tuşu görmez). Tuş başka eylemdeyse yer değiştirir ("E artık
-Yetenek; Takla eski tuşu aldı: Q"); atanamaz: Esc, Enter, 1-4, Tab, V, F1-F12, Ctrl/Alt/Meta; Shift yalnız Koş, oklar yalnız
+Yetenek; Takla eski tuşu aldı: Q"); atanamaz: Esc, Enter, 1-4, Tab, V, F1-F12, Ctrl/Alt/Meta; oklar yalnız
 yürüme (ok tuşları her düzende yürütür). Dokunmatikte atama yok. Aksiyon çubuğu, R istemleri, B/M/I kapakları, eğitim ve
 bekleme ipuçları geçerli tuşu yazar. Düzen hiç seçilmemişken seferin ilk 3 hareket basışı ok tuşuysa bir kez tost önerir
 (`useLayoutSuggest`, cihazda bir kez). Denetim `check:keybind`.

@@ -25,7 +25,8 @@ basabilir, en az `MIN_PLAYERS_TO_START` = 2 kişi; `GameRoom.startClassSelect`).
 seçimi sırasında katılan oyuncuya faz ayrıca gönderilir. Solo'da lobi ve geri sayım yok.
 
 **Davet bağlantısı** `/game?room=KOD` (isim yok) → `JoinPrompt` isim sorar. Oyuncu adı
-`src/lib/player-name.ts`'te saklanır; solo, "Tekrar Oyna" ve landing formu oradan okur.
+`src/lib/player-name.ts`'te saklanır; solo, "Tekrar Oyna" ve landing formu oradan okur. Landing formundan giren sekme
+oturum bileti taşır (`joinGameUrl` → `hasRoomEntry`): aynı adres isim sormadan katılır (`.claude/rules/landing.md` → Adresler).
 
 **Bot yoldaşlar** (`shared/bots.ts`, `server/BotController.ts`): oda sahibi lobide ya da sınıf
 seçiminde en çok `MAX_BOTS` (3) bot ekler/çıkarır (`room:add_bot` / `room:remove_bot`); "Tek Oyna"

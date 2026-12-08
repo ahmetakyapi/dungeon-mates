@@ -27,5 +27,5 @@ kaldırma); aynı sesten en çok `MAX_SAME` ses çalar (sürü yığılmaz). Lid
 pierce, frost, steam; eşleme `GameClient` → `TECH_SOUND`; eskiden "Blok" sesi çalıyordu).
 Takım sesleri `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:audio`.
 
-**Seslendirme yok** (8 Ara 2026, sahibi): tarayıcı konuşma sentezi (`audio/narrator.ts`, Web Speech) kaldırıldı; robotik
+**Seslendirme yok** (8 Ara 2026, sahibi): tarayıcı konuşma sentezi (eski narrator modülü, Web Speech) kaldırıldı; robotik
 okuyuş anlatıyı bozuyordu. Filmler, perde kartı, boss girişi ve düşüş kartı yalnız altyazıyla, okuma süresiyle ilerler. Geri getirme.

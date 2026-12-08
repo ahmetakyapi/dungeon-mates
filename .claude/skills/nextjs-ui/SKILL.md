@@ -30,7 +30,7 @@ Landing dili ve kuralları `.claude/rules/landing.md`, oyun içi HUD `.claude/ru
 ## Stil ve hareket
 
 - Tailwind `dm-*` paleti ve mevcut CSS dosyaları (`globals.css`, `game-ui.css`, `landing.css` `.lp` kapsamı, `records.css`…);
-  rastgele hex yazma. Oyun içi küçük etiket `.dm-label`, `PixelButton` büyük harfe çevirmez.
+  rastgele hex yazma. Oyun içi küçük etiket `.dm-label`, oyun içi `Button` (`components/game/ui`) büyük harfe çevirmez.
 - Hareket transform/opacity ile; kaydırmaya bağlı değer motion value ya da doğrudan DOM yazımı, kaydırmada sayfa state'i yok.
   `prefers-reduced-motion`'da durağan karşılık.
 - Bulanıklık/cam kart, özel imleç, eyebrow/kicker yok. Telefon ayrı tasarlanır; 1440 ve 390'da taşma yok.

@@ -5,9 +5,24 @@ Tarayıcıda 2-4 oyunculu (solo da açık) co-op pixel-art zindan oyunu: Zephara
 
 **Yarım kalan işler ve son denetim puanları: `docs/ACIK-ISLER.md`** — yeni oturum oradan devam eder.
 
-Bu dosya her oturumda yüklenir ve kısa tutulur: kurallar, harita, "nasıl eklenir" dizini, test akışı.
-Sistemlerin ayrıntısı `.claude/rules/<konu>.md` dosyalarında (ilgili dosya okununca kendiliğinden
+Bu dosya her oturumda yüklenir ve kısa tutulur: çalışma döngüsü, kurallar, harita, "nasıl eklenir" dizini,
+test akışı. Sistemlerin ayrıntısı `.claude/rules/<konu>.md` dosyalarında (ilgili dosya okununca kendiliğinden
 yüklenir; elle de okunabilir), adım adım işler `.claude/skills/<ad>/SKILL.md`'de.
+
+## Çalışma Döngüsü
+
+1. **Bağlam**: `docs/ACIK-ISLER.md` (yarım işler), sonra işin `rules/` dosyası ve varsa skill'i. Kodda bir sistemin
+   bütün dokunuşları köşeli etiketle işaretli (`[coop]`, `[dash-glide]`, `[clean-urls]`…): `grep -rn "\[etiket\]"`.
+2. **Sıra**: veri ve sayı `shared/` → kural `server/` (kendi Director/Effects dosyası) → görünüm `src/` (durum farkından).
+3. **Doğrula**: her değişiklikten sonra `npm run check` (tip + ölü kod + belgeler + bütün sunucusuz denetimler). Kırmızıyı
+   yeşile bant gevşeterek değil sayıyı ya da kodu düzelterek çevir; tohum değişince oynayan bir bant ölçümü birkaç tohumla
+   yap (`FIGHT_SEED`, `BOT_RUNS`…), ortalamayı banda koy.
+4. **Belge**: davranışı değiştiren her commit ilgili `rules/` dosyasını da günceller (sahibinin sözü ve tarihiyle, kısa).
+   `check:docs` belgelerdeki yolların, komutların ve denetim listesinin koda uyduğunu sınar.
+5. **Temizlik**: ölü kodu yoruma alma, sil (`noUnusedLocals` açık, `check:dead` = knip). Eski adres/kayıt anahtarı
+   okunmaya devam eder (yönlendirme, eski anahtarı da oku); kod içi uyumluluk katmanı bırakma.
+6. **Yayın**: `release` skill'i (doğrula → commit → dal → `main` → Vercel/Render). Sahibine Türkçe, kısa rapor:
+   ne değişti, ne doğrulandı, ne kaldı.
 
 ## Yanıt dili
 
@@ -45,7 +60,7 @@ npm run dev            # server :3001 (tsx watch) + client :3002 (next dev --tur
 npm run build          # Next production build
 npm run build:server   # tsc -p tsconfig.server.json → dist/server
 npm run start:server   # node dist/server/index.js
-npm run check          # hızlı denetim: tip + bütün sunucusuz denetimler (paralel, ~20-40 sn)
+npm run check          # hızlı denetim: tip + ölü kod + belgeler + bütün sunucusuz denetimler (paralel, ~30 sn)
 npm run check:full     # + yavaş benzetimler: bots, bossfight, power (~1 dk)
 npm run check:live     # kendi sunucusunu açıp uçtan uca smoke + co-op (~2 dk)
 npm run check -- maps boss   # yalnız adı verilenler; tek betik: npm run check:<ad>
@@ -58,14 +73,14 @@ katta/modda açmak için `DM_*` değişkenleri: `.claude/rules/dev-env.md`.
 
 | Ne zaman | Komut |
 |---|---|
-| Her değişiklikten sonra | `npm run check` (tip denetimi dahil; yalnız ilgili betik için `npm run check:<ad>`) |
+| Her değişiklikten sonra | `npm run check` (tip, ölü kod ve belge denetimi dahil; yalnız ilgili betik için `npm run check:<ad>`) |
 | Dengeye dokununca (can, hasar, süre, tılsım, boss, eğri, bot) | `npm run check:full` |
 | Socket olayı, oda akışı, yeniden bağlanma değişince | `npm run check:live` |
 | Yayından önce | `npm run check:full` + `npm run build` + tarayıcıda deneme (masaüstü + telefon) → `release` skill'i |
 
 Denetimler: `audio · boss · bossfight · bots · camera · challenges · classes · combo · content · coopsys · core · crowd ·
-decals · enemies · events · floors · frames · hazards · leaderboard · lobby · maps · modes · modifiers · power ·
-puzzles · revive · shop · weapons` (+ canlı `smoke`, `coop`; tip `types`). Hepsi aynı biçimde yazar
+dead · decals · docs · enemies · events · floors · frames · hazards · keybind · leaderboard · lobby · maps · modes ·
+modifiers · power · puzzles · revive · shop · weapons` (+ canlı `smoke`, `coop`; tip `types`). Hepsi aynı biçimde yazar
 (`ok` / `FAIL` satırları, son satır `PASS <ad> — N denetim`), `Math.random` tohumludur. Betik yazma
 sözleşmesi: `.claude/rules/testing.md`. Bant geçmiyorsa bandı değil sayıyı düzelt (`balance-change`).
 
@@ -92,6 +107,8 @@ sözleşmesi: `.claude/rules/testing.md`. Bant geçmiyorsa bandı değil sayıy�
 
 **TypeScript**
 - `as unknown as T` kullanma (mevcut iki istisna: `useGameLoop.ts` TouchControls, `lib/haptics.ts`).
+- Kullanılmayan yerel/içe aktarım derlemeyi kırar (`noUnusedLocals`); dinamik `import()` ile yüklenen dışa aktarım
+  `/** @public */` ile işaretlenir (knip görsün).
 - Yeni entity ID → `nanoid()`.
 
 **Socket.IO**
@@ -103,7 +120,7 @@ sözleşmesi: `.claude/rules/testing.md`. Bant geçmiyorsa bandı değil sayıy�
 ## Türkçe Metin
 
 - Bütün arayüz metni Türkçe. Başlıklar Title Case, sonda nokta yok (soru işareti kalır), tek kelimelik başlık yok;
-  başlık üstüne eyebrow/kicker yok. Küçük etiketler normal harf (büyük harfe çevirme yok: `.dm-label`, `PixelButton`),
+  başlık üstüne eyebrow/kicker yok. Küçük etiketler normal harf (büyük harfe çevirme yok: `.dm-label`, oyun içi `Button`),
   ≥12,5px; gövde ≥16px. Metin taşmaz, kırpılan metnin tamamı başka yerde okunur (ör. Keşif Defteri; koddaki adı Kodeks/`codex`).
 - **Anlatının tek kaynağı `shared/lore.ts`**: perdeler (Yüzey 1-4, Derinlikler 5-7,
   Ateşin Kalbi 8-10), kat adları, boss replikleri, prolog/epilog, tüccar. Kat adı,
@@ -175,5 +192,5 @@ farkından görünümü; sonra ilgili denetime bir `check(...)` satırı ve `npm
 <tip>: <kısa açıklama>      # tip: feat, fix, style, refactor, docs, chore, perf, balance
 ```
 
-Mesaj Türkçe. Küçük düzeltmeler ayrı ayrı yayınlanmaz, sıradaki bütün yayına toplanır; birkaç mantıksal commit yeter.
+Mesaj Türkçe; gövdeden sonra boş satır ve ortak yazar satırı (`Co-Authored-By: Claude …`). Küçük düzeltmeler ayrı ayrı yayınlanmaz, sıradaki bütün yayına toplanır; birkaç mantıksal commit yeter.
 Doğrulama → commit → dal → `main` → Vercel/Render kontrolü sırası `release` skill'inde.
