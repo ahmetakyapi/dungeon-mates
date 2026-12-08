@@ -455,6 +455,30 @@ section('Varlık ara değerlemesi sabit hızlı (Interp.ts)');
   check('kayış ~0,2 sn içinde hedefte biter', dash.settleMs >= 0 && dash.settleMs <= 200, `${dash.settleMs.toFixed(0)} ms`);
   const tp = run(10);
   check('gerçek ışınlanma (10 karo) anında kabul edilir', tp.maxStep >= 9.9, `adım ${tp.maxStep.toFixed(2)}`);
+
+  // [lunge-glide] Standing still, the finisher's step (0.5 karo) arrives in the swing tick's snapshot:
+  // it glides in quickly instead of creeping on the standing spring (~1 s); a non-swing jump still springs.
+  const lungeRun = (swing: boolean): number => {
+    inputLog.reset();
+    const pred = new LocalPredictor();
+    const p: PredictedHero = {
+      id: 'me', class: 'warrior', alive: true, dodging: false, stunTicks: 0, knockbackTicks: 0, hitStopTicks: 0,
+      sprinting: false, position: { x: 10.5, y: 20.5 }, velocity: { x: 0, y: 0 }, inputSeq: 0,
+      dodgeCooldownTicks: 0, mana: 100, facing: 'right', lastAttackTime: -1,
+    };
+    inputLog.record(inputLog.nextSeq(), 0, 0, false, 0);
+    let tick = 0, settle = -1;
+    const at = 600;
+    for (let t = 0; t < 2000; t += 1000 / 60) {
+      while ((tick + 1) * TICK_MS <= t) tick++;
+      if (t >= at && p.position.x === 10.5) { p.position.x = 11; if (swing) p.lastAttackTime = tick; }
+      if (!pred.update(p, tick, tiles, tick * TICK_MS, t, 1000 / 60)) continue;
+      if (t >= at && settle < 0 && Math.abs(pred.out.x - 11) < 0.03) settle = t - at;
+    }
+    return settle;
+  };
+  const lg = lungeRun(true), sp = lungeRun(false);
+  check('Bitiriş atılması dururken çabuk kayar (≤ 0,2 sn)', lg >= 0 && lg <= 200, `${lg.toFixed(0)} ms (saldırısız aynı sıçrama ${sp.toFixed(0)} ms)`);
 }
 
 // [predict] The roll (Q): pressed while standing, the server rolls on the tick

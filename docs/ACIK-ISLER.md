@@ -33,7 +33,7 @@ Dalga 17 (10 Ara 2026, sahibinin istekleri): temel saldırı önizlemesi kalktı
 ortasında dik büyük kartlar (`[pick-center]`), vurulan kahramanın itilmesi ve donması tahmin ediliyor (`[predict-kb]`; takılıp ışınlanma),
 harita ekrana göre büyüdü (`[roomy-map]`: 5 karo koridor, odalar +3, kenar 68-96), kılıç izi hilal ve vuruşta parlak kesik
 (`[slash-arc]`, `[slash-cut]`). Açık: büyük haritanın gerçek oyunda temposu (oda arası yürüyüş uzadı mı), yakın dövüş atılması
-(0,12 karo; Bitiriş 0,3-0,5) tahmin edilmiyor, büyük haritada odaları gezme yolu ~%20 uzadı (tek kişi 181 → 215 karo; oda alanı %67 büyüdü), yeni efektler gerçek cihazda ve kalabalıkta görülmedi. Dalga 17 sonu: Yolunu Seç kartı yolun ustalıklarını gösterir (`[branch-path]`), Buz Fırtınası alanı hiç çizilmiyordu (sunucu `abilityActive` kurmuyordu) — artık gerçek yarıçapta.
+(0,12 karo; Bitiriş 0,3-0,5) artık dururken 120 ms'de kayıyor (`[lunge-glide]`; atılmanın kendisi hâlâ sunucudan), büyük haritada odaları gezme yolu ~%20 uzadı (tek kişi 181 → 215 karo; oda alanı %67 büyüdü), yeni efektler gerçek cihazda ve kalabalıkta görülmedi. Dalga 17 sonu: Yolunu Seç kartı yolun ustalıklarını gösterir (`[branch-path]`), Buz Fırtınası alanı hiç çizilmiyordu (sunucu `abilityActive` kurmuyordu) — artık gerçek yarıçapta.
 Önceki (dalga 10, 6 Ara 2026): Eğlence 7 · Ustalık 6 · Zorluk 5 · Bosslar 6 · YZ 7 · Vuruş 7 · Animasyon 6 · Görsel 6 ·
 Kamera 5 · Co-op 7 · Kararlılık 7 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 6 · Landing 8.
 
@@ -67,8 +67,8 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
 
 - [ ] **Sınıf teknikleri gerçek oyunda** (8 Ara 2026, dalga 13-14): altı sınıfın hepsinde teknik var (`CLASS_TECHS`; Şifacı
       Kutsanmış Oklar 2 sn, Simyacı Donmuş Asit), Haydut botu Vur-Kaç yapar, her tekniğin kendi sesi var. Kalan: tarayıcıda/telefonda
-      oynayarak his ve yazı sıklığı, Arkan Mızrağı'nın eklenti çağıran boss'larda tetiklenme oranı, botlar Sıçrama Atışı'nı bilerek
-      kurmuyor, `check:power` teknikleri saymıyor. Kutsanmış Oklar 3,5 sn'de 4 kişilik takımın 1-2. katını bot bandının altına
+      oynayarak his ve yazı sıklığı, Arkan Mızrağı'nın eklenti çağıran boss'larda tetiklenme oranı, `check:power` teknikleri
+      saymıyor (botlar Sıçrama Atışı ve Mızrağı dalga 16'dan beri bilerek kuruyor, `[bot-tech]`). Kutsanmış Oklar 3,5 sn'de 4 kişilik takımın 1-2. katını bot bandının altına
       indiriyordu (`check:bots` %28 → %18); 2 sn'de %23.
 - [ ] **Büyücü tek hedef**: Arkan Mızrağı ilk adım; basılı tutunca yüklenen ayrı bir yetenek hâlâ seçenek (girdi sözleşmesi
       değişir: saldırı basılı tutmak şimdi sürekli ateş).
@@ -90,7 +90,7 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
       süresi ve ısınma ölçülmedi (`?perf=1&quality=high`). Kademe yöneticisi yükte iner ama ilk sahnelerde takılma var mı bak.
 - [x] **Harita kalanları** (dalga 17): takım iğneleri 3 botla tarayıcıda doğru renkte; renk güvenli modda temizlenmemiş oda mavi-mor (`[map-cb]`, deuteranopi benzetimiyle); M penceresi görülen yeri çerçeveler (`[map-fit]`); lav havuzları koyu kabuk + altın damar (`[map-lava]`).
 - [x] **Film kalanları** (dalga 17): alev aynı satırdaki kamera yaklaşmasıyla birlikte kayar (`[film-push]`), dik telefonda karartma
-      ışığı kısa kenara göre geniş (`[film-dark]`). Azaltılmış harekette tarayıcıda hâlâ bakılmadı.
+      ışığı kısa kenara göre geniş (`[film-dark]`). Azaltılmış harekette (10 Ara 2026, `reducedMotion: 'reduce'`) önsöz baştan sona hatasız, alev sakin.
 - [ ] **Zemin kalanları** (tek karo duvar üstü dalga 16'da: `[wall-cap]` derzler + oda ışığı duvarın ardına bir halka): çapraz oda
       köşeleri basamaklı (dalga 17'de bakıldı: karo oyunu için olağan; gerçek çapraz duvar çizim + çarpışma sözleşmesini değiştirir, ertelendi), kapı yanı tek karo duvar yüzü kare; pişirme süresi telefonda ölçülmedi.
 - [ ] **Yeni yapılanlar gerçek cihazda**: otomatik koşu hissi (800 ms uygun mu), HUD sanat katmanı telefon/1280 genişlikte,

@@ -36,6 +36,9 @@ const OFF_W = 15;
 const OFF_W_STILL = 3;
 /** A correction larger than this (tiles) is a teleport: taken at once (unless it is a dash, below). */
 const SNAP_TILES = 2;
+/** [lunge-glide] Model jumps (tiles) in a swing's snapshot that are the melee step, not a correction. */
+const LUNGE_MIN = 0.05;
+const LUNGE_MAX = 0.65;
 /**
  * [dash-glide] A server-side dash (Gölge Adımı 3,6 karo, Öfke Hücumu atılması) up to
  * this long (tiles) is not snapped: the drawn hero glides there over `GLIDE_MS`,
@@ -63,7 +66,7 @@ const DODGE_CD_MS = DODGE_COOLDOWN_TICKS * TICK_MS;
 /** What the predictor reads of the local hero. */
 export type PredictedHero = Pick<PlayerState, 'id' | 'class' | 'alive' | 'ghost' | 'dodging' | 'stunTicks'
   | 'knockbackTicks' | 'hitStopTicks' | 'sprinting' | 'position' | 'velocity' | 'inputSeq'
-  | 'dodgeCooldownTicks' | 'mana' | 'facing'> & Partial<Pick<PlayerState, 'knockbackVx' | 'knockbackVy'>>;
+  | 'dodgeCooldownTicks' | 'mana' | 'facing'> & Partial<Pick<PlayerState, 'knockbackVx' | 'knockbackVy' | 'lastAttackTime'>>;
 
 export class LocalPredictor {
   readonly out = { x: 0, y: 0 };
@@ -186,7 +189,15 @@ export class LocalPredictor {
         this.model(now, tiles);
         this.offX += ox - this.mx;
         this.offY += oy - this.my;
-        if (Math.abs(this.offX) > SNAP_TILES || Math.abs(this.offY) > SNAP_TILES) {
+        // [lunge-glide] A melee swing's step into the hit (0.12 tile, finisher ≤0.5) lands in the snapshot of
+        // the swing's tick: it glides in like a dash instead of creeping in on the standing-still spring (~1 s).
+        const lunge = p.lastAttackTime === tick && (p.class === 'warrior' || p.class === 'rogue')
+          && this.offX * this.offX + this.offY * this.offY > LUNGE_MIN * LUNGE_MIN
+          && this.offX * this.offX + this.offY * this.offY <= LUNGE_MAX * LUNGE_MAX;
+        if (lunge) {
+          this.gX = this.offX + this.glideLeft(now, 0); this.gY = this.offY + this.glideLeft(now, 1); this.gT0 = now;
+          this.offX = this.offY = 0;
+        } else if (Math.abs(this.offX) > SNAP_TILES || Math.abs(this.offY) > SNAP_TILES) {
           // A dash-length jump glides from where the hero is drawn; longer is a teleport.
           const gx = this.offX + this.glideLeft(now, 0), gy = this.offY + this.glideLeft(now, 1);
           if (gx * gx + gy * gy <= GLIDE_TILES * GLIDE_TILES) { this.gX = gx; this.gY = gy; this.gT0 = now; } else this.gT0 = -1;

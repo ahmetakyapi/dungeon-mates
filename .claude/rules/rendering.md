@@ -113,7 +113,7 @@ Oyuncu "hareket ederken kasıyor" dedi; ölçülen nedenler ve çözümleri:
   hiçbir şey kımıldamaz; eskiden tahmin durup itme 20 Hz sıçramalarla geliyordu. Kahramanın donması da kısaldı
   (`PLAYER_HITSTOP_TICKS` 1/2/3, 2/3/4'tü). `check:camera` itilen kahramanın düzeltmesini ölçer: 0,48 → 0,32 karo (kalanı
   vuruşun bir gidiş-dönüş geç öğrenilmesi). Benzetimde rastgele yürüyüşte duvar teması ile 8 ms alt adım sunucuyla aynı
-  sonucu veriyor (sapmanın çoğu yön değişiminde, ≤ 0,4 karo). Sersemleme, Gölge Adımı kayması ve ruhta tahmin yok: son sunucu konumu
+  sonucu veriyor (sapmanın çoğu yön değişiminde, ≤ 0,4 karo). **Yakın dövüş atılması** (`[lunge-glide]`, 10 Ara 2026): savaşçı/haydut vuruşunun öne adımı (0,12 karo, Bitiriş ≤0,5) savuruş tick'inin görüntüsünde gelir (`lastAttackTime === tick`); bu sıçrama dururken yavaş yayla ~1 sn'de sürünerek geliyordu, artık atılma gibi `GLIDE_MS`'de kayar (`check:camera` → 83 ms). Atılmanın kendisi tahmin edilmez (hedef sunucuda seçilir). Sersemleme, Gölge Adımı kayması ve ruhta tahmin yok: son sunucu konumu
   hızıyla en çok 100 ms ileri taşınır. Kamera tahmini konumu aynı karede izler (bir kare gecikme kahramanı zemine göre
   oynatıyordu). Saldırı da tahmin edilir: bekleme dolmuşsa savuruş pozu, izi (zincir adımı tahminiyle) ve sesi
   basıldığı karede başlar (`swingReady`); sunucunun onayı `PREDICT_SWING_CONFIRM_MS` içinde gelirse baştan başlamaz. Hasar
