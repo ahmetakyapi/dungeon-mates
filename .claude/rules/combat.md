@@ -45,6 +45,18 @@ canavarları dondurur, boss'ta yarı süre: `SkillEffects.freezeAcid`). Haydut b
 mermisi `ProjectileState.tech` taşır (istemci `SkillFx.drawTechTrail` ışın/rüzgâr izi), adı ilk isabette `moveEvents` ile yazılır; sesi `SoundManager.playTechStrike` (`GameClient` → `TECH_SOUND`).
 Değişiklikten sonra `npm run check:combo` ve `check:power`.
 
+**Nişan ve yetenek önizlemesi** (`[aim]`, 9 Ara 2026, sahibi: "büyücünün nereye vurduğu, skillerin nereye düşeceği belli
+olmuyor"): yerdeki ölçüler tek kaynakta `shared/aim.ts` (`SKILL_GEO`, ikinci yetenekler `SECONDARY_TUNING`; sunucu `Player`
+aynı sayılarla vurur) ve şekiller `AIM_SHAPES` (sınıf × E/C/F: `self`, `throw`, `blink`, `leap`, `dash`, `fan`, `burst`, `line`, `ally`).
+Fareyle oynarken atılan şeyler (Asit Havuzu, Buz Şişesi, Büyük Karışım) imlecin olduğu yere iner (`PlayerInput.aimDist`, karo;
+`AIM_DIST_MIN`..menzil), Işınlanma imleçle kısalır (`BLINK_MIN`, uzamaz); imleç yoksa ve botlarda eski kural (yöndeki en yakın
+düşman, yoksa `fallback`). E / C / F ve sağ tık fare nişanındayken **basılı tutunca önizler, bırakınca atar** (`InputManager`
+`aimHeld`; kısa basış hemen atar, fare 2 sn durmuşsa ya da dokunmatik/kolda eskisi gibi basınca atar). Çizim `renderer/AimFx.ts`:
+tuval imleci gizli, yerine halka + nokta; temel saldırıda menzilli sınıfın mermi yolu (kilitlenen düşmana ya da menzil sonuna) ve
+alanlı atışta patlama halkası (`BASIC_AOE`), yakın dövüşte savuruş yayı; basılı yetenekte şekli sınıf renginde (kendi önizlemeleri
+kırmızı/turuncu olmaz: düşman uyarılarının rengi — Savaşçı ve Şifacı soluk altın), adı üstünde, bekleme sürüyorsa gri. Denetim
+`check:classes` → atış imlece iner, menzile kırpılır, Işınlanma kısalır.
+
 **Yer alanları**: `GameState.zones` (asit havuzu, fitilli karışım, alev, tuzak, sis, buz ve
 birkaç tick yaşayan görsel işaretler) — sunucuda `server/SkillEffects.ts`, istemcide
 `renderer/ClassFx.ts` (durum farkı) + `renderer/SkillFx.ts` (ikinci yetenek çizimleri). Bu yetenekler için ayrı socket

@@ -161,6 +161,8 @@ import {
   type CoopAction,
   type RunEventPayload,
   BOSS_WAKE_DEPTH,
+  SKILL_GEO,
+  AIM_DIST_MAX,
 } from '../shared/types';
 import { DOWN_TUNING, objectivesBlockedBy } from '../shared/coop'; // [coop] son nefes, hedef çakışması
 import { Player } from './entities/Player';
@@ -229,7 +231,7 @@ const SHOP_UPGRADE_LIMIT = 2;
 
 // Shield Wall's taunt. Enough threat to pull a monster off a teammate at melee
 // range, not enough to hold it from across the room.
-const TAUNT_RADIUS = 5;
+const TAUNT_RADIUS = SKILL_GEO.tauntRadius; // [aim] önizleme aynı sayıyı okur
 const TAUNT_THREAT = 220;
 
 /** How long a poison tick keeps the player flagged, for the debuff bar. */
@@ -1811,6 +1813,10 @@ export class GameRoom {
       existing.aimAngle = typeof input.aimAngle === 'number' && Number.isFinite(input.aimAngle)
         ? input.aimAngle
         : undefined;
+      // [aim] How far the pointer is (tiles): throws and Işınlanma land there.
+      existing.aimDist = typeof input.aimDist === 'number' && Number.isFinite(input.aimDist)
+        ? Math.max(0, Math.min(AIM_DIST_MAX, input.aimDist))
+        : undefined;
       // Preserve one-shot flags that haven't been processed yet
       existing.interact = input.interact || existing.interact;
       // Held R drives the revive channel (CoopDirector.updateRevives); it was
@@ -2879,6 +2885,7 @@ export class GameRoom {
         player.extraProjectiles.length = 0;
       }
 
+      player.aimDist = input.aimAngle !== undefined ? input.aimDist : undefined; // [aim]
       // Process ability
       if (input.ability) {
         const abilityResult = player.useAbility(monsterTargets, input.aimAngle, this.tiles);

@@ -12,6 +12,8 @@
 // and that each second skill and class passive does what its text says.
 import {
   ABILITY_MAX_COOLDOWNS,
+  AIM_SHAPES,
+  SKILL_GEO,
   CLASS_ORDER,
   CLASS_ROLES,
   CLASS_SKILLS,
@@ -709,6 +711,26 @@ ok(new Set(COSMETIC_IDS).size === COSMETIC_IDS.length, 'cosmetic ids are unique'
   ok(heroPose('run', 0.3).trail === TRAIL_FAST && heroPose('burst', 0.3).trail === TRAIL_BURST && heroPose('walk', 0.3).trail === 0
     && heroPose('idle').trail === 0, 'run / burst poses carry their trail bucket, the others none');
   ok([0, 0.2, 0.45, 0.8].every((t) => (heroPose('burst', t).phase & 1) === 0), 'the start burst bakes four phases only');
+}
+
+// [aim] Throws land where the pointer is (within range), as the preview draws them; Işınlanma shortens.
+{
+  const open: TileType[][] = Array.from({ length: 30 }, () => Array.from({ length: 30 }, (): TileType => 'floor'));
+  const al = makePlayer('alchemist', 5);
+  al.aimDist = 2.5;
+  const acid = al.useAbility([], 0, open);
+  ok(!!acid && acid.type === 'acid_flask' && Math.abs(acid.position.x - 12.5) < 0.3 && Math.abs(acid.position.y - 10) < 0.01,
+    'Asit Havuzu lands at the pointer distance (2,5 karo)');
+  const far = makePlayer('alchemist', 5);
+  far.aimDist = 12;
+  const acid2 = far.useAbility([], 0, open);
+  ok(!!acid2 && acid2.type === 'acid_flask' && acid2.position.x - 10 <= SKILL_GEO.acid.range + 0.01, 'a far pointer is clipped to the throw range');
+  const mage = makePlayer('mage', 5);
+  mage.aimDist = 2;
+  mage.useSecondary([], 0, open, [mage].values());
+  ok(Math.abs(mage.state.position.x - 12) < 0.3, 'Işınlanma stops at a nearer pointer');
+  const shapes = CLASS_ORDER.every((c) => AIM_SHAPES[c].ability && AIM_SHAPES[c].skill2 && AIM_SHAPES[c].ultimate);
+  ok(shapes, 'every class has an aim preview for E, C and F');
 }
 
 finish('classes');

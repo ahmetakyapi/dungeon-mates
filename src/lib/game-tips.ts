@@ -23,6 +23,7 @@ export const GAME_TIPS: readonly string[] = [
   'Sunak odasında üç kutsamadan birini seçersin; inişin sonuna kadar kalır.',
   'Bulmaca odasında parlayan taşa basınca süre başlar; istemezsen geçebilirsin, yol kapanmaz.',
   'Darbe almadan vurmayı sürdür: Kombo sayacı yükseldikçe hasarın artar.',
+  'Fareyle nişan alırken {ability}, {skill2} ya da {ultimate} tuşunu basılı tut: yeteneğin nereye düşeceği yerde görünür, bırakınca atılır.',
 ];
 
 /** İpucundaki {eylem} yerlerine oyuncunun tuşunu yazar. */

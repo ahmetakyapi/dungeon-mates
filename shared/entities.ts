@@ -420,6 +420,8 @@ export type PlayerInput = {
    * default so mobile and casual play are unaffected.
    */
   aimAngle?: number;
+  /** [aim] Karo cinsinden kahramandan imlece uzaklık (shared/aim.ts): atışlar ve Işınlanma oraya iner. */
+  aimDist?: number;
 };
 
 // --- Ultimate Ability Sonuçları (Faz 3) ---

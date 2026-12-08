@@ -47,3 +47,4 @@ export * from './marks';
 export * from './codex';
 export * from './moves';
 export * from './powerups';
+export * from './aim';

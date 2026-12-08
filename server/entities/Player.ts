@@ -56,6 +56,9 @@ import {
   SKILL_LINKS,
   comboTierOf,
   finisherFor,
+  AIM_DIST_MIN,
+  BLINK_MIN,
+  SKILL_GEO,
 } from '../../shared/types';
 import { bodyHitsWall, moveBody } from '../../shared/movement';
 import { Projectile } from './Projectile';
@@ -110,16 +113,16 @@ const PIERCING_VOLLEY_PIERCE = 2;
 const ROGUE_BASE_CRIT = 0.15;
 /** Fırsat Vuruşu: damage multiplier against a monster that is winding up, recovering or staggered. */
 export const ROGUE_OPPORTUNITY_MULT = PASSIVE_TUNING.rogue.mult;
-const SHADOW_STEP_DISTANCE = 3.2;   // tiles (3.6 read as a teleport, owner 8 Dec 2026)
+const SHADOW_STEP_DISTANCE = SKILL_GEO.shadowStep.distance; // [aim] shared: the preview reads it too
 const SHADOW_STEP_STEP = 0.2;       // wall-march resolution
-const SHADOW_STEP_WIDTH = 0.85;     // half-width of the cut along the path
+const SHADOW_STEP_WIDTH = SKILL_GEO.shadowStep.halfWidth;
 const SHADOW_STEP_IFRAME_TICKS = 8; // 0.4s
 /** [dash-glide] Gölge Adımı travels over this many ticks instead of landing in one (smooth, readable). */
 const SHADOW_STEP_GLIDE_TICKS = 5;
 /** [dash-glide] A melee swing's step into the hit, spread over ticks. */
 const LUNGE_GLIDE_TICKS = 1;
 const SHADOW_STEP_MANA = 12;
-const BLADE_STORM_KNIVES = 12;
+const BLADE_STORM_KNIVES = SKILL_GEO.bladeStorm.knives;
 const BLADE_STORM_PIERCE = 2;
 
 // --- Simyacı ---
@@ -129,11 +132,11 @@ const BASIC_ATTACK_MANA: Record<PlayerClass, number> = {
   warrior: 0, archer: 0, rogue: 0, mage: 12, healer: 8, alchemist: FLASK_MANA,
 };
 const ACID_MANA = 22;
-const ACID_RADIUS = 1.8;
+const ACID_RADIUS = SKILL_GEO.acid.radius;
 const ACID_DURATION_TICKS = 5 * TICK_RATE;
-const ACID_THROW_RANGE = 5;
-const ACID_DEFAULT_THROW = 3;
-const BREW_RADIUS = 2.6;
+const ACID_THROW_RANGE = SKILL_GEO.acid.range;
+const ACID_DEFAULT_THROW = SKILL_GEO.acid.fallback;
+const BREW_RADIUS = SKILL_GEO.brewRadius;
 const BREW_FUSE_TICKS = Math.round(1.2 * TICK_RATE);
 
 /**
@@ -339,6 +342,8 @@ export class Player {
    * first; GameRoom drains this right after and empties it.
    */
   public readonly extraProjectiles: Projectile[] = [];
+  /** [aim] Pointer distance this tick (tiles; GameRoom sets it from the input, undefined without a pointer). */
+  public aimDist: number | undefined = undefined;
   /** Server tick from which the next ground-weapon swap is allowed. */
   public weaponSwapReadyTick = 0;
   // Dodge/roll state
@@ -1072,6 +1077,12 @@ export class Player {
     monsters: MonsterTarget[], aimAngle: number | undefined, tiles: TileType[][] | undefined,
     maxRange: number, fallback: number,
   ): Vec2 {
+    // [aim] With the pointer in use the throw lands where it is (within range), as the preview shows.
+    if (aimAngle !== undefined && this.aimDist !== undefined) {
+      const aim: Vec2 = { x: Math.cos(aimAngle), y: Math.sin(aimAngle) };
+      this.applyAimFacing(aim);
+      return this.marchPoint(aim, Math.max(AIM_DIST_MIN, Math.min(maxRange, this.aimDist)), tiles);
+    }
     const dir = this.resolveAimDirection(monsters, aimAngle) ?? this.getFacingVector();
     this.applyAimFacing(dir);
     let dist = fallback;
@@ -1086,7 +1097,11 @@ export class Player {
       if (d < best) best = d;
     }
     if (best !== Infinity) dist = best;
+    return this.marchPoint(dir, dist, tiles);
+  }
 
+  /** Walks `dist` tiles along `dir` and stops before a wall (throw landing points). */
+  private marchPoint(dir: Vec2, dist: number, tiles: TileType[][] | undefined): Vec2 {
     let x = this.state.position.x;
     let y = this.state.position.y;
     if (!tiles) return { x: x + dir.x * dist, y: y + dir.y * dist };
@@ -1753,7 +1768,7 @@ export class Player {
           type: 'ice_storm',
           position: { ...this.state.position },
           damage: Math.floor(this.state.attack * 1.5 * abilityDmgMult),
-          radius: 4,
+          radius: SKILL_GEO.iceStormRadius,
         };
       }
       case 'archer': {
@@ -1769,7 +1784,7 @@ export class Player {
         }
         const baseDir = aimDir ?? this.getFacingVector();
         // 5 ok yelpaze şeklinde (60 derece açı)
-        const spreadAngle = Math.PI / 3; // 60 derece toplam
+        const spreadAngle = SKILL_GEO.arrowRain.spread; // 60 derece toplam
         const arrows: Projectile[] = [];
         for (let i = 0; i < 5; i++) {
           const angle = Math.atan2(baseDir.y, baseDir.x) + (i - 2) * (spreadAngle / 4);
@@ -1799,7 +1814,7 @@ export class Player {
           type: 'healing_wave',
           position: { ...this.state.position },
           healAmount,
-          radius: 4,
+          radius: SKILL_GEO.healWaveRadius,
         };
       }
       case 'rogue': {
@@ -1983,7 +1998,10 @@ export class Player {
           dir = vm > 0.001 ? { x: vx / vm, y: vy / vm } : this.getFacingVector();
         }
         const from: Vec2 = { x: this.state.position.x, y: this.state.position.y };
-        const to = this.marchTo(dir, T.distance, tiles);
+        // [aim] The pointer can shorten the jump (never lengthen it): land where the preview shows.
+        const reach = aimAngle !== undefined && this.aimDist !== undefined
+          ? Math.max(BLINK_MIN, Math.min(T.distance, this.aimDist)) : T.distance;
+        const to = this.marchTo(dir, reach, tiles);
         this.state.position.x = to.x;
         this.state.position.y = to.y;
         this.immunityTicks = Math.max(this.immunityTicks, T.iframeTicks);
@@ -2141,14 +2159,14 @@ export class Player {
           type: 'arcane_nova',
           position: { ...this.state.position },
           damage: Math.floor(this.state.attack * 2.5 * abilityDmgMult),
-          radius: 6,
+          radius: SKILL_GEO.novaRadius,
         };
       }
       case 'archer': {
         // Piercing Volley — 8 arrows, wide fan, double damage
         const aimDir = this.resolveAimDirection(monsters, aimAngle) ?? this.getFacingVector();
         this.applyAimFacing(aimDir);
-        const spread = Math.PI * 0.7; // 126° total
+        const spread = SKILL_GEO.salvo.spread; // 126° total
         const projs: Projectile[] = [];
         for (let i = 0; i < 8; i++) {
           const angle = Math.atan2(aimDir.y, aimDir.x) + (i - 3.5) * (spread / 7);

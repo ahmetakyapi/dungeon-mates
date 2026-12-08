@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { RefObject } from 'react';
-import type { GameState, PlayerClass, PlayerInput } from '../../shared/types';
+import type { AimSlot, GameState, PlayerClass, PlayerInput } from '../../shared/types';
 import { stateFeed } from '@/game/stateFeed';
 
 /** What the touch buttons need to draw the class's own icons and the seconds left. */
@@ -116,7 +116,8 @@ export function useGameLoop({
       render: (state: GameState, playerId: string, dt: number, arrivedAt?: number, frameTime?: number) => void;
       resize: (w: number, h: number) => void;
       destroy: () => void;
-      setAimAngle: (angle: number | null) => void;
+      setAim: (angle: number | null, fx: number, fy: number, held: AimSlot | null) => void;
+      aimDistanceTiles: () => number;
       localScreenPoint: () => { x: number; y: number };
       cameraInstance?: { setZoom: (z: number) => void };
     } | null = null;
@@ -124,6 +125,9 @@ export function useGameLoop({
     let inputManager: {
       getInput: () => PlayerInput;
       setAimOrigin: (fx: number, fy: number) => void;
+      readonly aimHeld: AimSlot | null;
+      readonly pointerFx: number;
+      readonly pointerFy: number;
       destroy: () => void;
     } | null = null;
 
@@ -163,6 +167,9 @@ export function useGameLoop({
 
         inputManager = new InputManager(canvas);
         inputManagerRef.current = inputManager;
+        // [aim] With a mouse the renderer draws its own cursor (AimFx): the system arrow sat on the
+        // target like a second, meaningless marker.
+        if (!isTouch) canvas.style.cursor = 'none';
 
         // Initialize touch controls
         if (isTouch && touchImport) {
@@ -304,7 +311,14 @@ export function useGameLoop({
       // Tell the renderer whether the player is manually aiming so it can draw the
       // reticle and target lock.
       if (renderer) {
-        renderer.setAimAngle(input?.aimAngle ?? null);
+        // [aim] The pointer and the held skill drive the preview (AimFx); the pointer's distance
+        // in tiles goes to the server so throws land where the preview shows.
+        const mouse = isTouch ? null : inputManager;
+        renderer.setAim(input?.aimAngle ?? null, mouse ? mouse.pointerFx : -1, mouse ? mouse.pointerFy : -1, mouse ? mouse.aimHeld : null);
+        if (input && input.aimAngle !== undefined) {
+          const d = renderer.aimDistanceTiles();
+          if (d >= 0) input.aimDist = d;
+        }
       }
 
       if (input) {

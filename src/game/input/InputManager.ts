@@ -5,7 +5,7 @@
 // mouse: left = attack, right = second skill
 // ==========================================
 
-import type { PlayerInput } from '../../../shared/types';
+import type { AimSlot, PlayerInput } from '../../../shared/types';
 import { arrowFallback, type Bindings } from './keybindings';
 import { getBindings, subscribeBindings } from '../../lib/keybind-store';
 
@@ -46,6 +46,14 @@ export class InputManager {
   private interactPressed = false;
   private dodgePressed = false;
   private ultimatePressed = false;
+  /**
+   * [aim] With the mouse in use, E / C / F (and the right button) aim while held and cast on
+   * release: the renderer shows where the skill lands meanwhile (AimFx). A tap casts at once.
+   */
+  private held: AimSlot | null = null;
+  private heldByMouse = false;
+  /** [aim] A mouse has moved over the page (the renderer draws its own cursor then). */
+  private mouseSeen = false;
   private toggleMapPressed = false;
   private attached = false;
 
@@ -69,6 +77,7 @@ export class InputManager {
   private aimOriginY = 0.5;
   private readonly handlePointerMove: (e: PointerEvent) => void;
   private readonly handlePointerDown: (e: PointerEvent) => void;
+  private readonly handlePointerUp: (e: PointerEvent) => void;
   private readonly handleContextMenu: (e: Event) => void;
 
   // Gamepad state
@@ -108,6 +117,7 @@ export class InputManager {
 
     this.handlePointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return; // touch aims via the joystick
+      this.mouseSeen = true;
       const dx = e.clientX - this.pointerX;
       const dy = e.clientY - this.pointerY;
       this.pointerX = e.clientX;
@@ -132,9 +142,14 @@ export class InputManager {
           this.lastAttackTime = now;
         }
       } else if (e.button === 2) {
-        // Right mouse button — second skill, aimed where the pointer is.
-        this.skill2Pressed = true;
+        // Right mouse button — second skill, aimed where the pointer is; held, it shows where it lands.
+        this.held = 'skill2';
+        this.heldByMouse = true;
       }
+    };
+    this.handlePointerUp = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.button !== 2 || !this.heldByMouse) return;
+      this.release();
     };
     // The right button is a game key on the canvas, not a browser menu.
     this.handleContextMenu = (e: Event) => { e.preventDefault(); };
@@ -155,21 +170,15 @@ export class InputManager {
           this.lastAttackTime = now;
         }
       }
-      if (this.isKeyInBinding(e.code, this.codes.ability)) {
-        this.abilityPressed = true;
-      }
-      if (!e.repeat && this.isKeyInBinding(e.code, this.codes.skill2)) {
-        this.skill2Pressed = true;
-      }
+      if (!e.repeat && this.isKeyInBinding(e.code, this.codes.ability)) this.pressSkill('ability');
+      if (!e.repeat && this.isKeyInBinding(e.code, this.codes.skill2)) this.pressSkill('skill2');
       if (this.isKeyInBinding(e.code, this.codes.interact)) {
         this.interactPressed = true;
       }
       if (!e.repeat && this.isKeyInBinding(e.code, this.codes.dodge)) {
         this.dodgePressed = true;
       }
-      if (this.isKeyInBinding(e.code, this.codes.ultimate)) {
-        this.ultimatePressed = true;
-      }
+      if (!e.repeat && this.isKeyInBinding(e.code, this.codes.ultimate)) this.pressSkill('ultimate');
       if (this.isKeyInBinding(e.code, this.codes.toggleMap)) {
         this.toggleMapPressed = true;
       }
@@ -179,10 +188,12 @@ export class InputManager {
       // Always clear on keyup, even from a text field — otherwise a key held while
       // focus moves into chat stays stuck down forever.
       this.keysDown.delete(e.code);
+      if (this.held && !this.heldByMouse && this.isKeyInBinding(e.code, this.codes[this.held])) this.release();
     };
 
     this.handleBlur = () => {
       this.keysDown.clear();
+      this.held = null; // focus lost mid-aim: nothing is cast
     };
 
     this.handleGamepadConnected = (e: GamepadEvent) => {
@@ -207,6 +218,7 @@ export class InputManager {
     window.addEventListener('blur', this.handleBlur);
     window.addEventListener('pointermove', this.handlePointerMove);
     (this.canvas ?? window).addEventListener('pointerdown', this.handlePointerDown as EventListener);
+    window.addEventListener('pointerup', this.handlePointerUp);
     this.canvas?.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('gamepadconnected', this.handleGamepadConnected);
     window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
@@ -223,6 +235,7 @@ export class InputManager {
     window.removeEventListener('blur', this.handleBlur);
     window.removeEventListener('pointermove', this.handlePointerMove);
     (this.canvas ?? window).removeEventListener('pointerdown', this.handlePointerDown as EventListener);
+    window.removeEventListener('pointerup', this.handlePointerUp);
     this.canvas?.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('gamepadconnected', this.handleGamepadConnected);
     window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
@@ -321,7 +334,7 @@ export class InputManager {
    */
   private getAimAngle(): number | undefined {
     if (!this.pointerActive || !this.canvas) return undefined;
-    if (performance.now() - this.lastPointerMove > AIM_IDLE_RELEASE_MS) {
+    if (!this.held && performance.now() - this.lastPointerMove > AIM_IDLE_RELEASE_MS) {
       this.pointerActive = false;
       return undefined;
     }
@@ -333,6 +346,46 @@ export class InputManager {
     const dy = this.pointerY - cy;
     if (Math.abs(dx) + Math.abs(dy) < 1) return undefined;
     return Math.atan2(dy, dx);
+  }
+
+  /** [aim] A skill key goes down: with the mouse aiming it waits for the release, else it casts now. */
+  private pressSkill(slot: AimSlot): void {
+    if (this.pointerActive) {
+      this.held = slot;
+      this.heldByMouse = false;
+      return;
+    }
+    this.fire(slot);
+  }
+
+  private release(): void {
+    if (this.held) this.fire(this.held);
+    this.held = null;
+    this.heldByMouse = false;
+  }
+
+  private fire(slot: AimSlot): void {
+    if (slot === 'ability') this.abilityPressed = true;
+    else if (slot === 'skill2') this.skill2Pressed = true;
+    else this.ultimatePressed = true;
+  }
+
+  /** [aim] The skill being aimed (held), or null. */
+  get aimHeld(): AimSlot | null {
+    return this.held;
+  }
+
+  /** [aim] The pointer as fractions of the canvas (-1 when there is no canvas). */
+  get pointerFx(): number {
+    if (!this.canvas || !this.mouseSeen) return -1;
+    const r = this.canvas.getBoundingClientRect();
+    return r.width > 0 ? (this.pointerX - r.left) / r.width : -1;
+  }
+
+  get pointerFy(): number {
+    if (!this.canvas || !this.mouseSeen) return -1;
+    const r = this.canvas.getBoundingClientRect();
+    return r.height > 0 ? (this.pointerY - r.top) / r.height : -1;
   }
 
   /** True while the player is manually aiming (renderer draws the reticle). */

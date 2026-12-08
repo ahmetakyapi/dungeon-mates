@@ -16,7 +16,7 @@ import { addDecorLights, renderFlames, renderShafts, renderSigilPulse, gradeLigh
 import { initEntityArt } from './EntityArt';
 import { LocalPredictor } from './LocalPredict'; // [predict]
 import { inputLog } from '../inputLog';
-import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2, DungeonRoom } from '../../../shared/types';
+import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2, DungeonRoom, AimSlot } from '../../../shared/types';
 import { TILE_SIZE, TICK_MS, DODGE_DURATION_TICKS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
@@ -28,8 +28,9 @@ import { installCanvasShims } from '../compat';
 import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y, monsterArtHeight } from './SpriteRenderer';
 import { WorldText, TextKind } from './WorldText';
 import { drawShrineAltar, drawArenaBrazier } from './ContentSprites';
-import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE, WELL_TUNING, levelAttackMult } from '../../../shared/types';
+import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE, WELL_TUNING, levelAttackMult, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import { drawWell } from './WellFx';
+import { drawAim, type AimView } from './AimFx';
 import { liveKeyCaps } from '../../lib/keybind-store';
 import { ParticleSystem } from './ParticleSystem';
 import { ClassFx } from './ClassFx';
@@ -627,6 +628,16 @@ export class GameRenderer {
   // Screen flash effect
   // Hybrid aim — set each frame by the game loop; null = auto-targeting.
   private aimAngle: number | null = null;
+  // [aim] Pointer, held skill and the local hero's drawn centre (world px) for AimFx.
+  private pointerFx = -1;
+  private pointerFy = -1;
+  private aimHeld: AimSlot | null = null;
+  private aimDistTiles = -1;
+  private localHeroWX = 0;
+  private localHeroWY = 0;
+  private readonly aimView: AimView = {
+    hx: 0, hy: 0, angle: null, px: 0, py: 0, has: false, dist: 0, held: null, lockX: 0, lockY: 0, lockSize: 0, zoom: 1,
+  };
 
   // Accessibility
   private shakeScale = 1;
@@ -1294,9 +1305,20 @@ export class GameRenderer {
     this.highContrastTelegraph = opts.highContrastTelegraph ?? false;
   }
 
-  /** Manual aim angle in radians, or null when the server is auto-targeting. */
-  setAimAngle(angle: number | null): void {
+  /**
+   * [aim] Manual aim angle in radians (null: the server auto-targets), the mouse pointer as
+   * fractions of the canvas (-1: no mouse) and the skill being aimed (held key).
+   */
+  setAim(angle: number | null, fx: number, fy: number, held: AimSlot | null): void {
     this.aimAngle = angle;
+    this.pointerFx = fx;
+    this.pointerFy = fy;
+    this.aimHeld = held;
+  }
+
+  /** [aim] The pointer's distance from the local hero in tiles, as last drawn (-1: none). */
+  aimDistanceTiles(): number {
+    return this.aimDistTiles;
   }
 
   /** The player's own choice (pause menu): pinned, auto-quality stops. */
@@ -3333,8 +3355,9 @@ export class GameRenderer {
   }
 
   /**
-   * Draw the aim reticle and highlight the enemy the attack will resolve against.
-   * Mirrors the server's snap tolerance so what is highlighted is what gets hit.
+   * [aim] Aim preview (renderer/AimFx.ts): the custom cursor, the basic attack's path / swing and
+   * blast ring, and the held skill's footprint. The lock mirrors the server's snap tolerance, so
+   * what is bracketed is what gets hit. Also measures the pointer's distance for the input.
    */
   private renderAimIndicator(
     ctx: CanvasRenderingContext2D,
@@ -3344,81 +3367,60 @@ export class GameRenderer {
     camX: number,
     camY: number,
   ): void {
-    if (this.aimAngle === null) return;
     let me: PlayerState | null = null;
     for (let i = 0; i < players.length; i++) {
       if (players[i].id === localPlayerId) { me = players[i]; break; }
     }
-    if (!me || !me.alive) return;
-
-    const range = CLASS_STATS[me.class].attackRange;
-    const ax = Math.cos(this.aimAngle);
-    const ay = Math.sin(this.aimAngle);
-    const px0 = me.position.x * TILE_SIZE - camX;
-    const py0 = me.position.y * TILE_SIZE - camY;
-
-    // Find the monster the server would snap onto (same 35° tolerance).
-    let lockX = 0;
-    let lockY = 0;
-    let lockSize = 0;
-    let bestDot = AIM_SNAP_COS;
-    const maxDist = range * 1.5;
-    for (let i = 0; i < monsters.length; i++) {
-      const m = monsters[i];
-      if (!m.alive) continue;
-      const dx = m.position.x - me.position.x;
-      const dy = m.position.y - me.position.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist > maxDist || dist < 0.01) continue;
-      const dot = (dx / dist) * ax + (dy / dist) * ay;
-      if (dot > bestDot) {
-        bestDot = dot;
-        lockX = m.position.x * TILE_SIZE - camX;
-        lockY = m.position.y * TILE_SIZE - camY;
-        lockSize = TILE_SIZE * MONSTER_STATS[m.type].size;
+    const v = this.aimView;
+    const z = this.camera.zoom;
+    v.zoom = z;
+    v.angle = this.aimAngle;
+    v.held = this.aimHeld;
+    v.hx = this.localHeroWX - camX;
+    v.hy = this.localHeroWY - camY;
+    const lw = this.logicalWidth;
+    const lh = this.logicalHeight;
+    v.has = this.pointerFx >= 0 && this.pointerFx <= 1 && this.pointerFy >= 0 && this.pointerFy <= 1;
+    if (v.has) {
+      v.px = (this.pointerFx * lw - lw / 2) / z + lw / 2;
+      v.py = (this.pointerFy * lh - lh / 2) / z + lh / 2;
+      const dx = v.px - v.hx;
+      const dy = v.py - v.hy;
+      v.dist = Math.sqrt(dx * dx + dy * dy) / TILE_SIZE;
+      this.aimDistTiles = me && me.alive ? v.dist : -1;
+    } else {
+      this.aimDistTiles = -1;
+    }
+    v.lockSize = 0;
+    if (me && me.alive && this.aimAngle !== null && !this.aimHeld) {
+      const range = CLASS_STATS[me.class].attackRange;
+      const ax = Math.cos(this.aimAngle);
+      const ay = Math.sin(this.aimAngle);
+      let bestDot = AIM_SNAP_COS;
+      const maxDist = range * 1.5;
+      for (let i = 0; i < monsters.length; i++) {
+        const m = monsters[i];
+        if (!m.alive) continue;
+        const dx = m.position.x - me.position.x;
+        const dy = m.position.y - me.position.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > maxDist || dist < 0.01) continue;
+        const dot = (dx / dist) * ax + (dy / dist) * ay;
+        if (dot > bestDot) {
+          bestDot = dot;
+          v.lockX = m.position.x * TILE_SIZE + TILE_SIZE / 2 - camX;
+          v.lockY = m.position.y * TILE_SIZE + TILE_SIZE / 2 - camY;
+          v.lockSize = TILE_SIZE * MONSTER_STATS[m.type].size;
+        }
       }
     }
-
-    ctx.save();
-    // Aim line — short dashed guide from the player toward the cursor.
-    const lineLen = Math.min(range, 4) * TILE_SIZE;
-    ctx.globalAlpha = 0.28;
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([2, 3]);
-    ctx.beginPath();
-    ctx.moveTo(Math.round(px0 + ax * 6), Math.round(py0 + ay * 6));
-    ctx.lineTo(Math.round(px0 + ax * lineLen), Math.round(py0 + ay * lineLen));
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    if (lockSize > 0) {
-      // Locked target — corner brackets, which read better than a full box at 16px.
-      const h = lockSize / 2 + 2;
-      const cx = Math.round(lockX);
-      const cy = Math.round(lockY);
-      const b = 3;
-      ctx.globalAlpha = 0.9;
-      ctx.strokeStyle = '#fbbf24';
-      ctx.beginPath();
-      ctx.moveTo(cx - h, cy - h + b); ctx.lineTo(cx - h, cy - h); ctx.lineTo(cx - h + b, cy - h);
-      ctx.moveTo(cx + h - b, cy - h); ctx.lineTo(cx + h, cy - h); ctx.lineTo(cx + h, cy - h + b);
-      ctx.moveTo(cx - h, cy + h - b); ctx.lineTo(cx - h, cy + h); ctx.lineTo(cx - h + b, cy + h);
-      ctx.moveTo(cx + h - b, cy + h); ctx.lineTo(cx + h, cy + h); ctx.lineTo(cx + h, cy + h - b);
-      ctx.stroke();
-    } else {
-      // Free aim — small crosshair at the end of the guide.
-      const rx = Math.round(px0 + ax * lineLen);
-      const ry = Math.round(py0 + ay * lineLen);
-      ctx.globalAlpha = 0.7;
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(rx - 3, ry, 2, 1);
-      ctx.fillRect(rx + 2, ry, 2, 1);
-      ctx.fillRect(rx, ry - 3, 1, 2);
-      ctx.fillRect(rx, ry + 2, 1, 2);
+    let ready = false;
+    if (me && this.aimHeld) {
+      ready = this.aimHeld === 'ability' ? me.abilityCooldownTicks <= 0
+        : this.aimHeld === 'skill2' ? (me.skill2CooldownTicks ?? 0) <= 0
+          : me.ultimateCooldownTicks <= 0 && me.level >= ULTIMATE_UNLOCK_LEVEL;
     }
-    ctx.restore();
-    ctx.globalAlpha = 1;
+    drawAim(ctx, v, me, ready, this.worldText, performance.now());
   }
 
   /**
@@ -5078,6 +5080,8 @@ export class GameRenderer {
       }
 
       if (player.id === localPlayerId) {
+        this.localHeroWX = wx + TILE_SIZE / 2; // [aim]
+        this.localHeroWY = wy + TILE_SIZE / 2;
         const z = this.camera.zoom;
         this.dbgLocal.x = ((sx + TILE_SIZE / 2 - this.logicalWidth / 2) * z + this.logicalWidth / 2) / this.logicalWidth;
         this.dbgLocal.y = ((sy + 4 - this.logicalHeight / 2) * z + this.logicalHeight / 2) / this.logicalHeight;
