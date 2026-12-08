@@ -53,6 +53,10 @@ okuyup React HUD commit'inden sonra eşzamanlı yerleşim zorluyordu (boss sahne
 `InputManager.pointerFx/Fy` ve nişan açısı her karede `getBoundingClientRect` yapıyordu (kalabalıkta ~32 ms/sn); kutu en çok
 `RECT_TTL_MS` (500) bir okunur. Kahraman pişirmesinin kırpması (`HeroSprites.trim`) bütün kareyi geri okuyordu (`getImageData`
 ~50 ms/sn); kutu iki tam yarılamayla 1/4 kopyada bulunur, bir hücre payla. Ölçüm sonrası üçü de profilden düştü.
+**Kuşatma kalabalığı** (`[perf]`, 10 Ara 2026, bench `horde` dalga 17 yatay telefon): `lightRoomAt` sis yeniden dökülürken her
+kahraman için ayrı dolgu yapıyordu; aynı dökümde zaten dolgulanmış karodan başlayan kahraman yeniden dolgulamaz (`roomFillRecast`),
+kendi süresi ~%6 → ~1,7 ms/sn. `WorldText` sayıları (hasar, kritik, vuruş, söz) tür başına tek referans boyda (`REF_PX` 48)
+dönüşümle ölçekleyerek çizer: font ayarlayıcısı her boy için dizeyi yeniden ayrıştırıyordu. Render p99 32 → ~20 ms.
 Bench adresi: `[clean-urls]` eski `name`i silerken `perf`/`quality`/`bots`'u da siliyordu, bench oyuna giremiyordu; artık yalnız `name` gider.
 
 ## Akıcılık (konum, kamera, yürüyüş)

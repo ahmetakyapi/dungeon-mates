@@ -612,6 +612,7 @@ export class GameRenderer {
   private roomFillQueue = new Int32Array(0);
   private roomFillMark = new Uint32Array(0);
   private roomFillGen = 0;
+  private roomFillRecast = 0;
 
   // Cache to track entity states for flash effects
   private readonly prevHp: Map<string, number> = new Map();
@@ -5717,6 +5718,9 @@ export class GameRenderer {
       }
     }
 
+    // [perf] A hero standing where an earlier hero's room fill already reached gets the same fill:
+    // skip it (Kuşatma: four heroes in one arena filled it four times per recast).
+    this.roomFillRecast = this.roomFillGen;
     // Reveal around players
     for (let i = 0; i < playersArr.length; i++) {
       const p = playersArr[i];
@@ -5758,6 +5762,7 @@ export class GameRenderer {
     const n = dw * dh;
     if (this.roomFillQueue.length < n) { this.roomFillQueue = new Int32Array(n); this.roomFillMark = new Uint32Array(n); }
     const q = this.roomFillQueue, mark = this.roomFillMark;
+    if (mark[py * dw + px] > this.roomFillRecast) return;
     const gen = ++this.roomFillGen;
     const x0 = Math.max(0, room.x - 1), y0 = Math.max(0, room.y - 1);
     const x1 = Math.min(dw - 1, room.x + room.width), y1 = Math.min(dh - 1, room.y + room.height);
@@ -5789,7 +5794,7 @@ export class GameRenderer {
         if (mark[j] === gen) continue;
         mark[j] = gen;
         // Diagonal steps only reveal walls (corners), never walk past them.
-        if (d >= 4) { const tt = tiles[ny][nx]; if (tt !== 'wall' && tt !== 'void') { mark[j] = gen - 1; continue; } }
+        if (d >= 4) { const tt = tiles[ny][nx]; if (tt !== 'wall' && tt !== 'void') { mark[j] = 0; continue; } }
         q[tail++] = j;
       }
     }

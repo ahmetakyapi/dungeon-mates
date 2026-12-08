@@ -76,6 +76,9 @@ const KEY_INK = '#efe8dc';
 const NUMBER_EDGE = '#0b0807';
 const CRIT_SHADOW = 'rgba(28,10,5,0.8)';
 const CHAIN_TONE = '#ffd59a';
+/** [font-cache] Reference size the number kinds are set in; the transform scales them to their px. */
+const REF_PX = 48;
+const SUB_REF_PX = Math.round(REF_PX * 0.55);
 
 export class WorldText {
   private n = 0;
@@ -265,41 +268,48 @@ export class WorldText {
       const cy = this.y[i] * ky + this.dy[i];
       const text = this.text[i];
       ctx.globalAlpha = this.alpha[i];
-      this.setFont(ctx, this.font(kind, px));
+      if (kind === TextKind.Tag || kind === TextKind.Prompt || kind === TextKind.Key) this.setFont(ctx, this.font(kind, px));
 
       switch (kind) {
         case TextKind.Tag: this.drawTag(ctx, i, cx, cy, px, dpr); break;
         case TextKind.Prompt: this.drawPrompt(ctx, i, cx, cy, px, dpr); break;
         case TextKind.Key: this.drawKey(ctx, text, cx, cy, px, dpr, this.color[i]); break;
         default: {
+          // [font-cache] Numbers come in many sizes (pop, merge, distance): one
+          // reference font per kind, scaled by the transform, so the font setter
+          // parses once per kind instead of once per size.
           const w = this.wOf[i];
           const x0 = Math.round(cx - w / 2);
           const y0 = Math.round(cy);
+          const k = px / REF_PX;
+          const inv = 1 / k;
+          this.setFont(ctx, this.font(kind, REF_PX));
+          ctx.setTransform(k, 0, 0, k, x0, y0);
           const heavy = kind === TextKind.Crit || kind === TextKind.Damage || kind === TextKind.Label;
           if (kind === TextKind.Crit) {
             // A dropped shadow under the outline: reads as another kind of number.
             ctx.fillStyle = CRIT_SHADOW;
-            ctx.fillText(text, x0 + px * 0.05, y0 + px * 0.07);
+            ctx.fillText(text, REF_PX * 0.05, REF_PX * 0.07);
           }
           // A thinner outline than the pixel face needed: the sans holds its shape.
-          ctx.lineWidth = Math.max(2, px * (heavy ? 0.17 : 0.2));
+          ctx.lineWidth = Math.max(2, px * (heavy ? 0.17 : 0.2)) * inv;
           const edge = this.edge[i];
           ctx.strokeStyle = edge === '#05060b' ? NUMBER_EDGE : edge;
-          ctx.strokeText(text, x0, y0);
+          ctx.strokeText(text, 0, 0);
           ctx.fillStyle = this.color[i];
-          ctx.fillText(text, x0, y0);
+          ctx.fillText(text, 0, 0);
           const sub = this.sub[i];
           if (sub) {
             // Chain tag ("x3") beside the number, smaller, in the Hits face.
-            const sp = Math.round(px * 0.55);
-            this.setFont(ctx, this.font(TextKind.Hits, sp));
-            const sx = x0 + w + Math.round(px * 0.18);
-            const sy = Math.round(y0 - px * 0.18);
-            ctx.lineWidth = Math.max(2, sp * 0.22);
+            this.setFont(ctx, this.font(TextKind.Hits, SUB_REF_PX));
+            const sx = w * inv + REF_PX * 0.18;
+            const sy = -REF_PX * 0.18;
+            ctx.lineWidth = Math.max(2, px * 0.55 * 0.22) * inv;
             ctx.strokeText(sub, sx, sy);
             ctx.fillStyle = CHAIN_TONE;
             ctx.fillText(sub, sx, sy);
           }
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
         }
       }
     }
