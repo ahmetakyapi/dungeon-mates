@@ -357,11 +357,23 @@ export class WorldText {
       if (cx < half) this.x[i] = half / kx;
       else if (cx > viewW - half) this.x[i] = (viewW - half) / kx;
     }
-    // 1. Name pills: lift above any pill already placed.
-    for (let i = 0; i < n; i++) {
-      if (this.kind[i] !== TextKind.Tag || this.skip[i]) continue;
+    // 1. Name pills: lift above any pill already placed. The local hero's pill
+    // first (it is queued last), so an ally's pill yields to it, not the reverse.
+    for (let k = 0; k < 2 * n; k++) {
+      const i = k < n ? k : k - n;
+      if (this.kind[i] !== TextKind.Tag || this.skip[i] || (this.flag[i] === 1) !== (k < n)) continue;
       const px = this.pxOf[i];
       const h = Math.round(px * 1.55);
+      if (this.flag[i] === 2) {
+        // [tag-yield] A quiet ally pill (party fight) that would sit on another pill
+        // is left out: lifted, it floated over the next hero's head. Its party-colour
+        // foot ring still says who it is.
+        const w = this.tagWidth(ctx, i, px);
+        const l = this.x[i] * kx - w / 2, t0 = this.y[i] * ky - h / 2;
+        if (this.hits(l, t0, l + w, t0 + h)) { this.skip[i] = 1; continue; }
+        this.place(l, t0, l + w, t0 + h);
+        continue;
+      }
       this.lift(i, this.tagWidth(ctx, i, px), h, kx, ky, h + gap, 6);
     }
     // 2. Ground item names: merge an identical name on the same spot, else stack.

@@ -5172,7 +5172,8 @@ export class GameRenderer {
       isLocal ? 'rgba(148,163,184,0.28)' : PARTY_TAG_EDGE[slot % PARTY_TAG_EDGE.length],
       1 - (1 - ALLY_TAG_QUIET_ALPHA) * q,
       level && level > 1 && q < 0.5 ? this.levelTag(level) : '',
-      isLocal ? 1 : 0,
+      // [tag-yield] 2: a quiet ally pill gives way instead of climbing onto the next hero.
+      isLocal ? 1 : q >= 0.5 ? 2 : 0,
     );
   }
   /** [camera-party] 0..1, eased: teammates' tags and bars quiet down while a party fights. */

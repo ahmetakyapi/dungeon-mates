@@ -231,7 +231,9 @@ uygun kopyayı seçer (tek adımda büyük küçültme bloklaşıyordu). Takım 
 halka (`PARTY_RING_COLORS`), ad etiketinin kenarı aynı renkte; yerel kahraman altın. Takım dövüşünde
 (`camera.partyFight`, yumuşatılmış `allyQuiet`) arkadaşların ad etiketi küçülür (WorldText alt sınırında kalır), solar
 (`ALLY_TAG_QUIET_*`) ve seviyesini bırakır, mana çubukları gizlenir; can çubuğu canı tam olan arkadaşta hiç çizilmez.
-Yerel kahramanınki değişmez.
+Yerel kahramanınki değişmez. Sessiz arkadaş etiketi başka bir etikete binecekse yukarı itilmez, o karede çizilmez
+(`[tag-yield]`, 10 Ara 2026: itilen etiket yandaki kahramanın başına oturuyordu; ayaktaki parti halkası kimliği taşır);
+etiketler arasında önce yerel kahramanınki yerleşir.
 Pişirmede sol üstten sıcak kenar ışığı (`RIM_COLOR`) ve biraz daha parlak/doygun filtre (`ART_FILTER`): boyama
 canavarlar parlak vektör kahramanlarla aynı dünyada durur; ortam ışığı (`AMBIENT_BY_ACT` / `_BOSS` / `_DARKNESS`) iki kademe
 açık, kahramanın taşıdığı ışık `HERO_LIGHT_R` (102 px; Karanlık'ta 62) — yatay telefonda yalnız küçük bir aydınlık daire
