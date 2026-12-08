@@ -45,6 +45,17 @@ koyu, küçük yeşil onay (`cleared`); boss odası ve merdiven kendi rozetleriy
 zeminde nokta dizisi; köşe penceresinin kenar oku rehberin hedefine (oda → boss kapısı → bütün odalar bitince merdiven; eskiden
 merdiven görülür görülmez, odalar bitmeden merdiveni gösteriyordu). M penceresinde "Yön İşaretleri" anahtarı ve "Temizlenmemiş
 Oda / Temizlenen Oda / Sıradaki Hedefe Yol" açıklamaları. Köşe kutusu her ~0,8 sn `hudBand.map`'e yazılır.
+**Görünüş** (8 Ara 2026, sahibi: "minimap çok daha görsel ve premium olsun"): koyu parşömene mürekkeple çizilmiş kâşif haritası.
+Odalar karo karo değil, "karo iskeleti" (karo merkezleri komşularına bağlanır, yuvarlak uçla geniş çizilir; 2×2 bloklar ve tek basamaklı
+çaprazlar kapatılır) ile yumuşak köşeli şekil: mürekkep kenar + gölge, içte ince açık kenar, durum tonunda üstten aydınlık degrade
+(bulunduğun oda açık parşömen, temizlenmemiş kor-kırmızı, boss koyu kırmızı ve büyük mühür, özel oda kategorisinin renginde, temiz
+oda sakin, görülüp girilmeyen kâğıda solmuş + kesikli çerçeve). Koridorlar daha dar mürekkep yol, kapı ağzında odanın çizgisini açar;
+oda ve koridorun çevresinde taramalı kaya bandı; kapılar pirinç çizgi; lav/su parlak çekirdekli havuz; hepsinin üstünde kâğıt
+dokusu. Rozetler mum mühür (mürekkep halka, pirinç halka, kubbeli renk diski; `icons.ts` → `drawBadge` boyut/durum başına pişirilmiş
+tuval, açıklamadaki SVG `MapBadge` aynı). Her karede: önbellekli kâğıt zemin + ince harita çizgileri, kahramanın çevresinde kor ışığı,
+gidilmemiş geçitlerde parlayan kor, temizlenmemiş odada nabız atan köşe parantezleri, rehber rotası noktalı mürekkep iz, takım beyaz
+halkalı parlayan iğne, yerel kahraman bakış konisi + ok. Kare yolunda ayırma yok (gradyan/desen/sprite önbellekte); statik katman
+`model.version` ile önbellekte (masaüstü katman ~1-9 ms, yalnız sürüm değişince).
 
 Takım kararları (`CoopDock`) ve bekleyen kart seçimi çipi (`BuildPickChip`) sol sütunda: `.claude/rules/coop.md`.
 

@@ -7,7 +7,7 @@ import { floorHeading } from '@/lib/floor-label';
 import { useHudWindow } from '@/lib/hud-windows';
 import { MinimapModel, MinimapView, MAP_COLORS } from '@/game/minimap/MinimapModel';
 import { GLYPHS } from '@/game/minimap/glyphs';
-import { MAP_ICONS, glyphFor, iconColor, iconLabel, roomMark } from '@/game/minimap/icons';
+import { MAP_ICONS, SEAL, glyphFor, iconColor, iconLabel, roomMark, shade } from '@/game/minimap/icons';
 import { Button, KeyHint, Modal, Panel, Icon, SkillIcon } from '../ui';
 import { guideEnabled, onGuideEnabled, setGuideEnabled } from '@/game/guide-state';
 import { hudBand } from '@/game/renderer/hudBand';
@@ -21,25 +21,39 @@ import { useKeyLabel } from '@/hooks/useKeyBinding';
  */
 const TICK_MS = 50;
 
-/** The same badge the canvas draws, as SVG, for the legend. */
+/** The same seal the canvas draws (icons.ts → drawBadge), as SVG, for the legend. */
 function MapBadge({ icon, done = false, size = 20 }: { icon: string; done?: boolean; size?: number }) {
   const def = MAP_ICONS[icon];
   const glyph = glyphFor(icon);
-  const color = done ? '#5b5f6e' : iconColor(icon);
+  const color = done ? SEAL.spent : iconColor(icon);
+  const ink = done ? SEAL.spentInk : SEAL.ink;
+  const uid = useId().replace(/:/g, '');
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="gu-icon">
-      <circle cx="12" cy="12" r="11.5" fill="#05060b" />
-      <circle cx="12" cy="12" r="9.6" fill={color} />
+      <defs>
+        <linearGradient id={`${uid}r`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={done ? SEAL.spentHi : SEAL.brassHi} />
+          <stop offset="1" stopColor={done ? SEAL.spentLo : SEAL.brassLo} />
+        </linearGradient>
+        <radialGradient id={`${uid}d`} cx="0.36" cy="0.32" r="0.75">
+          <stop offset="0" stopColor={shade(color, 0.42)} />
+          <stop offset="0.55" stopColor={color} />
+          <stop offset="1" stopColor={shade(color, -0.3)} />
+        </radialGradient>
+      </defs>
+      <circle cx="12" cy="12" r="11.6" fill={SEAL.rim} />
+      <circle cx="12" cy="12" r="10.5" fill={`url(#${uid}r)`} />
+      <circle cx="12" cy="12" r="8.8" fill={`url(#${uid}d)`} />
       {glyph ? (
-        <g transform="translate(5.9 5.9) scale(1.74)" fill="#11131c">
+        <g transform="translate(6.4 6.4) scale(1.6)" fill={ink}>
           {GLYPHS[glyph].map((row, y) => Array.from(row).map((ch, x) => (ch === 'X' ? <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} /> : null)))}
         </g>
       ) : (
         <path
           d={(def ?? MAP_ICONS.generic).d}
-          fill="#11131c"
+          fill={ink}
           fillRule={def?.evenOdd ? 'evenodd' : 'nonzero'}
-          transform="translate(3.6 3.6) scale(0.7)"
+          transform="translate(4.8 4.8) scale(0.6)"
         />
       )}
     </svg>
@@ -58,8 +72,12 @@ function LegendRow({ swatch, children }: { swatch: ReactNode; children: ReactNod
 const Disc = ({ color, ring }: { color: string; ring?: boolean }) => (
   <span className="block rounded-full" style={{ width: ring ? 12 : 10, height: ring ? 12 : 10, background: color, boxShadow: ring ? '0 0 0 2px #fff, 0 0 0 4px #05060b' : '0 0 0 2px #05060b' }} />
 );
+/** A room as the chart draws it: an inked, rounded wash (or a dashed outline). */
 const Tile = ({ color, dashed }: { color: string; dashed?: boolean }) => (
-  <span className="block h-3.5 w-4" style={dashed ? { border: `1.5px dashed ${color}` } : { background: color, boxShadow: '0 0 0 1.5px #c9c0a8' }} />
+  <span
+    className="block h-3.5 w-4 rounded-[4px]"
+    style={dashed ? { border: `1.5px dashed ${color}` } : { background: `linear-gradient(180deg, ${color}, color-mix(in srgb, ${color} 70%, #000))`, boxShadow: `inset 0 0 0 1px rgba(255,233,192,0.25), 0 0 0 1.5px ${MAP_COLORS.ink}` }}
+  />
 );
 
 type Legend = {
@@ -305,7 +323,7 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
 
               <h3 className="gu-mapdlg-legend-title">Durum</h3>
               <ul className="gu-legend">
-                <LegendRow swatch={<Tile color="#a39e93" />}>Bulunduğun Oda</LegendRow>
+                <LegendRow swatch={<Tile color={MAP_COLORS.here} />}>Bulunduğun Oda</LegendRow>
                 {legend?.uncleared && <LegendRow swatch={<MapBadge icon="uncleared" />}>Temizlenmemiş Oda</LegendRow>}
                 {legend?.clearedSeen && <LegendRow swatch={<MapBadge icon="cleared" size={16} />}>Temizlenen Oda</LegendRow>}
                 {guideOn && (

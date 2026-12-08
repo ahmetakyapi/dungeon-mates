@@ -4,7 +4,8 @@ import {
   T_CHEST, T_DOOR, T_DOOR_LOCKED, T_DOOR_SEALED, T_FLOOR, T_LAVA, T_STAIRS, T_VOID, T_WALL, T_WATER,
   VISION_RADIUS, VISION_RADIUS_DARKNESS, revealFrom,
 } from './sight';
-import { drawBadge, iconColor, roomMark } from './icons';
+import { drawBadge, iconColor, roomMark, shade } from './icons';
+import { uiFont } from '../uiFont';
 import { GUIDE_BOSS, GUIDE_NONE, GUIDE_ROOM, GUIDE_STAIRS, guideEnabled, guideState } from '../guide-state';
 
 /**
@@ -16,8 +17,11 @@ import { GUIDE_BOSS, GUIDE_NONE, GUIDE_ROOM, GUIDE_STAIRS, guideEnabled, guideSt
  * anything the map shows has changed.
  *
  * MinimapView paints a model onto one canvas at the screen's own density:
- *   - a static layer (rooms, corridors, walls, doors, badges) redrawn only when
- *     the model's version moves,
+ *   - a static layer redrawn only when the model's version moves: an
+ *     explorer's chart inked on dark parchment — rooms as rounded ink-outlined
+ *     washes (tone per state), narrower inked corridors that open into the
+ *     doorways, hatched rock around both, brass door ticks, wax seals,
+ *   - a cached paper background (warm centre, grain) under fine chart lines,
  *   - a sight layer (one pixel per tile, scaled up smooth) that lights what the
  *     party sees now,
  *   - a cheap marker pass on top: monsters in sight, party, frontier, and, in
@@ -42,9 +46,26 @@ const DANGER = '#e5484d';
 const DANGER_SAFE = '#fb923c';
 const EMBER = '#ff9a4a';
 const EMBER_HI = '#ffd9a0';
-const SLATE = '#8a93b3';
+/** Chart inks and washes (an explorer's chart on dark parchment). */
+const INK = '#0b0705';
+const PARCH = '#6a5840';
+const HERE = '#c2a571';
+const EMBER_ROOM = '#a8452f';
+const EMBER_ROOM_SAFE = '#ae6a2a';
+const BOSS = '#8e1d26';
+const BOSS_SAFE = '#a2541a';
+const DOOR = '#d9ad62';
+const DOOR_LOCKED = '#f2c14e';
+const LAVA = '#8f3517';
+const LAVA_HI = '#d9662a';
+const WATER = '#285f9c';
+const WATER_HI = '#4a8ccc';
+/** Region code for corridor and doorway tiles (rooms use index + 1). */
+const CORR = 1000;
 
 const isSolid = (c: number): boolean => c === T_WALL || c === T_VOID;
+/** A wall, or another door tile of the same doorway. */
+const blocksPassage = (c: number): boolean => isSolid(c) || c === T_DOOR || c === T_DOOR_LOCKED || c === T_DOOR_SEALED;
 
 function hexToRgb(h: string): number {
   return parseInt(h.slice(1, 7), 16);
@@ -336,95 +357,223 @@ export class MinimapModel {
 
   /**
    * Paint the static layer at `S` device px per tile. Called only when the
-   * version moved. `dpr` scales line widths and badges.
+   * version moved. `dpr` scales line widths and seals.
+   *
+   * The look is an explorer's chart inked on dark parchment: every region
+   * (a room, the corridors, a lava pool) is drawn as a "tile skeleton" (each
+   * tile's centre joined to its neighbours) stroked wide with round caps and
+   * joins, so shapes come out as clean ink outlines with softened corners
+   * instead of tile pixels. The 2×2 tile blocks fully inside a region are
+   * filled as squares to close the skeleton's gaps.
    */
   renderLayer(ctx: CanvasRenderingContext2D, S: number, dpr: number, state: GameState, colorSafe: boolean): void {
     const { dw, dh, codes, seen, roomAt } = this;
     const theme = floorTheme(state.dungeon.currentFloor);
     const rooms = state.dungeon.rooms;
     const danger = colorSafe ? DANGER_SAFE : DANGER;
+    const n = rooms.length < MAX_ROOMS ? rooms.length : MAX_ROOMS;
     ctx.clearRect(0, 0, dw * S, dh * S);
 
-    // Ground colours: the floor's own stone pulled toward a cool slate so the
-    // map reads the same on every floor. The room you stand in is lit, a room
-    // still holding monsters leans red, a room with something to offer leans
-    // to its own colour.
-    const base = mix(theme.floor[2], SLATE, 0.3);
-    const corridor = mix(theme.floor[1], SLATE, 0.24);
-    const n = rooms.length < MAX_ROOMS ? rooms.length : MAX_ROOMS;
-    const fills = this.fills;
+    // Region per seen walkable tile: room index + 1, CORR in corridors and doorways.
+    if (this.region.length !== dw * dh) {
+      this.region = new Int16Array(dw * dh);
+      this.liquid = new Uint8Array(dw * dh);
+    }
+    const region = this.region;
+    const liquid = this.liquid;
+    region.fill(0);
+    liquid.fill(0);
+    for (let i = 0; i < region.length; i++) {
+      if (seen[i] === 0) continue;
+      const c = codes[i];
+      if (isSolid(c)) continue;
+      const r = roomAt[i];
+      region[i] = r >= 0 && r < n ? r + 1 : CORR;
+      if (c === T_LAVA) liquid[i] = 1;
+      else if (c === T_WATER) liquid[i] = 2;
+    }
+
+    // Room tones: parchment, warmed by the floor's own stone. The room you
+    // stand in is lit, a room still holding monsters is ember-red, the boss
+    // room deep red, a room with something to offer leans to its own colour.
+    const parch = mix(PARCH, theme.floor[2], 0.12);
+    const tones = this.tones;
     for (let i = 0; i < n; i++) {
       const r = rooms[i];
       const mk = roomMark(r);
-      let fill = base;
-      if (i === this.hereRoom) fill = mix(theme.floor[3], '#ffe2b0', 0.34);
-      else if (r.isBossRoom && !r.cleared) fill = mix(base, danger, 0.42);
-      else if (mk && mk.key !== 'start' && !mk.done) fill = mix(base, iconColor(mk.key), 0.3);
+      const glimpsed = this.roomVisited[i] === 0;
+      let tone: string;
+      if (i === this.hereRoom) tone = HERE;
+      else if (r.isBossRoom && !r.cleared) tone = colorSafe ? BOSS_SAFE : BOSS;
+      else if (mk && mk.key !== 'start' && !mk.done) tone = mix(parch, iconColor(mk.key), 0.46);
       // [guide] Still to clear: a clear ember-red; cleared and walked: calm and dim.
-      else if (!r.cleared && !r.isStartRoom) fill = mix(base, danger, 0.44);
-      else if (this.roomVisited[i] === 0) fill = mix(base, BG, 0.25);
-      else if (!r.isStartRoom) fill = mix(base, BG, 0.34);
-      fills[i] = fill;
+      else if (!r.cleared && !r.isStartRoom) tone = colorSafe ? EMBER_ROOM_SAFE : EMBER_ROOM;
+      else if (r.isStartRoom) tone = mix(parch, '#8fa3c0', 0.16);
+      else tone = mix(parch, BG, 0.2);
+      // Glimpsed, never walked into: the same tone, faded into the paper.
+      tones[i] = glimpsed && i !== this.hereRoom ? mix(tone, BG, 0.42) : tone;
     }
 
-    // 1 — rooms glimpsed but not walked into: their full outline, dashed.
-    const dash = Math.max(2, Math.round(S * 0.6));
+    const w = S * 0.92;
+    const ink = Math.max(1, 0.85 * dpr, S * 0.07);
+    const cw = S * 0.62;
     ctx.save();
-    ctx.lineWidth = Math.max(1, Math.round(dpr));
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 0 — hatching: short diagonal pen strokes in a band around every room
+    // and passage, the old cartographer's way of drawing solid rock.
+    const hatch = this.hatchPattern(ctx, dpr);
+    if (hatch) {
+      const band = Math.max(3 * dpr, S * 0.75);
+      ctx.strokeStyle = hatch;
+      ctx.lineWidth = w + band * 2;
+      for (let k = 0; k < n; k++) {
+        if (this.roomSeen[k] === 0) continue;
+        ctx.beginPath();
+        this.skeleton(ctx, rooms[k].x, rooms[k].y, rooms[k].x + rooms[k].width, rooms[k].y + rooms[k].height, k + 1, S);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      this.corridorSkeleton(ctx, S);
+      ctx.lineWidth = cw + band * 2;
+      ctx.stroke();
+    }
+
+    // 1 — room outlines in ink, with a soft shadow on the paper.
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 3 * dpr;
+    ctx.shadowOffsetY = dpr;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = w + ink * 2;
+    for (let k = 0; k < n; k++) {
+      if (this.roomSeen[k] === 0) continue;
+      ctx.beginPath();
+      this.skeleton(ctx, rooms[k].x, rooms[k].y, rooms[k].x + rooms[k].width, rooms[k].y + rooms[k].height, k + 1, S);
+      ctx.stroke();
+    }
+
+    // 2 — corridors: a narrower inked path that runs into each doorway, so
+    // the room's outline opens where a passage meets it.
+    const corridor = mix(parch, BG, 0.3);
+    ctx.beginPath();
+    this.corridorSkeleton(ctx, S);
+    ctx.lineWidth = cw + ink * 2;
+    ctx.stroke();
+    ctx.shadowColor = 'rgba(0,0,0,0)';
+    ctx.strokeStyle = mix(corridor, '#ffe9c0', 0.16);
+    ctx.lineWidth = cw;
+    ctx.stroke();
+    ctx.strokeStyle = corridor;
+    ctx.lineWidth = cw - Math.max(0.8, 0.75 * dpr) * 2;
+    ctx.stroke();
+    ctx.fillStyle = corridor;
+    ctx.beginPath();
+    this.corridorBlocks(ctx, S);
+    ctx.fill();
+
+    // 3 — room floors: a faint light edge inside the ink, then the tone as a
+    // top-lit gradient.
+    const hi = Math.max(0.8, 0.75 * dpr);
+    for (let k = 0; k < n; k++) {
+      if (this.roomSeen[k] === 0) continue;
+      const r = rooms[k];
+      const tone = tones[k];
+      ctx.beginPath();
+      this.skeleton(ctx, r.x, r.y, r.x + r.width, r.y + r.height, k + 1, S);
+      ctx.strokeStyle = mix(tone, '#ffe9c0', 0.28);
+      ctx.lineWidth = w;
+      ctx.stroke();
+      const g = ctx.createLinearGradient(0, r.y * S, 0, (r.y + r.height) * S);
+      g.addColorStop(0, shade(tone, 0.06));
+      g.addColorStop(1, shade(tone, -0.26));
+      ctx.strokeStyle = g;
+      ctx.lineWidth = w - hi * 2;
+      ctx.stroke();
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      this.blocks(ctx, r.x, r.y, r.x + r.width, r.y + r.height, k + 1, S);
+      ctx.fill();
+    }
+
+    // 4 — lava and water as pools with a brighter core.
+    for (let kind = 1; kind <= 2; kind++) {
+      if (kind === 1 ? !this.hasLava : !this.hasWater) continue;
+      const base = kind === 1 ? LAVA : WATER;
+      ctx.beginPath();
+      this.liquidSkeleton(ctx, kind, S);
+      ctx.strokeStyle = base;
+      ctx.lineWidth = S * 0.9;
+      ctx.stroke();
+      ctx.strokeStyle = kind === 1 ? LAVA_HI : WATER_HI;
+      ctx.lineWidth = S * 0.24;
+      ctx.stroke();
+      ctx.fillStyle = base;
+      ctx.beginPath();
+      this.liquidBlocks(ctx, kind, S);
+      ctx.fill();
+    }
+
+    // 5 — paper grain over everything inked, so fills read as wash on paper.
+    const grain = grainPattern(ctx);
+    if (grain) {
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = grain;
+      ctx.fillRect(0, 0, dw * S, dh * S);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    // 6 — rooms glimpsed but not walked into: their full outline, dashed.
+    const dash = Math.max(2, Math.round(S * 0.55));
+    ctx.lineWidth = Math.max(1, dpr);
     ctx.setLineDash(this.dashFor(dash));
-    ctx.strokeStyle = 'rgba(214,204,182,0.42)';
-    ctx.fillStyle = 'rgba(214,204,182,0.05)';
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = 'rgba(232,214,178,0.5)';
     for (let i = 0; i < n; i++) {
       if (this.roomSeen[i] === 0 || this.roomVisited[i] === 1) continue;
       const r = rooms[i];
-      const o = ctx.lineWidth / 2;
-      ctx.fillRect(r.x * S, r.y * S, r.width * S, r.height * S);
-      ctx.strokeRect(r.x * S + o, r.y * S + o, r.width * S - o * 2, r.height * S - o * 2);
+      const o = S * 0.06;
+      ctx.beginPath();
+      roundRectPath(ctx, r.x * S + o, r.y * S + o, r.width * S - o * 2, r.height * S - o * 2, Math.min(S * 0.9, 6 * dpr));
+      ctx.stroke();
     }
-    ctx.restore();
+    ctx.setLineDash(NO_DASH);
+    ctx.lineCap = 'round';
 
-    // 2 — ground
-    let last = '';
-    for (let y = 0; y < dh; y++) {
-      for (let x = 0; x < dw; x++) {
-        const i = y * dw + x;
-        if (seen[i] === 0) continue;
-        const c = codes[i];
-        if (isSolid(c)) continue;
-        const r = roomAt[i];
-        let color: string;
-        if (c === T_LAVA) color = '#c9521f';
-        else if (c === T_WATER) color = '#2f6fb5';
-        else color = r >= 0 && r < n ? fills[r] : corridor;
-        if (color !== last) { ctx.fillStyle = color; last = color; }
-        ctx.fillRect(x * S, y * S, S, S);
-      }
-    }
-
-    // 3 — walls: a crisp lighter rim around everything walkable, a dark shadow outside it.
-    const t = Math.max(1, Math.round(S * 0.2));
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    this.rim(ctx, S, t * 2, t);
-    ctx.fillStyle = mix(theme.wall[3], '#e8e0cc', 0.28);
-    this.rim(ctx, S, t, 0);
-
-    // 4 — doors: a bar across the passage, in the door's colour.
-    const bar = Math.max(2, Math.round(S * 0.38));
+    // 7 — doors: a brass tick across the passage, ink under it.
+    const bar = Math.max(1.4 * dpr, S * 0.3);
     for (let y = 0; y < dh; y++) {
       for (let x = 0; x < dw; x++) {
         const i = y * dw + x;
         const c = codes[i];
         if (seen[i] === 0 || (c !== T_DOOR && c !== T_DOOR_LOCKED && c !== T_DOOR_SEALED)) continue;
-        ctx.fillStyle = c === T_DOOR ? '#c49a5c' : c === T_DOOR_LOCKED ? '#f2b83c' : danger;
-        const vertical = y > 0 && y < dh - 1 && !isSolid(codes[i - dw]) && !isSolid(codes[i + dw]);
-        const px = x * S;
-        const py = y * S;
-        if (vertical) ctx.fillRect(px, py + ((S - bar) >> 1), S, bar);
-        else ctx.fillRect(px + ((S - bar) >> 1), py, bar, S);
+        // A doorway is several door tiles wide: the passage runs across the
+        // line of door tiles, so the tick lies along it and the ticks join
+        // into one brass bar.
+        const up = y > 0 ? codes[i - dw] : T_WALL;
+        const down = y < dh - 1 ? codes[i + dw] : T_WALL;
+        const left = x > 0 ? codes[i - 1] : T_WALL;
+        const right = x < dw - 1 ? codes[i + 1] : T_WALL;
+        const sideways = blocksPassage(up) && blocksPassage(down) && !blocksPassage(left) && !blocksPassage(right);
+        const upright = blocksPassage(left) && blocksPassage(right) && !blocksPassage(up) && !blocksPassage(down);
+        // Passage runs up–down: the tick lies left–right.
+        const vertical = upright || (!sideways && !isSolid(up) && !isSolid(down));
+        const cx = x * S + S / 2;
+        const cy = y * S + S / 2;
+        const h = S * 0.5;
+        ctx.beginPath();
+        if (vertical) { ctx.moveTo(cx - h, cy); ctx.lineTo(cx + h, cy); } else { ctx.moveTo(cx, cy - h); ctx.lineTo(cx, cy + h); }
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = bar + ink * 2;
+        ctx.stroke();
+        ctx.strokeStyle = c === T_DOOR ? DOOR : c === T_DOOR_LOCKED ? DOOR_LOCKED : danger;
+        ctx.lineWidth = bar;
+        ctx.stroke();
       }
     }
+    ctx.restore();
 
-    // 5 — badges: landmarks on their tile, room marks at the room centre.
+    // 8 — seals: landmarks on their tile, room marks at the room centre.
     const br = Math.max(4, Math.round(S * 0.95), Math.round(4.6 * dpr));
     for (let f = 0; f < this.featureCount; f++) {
       const i = this.features[f];
@@ -475,19 +624,40 @@ export class MinimapModel {
       const cy = (r.y + r.height / 2) * S;
       const mk = roomMark(r);
       if (mk && !(mk.key === 'start' && i === this.hereRoom)) {
-        drawBadge(ctx, mk.key, cx, cy, badgeR, mk.done,
+        const big = mk.key === 'boss' && !mk.done;
+        drawBadge(ctx, mk.key, cx, cy, big ? Math.round(badgeR * 1.18) : badgeR, mk.done,
           mk.key === 'boss' && colorSafe && !mk.done ? DANGER_SAFE : undefined);
       } else if (!r.cleared && !r.isStartRoom && i !== this.hereRoom) {
-        // [guide] Claw-mark badge; the live count (when known) in a bubble on its shoulder.
+        // [guide] Claw-mark seal; the live count (when known) in a bubble on its shoulder.
         drawBadge(ctx, 'uncleared', cx, cy, badgeR, false, colorSafe ? DANGER_SAFE : undefined);
-        if (this.roomAlive[i] > 0) this.countPill(ctx, this.roomAlive[i], cx + badgeR * 0.95, cy - badgeR * 0.95, Math.max(3, br * 0.62), danger);
+        if (this.roomAlive[i] > 0) this.countPill(ctx, this.roomAlive[i], cx + badgeR * 0.95, cy - badgeR * 0.95, Math.max(3, br * 0.62), danger, dpr);
       } else if (r.cleared && !r.isStartRoom && this.roomVisited[i] === 1 && i !== this.hereRoom) {
         drawBadge(ctx, 'cleared', cx, cy, Math.max(3, Math.round(br * 0.78)), false);
       }
     }
   }
 
-  private readonly fills: string[] = new Array(MAX_ROOMS).fill('');
+  /** Diagonal pen hatching on a transparent tile; static layer only. */
+  private hatchPattern(ctx: CanvasRenderingContext2D, dpr: number): CanvasPattern | null {
+    if (typeof document === 'undefined') return null;
+    const p = Math.max(4, Math.round(4.5 * dpr));
+    const c = document.createElement('canvas');
+    c.width = p; c.height = p;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    g.strokeStyle = 'rgba(214,176,112,0.3)';
+    g.lineWidth = Math.max(1, 0.8 * dpr);
+    g.beginPath();
+    g.moveTo(-1, p + 1); g.lineTo(p + 1, -1);
+    g.moveTo(-1, 1); g.lineTo(1, -1);
+    g.moveTo(p - 1, p + 1); g.lineTo(p + 1, p - 1);
+    g.stroke();
+    return ctx.createPattern(c, 'repeat');
+  }
+
+  private region = new Int16Array(0);
+  private liquid = new Uint8Array(0);
+  private readonly tones: string[] = new Array(MAX_ROOMS).fill('');
   private readonly dashes = new Map<number, number[]>();
   private dashFor(len: number): number[] {
     let d = this.dashes.get(len);
@@ -495,56 +665,200 @@ export class MinimapModel {
     return d;
   }
 
-  /** Outline every walkable seen tile's solid sides, `t` thick, pushed `off` outward. */
-  private rim(ctx: CanvasRenderingContext2D, S: number, t: number, off: number): void {
-    const { dw, dh, codes, seen } = this;
+  /**
+   * Add region `id`'s skeleton within [x0, x1) × [y0, y1) to the path: each
+   * tile's centre joined to its right and lower neighbours in the region; a
+   * tile with no neighbour at all becomes a dot.
+   */
+  private skeleton(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, id: number, S: number): void {
+    const { dw, dh, region } = this;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > dw) x1 = dw;
+    if (y1 > dh) y1 = dh;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = y * dw + x;
+        if (region[i] !== id) continue;
+        const cx = x * S + S / 2;
+        const cy = y * S + S / 2;
+        const right = x + 1 < dw && region[i + 1] === id;
+        const down = y + 1 < dh && region[i + dw] === id;
+        if (right) { ctx.moveTo(cx, cy); ctx.lineTo(cx + S, cy); }
+        if (down) { ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + S); }
+        // Stepped edges (octagons, caves): join diagonal neighbours across a
+        // single step so a staircase of tiles reads as one slanted wall.
+        if (y + 1 < dh) {
+          if (x + 1 < dw && region[i + dw + 1] === id && right !== down) { ctx.moveTo(cx, cy); ctx.lineTo(cx + S, cy + S); }
+          if (x > 0 && region[i + dw - 1] === id && (region[i - 1] === id) !== down) { ctx.moveTo(cx, cy); ctx.lineTo(cx - S, cy + S); }
+        }
+        if (!right && !down && !(x > 0 && region[i - 1] === id) && !(y > 0 && region[i - dw] === id)) {
+          ctx.moveTo(cx, cy); ctx.lineTo(cx + 0.01, cy);
+        }
+      }
+    }
+  }
+
+  /** The squares between four tile centres that are all in region `id`. */
+  private blocks(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, id: number, S: number): void {
+    const { dw, dh, region } = this;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > dw - 1) x1 = dw - 1;
+    if (y1 > dh - 1) y1 = dh - 1;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = y * dw + x;
+        const a = region[i] === id, b = region[i + 1] === id, c = region[i + dw] === id, d = region[i + dw + 1] === id;
+        const x0 = x * S + S / 2, y0 = y * S + S / 2;
+        if (a && b && c && d) { ctx.rect(x0, y0, S, S); continue; }
+        // Three of four: the triangle a diagonal join closes (see skeleton).
+        if (!a && b && c && d) { ctx.moveTo(x0 + S, y0); ctx.lineTo(x0 + S, y0 + S); ctx.lineTo(x0, y0 + S); ctx.closePath(); }
+        else if (a && !b && c && d) { ctx.moveTo(x0, y0); ctx.lineTo(x0 + S, y0 + S); ctx.lineTo(x0, y0 + S); ctx.closePath(); }
+        else if (a && b && !c && d) { ctx.moveTo(x0, y0); ctx.lineTo(x0 + S, y0); ctx.lineTo(x0 + S, y0 + S); ctx.closePath(); }
+        else if (a && b && c && !d) { ctx.moveTo(x0, y0); ctx.lineTo(x0 + S, y0); ctx.lineTo(x0, y0 + S); ctx.closePath(); }
+      }
+    }
+  }
+
+  /** Corridor skeleton, joined into the rooms it touches. */
+  private corridorSkeleton(ctx: CanvasRenderingContext2D, S: number): void {
+    const { dw, dh, region } = this;
     for (let y = 0; y < dh; y++) {
       for (let x = 0; x < dw; x++) {
         const i = y * dw + x;
-        if (seen[i] === 0 || isSolid(codes[i])) continue;
-        const up = y === 0 || isSolid(codes[i - dw]);
-        const down = y === dh - 1 || isSolid(codes[i + dw]);
-        const left = x === 0 || isSolid(codes[i - 1]);
-        const right = x === dw - 1 || isSolid(codes[i + 1]);
-        const px = x * S;
-        const py = y * S;
-        if (up) ctx.fillRect(px - (left ? t : 0), py - t + off, S + (left ? t : 0) + (right ? t : 0), t);
-        if (down) ctx.fillRect(px - (left ? t : 0), py + S - off, S + (left ? t : 0) + (right ? t : 0), t);
-        if (left) ctx.fillRect(px - t + off, py, t, S);
-        if (right) ctx.fillRect(px + S - off, py, t, S);
-        // Outer corners where two walkable tiles meet diagonally around a wall.
-        if (!up && !left && y > 0 && x > 0 && isSolid(codes[i - dw - 1])) ctx.fillRect(px - t + off, py - t + off, t, t);
-        if (!up && !right && y > 0 && x < dw - 1 && isSolid(codes[i - dw + 1])) ctx.fillRect(px + S - off, py - t + off, t, t);
-        if (!down && !left && y < dh - 1 && x > 0 && isSolid(codes[i + dw - 1])) ctx.fillRect(px - t + off, py + S - off, t, t);
-        if (!down && !right && y < dh - 1 && x < dw - 1 && isSolid(codes[i + dw + 1])) ctx.fillRect(px + S - off, py + S - off, t, t);
+        if (region[i] !== CORR) continue;
+        const cx = x * S + S / 2;
+        const cy = y * S + S / 2;
+        let any = false;
+        if (x + 1 < dw && region[i + 1] !== 0) { ctx.moveTo(cx, cy); ctx.lineTo(cx + S, cy); any = true; }
+        if (y + 1 < dh && region[i + dw] !== 0) { ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + S); any = true; }
+        const l = x > 0 ? region[i - 1] : 0;
+        const u = y > 0 ? region[i - dw] : 0;
+        // Winding tunnels: join diagonal steps, as in skeleton().
+        if (y + 1 < dh) {
+          const r0 = x + 1 < dw && region[i + 1] !== 0;
+          const d0 = region[i + dw] !== 0;
+          if (x + 1 < dw && region[i + dw + 1] === CORR && r0 !== d0) { ctx.moveTo(cx, cy); ctx.lineTo(cx + S, cy + S); }
+          if (x > 0 && region[i + dw - 1] === CORR && (l !== 0) !== d0) { ctx.moveTo(cx, cy); ctx.lineTo(cx - S, cy + S); }
+        }
+        if (l !== 0 && l !== CORR) { ctx.moveTo(cx, cy); ctx.lineTo(cx - S, cy); }
+        if (u !== 0 && u !== CORR) { ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - S); }
+        if (!any && l === 0 && u === 0) { ctx.moveTo(cx, cy); ctx.lineTo(cx + 0.01, cy); }
+      }
+    }
+  }
+
+  /** Corridor blocks: walkable 2×2 squares with at least one corridor tile. */
+  private corridorBlocks(ctx: CanvasRenderingContext2D, S: number): void {
+    const { dw, dh, region } = this;
+    for (let y = 0; y < dh - 1; y++) {
+      for (let x = 0; x < dw - 1; x++) {
+        const i = y * dw + x;
+        const a = region[i], b = region[i + 1], c = region[i + dw], d = region[i + dw + 1];
+        if (a !== CORR && b !== CORR && c !== CORR && d !== CORR) continue;
+        const x0 = x * S + S / 2, y0 = y * S + S / 2;
+        if (a !== 0 && b !== 0 && c !== 0 && d !== 0) { ctx.rect(x0, y0, S, S); continue; }
+        // Three walkable corners: the triangle a diagonal join closes.
+        if (a === 0 && b !== 0 && c !== 0 && d !== 0) { ctx.moveTo(x0 + S, y0); ctx.lineTo(x0 + S, y0 + S); ctx.lineTo(x0, y0 + S); ctx.closePath(); }
+        else if (a !== 0 && b === 0 && c !== 0 && d !== 0) { ctx.moveTo(x0, y0); ctx.lineTo(x0 + S, y0 + S); ctx.lineTo(x0, y0 + S); ctx.closePath(); }
+        else if (a !== 0 && b !== 0 && c === 0 && d !== 0) { ctx.moveTo(x0, y0); ctx.lineTo(x0 + S, y0); ctx.lineTo(x0 + S, y0 + S); ctx.closePath(); }
+        else if (a !== 0 && b !== 0 && c !== 0 && d === 0) { ctx.moveTo(x0, y0); ctx.lineTo(x0 + S, y0); ctx.lineTo(x0, y0 + S); ctx.closePath(); }
+      }
+    }
+  }
+
+  private liquidSkeleton(ctx: CanvasRenderingContext2D, kind: number, S: number): void {
+    const { dw, dh, liquid } = this;
+    for (let y = 0; y < dh; y++) {
+      for (let x = 0; x < dw; x++) {
+        const i = y * dw + x;
+        if (liquid[i] !== kind) continue;
+        const cx = x * S + S / 2;
+        const cy = y * S + S / 2;
+        ctx.moveTo(cx, cy);
+        if (x + 1 < dw && liquid[i + 1] === kind) ctx.lineTo(cx + S, cy); else ctx.lineTo(cx + 0.01, cy);
+        if (y + 1 < dh && liquid[i + dw] === kind) { ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + S); }
+      }
+    }
+  }
+
+  private liquidBlocks(ctx: CanvasRenderingContext2D, kind: number, S: number): void {
+    const { dw, dh, liquid } = this;
+    for (let y = 0; y < dh - 1; y++) {
+      for (let x = 0; x < dw - 1; x++) {
+        const i = y * dw + x;
+        if (liquid[i] === kind && liquid[i + 1] === kind && liquid[i + dw] === kind && liquid[i + dw + 1] === kind) {
+          ctx.rect(x * S + S / 2, y * S + S / 2, S, S);
+        }
       }
     }
   }
 
   /** "3": how many are still alive in a room out of sight. Never where they stand. */
-  private countPill(ctx: CanvasRenderingContext2D, count: number, cx: number, cy: number, r: number, danger: string): void {
+  private countPill(ctx: CanvasRenderingContext2D, count: number, cx: number, cy: number, r: number, danger: string, dpr: number): void {
     const label = COUNT_LABELS[count > 9 ? 10 : count];
     const h = Math.round(r * 2);
     const w = Math.round(label.length > 1 ? r * 2.9 : r * 2);
     const x0 = Math.round(cx - w / 2);
     const y0 = Math.round(cy - h / 2);
-    ctx.fillStyle = 'rgba(5,6,11,0.88)';
     ctx.beginPath();
-    ctx.arc(x0 + h / 2, y0 + h / 2, h / 2, Math.PI / 2, Math.PI * 1.5);
-    ctx.arc(x0 + w - h / 2, y0 + h / 2, h / 2, -Math.PI / 2, Math.PI / 2);
-    ctx.closePath();
+    roundRectPath(ctx, x0, y0, w, h, h / 2);
+    ctx.fillStyle = INK;
     ctx.fill();
-    ctx.lineWidth = Math.max(1, r * 0.22);
+    ctx.lineWidth = Math.max(1, dpr * 0.9);
     ctx.strokeStyle = danger;
     ctx.stroke();
-    ctx.fillStyle = '#ffd6d2';
-    ctx.font = `700 ${Math.round(r * 1.3)}px system-ui, sans-serif`;
+    ctx.fillStyle = '#ffe2d6';
+    ctx.font = `800 ${Math.round(r * 1.32)}px ${uiFont()}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, cx, cy + r * 0.06);
+    ctx.fillText(label, cx, cy + r * 0.08);
   }
 }
 
+/** A rounded rectangle on the current path (arcTo: no array, works everywhere). */
+function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  if (r > w / 2) r = w / 2;
+  if (r > h / 2) r = h / 2;
+  if (r < 0) r = 0;
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** Paper grain: a small tile of soft light and dark specks, made once. */
+let grainTile: HTMLCanvasElement | null = null;
+function grainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  if (typeof document === 'undefined') return null;
+  if (!grainTile) {
+    const N = 96;
+    const c = document.createElement('canvas');
+    c.width = N; c.height = N;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const img = g.createImageData(N, N);
+    let seed = 0x2f6e2b1;
+    for (let i = 0; i < N * N; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      const v = (seed >> 8) & 255;
+      const o = i * 4;
+      const light = v > 200;
+      img.data[o] = light ? 255 : 20;
+      img.data[o + 1] = light ? 236 : 12;
+      img.data[o + 2] = light ? 200 : 6;
+      img.data[o + 3] = light ? (v - 200) * 0.5 : v < 60 ? (60 - v) * 0.6 : 0;
+    }
+    g.putImageData(img, 0, 0);
+    grainTile = c;
+  }
+  return ctx.createPattern(grainTile, 'repeat');
+}
+
+const NO_DASH: number[] = [];
 const COUNT_LABELS: readonly string[] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '9+'];
 
 const FACING_DX: Record<string, number> = { left: -1, right: 1, up: 0, down: 0 };
@@ -638,7 +952,7 @@ export class MinimapView {
       let css = Math.floor(Math.min(this.availW / bw, this.availH / bh) * 2) / 2;
       if (css > 18) css = 18;
       if (css < 3) css = 3;
-      S = Math.max(3, Math.round(css * dpr));
+      S = Math.max(3, Math.floor(css * dpr));
       const w = bw * S;
       const hgt = bh * S;
       if (this.canvas.width !== w || this.canvas.height !== hgt) {
@@ -724,83 +1038,127 @@ export class MinimapView {
     this.updateSight(model);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, vw, vh);
-    // A faint dot on every tile corner: squared paper under the ink.
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Dark parchment with a warm centre and grain, then fine chart lines on
+    // the tile grid that travel with the map.
+    const paper = this.paperFor(vw, vh, dpr);
+    if (paper) ctx.drawImage(paper, 0, 0);
+    else { ctx.fillStyle = BG; ctx.fillRect(0, 0, vw, vh); }
     const grid = this.gridPattern(ctx, S, dpr);
     if (grid) {
+      const period = this.gridStep;
       ctx.save();
-      ctx.translate(originX % S, originY % S);
+      ctx.translate(((originX % period) + period) % period - period, ((originY % period) + period) % period - period);
       ctx.fillStyle = grid;
-      ctx.fillRect(-S, -S, vw + S * 2, vh + S * 2);
+      ctx.fillRect(0, 0, vw + period * 2, vh + period * 2);
       ctx.restore();
     }
     ctx.drawImage(this.layer, originX, originY);
 
-    // What the party sees right now: a soft warm light over the layer.
+    // What the party sees right now: a soft warm wash over the layer.
     if (this.sctx) {
       ctx.save();
       ctx.imageSmoothingEnabled = true;
-      ctx.globalAlpha = 0.2;
+      ctx.globalAlpha = 0.16;
       ctx.drawImage(this.sight, originX, originY, lw, lh);
       ctx.restore();
     }
 
+    // The ember you carry: a warm light pooled around the local hero.
+    if (me && me.alive) {
+      const R = Math.round(Math.max(18 * dpr, S * 6.5));
+      const light = this.emberLight(R);
+      if (light) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = pulse ? 0.5 : 0.44;
+        ctx.drawImage(light, Math.round(originX + me.position.x * S - R), Math.round(originY + me.position.y * S - R));
+        ctx.restore();
+      }
+    }
+
     const dw = model.dw;
-    // Frontier: passages nobody has walked yet, as pulsing embers.
+    // Frontier: passages nobody has walked yet, as glowing embers.
     if (model.frontierCount > 0) {
+      const rr = Math.max(1.4 * dpr, S * 0.26);
+      const glow = this.emberDot(Math.round(rr * 3.2));
+      const gh = glow ? glow.width / 2 : 0;
       ctx.fillStyle = pulse ? EMBER_HI : EMBER;
-      const r = Math.max(1.5, S * (pulse ? 0.3 : 0.24));
+      ctx.globalAlpha = pulse ? 1 : 0.8;
       for (let f = 0; f < model.frontierCount; f++) {
         const i = model.frontier[f];
         const cx = originX + (i % dw) * S + S / 2;
         const cy = originY + Math.floor(i / dw) * S + S / 2;
         if (cx < -S || cy < -S || cx > vw + S || cy > vh + S) continue;
+        if (glow) ctx.drawImage(glow, Math.round(cx - gh), Math.round(cy - gh));
         ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.arc(cx, cy, pulse ? rr : rr * 0.8, 0, Math.PI * 2);
         ctx.fill();
-      }
-    }
-
-    // [guide] Rooms still to clear: a pulsing ember outline (not the one you stand in).
-    if (model.hasUncleared) {
-      const rooms = state.dungeon.rooms;
-      ctx.lineWidth = Math.max(1, Math.round(dpr * (pulse ? 1.8 : 1.3)));
-      ctx.strokeStyle = colorSafe ? DANGER_SAFE : pulse ? '#ff9a6a' : DANGER;
-      ctx.globalAlpha = pulse ? 0.95 : 0.7;
-      const o = ctx.lineWidth / 2;
-      for (let i = 0; i < rooms.length && i < MAX_ROOMS; i++) {
-        const r = rooms[i];
-        if (r.cleared || r.isStartRoom || model.roomSeen[i] === 0 || i === model.hereRoom) continue;
-        const x0 = originX + r.x * S, y0 = originY + r.y * S;
-        if (x0 > vw || y0 > vh || x0 + r.width * S < 0 || y0 + r.height * S < 0) continue;
-        ctx.strokeRect(x0 + o, y0 + o, r.width * S - o * 2, r.height * S - o * 2);
       }
       ctx.globalAlpha = 1;
     }
 
-    // [guide] The route the in-world chevron follows, as dots over ground already seen.
-    if (guideOn && guideState.kind !== GUIDE_NONE && guideState.routeN > 1) {
-      const color = guideState.kind === GUIDE_STAIRS ? iconColor('stairs') : guideState.kind === GUIDE_BOSS ? iconColor('boss') : iconColor('uncleared');
-      const rr = Math.max(1.2 * dpr, S * 0.2);
-      const step = S >= 9 ? 1 : 2;
-      for (let k = 1; k < guideState.routeN; k += step) {
-        const tx = guideState.routeX[k], ty = guideState.routeY[k];
-        if (tx < 0 || ty < 0 || tx >= dw || ty >= model.dh || model.seen[ty * dw + tx] === 0) continue;
-        const cx = originX + tx * S + S / 2, cy = originY + ty * S + S / 2;
-        if (cx < -S || cy < -S || cx > vw + S || cy > vh + S) continue;
-        ctx.beginPath();
-        ctx.arc(cx, cy, rr + dpr * 0.8, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(5,6,11,0.8)';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(cx, cy, rr, 0, Math.PI * 2);
-        ctx.fillStyle = color;
-        ctx.fill();
+    // [guide] Rooms still to clear: pulsing ember corner brackets around the
+    // room (not the one you stand in), like a target on the chart.
+    if (model.hasUncleared) {
+      const rooms = state.dungeon.rooms;
+      const e = Math.max(1.5 * dpr, S * 0.25);
+      ctx.beginPath();
+      let any = false;
+      for (let i = 0; i < rooms.length && i < MAX_ROOMS; i++) {
+        const r = rooms[i];
+        if (r.cleared || r.isStartRoom || model.roomSeen[i] === 0 || i === model.hereRoom) continue;
+        const x0 = originX + r.x * S - e, y0 = originY + r.y * S - e;
+        const x1 = originX + (r.x + r.width) * S + e, y1 = originY + (r.y + r.height) * S + e;
+        if (x0 > vw || y0 > vh || x1 < 0 || y1 < 0) continue;
+        const arm = Math.max(3 * dpr, Math.min(x1 - x0, y1 - y0) * 0.24);
+        ctx.moveTo(x0, y0 + arm); ctx.lineTo(x0, y0); ctx.lineTo(x0 + arm, y0);
+        ctx.moveTo(x1 - arm, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + arm);
+        ctx.moveTo(x1, y1 - arm); ctx.lineTo(x1, y1); ctx.lineTo(x1 - arm, y1);
+        ctx.moveTo(x0 + arm, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - arm);
+        any = true;
+      }
+      if (any) {
+        const lw0 = Math.max(1, dpr * (pulse ? 1.9 : 1.5));
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = lw0 + 2 * dpr;
+        ctx.globalAlpha = 0.8;
+        ctx.stroke();
+        ctx.strokeStyle = colorSafe ? DANGER_SAFE : pulse ? '#ffab7a' : '#ff7a5c';
+        ctx.lineWidth = lw0;
+        ctx.globalAlpha = pulse ? 1 : 0.8;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
     }
 
-    // Monsters, only where the party can see them: small, quiet dots.
+    // [guide] The route the in-world chevron follows: a dotted inked trail
+    // over ground already seen, broken where the ground is still unknown.
+    if (guideOn && guideState.kind !== GUIDE_NONE && guideState.routeN > 1) {
+      const color = guideState.kind === GUIDE_STAIRS ? iconColor('stairs') : guideState.kind === GUIDE_BOSS ? iconColor('boss') : iconColor('uncleared');
+      const dot = Math.max(1.6 * dpr, S * 0.3);
+      ctx.beginPath();
+      let pen = false;
+      for (let k = 1; k < guideState.routeN; k++) {
+        const tx = guideState.routeX[k], ty = guideState.routeY[k];
+        if (tx < 0 || ty < 0 || tx >= dw || ty >= model.dh || model.seen[ty * dw + tx] === 0) { pen = false; continue; }
+        const cx = originX + tx * S + S / 2, cy = originY + ty * S + S / 2;
+        if (pen) ctx.lineTo(cx, cy); else { ctx.moveTo(cx, cy); pen = true; }
+      }
+      ctx.setLineDash(this.routeDash(dot));
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = dot + 2 * dpr;
+      ctx.globalAlpha = 0.85;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = dot;
+      ctx.stroke();
+      ctx.setLineDash(NO_DASH);
+    }
+
+    // Monsters, only where the party can see them: small red ink drops.
     const mr = Math.max(1.5, 1.7 * dpr * (this.mode === 'full' ? 1.25 : 1));
     for (const id in state.monsters) {
       const m = state.monsters[id];
@@ -810,46 +1168,39 @@ export class MinimapView {
       if (tx < 0 || ty < 0 || tx >= dw || ty >= model.dh || model.vis[ty * dw + tx] === 0) continue;
       const cx = originX + m.position.x * S;
       const cy = originY + m.position.y * S;
-      const big = m.type.startsWith('boss_') || m.isElite;
+      const big = m.isElite || m.type.startsWith('boss_');
+      const rad = big ? mr * 1.7 : mr;
       ctx.beginPath();
-      ctx.arc(cx, cy, (big ? mr * 1.7 : mr) + dpr * 0.8, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(5,6,11,0.85)';
+      ctx.arc(cx, cy, rad + dpr, 0, Math.PI * 2);
+      ctx.fillStyle = INK;
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(cx, cy, big ? mr * 1.7 : mr, 0, Math.PI * 2);
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
       ctx.fillStyle = colorSafe ? '#ffb070' : big ? '#ff5d5d' : '#ff8a80';
       ctx.fill();
+      if (big) {
+        ctx.beginPath();
+        ctx.arc(cx - rad * 0.3, cy - rad * 0.35, rad * 0.35, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,236,220,0.6)';
+        ctx.fill();
+      }
     }
 
-    // Party: class-coloured discs; downed ones grey with a red cross.
+    // Party: class-coloured pins with a white rim and a soft glow; downed
+    // ones grey with a red cross.
     const pr = (this.mode === 'full' ? 4 : 3.2) * dpr;
-    const ring = Math.max(1, 1.4 * dpr);
+    const ring = Math.max(1, 1.3 * dpr);
     for (const id in state.players) {
       if (id === localId) continue;
       const p = state.players[id];
       const cx = originX + p.position.x * S;
       const cy = originY + p.position.y * S;
+      const color = p.alive ? (CLASS_STATS[p.class]?.color ?? '#9fe0ff') : '#8f8878';
       if (this.mode === 'corner' && (cx < 0 || cy < 0 || cx > vw || cy > vh)) {
-        this.edgePointer(ctx, cx, cy, vw, vh, p.alive ? (CLASS_STATS[p.class]?.color ?? '#9fe0ff') : '#8f8878', null, dpr);
+        this.edgePointer(ctx, cx, cy, vw, vh, color, null, dpr);
         continue;
       }
-      ctx.beginPath();
-      ctx.arc(cx, cy, pr + ring, 0, Math.PI * 2);
-      ctx.fillStyle = '#05060b';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx, cy, pr, 0, Math.PI * 2);
-      ctx.fillStyle = p.alive ? (CLASS_STATS[p.class]?.color ?? '#9fe0ff') : '#6b6b6b';
-      ctx.fill();
-      if (!p.alive) {
-        ctx.strokeStyle = DANGER;
-        ctx.lineWidth = Math.max(1.5, dpr * 1.4);
-        const k = pr * 0.6;
-        ctx.beginPath();
-        ctx.moveTo(cx - k, cy - k); ctx.lineTo(cx + k, cy + k);
-        ctx.moveTo(cx + k, cy - k); ctx.lineTo(cx - k, cy + k);
-        ctx.stroke();
-      }
+      this.pin(ctx, cx, cy, pr, ring, color, p.alive, dpr);
     }
 
     // Takım işaretleri: türün renginde elmas; köşe penceresinin dışındakiler kenarda.
@@ -865,16 +1216,11 @@ export class MinimapView {
           this.edgePointer(ctx, cx, cy, vw, vh, color, null, dpr);
           continue;
         }
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - pz - ring); ctx.lineTo(cx + pz + ring, cy); ctx.lineTo(cx, cy + pz + ring); ctx.lineTo(cx - pz - ring, cy);
-        ctx.closePath();
-        ctx.fillStyle = '#05060b';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - pz); ctx.lineTo(cx + pz, cy); ctx.lineTo(cx, cy + pz); ctx.lineTo(cx - pz, cy);
-        ctx.closePath();
-        ctx.fillStyle = color;
-        ctx.fill();
+        const glow = this.glowFor(color, pz * 1.2);
+        if (glow) ctx.drawImage(glow, Math.round(cx - glow.width / 2), Math.round(cy - glow.height / 2));
+        this.diamond(ctx, cx, cy, pz + ring * 2.2, INK);
+        this.diamond(ctx, cx, cy, pz + ring, '#ffffff');
+        this.diamond(ctx, cx, cy, pz, color);
       }
     }
 
@@ -885,13 +1231,13 @@ export class MinimapView {
       let gx = -1;
       let gy = -1;
       let key: string | null = null;
+      const rooms = state.dungeon.rooms;
       if (guideOn && guideState.kind !== GUIDE_NONE) {
         gx = guideState.x + 0.5; gy = guideState.y + 0.5;
         key = guideState.kind === GUIDE_STAIRS ? 'stairs' : guideState.kind === GUIDE_BOSS ? 'boss' : guideState.kind === GUIDE_ROOM ? 'uncleared' : null;
-      } else if (model.stairsAt >= 0 && !model.hasUncleared && state.dungeon.rooms.every((r) => r.cleared || r.isStartRoom)) {
+      } else if (model.stairsAt >= 0 && !model.hasUncleared && allCleared(rooms)) {
         gx = (model.stairsAt % dw) + 0.5; gy = Math.floor(model.stairsAt / dw) + 0.5; key = 'stairs';
       } else {
-        const rooms = state.dungeon.rooms;
         for (let i = 0; i < rooms.length && i < MAX_ROOMS; i++) {
           const r = rooms[i];
           if (r.isBossRoom && !r.cleared && model.roomSeen[i] === 1) { gx = r.x + r.width / 2; gy = r.y + r.height / 2; key = 'boss'; break; }
@@ -904,38 +1250,43 @@ export class MinimapView {
       }
     }
 
-    // You: a larger disc ringed in white, with a chevron for your facing.
+    // You: a larger pin ringed in white, with a lit cone and an arrow for your facing.
     if (me) {
       const cx = originX + me.position.x * S;
       const cy = originY + me.position.y * S;
-      const r = pr * 1.2;
+      const r = pr * 1.25;
       const fx = FACING_DX[me.facing] ?? 0;
       const fy = FACING_DY[me.facing] ?? 1;
-      // Facing chevron
+      if (me.alive) {
+        const R = r * 4.2;
+        const cone = this.coneGradient(ctx, R);
+        const a = Math.atan2(fy, fx);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, R, a - 0.62, a + 0.62);
+        ctx.closePath();
+        ctx.fillStyle = cone;
+        ctx.fill();
+        ctx.restore();
+      }
+      // Facing arrow, sitting on the rim.
       const tip = r + 5.5 * dpr;
-      const side = r * 0.95;
+      const base = r * 0.55;
+      const side = r * 0.9;
       ctx.beginPath();
       ctx.moveTo(cx + fx * tip, cy + fy * tip);
-      ctx.lineTo(cx + fx * (r * 0.4) - fy * side, cy + fy * (r * 0.4) + fx * side);
-      ctx.lineTo(cx + fx * (r * 0.4) + fy * side, cy + fy * (r * 0.4) - fx * side);
+      ctx.lineTo(cx + fx * base - fy * side, cy + fy * base + fx * side);
+      ctx.lineTo(cx + fx * base + fy * side, cy + fy * base - fx * side);
       ctx.closePath();
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#05060b';
-      ctx.lineWidth = Math.max(1, dpr * 1.2);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = Math.max(1.5, dpr * 2);
       ctx.stroke();
+      ctx.fillStyle = '#fff6e4';
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx, cy, r + ring * 2.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#05060b';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx, cy, r + ring * 1.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = me.alive ? (CLASS_STATS[me.class]?.color ?? '#ffb85c') : '#6b6b6b';
-      ctx.fill();
+      const color = me.alive ? (CLASS_STATS[me.class]?.color ?? '#ffb85c') : '#8f8878';
+      this.pin(ctx, cx, cy, r, ring * 1.25, color, me.alive, dpr);
     }
 
     // Corner window: a soft dark edge so the map sits inside its frame.
@@ -949,22 +1300,196 @@ export class MinimapView {
     }
   }
 
+  /** A party pin: soft glow, ink rim, white rim, colour disc with a glint. */
+  private pin(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, ring: number, color: string, alive: boolean, dpr: number): void {
+    if (alive) {
+      const glow = this.glowFor(color, r);
+      if (glow) ctx.drawImage(glow, Math.round(cx - glow.width / 2), Math.round(cy - glow.height / 2));
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + ring * 2.1, 0, Math.PI * 2);
+    ctx.fillStyle = INK;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + ring, 0, Math.PI * 2);
+    ctx.fillStyle = alive ? '#ffffff' : '#bdb6a6';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (alive) {
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.32, cy - r * 0.36, r * 0.34, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = DANGER;
+      ctx.lineWidth = Math.max(1.5, dpr * 1.4);
+      const k = r * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - k, cy - k); ctx.lineTo(cx + k, cy + k);
+      ctx.moveTo(cx + k, cy - k); ctx.lineTo(cx - k, cy + k);
+      ctx.stroke();
+    }
+  }
+
+  private diamond(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, color: string): void {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - s); ctx.lineTo(cx + s, cy); ctx.lineTo(cx, cy + s); ctx.lineTo(cx - s, cy);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  /** Paper: dark parchment, a warm centre, grain. Made once per canvas size. */
+  private paper: HTMLCanvasElement | null = null;
+  private paperKey = -1;
+  private paperFor(vw: number, vh: number, dpr: number): HTMLCanvasElement | null {
+    const key = vw * 65536 + vh;
+    if (this.paperKey === key && this.paper) return this.paper;
+    this.paperKey = key;
+    const c = this.paper ?? document.createElement('canvas');
+    c.width = vw; c.height = vh;
+    const g = c.getContext('2d');
+    if (!g) { this.paper = null; return null; }
+    g.fillStyle = BG;
+    g.fillRect(0, 0, vw, vh);
+    const rad = g.createRadialGradient(vw * 0.45, vh * 0.4, 0, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.75);
+    rad.addColorStop(0, 'rgba(92,64,34,0.42)');
+    rad.addColorStop(0.6, 'rgba(60,40,22,0.16)');
+    rad.addColorStop(1, 'rgba(0,0,0,0.25)');
+    g.fillStyle = rad;
+    g.fillRect(0, 0, vw, vh);
+    const grain = grainPattern(g);
+    if (grain) { g.globalAlpha = 0.8; g.fillStyle = grain; g.fillRect(0, 0, vw, vh); g.globalAlpha = 1; }
+    // A few faint stains, as on an old chart.
+    let seed = 0x51ed;
+    for (let k = 0; k < 5; k++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      const x = (seed % 1000) / 1000 * vw;
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      const y = (seed % 1000) / 1000 * vh;
+      const r = (24 + (seed % 40)) * dpr;
+      const st = g.createRadialGradient(x, y, r * 0.2, x, y, r);
+      st.addColorStop(0, 'rgba(0,0,0,0)');
+      st.addColorStop(0.8, 'rgba(8,4,2,0.10)');
+      st.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = st;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    this.paper = c;
+    return c;
+  }
+
   private gridS = 0;
+  private gridStep = 1;
   private grid: CanvasPattern | null = null;
   private gridPattern(ctx: CanvasRenderingContext2D, S: number, dpr: number): CanvasPattern | null {
     if (this.gridS === S) return this.grid;
     this.gridS = S;
-    // Every second tile on a dense map, so the dots never turn into a haze.
-    const step = S < 6 * dpr ? S * 2 : S;
+    // Fine chart lines every few tiles, so the paper never turns into a mesh.
+    const step = S * (S < 6 * dpr ? 4 : 2);
+    this.gridStep = step;
     const c = document.createElement('canvas');
     c.width = step; c.height = step;
     const g = c.getContext('2d');
     if (!g) { this.grid = null; return null; }
-    g.fillStyle = 'rgba(226,196,140,0.15)';
-    const d = Math.max(1, Math.round(dpr));
-    g.fillRect(0, 0, d, d);
+    const d = Math.max(1, Math.round(dpr * 0.6));
+    g.fillStyle = 'rgba(232,200,140,0.055)';
+    g.fillRect(0, 0, step, d);
+    g.fillRect(0, d, d, step - d);
+    g.fillStyle = 'rgba(232,200,140,0.16)';
+    g.fillRect(0, 0, d + 1, d + 1);
     this.grid = ctx.createPattern(c, 'repeat');
     return this.grid;
+  }
+
+  /** Warm light around the hero, baked once per radius. */
+  private light: HTMLCanvasElement | null = null;
+  private lightR = -1;
+  private emberLight(R: number): HTMLCanvasElement | null {
+    if (this.lightR === R) return this.light;
+    this.lightR = R;
+    const c = this.light ?? document.createElement('canvas');
+    c.width = R * 2; c.height = R * 2;
+    const g = c.getContext('2d');
+    if (!g) { this.light = null; return null; }
+    g.clearRect(0, 0, R * 2, R * 2);
+    const rad = g.createRadialGradient(R, R, 0, R, R, R);
+    rad.addColorStop(0, 'rgba(255,170,90,0.42)');
+    rad.addColorStop(0.45, 'rgba(255,130,60,0.16)');
+    rad.addColorStop(1, 'rgba(255,110,40,0)');
+    g.fillStyle = rad;
+    g.fillRect(0, 0, R * 2, R * 2);
+    this.light = c;
+    return c;
+  }
+
+  /** The glow behind one frontier ember, baked once per size. */
+  private ember: HTMLCanvasElement | null = null;
+  private emberR = -1;
+  private emberDot(R: number): HTMLCanvasElement | null {
+    if (R < 2) return null;
+    if (this.emberR === R) return this.ember;
+    this.emberR = R;
+    const c = this.ember ?? document.createElement('canvas');
+    c.width = R * 2; c.height = R * 2;
+    const g = c.getContext('2d');
+    if (!g) { this.ember = null; return null; }
+    g.clearRect(0, 0, R * 2, R * 2);
+    const rad = g.createRadialGradient(R, R, 0, R, R, R);
+    rad.addColorStop(0, 'rgba(255,190,110,0.75)');
+    rad.addColorStop(0.4, 'rgba(255,130,50,0.3)');
+    rad.addColorStop(1, 'rgba(255,100,30,0)');
+    g.fillStyle = rad;
+    g.fillRect(0, 0, R * 2, R * 2);
+    this.ember = c;
+    return c;
+  }
+
+  /** Soft glow sprites per colour (party pins, pings), rebaked when the size changes. */
+  private glows = new Map<string, HTMLCanvasElement>();
+  private glowsR = new Map<string, number>();
+  private glowFor(color: string, r: number): HTMLCanvasElement | null {
+    const R = Math.round(r * 2.6);
+    if (R < 2) return null;
+    const have = this.glows.get(color);
+    if (have && this.glowsR.get(color) === R) return have;
+    const c = have ?? document.createElement('canvas');
+    c.width = R * 2; c.height = R * 2;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    g.clearRect(0, 0, R * 2, R * 2);
+    const rad = g.createRadialGradient(R, R, r * 0.6, R, R, R);
+    rad.addColorStop(0, `${color.slice(0, 7)}aa`);
+    rad.addColorStop(1, `${color.slice(0, 7)}00`);
+    g.fillStyle = rad;
+    g.fillRect(0, 0, R * 2, R * 2);
+    this.glows.set(color, c);
+    this.glowsR.set(color, R);
+    return c;
+  }
+
+  /** The hero's lit facing cone, centred on the origin (drawn translated). */
+  private cone: CanvasGradient | null = null;
+  private coneR = -1;
+  private coneGradient(ctx: CanvasRenderingContext2D, R: number): CanvasGradient {
+    if (this.cone && this.coneR === R) return this.cone;
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    g.addColorStop(0, 'rgba(255,236,200,0.5)');
+    g.addColorStop(1, 'rgba(255,236,200,0)');
+    this.cone = g;
+    this.coneR = R;
+    return g;
+  }
+
+  private dashR = -1;
+  private dash: number[] = [0.01, 1];
+  /** Round dots for the route: a near-zero dash with round caps. */
+  private routeDash(dot: number): number[] {
+    if (this.dashR !== dot) { this.dashR = dot; this.dash = [0.01, dot * 1.9]; }
+    return this.dash;
   }
 
   private gradKey = -1;
@@ -1003,7 +1528,7 @@ export class MinimapView {
     sctx.putImageData(this.sightImage, 0, 0);
   }
 
-  /** A small arrow at the window's edge pointing at something outside it. */
+  /** A brass arrow at the window's edge pointing at something outside it. */
   private edgePointer(
     ctx: CanvasRenderingContext2D, tx: number, ty: number, vw: number, vh: number, color: string, key: string | null, dpr: number,
   ): void {
@@ -1022,24 +1547,35 @@ export class MinimapView {
     const uy = dy / len;
     const a = 5 * dpr;
     ctx.beginPath();
-    ctx.moveTo(px + ux * a * 1.3, py + uy * a * 1.3);
-    ctx.lineTo(px - uy * a - ux * a * 0.4, py + ux * a - uy * a * 0.4);
-    ctx.lineTo(px + uy * a - ux * a * 0.4, py - ux * a - uy * a * 0.4);
+    ctx.moveTo(px + ux * a * 1.4, py + uy * a * 1.4);
+    ctx.lineTo(px - uy * a - ux * a * 0.5, py + ux * a - uy * a * 0.5);
+    ctx.lineTo(px - ux * a * 0.1, py - uy * a * 0.1);
+    ctx.lineTo(px + uy * a - ux * a * 0.5, py - ux * a - uy * a * 0.5);
     ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.strokeStyle = '#05060b';
-    ctx.lineWidth = Math.max(1, dpr * 1.3);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.5, dpr * 2.2);
     ctx.stroke();
+    ctx.strokeStyle = DOOR_LOCKED;
+    ctx.lineWidth = Math.max(1, dpr * 0.9);
+    ctx.stroke();
+    ctx.fillStyle = color;
     ctx.fill();
-    if (key) drawBadge(ctx, key, px - ux * a * 1.9, py - uy * a * 1.9, 4.6 * dpr, false);
+    if (key) drawBadge(ctx, key, px - ux * a * 2, py - uy * a * 2, 4.6 * dpr, false);
   }
 
   /** Forget what was drawn — the next draw repaints even if nothing changed. */
   invalidate(): void { this.lastSig = -1; }
 }
 
+/** Every room cleared (the start room counts as cleared). No closure: runs in the draw pass. */
+function allCleared(rooms: GameState['dungeon']['rooms']): boolean {
+  for (let i = 0; i < rooms.length; i++) if (!rooms[i].cleared && !rooms[i].isStartRoom) return false;
+  return true;
+}
+
 /** Legend colours shared with the React side. */
 export const MAP_COLORS = {
-  door: '#c49a5c', lava: '#c9521f', water: '#2f6fb5', frontier: EMBER, danger: DANGER, dangerSafe: DANGER_SAFE,
-  dashed: 'rgba(214,204,182,0.6)', category: (c: string) => (ROOM_CATEGORY_INFO as Record<string, { color: string } | undefined>)[c]?.color,
+  door: DOOR, lava: LAVA, water: WATER, frontier: EMBER, danger: DANGER, dangerSafe: DANGER_SAFE,
+  dashed: 'rgba(232,214,178,0.6)', here: HERE, parchment: PARCH, ink: INK,
+  category: (c: string) => (ROOM_CATEGORY_INFO as Record<string, { color: string } | undefined>)[c]?.color,
 } as const;

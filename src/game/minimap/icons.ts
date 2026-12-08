@@ -155,44 +155,123 @@ function pathFor(key: string): Path2D | null {
   return p;
 }
 
+/** Shade a #rrggbb colour: t > 0 toward white, t < 0 toward black. */
+export function shade(hex: string, t: number): string {
+  const v = parseInt(hex.slice(1, 7), 16);
+  const k = t > 0 ? 255 : 0;
+  const a = t > 0 ? t : -t;
+  const r = Math.round(((v >> 16) & 255) * (1 - a) + k * a);
+  const g = Math.round(((v >> 8) & 255) * (1 - a) + k * a);
+  const b = Math.round((v & 255) * (1 - a) + k * a);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+/** Seal colours shared with the legend's SVG (Minimap.tsx → MapBadge). */
+export const SEAL = {
+  rim: '#0a0705', brassHi: '#f4d595', brassLo: '#8a6430', spentHi: '#8d8f98', spentLo: '#3e414b',
+  spent: '#5b5f6e', ink: '#140e0a', spentInk: '#26282f',
+} as const;
+
 /**
- * A round badge centred on (cx, cy), radius r device px: a dark rim, the
- * colour disc, the icon cut out in ink. `done` greys it.
+ * Paint one seal into `g`, centred on (c, c): a soft shadow, an ink rim, a
+ * thin brass ring, a domed colour disc lit from the top left, and the icon
+ * cut out in ink over a faint light edge, so it reads embossed.
  */
-export function drawBadge(
-  ctx: CanvasRenderingContext2D, key: string, cx: number, cy: number, r: number, done: boolean, colorOverride?: string,
-): void {
-  const color = done ? '#5b5f6e' : colorOverride ?? iconColor(key);
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + Math.max(1, r * 0.2), 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(5,6,11,0.92)';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-  const ink = done ? '#22242e' : '#11131c';
+function paintBadge(g: CanvasRenderingContext2D, key: string, c: number, r: number, done: boolean, color: string): void {
+  const rim = Math.max(1, r * 0.2);
+  g.beginPath();
+  g.arc(c, c + r * 0.14, r + rim * 1.6, 0, Math.PI * 2);
+  g.fillStyle = 'rgba(0,0,0,0.42)';
+  g.fill();
+  g.beginPath();
+  g.arc(c, c, r + rim, 0, Math.PI * 2);
+  g.fillStyle = SEAL.rim;
+  g.fill();
+  const ring = g.createLinearGradient(c - r, c - r, c + r, c + r);
+  ring.addColorStop(0, done ? SEAL.spentHi : SEAL.brassHi);
+  ring.addColorStop(1, done ? SEAL.spentLo : SEAL.brassLo);
+  g.beginPath();
+  g.arc(c, c, r + rim * 0.4, 0, Math.PI * 2);
+  g.fillStyle = ring;
+  g.fill();
+  const disc = g.createRadialGradient(c - r * 0.35, c - r * 0.4, r * 0.1, c, c, r);
+  disc.addColorStop(0, shade(color, 0.42));
+  disc.addColorStop(0.55, color);
+  disc.addColorStop(1, shade(color, -0.3));
+  g.beginPath();
+  g.arc(c, c, r * 0.88, 0, Math.PI * 2);
+  g.fillStyle = disc;
+  g.fill();
+  const ink = done ? SEAL.spentInk : SEAL.ink;
   const glyph = glyphFor(key);
   if (glyph) {
     // Pixel glyph fallback, scaled into the disc.
     const rows = GLYPHS[glyph];
-    const cell = (r * 1.24) / 7;
-    const x0 = cx - cell * 3.5;
-    const y0 = cy - cell * 3.5;
-    ctx.fillStyle = ink;
+    const cell = (r * 1.12) / 7;
+    const x0 = c - cell * 3.5;
+    const y0 = c - cell * 3.5;
+    g.fillStyle = ink;
     for (let y = 0; y < 7; y++) {
       const row = rows[y];
-      for (let x = 0; x < 7; x++) if (row.charCodeAt(x) === 88) ctx.fillRect(x0 + x * cell, y0 + y * cell, cell + 0.5, cell + 0.5);
+      for (let x = 0; x < 7; x++) if (row.charCodeAt(x) === 88) g.fillRect(x0 + x * cell, y0 + y * cell, cell + 0.5, cell + 0.5);
     }
     return;
   }
   const path = pathFor(key);
   if (!path) return;
-  const k = (r * 1.32) / 24;
-  ctx.save();
-  ctx.translate(cx - 12 * k, cy - 12 * k);
-  ctx.scale(k, k);
-  ctx.fillStyle = ink;
-  ctx.fill(path, MAP_ICONS[key]?.evenOdd ? 'evenodd' : 'nonzero');
-  ctx.restore();
+  const rule: CanvasFillRule = MAP_ICONS[key]?.evenOdd ? 'evenodd' : 'nonzero';
+  const k = (r * 1.2) / 24;
+  g.save();
+  g.translate(c - 12 * k, c - 12 * k);
+  g.scale(k, k);
+  if (r >= 5) {
+    g.translate(0, 1.1);
+    g.fillStyle = 'rgba(255,244,220,0.32)';
+    g.fill(path, rule);
+    g.translate(0, -1.1);
+  }
+  g.fillStyle = ink;
+  g.fill(path, rule);
+  g.restore();
+}
+
+/**
+ * Baked seals: icon key → (radius, state, colour) → a small canvas. The
+ * corner window's edge pointers draw a seal every pass; baking keeps that
+ * pass free of gradients and path work, and every seal pixel-crisp.
+ */
+const SPRITES = new Map<string, Map<number, HTMLCanvasElement>>();
+const OVERRIDES = new Map<string, number>();
+function overrideId(color: string | undefined): number {
+  if (color === undefined) return 0;
+  let id = OVERRIDES.get(color);
+  if (id === undefined) { id = OVERRIDES.size + 1; OVERRIDES.set(color, id); }
+  return id;
+}
+
+/**
+ * A round seal centred on (cx, cy), radius r device px: an ink rim, a brass
+ * ring, the colour disc, the icon cut out in ink. `done` greys it.
+ */
+export function drawBadge(
+  ctx: CanvasRenderingContext2D, key: string, cx: number, cy: number, r: number, done: boolean, colorOverride?: string,
+): void {
+  if (typeof document === 'undefined') return;
+  const q2 = Math.max(4, Math.round(r * 2));
+  const id = q2 * 64 + overrideId(colorOverride) * 2 + (done ? 1 : 0);
+  let byKey = SPRITES.get(key);
+  if (!byKey) { byKey = new Map(); SPRITES.set(key, byKey); }
+  let sprite = byKey.get(id);
+  if (!sprite) {
+    const q = q2 / 2;
+    const half = Math.ceil(q * 1.5) + 1;
+    sprite = document.createElement('canvas');
+    sprite.width = half * 2;
+    sprite.height = half * 2;
+    const g = sprite.getContext('2d');
+    if (g) paintBadge(g, key, half, q, done, done ? SEAL.spent : colorOverride ?? iconColor(key));
+    byKey.set(id, sprite);
+  }
+  const half = sprite.width / 2;
+  ctx.drawImage(sprite, Math.round(cx - half), Math.round(cy - half));
 }
