@@ -25,6 +25,10 @@ fısıltıları (1-10. katta odalar keşfedildikçe iki çevre satırı, `FLOOR_
 değiştirmiyor; botlar Arkan Mızrağı'nı bilerek kurmuyor), Görsel (5. kat zemin pusu, `SpriteRenderer` yedek piksel çizimleri —
 kapılar `Features`'te boyanıyor, yedekler yalnız görsel yüklenmezse), Hikâye (fısıltıların gerçek oyunda okunurluğu, perde içi
 ara anlar), gerçek cihaz turu (telefon kare süresi, 144/240 Hz).
+Dalga 16 (9 Ara 2026, sahibinin istekleri): büyücü asası büyük (`[staff]`), bulmaca yazıları keskin yazı katmanında ve tutarlı
+(`[puzzle-text]`), vektör mangal, ganimet sanılan süsler kalktı ve düşen eşya yalnız açık zemine (`[loot-reach]`), oda ışık havuzu ve
+kapı eşiği dikişleri gitti (`[world-seam]`), alınan hasar kırmızı `-N` (`[dmg-hurt]`), Dilek Kuyusu kendi zar akışıyla (3. kat boss
+dengesi geri geldi). Açık: kuyu küçük tek kişilik katlarda nadir (oda bütçesi yok; hazine odasıyla değiştirmek güç eğrisini bozdu).
 Önceki (dalga 10, 6 Ara 2026): Eğlence 7 · Ustalık 6 · Zorluk 5 · Bosslar 6 · YZ 7 · Vuruş 7 · Animasyon 6 · Görsel 6 ·
 Kamera 5 · Co-op 7 · Kararlılık 7 · Performans 7 · İçerik 8 · Hikâye 7 · HUD 6 · Landing 8.
 
