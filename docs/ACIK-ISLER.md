@@ -20,7 +20,11 @@ Dalga 11-12'de (7-8 Ara 2026) gelenler: 30/60/144/240 Hz bağımsızlığı, bos
 isimsiz oyun yok, seslendirme kaldırıldı, sınıf seçimi üstüne gelmekle değişmez, ayarlardan tuş atama + Yön Tuşları düzeni,
 otomatik koşu, boyama sandık/iksir/eşya (`[item-art]`), boss imza hamlesi güç toplama + iniş vuruşu (`[boss-slam]`),
 okunur hasar sayıları (`[dmg-read]`), boss çubuğunda yüzde + vuruş seli, seviye şeridi yukarıda, HUD sanat katmanı
-(`[hud-art]`: oyma bronz yetenek çubuğu, pirinç halkalı parşömen harita), atılmada kamera itmesi.
+(`[hud-art]`: oyma bronz yetenek çubuğu, pirinç halkalı parşömen harita), atılmada kamera itmesi. Ayrıca: sınıf seçimi sanat katmanı
+(`[cs-art]`: tek sefer ayarları çubuğu, oyun tarzı çipleri "Tank / Burst Hasar / CC ve DoT"), mürekkep kâşif haritası (köşe + M),
+zemin/duvar yüzeyi (`[world-surface]`: dama tahtası duvar gitti, süzülmüş pişirme, oda kurgusu), netlik (`[crisp]`: kare aygıt
+pikseline göre, telefon 3×, HiDPI 4×; parlama pusu kalktı), hikâye metni tutarlılığı (13 tutarsızlık) ve filmlere alev / kor /
+karartma / yaklaşma / gürleme vuruşları.
 
 ## Sıradaki Büyük İşler (sahibinin 8 Ara 2026 listesi)
 
@@ -46,6 +50,17 @@ vuruş, kaçınma hissi, dash'lerin iyi hareketi, kamera karaktere daha iyi odak
 - [ ] **Boss canı ölçeği**: 10. kat Karanmir 4 kişide 179 bin, tek kişide 25 bin (7,1×; 2. katta 4×). Süre bantları geçiyor
       (4 kişi 132 sn, tek kişi 129 sn) ama kişi başı can payı katlar arasında tutarsız; boss savunması (81, `DEF_K` 34) vuruşu
       %70 kırpıyor. Önce `FIGHT_STATS=1 npm run check:bossfight` ile kat kat tabloyu çıkar, sonra karar ver.
+- [ ] **Zemindeki soluk lekeler**: 5. katta (Dokuyucunun Evi) zeminde bulut gibi soluk örümcek ağı / çatlak desenleri pus gibi
+      okunuyor (boyama zemin dokusunun kendi deseni olabilir, `public/art/` + `PaintedWorld`). Oda kenarına yakın açık renkli
+      dikdörtgen bantlar (sis maskesi kenarı ya da ışık havuzu) da sert kenarlı.
+- [ ] **Netlik bedeli gerçek telefonda**: `[crisp]` yüksek kademede telefonu 3×, HiDPI masaüstünü 4× çiziyor; gerçek telefonda kare
+      süresi ve ısınma ölçülmedi (`?perf=1&quality=high`). Kademe yöneticisi yükte iner ama ilk sahnelerde takılma var mı bak.
+- [ ] **Harita kalanları**: telefonda büyük haritanın üstüne perde kartı biniyor; köşe haritasında "1/11" sayacı bir mührün üstüne
+      denk gelebiliyor; renk körlüğü modu ve co-op takım iğneleri tarayıcıda görülmedi; lav katında turuncu baskın.
+- [ ] **Film kalanları**: alev satır başında bir kez yerleşir, aynı satırda `push` varsa birkaç piksel kayar (final filminin ilk satırı);
+      dik telefonda `dark` ışığı dar sütun gibi; azaltılmış harekette tarayıcıda bakılmadı.
+- [ ] **Zemin kalanları**: tek karo genişliğindeki yan duvar üstleri düz koyu şerit, çapraz oda köşeleri basamaklı, kapı yanı tek karo
+      duvar yüzü kare; pişirme süresi telefonda ölçülmedi.
 - [ ] **Yeni yapılanlar gerçek cihazda**: otomatik koşu hissi (800 ms uygun mu), HUD sanat katmanı telefon/1280 genişlikte,
       seviye şeridi 1280×720'de kahramanı örtüyor mu, boyama eşyalar düşük kademede.
 
