@@ -600,11 +600,21 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gh-floor-extra { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; max-height: 0; opacity: 0; overflow: hidden; transition: max-height 380ms ease, opacity 300ms ease; }
 .gh-floor[data-intro] .gh-floor-extra, .gh-floor:hover .gh-floor-extra, .gh-floor:focus-within .gh-floor-extra { max-height: 140px; opacity: 1; overflow: visible; }
 /* Entering a floor: the name is a moment — the display face, large, then it folds into the pill. */
-.gh-floor-intro { display: grid; justify-items: center; gap: 2px; max-height: 0; opacity: 0; overflow: hidden; transition: max-height 480ms ease, opacity 360ms ease; }
-.gh-floor[data-intro] .gh-floor-intro { max-height: 90px; opacity: 1; }
+.gh-floor-intro { display: grid; justify-items: center; gap: 5px; max-height: 0; opacity: 0; overflow: hidden; transition: max-height 480ms ease, opacity 360ms ease; }
+.gh-floor[data-intro] .gh-floor-intro { max-height: 96px; opacity: 1; }
 .gh-floor[data-intro] .gh-floor-pill { opacity: 0; padding-top: 0; padding-bottom: 0; height: 0; overflow: hidden; box-shadow: none; }
 .gh-floor-intro b { font: 600 30px/0.95 var(--gu-display); color: var(--gh-text); text-shadow: 0 2px 0 #1a0e06, 0 0 24px rgba(255, 170, 90, 0.35); white-space: nowrap; }
-.gh-floor-intro span { font: 600 12.5px/1 var(--gu-mono); color: var(--gh-gold); letter-spacing: 0.06em; }
+.gh-floor-intro span { font: 600 13px/1 var(--gu-mono); color: var(--gh-gold); letter-spacing: 0.04em; white-space: nowrap; }
+/* [floor-title] 10 Ara 2026, sahibi: "gelecek yazılar detaylar falan da çok daha iyi olmalı". The title waits behind the
+   curtain (data-intro='wait'), then the name settles out of a blur, a gold rule opens, floor and act follow. */
+.gh-floor-intro-rule { display: block; width: 180px; height: 1.5px; background: linear-gradient(90deg, transparent, #e9c172, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--act, #ffb05c) 50%, transparent); }
+.gh-floor-intro-act { font-style: normal; color: color-mix(in srgb, var(--act, #ffb05c) 55%, var(--gh-text)); }
+.gh-floor[data-intro='go'] .gh-floor-intro b { animation: gh-intro-name 760ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.gh-floor[data-intro='go'] .gh-floor-intro-rule { animation: gh-intro-rule 700ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both; }
+.gh-floor[data-intro='go'] .gh-floor-intro span { animation: gh-intro-up 600ms cubic-bezier(0.22, 1, 0.36, 1) 420ms both; }
+@keyframes gh-intro-name { from { opacity: 0; transform: translateY(8px) scale(1.08); filter: blur(8px); letter-spacing: 0.08em; } to { opacity: 1; transform: none; filter: none; letter-spacing: normal; } }
+@keyframes gh-intro-rule { from { opacity: 0; transform: scaleX(0.1); } to { opacity: 1; transform: none; } }
+@keyframes gh-intro-up { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 .gh-pips { display: flex; gap: 3px; align-items: center; }
 .gh-pip { width: 6px; height: 6px; border-radius: 2px; background: #3a3238; }
 .gh-pip[data-s='done'] { background: #7fc98a; }
@@ -628,6 +638,13 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gh-boss-bar::before, .gh-boss-bar::after { content: ''; position: absolute; top: 50%; width: 9px; height: 9px; background: var(--gh-gold); transform: translateY(-50%) rotate(45deg); box-shadow: 0 0 0 1.5px #0b0a0d; }
 .gh-boss-bar::before { left: -6px; }
 .gh-boss-bar::after { right: -6px; }
+/* [poise-hud] Denge şeridi: can çubuğunun alt kenarında, dolunca turuncu, açıkta altın nabız. */
+.gh-boss-poise { position: absolute; left: 10px; right: 10px; bottom: -4px; height: 3px; border-radius: 3px; background: rgba(11, 10, 13, 0.85); overflow: hidden; }
+.gh-boss-poise::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p, 0)); background: #fde68a; border-radius: inherit; transition: transform 0.18s ease-out; }
+.gh-boss-poise[data-hot]::after { background: #fdba74; box-shadow: 0 0 6px #fdba74; }
+.gh-boss-poise[data-open]::after { background: #fff7d6; animation: gh-poise-open 0.5s ease-in-out infinite alternate; }
+@keyframes gh-poise-open { to { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .gh-boss-poise[data-open]::after { animation: none; } }
 .gh-boss-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 0 4px; }
 .gh-boss-tag { font: 600 12.5px/1 var(--font-body), system-ui, sans-serif; color: #ff9a8a; }
 .gh-boss-num { font: 600 12.5px/1 var(--gu-mono); color: var(--gh-dim); text-shadow: 0 1px 2px #000, 0 0 6px #000; }
@@ -883,6 +900,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   .gh-floor-intro { grid-auto-flow: column; align-items: baseline; gap: 8px; }
   .gh-floor-intro b { font-size: 21px; text-shadow: 0 2px 0 #1a0e06; }
   .gh-floor[data-intro] .gh-floor-intro { max-height: 34px; }
+  .gh-floor-intro-rule, .gh-floor-intro-act { display: none; }
   .gh-floor[data-intro] .gh-floor-extra { max-height: 0; opacity: 0; overflow: hidden; }
   .gh-floor-pill { gap: 8px; padding: 4px 12px 5px; }
   .gh-floor-name { font-size: 13.5px; }
@@ -949,6 +967,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   .gh-pf[data-low] .gh-pf-ring, .gh-skill[data-state='active'] .gh-skill-icon, .gh-bar[data-heal]::after, .gh-bar[data-hit] .gh-bar-fill { animation: none; }
   .gh-skill-flash { display: none; }
   .gh-bar-fill, .gh-bar-ghost, .gh-bar-barrier, .gh-floor-pill, .gh-floor-extra, .gh-floor-intro { transition: none; }
+  .gh-floor-intro b, .gh-floor-intro span, .gh-floor-intro-rule { animation: none !important; }
 }
 @media (prefers-contrast: more) {
   :root { --gh-fill: rgba(6, 5, 7, 0.96); --gh-fill-hi: rgba(14, 12, 13, 0.96); --gh-edge: rgba(255, 226, 168, 0.75); }
@@ -2053,6 +2072,16 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
 .gh-inv-wrap { position: relative; display: flex; flex-direction: column; align-items: flex-end; }
 .gu-hud[data-layout='landscape'] .gh-inv-wrap { grid-column: 2; }
 .gh-inv-chip { cursor: pointer; border: 0; }
+/* [lock-on] Hedef kilidi çipi: sağ sütunda, envanter çipiyle aynı ölçü. */
+.gh-lock-wrap { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.gu-hud[data-layout='landscape'] .gh-lock-wrap { grid-column: 2; }
+.gh-lock-chip { cursor: pointer; border: 0; color: var(--c); }
+.gh-lock-chip > span { color: var(--gu-text, #f4ead5); max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-lock-chip[data-on] { box-shadow: 0 0 0 1.5px var(--c), 0 0 14px color-mix(in srgb, var(--c) 35%, transparent); }
+.gh-lock-chip .gu-key { margin: 0; }
+.gh-lock-off { display: grid; place-items: center; width: var(--chip-h, 28px); height: var(--chip-h, 28px); border: 0; border-radius: 999px;
+  background: rgba(12, 10, 8, 0.72); color: var(--gu-text, #f4ead5); cursor: pointer; }
+.gh-lock-wrap[data-touch] .gh-lock-chip, .gh-lock-wrap[data-touch] .gh-lock-off { min-height: 36px; }
 .gh-inv-chip[data-open] { box-shadow: 0 0 0 1.5px var(--c), 0 0 14px color-mix(in srgb, var(--c) 35%, transparent); }
 .gh-inv-chip .gu-key { margin: 0; }
 .gh-inv-panel {
@@ -2225,26 +2254,40 @@ button.gh-inv-slot:hover, .gh-inv-slot[data-focus] { box-shadow: 0 0 0 2px var(-
   .gu-wake-door, .gu-wake-bar > span { transition: none; }
 }
 
-/* ── Kat inişi: aşağı akan merdiven (LoadingScreen) ─────────────────────── */
-.gu-descent { position: relative; width: 150px; height: 96px; margin-bottom: 4px; perspective: 260px; }
-.gu-descent-stairs {
-  position: absolute; inset: 0; transform: rotateX(48deg); transform-origin: 50% 100%;
-  background:
-    linear-gradient(90deg, #0b0a0c, transparent 18%, transparent 82%, #0b0a0c),
-    repeating-linear-gradient(180deg, #4a3f36 0 7px, #2a231e 7px 9px, #191512 9px 16px);
-  background-size: 100% 100%, 100% 16px;
-  -webkit-mask: linear-gradient(180deg, transparent, #000 35%, #000 70%, transparent);
-  mask: linear-gradient(180deg, transparent, #000 35%, #000 70%, transparent);
-  clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%);
-  animation: gu-descent-step 0.9s linear infinite;
+/* ── Kat inişi: küçük kuyu (LoadingScreen) [descent-film] ──────────────────
+   10 Ara 2026, sahibi: "kat inme animasyonu … çok daha iyi olmalı". Taş halkalar dipteki perde ışığına
+   (--act) doğru küçülerek iner, kor yükselir; ad, altın çizgi, "Kat N/10 · Perde". */
+.gu-descent { position: relative; width: 132px; height: 132px; margin-bottom: 2px; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle, color-mix(in srgb, var(--act, #ffb05c) 55%, #fff) 0 4%, color-mix(in srgb, var(--act, #ffb05c) 45%, transparent) 14%, #0e0c0e 62%);
+  box-shadow: inset 0 0 0 2px #2a221c, inset 0 0 0 4px #0b0a0c, inset 0 0 0 5px rgba(233, 193, 114, 0.35), 0 0 40px color-mix(in srgb, var(--act, #ffb05c) 22%, transparent); }
+.gu-descent > i { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; border-radius: 50%;
+  border: 6px solid color-mix(in srgb, var(--act, #ffb05c) 16%, #5a4c40); box-shadow: inset 0 0 0 1px #0b0a0c, 0 0 0 1px #0b0a0c, inset 0 0 8px color-mix(in srgb, var(--act, #ffb05c) 30%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--act, #ffb05c) 30%, #6a5a4c); border-left-color: #3a312a;
+  animation: gu-well-ring 2.4s cubic-bezier(0.2, 0.6, 0.35, 1) infinite; animation-delay: calc(var(--i) * -0.48s); }
+.gu-descent > b { position: absolute; left: calc(46% + var(--i) * 6%); top: 50%; width: 3px; height: 3px; border-radius: 50%;
+  background: color-mix(in srgb, var(--act, #ffb05c) 60%, #fff); box-shadow: 0 0 6px var(--act, #ffb05c);
+  animation: gu-well-ember 1.9s ease-out infinite; animation-delay: calc(var(--i) * -0.63s); }
+.gu-descent-glow { position: absolute; inset: 30%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--act, #ffb05c) 70%, transparent), transparent 70%); animation: gu-wake-flicker 2.2s steps(5) infinite; }
+/* Halka: ağızdan (büyük, koyu) dibe (küçük, ışıklı) iner. */
+@keyframes gu-well-ring {
+  from { transform: scale(1.2); opacity: 0.9; filter: brightness(0.75); }
+  to { transform: scale(0.12); opacity: 0.15; filter: brightness(1.7); }
 }
-.gu-descent-glow {
-  position: absolute; left: 50%; bottom: -6px; width: 180px; height: 70px; translate: -50% 0;
-  background: radial-gradient(ellipse 50% 50% at 50% 60%, rgba(255, 160, 70, 0.28), transparent 70%);
-  animation: gu-wake-flicker 2.2s steps(5) infinite;
+@keyframes gu-well-ember { from { transform: translate(0, 0) scale(0.6); opacity: 0; } 20% { opacity: 1; } to { transform: translate(calc(var(--i) * 14px - 14px), -64px) scale(1.3); opacity: 0; } }
+.gu-descent-rule { display: flex; align-items: center; gap: 10px; width: min(360px, 70vw); margin-top: -4px; animation: gu-descent-rule 800ms cubic-bezier(0.22, 1, 0.36, 1) 380ms both; }
+.gu-descent-rule i { flex: 1; height: 1.5px; background: linear-gradient(90deg, transparent, #e9c172); }
+.gu-descent-rule i:last-child { background: linear-gradient(270deg, transparent, #e9c172); }
+.gu-descent-rule em { width: 8px; height: 8px; background: #e9c172; transform: rotate(45deg); box-shadow: 0 0 12px var(--act, #ffb05c); }
+.gu-descent-meta { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; font-size: 17px; font-weight: 600; }
+.gu-descent-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--gu-mute); }
+.gu-descent-act { color: color-mix(in srgb, var(--act, #ffb05c) 55%, var(--gu-parch)); text-shadow: 0 0 14px color-mix(in srgb, var(--act, #ffb05c) 40%, transparent); }
+@keyframes gu-descent-rule { from { opacity: 0; transform: scaleX(0.1); } to { opacity: 1; transform: none; } }
+@media (max-height: 499px) and (orientation: landscape) { .gu-descent { width: 84px; height: 84px; } .gu-descent > i { border-width: 5px; } }
+@media (prefers-reduced-motion: reduce) {
+  .gu-descent > i, .gu-descent > b, .gu-descent-glow, .gu-descent-rule { animation: none; }
+  .gu-descent > i { transform: scale(calc(1 - var(--i) * 0.2)); opacity: calc(1 - var(--i) * 0.18); }
+  .gu-descent > b { opacity: 0; }
 }
-@keyframes gu-descent-step { from { background-position: 0 0, 0 0; } to { background-position: 0 0, 0 16px; } }
-@media (prefers-reduced-motion: reduce) { .gu-descent-stairs, .gu-descent-glow { animation: none; } }
 
 /* ══ [hud-art] Ateş-i Kadim relic plate (owner, 8 Dec 2026: "the bottom HUD, map and skills should feel like an
    artist decorated them"). The action bar is a carved bronze plate with gold filigree, end scrolls and an ember

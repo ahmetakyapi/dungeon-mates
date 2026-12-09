@@ -178,7 +178,147 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
 html:has(.gh-downed[data-layout='landscape']) .fl-notes[data-compact],
 html:has(.gh-downed[data-layout='landscape']) .fl-lore[data-compact] { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 44px); }
 
-/* Kat geçişi: yeni perdenin adı (kuyudan iniş filminin üstünde) */
-.ft-act { color: #ffd98a; text-shadow: 0 0 14px rgba(255, 190, 90, 0.45); }
-/* Metin kuyunun üstünde okunur kalsın: ortada koyu bir perde, kenarlar film */
-.ft-scrim { background: radial-gradient(ellipse 52% 46% at 50% 50%, rgba(8, 7, 9, 0.82), rgba(8, 7, 9, 0.5) 62%, rgba(8, 7, 9, 0.12)); }
+/* ══ Kat geçişi [descent-film] [floor-title] (10 Ara 2026, sahibi: "kat inme animasyonu gelecek yazılar
+   detaylar falan da çok daha iyi olmalı"). Kuyudan iniş filminin üstünde: temizlenen kat küçük üstte, inişten
+   sonra sıradaki katın oyma madalyonu, adı harf harf, altın çizgi, perde ve tarifi; altta "Aşağı İn" ve
+   kendiliğinden devam çubuğu. Solda derinlik göstergesi, fener bir kat aşağı iner. --act: perdenin ışığı. */
+.ft-root { --ft-row: 26px; --ft-ease: cubic-bezier(0.22, 1, 0.36, 1); color: var(--gu-parch); }
+/* Metin kuyunun üstünde okunur kalsın: ortada koyu bir perde, üst ve alt kenar da koyu. */
+.ft-scrim {
+  background:
+    radial-gradient(ellipse 44% 36% at 50% 54%, rgba(8, 7, 9, 0.56), rgba(8, 7, 9, 0.3) 60%, rgba(8, 7, 9, 0) 100%),
+    linear-gradient(180deg, rgba(8, 7, 9, 0.78), rgba(8, 7, 9, 0) 24%, rgba(8, 7, 9, 0) 72%, rgba(8, 7, 9, 0.82));
+}
+.ft-stage {
+  position: relative; height: 100%; display: grid; grid-template-rows: auto 1fr auto; justify-items: center;
+  gap: 16px; text-align: center; overflow-y: auto;
+  padding: max(26px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+
+/* Temizlenen kat: küçük, üstte, iniş başlarken. */
+.ft-done { display: grid; justify-items: center; gap: 6px; max-width: 64ch; animation: ft-fade 600ms var(--ft-ease) 180ms both; }
+.ft-done-head { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 8px; font-size: 16px; font-weight: 600; color: var(--gu-good); }
+.ft-done-name { color: var(--gu-parch); font-weight: 600; }
+.ft-done-name::before { content: '·'; margin-right: 8px; color: var(--gu-mute); }
+.ft-done-stats { display: flex; gap: 6px 20px; justify-content: center; font-size: 14.5px; color: var(--gu-dim); }
+.ft-done-stats > span { display: inline-flex; align-items: center; gap: 6px; }
+.ft-done-stats b { font-weight: 600; color: var(--gu-parch); }
+.ft-reveal { font-size: 16px; line-height: 1.5; font-style: italic; color: var(--gu-dim); text-wrap: pretty; animation: ft-fade 700ms var(--ft-ease) 520ms both; }
+
+/* Sıradaki kat. */
+.ft-hero { align-self: center; display: grid; justify-items: center; gap: 14px; width: 100%; max-width: 980px; }
+.ft-titles { display: grid; justify-items: center; gap: 12px; }
+
+/* Oyma madalyon: dönen rün halkası, bronz yüz, altın rakam; iniş anında perdenin ışığıyla parlar. */
+.ft-medal { position: relative; width: 108px; height: 108px; display: grid; place-items: center; animation: ft-medal 900ms var(--ft-ease) var(--d) both; }
+.ft-medal::before {
+  content: ''; position: absolute; inset: -38%; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--act) 42%, transparent), transparent 62%);
+  animation: ft-medal-glow 1600ms ease-out var(--d) both;
+}
+.ft-medal-runes {
+  position: absolute; inset: 0; border-radius: 50%;
+  background:
+    repeating-conic-gradient(from 0deg, rgba(255, 214, 150, 0.85) 0 2.2deg, transparent 2.2deg 7deg, rgba(255, 214, 150, 0.45) 7deg 8.4deg, transparent 8.4deg 15deg);
+  -webkit-mask: radial-gradient(circle, transparent 40px, #000 41px, #000 47px, transparent 48px);
+  mask: radial-gradient(circle, transparent 40px, #000 41px, #000 47px, transparent 48px);
+  animation: ft-spin 24s linear infinite;
+}
+.ft-medal-face {
+  position: relative; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 30%, #4a3523, #1d130c 70%);
+  box-shadow: inset 0 0 0 2px #e9c172, inset 0 0 0 4px #2a1a0c, inset 0 0 0 5px rgba(233, 193, 114, 0.4), inset 0 -8px 16px rgba(0, 0, 0, 0.55), 0 0 0 1px #0b0a0c, 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+.ft-medal-face b {
+  font: 600 42px/1 var(--gu-display); letter-spacing: -0.02em;
+  background: linear-gradient(180deg, #fff1cf, #e9c172 55%, #b07a32); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 #1a0e06);
+}
+
+/* Ad: harfler bulanık ve büyükten oturur; kelimeler bölünmez. */
+.ft-name {
+  margin: 0; font: 600 clamp(44px, 6vw, 92px)/1.02 var(--gu-display); letter-spacing: -0.01em; color: #fff3df;
+  text-shadow: 0 3px 0 #1a0e06, 0 0 34px color-mix(in srgb, var(--act) 40%, transparent), 0 0 2px rgba(0, 0, 0, 0.6);
+  text-wrap: balance;
+}
+.ft-word { display: inline-block; white-space: pre; }
+.ft-l { display: inline-block; animation: ft-letter 720ms var(--ft-ease) var(--d) both; }
+.ft-rule { display: flex; align-items: center; gap: 10px; width: min(460px, 72vw); animation: ft-rule 900ms var(--ft-ease) var(--d) both; }
+.ft-rule i { flex: 1; height: 1.5px; background: linear-gradient(90deg, transparent, #e9c172); }
+.ft-rule i:last-child { background: linear-gradient(270deg, transparent, #e9c172); }
+.ft-rule em { width: 9px; height: 9px; background: #e9c172; transform: rotate(45deg); box-shadow: 0 0 0 2px #0b0a0c, 0 0 14px var(--act); }
+.ft-act { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; margin: 0; font-size: 17px; font-weight: 600; animation: ft-rise 700ms var(--ft-ease) var(--d) both; }
+.ft-act-floor { font-family: var(--gu-mono); font-variant-numeric: tabular-nums; color: var(--gu-gold); }
+.ft-act-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--gu-mute); }
+.ft-act-name { color: color-mix(in srgb, var(--act) 55%, var(--gu-parch)); text-shadow: 0 0 16px color-mix(in srgb, var(--act) 45%, transparent); }
+/* Yeni perdeye iniliyorsa perdenin adı büyür ve harf aralığı kapanarak gelir. */
+.ft-root[data-new-act] .ft-act-name { font-size: 19px; animation: ft-track 1300ms var(--ft-ease) var(--d) both; }
+.ft-lore { margin: 4px 0 0; max-width: 54ch; font-size: 17.5px; line-height: 1.55; color: rgba(239, 232, 220, 0.92); text-wrap: balance; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); animation: ft-rise 800ms var(--ft-ease) var(--d) both; }
+
+/* Devam: düğme ve kendiliğinden devam çubuğu. */
+.ft-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 20px; animation: ft-rise 600ms var(--ft-ease) var(--d) both; }
+.ft-auto { display: grid; justify-items: start; gap: 6px; }
+.ft-auto-bar { display: block; width: 180px; height: 3px; border-radius: 2px; background: rgba(239, 230, 214, 0.12); overflow: hidden; }
+.ft-auto-bar i { display: block; height: 100%; background: linear-gradient(90deg, #b07a32, #ffcf7a); transform-origin: 0 50%; animation: ft-auto var(--auto) linear both; }
+
+/* Derinlik göstergesi: masaüstünde solda. */
+.ft-rail { position: absolute; left: clamp(20px, 4vw, 64px); top: 50%; transform: translateY(-50%); display: grid; grid-auto-rows: var(--ft-row); margin: 0; padding: 0; list-style: none; animation: ft-fade 600ms var(--ft-ease) 300ms both; }
+.ft-rail li { display: grid; grid-template-columns: 3ch 30px; align-items: center; gap: 10px; }
+.ft-rail li > span { font-size: 13px; text-align: right; color: var(--gu-mute); }
+.ft-rail li > i { display: block; width: 20px; height: 8px; border-radius: 3px; background: #241f20; box-shadow: inset 0 0 0 1px rgba(239, 230, 214, 0.08); }
+.ft-rail li[data-s='done'] > i { background: color-mix(in srgb, var(--gu-good) 60%, #141215); }
+.ft-rail li[data-s='here'] > span { color: var(--gu-torch); font-weight: 700; }
+.ft-rail li[data-s='here'] > i { opacity: 0; }
+.ft-rail::before { content: ''; position: absolute; left: calc(3ch + 19px); top: 6px; bottom: 6px; width: 2px; background: linear-gradient(180deg, transparent, rgba(239, 230, 214, 0.1) 10%, rgba(239, 230, 214, 0.1) 90%, transparent); z-index: -1; }
+.ft-rail-lantern {
+  position: absolute; left: calc(3ch + 10px); top: calc((var(--ft-row) - 10px) / 2); width: 30px; height: 10px; border-radius: 3px;
+  background: linear-gradient(180deg, #ffe0a0, var(--gu-torch)); box-shadow: 0 0 14px rgba(255, 184, 92, 0.7), 0 0 30px color-mix(in srgb, var(--act) 40%, transparent);
+}
+@media (max-width: 899px), (max-height: 599px) { .ft-rail { display: none; } }
+
+@keyframes ft-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ft-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes ft-letter { from { opacity: 0; transform: translateY(0.4em) scale(1.18); filter: blur(10px); } 60% { filter: blur(0); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes ft-rule { from { opacity: 0; transform: scaleX(0.1); } to { opacity: 1; transform: none; } }
+@keyframes ft-track { from { opacity: 0; letter-spacing: 0.32em; } to { opacity: 1; letter-spacing: 0.02em; } }
+@keyframes ft-medal { from { opacity: 0; transform: scale(0.55) rotate(-25deg); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes ft-medal-glow { 0% { opacity: 0; transform: scale(0.6); } 30% { opacity: 1; transform: scale(1.15); } to { opacity: 0.55; transform: scale(1); } }
+@keyframes ft-spin { to { transform: rotate(360deg); } }
+@keyframes ft-auto { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Dik telefon: madalyon küçük, ad iki satıra inebilir. */
+@media (max-width: 599px) {
+  .ft-stage { gap: 12px; }
+  .ft-medal { width: 88px; height: 88px; }
+  .ft-medal-runes { -webkit-mask: radial-gradient(circle, transparent 32px, #000 33px, #000 38px, transparent 39px); mask: radial-gradient(circle, transparent 32px, #000 33px, #000 38px, transparent 39px); }
+  .ft-medal-face { width: 62px; height: 62px; }
+  .ft-medal-face b { font-size: 34px; }
+  .ft-name { font-size: clamp(38px, 11vw, 48px); }
+  .ft-lore { font-size: 16.5px; }
+  .ft-done-stats { font-size: 13.5px; }
+}
+/* Yatay telefon (kısa): madalyon adın solunda, temizlenen katın açığa çıkanı gizli (Kodeks'te), düğme ve çubuk tek satır. */
+@media (max-height: 499px) and (orientation: landscape) {
+  .ft-stage { gap: 8px; padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .ft-reveal { display: none; }
+  .ft-done { gap: 2px; }
+  .ft-done-head { font-size: 14.5px; }
+  .ft-done-stats { font-size: 13px; }
+  .ft-hero { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 18px; }
+  .ft-medal { width: 76px; height: 76px; }
+  .ft-medal-runes { -webkit-mask: radial-gradient(circle, transparent 28px, #000 29px, #000 33px, transparent 34px); mask: radial-gradient(circle, transparent 28px, #000 29px, #000 33px, transparent 34px); }
+  .ft-medal-face { width: 54px; height: 54px; }
+  .ft-medal-face b { font-size: 29px; }
+  .ft-titles { justify-items: start; gap: 6px; text-align: left; }
+  .ft-name { font-size: 36px; }
+  .ft-rule { width: min(320px, 50vw); }
+  .ft-act { font-size: 15px; justify-content: flex-start; }
+  .ft-root[data-new-act] .ft-act-name { font-size: 16px; }
+  .ft-lore { flex: 0 0 100%; max-width: none; text-align: center; font-size: 16px; line-height: 1.45; max-width: 64ch; margin: 0; }
+  .ft-go { gap: 8px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ft-root *, .ft-root *::before { animation-name: ft-fade !important; }
+  .ft-medal-runes { animation: none !important; }
+  .ft-auto-bar i { animation-name: ft-auto !important; }
+}

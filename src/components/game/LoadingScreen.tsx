@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type CSSProperties } from 'react';
 import { motion } from 'framer-motion';
 import { ACTS, BOSS_LORE, DEFAULT_MODE, floorLabel, floorLore, floorProgress, themeFloorOf } from '../../../shared/types';
 import type { GameModeId } from '../../../shared/types';
 import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { Chip, Panel, Icon } from './ui';
+import { useCurtain } from './useCurtain';
+import { descentTint } from '@/game/cinema/DescentFilm';
 
 type LoadingScreenProps = {
   message: string;
@@ -107,11 +109,12 @@ export function LoadingScreen({ message, subMessage, floor, mode = DEFAULT_MODE 
   const floorName = floor ? floorLore(floor).name : undefined;
   const progress = floorProgress(mode, floor ?? 1);
   const tip = floorTips[tipIndex % floorTips.length];
+  useCurtain(true);
 
   return (
     <motion.div
       className="gu fixed inset-0 z-[90] flex flex-col items-center justify-center overflow-hidden px-5 py-8 text-center"
-      style={{ background: 'radial-gradient(ellipse 60% 45% at 50% 45%, rgba(255, 140, 60, 0.07), transparent 70%), #0b0a0c' }}
+      style={{ background: 'radial-gradient(ellipse 60% 45% at 50% 45%, rgba(255, 140, 60, 0.07), transparent 70%), #0b0a0c', '--act': descentTint(act.id - 1) } as CSSProperties}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.35 } }}
@@ -124,28 +127,40 @@ export function LoadingScreen({ message, subMessage, floor, mode = DEFAULT_MODE 
       </div>
 
       <div className="relative flex w-full max-w-[620px] flex-col items-center gap-4">
+        {/* [descent-film] A small well: rings of stone sinking toward the act's light, embers rising. */}
         <div className="gu-descent" aria-hidden>
-          <span className="gu-descent-stairs" />
           <span className="gu-descent-glow" />
+          <i style={{ '--i': 0 } as CSSProperties} />
+          <i style={{ '--i': 1 } as CSSProperties} />
+          <i style={{ '--i': 2 } as CSSProperties} />
+          <i style={{ '--i': 3 } as CSSProperties} />
+          <i style={{ '--i': 4 } as CSSProperties} />
+          <b style={{ '--i': 0 } as CSSProperties} />
+          <b style={{ '--i': 1 } as CSSProperties} />
+          <b style={{ '--i': 2 } as CSSProperties} />
         </div>
         {floor ? (
           <>
-            <motion.p
-              className="text-[16px] font-semibold text-[color:var(--gu-torch)]"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.1 }}
-            >
-              {act.roman} · {act.name}
-            </motion.p>
+            {/* [floor-title] Name first (no kicker above it), then the rule, then floor and act. */}
             <motion.h1
               className="gu-title gu-title--xl"
               initial={{ opacity: 0, y: 10, filter: 'blur(6px)' }}
               animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              transition={{ duration: 0.7, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.7, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
             >
               {floorName ?? `Kat ${floor}`}
             </motion.h1>
+            <span className="gu-descent-rule" aria-hidden><i /><em /><i /></span>
+            <motion.p
+              className="gu-descent-meta"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.55 }}
+            >
+              <span className="gu-num text-[color:var(--gu-gold)]">{floorLabel(mode, floor)}</span>
+              <span className="gu-descent-dot" aria-hidden />
+              <span className="gu-descent-act">{act.roman} · {act.name}</span>
+            </motion.p>
             <div className="gu-pips" role="img" aria-label={floorLabel(mode, floor)}>
               {Array.from({ length: progress.total }, (_, i) => (
                 <span key={i} className="gu-pip" data-s={i + 1 < progress.step ? 'done' : i + 1 === progress.step ? 'here' : undefined} />

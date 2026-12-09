@@ -22,7 +22,7 @@ telefonda hiç (sayı haritanın "girilen oda" sayısı). Takım arkadaşı duyu
 %36'da mutlak konumluydu ve kart seçimi çipinin üstüne biniyordu); kat notları masaüstünde kat başlığının hemen altında, küçük çip, ~3 sn'de solar, en çok
 iki tane, dövüşte daha soluk (merkez oyun alanına girmez; yatay telefonda iki kontrol arasında, koç ise kat başlığının altında). Kat hedefi ayrı
 bir not olarak çıkmaz: izleyicideki hedef çipi kısa süre parlar (`data-fresh`). Bağlam koçu masaüstünde altta.
-Kat girişi başlığı yatay telefonda tek satır, küçük, kurallar çipsiz ve daha erken (3,6 sn, yükleme perdesi dahil) katlanır.
+Kat girişi başlığı yatay telefonda tek satır, küçük, kurallar çipsiz ve daha erken (3,6 sn; sayaç kat geçişi / yükleme perdesi kalkınca başlar, `[floor-title]`) katlanır.
 
 Yere düşme / ruh (`HUD.tsx` → `DownedCard`): geri sayım halkalı küçük kart; masaüstünde aksiyon çubuğunun üstünde,
 telefonda tek satır (yatayda iki kontrol arasında altta, dikte üst sıranın altında) — oyun ortasını ve haritayı örtmez.
@@ -170,7 +170,7 @@ döner); satırdaki tuş kapağı düğmedir: tık → "bir tuşa bas… (Esc ip
 Yetenek; Takla eski tuşu aldı: Q"); atanamaz: Esc, Enter, 1-4, Tab, V, F1-F12, Ctrl/Alt/Meta; oklar yalnız
 yürüme (ok tuşları her düzende yürütür). Dokunmatikte atama yok. Aksiyon çubuğu, R istemleri, B/M/I kapakları, eğitim ve
 bekleme ipuçları geçerli tuşu yazar. Düzen hiç seçilmemişken seferin ilk 3 hareket basışı ok tuşuysa bir kez tost önerir
-(`useLayoutSuggest`, cihazda bir kez). Denetim `check:keybind`.
+(`useLayoutSuggest`, cihazda bir kez). Denetim `check:keybind`. Zıt iki yön tuşu birlikte basılıyken son basılan kazanır (`[socd]`, `InputManager`, 10 Ara 2026, sahibi: "yön tuşu hareketleri çok iyi olmalı"; eskiden birbirini silip kahramanı durduruyordu).
 
 **İlk eğitim** ("Temel Kontroller", `TutorialOverlay`) seferden önce açılır: co-op'ta lobide (sınıf seçiminde saat var), soloda sınıf
 seçiminde; seferin ortasında co-op'ta hiç açılmaz, sefer başlarken açıksa kapanır. Kısa ekranda (≤520px yükseklik)
@@ -208,10 +208,19 @@ hikâyede Perde II ve III açılırken perde kartının yerine, cihazda perde ba
 (`wantPause`); sonra ve co-op'ta perde kartı. **Final karşılaşması** (`FinalBossCinematic`, `FINAL_BOSS_FILM`): tek kişilik hikâyede
 Karanmir'in boss girişi yerine, cihazda bir kez (`bossFilm`, aynı kayıt); Arin'in sakladığı emir burada söylenir. Bugün başka biçimde
 olan karakter geçmişten yankı olarak çizilir (`CinemaShot.echoes`: Selvira, Perde II). Denetim `check:floors` → "Ara sahne filmleri". **Kat geçişi** (`FloorTransition` +
-`game/cinema/DescentFilm.ts`): arkada kamera taş kuyudan iner (akan taş duvar, dönen sarmal merdiven, kayan meşaleler, dipten
-sıradaki perdenin ışığı: yosun yeşili / turkuaz / kor), girişte altın fırça darbesi; ortada koyu perde (`.ft-scrim`) metni
-okunur tutar; perde değişiyorsa panelde "Perde II · Derinlikler" (`.ft-act`). Kendi rAF'ı yalnız bu birkaç saniyelik katman açıkken. **Kat yükleme**: aşağı akan merdiven (`.gu-descent`), kat adı
-bulanıktan netleşir.
+`game/cinema/DescentFilm.ts`, `[descent-film]` `[floor-title]`, 10 Ara 2026, sahibi: "kat inme animasyonu gelecek yazılar detaylar
+falan da çok daha iyi olmalı"): kamera yuvarlak taş kuyuya aşağı bakarak düşer (halkalar kenara akar, duvara gömülü sarmal merdiven,
+meşaleler, sıradaki perdenin renginde yanan oyma rünler, dibe sarkan zincirler, kameraya uçan kor ve toz, dipten ışık huzmeleri;
+perde ışığı yosun yeşili / turkuaz / kor, `descentTint`). Hızlı başlar, yumuşakça yavaşlar; `DESCENT_LAND_MS` (1,5 sn) anında iniş
+vuruşu: ışık patlaması, halka dalgası, kısa sarsıntı ve merdiven ayak sesi (`onLand` → `playStairsDescend`; yeni ses/olay yok). Açılışta
+altın kenarlı iris. Yazı inişe bağlı: üstte küçük temizlenen kat (açığa çıkan satır yatay telefonda gizli, Kodeks'te), inince oyma
+madalyonda kat numarası, ad harf harf bulanıktan oturur, altın çizgi, "Kat N/10 · Perde II · Derinlikler" (yeni perdede büyür), sonra
+tarif; altta "Aşağı İn" ve kendiliğinden devam çubuğu (5,6 sn). Masaüstünde solda derinlik göstergesi, fener bir kat aşağı kayar.
+Yatay telefonda madalyon adın solunda. Kendi rAF'ı yalnız bu katman açıkken; karede ayırma yok. Azaltılmış harekette kamera inmiş
+durur, yazı yalnız solar. **Kat yükleme**: küçük kuyu (`.gu-descent`: dibe inen taş halkalar, perde ışığı, kor), ad bulanıktan netleşir,
+altında altın çizgi ve "Kat N/10 · Perde" (ad üstünde kicker yok). Perdeler (`useCurtain` → `html[data-dm-curtain]`) açıkken HUD'un
+kat girişi başlığı bekler, perde kalkınca ad bulanıktan oturur, altın çizgi, "Kat N/10 · Perde I · Yüzey" (yatay telefonda tek satır,
+perdesiz); eskiden başlığın 4,8 sn'si geçiş perdesinin arkasında bitiyordu.
 
 Önsöz / hikâye / boss girişi Enter'ı yakalama aşamasında tüketir (sohbet açılmaz). **Önsöz** co-op'ta seferin ortasında hiç açılmaz: lobide (opak,
 eğitimden önce) oynar, sınıf seçimine geçilince kapanır. Geçiş ipucu (`skipHint`) masaüstünde "Boşluk ya da tıkla ve geç" (Enter

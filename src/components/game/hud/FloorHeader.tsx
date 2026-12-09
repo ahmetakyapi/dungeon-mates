@@ -3,6 +3,8 @@
 import { memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DifficultyId, DungeonRoom, FloorModifier, GameModeId } from '../../../../shared/types';
 import { DEFAULT_MODE, difficultyDef, floorLabel, floorLore } from '../../../../shared/types';
+import { actForFloor } from '../../../../shared/lore';
+import { descentTint } from '@/game/cinema/DescentFilm';
 import type { SkillIconName } from '@/game/ui/skillIcons';
 import { Chip, Icon, SkillIcon, type IconName } from '../ui';
 
@@ -24,6 +26,8 @@ const MODIFIER_ICON: Record<string, SkillIconName> = {
 const INTRO_MS = 4800;
 const INTRO_SHORT_MS = 3600;
 const SHORT_LANDSCAPE = '(max-height: 499px) and (orientation: landscape)';
+/** [floor-title] The curtain (kat geçişi / yükleme) mounts a render after the floor changes: look for it after this. */
+const CURTAIN_LOOK_MS = 160;
 
 /**
  * A chip with a real tooltip: shown on hover and on keyboard / tap focus.
@@ -88,22 +92,39 @@ export const FloorHeader = memo(function FloorHeader({
   const label = floorLabel(mode, floor);
   const cleared = rooms.reduce((n, r) => n + (r.cleared ? 1 : 0), 0);
 
-  const [intro, setIntro] = useState(true);
+  const act = actForFloor(floor);
+  // [floor-title] 'wait': held behind the curtain (descent film, loading); 'go': the
+  // curtain is up, the name rises in and holds the stage for its few seconds.
+  const [intro, setIntro] = useState<'wait' | 'go' | null>('wait');
   useEffect(() => {
-    setIntro(true);
+    setIntro('wait');
+    const root = document.documentElement;
     // Phone held sideways: the playfield is short, so the title folds sooner.
-    const short = typeof window !== 'undefined' && window.matchMedia?.(SHORT_LANDSCAPE).matches;
-    const t = setTimeout(() => setIntro(false), short ? INTRO_SHORT_MS : INTRO_MS);
-    return () => clearTimeout(t);
+    const short = window.matchMedia?.(SHORT_LANDSCAPE).matches;
+    let fold = 0;
+    let mo: MutationObserver | null = null;
+    const go = () => {
+      mo?.disconnect();
+      setIntro('go');
+      fold = window.setTimeout(() => setIntro(null), short ? INTRO_SHORT_MS : INTRO_MS);
+    };
+    const look = window.setTimeout(() => {
+      if (!root.hasAttribute('data-dm-curtain')) { go(); return; }
+      mo = new MutationObserver(() => { if (!root.hasAttribute('data-dm-curtain')) go(); });
+      mo.observe(root, { attributes: true, attributeFilter: ['data-dm-curtain'] });
+    }, CURTAIN_LOOK_MS);
+    return () => { clearTimeout(look); clearTimeout(fold); mo?.disconnect(); };
   }, [floor]);
 
   const status = isBoss ? 'Boss Savaşı' : monstersHere > 0 ? `${monstersHere} Canavar` : null;
 
   return (
-    <div className="gh-floor" data-intro={intro ? '' : undefined}>
+    <div className="gh-floor" data-intro={intro ?? undefined} style={{ '--act': descentTint(act.id - 1) } as CSSProperties}>
+      {/* [floor-title] Name first, a gold rule, then the floor and its act (no kicker above the name). */}
       <div className="gh-floor-intro" aria-hidden={!intro}>
-        <span>{label}</span>
         <b>{name}</b>
+        <i className="gh-floor-intro-rule" aria-hidden />
+        <span>{label}{mode !== 'bossrush' && mode !== 'horde' && <em className="gh-floor-intro-act"> · {act.roman} · {act.name}</em>}</span>
       </div>
 
       <div className="gh-floor-pill gh-frame">
