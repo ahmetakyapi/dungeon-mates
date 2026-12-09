@@ -87,6 +87,8 @@ değişmedi. Önce → sonra (gerçek dövüş, `FIGHT_SEED` 20261206/7/11 medya
 final 104-135): yalnız Gorbak (`SOLO_BOSS_HP_BY_FLOOR` 2. kat 0.78 → 0.72, 57 → 52 sn); 6-7. katı inince yerinde duran tek kişinin
 6-10. kat silinmesi bandın sınırına (53/80, bant ≥ 52) iniyordu. Baskı korunur: 4 kişi hikâye boss'unda can kaybı ortalaması %58-95 (bant %30-100, final %150).
 `check:power` modelinin `bossPartyPace` satırı yeni gerçek sürelere yeniden kalibre edildi (eski satır geç katlarda %20-35 hızlıydı).
+Mana dolumuyla (`[mana-regen]`) kesim bazı katlarda bandın altına indi; yeniden ayar (3 tohum, 20261206/7/11): 2 kişi 7. kat 2 → 2,8,
+4 kişi 3. kat 5 → 5,3, 5. kat 2,65 → 2,85, 7. kat 5,6 → 5,5, 3 kişi satırı aynı oranda; 4 kişi 7. kat 63-71 sn (1-2 kişinin 1,09-1,18×).
 
 **Boss uyanışı** `[boss-wake]` (8 Ara 2026): boss odası kapı sırasında durmakla uyanmaz; bir insan duvar sırasını geçip
 zemine `BOSS_WAKE_DEPTH` (1,5 karo) girince (`GameRoom.bossEngagedBy` → `bossEngaged`) ya da boss'a hasar değince başlar.

@@ -192,11 +192,12 @@ export const BOSS_PARTY_ATTACK: Readonly<Record<number, number>> = { 2: 0.78, 3:
  * bantların alt-orta kısmına indi (3 FIGHT_SEED ortalaması): 4 kişi ara boss ~68-72 sn (5. kat 75 → 72,
  * 7. kat 81 → 69, 8. kat 85 → 70), Bekçi ~49-57 sn (75-76 → 49-57), final 166 → 139 sn; 2 kişi 2-9. kat
  * 50-67 sn (50-81 idi), final 192 → 132 sn. 4 kişi 3. kat (68 sn) bant altına (60) yakın olduğu için değişmedi.
+ * Mana dolumu ([mana-regen]) sonrası 3., 5. ve 7. kat yeniden ayarlandı (2 kişi 7. kat 2.8; 4 kişi 7. kat 63-71 sn).
  */
 export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> = {
-  2: [1, 0.45, 1.05, 0.85, 0.55, 1.15, 2, 1.8, 1.75, 1.35],
-  3: [2, 1.35, 2.65, 1.7, 1.5, 2.8, 3.4, 2.8, 4.15, 3.7],
-  4: [3, 2.35, 5, 2.8, 2.65, 4.65, 5.6, 5.3, 7.05, 6.1],
+  2: [1, 0.45, 1.05, 0.85, 0.55, 1.15, 2.8, 1.8, 1.75, 1.35],
+  3: [2, 1.35, 2.75, 1.7, 1.6, 2.8, 3.4, 2.8, 4.15, 3.7],
+  4: [3, 2.35, 5.3, 2.8, 2.85, 4.65, 5.5, 5.3, 7.05, 6.1],
 };
 /**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),
