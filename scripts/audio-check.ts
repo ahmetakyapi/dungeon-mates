@@ -123,6 +123,14 @@ console.log('\nSequencer');
   const pass1 = a.slice(0, formLen).join('|');
   const pass2 = a.slice(formLen, formLen * 2).join('|');
   check('second pass of the form is ornamented, not a copy', pass1 !== pass2);
+  // [music-breath] Act themes rest the melody every other pass; boss themes keep it.
+  const leadIn = (th: typeof THEMES.surface, from: number, to: number) =>
+    renderBars(th, to).slice(from, to).some((x) => x.events.some((e) => e.layer === 'lead'));
+  const sLen = THEMES.surface.form.length * 4;
+  check('act theme: melody rests on the second pass, returns on the third',
+    leadIn(THEMES.surface, 0, sLen) && !leadIn(THEMES.surface, sLen, sLen * 2) && leadIn(THEMES.surface, sLen * 2, sLen * 3));
+  const bLen = THEMES.boss_iron.form.length * 4;
+  check('boss theme: melody keeps playing on the second pass', leadIn(THEMES.boss_iron, bLen, bLen * 2));
   const v0 = renderBars(THEMES.surface, 1, { variant: 0 })[0];
   const v1 = renderBars(THEMES.surface, 1, { variant: 1 })[0];
   check('floor variants change key and tempo', v0.info.key !== v1.info.key && v0.info.bpm !== v1.info.bpm);

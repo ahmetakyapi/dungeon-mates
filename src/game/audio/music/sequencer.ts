@@ -210,7 +210,11 @@ export class Sequencer {
     });
 
     // --- Lead (motif on chord degrees) ---
-    const motifId = sec.lead[this.barInSection % sec.lead.length];
+    // [music-breath] (10 Ara 2026, sahibi: "müzik çok sinir bozucu, bir tık iyileştir"): an act or menu
+    // theme sang its tune every pass, so the same ~50 s melody looped for a whole floor. Every other
+    // pass the melody rests and pad, bass and arpeggio carry the piece. Boss themes keep singing.
+    const breath = !th.phases && this.passes % 2 === 1;
+    const motifId = breath ? undefined : sec.lead[this.barInSection % sec.lead.length];
     const motif = motifId && motifId !== '-' ? th.motifs[motifId] : undefined;
     if (motif) {
       const vary = this.passes > 0 ? 0.45 : 0.15;

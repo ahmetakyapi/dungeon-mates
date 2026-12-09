@@ -282,9 +282,9 @@ export function playInstrument(
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
       lp.Q.value = 1.2;
-      lp.frequency.setValueAtTime(1400 + 2600 * v, t);
-      lp.frequency.exponentialRampToValueAtTime(1300 + 900 * v, t + 0.25);
-      const bg = ctx.createGain(); bg.gain.value = 0.45;
+      lp.frequency.setValueAtTime(1000 + 1700 * v, t); // [music-breath] softer edge (was 1400 + 2600 v)
+      lp.frequency.exponentialRampToValueAtTime(950 + 650 * v, t + 0.25);
+      const bg = ctx.createGain(); bg.gain.value = 0.3;
       a.connect(lp); b.connect(bg); bg.connect(lp); lp.connect(out);
       const end = adsr(out.gain, t, 0.008, 0.2, 0.065 * v, 0.75, hold, 0.12);
       run([a, b], t, end);

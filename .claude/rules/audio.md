@@ -29,3 +29,10 @@ Takım sesleri `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:aud
 
 **Seslendirme yok** (8 Ara 2026, sahibi): tarayıcı konuşma sentezi (eski narrator modülü, Web Speech) kaldırıldı; robotik
 okuyuş anlatıyı bozuyordu. Filmler, perde kartı, boss girişi ve düşüş kartı yalnız altyazıyla, okuma süresiyle ilerler. Geri getirme.
+
+**Nefes alan müzik** (`[music-breath]`, 10 Ara 2026, sahibi: "müziği değiştir çok sinir bozucu dendi bir tık iyileştir"): perde ve
+menü temaları melodiyi her geçişte çalıyordu, aynı ~50 sn'lik ezgi bütün kat boyunca dönüyordu. Artık her iki geçişten birinde melodi
+susar (pad, bas ve arpej taşır; `sequencer.ts`, boss temaları susmaz). Testere sesli melodi (`lead_saw`) daha yumuşak süzgeçli ve kare
+katmanı az, Kor Yürüyüşü ve Alev Yemini'nde bir ton alçak ve kısık; Alev Yemini'nin on altılık zili sekizliğe indi; lobi yoğunluğu
+0,45 → 0,3 (çalkalayıcı ve tam davul yok); müzik veri yolu efektlerin bir tık altında (×0,85). Denetim `check:audio` → melodi ikinci
+geçişte susar, boss'ta sürer.

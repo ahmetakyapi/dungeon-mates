@@ -42,7 +42,7 @@ const dist2 = (ax: number, ay: number, bx: number, by: number): number => {
 export function directMusic(phase: GamePhase, state: GameState | null, localId: string | null): MusicDirection {
   const dir: MusicDirection = { theme: null, variant: 0, intensity: 0, bossPhase: 0, lowHealth: 0, bossType: '' };
   if (phase === 'lobby' || phase === 'class_select') {
-    dir.theme = 'menu'; dir.intensity = 0.45;
+    dir.theme = 'menu'; dir.intensity = 0.3; // [music-breath] was 0.45: shaker and full drums in the lobby
     return dir;
   }
   if (phase === 'shopping') {

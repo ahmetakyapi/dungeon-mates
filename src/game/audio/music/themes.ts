@@ -247,7 +247,7 @@ const INFERNO: ThemeDef = {
     b: [[0, 4, 4], [4, 5, 2, 0.6], [6, 4, 2], [8, 2, 4], [12, 0, 4]],
     c: [[0, 2, 2], [2, 4, 2], [4, 2, 2, 0.6], [6, 1, 2, 0.6], [8, 0, 8]],
   },
-  lead: { inst: 'lead_saw', center: 71, vel: 0.42, humanize: 0.006 },
+  lead: { inst: 'lead_saw', center: 69, vel: 0.36, humanize: 0.006 },
   pad: { inst: 'strings', center: 60, vel: 0.36, rhythm: 'W' },
   bass: { inst: 'bass_saw', center: 40, vel: 0.6, pattern: 'R.RR.RR.R.RR5.O.' },
   arp: { inst: 'pluck', center: 64, vel: 0.32, pattern: '0101210101213121' },
@@ -363,7 +363,7 @@ const BOSS_FLAME: ThemeDef = {
     c: [[0, 4, 2], [2, 2, 2], [4, 1, 4], [8, 0, 8]],
     d: [[0, 7, 1], [1, 4, 1, 0.55], [2, 7, 1], [3, 4, 1, 0.55], [4, 8, 2], [6, 7, 2], [8, 5, 2], [10, 4, 6]],
   },
-  lead: { inst: 'lead_saw', center: 71, vel: 0.44, humanize: 0.004 },
+  lead: { inst: 'lead_saw', center: 69, vel: 0.38, humanize: 0.004 },
   pad: { inst: 'strings', center: 60, vel: 0.34, rhythm: 'W' },
   bass: { inst: 'bass_saw', center: 40, vel: 0.62, pattern: 'RRR.RR.RRRR.RO5.' },
   counter: { inst: 'brass', center: 64, vel: 0.4, pattern: '0..0..2.........' },
@@ -371,7 +371,7 @@ const BOSS_FLAME: ThemeDef = {
   drums: [
     { id: 'kick', layer: 'drums', pat: 'X.x.X.x.X.x.X.xx' },
     { id: 'snare', layer: 'drums', pat: '....X.......X...' },
-    { id: 'hat', layer: 'drums', pat: 'xxxxxxxxxxxxxxxx' },
+    { id: 'hat', layer: 'drums', pat: 'x.o.x.o.x.o.x.ox' }, // [music-breath] was sixteen straight hits
     { id: 'taiko', layer: 'perc', pat: 'X..X..X...X..X..' },
     { id: 'clap', layer: 'perc', pat: '....x.......x..x' },
   ],

@@ -272,7 +272,7 @@ export class SoundManager {
     set(m.sfxIn.gain, this.sfxVolume);
     set(m.ambIn.gain, this.sfxVolume * 0.8);
     // Music volume curve: the slider is perceptual, gain is not.
-    const mv = this.musicVolume * this.musicVolume * 1.6 + this.musicVolume * 0.4;
+    const mv = (this.musicVolume * this.musicVolume * 1.6 + this.musicVolume * 0.4) * 0.85; // [music-breath] a notch under the effects
     set(m.musicIn.gain, mv);
     set(m.musicVerbIn.gain, mv);
   }
