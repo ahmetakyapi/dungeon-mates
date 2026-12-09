@@ -135,11 +135,15 @@ export const DEFAULT_DIFFICULTY: DifficultyId = 'normal';
  */
 export const TELEGRAPH_WEIGHT = { chipTicks: 6, heavyTicks: 12 } as const;
 
+/** Telegraf ağırlığı 0 (sıyırma) … 1 (ağır); hasar çarpanı ve [heavy-tell] görünümü aynı ölçüyü okur. */
+export function telegraphWeight(windupTicks: number): number {
+  const { chipTicks, heavyTicks } = TELEGRAPH_WEIGHT;
+  return Math.max(0, Math.min(1, (windupTicks - chipTicks) / (heavyTicks - chipTicks)));
+}
+
 /** Yakın dövüş vuruşunun telegraf ağırlığına göre hasar çarpanı. */
 export function telegraphHitMult(def: DifficultyDef, windupTicks: number): number {
-  const { chipTicks, heavyTicks } = TELEGRAPH_WEIGHT;
-  const t = Math.max(0, Math.min(1, (windupTicks - chipTicks) / (heavyTicks - chipTicks)));
-  return def.chipHitMult + (def.heavyHitMult - def.chipHitMult) * t;
+  return def.chipHitMult + (def.heavyHitMult - def.chipHitMult) * telegraphWeight(windupTicks);
 }
 
 /** Elit şansı hiçbir kademede bunu aşmaz — her odada elit, elit olmaktan çıkar. */

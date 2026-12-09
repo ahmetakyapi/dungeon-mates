@@ -27,7 +27,7 @@ import {
   SUMMON_ONLY_MONSTERS, MONSTER_ROLE, composePack, TELEGRAPH_LINE, dangerContains, DANGER_CIRCLE, DANGER_LINE,
   MINI_BOSS_BY_FLOOR, isMiniBoss, bossLore, BOSS_LAST_STAND_LINES,
   type MonsterType, type TileType, type DungeonRoom, type PlayerRunStats, type RunSummary, type RoomCategory,
-  LAST_STAND_TICKS,
+  LAST_STAND_TICKS, isHeavyTell,
 } from '../shared/types';
 
 import { check, section, finish } from './lib/check';
@@ -210,6 +210,12 @@ section('Monster behaviour');
 // ---------------------------------------------------------------------------
 section('Difficulty');
 {
+  // [heavy-tell] The heavy look follows the server's heavy-hit weight: long melee, the aimed shot, bosses; not chips, casters or the fuse.
+  const heavy = (Object.keys(ATTACK_PROFILES) as MonsterType[]).filter((t) => isHeavyTell(t));
+  check('[heavy-tell] heavy tells: long melee, aimed shot and bosses',
+    ['minotaur', 'crystal_golem', 'dark_knight', 'chain_jailer', 'deep_ranger', 'boss_demon'].every((t) => isHeavyTell(t)), heavy.join());
+  check('[heavy-tell] chips, casters and the bomber fuse stay plain',
+    ['skeleton', 'goblin', 'rat', 'cursed_skull', 'evoker', 'bomber', 'naga'].every((t) => !isHeavyTell(t)));
   check('four tiers', DIFFICULTY_ORDER.length === 4 && DIFFICULTY_ORDER.every((id) => !!DIFFICULTIES[id]));
   check('tier names', DIFFICULTY_ORDER.map((id) => DIFFICULTIES[id].name).join() === 'Kolay,Normal,Zor,Kâbus');
   const rising = (key: 'monsterHp' | 'monsterDamage' | 'eliteChance' | 'gold' | 'xp' | 'shardMult') =>

@@ -42,6 +42,7 @@ const DUCK_DEPTH: Record<string, number> = {
   buttonClick: 0,
   uiHover: 0,
   telegraph: 0,
+  telegraphHeavy: 0.06,
   heartbeat: 0,
   menuOpen: 0.1,
   menuClose: 0.1,
@@ -80,7 +81,7 @@ const DUCK_DEPTH: Record<string, number> = {
 const MAX_SAME_DEFAULT = 3;
 const MAX_SAME: Record<string, number> = {
   hit: 4, monsterHurt: 3, killConfirm: 2, houndLeap: 2, brood: 2, crystalRing: 2, dangerImpact: 3,
-  orbSpawn: 1, orbExpire: 1, orbTaken: 1, emberPulse: 2, telegraph: 3,
+  orbSpawn: 1, orbExpire: 1, orbTaken: 1, emberPulse: 2, telegraph: 3, telegraphHeavy: 1,
 };
 const DUCK_DEPTH_DEFAULT = 0.1;
 /** Seconds for the score to come back up after a duck. */
@@ -428,10 +429,10 @@ export class SoundManager {
 
     if (!state || !me || (phase !== 'playing' && phase !== 'boss')) return;
     // Attack telegraphs: an audio cue that lands on the hit.
-    const n = this.telegraphs.update(state, this.lx, this.ly);
+    const n = this.telegraphs.update(state, this.lx, this.ly, localId ?? '');
     for (let i = 0; i < n && i < 3; i++) {
       const c = this.telegraphs.cues[i];
-      this.playTelegraph(c.lead, c.x, c.y, c.boss);
+      this.playTelegraph(c.lead, c.x, c.y, c.boss, c.heavy);
     }
     if (state.coop) this.syncCoop(state);
     // Gameplay cues from state differences (monster tells, dangers, orbs, bosses, bleeding, ghosts, revives).
@@ -1390,12 +1391,27 @@ export class SoundManager {
    * on the impact with a short tick exactly then — the ear can time a dodge on
    * it even when the telegraph is off screen. Bosses get a deeper, two-voice cue.
    */
-  playTelegraph(lead: number, x?: number, y?: number, boss = false): void {
-    const v = this.begin(boss ? 'telegraphBoss' : 'telegraph', boss ? 250 : 120, { x, y, variation: 0.03 });
+  playTelegraph(lead: number, x?: number, y?: number, boss = false, heavy = false): void {
+    // [heavy-tell] A heavy blow aimed at you: its own voice (one at a time), so a swarm of jabs never masks it.
+    const id = boss ? 'telegraphBoss' : heavy ? 'telegraphHeavy' : 'telegraph';
+    const v = this.begin(id, boss ? 250 : heavy ? 200 : 120, { x, y, variation: 0.03 });
     if (!v) return;
     const { k, out, t, p } = v;
     const L = clamp(lead, 0.15, 2);
     let end: number;
+    if (heavy && !boss) {
+      // Two low warning knocks up front, then a growl rising under the bright riser,
+      // and a harder crack on the landing than a chip's.
+      tone(k, out, t, 'square', 196 * p, 180 * p, 0.05, 0.05);
+      tone(k, out, t + 0.09, 'square', 247 * p, 230 * p, 0.05, 0.05);
+      swell(k, out, t, 'sawtooth', 98 * p, 220 * p, L, 0.05);
+      swell(k, out, t, 'triangle', 600 * p, 1700 * p, L, 0.06);
+      end = noiseSwell(k, out, t, L, 0.08, 'bandpass', 800, 4200, 1.5);
+      end = Math.max(end, transient(k, out, t + L - 0.01, 0.14, 4000));
+      end = Math.max(end, tone(k, out, t + L - 0.01, 'sine', 120 * p, 55 * p, 0.14, 0.1));
+      this.done(v, end);
+      return;
+    }
     if (boss) {
       swell(k, out, t, 'sawtooth', 70 * p, 140 * p, L, 0.05);
       swell(k, out, t, 'triangle', 500 * p, 1500 * p, L, 0.05);

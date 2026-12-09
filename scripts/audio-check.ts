@@ -235,6 +235,16 @@ function mkState(floor: number, monsters: MonsterState[], player = mkPlayer()): 
   tw.update(mkState(1, [rat]), 10, 10);
   rat.attackPhase = 'windup';
   check('telegraph: a quick untelegraphed jab gets no cue', tw.update(mkState(1, [rat]), 10, 10) === 0);
+  // [heavy-tell] A heavy blow aimed at the local hero gets the heavier warning; aimed at an ally, the plain one.
+  const mino = mkMonster('m', { type: 'minotaur', telegraphKind: 1, targetPlayerId: 'p1' } as Partial<MonsterState>);
+  const mino2 = mkMonster('m2', { type: 'minotaur', telegraphKind: 1, targetPlayerId: 'p2' } as Partial<MonsterState>);
+  const skel = mkMonster('k', { type: 'skeleton', telegraphKind: 2, targetPlayerId: 'p1' } as Partial<MonsterState>);
+  tw.update(mkState(2, [mino, mino2, skel]), 10, 10, 'p1');
+  mino.attackPhase = 'windup'; mino2.attackPhase = 'windup'; skel.attackPhase = 'windup';
+  const nh = tw.update(mkState(2, [mino, mino2, skel]), 10, 10, 'p1');
+  const heavyOf = (id: string) => tw.cues.slice(0, nh).find((c) => c.monsterId === id)?.heavy;
+  check('[heavy-tell] heavy windup at me: heavy cue; at an ally: plain', heavyOf('m') === true && heavyOf('m2') === false, `n ${nh}`);
+  check('[heavy-tell] a chip cone at me stays plain (or silent)', heavyOf('k') !== true);
 }
 
 // ===========================================================================

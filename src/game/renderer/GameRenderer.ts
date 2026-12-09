@@ -18,7 +18,7 @@ import { initEntityArt } from './EntityArt';
 import { LocalPredictor } from './LocalPredict'; // [predict]
 import { inputLog } from '../inputLog';
 import type { GameState, PlayerState, PlayerClass, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2, DungeonRoom, AimSlot } from '../../../shared/types';
-import { TILE_SIZE, TICK_MS, ATTACK_BUFFER_TICKS, DODGE_DURATION_TICKS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE, SKILL_GEO } from '../../../shared/types';
+import { TILE_SIZE, TICK_MS, ATTACK_BUFFER_TICKS, DODGE_DURATION_TICKS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CIRCLE, TELEGRAPH_CONE, TELEGRAPH_LINE, DANGER_LINE, DANGER_RING, HEAVY_TELL_TUNING, isHeavyTell, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE, SKILL_GEO } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
 import { hudBand } from './hudBand';
@@ -35,7 +35,8 @@ import { drawAim, type AimView } from './AimFx';
 import { liveKeyCaps } from '../../lib/keybind-store';
 import { ParticleSystem } from './ParticleSystem';
 import { ClassFx } from './ClassFx';
-import { renderDangers, renderMonsterLinks, drawMonsterMarks, setHotGround, strokeEdge } from './ContentFx';
+import { GROUND_OFFSET_X, GROUND_OFFSET_Y } from './SkillFx';
+import { renderDangers, renderMonsterLinks, drawMonsterMarks, setHotGround, strokeEdge, setTellClock, dangerFrameCalm, isTellDanger } from './ContentFx';
 import { renderRunProps, renderGoblinGlow, renderHorde } from './EventFx';
 import { renderPuzzleGround, renderPuzzleObjects } from './PuzzleFx';
 import { perfTier } from '../perfTier';
@@ -334,6 +335,8 @@ const HERO_LIGHT_R_DARK = 62;
 const TELEGRAPH_CROWD = 2;
 /** Mob telegraphs within this much wind-up of the soonest one stay strong. */
 const TELEGRAPH_LEAD_BAND = 0.14;
+/** [heavy-tell] Landing flashes in flight at once (fixed pool, oldest overwritten). */
+const HEAVY_FLASH_N = 8;
 /** Ground item names show within this many tiles of the local hero (rare weapons always). */
 const LOOT_LABEL_NEAR = 2.5;
 /** ...and are fully opaque inside this distance. */
@@ -502,6 +505,14 @@ type EntityReact = {
   /** [alert-hop] When it noticed a hero (target null → someone), and whether it had one last frame (-1 = not seen yet). */
   alertAt: number;
   hadTarget: number;
+  /** [heavy-tell] The heavy shape seen last frame (kind, progress, world px, angle, arc); kind 0 = none. */
+  tellKind: number;
+  tellP: number;
+  tellX: number;
+  tellY: number;
+  tellR: number;
+  tellAng: number;
+  tellArc: number;
 };
 
 /** [hero-over-boss] Dark pool behind a hero standing on the boss (logical px, peak opacity) and the light rim's opacity. */
@@ -1079,6 +1090,18 @@ export class GameRenderer {
   private readonly touchHint = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
   /** Frame clock in ms, read by every reaction curve this frame. */
   private nowMs = 0;
+  /** [heavy-tell] Landing flash pool (world px, struct of arrays). */
+  private readonly hfX = new Float32Array(HEAVY_FLASH_N);
+  private readonly hfY = new Float32Array(HEAVY_FLASH_N);
+  private readonly hfR = new Float32Array(HEAVY_FLASH_N);
+  private readonly hfAng = new Float32Array(HEAVY_FLASH_N);
+  private readonly hfArc = new Float32Array(HEAVY_FLASH_N);
+  private readonly hfKind = new Uint8Array(HEAVY_FLASH_N);
+  private readonly hfBoss = new Uint8Array(HEAVY_FLASH_N);
+  private readonly hfAt = new Float64Array(HEAVY_FLASH_N).fill(-1e9);
+  private hfNext = 0;
+  /** [heavy-tell] Arming ticks left per ground danger, last frame. */
+  private readonly dangerArmSeen = new Map<string, number>();
   /** Room dressing (props, ground marks, wall pieces, decor lights) for the floor. */
   private readonly decor = new Decor();
   /** Floors, walls and dressing baked into chunks; see GroundCache. */
@@ -1969,6 +1992,7 @@ export class GameRenderer {
     {
       const hot = themeFloorOf(state.dungeon.currentFloor) >= HOT_THEME_FLOOR;
       if (hot !== this.hotGround) { this.hotGround = hot; setHotGround(hot); }
+      setTellClock(now, this.reducedMotion); // [heavy-tell]
     }
     if (state.dungeon.currentFloor !== this.floorShownFloor) {
       // New floor: everything already standing there is "already here", only
@@ -2390,6 +2414,7 @@ export class GameRenderer {
     this.renderTelegraphs(ctx, monstersArr, camX, camY);
     // Monster-side danger zones (arming → hit → linger), tethers and aura rings.
     renderDangers(ctx, state, camX, camY, this.logicalWidth, this.logicalHeight, this.animFrame, this.highContrastTelegraph);
+    this.trackDangerLandings(state); // [heavy-tell] landing flash of the ground shapes
     renderMonsterLinks(ctx, state, monstersArr, camX, camY, this.animFrame);
 
     // 4c. Player-made ground zones (acid pools, fused brews) and their one-shot
@@ -3573,6 +3598,12 @@ export class GameRenderer {
    * The shape shown is exactly the shape the server will test at resolution time,
    * so "step outside the red" is a promise the game actually keeps. Fill opacity
    * tracks windup progress, and the outline snaps bright right before impact.
+   *
+   * [heavy-tell] Heavy attacks (`isHeavyTell`: long-telegraph melee, the aimed
+   * sniper shot, every boss shape) wear their own look: a thicker double edge, a
+   * red-white pulse over the last 30% of the windup, a warning triangle over the
+   * attacker and a white flash of the shape the moment it lands. Chip attacks stay
+   * a single thin line, so a crowd of jabs does not drown the one blow that hurts.
    */
   private renderTelegraphs(
     ctx: CanvasRenderingContext2D,
@@ -3596,9 +3627,16 @@ export class GameRenderer {
       if (m.attackProgress > maxP) maxP = m.attackProgress;
     }
     const crowded = mobN > TELEGRAPH_CROWD;
+    const T = HEAVY_TELL_TUNING;
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i];
-      if (!m.alive || m.hidden || m.telegraphKind === TELEGRAPH_NONE) continue;
+      if (!m.alive || m.hidden) continue;
+      const heavy = isHeavyTell(m.type);
+      // [heavy-tell] Once per frame (fill pass): notice a heavy shape landing.
+      if (heavy && !edgesOnly) this.trackHeavyTell(m);
+      if (m.telegraphKind === TELEGRAPH_NONE) continue;
+      // [heavy-tell] The landing flash stands in for the shape while the blow is active.
+      if (heavy && m.attackPhase === 'active') continue;
       if (!this.camera.isVisible(m.position.x * TILE_SIZE, m.position.y * TILE_SIZE, 128, 128)) continue;
 
       const isBoss = m.type.startsWith('boss_');
@@ -3614,6 +3652,11 @@ export class GameRenderer {
       // Edge pass: no fill at all, so drawing it twice never darkens the floor.
       const fillAlpha = edgesOnly ? 0 : (0.10 + p * 0.22) * (strong ? 1 : 0.35);
       const edgeAlpha = (imminent ? 0.95 : 0.45 + p * 0.35) * weak;
+      // [heavy-tell] Red-white pulse over the last stretch of a heavy windup,
+      // quickening toward the impact. Reduced motion: a steady white edge instead.
+      const pulseU = heavy && strong && p >= T.pulseFrom ? (p - T.pulseFrom) / (1 - T.pulseFrom) : -1;
+      const pulse = pulseU < 0 ? 0 : this.reducedMotion ? 0.6
+        : 0.5 + 0.5 * Math.sin(this.nowMs * 0.001 * (T.pulseRate0 + (T.pulseRate1 - T.pulseRate0) * pulseU));
       // Red on dark stone is the hardest pairing for red-green colour blindness,
       // and this is the one colour in the game the player must read to survive.
       // The alternative is a blue/amber pair, which stays separable on every
@@ -3621,13 +3664,18 @@ export class GameRenderer {
       // [readability] On hot (lava) floors orange on orange vanished: the boss
       // shape turns a cold ice accent and every edge gets a dark outer band and
       // a bright core (strokeEdge).
+      // [heavy-tell] A heavy shape keeps its base colour to the end: the white
+      // pulse is its "now", and white on white would hide it.
       const hot = this.hotGround;
+      const now = imminent && !heavy;
       const color = isBoss
-        ? (this.highContrastTelegraph ? (imminent ? '#fde047' : '#c084fc') : (imminent ? '#ffffff' : hot ? '#7dd3fc' : '#ff7a1f'))
+        ? (this.highContrastTelegraph ? (now ? '#fde047' : '#c084fc') : (now ? '#ffffff' : hot ? '#7dd3fc' : '#ff7a1f'))
         : this.highContrastTelegraph
-          ? (imminent ? '#fde047' : '#38bdf8')
-          : (imminent ? (hot ? '#ffe4e6' : '#fca5a5') : (hot ? '#ff3b5c' : '#ef4444'));
-      const lw = isBoss ? 1.6 : strong ? 1 : 0.6;
+          ? (now ? '#fde047' : '#38bdf8')
+          : (now ? (hot ? '#ffe4e6' : '#fca5a5') : (hot ? '#ff3b5c' : '#ef4444'));
+      const lw = isBoss ? 1.6 : !strong ? 0.6 : heavy ? 1.4 : 0.9;
+      const edgeW = imminent ? lw + 0.6 : lw;
+      const pulseFill = pulse > 0 ? 0.16 * pulse * (0.4 + 0.6 * pulseU) : 0;
 
       ctx.save();
       if (m.telegraphKind === TELEGRAPH_CONE) {
@@ -3639,6 +3687,12 @@ export class GameRenderer {
         ctx.globalAlpha = fillAlpha;
         ctx.fillStyle = color;
         ctx.fill();
+        if (!edgesOnly && pulseFill > 0) {
+          ctx.globalAlpha = pulseFill;
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.fillStyle = color;
+        }
         // [readability] Countdown sweep: a brighter wedge grows from the body out
         // to the rim and meets it at impact, the same clock the ring's disc shows.
         if (!edgesOnly && strong && p > 0.02) {
@@ -3651,12 +3705,22 @@ export class GameRenderer {
         }
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
-        ctx.lineWidth = imminent ? lw + 0.6 : lw;
+        ctx.lineWidth = edgeW;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.arc(sx, sy, r, angle - m.telegraphArc, angle + m.telegraphArc);
         ctx.closePath();
         strokeEdge(ctx);
+        if (pulse > 0) this.strokePulse(ctx, pulse, edgeW);
+        // [heavy-tell] Second, inner rim: the double line chip cones never have.
+        if (heavy && strong && r > 8) {
+          ctx.globalAlpha = edgeAlpha * 0.6;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.arc(sx, sy, r - 2.5, angle - m.telegraphArc * 0.94, angle + m.telegraphArc * 0.94);
+          strokeEdge(ctx);
+        }
       } else if (m.telegraphKind === TELEGRAPH_LINE) {
         const angle = Math.atan2(m.telegraphDirY, m.telegraphDirX);
         const halfW = Math.max(2, m.telegraphArc * TILE_SIZE);
@@ -3665,6 +3729,12 @@ export class GameRenderer {
         ctx.globalAlpha = fillAlpha;
         ctx.fillStyle = color;
         ctx.fillRect(0, -halfW, r, halfW * 2);
+        if (!edgesOnly && pulseFill > 0) {
+          ctx.globalAlpha = pulseFill;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, -halfW, r, halfW * 2);
+          ctx.fillStyle = color;
+        }
         // [readability] Countdown sweep along the lane, reaching its end at impact.
         if (!edgesOnly && strong && p > 0.02) {
           ctx.globalAlpha = fillAlpha + 0.16;
@@ -3672,10 +3742,19 @@ export class GameRenderer {
         }
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
-        ctx.lineWidth = imminent ? lw + 0.6 : lw;
+        ctx.lineWidth = edgeW;
         ctx.beginPath();
         ctx.rect(0, -halfW, r, halfW * 2);
         strokeEdge(ctx);
+        if (pulse > 0) this.strokePulse(ctx, pulse, edgeW);
+        if (heavy && strong && halfW > 4) {
+          ctx.globalAlpha = edgeAlpha * 0.6;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.rect(2, -halfW + 2, r - 4, halfW * 2 - 4);
+          strokeEdge(ctx);
+        }
       } else {
         // Circle — the ring fills inward as the windup completes.
         ctx.globalAlpha = fillAlpha;
@@ -3683,6 +3762,12 @@ export class GameRenderer {
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fill();
+        if (!edgesOnly && pulseFill > 0) {
+          ctx.globalAlpha = pulseFill;
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.fillStyle = color;
+        }
         // Inner disc grows to meet the outline at the moment of impact.
         if (!edgesOnly && strong) {
           ctx.globalAlpha = fillAlpha + 0.18;
@@ -3692,13 +3777,15 @@ export class GameRenderer {
         }
         ctx.globalAlpha = edgeAlpha;
         ctx.strokeStyle = color;
-        ctx.lineWidth = imminent ? lw + 0.6 : lw;
+        ctx.lineWidth = edgeW;
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         strokeEdge(ctx);
-        // Boss: a second, inner edge — a double line no mob ring has.
-        if (isBoss && r > 6) {
-          ctx.globalAlpha = edgeAlpha * 0.55;
+        if (pulse > 0) this.strokePulse(ctx, pulse, edgeW);
+        // Boss and heavy mob: a second, inner edge — a double line no chip ring has.
+        if (heavy && strong && r > 6) {
+          ctx.globalAlpha = edgeAlpha * 0.6;
+          ctx.strokeStyle = color;
           ctx.lineWidth = 0.8;
           ctx.beginPath();
           ctx.arc(sx, sy, r - 2.5, 0, Math.PI * 2);
@@ -3706,8 +3793,162 @@ export class GameRenderer {
         }
       }
       ctx.restore();
+      // [heavy-tell] Warning triangle over the attacker, over the bodies (edge pass).
+      if (edgesOnly && heavy && strong && !isBoss) this.drawHeavyGlyph(ctx, m, camX, camY, p, pulse);
       ctx.globalAlpha = 1;
     }
+    if (edgesOnly) this.renderHeavyFlashes(ctx, camX, camY);
+  }
+
+  /** [heavy-tell] White stroke over the current path, its strength the pulse. */
+  private strokePulse(ctx: CanvasRenderingContext2D, pulse: number, lw: number): void {
+    ctx.globalAlpha = 0.25 + pulse * 0.7;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = lw + 0.6;
+    ctx.stroke();
+  }
+
+  /**
+   * [heavy-tell] Remember a heavy monster's shape while it winds up; when it
+   * lands (windup → active, or a boss area shape resolving and vanishing) put a
+   * flash of that shape in the pool. Interrupted (stagger) or broken (exposed)
+   * windups do not flash: nothing landed.
+   */
+  private trackHeavyTell(m: MonsterState): void {
+    const r = this.getReact(m.id, m.facing);
+    const kind = m.telegraphKind;
+    const p = m.attackProgress;
+    if (r.tellKind !== TELEGRAPH_NONE && r.tellP >= HEAVY_TELL_TUNING.flashMinP
+      && m.staggerTicks <= 0 && !m.exposed
+      && (kind === TELEGRAPH_NONE || m.attackPhase === 'active' || p < r.tellP - 0.3)) {
+      const i = this.hfNext;
+      this.hfNext = (i + 1) % HEAVY_FLASH_N;
+      this.hfX[i] = r.tellX; this.hfY[i] = r.tellY; this.hfR[i] = r.tellR;
+      this.hfAng[i] = r.tellAng; this.hfArc[i] = r.tellArc; this.hfKind[i] = r.tellKind;
+      this.hfBoss[i] = m.type.startsWith('boss_') ? 1 : 0;
+      this.hfAt[i] = this.nowMs;
+    }
+    if (kind !== TELEGRAPH_NONE && m.attackPhase !== 'active') {
+      r.tellKind = kind; r.tellP = p;
+      r.tellX = m.position.x * TILE_SIZE; r.tellY = m.position.y * TILE_SIZE;
+      r.tellR = m.telegraphRadius * TILE_SIZE;
+      r.tellAng = Math.atan2(m.telegraphDirY, m.telegraphDirX);
+      r.tellArc = m.telegraphArc;
+    } else {
+      r.tellKind = TELEGRAPH_NONE;
+      r.tellP = 0;
+    }
+  }
+
+  /**
+   * [heavy-tell] A ground danger (boss signature, mob set-up) that just landed
+   * flashes like a heavy telegraph. Arming left per id; fuse kinds have their
+   * own look, rings are skipped (a full flash would cover their safe centre),
+   * and a calm frame flashes only big circles. Allocates only for a new id.
+   */
+  private trackDangerLandings(state: GameState): void {
+    const dl = state.dangers;
+    const seen = this.dangerArmSeen;
+    if (!dl) { if (seen.size) seen.clear(); return; }
+    const calm = dangerFrameCalm();
+    let n = 0;
+    for (const id in dl) {
+      n++;
+      const d = dl[id];
+      const prev = seen.get(id);
+      if (prev !== undefined && prev > 0 && d.armLeft <= 0 && isTellDanger(d.kind) && d.shape !== DANGER_RING
+        && (!calm || (d.shape !== DANGER_LINE && d.radius >= HEAVY_TELL_TUNING.calmFlashR))) {
+        const i = this.hfNext;
+        this.hfNext = (i + 1) % HEAVY_FLASH_N;
+        const line = d.shape === DANGER_LINE;
+        this.hfX[i] = d.position.x * TILE_SIZE + GROUND_OFFSET_X;
+        this.hfY[i] = d.position.y * TILE_SIZE + GROUND_OFFSET_Y;
+        this.hfKind[i] = line ? TELEGRAPH_LINE : TELEGRAPH_CIRCLE;
+        this.hfR[i] = (line ? d.length : d.radius) * TILE_SIZE;
+        this.hfAng[i] = line ? Math.atan2(d.dirY, d.dirX) : 0;
+        this.hfArc[i] = line ? d.radius : 0;
+        this.hfBoss[i] = 1;
+        this.hfAt[i] = this.nowMs;
+      }
+      if (prev !== d.armLeft) seen.set(id, d.armLeft);
+    }
+    if (seen.size > n + 32) {
+      for (const id of seen.keys()) if (!dl[id]) seen.delete(id);
+    }
+  }
+
+  /** [heavy-tell] The shape a heavy blow just landed on: a white flash and a snapping edge. */
+  private renderHeavyFlashes(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
+    const dur = HEAVY_TELL_TUNING.flashMs;
+    const hc = this.highContrastTelegraph;
+    for (let i = 0; i < HEAVY_FLASH_N; i++) {
+      const age = this.nowMs - this.hfAt[i];
+      if (age < 0 || age >= dur) continue;
+      const k = age / dur;
+      const fade = 1 - k;
+      const r = this.hfR[i] * (this.reducedMotion ? 1 : 1 + 0.06 * k);
+      if (!this.camera.isVisible(this.hfX[i] - r, this.hfY[i] - r, r * 2 + 8, r * 2 + 8)) continue;
+      const sx = Math.round(this.hfX[i] - camX);
+      const sy = Math.round(this.hfY[i] - camY);
+      const kind = this.hfKind[i];
+      const ang = this.hfAng[i];
+      const arc = this.hfArc[i];
+      ctx.save();
+      ctx.beginPath();
+      if (kind === TELEGRAPH_CONE) {
+        ctx.moveTo(sx, sy);
+        ctx.arc(sx, sy, r, ang - arc, ang + arc);
+        ctx.closePath();
+      } else if (kind === TELEGRAPH_LINE) {
+        const halfW = Math.max(2, arc * TILE_SIZE);
+        ctx.translate(sx, sy);
+        ctx.rotate(ang);
+        ctx.rect(0, -halfW, r, halfW * 2);
+      } else {
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      }
+      // Reduced motion: no flash, only the edge fading out.
+      if (!this.reducedMotion) {
+        ctx.globalAlpha = 0.5 * fade * fade;
+        ctx.fillStyle = hc ? '#fde047' : '#ffffff';
+        ctx.fill();
+      }
+      ctx.globalAlpha = 0.95 * fade;
+      ctx.strokeStyle = hc ? '#fde047' : '#ffffff';
+      ctx.lineWidth = (this.hfBoss[i] ? 1.4 : 1) + 2 * fade;
+      strokeEdge(ctx);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** [heavy-tell] Small warning triangle over a heavy attacker's head; pops in, pulses with the edge. */
+  private drawHeavyGlyph(ctx: CanvasRenderingContext2D, m: MonsterState, camX: number, camY: number, p: number, pulse: number): void {
+    const bs = MONSTER_STATS[m.type]?.size ?? 1;
+    const lp = this.prevEntityPositions.get(m.id) ?? m.position;
+    const artH = monsterArtHeight(false, Math.floor(TILE_SIZE * bs)) * (m.isElite ? 1.15 : 1);
+    const gx = Math.round((lp.x + bs / 2) * TILE_SIZE - camX);
+    const gy = Math.round((lp.y + bs) * TILE_SIZE - artH - camY - 5);
+    const pop = this.reducedMotion ? 1 : p < 0.15 ? 0.55 + (p / 0.15) * 0.45 : 1 + pulse * 0.14;
+    const hc = this.highContrastTelegraph;
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.scale(pop, pop);
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = '#0b0807';
+    ctx.beginPath(); ctx.moveTo(0, -7.6); ctx.lineTo(7.2, 5.2); ctx.lineTo(-7.2, 5.2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = hc ? '#fde047' : '#ef4444';
+    ctx.beginPath(); ctx.moveTo(0, -5.5); ctx.lineTo(5.3, 3.9); ctx.lineTo(-5.3, 3.9); ctx.closePath(); ctx.fill();
+    if (pulse > 0) {
+      ctx.globalAlpha = 0.6 * pulse;
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.globalAlpha = 0.95;
+    }
+    ctx.fillStyle = hc || pulse > 0.6 ? '#0b0807' : '#fff4e0';
+    ctx.fillRect(-0.75, -2.9, 1.5, 3.9);
+    ctx.fillRect(-0.75, 1.8, 1.5, 1.4);
+    ctx.restore();
   }
 
   private renderInteractableHighlights(
@@ -6472,6 +6713,7 @@ export class GameRenderer {
         facing, flipAt: -1e9, spawnAt: -1e9, strikeAt: -1e9, phase: 'idle', stagger: 0,
         localHitAt: -1e9, flashAt: -1e9, dead: false, hitLocal: false, step: 0, exposed: 0, lift: 0,
         rearAt: -1e9, bossPhase: -1, cast: 0, predHitAt: -1e9, alertAt: -1e9, hadTarget: -1,
+        tellKind: TELEGRAPH_NONE, tellP: 0, tellX: 0, tellY: 0, tellR: 0, tellAng: 0, tellArc: 0,
       };
       this.reacts.set(id, r);
     }

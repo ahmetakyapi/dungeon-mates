@@ -12,7 +12,7 @@
 
 import { softDot } from './WorldFx';
 import type { DangerState, GameState, MonsterState } from '../../../shared/types';
-import { TILE_SIZE, DANGER_LINE, DANGER_RING, DANGER_COLORS } from '../../../shared/types';
+import { TILE_SIZE, DANGER_LINE, DANGER_RING, DANGER_COLORS, HEAVY_TELL_TUNING } from '../../../shared/types';
 import { GROUND_OFFSET_X, GROUND_OFFSET_Y } from './SkillFx';
 
 const TAU = Math.PI * 2;
@@ -102,6 +102,36 @@ function edgeStroke(ctx: CanvasRenderingContext2D, big: boolean): void {
   ctx.lineWidth = CALM_EDGE_W;
   ctx.stroke();
   ctx.lineWidth = lw;
+}
+
+/** [calm-telegraph] Is this frame calm (set by `renderDangers`)? GameRenderer's landing flash reads it. */
+export function dangerFrameCalm(): boolean {
+  return calm;
+}
+
+/**
+ * [heavy-tell] Every arming ground shape is a heavy hit on the server (`heavyHitMult`): over the last 30%
+ * of its arming it pulses red-white like a heavy monster telegraph, quickening toward the landing.
+ * Fuse kinds (blast, fire, brand, burrow) keep their own countdown look. Calm frame: only big circles.
+ * GameRenderer sets the clock once per frame.
+ */
+let tellNowMs = 0;
+let tellReduced = false;
+export function setTellClock(nowMs: number, reducedMotion: boolean): void {
+  tellNowMs = nowMs;
+  tellReduced = reducedMotion;
+}
+/** [heavy-tell] Kinds that pulse and flash on landing (the fuse kinds are another look). */
+export function isTellDanger(kind: DangerState['kind']): boolean {
+  return kind !== 'blast' && kind !== 'fire' && kind !== 'brand' && kind !== 'burrow';
+}
+function dangerPulse(d: DangerState, p: number, big: boolean): number {
+  const T = HEAVY_TELL_TUNING;
+  if (p < T.pulseFrom || !isTellDanger(d.kind)) return 0;
+  if (calm && (!big || d.shape === DANGER_LINE)) return 0;
+  if (tellReduced) return 0.6;
+  const u = (p - T.pulseFrom) / (1 - T.pulseFrom);
+  return 0.5 + 0.5 * Math.sin(tellNowMs * 0.001 * (T.pulseRate0 + (T.pulseRate1 - T.pulseRate0) * u));
 }
 
 function strokeRectEdge(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
@@ -319,15 +349,25 @@ export function renderDangerEdges(
     if (calm && d.shape === DANGER_LINE && !imminent) continue;
     const pal = armPalette(d.kind);
     const big = d.radius >= CALM_BIG_R;
-    ctx.strokeStyle = highContrast ? (imminent ? HC_NOW : HC_ARM) : (imminent ? pal.glow : pal.arm);
+    // [heavy-tell] A pulsing shape keeps its arming colour: the white pulse is its "now".
+    const pulse = dangerPulse(d, p, big);
+    const now = imminent && pulse <= 0;
+    ctx.strokeStyle = highContrast ? (now ? HC_NOW : HC_ARM) : (now ? pal.glow : pal.arm);
     ctx.globalAlpha = calm ? (imminent ? 0.75 : 0.45) : (imminent ? 0.9 : 0.55);
-    ctx.lineWidth = 1;
+    ctx.lineWidth = pulse > 0 ? 1.3 : 1;
     if (d.shape === DANGER_LINE) {
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(Math.atan2(d.dirY, d.dirX));
       strokeRectEdge(ctx, 0.5, -r + 0.5, d.length * TILE_SIZE - 1, r * 2 - 1);
+      if (pulse > 0) {
+        ctx.globalAlpha = 0.2 + pulse * 0.65;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       ctx.restore();
+      continue;
     } else if (d.shape === DANGER_RING) {
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, TAU);
@@ -339,6 +379,14 @@ export function renderDangerEdges(
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, TAU);
       edgeStroke(ctx, big);
+    }
+    if (pulse > 0) {
+      ctx.globalAlpha = 0.2 + pulse * 0.65;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, TAU);
+      ctx.stroke();
     }
   }
   ctx.globalAlpha = 1;

@@ -14,6 +14,7 @@
 
 import type { MonsterType } from './monsters';
 import { TICK_RATE } from './constants';
+import { telegraphWeight } from './difficulty';
 
 /** Telegraf şekli — sayı olarak kodlanır ki her tick nesne allocate edilmesin. */
 export const TELEGRAPH_NONE = 0;
@@ -206,3 +207,46 @@ export const BOSS_ABILITY_WINDUP_TICKS = t(0.9);
 
 /** Windup sırasında alınan hasar sonrası sersemleme süresi. */
 export const STAGGER_TICKS = t(0.5);
+
+/**
+ * [heavy-tell] Ağır vuruş görünümü (10 Ara 2026, sahibi: "düşmanın vuracağı şeyler … öldürücü saldırılar her şey
+ * daha iyi olmalı"). Sunucunun `heavyHitMult` için okuduğu telegraf ağırlığıyla (`telegraphWeight`) aynı ölçü:
+ * ağırlığı `meleeWeight` ve üstü olan yakın dövüş vuruşu (koni/daire), hazırlığı `aimedTicks` ve uzun olan nişanlı
+ * atış (Derin Nişancı) ve her boss telegrafı "ağır" görünür; kısa sıyırma vuruşları sade kalır.
+ * Fitilci kendi fitil görünümünde (patlayanlar ayrı işin konusu), bu kademeye girmez.
+ */
+export const HEAVY_TELL_TUNING = {
+  /** Yakın dövüş: telegraf ağırlığı bu ve üstü ağır (11 tick ≈ 0,55 sn ve üstü hazırlık). */
+  meleeWeight: 0.8,
+  /** Menzilli: hazırlığı bu kadar tick ve uzun olan nişanlı atış ağır. */
+  aimedTicks: 20,
+  /** Hazırlığın bu kesrinden sonra kenar kırmızı-beyaz nabız atar. */
+  pulseFrom: 0.7,
+  /** Nabız hızı (rad/sn): başta → vuruş anında. */
+  pulseRate0: 14,
+  pulseRate1: 30,
+  /** Vuruş anı parlamasının süresi (ms) ve parlamayı tetikleyen en düşük hazırlık kesri. */
+  flashMs: 200,
+  flashMinP: 0.7,
+  /** Sakin karede (çok tehlike alanı) yalnız bu yarıçap (karo) ve üstü yer alanı inişte parlar. */
+  calmFlashR: 2.5,
+} as const;
+
+const HEAVY_TELL_EXCLUDE: ReadonlySet<MonsterType> = new Set<MonsterType>(['bomber']);
+
+const HEAVY_TELL = new Set<string>();
+for (const type of Object.keys(ATTACK_PROFILES) as MonsterType[]) {
+  if (HEAVY_TELL_EXCLUDE.has(type)) continue;
+  const p = ATTACK_PROFILES[type];
+  if (p.telegraph === TELEGRAPH_NONE) continue;
+  const heavy = type.startsWith('boss_')
+    || (p.telegraph === TELEGRAPH_LINE
+      ? p.windupTicks >= HEAVY_TELL_TUNING.aimedTicks
+      : telegraphWeight(p.windupTicks) >= HEAVY_TELL_TUNING.meleeWeight);
+  if (heavy) HEAVY_TELL.add(type);
+}
+
+/** [heavy-tell] Bu türün telegrafı "ağır vuruş" görünümünde mi? */
+export function isHeavyTell(type: string): boolean {
+  return HEAVY_TELL.has(type);
+}

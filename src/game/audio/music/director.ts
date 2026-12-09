@@ -6,7 +6,7 @@
  * client from state the server already sends — no audio-only socket events.
  */
 import type { GamePhase, GameState, MonsterState } from '../../../../shared/types';
-import { ATTACK_PROFILES, TELEGRAPH_NONE } from '../../../../shared/combat';
+import { ATTACK_PROFILES, TELEGRAPH_NONE, isHeavyTell } from '../../../../shared/combat';
 import { TICK_RATE } from '../../../../shared/constants';
 import { themeFloorOf } from '../../../../shared/modes';
 import { actThemeFor, bossThemeFor, type ThemeId } from './themes';
@@ -122,6 +122,8 @@ export type TelegraphCue = {
   /** Seconds until the attack lands. */
   lead: number;
   boss: boolean;
+  /** [heavy-tell] A heavy (non-boss) blow aimed at the local hero: the heavier warning. */
+  heavy: boolean;
 };
 
 /**
@@ -134,7 +136,7 @@ export class TelegraphWatcher {
   readonly cues: TelegraphCue[] = [];
   count = 0;
 
-  update(state: GameState, lx: number, ly: number, radius = 16): number {
+  update(state: GameState, lx: number, ly: number, localId = '', radius = 16): number {
     this.count = 0;
     const r2 = radius * radius;
     for (const id in state.monsters) {
@@ -151,8 +153,9 @@ export class TelegraphWatcher {
       if (dist2(m.position.x, m.position.y, lx, ly) > r2) continue;
       const lead = Math.max(0.15, Math.min(2, windup * (1 - (m.attackProgress || 0))));
       let c = this.cues[this.count];
-      if (!c) { c = { monsterId: id, x: 0, y: 0, lead: 0, boss: false }; this.cues.push(c); }
+      if (!c) { c = { monsterId: id, x: 0, y: 0, lead: 0, boss: false, heavy: false }; this.cues.push(c); }
       c.monsterId = id; c.x = m.position.x; c.y = m.position.y; c.lead = lead; c.boss = isBoss;
+      c.heavy = !isBoss && localId !== '' && m.targetPlayerId === localId && isHeavyTell(m.type);
       this.count++;
     }
     // Forget monsters that are gone (cheap: only when the map has grown stale).

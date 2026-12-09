@@ -25,7 +25,9 @@ pan/uzaklık, sabit ses bütçesi. Oyun sayfası her durumda `sound.syncWithStat
 canavar işaretleri, tehlike inişleri, güç küreleri, boss yorgunluğu/kırılması/faz kartı, kanama kalbi, ruh,
 kaldırma); aynı sesten en çok `MAX_SAME` ses çalar (sürü yığılmaz). Liderlik sırası `playRankSting`. Sınıf tekniklerinin adı yazılınca kendi tınısı (`playTechStrike`: impact, blade, whoosh,
 pierce, frost, steam; eşleme `GameClient` → `TECH_SOUND`; eskiden "Blok" sesi çalıyordu).
-Takım sesleri `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:audio`.
+Saldırı telegrafı sesi (`TelegraphWatcher`): yerel kahramanı hedef alan ağır vuruşun (`[heavy-tell]`, 10 Ara 2026,
+`isHeavyTell`) kendi sesi `telegraphHeavy` (iki alçak uyarı vuruşu, yükselen hırıltı, inişte sert çatlama; aynı anda bir tane), arkadaşa
+gelen ya da sıyırma vuruşu eski tek yükselen ton. Takım sesleri `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:audio`.
 
 **Seslendirme yok** (8 Ara 2026, sahibi): tarayıcı konuşma sentezi (eski narrator modülü, Web Speech) kaldırıldı; robotik
 okuyuş anlatıyı bozuyordu. Filmler, perde kartı, boss girişi ve düşüş kartı yalnız altyazıyla, okuma süresiyle ilerler. Geri getirme.

@@ -338,7 +338,16 @@ daha soluk. Aynı paletteki boss'larda (Dorvan turuncu, Karanmir kırmızı-alt�
 güçlü, gerisi ince/soluk ve efekt üstü kenar geçişinde yeniden çizilmez; boss telegrafı turuncu, kalın, çift kenarlı.
 **Geri sayım** (`[readability]`, 7 Ara 2026): koni ve şeritte gövdeden dışa büyüyen açık dolgu, dairede içten büyüyen disk —
 üçü de vuruş anında kenara değer; son %20'de kenar kalınlaşır. Canavar gövdesinin hazırlık parıltısı hazırlığın başından görünür
-(`0.14 + wu × 0.62`; eskiden `wu²` ilk yarıda 0,15'in altındaydı). Lav perdesinde (tema katı ≥8, `HOT_THEME_FLOOR`) her telegraf ve tehlike kenarı üç çizgi (`ContentFx.strokeEdge`,
+(`0.14 + wu × 0.62`; eskiden `wu²` ilk yarıda 0,15'in altındaydı). **Ağır vuruş** (`[heavy-tell]`, 10 Ara 2026, sahibi: "düşmanın vuracağı şeyler … öldürücü saldırılar her şey daha
+iyi olmalı"): sunucunun `heavyHitMult` ağırlığıyla aynı ölçü (`telegraphWeight`, `isHeavyTell` ve `HEAVY_TELL_TUNING` `shared/combat.ts`'te):
+uzun hazırlıklı yakın dövüş (Minotor, Kristal Dev, Kara Şövalye, Zincirli Dev…), nişanlı atış (Derin Nişancı) ve her boss telegrafı
+kalın çift kenarlı (iç kenar 2,5 px içeride), hazırlığın son %30'unda kenarı ve dolgusu hızlanan kırmızı-beyaz nabız atar (renk
+"inerken" açılmaz, nabız onun yerine), saldıranın başında küçük uyarı üçgeni (efekt üstü geçişte), vuruş anında şeklin 200 ms beyaz
+parlaması (sabit havuz `HEAVY_FLASH_N` 8; geçişten türer: hazırlık → active ya da alan kaybolur; sersemleme ve denge kırılması parlamaz).
+Kısa sıyırma telegrafları tek ince kenar (0,9). Yer tehlikeleri (`ContentFx`) de son %30'da beyaz nabız atar ve inişte parlar; fitilli
+türler (blast, fire, brand, burrow) kendi görünümünde, halka parlamaz, sakin karede yalnız büyük daireler. Yüksek Kontrastlı Uyarılar'da
+üçgen ve parlama sarı, lavda kenar üç çizgi kalır; azaltılmış harekette nabız sabit, parlama dolgusuz. Fitilci bu kademeye girmez.
+Lav perdesinde (tema katı ≥8, `HOT_THEME_FLOOR`) her telegraf ve tehlike kenarı üç çizgi (`ContentFx.strokeEdge`,
 `setHotGround`): koyu geniş dış bant, kenar rengi, ince açık çekirdek; boss telegrafı soğuk buz mavisi (`#7dd3fc`, inerken
 beyaz), kurulan sıcak renkli tehlikeler (blast, fire, brand, burrow) kurulurken camgöbeği (`HOT_ARM`) — kırmızı/turuncu lavda
 kayboluyordu; yerde kalan alan kendi renginde. **Sakin kare** (`[calm-telegraph]`, `ContentFx`): görüşte `CALM_DANGERS`'tan (3)

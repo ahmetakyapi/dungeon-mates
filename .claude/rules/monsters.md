@@ -79,7 +79,7 @@ yanında davranış da değişir (`telegraphMult` — taban `TELEGRAPH_MIN_TICKS
 — saldırı 1. katta ×0.85, kat başına +0.04 — da orada, bir kez). Beceri ağırlığı: telegrafı uzun
 darbeler, boss alanları ve kurulan tehlikeler `heavyHitMult` (Normal 1.15 · Kâbus 1.35), kısa telegraflı sıyırma
 vuruşları `chipHitMult` (0.9 · 0.82) — aradaki doğrusal geçiş `telegraphHitMult` (`TELEGRAPH_WEIGHT` 6→12 tick);
-yerinde durup yiyen cezalanır. **Kâbus'a özgü kural** `deathMark` — **Lanet İzi**: ölen her oda canavarı (boss ve
+yerinde durup yiyen cezalanır. Aynı ağırlık ağır vuruşun görünümünü de seçer (`[heavy-tell]`, `rules/rendering.md`). **Kâbus'a özgü kural** `deathMark` — **Lanet İzi**: ölen her oda canavarı (boss ve
 çağrılan değil) yerinde telegraflı bir çember bırakır, kısa süre sonra patlar (`ContentDirector.onMonsterKilled`;
 açıklama seçicide).
 
