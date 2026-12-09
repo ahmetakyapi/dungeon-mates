@@ -38,7 +38,7 @@ import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
 import { themeFloorOf, modeDef, dailyKey, isArenaMode, duelTeamSize, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, firstFloor, nextFloor, isBossFloor, MONSTER_STATS, type ActId } from '../../../shared/types';
 import { ActCard, BossFallBeat } from '@/components/game/StoryBeats';
-import { actFilmSeen, finalFilmSeen, markActFilmSeen, markFinalFilmSeen } from '@/lib/act-films';
+import { actFilmSeen, actShownInRoom, finalFilmSeen, markActFilmSeen, markActShownInRoom, markFinalFilmSeen } from '@/lib/act-films';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
 import { BotControls } from '@/components/game/BotControls';
 import { ModePicker, ModeBadge } from '@/components/game/ModePicker';
@@ -645,8 +645,9 @@ function GamePage() {
     const act = actForFloor(storyFloor).id;
     if (act === lastActRef.current) return;
     lastActRef.current = act;
+    if (roomCode && actShownInRoom(roomCode) === act) return; // [rejoin] already shown before the reload / return
     setPendingAct(act);
-  }, [phase, storyFloor, runMode]);
+  }, [phase, storyFloor, runMode, roomCode]);
   // A boss down (server: boss_dialogue phase 99 = its fall line).
   const [fallBeat, setFallBeat] = useState<{ bossType: string; line: string; key: number } | null>(null);
   useEffect(() => {
@@ -664,10 +665,11 @@ function GamePage() {
     const film = humansRef.current === 1 && STORY_ENDING_MODES.has(runMode) && ACT_FILMS[pendingAct] && !actFilmSeen(pendingAct);
     const t = window.setTimeout(() => {
       if (film) { markActFilmSeen(pendingAct); setActFilm(pendingAct); } else setActCard(pendingAct);
+      if (roomCode) markActShownInRoom(roomCode, pendingAct);
       setPendingAct(null);
     }, film ? 1200 : 3400);
     return () => window.clearTimeout(t);
-  }, [pendingAct, storyBeatBlocked, runMode]);
+  }, [pendingAct, storyBeatBlocked, runMode, roomCode]);
   const closeActCard = useCallback(() => setActCard(null), []);
   const closeActFilm = useCallback(() => setActFilm(null), []);
 

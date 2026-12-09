@@ -172,19 +172,20 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
 
       Kısa ısınmada (6 sn + 8 sn) yeni kopyanın ölçüm penceresi dip basamağa geçişe denk gelir (kare tuvali yeniden boyutlanır, kahraman ve
       zemin yeni yoğunlukta pişer): o pencerede render p95 300-600 ms kareler görülür, ortalama fps karışık (12 ayarın 7'sinde daha iyi, 3'ünde daha kötü, 2'sinde aynı).
-      Bu tek seferlik geçiş maliyeti gerçek cihazda da ~1 sn takılma olarak hissedilebilir. Açık: (1) geçişi yumuşatmak (zemin parçalarını
-      yeni ölçekte birkaç karede pişirmek); (2) 6× Kuşatma'da kazanç yok (boyama baskın); (3) gerçek GPU'lu telefonda (iPhone Safari dahil)
+      Bu tek seferlik geçiş maliyeti gerçek cihazda da ~1 sn takılma olarak hissedilebilir. Geçiş yumuşatıldı (`[rescale-spread]`: eski parçalar
+      gerilerek çizilir, karede bir parça yeni ölçekte pişer; 6× Android'de geçiş karesi 250-745 → 43-130 ms, Kuşatma p99 432-1291 → 160-300 ms). Açık: (2) 6× Kuşatma'da kazanç yok (boyama baskın); (3) gerçek GPU'lu telefonda (iPhone Safari dahil)
       ölçülmedi, ses senkronunun `stateFeed.onPublish`'e taşınması kulakla, köşe haritasının taban önbelleği gözle denetlenmedi.
 - [x] Antrenmanda çağrılan canavar iki kez ölçekleniyordu (can karesi alınıyor, tek kişi/takım saldırı ölçeği siliniyordu); tek geçiş,
       `check:training` "çağrılan canavar bir kez ölçeklenir".
 - [x] Düello takım seçici yalnız lobideydi: sınıf seçiminde de ekibin satırında şerit, "Hazırım"a dek değişir, sonra kilitli (`[duel-team-cs]`,
       `check:duel` "Sınıf seçiminde takım"); 1280×720 ve iPhone 13 dik/yatayda görüldü.
-- [ ] Merdiven ışık sütunu (`[start-goal]`) ekran görüntüsünde görülmedi (başsız betik katı bitiremedi); başlangıç mührü ve hedef satırı
-      masaüstü + telefonda görüldü.
+- [ ] Merdiven ışık sütunu (`[start-goal]`) ekran görüntüsünde görülmedi (başsız betik iki denemede boss kapısının koridorunda takıldı;
+      hedef satırı "Boss Kapısına Git" ve kenar işareti "Boss Kapısı · 1 oda" görüldü); başlangıç mührü ve hedef satırı masaüstü + telefonda görüldü.
 - [x] Görüntüde doğrulandı (antrenmanda, kanvas kare dizisi): altı sınıfın isabet işareti (`[hit-fx]`), Simyacı C buzu ve F mührü + fitilli
       karışım, Şifacı E/C/F mühürleri. Bozuk bulunmadı; başsız tarayıcı ~3 kare/sn yakaladığı için kısa ömürlü işaretlerin akışı (ör. Simyacı
       C mührü, 480 ms) gerçek cihazda bakılmalı. Telefonda arena HUD'u (`[arena-phone]`): kukla tablosu, skor, afiş, seriliş akışı ve düello ruh
       kartı düzeltildi, arenada "Başlangıç" yazısı kalktı.
 - [ ] **Hesap akışı canlı veritabanıyla denenmedi** (`check:account` sahte havuzla geçiyor); Neon'da tablolar ilk istekte kurulur, canlıda kayıt/giriş/profil denenmeli.
-- [ ] Seferine dönüşte perde kartı yeniden çıkıyor (`[rejoin]` bilinen).
-- [ ] Düello ajanının gördükleri: düelloda "Sunak Armağanı" etiketi çıkıyor; kuklalarda hasar sayıları üst üste biniyor; Simyacı F şişesi hâlâ piksel kare.
+- [x] Seferine dönüşte perde kartı yeniden çıkmıyor (`actShownInRoom`, tarayıcıda yeniden yüklemeyle görüldü); düelloda teklif "Raunt Armağanı";
+      Simyacı F şişesi vektör (`[brew-vector]`); eğitimde kaldırma tuşu (H) yazıyor.
+- [ ] Kuklalarda hasar sayılarının üst üste binmesi yeniden üretilemedi (Okçu ile antrenmanda sayılar temiz); görülürse ekran görüntüsüyle bakılmalı.

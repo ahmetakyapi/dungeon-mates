@@ -54,7 +54,7 @@ function SlideControls({ touch }: { touch: boolean }) {
       <Row icon="spark" color="#7fb4ff" title={<>İkinci Yetenek <BoundKey action="skill2" /></>}>Sağ tık da olur. Mana harcar, kendi bekleme süresi vardır.</Row>
       <Row icon="star" color="var(--gu-gold)" title={<>Ulti <BoundKey action="ultimate" /></>}>{ULTIMATE_UNLOCK_LEVEL}. seviyede açılır. Sınıfının en güçlü hamlesi.</Row>
       <Row icon="dash" color="#6fd6e6" title={<>Takla <BoundKey action="dodge" /></>}>Kısa bir atılış; o sırada hasar almazsın. Darbe inerken atılırsan Kusursuz Kaçış: çevre yavaşlar, sıradaki Bitiriş kritik olur. Taklanın sonu saldırıyı bekletmez.</Row>
-      <Row icon="chest" color="var(--gu-gold)" title={<>Etkileşim <BoundKey action="interact" /></>}>Merdivenden in, yere düşen arkadaşını kaldır. Sandık yanına gelince kendiliğinden açılır.</Row>
+      <Row icon="chest" color="var(--gu-gold)" title={<>Etkileşim <BoundKey action="interact" /> Kaldır <BoundKey action="revive" /></>}>Merdivenden in, sandık yanına gelince kendiliğinden açılır. Düşen arkadaşının yanında kaldırma tuşunu basılı tut.</Row>
       <Row icon="map" title={<>Harita <BoundKey action="map" /> Karakter <KeyHint>Tab</KeyHint></>}><strong>Esc</strong> oyunu durdurur ve ayarları açar.</Row>
     </ul>
   );

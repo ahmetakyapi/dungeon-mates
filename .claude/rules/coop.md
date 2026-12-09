@@ -46,7 +46,7 @@ değilse süreç başına rastgele: kurulan sefer liderliğe sayılmaz). Sürüm
 (Seferine Dön → `/game?resume=1`, Bırak), başka bir girişte (Tek Oyna, Oda Kur, davet) önce seçtirir (`ResumeRunPrompt`). Dönüş `resumeRun`:
 kayıt varsa `room:resume` (oda gittiyse katın başından kurulur), yoksa adıyla katılma; tutmazsa yeni oda kurulmaz, "Bu sefer artık sürmüyor".
 Pencere: kahraman sunucuda `RECONNECT_WINDOW_MS` (180 sn, `shared/constants.ts`) bekler, kayıtla 3 sa. Biten sefer, "Seferden Çık", "Baştan
-Başla" ve "Tekrar Oyna" kaydı siler. Kopma penceresinde "Şimdi Bağlan". Bilinen: dönüşte perde kartı yeniden çıkar.
+Başla" ve "Tekrar Oyna" kaydı siler. Kopma penceresinde "Şimdi Bağlan". Dönüşte perde kartı yeniden çıkmaz (`lib/act-films.ts` → `actShownInRoom`: oda kodu başına gösterilen son perde yerelde tutulur; 10 Ara 2026, sahibi: "kalanları da hallet").
 
 **Sunucudan düşmeme** (`[stable]`, 10 Ara 2026; sahibi: "sunucudan falan da düşmeyelim lütfen bunlar önemli"): tick hatası süreci düşürmez
 (`GameRoom.safeTick`: kaydedip geçer; üst üste `TICK_ERROR_LIMIT` (~3 sn) hata veren oda `recoverRoom` ile kapanır, oyuncular
