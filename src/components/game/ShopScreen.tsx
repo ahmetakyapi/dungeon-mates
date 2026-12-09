@@ -144,7 +144,7 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
             title="Tezgâhı yeniler; bedeli her seferinde artar"
           >
             Tezgâhı Yenile
-            <span className="gu-num flex items-center gap-1 text-[15px]"><Icon name="coin" size={16} />{formatCount(rerollCost)}</span>
+            <span className="gu-num flex items-center gap-1 text-[15px]"><Icon name="coin" size={16} color="var(--gu-gold)" />{formatCount(rerollCost)}</span>
           </Button>
           <Button variant="ember" className="max-sm:flex-1" onClick={onContinue} disabled={waiting}>
             {waiting ? (waitingForTeam ? 'Takım Bekleniyor' : 'Aşağı İniliyor') : 'Yola Devam'}

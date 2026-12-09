@@ -61,7 +61,7 @@ export function WeaponShopCard({ item, playerClass, playerWeapon, canAfford, pur
                 className="gu-num flex flex-none items-center gap-1 text-[15px] font-semibold"
                 style={{ color: owned ? 'var(--gu-good)' : canAfford && !wrongClass ? 'var(--gu-gold)' : 'var(--gu-danger-hi)' }}
               >
-                {owned ? 'Kuşanıldı' : <><Icon name="coin" size={16} />{formatCount(item.cost)}</>}
+                {owned ? 'Kuşanıldı' : <><Icon name="coin" size={16} color="var(--gu-gold)" />{formatCount(item.cost)}</>}
               </span>
             </span>
             <span className="mt-0.5 block text-[14px] leading-snug text-[color:var(--gu-dim)]">{def.effect}</span>

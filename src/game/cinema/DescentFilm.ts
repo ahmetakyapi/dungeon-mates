@@ -204,14 +204,24 @@ export class DescentFilm {
       const y = ((i * 0.25 + (this.reduced ? 0.1 : t * 0.22)) % 1) * 1200 - 150;
       const left = i % 2 === 0;
       const x = left ? 250 : 1350;
-      ctx.fillStyle = '#2a1a10';
-      ctx.fillRect(x - 6, y, 12, 34);
+      // Tapered handle, iron cup and its rim, then a leaning two-tone flame.
+      ctx.fillStyle = '#3a2416';
+      ctx.beginPath(); ctx.moveTo(x - 5, y + 6); ctx.lineTo(x + 5, y + 6); ctx.lineTo(x + 3, y + 40); ctx.lineTo(x - 3, y + 40); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#2b2a33';
+      ctx.beginPath(); ctx.moveTo(x - 11, y - 1); ctx.lineTo(x + 11, y - 1); ctx.quadraticCurveTo(x + 9, y + 9, x, y + 9); ctx.quadraticCurveTo(x - 9, y + 9, x - 11, y - 1); ctx.fill();
+      ctx.fillStyle = '#54525e';
+      ctx.fillRect(x - 11, y - 2, 22, 3);
       ctx.globalCompositeOperation = 'lighter';
       const f = 0.85 + Math.sin(t * 11 + i * 2) * 0.15;
+      const lean = Math.sin(t * 3.1 + i * 1.7) * 3;
       if (this.torch) { ctx.globalAlpha = 0.9; ctx.drawImage(this.torch, x - 110 * f, y - 120 * f, 220 * f, 220 * f); }
       ctx.globalAlpha = 1;
-      ctx.fillStyle = '#ffb347';
-      ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.quadraticCurveTo(x, y - 34 * f, x + 8, y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff7a2e';
+      ctx.beginPath(); ctx.moveTo(x - 9, y - 2); ctx.bezierCurveTo(x - 10, y - 18 * f, x + lean - 2, y - 26 * f, x + lean, y - 38 * f);
+      ctx.bezierCurveTo(x + lean + 2, y - 26 * f, x + 10, y - 18 * f, x + 9, y - 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd27a';
+      ctx.beginPath(); ctx.moveTo(x - 5, y - 2); ctx.bezierCurveTo(x - 6, y - 12 * f, x + lean * 0.6 - 1, y - 17 * f, x + lean * 0.6, y - 25 * f);
+      ctx.bezierCurveTo(x + lean * 0.6 + 1, y - 17 * f, x + 6, y - 12 * f, x + 5, y - 2); ctx.closePath(); ctx.fill();
       ctx.globalCompositeOperation = 'source-over';
     }
 
