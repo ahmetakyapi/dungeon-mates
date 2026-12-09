@@ -239,7 +239,7 @@ yerde tehlike sütunu gibi okunuyordu). İçeri yönü kapının uzandığı eks
 altın giriş mührü (iki elips halka, dönen rün çentikleri; kata girince ~9 sn parlak, yükselen ışık ve "Başlangıç" etiketiyle, sonra %30'da
 dinlenir). Hedef merdivense (bütün odalar ve boss bitti) merdivenin üstünde üç bantlı ışık sütunu, yerde yayılan iki halka, sallanan büyük
 işaret ve "Merdiven" etiketi (`renderGoalText`, WorldText Tag; sakinlikle güçlenir, dövüşte %45). Ekran kenarı işareti büyüdü (ok 16 px, disk 8 px,
-nabız atan hale, hap 44 px içeride). Boss kapısına sütun çizilmez (boss'un üstüne biniyordu). Metin hedefi HUD'da: `rules/hud.md` → Kat hedefi satırı.
+nabız atan hale, hap 44 px içeride). Boss kapısına sütun çizilmez (boss'un üstüne biniyordu). Sütun toplamsal ışıkla, beyaz çekirdek ve yükselen zerrelerle (`[beacon-bright]`, 10 Ara 2026, sahibi: "kullanıcıyı yönlendirmeler … daha iyi olmalı"; düz %7-17 dolgu 1. katın yosunlu zemininde görünmüyordu, ekran görüntüsünde bakıldı). Denemesi: `DM_START_FLOOR=1 DM_BOSS_ROOM=1` (boss'suz katta bütün odalar temizlenir, hedef doğrudan merdiven). Metin hedefi HUD'da: `rules/hud.md` → Kat hedefi satırı.
 
 ## Dünya ve canavar görselleri
 

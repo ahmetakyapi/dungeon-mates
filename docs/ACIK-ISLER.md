@@ -179,8 +179,7 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
       `check:training` "çağrılan canavar bir kez ölçeklenir".
 - [x] Düello takım seçici yalnız lobideydi: sınıf seçiminde de ekibin satırında şerit, "Hazırım"a dek değişir, sonra kilitli (`[duel-team-cs]`,
       `check:duel` "Sınıf seçiminde takım"); 1280×720 ve iPhone 13 dik/yatayda görüldü.
-- [ ] Merdiven ışık sütunu (`[start-goal]`) ekran görüntüsünde görülmedi (başsız betik iki denemede boss kapısının koridorunda takıldı;
-      hedef satırı "Boss Kapısına Git" ve kenar işareti "Boss Kapısı · 1 oda" görüldü); başlangıç mührü ve hedef satırı masaüstü + telefonda görüldü.
+- [x] Merdiven ışık sütunu (`[start-goal]`) ekran görüntüsünde görüldü (`DM_START_FLOOR=1 DM_BOSS_ROOM=1`); soluktu, `[beacon-bright]` ile güçlendi.
 - [x] Görüntüde doğrulandı (antrenmanda, kanvas kare dizisi): altı sınıfın isabet işareti (`[hit-fx]`), Simyacı C buzu ve F mührü + fitilli
       karışım, Şifacı E/C/F mühürleri. Bozuk bulunmadı; başsız tarayıcı ~3 kare/sn yakaladığı için kısa ömürlü işaretlerin akışı (ör. Simyacı
       C mührü, 480 ms) gerçek cihazda bakılmalı. Telefonda arena HUD'u (`[arena-phone]`): kukla tablosu, skor, afiş, seriliş akışı ve düello ruh

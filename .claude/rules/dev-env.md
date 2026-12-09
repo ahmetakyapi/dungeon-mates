@@ -19,7 +19,7 @@ Yalnız üretim dışı; açıkken sefer liderliğe sayılmaz (`RunSummary.ranke
 | `DM_LAYOUT=<düzen>` | her katın düzeni (`LayoutId`) |
 | `DM_WEAPON_DROPS=1` | her katın başında bir silah |
 | `DM_SPAWN=minotaur,boss_hag@0.4` | başlangıç odasına bu türler; `@` can oranı |
-| `DM_BOSS_ROOM=1` | boss katında öteki odalar temizlenmiş sayılır, takım boss kapısının iki karo dışında başlar (giriş/düşüş sahnesi denemesi; `DM_START_FLOOR=3` ile) |
+| `DM_BOSS_ROOM=1` | boss katında öteki odalar temizlenmiş sayılır, takım boss kapısının iki karo dışında başlar (giriş/düşüş sahnesi denemesi; `DM_START_FLOOR=3` ile); boss'suz katta bütün odalar temizlenir, hedef doğrudan merdiven (merdiven sütunu denemesi, `DM_START_FLOOR=1` ile) |
 | `DM_BOSS_HP=0.05` | kat boss'ları canlarının bu oranıyla doğar (0-1 arası; düşüş sahnesi, merdiven ve zafer akışını gerçek dövüşte kısa yoldan denemek için, `DM_BOSS_ROOM=1` ile) |
 | `DM_GOD=1` | takım her tick tam can, vuruşlar en az 1 can bırakır; `DM_GOD=<ad>` yalnız o adlı oyuncu — co-op düşüş/ruh denemesi için |
 | `DM_RELICS=kor_tasi:3,ruh_feneri` | başta bu tılsımlar |

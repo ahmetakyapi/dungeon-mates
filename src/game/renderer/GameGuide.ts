@@ -565,13 +565,26 @@ export class GameGuide {
         const sx = wx - camX, sy = wy - camY;
         const k = 0.45 + 0.55 * this.calmK;
         const breathe = 0.5 + 0.5 * Math.sin(t * 1.6);
-        // Light column: stacked soft bands, widest and faintest outside.
+        // Light column: stacked soft bands, widest and faintest outside. [beacon-bright] (10 Ara 2026, sahibi:
+        // "kullanıcıyı yönlendirmeler … daha iyi olmalı"): toplamsal ışıkla, beyaz çekirdek ve yükselen zerrelerle;
+        // düz %7-17 dolgu yosunlu zeminde yeşile karışıp görünmüyordu.
+        ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = color;
         for (let b = 0; b < 3; b++) {
-          const w = 18 - b * 6, h = 74 - b * 10;
-          ctx.globalAlpha = k * (0.07 + b * 0.05) * (0.8 + breathe * 0.2);
+          const w = 24 - b * 7, h = 104 - b * 14;
+          ctx.globalAlpha = k * (0.1 + b * 0.07) * (0.75 + breathe * 0.25);
           ctx.fillRect(sx - w / 2, sy - h, w, h);
         }
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = k * (0.22 + breathe * 0.12);
+        ctx.fillRect(sx - 1.5, sy - 70, 3, 70);
+        ctx.fillStyle = color;
+        for (let m = 0; m < 6; m++) {
+          const ph = (t * 0.45 + m * 0.167) % 1;
+          ctx.globalAlpha = k * 0.85 * (1 - ph) * Math.min(1, ph * 6);
+          ctx.fillRect(sx + Math.sin(t * 1.9 + m * 1.7) * 7 - 1.2, sy - 4 - ph * 96, 2.4, 2.4);
+        }
+        ctx.globalCompositeOperation = 'source-over';
         // Ground glow and two rings rolling outward.
         ctx.globalAlpha = k * 0.22;
         ctx.beginPath(); ctx.ellipse(sx, sy + 2, 15, 8.5, 0, 0, Math.PI * 2); ctx.fill();

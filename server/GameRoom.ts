@@ -2647,7 +2647,7 @@ export class GameRoom {
   /** DM_BOSS_ROOM=1: boss girişini ve düşüşünü gerçek dövüşte denemek için. */
   private devSkipToBoss(): void {
     const boss = this.rooms.find((r) => r.isBossRoom);
-    if (!boss) return;
+    // Boss'suz katta bütün odalar temizlenir: hedef doğrudan merdiven ([start-goal] sütununu denemek için).
     for (const r of this.rooms) {
       if (r === boss || r.isStartRoom) continue;
       for (const id of r.monsterIds) this.monsters.delete(id);
@@ -2656,6 +2656,7 @@ export class GameRoom {
       r.locked = false;
       r.wavesRemaining = 0;
     }
+    if (!boss) return;
     // Kapının iki karo dışı: boss girişi 'playing' → 'boss' geçişiyle açılır, odanın içinde başlamak onu atlar.
     let spot: Vec2 | null = null;
     for (let y = boss.y - 1; y <= boss.y + boss.height && !spot; y++) {
