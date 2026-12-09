@@ -182,6 +182,8 @@ export class CombatFx {
   private readonly bY = new Float32Array(BADGES);
   private readonly bLife = new Float32Array(BADGES);
   private readonly bMax = new Float32Array(BADGES);
+  /** Badge size (an ally's level-up is smaller and fainter than yours). */
+  private readonly bScale = new Float32Array(BADGES);
   private readonly bImg: (HTMLCanvasElement | null)[] = new Array<HTMLCanvasElement | null>(BADGES).fill(null);
   private bNext = 0;
   private live = 0;
@@ -274,12 +276,12 @@ export class CombatFx {
    * Seviye rozeti: (x, y) başın üstü (dünya). Yaylanarak büyür, bir süre
    * durur, yükselerek söner. `still`: azaltılmış harekette yaylanma/yükselme yok.
    */
-  badge(x: number, y: number, level: number, life = 1.4, still = false): void {
+  badge(x: number, y: number, level: number, life = 1.4, still = false, scale = 1): void {
     const img = badgeCanvas(Math.max(1, Math.min(99, level | 0)));
     if (!img) return;
     const i = this.bNext;
     this.bNext = (i + 1) % BADGES;
-    this.bX[i] = x; this.bY[i] = y; this.bLife[i] = life; this.bMax[i] = still ? -life : life;
+    this.bX[i] = x; this.bY[i] = y; this.bLife[i] = life; this.bMax[i] = still ? -life : life; this.bScale[i] = scale;
     this.bImg[i] = img;
     this.live = 1;
   }
@@ -594,11 +596,12 @@ export class CombatFx {
       }
       const rise = still ? 0 : t < 0.7 ? t * 4 : 2.8 + (t - 0.7) * 22;
       const a = t < 0.7 ? Math.min(1, t * 12) : 1 - (t - 0.7) / 0.3;
-      const w = BADGE_W * sc;
-      const h = BADGE_H * sc;
+      const bs = this.bScale[i];
+      const w = BADGE_W * sc * bs;
+      const h = BADGE_H * sc * bs;
       const x = this.bX[i] - camX;
       const y = this.bY[i] - camY - rise;
-      ctx.globalAlpha = Math.max(0, a);
+      ctx.globalAlpha = Math.max(0, a) * (bs < 1 ? 0.78 : 1);
       ctx.drawImage(img, x - w / 2, y - h * 0.4, w, h);
     }
     ctx.globalAlpha = prevAlpha;

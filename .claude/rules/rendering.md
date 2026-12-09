@@ -451,7 +451,7 @@ takviyesi, 2 kalkış ~200 ms, 4 faz) yalnız `walk` anahtarına girer; pelerin/
 **Vuruş/seviye**: beyaz parlama → kırmızı ton (`drawHeroTinted` tint 2) + ezilme + darbe
 yönüne eğilme; seviyede ışık sütunu, halkalar, yıldızlar, `cheer` pozu, altın rozet
 (`CombatFx.badge`, seviye başına bir bitmap) ve HUD tostu (`.gh-lvl`, Jersey değil);
-seviye/dirilişte önbellekli `glowSprite` halesi. Haydut atılma hayaletleri oyuncunun
+seviye/dirilişte önbellekli `glowSprite` halesi. Arkadaşın seviye atlaması küçük ve soluk (`[ally-level]`, 10 Ara 2026: boss düşünce bütün takım aynı karede seviye atlıyor, dört tam boy madalya ve ışık sütunu dövüşün ve ad etiketlerinin üstüne yığılıyordu): rozet `ALLY_BADGE_SCALE` (0,62) ve yarı saydam, sütun kısa, kıvılcım ve parıltı yalnız yerel kahramanda. Haydut atılma hayaletleri oyuncunun
 görünümü ve silahıyla çizilir. Sayfa: `node scripts/hero-sheet.mjs <dizin>` (`poses_*`,
 `skins_*`, `game_1x/2x` oyun boyu, `expr` yüzler, `trail` kovalar).
 Kahraman vuruş parlaması yarım güçte ve sıcak tonda (tam beyaz siluet "beyaz bulut" gibi görünüyordu);

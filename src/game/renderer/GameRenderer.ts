@@ -319,6 +319,8 @@ const ALLY_OVERLAP = 0.9;
 /** [camera-party] Teammates' name pills in a party fight: logical size and opacity. */
 const ALLY_TAG_QUIET_SIZE = 3.4;
 const ALLY_TAG_QUIET_ALPHA = 0.6;
+/** [ally-level] An ally's level medal, relative to yours. */
+const ALLY_BADGE_SCALE = 0.62;
 /** [camera-party] Easing rate (1/s) of the quiet state, so tags do not pop as a fight starts or ends. */
 const ALLY_QUIET_RATE = 3;
 /** [hit-feel] Opacity of a teammate's hit rings / glints / traces (2 heroes), and with 4 up. */
@@ -6556,16 +6558,23 @@ export class GameRenderer {
     if (player.level > anim.level) {
       anim.popAt = nowMs;
       anim.levelAt = nowMs;
-      this.fx.pillar(cx, footY, 9, 60, 0.9, '#fde047');
-      this.fx.ring(cx, footY - 1, 3, 30, 0.7, '#fde047', 2, 0.45);
-      this.fx.ring(cx, footY - 1, 2, 18, 0.5, '#ffffff', 1, 0.45);
-      this.fx.glint(cx, footY - 34, 12, 0.45, '#fde047');
-      if (QUALITY_PRESETS[this.quality].particles) {
-        this.particles.burst(cx, footY - 6, 18, LEVEL_MOTES, 20, 60, 1, 2.5, 0.6, 1.2, -50, 0.96, -Math.PI / 2, 2.2, 'star', 2);
+      // [ally-level] A boss kill levels the whole party in one frame: four full-size medals and
+      // pillars piled up over the fight and the name tags. An ally's is smaller and fainter.
+      const mine = player.id === this.localIdForFx;
+      this.fx.setDim(mine ? 1 : this.othersFxDim);
+      this.fx.pillar(cx, footY, mine ? 9 : 6, mine ? 60 : 38, mine ? 0.9 : 0.6, '#fde047');
+      this.fx.ring(cx, footY - 1, 3, mine ? 30 : 20, 0.7, '#fde047', 2, 0.45);
+      if (mine) {
+        this.fx.ring(cx, footY - 1, 2, 18, 0.5, '#ffffff', 1, 0.45);
+        this.fx.glint(cx, footY - 34, 12, 0.45, '#fde047');
+        if (QUALITY_PRESETS[this.quality].particles) {
+          this.particles.burst(cx, footY - 6, 18, LEVEL_MOTES, 20, 60, 1, 2.5, 0.6, 1.2, -50, 0.96, -Math.PI / 2, 2.2, 'star', 2);
+        }
       }
       // Level number pop: a gold medal over the head (pooled, bitmap per level).
-      this.fx.badge(cx, footY - TILE_SIZE - GAME_HEAD_ROOM - 16, player.level, 1.6, this.reducedMotion);
-      this.fx.ring(cx, footY - 20, 2, 22, 0.55, '#fff4c2', 1.5);
+      this.fx.badge(cx, footY - TILE_SIZE - GAME_HEAD_ROOM - (mine ? 16 : 10), player.level, mine ? 1.6 : 1.1, this.reducedMotion, mine ? 1 : ALLY_BADGE_SCALE);
+      if (mine) this.fx.ring(cx, footY - 20, 2, 22, 0.55, '#fff4c2', 1.5);
+      this.fx.setDim(1);
     }
     anim.level = player.level;
   }
