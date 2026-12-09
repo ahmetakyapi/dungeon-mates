@@ -361,6 +361,22 @@ haritanın silueti seçilir, içindekiler görünmez; renk perdeye göre (`FOG_B
 Ateşin Kalbi sıcak toprak; `[fog-umber]`, 10 Ara 2026: Ateşin Kalbi'nde sis altı duvar tonu boşluktan çok açıktı, görülmemiş odaların
 duvar şeritleri aydınlık odanın çevresinde çamurlu kahverengi kutular gibi okunuyordu, adım öteki perdelere indirildi). `[world-light]`: ekran ~%60 siyahtı, görülmüş ama görüş dışı örtü `FOG_SEEN_ALPHA` 92 (118'di), sis bulanıklığı `FOG_BLUR_TAP` 4
 (bir karo; 3'tü), boss karartması 0,03 ve köşe kararması 0,08 / 0,06. Sunucu `VISION_RADIUS` aynı.
+**Patlayacak şeyler** (`[blast-read]`, 10 Ara 2026, sahibi: "… düşmanın vuracağı şeyler patlayacak şeyler öldürücü saldırılar
+her şey daha iyi olmalı"; `renderer/BlastFx.ts`, sayılar `shared/dangers.ts` → `BLAST_READ`): ne zaman ve ne kadar büyük patlayacağı bir
+bakışta okunur. Fitilci'nin dairesi artık sıradan telegraf değil (`renderTelegraphs` onu atlar), zemin noktasında (`GROUND_OFFSET`, sunucunun
+sınadığı uzaklıkla kahramanın ayağı aynı yerde) tam `blastRadius` ile çizilir: içten büyüyen disk (Geri sayım dili, vuruş anında kenara değer)
++ disk cephesinde ince parlak çizgi, kenar `fuseBlinkOn` saatiyle yanıp söner — evre `blinkA·p + blinkB·p³`, sona doğru hızlanır,
+`solidHz` (9) üstünde kesintisiz —, son `finalBeatMs` (150) bütün daire beyaza döner, başında titreyen fitil kıvılcımı (60 Hz saatte kıvılcım
+parçacığı). İlerleme tick arasında yumuşatılır (son değer + adım × durumun yaşı; sunucu 20 Hz'te 50 ms'lik sıçramalarla ilerliyordu); kurulan
+tehlikelerin hepsi de aynı (`ContentFx.setArmAge`). Kurulan blast/brand (Dorvan ve Gorbak bombası, Goblin Topçu havanı, varil şeridi, damga;
+`dangerExplodes`) aynı saatle yanıp söner (sakin karede yalnız son %30) ve son vuruşta beyaz parlar (efekt üstü kenar geçişinde).
+Patlama durum farkından: fitilci fitilin son tick'inde kaybolursa (son görülen ilerleme + 1,5 adım ≥ 1) patlar, fitil yanarken öldürülürse
+yalnız duman ve sönük kıvılcım ("söndü": karşı hamle okunur); tehlike `armLeft` 0'a inince ya da 1-2 tick kala silinince patlar. Patlama:
+tam yarıçapta biten beyaz şok halkası + turuncu dış halka, parlama, kıvılcım, moloz ve duman (`ParticleSystem.burst`), yarıçapa göre is izi,
+yerel kahraman yarıçap + 3 karo içindeyse karede bir küçük sarsıntı (sarsıntı bütçesi; azaltılmış harekette yok). Barut Kalpli elit (ya da
+Kısa Fitil katında her elit) canı `volatileWarnHp` (%45) altına inince ölüm patlamasının tam yarıçapında (`VOLATILE_DEATH_RADIUS`) kesik halka
+ve gövdede can düştükçe hızlanan kor nabzı; ölünce aynı patlama. Renk körlüğü ayarında mavi/sarı, lav katında kurulma camgöbeği (`HOT_ARM`).
+Sabit havuzlar (24 fitil, 48 tehlike izi), karede bellek ayırma yok. Ses: `.claude/rules/audio.md`.
 **Oda ışığı** (`[room-light]`, 7 Ara 2026; "karanlık mantıklı mı"): keşfedilmemiş yer opak kalır (keşif oyunun parçası), ama
 kahramanın durduğu oda bütünüyle görünür: sis yeniden dökülürken kahramanın karosundan oda kutusu (+1 duvar) içinde yürünebilir
 karolara taşan dolgu (`lightRoomAt`, sabit `Int32Array` kuyruk + nesil damgası); duvar aydınlanır ama dolguyu durdurur — gizli oda

@@ -308,6 +308,35 @@ console.log('\nGameplay cues');
   n = w.update(st, 'p1', 400); got = ids(w, n);
   check('a full orb vanishing = taken, a spent one = expired', got.includes('orbTaken') && got.includes('orbExpire'), got.join(','));
 
+  {
+    // [blast-read] A bomber's fuse beeps faster and faster near the local hero; its
+    // last-tick vanish is a blast impact, a kill mid-fuse is not.
+    const fw = new CueWatcher();
+    const me = mkPlayer({ position: { x: 5, y: 5 } });
+    const bomb = mkMonster('bm', { type: 'bomber', position: { x: 6, y: 5 }, telegraphKind: 0, attackProgress: 0 } as Partial<MonsterState>);
+    const dud = mkMonster('bd', { type: 'bomber', position: { x: 7, y: 5 }, telegraphKind: 0, attackProgress: 0 } as Partial<MonsterState>);
+    const fst = mkState(1, [bomb, dud], me);
+    fw.update(fst, 'p1', 0);
+    const W = 17;
+    const beatAt: number[] = [];
+    bomb.telegraphKind = 1; dud.telegraphKind = 1;
+    for (let i = 1; i < W; i++) {
+      bomb.attackProgress = i / W;
+      dud.attackProgress = Math.min(i, 6) / W;
+      const k = fw.update(fst, 'p1', i * 50);
+      if (fw.cues.slice(0, k).some((c) => c.id === 'fuseTick' && c.x === 6)) beatAt.push(i);
+    }
+    const gaps: number[] = [];
+    for (let i = 1; i < beatAt.length; i++) gaps.push(beatAt[i] - beatAt[i - 1]);
+    check('fuse beeps speed up toward the blast', beatAt.length >= 4 && gaps[gaps.length - 1] < gaps[0], `beeps at ticks ${beatAt.join(',')}`);
+    dud.alive = false; // killed mid-fuse (progress 6/17)
+    let k = fw.update(fst, 'p1', 900);
+    check('a bomber killed mid-fuse makes no blast', !fw.cues.slice(0, k).some((c) => c.id === 'dangerImpact'));
+    delete (fst.monsters as Record<string, MonsterState>).bm; // fuse ran out: the server drops it
+    k = fw.update(fst, 'p1', 950);
+    check('a bomber gone on its last fuse tick blows up', fw.cues.slice(0, k).some((c) => c.id === 'dangerImpact' && IMPACT_KINDS[c.a] === 'blast'));
+  }
+
   // Players: bleeding, ally heartbeat, revive ticks, ghost, return.
   const me = st.players.p1;
   const mate = mkPlayer({ id: 'p2', position: { x: 14, y: 10 } });
@@ -335,7 +364,7 @@ console.log('\nGameplay cues');
   me.ghost = false; me.alive = true;
   n = w.update(st, 'p1', 3800);
   check('ghost return chime, flagged as mine', w.cues.slice(0, n).some((c) => c.id === 'ghostReturn' && c.a === 1));
-  check('every cue id has a sound method', CUE_IDS.length === 26);
+  check('every cue id has a sound method', CUE_IDS.length === 27);
 }
 
 // ===========================================================================
@@ -497,6 +526,7 @@ const byKind = (k: string) => created.filter((n) => n.kind === k);
     ['orbExpire', () => sm.playOrbExpire(1, 1)], ['bossExhaust', () => sm.playBossExhaust(0, 3)], ['poiseBreak', () => sm.playPoiseBreak(0, 3)],
     ['phaseCard', () => sm.playPhaseCard(true)], ['ghostReturn', () => sm.playGhostReturn(true)], ['reviveTick', () => sm.playReviveTick(2, 1, 0)],
     ['reviveDone', () => sm.playReviveDone(false, 1, 0)], ['killConfirm', () => sm.playKillConfirm(true, 1, 0)],
+    ['fuseTick', () => sm.playFuseTick(0.2, 2, 0)], ['fuseTickLate', () => sm.playFuseTick(1, -2, 0)],
     ['rankSting1', () => sm.playRankSting(1)], ['rankSting5', () => sm.playRankSting(5)], ['rankSting40', () => sm.playRankSting(40)],
   ];
   for (let i = 0; i < IMPACT_KINDS.length; i++) cueCalls.push([`impact:${IMPACT_KINDS[i]}`, () => sm.playDangerImpact(i, 2, 0)]);

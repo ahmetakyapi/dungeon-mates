@@ -72,6 +72,7 @@ const DUCK_DEPTH: Record<string, number> = {
   ghostAmb: 0,
   reviveTick: 0,
   orbSpawn: 0.04,
+  fuseTick: 0,
 };
 /**
  * How many voices of one sound may ring at once. In a swarm the same cue
@@ -81,7 +82,7 @@ const DUCK_DEPTH: Record<string, number> = {
 const MAX_SAME_DEFAULT = 3;
 const MAX_SAME: Record<string, number> = {
   hit: 4, monsterHurt: 3, killConfirm: 2, houndLeap: 2, brood: 2, crystalRing: 2, dangerImpact: 3,
-  orbSpawn: 1, orbExpire: 1, orbTaken: 1, emberPulse: 2, telegraph: 3, telegraphHeavy: 1,
+  orbSpawn: 1, orbExpire: 1, orbTaken: 1, emberPulse: 2, telegraph: 3, telegraphHeavy: 1, fuseTick: 2,
 };
 const DUCK_DEPTH_DEFAULT = 0.1;
 /** Seconds for the score to come back up after a duck. */
@@ -1455,6 +1456,7 @@ export class SoundManager {
       case 'brandLock': this.playBrandLock(c.a === 1, x, y); break;
       case 'emberPulse': this.playEmberPulse(x, y); break;
       case 'dangerImpact': this.playDangerImpact(c.a, x, y); break;
+      case 'fuseTick': this.playFuseTick(c.a, x, y); break;
       case 'orbSpawn': this.playOrbSpawn(x, y); break;
       case 'orbTaken': this.playOrbTaken(x, y); break;
       case 'orbExpire': this.playOrbExpire(x, y); break;
@@ -1601,6 +1603,20 @@ export class SoundManager {
     const { k, out, t } = v;
     fm(k, out, t, 110, 1.5, 3, 0.8, mine ? 0.16 : 0.1);
     this.done(v, playInstrument(k, 'bell', out, t + 0.05, this.keyNote(1, -1), 0.4, mine ? 0.45 : 0.3));
+  }
+
+  /**
+   * [blast-read] Fitil bipi: patlayacak şeyin yanıp sönmesiyle aynı vuruşta kısa,
+   * kuru bir bip; patlamaya yaklaştıkça tizleşir ve sertleşir (`urgency` 0..1).
+   */
+  playFuseTick(urgency: number, x?: number, y?: number): void {
+    const v = this.begin('fuseTick', 45, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    const u = clamp(urgency, 0, 1);
+    const f = 1150 + u * 900;
+    tone(k, out, t, 'triangle', f, f * 0.98, 0.05, 0.035 + u * 0.025);
+    this.done(v, fm(k, out, t, f * 2, 1.41, 0.8 + u * 1.2, 0.035, 0.012 + u * 0.012));
   }
 
   /** Damga kilitlendi: iki tonlu alarm — "şimdi kaç". */

@@ -98,3 +98,40 @@ export const DANGER_COLORS: Record<DangerKind, { arm: string; core: string; glow
   crystal: { arm: '#38bdf8', core: '#bae6fd', glow: '#f0f9ff' },
   void: { arm: '#7c3aed', core: '#c4b5fd', glow: '#ede9fe' },
 };
+
+/**
+ * [blast-read] Patlayacak şeylerin geri sayımı (sahibi, 10 Ara 2026: "patlayacak
+ * şeyler … her şey daha iyi olmalı"). Fitilci, kurulan bomba/havan/varil/damga:
+ * ilerleme p'de yanıp sönme evresi `blinkA·p + blinkB·p³` (her tam sayı bir yanış
+ * — sona doğru hızlanır), hız `solidHz`'i aşınca kesintisiz yanar; patlamaya
+ * `finalBeatMs` kala bütün şekil beyaza döner. Çizim (`renderer/BlastFx.ts`,
+ * `ContentFx`) ve fitil bip sesi (`audio/cues.ts` → `fuseTick`) aynı saati okur.
+ */
+export const BLAST_READ = {
+  blinkA: 2,
+  blinkB: 5,
+  solidHz: 9,
+  finalBeatMs: 150,
+  /** Bip yalnız yerel kahraman şeklin kenarına bu kadar karo yakınken. */
+  beepReach: 3,
+  /** Barut Kalpli elitin ölüm halkası bu can oranının altında görünür. */
+  volatileWarnHp: 0.45,
+} as const;
+
+/** Patlayan tehlike türleri: yanıp söner, son vuruşta parlar, patlayınca is bırakır. */
+export function dangerExplodes(kind: DangerKind): boolean {
+  return kind === 'blast' || kind === 'brand';
+}
+
+/** Yanıp sönme evresi (bkz. `BLAST_READ`). */
+export function fuseBlinkPhase(p: number): number {
+  return BLAST_READ.blinkA * p + BLAST_READ.blinkB * p * p * p;
+}
+
+/** Bu ilerlemede (0..1) yanıyor mu? `durMs` kurulmanın toplam süresi. */
+export function fuseBlinkOn(p: number, durMs: number): boolean {
+  const hz = (BLAST_READ.blinkA + 3 * BLAST_READ.blinkB * p * p) / Math.max(0.05, durMs / 1000);
+  if (hz >= BLAST_READ.solidHz) return true;
+  const f = fuseBlinkPhase(p);
+  return f - Math.floor(f) >= 0.5;
+}

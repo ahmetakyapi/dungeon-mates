@@ -27,7 +27,12 @@ kaldırma); aynı sesten en çok `MAX_SAME` ses çalar (sürü yığılmaz). Lid
 pierce, frost, steam; eşleme `GameClient` → `TECH_SOUND`; eskiden "Blok" sesi çalıyordu).
 Saldırı telegrafı sesi (`TelegraphWatcher`): yerel kahramanı hedef alan ağır vuruşun (`[heavy-tell]`, 10 Ara 2026,
 `isHeavyTell`) kendi sesi `telegraphHeavy` (iki alçak uyarı vuruşu, yükselen hırıltı, inişte sert çatlama; aynı anda bir tane), arkadaşa
-gelen ya da sıyırma vuruşu eski tek yükselen ton. Takım sesleri `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:audio`.
+gelen ya da sıyırma vuruşu eski tek yükselen ton.
+Fitil bipi (`[blast-read]`, 10 Ara 2026, sahibi: "patlayacak şeyler … daha iyi olmalı"): yanan
+fitilci ve yerel kahramana yakın (şekil + `BLAST_READ.beepReach` karo, damgada her zaman) kurulan bomba/damga yanıp sönmenin her vuruşunda
+kısa bip çalar (`fuseTick`, `playFuseTick`: sona doğru tizleşir; aynı anda en çok 2); fitilcinin kendi patlaması `dangerImpact` (blast),
+fitil yanarken öldürülen patlamaz. `check:audio` → bipler hızlanır, öldürülen sessiz, son tick'te kaybolan patlar.
+Takım sesleri `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:audio`.
 
 **Seslendirme yok** (8 Ara 2026, sahibi): tarayıcı konuşma sentezi (eski narrator modülü, Web Speech) kaldırıldı; robotik
 okuyuş anlatıyı bozuyordu. Filmler, perde kartı, boss girişi ve düşüş kartı yalnız altyazıyla, okuma süresiyle ilerler. Geri getirme.

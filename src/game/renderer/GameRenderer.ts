@@ -54,7 +54,8 @@ import { resetArtPose, monsterArtKey, artAspect, setArtDensity, motionFamily, de
 import { SoundManager } from '../audio/SoundManager'; // [anim] kill confirm
 import { WEAPON_FAMILY } from './HeroWeapons';
 import { resolveWeapon, MELEE_WEAPON_KINDS, WEAPON_TUNING, MELEE_SLASH_RADIUS, MELEE_SPAWN_OFFSET, MONSTER_RADIUS_BASE } from '../../../shared/types';
-import { renderDangerEdges } from './ContentFx';
+import { renderDangerEdges, setArmAge } from './ContentFx';
+import { BlastFx } from './BlastFx'; // [blast-read]
 import { renderPowerOrbs, renderPowerAuras } from './PowerFx';
 import { renderArenaGround } from './ArenaFx'; // [training] [duel]
 import { drawLockReticle } from './LockFx';
@@ -1072,6 +1073,8 @@ export class GameRenderer {
 
   /** Haydut / Simyacı skill visuals: ground zones, dash ghosts, flask bursts. */
   private readonly classFx: ClassFx;
+  /** [blast-read] Fuses, armed bombs and the blasts they end in. */
+  private readonly blastFx: BlastFx;
 
   // ---------- Combat juice ----------
   /** Impact rings, crit glints, weapon smears, light pillars, death shards. */
@@ -1178,6 +1181,10 @@ export class GameRenderer {
     this.particles = new ParticleSystem();
     this.ultFx = new UltFx(this.fx, this.particles);
     warmCastSigils();
+    this.blastFx = new BlastFx(this.fx, this.particles, {
+      scorch: (wx, wy, scale) => this.addScorch(wx, wy, scale),
+      kick: (k) => this.camera.shake(2.6 * k, 180 + 60 * k),
+    });
     this.classFx = new ClassFx(this.particles, this.sprites, this.camera, {
       onBrewBlast: (wx, wy, radiusPx) => {
         this.triggerScreenFlash('#d9f99d', 0.2);
@@ -2009,6 +2016,7 @@ export class GameRenderer {
       this.fx.clear();
       this.ultFx.clear();
       this.castFx.clear();
+      this.blastFx.reset();
     }
 
     // Track frame time for auto-quality
@@ -2415,9 +2423,19 @@ export class GameRenderer {
     // 4b. Attack telegraphs — drawn on the ground, under every entity, so an
     // incoming attack is readable even in a crowded room.
     this.renderTelegraphs(ctx, monstersArr, camX, camY);
+    // [blast-read] Countdowns run smooth between server ticks; fuses and armed
+    // bombs are read off the state, and the ones that went off explode here.
+    setArmAge((now - this.lastArrivedAt) / TICK_MS);
+    this.blastFx.update(
+      state, monstersArr, this.lastArrivedAt,
+      localPlayer && localPlayer.alive ? localPlayer.position.x : NaN, localPlayer ? localPlayer.position.y : NaN,
+      preset.particles,
+    );
+    if (this.emit60 && preset.particles) this.blastFx.emitSparks(this.camera);
     // Monster-side danger zones (arming → hit → linger), tethers and aura rings.
     renderDangers(ctx, state, camX, camY, this.logicalWidth, this.logicalHeight, this.animFrame, this.highContrastTelegraph);
     this.trackDangerLandings(state); // [heavy-tell] landing flash of the ground shapes
+    this.blastFx.render(ctx, camX, camY, now, this.highContrastTelegraph, this.hotGround, false, this.animFrame);
     renderMonsterLinks(ctx, state, monstersArr, camX, camY, this.animFrame);
 
     // 4c. Player-made ground zones (acid pools, fused brews) and their one-shot
@@ -2582,6 +2600,7 @@ export class GameRenderer {
     // red line the player must step out of is never hidden.
     this.renderTelegraphs(ctx, monstersArr, camX, camY, true);
     renderDangerEdges(ctx, state, camX, camY, this.logicalWidth / zoom, this.logicalHeight / zoom, this.highContrastTelegraph);
+    if (!monsterOverlay) this.blastFx.render(ctx, camX, camY, now, this.highContrastTelegraph, this.hotGround, true, this.animFrame);
     // 9c'. [boss-layer] The boss's silhouette ring (baked: dark outer + light inner
     // band) over heroes, particles, effects and the red edges: its shape reads
     // through the effect cloud, through allies in front and through stacked rings.
@@ -2755,6 +2774,7 @@ export class GameRenderer {
         if (preset.particles) this.particles.render(g, camX, camY, this.logicalWidth, this.logicalHeight);
         this.renderTelegraphs(g, monstersArr, camX, camY, true);
         renderDangerEdges(g, state, camX, camY, this.logicalWidth / zoom, this.logicalHeight / zoom, this.highContrastTelegraph);
+        this.blastFx.render(g, camX, camY, now, this.highContrastTelegraph, this.hotGround, true, this.animFrame); // [blast-read]
         // The aim bracket and the aggro "!" mark a body: over it, not under it.
         this.renderAimIndicator(g, playersArr, monstersArr, localPlayerId, camX, camY);
         this.guide.renderOver(g, state, camX, camY, this.camera, this.reducedMotion);
@@ -3625,6 +3645,7 @@ export class GameRenderer {
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i];
       if (!m.alive || m.hidden || m.telegraphKind === TELEGRAPH_NONE || m.type.startsWith('boss_')) continue;
+      if (m.type === 'bomber') continue; // [blast-read] the fuse is BlastFx's
       if (!this.camera.isVisible(m.position.x * TILE_SIZE, m.position.y * TILE_SIZE, 128, 128)) continue;
       mobN++;
       if (m.attackProgress > maxP) maxP = m.attackProgress;
@@ -3634,6 +3655,7 @@ export class GameRenderer {
     for (let i = 0; i < monsters.length; i++) {
       const m = monsters[i];
       if (!m.alive || m.hidden) continue;
+      if (m.type === 'bomber') continue; // [blast-read] the fuse is BlastFx's
       const heavy = isHeavyTell(m.type);
       // [heavy-tell] Once per frame (fill pass): notice a heavy shape landing.
       if (heavy && !edgesOnly) this.trackHeavyTell(m);
