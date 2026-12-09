@@ -150,7 +150,11 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
       `Quality.ts`) ve dünya yazısı tek geçişte yayında; kazanç başsız benchte ölçülemedi (yazılım çizimi baskın), gerçek telefonda bakılmalı.
 - [x] Antrenmanda çağrılan canavar iki kez ölçekleniyordu (can karesi alınıyor, tek kişi/takım saldırı ölçeği siliniyordu); tek geçiş,
       `check:training` "çağrılan canavar bir kez ölçeklenir".
-- [ ] Düello takım seçici yalnız lobide.
+- [x] Düello takım seçici yalnız lobideydi: sınıf seçiminde de ekibin satırında şerit, "Hazırım"a dek değişir, sonra kilitli (`[duel-team-cs]`,
+      `check:duel` "Sınıf seçiminde takım"); 1280×720 ve iPhone 13 dik/yatayda görüldü.
 - [ ] Merdiven ışık sütunu (`[start-goal]`) ekran görüntüsünde görülmedi (başsız betik katı bitiremedi); başlangıç mührü ve hedef satırı
       masaüstü + telefonda görüldü.
-- [ ] Görüntüde doğrulanmayanlar: sınıf isabet işaretleri (`[hit-fx]`), Simyacı C/F ve Şifacı E/C/F mühürleri, telefonda arena HUD'u.
+- [x] Görüntüde doğrulandı (antrenmanda, kanvas kare dizisi): altı sınıfın isabet işareti (`[hit-fx]`), Simyacı C buzu ve F mührü + fitilli
+      karışım, Şifacı E/C/F mühürleri. Bozuk bulunmadı; başsız tarayıcı ~3 kare/sn yakaladığı için kısa ömürlü işaretlerin akışı (ör. Simyacı
+      C mührü, 480 ms) gerçek cihazda bakılmalı. Telefonda arena HUD'u (`[arena-phone]`): kukla tablosu, skor, afiş, seriliş akışı ve düello ruh
+      kartı düzeltildi, arenada "Başlangıç" yazısı kalktı.

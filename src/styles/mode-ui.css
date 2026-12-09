@@ -75,14 +75,14 @@
 .gu-duel-score { min-width: 300px; }
 .gu-duel-row { display: flex; align-items: center; gap: 14px; }
 .gu-duel-team { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.gu-duel-name { font: 600 16px/1.1 var(--gu-display); color: var(--c, var(--gu-parch)); text-shadow: 1px 1px 0 #05060b; }
+.gu-duel-name { font: 600 16px/1.1 var(--gu-display); color: var(--c, var(--gu-parch)); text-shadow: 1px 1px 0 #05060b; white-space: nowrap; }
 .gu-duel-team[data-mine] .gu-duel-name { text-decoration: underline; text-underline-offset: 3px; }
 .gu-duel-mid { font: 600 14px/1 var(--font-body), system-ui, sans-serif; color: var(--gu-dim); white-space: nowrap; }
 .gu-duel-pips { display: flex; gap: 5px; }
 .gu-duel-pip { width: 13px; height: 13px; border-radius: 50%; background: #241f20; box-shadow: inset 0 0 0 1px rgba(239, 230, 214, 0.18); }
 .gu-duel-pip[data-on] { background: var(--c); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 70%, transparent); }
 .gu-duel-banner { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); z-index: 17; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; animation: gu-duel-pop 420ms cubic-bezier(.2,1.4,.4,1) both; }
-.gu-duel-title { font: 700 clamp(36px, 6vw, 72px)/1 var(--gu-display); text-shadow: 3px 3px 0 #05060b, 0 0 24px rgba(0, 0, 0, 0.6); }
+.gu-duel-title { white-space: nowrap; font: 700 clamp(26px, 4.6vw, 60px)/1 var(--gu-display); text-shadow: 3px 3px 0 #05060b, 0 0 24px rgba(0, 0, 0, 0.6); }
 .gu-duel-sub { font: 600 18px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-parch); text-shadow: 2px 2px 0 #05060b; }
 @keyframes gu-duel-pop { 0% { opacity: 0; transform: translateX(-50%) scale(1.5); } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
 .gu-duel-feed { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
@@ -106,8 +106,11 @@
 .gu-duel-bar-note { font: 500 13px/1.3 var(--font-body), system-ui, sans-serif; color: var(--gu-mute); }
 @media (max-width: 639px), (max-height: 499px) {
   .gu-duel-score { min-width: 0; }
+  .gu-duel-row { gap: 10px; }
   .gu-duel-name { font-size: 14px; }
-  .gu-duel-banner { top: 22%; }
+  .gu-duel-you { display: none; } /* altı çizili ad yeter; "· Sen" dik telefonda adı ikiye bölüyordu */
+  .gu-duel-banner { top: 30%; } /* skor tablosunun altında (22%'de tablonun üstüne biniyordu) */
+  .gu-duel-kill:not(:nth-last-child(-n+2)) { display: none; } /* akışta son iki seriliş */
 }
 
 .gu-tr-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; pointer-events: auto; }
@@ -139,7 +142,11 @@
 .gu-tr-rname { display: flex; flex-direction: column; gap: 2px; font: 600 14px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-parch); }
 .gu-tr-rname small { font-weight: 500; font-size: 12.5px; color: var(--gu-dim); }
 .gu-tr-rbtns { display: flex; gap: 4px; flex-shrink: 0; }
+@media (max-width: 639px) and (orientation: portrait) { .gu-duel-banner { top: 47%; } } /* yere düşme şeridinin altında; raunt arasında kimse yürümez */
+/* [arena-phone] Telefonda kukla tablosu iki sütun (10 Ara 2026). */
+.gu-tr-table[data-compact] .gu-tr-row { grid-template-columns: minmax(84px, auto) 64px; }
+/* [arena-phone] Kart seçimi açıkken (raunt sonu tılsımı) telefonda skor çekilir: "Tılsım Seç" başlığı üstüne biniyordu. */
+@media (pointer: coarse) { html[data-dm-pick] .gu-duel-score { opacity: 0; visibility: hidden; } }
 @media (max-width: 639px), (max-height: 499px) {
   .gu-tr-panel { top: 4px; bottom: 4px; right: 4px; width: min(380px, calc(100vw - 8px)); z-index: 60; }
-  .gu-tr-table .gu-tr-row:nth-child(n+4) { display: none; }
 }

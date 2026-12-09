@@ -15,11 +15,14 @@ import {
 } from '../../../../shared/types';
 import { useKeyBindings } from '@/hooks/useKeyBinding';
 import { Panel, Button, Icon } from '../ui';
+import { useCoarsePointer } from '../useCoarsePointer';
 
 type Send = (a: TrainingAction) => void;
 
 /** Yan sütunda en çok bu kadar kukla satırı (altında hamle göstergesi var). */
 const SIDE_ROWS = 5;
+/** [arena-phone] Telefonda yalnız vurulan kuklalar, en çok bu kadar, iki sütun (ad · saniyede hasar). */
+const PHONE_ROWS = 2;
 
 /** K, oyuncu başka bir eyleme atamadıysa. */
 function usePanelKey(onToggle: () => void): boolean {
@@ -44,28 +47,34 @@ export const TrainingSide = memo(function TrainingSide({ gameState, onOpen, onTo
   gameState: GameState; onOpen: () => void; onToggle: () => void;
 }) {
   const keyFree = usePanelKey(onToggle);
+  const touch = useCoarsePointer();
   const tr = gameState.training;
   if (!tr) return null;
+  // [arena-phone] Telefonda dört sütunlu tablo üst bandın yarısını kaplıyor, haritayı ortaya itiyordu:
+  // yalnız vurulmakta olan kuklalar, ad + saniyede hasar; ayrıntı panelde ve masaüstünde.
+  const rows = touch ? tr.dummies.filter((d) => d.dps > 0 || d.combo > 0).slice(0, PHONE_ROWS) : tr.dummies.slice(0, SIDE_ROWS);
   return (
     <div className="gu-tr-side">
       <Button size="sm" variant="ember" className="gu-hud-tap" onClick={onOpen} data-testid="training-open">
-        <Icon name="swords" size={16} />Antrenman Paneli{keyFree && <span className="gu-key">K</span>}
+        <Icon name="swords" size={16} />Antrenman Paneli{keyFree && !touch && <span className="gu-key">K</span>}
       </Button>
-      {tr.dummies.length > 0 && (
-        <Panel hud className="gu-tr-table" role="table" aria-label="Kukla sayaçları">
+      {rows.length > 0 && (
+        <Panel hud className="gu-tr-table" role="table" aria-label="Kukla sayaçları" data-compact={touch ? '' : undefined}>
           <span className="gu-tr-row gu-tr-head" role="row">
-            <span>Kukla</span><span>Sn. Hasar</span><span>Son</span><span>Zincir</span>
+            <span>Kukla</span><span>Sn. Hasar</span>{!touch && <><span>Son</span><span>Zincir</span></>}
           </span>
-          {tr.dummies.slice(0, SIDE_ROWS).map((d, i) => (
-            <span key={d.id} className="gu-tr-row" role="row" style={{ ['--c' as string]: DUMMY_ELEMENT_INFO[d.element].color }}
-              title={`${DUMMY_BEHAVIOR_INFO[d.behavior].name}${d.armored ? ' · Zırhlı' : ''} · ${DUMMY_ELEMENT_INFO[d.element].name} · En iyi isabet ${d.best} · Zincir toplamı ${d.total}`}>
-              <span className="gu-tr-dname">{i + 1} · {DUMMY_BEHAVIOR_INFO[d.behavior].name}{d.armored ? ' · Zırhlı' : ''}</span>
-              <b className="gu-mode-num">{Math.round(d.dps)}</b>
-              <b className="gu-mode-num">{d.last}</b>
-              <b className="gu-mode-num">{d.combo}</b>
-            </span>
-          ))}
-          {tr.dummies.length > SIDE_ROWS && <span className="gu-tr-note">+{tr.dummies.length - SIDE_ROWS} kukla daha</span>}
+          {rows.map((d) => {
+            const i = tr.dummies.indexOf(d);
+            return (
+              <span key={d.id} className="gu-tr-row" role="row" style={{ ['--c' as string]: DUMMY_ELEMENT_INFO[d.element].color }}
+                title={`${DUMMY_BEHAVIOR_INFO[d.behavior].name}${d.armored ? ' · Zırhlı' : ''} · ${DUMMY_ELEMENT_INFO[d.element].name} · En iyi isabet ${d.best} · Zincir toplamı ${d.total}`}>
+                <span className="gu-tr-dname">{i + 1} · {DUMMY_BEHAVIOR_INFO[d.behavior].name}{d.armored && !touch ? ' · Zırhlı' : ''}</span>
+                <b className="gu-mode-num">{Math.round(d.dps)}</b>
+                {!touch && <><b className="gu-mode-num">{d.last}</b><b className="gu-mode-num">{d.combo}</b></>}
+              </span>
+            );
+          })}
+          {!touch && tr.dummies.length > SIDE_ROWS && <span className="gu-tr-note">+{tr.dummies.length - SIDE_ROWS} kukla daha</span>}
         </Panel>
       )}
     </div>

@@ -29,7 +29,7 @@
 // ==========================================
 
 import type { GameState, MonsterState, PlayerState, TileType } from '../../../shared/types';
-import { TILE_SIZE, CLASS_STATS, MONSTER_STATS } from '../../../shared/types';
+import { TILE_SIZE, CLASS_STATS, MONSTER_STATS, isArenaMode } from '../../../shared/types';
 import type { Camera } from './Camera';
 import { TextKind, type WorldText } from './WorldText';
 import { hudBand } from './hudBand';
@@ -162,6 +162,8 @@ export class GameGuide {
         const r = d.rooms[i];
         if (r.isStartRoom) { this.startX = r.centerX; this.startY = r.centerY; break; }
       }
+      // [start-goal] Arenada başlangıç yok (mühür çizilmiyor, "Başlangıç" yazısı tek başına kalıyordu).
+      if (isArenaMode(state.mode)) this.startX = -1;
     }
     this.floorT += dt;
     if (key !== this.scanKey || this.scanAge > 2.5) this.scan(state, key);

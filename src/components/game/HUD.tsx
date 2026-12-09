@@ -651,7 +651,7 @@ export function HUD({
       </AnimatePresence>
 
       {/* Downed */}
-      {!player.alive && <DownedCard lastKiller={lastKiller} respawnCountdown={gameState.isSolo && !gameState.coop ? respawnCountdown : Math.ceil((player.downTicks ?? 0) / TICK_RATE)} isSolo={gameState.isSolo && !gameState.coop} lastStand={!!gameState.coop} ghost={!!player.ghost} touch={isTouchDevice} layout={layout} ghostReturns={gameState.coop?.ghostReturns} standSecs={gameState.coop?.lastStand} />}
+      {!player.alive && <DownedCard lastKiller={lastKiller} respawnCountdown={gameState.isSolo && !gameState.coop ? respawnCountdown : Math.ceil((player.downTicks ?? 0) / TICK_RATE)} isSolo={gameState.isSolo && !gameState.coop} lastStand={!!gameState.coop} ghost={!!player.ghost} touch={isTouchDevice} layout={layout} ghostReturns={gameState.coop?.ghostReturns} standSecs={gameState.coop?.lastStand} duel={!!gameState.duel} />}
     </div>
   );
 }
@@ -665,8 +665,10 @@ export function HUD({
  * for a while, while the floor's returns last; else on the next floor or at a
  * Diriliş Totemi.
  */
-export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = false, ghost = false, touch = false, layout = 'wide', ghostReturns, standSecs }: {
+export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = false, ghost = false, touch = false, layout = 'wide', ghostReturns, standSecs, duel = false }: {
   lastKiller?: string | null; respawnCountdown: number; isSolo: boolean;
+  /** [duel] Düelloda düşen ruh olur ve raunt sonunda döner (kat ve totem kuralı yok). */
+  duel?: boolean;
   /** [coop] Kanama bitti: ruh. Kaldırılamaz; oda temizlenince / sakinlikte ya da sonraki katta döner. */
   ghost?: boolean;
   /** [coop] Son nefes: yerdeki oyuncu sürünür ve işaret koyar. */
@@ -695,7 +697,12 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
   let line: string;
   let short: string;
   let hint: string | null = null;
-  if (ghost) {
+  if (ghost && duel) {
+    title = 'Ruh Oldun';
+    line = 'Raunt bitince tam canla dönersin';
+    short = 'raunt bitince dönersin';
+    hint = 'Takımdaşın ayakta kaldıkça raunt sürer.';
+  } else if (ghost) {
     title = 'Ruh Oldun';
     if (returnsLeft > 0) {
       line = 'Ruh kaldırılamaz: takım bir odayı temizleyince ya da ortalık bir süre sakin kalınca az canla dönersin';
@@ -719,7 +726,7 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
       : `Arkadaşın yanına gelip ${rKey} tuşunu basılı tutarak seni kaldırabilir`;
   }
   // Son Direniş: the whole team is down; a downed hero can lift the one beside them.
-  const standing = !isSolo && (standSecs ?? 0) > 0;
+  const standing = !isSolo && !duel && (standSecs ?? 0) > 0;
   if (standing && !ghost) {
     line = 'Bütün takım yerde: biri kalkarsa sefer sürer';
     short = touch ? 'yanındakini etkileşimle kaldır' : `yanındakini ${rKey} ile kaldır`;

@@ -34,7 +34,7 @@ export const DuelScore = memo(function DuelScore({ gameState, localId }: { gameS
           <span key={t} className="contents">
             {i === 1 && <span className="gu-duel-mid">Raunt {duel.round}</span>}
             <span className="gu-duel-team" style={{ ['--c' as string]: DUEL_TEAM_INFO[t].color }} data-mine={mine === t ? '' : undefined}>
-              <span className="gu-duel-name">{DUEL_TEAM_INFO[t].name}{mine === t ? ' · Sen' : ''}</span>
+              <span className="gu-duel-name">{DUEL_TEAM_INFO[t].name}{mine === t && <span className="gu-duel-you"> · Sen</span>}</span>
               <span className="gu-duel-pips" aria-label={`${duel.scores[t]} raunt`}>
                 {Array.from({ length: DUEL_TUNING.roundsToWin }, (_, k) => (
                   <span key={k} className="gu-duel-pip" data-on={k < duel.scores[t] ? '' : undefined} />
