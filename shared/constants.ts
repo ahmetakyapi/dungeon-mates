@@ -194,9 +194,9 @@ export const BOSS_PARTY_ATTACK: Readonly<Record<number, number>> = { 2: 0.78, 3:
  * 50-67 sn (50-81 idi), final 192 → 132 sn. 4 kişi 3. kat (68 sn) bant altına (60) yakın olduğu için değişmedi.
  */
 export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> = {
-  2: [1, 0.45, 0.85, 0.85, 0.55, 1.15, 2, 1.8, 1.75, 1.35],
-  3: [2, 1.35, 2.65, 1.7, 1.5, 2.8, 3.15, 2.8, 4.15, 3.4],
-  4: [3, 2.35, 5, 2.8, 2.65, 4.65, 5.1, 5.3, 7.05, 5.55],
+  2: [1, 0.45, 1.05, 0.85, 0.55, 1.15, 2, 1.8, 1.75, 1.35],
+  3: [2, 1.35, 2.65, 1.7, 1.5, 2.8, 3.4, 2.8, 4.15, 3.7],
+  4: [3, 2.35, 5, 2.8, 2.65, 4.65, 5.6, 5.3, 7.05, 6.1],
 };
 /**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),
