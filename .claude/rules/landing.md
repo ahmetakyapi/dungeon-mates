@@ -62,7 +62,7 @@ paths:
 - Canavar ve boss görselleri tuval değil `<img loading="lazy">` (`public/art/tokens/`);
   tuvaller (`HeroScene` ~30 fps, `SpriteCanvas` tek ortak rAF, `TelegraphScene`, `PixelFire`)
   `Near` ile ekrana yaklaşınca kurulur, ekran dışında / gizli sekmede durur, reduced-motion'da
-  tek durağan kare. Tuval araçları `landing/scene/kit.ts`. Lenis (`motion/SmoothScroll.tsx`)
+  tek durağan kare. Tuval araçları `landing/scene/kit.ts`. Alev, mangal ve takım işaretçisi (baş üstü üçgen) yol ile çizilir (`[status-vector]`, 10 Ara 2026: piksel kareler 3× büyütmede basamaklıydı). Lenis (`motion/SmoothScroll.tsx`)
   yalnız landing'de. Özel imleç yok.
 - Menüdeki marka: `BrandMark` kor ışıklı küçük koyu karo içinde + Fraunces ad (`.lp-logo-badge`).
 - Telefon ayrı tasarlanır: menüde yalnız logo + menü düğmesi (tam ekran menü), sabitlenen

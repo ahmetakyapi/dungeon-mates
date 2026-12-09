@@ -510,42 +510,41 @@ export class SpriteRenderer {
     // which only tinted the hero blue.
     if (abilityActive && playerClass === 'warrior') drawShieldDome(ctx, x + 8, y - 1, performance.now());
 
-    // Poison status — rising bubbles and a drip
+    // [status-vector] Status marks are soft vector shapes, not 1-2 px squares
+    // (they were the last pixel drawings on the hero).
+    // Poison: two rising bubbles with a highlight, and a drip.
     if (poisoned) {
       const rise = (frame * 2) % 10;
       ctx.globalAlpha = 0.85 - rise * 0.06;
-      px(ctx, x + 1 + (frame % 3) * 5, y + 2 - rise, 2, 2, '#4ade80');
-      px(ctx, x + 12 - (frame % 2) * 4, y - 4 - (rise >> 1), 1, 1, '#bbf7d0');
+      bubble(ctx, x + 2 + (frame % 3) * 5, y + 3 - rise, 1.4, '#4ade80');
+      bubble(ctx, x + 12.5 - (frame % 2) * 4, y - 3.5 - (rise >> 1), 0.9, '#86efac');
       const dripY = (frame * 2) % 8;
       ctx.globalAlpha = 0.7 - dripY * 0.08;
-      px(ctx, x + 4 + (frame % 3) * 3, y + 12 + dripY, 1, 2, '#4ade80');
+      drop(ctx, x + 4.5 + (frame % 3) * 3, y + 12 + dripY, 0.9, '#4ade80');
       ctx.globalAlpha = 1;
     }
 
-    // Slow status — ice crystals around feet
+    // Slow: small ice shards round the feet.
     if (slowed) {
-      ctx.globalAlpha = 0.5;
       const iceShimmer = Math.sin(frame * 0.6) * 0.15;
-      px(ctx, x + 2, y + 14, 2, 1, '#93c5fd');
-      px(ctx, x + 12, y + 14, 2, 1, '#93c5fd');
-      px(ctx, x + 7, y + 15, 2, 1, '#bfdbfe');
-      ctx.globalAlpha = 0.3 + iceShimmer;
-      px(ctx, x + 1, y + 13, 1, 2, '#dbeafe');
-      px(ctx, x + 14, y + 13, 1, 2, '#dbeafe');
+      ctx.globalAlpha = 0.6;
+      shard(ctx, x + 3, y + 14.5, 1.3, '#93c5fd');
+      shard(ctx, x + 13, y + 14.5, 1.3, '#93c5fd');
+      shard(ctx, x + 8, y + 15.5, 1.1, '#bfdbfe');
+      ctx.globalAlpha = 0.4 + iceShimmer;
+      shard(ctx, x + 1.5, y + 13.5, 0.9, '#dbeafe');
+      shard(ctx, x + 14.5, y + 13.5, 0.9, '#dbeafe');
       ctx.globalAlpha = 1;
     }
 
-    // Stun status — spinning stars above head
+    // Stun: three little stars circling the head.
     if (stunTicks > 0) {
+      ctx.globalAlpha = 0.9;
       for (let i = 0; i < 3; i++) {
         const angle = (frame * 0.25) + (i * Math.PI * 2 / 3);
-        const starX = x + 8 + Math.cos(angle) * 7;
-        const starY = y - HERO_HEAD_ROOM - 3 + Math.sin(angle) * 2;
-        ctx.globalAlpha = 0.8;
-        px(ctx, starX, starY, 1, 1, '#fbbf24');
-        px(ctx, starX - 1, starY, 1, 1, '#fde68a');
-        ctx.globalAlpha = 1;
+        star(ctx, x + 8 + Math.cos(angle) * 7, y - HERO_HEAD_ROOM - 3 + Math.sin(angle) * 2, 1.6, '#fbbf24');
       }
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -4018,4 +4017,30 @@ function drawShieldDome(ctx: CanvasRenderingContext2D, cx: number, cy: number, t
   ctx.globalCompositeOperation = prevOp;
   ctx.globalAlpha = prevAlpha;
   ctx.lineWidth = prevW;
+}
+
+// [status-vector] Small status shapes (no allocation: paths only).
+function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.35, 0, Math.PI * 2); ctx.fill();
+}
+function drop(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(x, y - r * 2); ctx.quadraticCurveTo(x + r, y, x, y + r); ctx.quadraticCurveTo(x - r, y, x, y - r * 2); ctx.fill();
+}
+function shard(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(x, y - r * 1.6); ctx.lineTo(x + r * 0.7, y); ctx.lineTo(x, y + r * 0.6); ctx.lineTo(x - r * 0.7, y); ctx.closePath(); ctx.fill();
+}
+function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const a = k * Math.PI / 4 - Math.PI / 2;
+    const rr = k % 2 === 0 ? r : r * 0.42;
+    if (k === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath(); ctx.fill();
 }

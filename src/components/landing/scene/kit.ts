@@ -364,17 +364,25 @@ export function flicker(frame: number, seed: number): number {
   return 0.98 + n * 0.12;
 }
 
-/** A three-frame pixel flame, base centred on (x, y). */
+/** A flickering vector flame (three teardrops), base centred on (x, y). */
 export function drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number, seed = 0): void {
-  const f = (((frame + seed * 2) % 3) + 3) % 3;
-  ctx.fillStyle = '#ff7a2e';
-  ctx.fillRect(x - 2, y - 3, 4, 3);
-  ctx.fillRect(x - 1, y - 5, f === 1 ? 3 : 2, 2);
-  ctx.fillStyle = '#ffb85c';
-  ctx.fillRect(x - 1, y - 3, 2, 2);
-  ctx.fillRect(f === 2 ? x - 1 : x, y - 6 - (f === 0 ? 1 : 0), 1, 2);
-  ctx.fillStyle = '#fff1c4';
-  ctx.fillRect(x - 1 + (f === 1 ? 1 : 0), y - 2, 1, 1);
+  const w = Math.sin(frame * 0.9 + seed * 3.1) * 0.6;
+  const h = 1 + Math.sin(frame * 1.3 + seed * 7.7) * 0.12;
+  flameDrop(ctx, x, y, 2.6, 6.4 * h, w, '#ff7a2e');
+  flameDrop(ctx, x, y, 1.7, 4.4 * h, w * 0.7, '#ffb85c');
+  flameDrop(ctx, x, y - 0.3, 0.8, 2.2 * h, w * 0.4, '#fff1c4');
+}
+
+function flameDrop(
+  ctx: CanvasRenderingContext2D, x: number, y: number, r: number, h: number, lean: number, color: string,
+): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x - r, y - r * 0.6);
+  ctx.quadraticCurveTo(x - r * 0.9, y - h * 0.62, x + lean, y - h);
+  ctx.quadraticCurveTo(x + r * 0.9, y - h * 0.62, x + r, y - r * 0.6);
+  ctx.arc(x, y - r * 0.6, r, 0, Math.PI);
+  ctx.fill();
 }
 
 /** Wall torch: the game's bracket, plus a live flame. Returns nothing; pure draw. */
@@ -388,17 +396,35 @@ export function drawTorch(
 /** A standing fire bowl for rooms whose walls are out of frame. Base centred on (x, y). */
 export function drawBrazier(ctx: CanvasRenderingContext2D, x: number, y: number, frame: number, seed: number): void {
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.fillRect(x - 4, y, 8, 1);
+  ctx.beginPath();
+  ctx.ellipse(x, y + 0.5, 4.5, 1.1, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = '#2a2530';
-  ctx.fillRect(x - 1, y - 4, 2, 4);
-  ctx.fillRect(x - 3, y - 1, 6, 1);
+  ctx.beginPath();
+  ctx.moveTo(x - 0.9, y - 4);
+  ctx.lineTo(x + 0.9, y - 4);
+  ctx.lineTo(x + 1.3, y - 1);
+  ctx.lineTo(x + 3, y);
+  ctx.lineTo(x - 3, y);
+  ctx.lineTo(x - 1.3, y - 1);
+  ctx.closePath();
+  ctx.fill();
   ctx.fillStyle = '#4a4356';
-  ctx.fillRect(x - 4, y - 7, 8, 3);
+  ctx.beginPath();
+  ctx.moveTo(x - 4.5, y - 7.5);
+  ctx.lineTo(x + 4.5, y - 7.5);
+  ctx.quadraticCurveTo(x + 4, y - 3.6, x, y - 3.8);
+  ctx.quadraticCurveTo(x - 4, y - 3.6, x - 4.5, y - 7.5);
+  ctx.fill();
   ctx.fillStyle = '#6d6580';
-  ctx.fillRect(x - 4, y - 7, 8, 1);
+  ctx.beginPath();
+  ctx.ellipse(x, y - 7.5, 4.5, 1.2, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = '#b8431c';
-  ctx.fillRect(x - 3, y - 8, 6, 1);
-  drawFlame(ctx, x, y - 7, frame, seed);
+  ctx.beginPath();
+  ctx.ellipse(x, y - 7.5, 3.6, 0.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawFlame(ctx, x, y - 7.2, frame, seed);
 }
 
 // ── combat marks ──────────────────────────────────────────────────────────
@@ -508,15 +534,19 @@ export function drawRing(
 
 /** The small chevron a co-op game hangs over each player, in that player's colour. */
 export function drawMarker(ctx: CanvasRenderingContext2D, cx: number, top: number, color: string, frame: number): void {
-  const y = top - 5 - (frame % 8 < 4 ? 0 : 1);
-  ctx.fillStyle = '#07080f';
-  ctx.fillRect(cx - 3, y - 1, 7, 3);
-  ctx.fillRect(cx - 2, y + 2, 5, 1);
-  ctx.fillRect(cx - 1, y + 3, 3, 1);
+  const y = top - 5 - Math.sin(frame * 0.4) * 0.6;
+  const x = cx + 0.5;
+  ctx.beginPath();
+  ctx.moveTo(x - 3, y);
+  ctx.lineTo(x + 3, y);
+  ctx.lineTo(x, y + 3.4);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = '#07080f';
+  ctx.stroke();
   ctx.fillStyle = color;
-  ctx.fillRect(cx - 2, y, 5, 1);
-  ctx.fillRect(cx - 1, y + 1, 3, 1);
-  ctx.fillRect(cx, y + 2, 1, 1);
+  ctx.fill();
 }
 
 /** A cloth banner hung on a wall face. (x, y) is its top-left corner. */

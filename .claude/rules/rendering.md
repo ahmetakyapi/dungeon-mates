@@ -241,7 +241,7 @@ Odanın tohumundan, oda kutusuna kırpılı, yalnız pişirmede (kare maliyeti y
 **Zemin nesneleri vektör** (`[puzzle-vector]`, `[event-vector]`, 8 Ara 2026; "piksel nesneler vektör olsun"): bulmaca parçaları
 (`PuzzleFx`) ve sefer olayı nesneleri (`EventFx`: tüccar, lanetli sandık, sınav taşı, totem, cüce parıltısı, Kuşatma işaretleri
 ve XP taşları) yuvarlak köşeli şekil, temas gölgesi ve çizgiyle çizilir; ortak yardımcılar `renderer/VectorDraw.ts`
-(`rr`, `rrLine`, `dot`, `shadow`). Karo boyu `fillRect` yalnız zemin dolgusu için kalır.
+(`rr`, `rrLine`, `dot`, `shadow`). Karo boyu `fillRect` yalnız zemin dolgusu için kalır. Kahramanın durum işaretleri (zehir kabarcığı, yavaşlık buz kıymığı, sersemleme yıldızı) da vektör (`[status-vector]`, 10 Ara 2026, `SpriteRenderer` sonundaki `bubble/drop/shard/star`; piksel kareleri yakın planda kaba duruyordu).
 
 **Canavar görselleri**: `public/art/tokens/` dosyalarının beyaz çıkartma kenarı çevrimdışı temizlendi
 (`python3 scripts/defringe-tokens.py`, tekrar çalıştırmak güvenli; landing aynı dosyaları kullanır). İkinci geçiş (`seams`,
