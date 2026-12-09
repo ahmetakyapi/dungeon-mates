@@ -281,7 +281,7 @@ yumuşak kapsül (`GameRenderer.WORLD_BAR`; eskiden siyah çerçeveli 1-2 px kut
 
 **Boss çubuğu** (`hud/Frames.tsx` → `BossBar`, 8 Ara 2026): sağda yüzde + kısaltılmış can ("%87 · 156 bin / 179 bin", tam sayı aria'da),
 ortada takımın son vuruş seli (`useBossBurst`: 1,4 sn vuruşsuz kalınca sıfırlanır, "−12.430 · %6,9"). Tek vuruş (48) büyük havuzda (179 bin)
-hiçbir şey yapmıyor gibi okunuyordu; sel toplamı vuruşların ne yaptığını gösterir.
+hiçbir şey yapmıyor gibi okunuyordu; sel toplamı vuruşların ne yaptığını gösterir. Parçalar kendi içinde kırılmaz, sığmayan parça bütünüyle alt satıra iner; dik telefonda selin yüzdesi gizli (10 Ara 2026: "%3 · 647 / 29,2 bin" ortasından bölünüyordu).
 
 **Sanat katmanı** (`[hud-art]`, `game-ui.css` sonu, 8 Ara 2026; "alt HUD, harita ve yetenekler sanatçı elinden çıkmış gibi olsun"): yetenek
 çubuğu oyma bronz levha (ince ahşap damarı, altın kıl çizgi, iki ucunda kıvrım süsü `gh-skills-cap`, ortada kor taşı arması
