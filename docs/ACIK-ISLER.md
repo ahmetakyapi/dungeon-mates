@@ -116,6 +116,9 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
   fark edince kısa bir sıçrama yapıyor (`[alert-hop]`).
 - **Ekran turu (masaüstü + telefon, boss)**: temizlenmemiş oda kapısında tek kor havuzu (`[door-ember]`), Ateşin Kalbi sis altı
   siluetleri sakin (`[fog-umber]`), hasar sayısı yerel ad etiketini örtmüyor (`[num-pill]`). Bench yatay telefon boss p99 ~11 ms.
+- **Kalan piksel çizimler ve menüler**: kahraman durum işaretleri, landing alev/mangal/takım üçgeni, menü meşaleleri ve hız
+  simgesi vektör (`[status-vector]`, `[menu-vector]`); lobi düğmeleri tek boy; kapı korunun oku geniş kapıda yana bakıyordu, artık
+  odanın içine. Dükkân ekranı bu turda başsız tarayıcıda açılamadı (merdivene yürümek rastgele haritada betiklenmedi).
 - Tahmin (gerçek cihazda oynanmadı): Animasyon 8 → 9, Görsel 8 → 9, YZ 8 → 9; ötekiler 8. 10 için kalan: gerçek cihaz ve
   gerçek co-op turu (sahibinin elinde), canavar başına kendi animasyon karesi olan çizimler (boyama tek resim).
 
