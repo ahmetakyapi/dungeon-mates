@@ -71,6 +71,8 @@ export type ClientEvents = {
   /** The client cannot apply the state stream (no base): send it a keyframe. */
   'state:resync': () => void;
   'room:join': (data: { roomCode: string; playerName: string }) => void;
+  /** [resume] Sunucu yeniden başladıktan sonra: oda yoksa kat başı kaydından kurulur, varsa olağan katılma. */
+  'room:resume': (data: { roomCode: string; playerName: string; blob: string; sig: string }) => void;
   /** Any player in a multiplayer lobby moves the whole room on to class select. */
   'room:start': () => void;
   /** Host (or the solo player) picks the run's difficulty before it starts. */
@@ -123,6 +125,10 @@ export type ServerEvents = {
   'room:player_joined': (data: { player: PlayerState }) => void;
   'room:player_left': (data: { playerId: string }) => void;
   'room:error': (data: { message: string }) => void;
+  /** [resume] Kat başı kaydı (shared/checkpoint.ts): `blob` JSON, `sig` sunucunun imzası. */
+  'run:checkpoint': (data: { blob: string; sig: string }) => void;
+  /** [resume] Sunucu yeni sürüme geçiyor: istemci kopunca kaydıyla geri döner. */
+  'server:restarting': () => void;
   /** Room settings: tier, mode and who may change them. */
   'room:difficulty': (data: { difficulty: DifficultyId; hostId: string; mode: GameModeId; curses?: CurseLoadout }) => void;
   /** Sefer içi olay ve mod anı: afiş, bildirim ve ses için (shared/run-events.ts). */

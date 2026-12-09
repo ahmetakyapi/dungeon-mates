@@ -1845,6 +1845,11 @@ export class GameRenderer {
     // 30 fps cap every animation ran at half speed, and a 144 Hz screen under a
     // 120 fps cap did the same. Refresh rate no longer changes game speed.
     void externalDt;
+    if (this.pendingTier) { // [no-blackout]
+      const tier = this.pendingTier;
+      this.pendingTier = null;
+      if (tier !== this.quality) this.applyTier(tier);
+    }
     const dt = this.lastFrameTime === 0 ? 1 / 60 : Math.min((now - this.lastFrameTime) / 1000, 0.1);
     this.lastFrameTime = now;
     this.frameSerial++;
@@ -2672,9 +2677,16 @@ export class GameRenderer {
     // screen the refresh period (4-6 ms) is a bonus, not a bar — judged against
     // it, a PC that drew 150 fps was marked "late" and dropped to the low tier.
     const expected = Math.max(this.vsyncMs, capNow > 0 ? 1000 / capNow : 1000 / HIGH_REFRESH_TARGET);
+    // [no-blackout] (10 Ara 2026, sahibi: "Windows'ta hasar yiyince, vururken, sandık açarken bir anda kararma"):
+    // a tier change resizes the offscreen frame, and resizing a canvas clears it. Done here, after the frame was
+    // drawn, the page showed that cleared layer for a frame (black screen) exactly when load spiked (hits, bursts).
+    // The new tier is applied at the start of the next drawn frame, before anything is painted.
     const nextTier = this.governor.sample(frameTime, sinceLast, expected, now);
-    if (nextTier) this.applyTier(nextTier);
+    if (nextTier) this.pendingTier = nextTier;
   }
+
+  /** [no-blackout] Tier chosen by the governor, applied before the next frame is drawn. */
+  private pendingTier: QualityLevel | null = null;
 
   // ===== VISUAL EFFECTS =====
 

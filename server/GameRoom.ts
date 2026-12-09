@@ -163,6 +163,7 @@ import {
   BOSS_WAKE_DEPTH,
   SKILL_GEO,
   AIM_DIST_MAX,
+  CHECKPOINT_MAX_BYTES, CHECKPOINT_VERSION, type CheckpointHero, type RunCheckpoint, // [resume]
 } from '../shared/types';
 import { DOWN_TUNING, objectivesBlockedBy } from '../shared/coop'; // [coop] son nefes, hedef çakışması
 import { Player } from './entities/Player';
@@ -191,6 +192,7 @@ import { LootDirector } from './LootDirector'; // [loot]
 import { isPuzzleKind, type PuzzleKind } from '../shared/puzzles';
 import { CLASS_COSMETICS, isCosmeticFor } from '../shared/cosmetics';
 import { archiveRun, runsAreRanked } from './RunArchive'; // [leaderboard]
+import { heroFromJson, heroToJson, signCheckpoint } from './RunCheckpoint'; // [resume]
 import { isProfileId } from '../shared/leaderboard'; // [leaderboard]
 
 type ReadyState = {
@@ -422,6 +424,8 @@ export class GameRoom {
   private readonly bots: Map<string, BotController> = new Map();
   /** The room was created solo and turned co-op by adding a bot; removing the last one turns it back. */
   private soloOrigin = false;
+  /** [resume] Sefer imzası doğrulanamayan bir kayıttan kuruldu: liderliğe sayılmaz. */
+  private resumedUnsigned = false;
   /** Rooms a human has stood in this floor — bots follow in, they never open a fight themselves. */
   private readonly humanRooms: Set<number> = new Set();
   /** Tick each loot item was first seen: bots leave fresh drops to the humans. */
@@ -2130,6 +2134,7 @@ export class GameRoom {
       }
     }
 
+    this.emitCheckpoint(); // [resume]
     this.generateFloor(this.currentFloor);
     this.floors.onRunStart(); // Kat keşfi: Başlangıç Lütfu, Yalnız Kurt
 
@@ -2139,6 +2144,96 @@ export class GameRoom {
     // clients are in the playing phase and can show the picker.
     for (const player of this.players.values()) this.offerPendingTalent(player);
     this.emitRunProgress();
+  }
+
+  // --- [resume] Kat başı kaydı (shared/checkpoint.ts, server/RunCheckpoint.ts) -------------
+
+  /** Katın başındaki sefer: kahramanlar (bot dahil), build, sayaçlar. Kat üretilmeden önce yazılır. */
+  exportCheckpoint(): RunCheckpoint {
+    const heroes: CheckpointHero[] = [];
+    for (const [id, player] of this.players) {
+      const bot = this.bots.get(id);
+      heroes.push({
+        id, name: player.state.name, bot: !!player.state.isBot, botAuto: bot ? bot.autoClass : undefined,
+        hero: heroToJson(player), build: this.relics.exportState(player),
+        run: this.runData.get(player), profileId: this.profileIds.get(player),
+      });
+    }
+    return {
+      v: CHECKPOINT_VERSION, code: this.roomCode, at: Date.now(), mode: this.mode, difficulty: this.difficulty,
+      curses: this.modes.getCurses(), isSolo: this.isSolo, soloOrigin: this.soloOrigin, floor: this.currentFloor,
+      runId: this.runId, playerCount: this.playerCount, partyFacts: this.partyFacts, heroes,
+    };
+  }
+
+  private emitCheckpoint(): void {
+    if (this.players.size === 0) return;
+    const blob = JSON.stringify(this.exportCheckpoint());
+    if (blob.length > CHECKPOINT_MAX_BYTES) return;
+    this.io.to(this.roomCode).emit('run:checkpoint', { blob, sig: signCheckpoint(blob) });
+  }
+
+  /**
+   * Yeniden başlayan sunucuda odayı kayıttaki katın başından kurar. İnsanlar dönmeyi bekleyen
+   * (`away`) kahramanlar olarak durur; adıyla gelen oyuncu `addPlayer`'ın olağan dönüş yolundan
+   * kahramanını geri alır. `signed` değilse sefer liderliğe sayılmaz.
+   */
+  restoreCheckpoint(cp: RunCheckpoint, signed: boolean): boolean {
+    if (this.phase !== 'lobby' || this.players.size > 0) return false;
+    const restored: Array<[CheckpointHero, Player]> = [];
+    for (const h of cp.heroes) {
+      const player = heroFromJson(h.id, h.name, h.hero);
+      if (!player) return false;
+      restored.push([h, player]);
+    }
+    this.resumedUnsigned = !signed;
+    this.isSolo = cp.isSolo;
+    this.soloOrigin = cp.soloOrigin;
+    this.mode = cp.mode;
+    this.difficulty = cp.difficulty;
+    this.diff = difficultyDef(cp.difficulty);
+    if (cp.curses) this.modes.setCurses(cp.curses);
+    this.currentFloor = cp.floor;
+    this.runId = cp.runId || this.runId;
+    this.playerCount = cp.playerCount || restored.length;
+    if (cp.partyFacts && typeof cp.partyFacts === 'object') this.partyFacts = { ...GameRoom.emptyPartyFacts(), ...(cp.partyFacts as RunPartyFacts) };
+    this.runStartTick = this.tick;
+    // Tohumlu modlar haritayı yine tarihten kurar; kat içindeki sıra tutmasa da aynı günün zindanı.
+    this.dailySeed = cp.mode === 'daily' ? dailyKey() : '';
+    this.weeklyKey = cp.mode === 'weekly' ? isoWeekKey() : '';
+    this.mapRng = this.dailySeed ? createRng(hashSeed(`dungeon-mates:${this.dailySeed}:${cp.floor}`))
+      : this.weeklyKey ? createRng(weeklySeed(this.weeklyKey) + cp.floor) : Math.random;
+    for (const [h, player] of restored) {
+      this.players.set(h.id, player);
+      this.readyStates.set(h.id, { classSelected: true, ready: true });
+      this.playerInputs.set(h.id, { dx: 0, dy: 0, attack: false, ability: false });
+      this.relics.importState(player, h.build);
+      if (h.run && typeof h.run === 'object') this.runData.set(player, h.run as RunData);
+      if (isProfileId(h.profileId)) this.profileIds.set(player, h.profileId);
+      if (h.bot) {
+        player.state.isBot = true;
+        this.bots.set(h.id, new BotController(player, h.botAuto ?? true));
+      } else {
+        player.away = true;
+        if (!this.hostId) this.hostId = h.id;
+        const id = h.id;
+        this.disconnectedPlayers.set(id, {
+          name: h.name,
+          timeout: setTimeout(() => { this.disconnectedPlayers.delete(id); this.finalizeRemovePlayer(id); }, RECONNECT_TIMEOUT_MS),
+        });
+      }
+    }
+    this.modes.reset();
+    this.events.reset();
+    this.coop.reset(); // [coop]
+    this.floors.reset();
+    this.rollFloorModifiers();
+    this.emitCheckpoint();
+    this.generateFloor(this.currentFloor);
+    if (this.currentFloor === firstFloor(this.mode)) this.floors.onRunStart();
+    this.setPhase('playing');
+    this.startGameLoop();
+    return true;
   }
 
   /** 1-10 theme floor: monster pool, hazards, palette and lore all key off this. */
@@ -4189,6 +4284,7 @@ export class GameRoom {
   }
 
   private generateNextFloor(): void {
+    this.emitCheckpoint(); // [resume]
     // Generate new floor
     this.generateFloor(this.currentFloor);
     this.setPhase('playing');
@@ -4471,7 +4567,7 @@ export class GameRoom {
       outcome,
       awards: computeRunAwards(players),
       coop: this.coop.summary(players), // [coop] takım ödülleri
-      ranked: runsAreRanked(), // [leaderboard]
+      ranked: runsAreRanked() && !this.resumedUnsigned, // [leaderboard] [resume]
     };
     archiveRun(summary); // [leaderboard] GET /runs/:runId
     this.io.to(this.roomCode).emit('game:run_summary', summary);

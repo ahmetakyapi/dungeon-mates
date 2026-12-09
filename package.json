@@ -42,6 +42,7 @@
     "check:power": "tsx scripts/power-curve.ts",
     "check:puzzles": "tsx scripts/puzzle-check.ts",
     "check:revive": "tsx scripts/revive-check.ts",
+    "check:resume": "tsx scripts/resume-check.ts",
     "check:shop": "tsx scripts/shop-check.ts",
     "check:smoke": "tsx scripts/smoke.mjs",
     "check:types": "tsc --noEmit",

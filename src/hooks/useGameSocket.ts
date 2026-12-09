@@ -105,6 +105,8 @@ type UseGameSocketReturn = {
   chestOpenedEvents: Array<{ x: number; y: number }>;
   stairsUsedEvents: number[];
   reconnectAttempt: number;
+  /** [resume] Sunucu yeni sürüme geçiyor: kopuş bekleniyor, kat başı kaydıyla dönülecek. */
+  serverRestarting: boolean;
   /** Round-trip time in ms, 0 until the first heartbeat lands. */
   ping: number;
   createRoom: (playerName: string) => void;
@@ -198,6 +200,9 @@ export function useGameSocket(): UseGameSocketReturn {
   const [chestOpenedEvents, setChestOpenedEvents] = useState<Array<{ x: number; y: number }>>([]);
   const [stairsUsedEvents, setStairsUsedEvents] = useState<number[]>([]);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
+  const [serverRestarting, setServerRestarting] = useState(false);
+  /** [resume] Son kat başı kaydı (shared/checkpoint.ts); sekmede de saklı, sayfa yenilense de döner. */
+  const checkpointRef = useRef<{ room: string; blob: string; sig: string } | null>(null);
   const [ping, setPing] = useState(0);
   // Talent & Shop
   const [shopOpenEvent, setShopOpenEvent] = useState<ShopOpenPayload | null>(null);
@@ -263,7 +268,11 @@ export function useGameSocket(): UseGameSocketReturn {
     pendingEmitRef.current = true;
 
     // If we have a known roomCode (from previous create/join), try rejoining first
-    if (roomCodeRef.current) {
+    const cp = checkpointRef.current;
+    if (roomCodeRef.current && cp && cp.room === roomCodeRef.current) {
+      // [resume] Kayıt varsa onunla dön: oda sunucu yeniden başlarken gittiyse aynı kodla kurulur.
+      socket.emit('room:resume', { roomCode: cp.room, playerName: intent.playerName, blob: cp.blob, sig: cp.sig });
+    } else if (roomCodeRef.current) {
       socket.emit('room:join', { roomCode: roomCodeRef.current, playerName: intent.playerName });
     } else if (intent.type === 'create') {
       socket.emit('room:create', { playerName: intent.playerName });
@@ -370,7 +379,16 @@ export function useGameSocket(): UseGameSocketReturn {
       pendingEmitRef.current = false;
     });
 
+    socket.on('run:checkpoint', (data) => {
+      const room = roomCodeRef.current;
+      if (!room || typeof data?.blob !== 'string') return;
+      checkpointRef.current = { room, blob: data.blob, sig: data.sig };
+    });
+
+    socket.on('server:restarting', () => setServerRestarting(true));
+
     socket.on('room:joined', (data) => {
+      setServerRestarting(false);
       setPlayerId(data.playerId);
       setPlayers(data.players);
       roomJoinedRef.current = true;
@@ -418,6 +436,7 @@ export function useGameSocket(): UseGameSocketReturn {
     // Game events
     socket.on('game:phase_change', (data) => {
       setPhase(data.phase);
+      if (data.phase === 'victory' || data.phase === 'defeat' || data.phase === 'game_over' || data.phase === 'lobby') checkpointRef.current = null; // [resume] biten sefer geri kurulmaz
       // [descent] The shop leaves with its phase (it stays up after "Yola Devam" until then).
       if (data.phase !== 'shopping') { setShopOpenEvent(null); setShopWaiting(false); }
       // Yol oylaması dükkâna aittir: her faz değişiminde eskisi düşer, yenisi ardından gelir.
@@ -919,6 +938,7 @@ export function useGameSocket(): UseGameSocketReturn {
     chestOpenedEvents,
     stairsUsedEvents,
     reconnectAttempt,
+    serverRestarting,
     ping,
     createRoom,
     createSoloRoom,

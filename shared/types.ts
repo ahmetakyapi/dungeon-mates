@@ -44,6 +44,7 @@ export * from './cosmetics';
 export * from './coop';
 export * from './floors';
 export * from './marks';
+export * from './checkpoint';
 export * from './codex';
 export * from './moves';
 export * from './powerups';

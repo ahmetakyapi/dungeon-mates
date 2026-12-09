@@ -34,6 +34,10 @@ duvar ve zemin kare kare görünüyordu), görünür tuval saydamdır ve yalnız
 soft-light ölçeksiz kopyalar (`blitLightFull`). Düşük kademede telefonun görünür tuvali en çok 1,5 dpr, dokunma katmanı
 (`TouchControls.resizeOverlay`) en çok 2 dpr. `useGameLoop` başlatması `await`lerden sonra `disposed` bakar: temizlik
 yarışında ikinci renderer ve tam ekran 3× dokunma tuvali DOM'da kalıyordu (telefonda kare başına ~300 ms/sn).
+**Kararma yok** (`[no-blackout]`, 10 Ara 2026, sahibi: "Windows'ta hasar yiyince, vururken, sandık açarken bir anda kararma"): kademe
+yöneticisi kare çizildikten sonra karar verir; kademe değişimi kare tuvalini yeniden boyutlar, boyutlanan tuval silinir ve sayfa o kareyi
+boş (siyah) gösteriyordu — tam yükün sıçradığı anda (vuruş, patlama, sandık). Yeni kademe `pendingTier` olarak bekler, bir sonraki
+çizilen karenin başında, çizimden önce uygulanır. Kare tuvalinin boyutu yalnız çizimden önce değişir (`resizeCanvas` de karenin başında).
 Ölçüm:
 `npm run build:bench` + `npm run bench` (`?perf=1` → `window.__dmPerf` bölüm süreleri). Kademeyi sabitlemek (geliştirmede ya da
 `?perf=1` ile): konsolda `window.__dmRenderer.lockQuality('low' | 'medium' | 'high')`, otomatiğe dönüş `lockQuality(null)`

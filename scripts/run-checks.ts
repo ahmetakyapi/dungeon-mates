@@ -45,6 +45,7 @@ const JOBS: Job[] = [
   { name: 'classes', tier: 'fast', cmd: tsx('class-check.ts'), note: 'sınıflar, ustalıklar, görünümler' },
   { name: 'audio', tier: 'fast', cmd: tsx('audio-check.ts'), note: 'müzik ve ses ipuçları' },
   { name: 'revive', tier: 'fast', cmd: tsx('revive-check.ts'), note: 'düşme, kaldırma' },
+  { name: 'resume', tier: 'fast', cmd: tsx('resume-check.ts'), note: 'kat başı kaydı, sunucu yeniden başlayınca' },
   { name: 'leaderboard', tier: 'fast', cmd: tsx('leaderboard-check.ts'), note: 'liderlik kuralları' },
   { name: 'lobby', tier: 'fast', cmd: tsx('lobby-check.ts'), note: 'lobi akışı' },
   { name: 'core', tier: 'fast', cmd: tsx('core-check.ts'), note: 'saldırı anatomisi, tehdit, koşma, palet' },

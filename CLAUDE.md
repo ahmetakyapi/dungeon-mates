@@ -80,7 +80,7 @@ katta/modda açmak için `DM_*` değişkenleri: `.claude/rules/dev-env.md`.
 
 Denetimler: `audio · boss · bossfight · bots · camera · challenges · classes · combo · content · coopsys · core · crowd ·
 dead · decals · docs · enemies · events · floors · frames · hazards · keybind · leaderboard · lobby · maps · modes ·
-modifiers · power · puzzles · revive · shop · weapons` (+ canlı `smoke`, `coop`; tip `types`). Hepsi aynı biçimde yazar
+modifiers · power · puzzles · resume · revive · shop · weapons` (+ canlı `smoke`, `coop`; tip `types`). Hepsi aynı biçimde yazar
 (`ok` / `FAIL` satırları, son satır `PASS <ad> — N denetim`), `Math.random` tohumludur. Betik yazma
 sözleşmesi: `.claude/rules/testing.md`. Bant geçmiyorsa bandı değil sayıyı düzelt (`balance-change`).
 

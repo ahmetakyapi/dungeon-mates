@@ -24,6 +24,15 @@ paths:
 basabilir, en az `MIN_PLAYERS_TO_START` = 2 kişi; `GameRoom.startClassSelect`). Sınıf
 seçimi sırasında katılan oyuncuya faz ayrıca gönderilir. Solo'da lobi ve geri sayım yok.
 
+**Sunucu yeniden başlayınca sefer sürer** (`[resume]`, 10 Ara 2026; sahibi: "versiyon geçtiğimizde sunucuda oynayan insanlar resetlenmese"):
+her katın başında (`startGame`, `generateNextFloor`, kat üretilmeden önce) sunucu imzalı kat başı kaydını odaya yollar (`run:checkpoint`;
+biçim `shared/checkpoint.ts`, imza/doğrulama/kahraman kopyası `server/RunCheckpoint.ts`; kahraman `Player` nesnesinin düz kopyası, build
+`RelicEffects.exportState`, sefer sayaçları). `SIGTERM`'de `server:restarting` duyurulur, 1,5 sn sonra kapanır; istemci "Zindan Güncelleniyor"
+penceresini gösterir (`DisconnectOverlay` `restarting`), yeniden bağlanınca `room:resume` ile kaydı sunar. Oda yoksa aynı kodla kayıttaki katın
+başından kurulur (`GameRoom.restoreCheckpoint`: insanlar dönüşü bekleyen kahraman, botlar sürer); adıyla gelen oyuncu olağan dönüş yolundan
+kahramanını alır. Kat içi ilerleme gider; seviye, tılsım, silah, envanter, altın kalır. İmza anahtarı `DM_CHECKPOINT_SECRET` (Render'da tanımlı
+değilse süreç başına rastgele: kurulan sefer liderliğe sayılmaz). Sürüm `CHECKPOINT_VERSION`, en çok 3 sa. Denetim `check:resume`.
+
 **Davet bağlantısı** `/game?room=KOD` (isim yok) → `JoinPrompt` isim sorar. Oyuncu adı
 `src/lib/player-name.ts`'te saklanır; solo, "Tekrar Oyna" ve landing formu oradan okur. Landing formundan giren sekme
 oturum bileti taşır (`joinGameUrl` → `hasRoomEntry`): aynı adres isim sormadan katılır (`.claude/rules/landing.md` → Adresler).

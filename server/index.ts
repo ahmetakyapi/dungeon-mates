@@ -6,6 +6,8 @@ import { GameRoom } from './GameRoom';
 import { StateStream } from './StateStream';
 import { getArchivedRun } from './RunArchive'; // [leaderboard]
 import { isRunId } from '../shared/types'; // [leaderboard]
+import { RESTART_NOTICE_MS } from '../shared/types'; // [resume]
+import { parseCheckpoint } from './RunCheckpoint'; // [resume]
 
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -242,6 +244,46 @@ io.on('connection', (socket) => {
     }
 
     console.log(`[Room] ${name} joined ${code}`);
+  });
+
+  // [resume] Sunucu yeniden başladıktan sonra dönen oyuncu: oda varsa olağan katılma (adıyla kahramanını
+  // geri alır), yoksa kat başı kaydından aynı kodla kurulur.
+  socket.on('room:resume', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    const name = sanitizePlayerName(data?.playerName);
+    if (!name || currentRoomCode || !isValidRoomCode(data?.roomCode)) {
+      socket.emit('room:error', { message: 'Oda bulunamadı' });
+      return;
+    }
+    const code = data.roomCode.toUpperCase();
+    let room = rooms.get(code);
+    if (!room) {
+      const parsed = parseCheckpoint(data.blob, data.sig, code);
+      if (!parsed || !parsed.cp.heroes.some((h) => !h.bot && h.name === name)) {
+        socket.emit('room:error', { message: 'Oda bulunamadı' });
+        return;
+      }
+      room = new GameRoom(io, code, handleRoomCleanup);
+      room.setStateStream(new StateStream(io, code));
+      if (!room.restoreCheckpoint(parsed.cp, parsed.signed)) {
+        room.destroy();
+        socket.emit('room:error', { message: 'Oda bulunamadı' });
+        return;
+      }
+      rooms.set(code, room);
+      console.log(`[Room] ${code} resumed from checkpoint (floor ${parsed.cp.floor}, ${parsed.signed ? 'signed' : 'unsigned'})`);
+    }
+    const playerId = room.addPlayer(socket, name);
+    if (!playerId) return;
+    currentRoomCode = code;
+    const phase = room.getPhase();
+    if (phase === 'lobby' || phase === 'class_select') {
+      // Oda hiç gitmemiş ve sefer başlamamış: olağan katılma (dönüş yolu kendi room:joined'ını yollar).
+      socket.emit('room:joined', { playerId, players: room.getAllPlayers() });
+      if (phase === 'class_select') socket.emit('game:phase_change', { phase });
+    }
+    room.sendDifficulty(socket);
+    socket.to(code).emit('room:player_joined', { player: room.getAllPlayers()[playerId] });
   });
 
   socket.on('room:start', () => {
@@ -502,8 +544,16 @@ httpServer.listen(PORT, () => {
 });
 
 // --- Graceful Shutdown ---
+let shuttingDown = false;
 const shutdown = (signal: string) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`[Server] ${signal} received, shutting down gracefully...`);
+  // [resume] Yeni sürüm: oyunculara söyle, istemci kat başı kaydıyla yeni sunucuya döner.
+  io.emit('server:restarting');
+  setTimeout(() => closeAll(), rooms.size > 0 ? RESTART_NOTICE_MS : 0);
+};
+const closeAll = () => {
   for (const [code, room] of rooms) {
     room.destroy();
     rooms.delete(code);

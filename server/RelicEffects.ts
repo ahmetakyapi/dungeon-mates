@@ -149,6 +149,19 @@ export class RelicEffects {
     return s;
   }
 
+  /** [resume] Kat başı kaydı için kahramanın build durumunun düz kopyası. */
+  exportState(player: Player): unknown {
+    const s = this.states.get(player);
+    return s ? JSON.parse(JSON.stringify(s)) as unknown : undefined;
+  }
+
+  /** [resume] Kayıttan geri kur; biçim tutmazsa yok sayar (kahraman tılsımsız sürer). */
+  importState(player: Player, data: unknown): void {
+    if (!data || typeof data !== 'object' || !Array.isArray((data as BuildState).relics)) return;
+    const s = this.get(player);
+    Object.assign(s, data as BuildState); // açık teklif de kalır: durum akışıyla yeni istemciye gider
+  }
+
   forget(player: Player): void {
     this.states.delete(player);
   }

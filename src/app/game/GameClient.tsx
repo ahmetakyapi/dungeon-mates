@@ -190,6 +190,7 @@ function GamePage() {
 
   const {
     connectionState,
+    serverRestarting,
     gameState,
     playerId,
     players,
@@ -1866,7 +1867,8 @@ function GamePage() {
 
       {/* Disconnect overlay */}
       <DisconnectOverlay
-        isDisconnected={connectionState !== 'connected' && (phase as string) !== 'lobby'}
+        isDisconnected={(connectionState !== 'connected' || serverRestarting) && (phase as string) !== 'lobby'}
+        restarting={serverRestarting}
         onLeave={handleMainMenu}
       />
 

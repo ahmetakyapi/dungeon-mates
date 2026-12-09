@@ -8,11 +8,13 @@ const RETRY_SECONDS = 5;
 
 type DisconnectOverlayProps = {
   isDisconnected: boolean;
+  /** [resume] Sunucu yeni sürüme geçiyor: kopuş beklenen bir şey, sefer kat başı kaydından sürer. */
+  restarting?: boolean;
   onLeave: () => void;
 };
 
 /** Shown over a running game when the socket drops; the game view stays behind it. */
-export function DisconnectOverlay({ isDisconnected, onLeave }: DisconnectOverlayProps) {
+export function DisconnectOverlay({ isDisconnected, restarting = false, onLeave }: DisconnectOverlayProps) {
   const [showLeave, setShowLeave] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [countdown, setCountdown] = useState(RETRY_SECONDS);
@@ -24,9 +26,9 @@ export function DisconnectOverlay({ isDisconnected, onLeave }: DisconnectOverlay
       setCountdown(RETRY_SECONDS);
       return;
     }
-    const leaveTimer = setTimeout(() => setShowLeave(true), SHOW_LEAVE_AFTER_MS);
+    const leaveTimer = setTimeout(() => setShowLeave(true), restarting ? SHOW_LEAVE_AFTER_MS * 4 : SHOW_LEAVE_AFTER_MS);
     return () => clearTimeout(leaveTimer);
-  }, [isDisconnected]);
+  }, [isDisconnected, restarting]);
 
   useEffect(() => {
     if (!isDisconnected) return;
@@ -43,12 +45,14 @@ export function DisconnectOverlay({ isDisconnected, onLeave }: DisconnectOverlay
   }, [isDisconnected]);
 
   return (
-    <Modal open={isDisconnected} labelledBy="disconnect-title" tone="danger" width={460} z={95}>
-      <Panel size="lg" tone="danger" className="flex flex-col items-center gap-4 p-6 text-center sm:p-7">
-        <Icon name="plug" size={36} color="var(--gu-danger-hi)" className="gu-blink" />
-        <h2 id="disconnect-title" className="gu-title gu-title--md">Bağlantı Koptu</h2>
+    <Modal open={isDisconnected} labelledBy="disconnect-title" tone={restarting ? 'stone' : 'danger'} width={460} z={95}>
+      <Panel size="lg" tone={restarting ? 'ember' : 'danger'} className="flex flex-col items-center gap-4 p-6 text-center sm:p-7">
+        <Icon name={restarting ? 'up' : 'plug'} size={36} color={restarting ? 'var(--gu-torch)' : 'var(--gu-danger-hi)'} className="gu-blink" />
+        <h2 id="disconnect-title" className="gu-title gu-title--md">{restarting ? 'Zindan Güncelleniyor' : 'Bağlantı Koptu'}</h2>
         <p className="gu-lede text-[15.5px]">
-          Yeniden bağlanmayı deniyoruz. Bağlantı gelirse sefer kaldığı yerden sürer.
+          {restarting
+            ? 'Yeni sürüm yükleniyor. Sunucu dönünce bu katın başından devam edersin: seviyen, tılsımların, silahların ve altının yerinde.'
+            : 'Yeniden bağlanmayı deniyoruz. Bağlantı gelirse sefer kaldığı yerden sürer.'}
         </p>
         <div className="w-full" role="status" aria-live="polite">
           <Bar value={RETRY_SECONDS - countdown} max={RETRY_SECONDS - 1} height={10} color="var(--gu-torch)" label="Sonraki denemeye kalan süre" />
