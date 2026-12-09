@@ -773,7 +773,7 @@ export function computeBuild(relics: readonly RelicStack[], boons: BoonCounts = 
 // Kartlar — seviye atlama ve kalıntı ödülleri aynı "üçten birini seç" akışını kullanır.
 // Kimlik biçimi: `t:<talentId>` · `r:<relicId>` (yeni ya da derece atlatma) · `b:<boonId>`.
 // ==========================================
-export type BuildOfferSource = 'level' | 'treasure' | 'champion' | 'boss' | 'altar';
+export type BuildOfferSource = 'level' | 'treasure' | 'champion' | 'boss' | 'altar' | 'duel';
 
 export const OFFER_SOURCE_LABEL: Record<BuildOfferSource, string> = {
   level: 'Seviye Atladın',
@@ -781,6 +781,8 @@ export const OFFER_SOURCE_LABEL: Record<BuildOfferSource, string> = {
   champion: 'Şampiyon Ganimeti',
   boss: 'Boss Ganimeti',
   altar: 'Sunak Armağanı',
+  /** [duel] Raunt sonu teklifi (eskiden sunak kaynağıyla "Sunak Armağanı" yazıyordu). */
+  duel: 'Raunt Armağanı',
 };
 
 /** İstemciye giden etkin teklif (oyun durumunda, oyuncu başına). */
@@ -837,7 +839,7 @@ export function rarityWeights(floor: number, source: BuildOfferSource | 'shop'):
     epic: 9 + f * 1.6,
     legendary: 1.2 + f * 0.55,
   };
-  if (source === 'champion' || source === 'altar') { w.rare *= 1.4; w.epic *= 1.6; w.legendary *= 1.4; w.common *= 0.6; }
+  if (source === 'champion' || source === 'altar' || source === 'duel') { w.rare *= 1.4; w.epic *= 1.6; w.legendary *= 1.4; w.common *= 0.6; }
   if (source === 'boss') { w.common *= 0.25; w.rare *= 1.1; w.epic *= 2.2; w.legendary *= 2.4; }
   if (source === 'level') { w.epic *= 0.7; w.legendary *= 0.5; }
   return w;

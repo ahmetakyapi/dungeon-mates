@@ -108,7 +108,7 @@ const DEV_RELICS: ReadonlyArray<readonly [RelicId, number]> = (() => {
 })();
 const DEV_OFFER: BuildOfferSource | null = (() => {
   const v = process.env.NODE_ENV === 'production' ? undefined : process.env.DM_BUILD_OFFER;
-  return v === 'level' || v === 'treasure' || v === 'champion' || v === 'boss' || v === 'altar' ? v : null;
+  return v === 'level' || v === 'treasure' || v === 'champion' || v === 'boss' || v === 'altar' || v === 'duel' ? v : null;
 })();
 
 const NO_DYN: Dynamic = { allies: 0, attackPct: 0, defense: 0, damageTaken: 0, crit: 0, regen: 0 };

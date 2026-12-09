@@ -138,5 +138,5 @@ takımı kilitlenir, sunucu `handleDuelTeam` reddeder; botlar yine maç başınd
 düşen hasar `redirect` ile rakip kahramana `damageMult × classTaken[sınıf]` olarak geçer (itme, sersemleme, yanma/zehir de); aynı
 takımın vekili o oyuncunun girdisi ve mermileri işlenirken gizlenir (`mask`). Şifa `healMult` ile küçülür (`settleHeals`). Raunt:
 geri sayım (girdi yok) → dövüş (18 sn sonra daralan halka, güç küreleri) → raunt sonu; her raunt herkese tılsım teklifi, maç başı
-seviye 6 (kartlar kendiliğinden). Sonuç `ModeResult` `kind: 'duel'` (`ModeResultPanel`, oyun sonu başlığı yerel takıma göre).
+seviye 6 (kartlar kendiliğinden). Raunt arası tılsım teklifinin kaynağı `'duel'` ("Raunt Armağanı"; 10 Ara 2026'ya dek Sunak teklifi gibi "Sunak Armağanı" yazıyordu). Sonuç `ModeResult` `kind: 'duel'` (`ModeResultPanel`, oyun sonu başlığı yerel takıma göre).
 `classTaken` bot-bot eşleşmeleriyle ölçüldü (`check:duelsim`: raunt 20-40 sn, her sınıf ~%50); insan oyunuyla yeniden bakılmalı.

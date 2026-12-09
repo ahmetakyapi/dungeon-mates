@@ -165,6 +165,7 @@ const RUN = (): void => {
     check('sonraki raunt geri sayımla başlar', d2.round === 2 && d2.phase === 'countdown', `r${d2.round} ${d2.phase}`);
     check('herkes tam canla ayakta', a.state.alive && b.state.alive && b.state.hp === b.state.maxHp && !b.ghost);
     check('raunt sonunda tılsım teklifi', queued() === offersBefore + 1, `${offersBefore} → ${queued()}`);
+    check('raunt teklifi kendi başlığıyla (Sunak değil)', lastState(room).buildOffers?.h0?.source === 'duel', String(lastState(room).buildOffers?.h0?.source));
     // İki raunt daha.
     for (let r = 0; r < 2; r++) {
       tick(room, DUEL_TUNING.countdownTicks + 2);

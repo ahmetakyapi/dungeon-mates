@@ -392,7 +392,7 @@ export class DuelDirector {
 
   /** Raunt sonu: maç sürüyorsa herkese bir tılsım teklifi (botlar hemen seçer). */
   private offerRoundRelics(): void {
-    for (const p of this.host.players.values()) this.host.relics.offerRelics(p, 'altar');
+    for (const p of this.host.players.values()) this.host.relics.offerRelics(p, 'duel');
   }
 
   /**
