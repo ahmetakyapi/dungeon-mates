@@ -242,7 +242,7 @@ satırının ipucunda), güç çubuklarının üst yazısı gizlenir, yetenekler
 
 **Perde kartı** (`StoryBeats`): açıkken `hudBand.beat`; rehberin kenar işareti kart kalkana dek bekler (kartın üstüne
 biniyordu); seviye kartı (`.gh-lvl-slot`) kartın altına iner (`--story-beat-end`; `[beat-slot]`, 10 Ara 2026: kat başında
-"Seviye Atladın" ile "Perde I · Yüzey" üst üste biniyordu). Dik telefonda kart küçük (ad 28 px, uzun açılış satırı gizli). Dövüşte (`html[data-dm-combat]`) kart tek satırlık
+"Seviye Atladın" ile "Perde I · Yüzey" üst üste biniyordu). Orta sütunun altına da iner (`--hud-tc-end`, 10 Ara 2026: boss düşünce kart takım uyumu çipinin, "Çapraz Ateş" duyurusunun üstüne biniyordu). Dik telefonda kart küçük (ad 28 px, uzun açılış satırı gizli). Dövüşte (`html[data-dm-combat]`) kart tek satırlık
 yarı saydam şeride iner ("Perde II · Derinlikler", soru ve açılış gizli; `story-ui.css`): tam kart dar boss odasında boss'u ve
 takımı ~4 sn örtüyordu, oda kenarı kıskacı yüzünden kamera onu atlatamıyordu. Soru anlatıcıyla yine duyulur. Kat hedefinin kural satırı dik telefonda en çok
 196 px genişlikte sarılır (sol sütundaki kart seçimi çipine biniyordu).
@@ -295,7 +295,9 @@ telefonda büyük haritanın üstüne biniyordu).
 **Tek hız** (`[one-speed]`, 8 Ara 2026; sahibi: "Shift'e gerek kaldı mı", "biraz daha yavaş ve tutarlı"): insan oyuncu için koşu yok
 (Shift ve otomatik koşu kalktı, `InputManager` `sprint` hep false; aksiyon çubuğunda Koş yuvası, menüde Koş satırı ve "Otomatik Koşu"
 anahtarı yok; Shift başka eyleme atanabilir). Yürürken kendiliğinden 1,32 kat hızlanmak tutarsız okunuyordu. Botlar lidere yetişmek için
-sunucunun koşusunu hâlâ kullanır (`SPRINT_SPEED_MULT`). Haydut 3,0 → 2,7, Okçu 2,8 → 2,6 sınıf hızı.- **Menü ekranları** (`[menu-vector]`, 10 Ara 2026): ekran kenarı meşaleleri (`fx/ScreenAtmosphere.tsx`) vektör SVG (piksel karelerdi);
+sunucunun koşusunu hâlâ kullanır (`SPRINT_SPEED_MULT`). Haydut 3,0 → 2,7, Okçu 2,8 → 2,6 sınıf hızı.
+
+- **Menü ekranları** (`[menu-vector]`, 10 Ara 2026): ekran kenarı meşaleleri (`fx/ScreenAtmosphere.tsx`) vektör SVG (piksel karelerdi);
   lobi başlığında Mücadeleler ve Keşif Defteri öteki bağlantılarla aynı küçük sessiz düğme (`compact`; büyük ve farklı biçimdeydiler,
   yatay telefonda "Ana Sayfa" tek başına alt satıra düşüyordu); sonuç ekranının alt düğme şeridi içeriği tam örter (`.go-actions`).
 - Dükkânda Tezgâhı Yenile ve silah kartı fiyatındaki altın simgesi altın renginde (grimsi kalıyordu); kat geçişi filminin
