@@ -139,6 +139,16 @@ function useHudBand(tl: HTMLElement | null, tc: HTMLElement | null, tr: HTMLElem
       for (const e of els) band = Math.max(band, e.getBoundingClientRect().bottom);
       // Upright phone: the centre column lives inside the left one.
       const centre = tc ? tc.getBoundingClientRect().bottom : band;
+      // [boss-side] Upright phone: the right column's chips (floor goal, Takım Hedefi,
+      // Güç Küreleri) start below the boss bar and its phase card, which run under them
+      // (they covered the bar's numbers). The map's own box ignores this margin: no loop.
+      if (!tc && tl && tr) {
+        const map = tr.querySelector('.gu-hud-map');
+        let boss = 0;
+        tl.querySelectorAll('.gh-boss, .gh-phase').forEach((b) => { boss = Math.max(boss, b.getBoundingClientRect().bottom); });
+        const push = map && boss > 0 ? Math.max(0, Math.round(boss + 6 - map.getBoundingClientRect().bottom)) : 0;
+        tr.style.setProperty('--tr-push', `${push}px`);
+      }
       root.style.setProperty('--hud-tc-end', `${Math.round(centre)}px`);
       root.style.setProperty('--hud-band-end', `${Math.round(band)}px`);
       // The camera reads the same columns (renderer/hudBand.ts) and keeps the

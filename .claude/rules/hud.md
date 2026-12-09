@@ -72,7 +72,7 @@ tamamı Keşif Defteri'nde). Takım Odası kartı ("Eş Kollar", "İkiz Mühür"
 
 **Dik telefonda sıkı üst bant**: harita 88 px; ritim/zincir (`MoveHud`) sol sütunun dibinde değil joystick'in hemen üstünde
 (`.gu-hud-move`, `--touch-joy-h`; sütunu ekranın ortasının altına uzatıyordu); dövüşte kat başlığı, Takım Hedefi ve mücadele
-çipi çekilir (kat hedefi ve boss çubuğu kalır). Bant dövüşte ~%40-56'dan ~%29-34'e indi.
+çipi çekilir (kat hedefi ve boss çubuğu kalır). Bant dövüşte ~%40-56'dan ~%29-34'e indi. Sağ sütunun çipleri (kat hedefi, Takım Hedefi, Güç Küreleri) boss çubuğu ve faz kartının altından başlar (`[boss-side]`, HUD → `--tr-push` haritanın alt payı; 10 Ara 2026: "Kırılmayan Zincir" çubuğun sayılarının üstüne biniyordu).
 
 **Boss fazında takım şeridi** (`CoopStrip` `fold`, `[boss-fold]`): orta sütunda boss çubuğu ve faz kartı var, şerit altına
 çip yığmaz. Telefonda (iki yönde) Takım Hedefi orta sütundan çıkar: sağ sütunda mücadele izleyicisinin altında küçük çip
@@ -242,7 +242,7 @@ satırının ipucunda), güç çubuklarının üst yazısı gizlenir, yetenekler
 
 **Perde kartı** (`StoryBeats`): açıkken `hudBand.beat`; rehberin kenar işareti kart kalkana dek bekler (kartın üstüne
 biniyordu); seviye kartı (`.gh-lvl-slot`) kartın altına iner (`--story-beat-end`; `[beat-slot]`, 10 Ara 2026: kat başında
-"Seviye Atladın" ile "Perde I · Yüzey" üst üste biniyordu). Orta sütunun altına da iner (`--hud-tc-end`, 10 Ara 2026: boss düşünce kart takım uyumu çipinin, "Çapraz Ateş" duyurusunun üstüne biniyordu). Dik telefonda kart küçük (ad 28 px, uzun açılış satırı gizli). Dövüşte (`html[data-dm-combat]`) kart tek satırlık
+"Seviye Atladın" ile "Perde I · Yüzey" üst üste biniyordu). Orta sütunun altına da iner (`--hud-tc-end`, 10 Ara 2026: boss düşünce kart takım uyumu çipinin, "Çapraz Ateş" duyurusunun üstüne biniyordu). Dik telefonda kart küçük (ad 28 px, uzun açılış satırı gizli). Seviye kartı dik telefonda da ince şerit (madalyon 30 px, alt satır gizli; 10 Ara 2026: uzun üst bandın altında ekranın ortasına, kahramanın üstüne iniyordu). Dövüşte (`html[data-dm-combat]`) kart tek satırlık
 yarı saydam şeride iner ("Perde II · Derinlikler", soru ve açılış gizli; `story-ui.css`): tam kart dar boss odasında boss'u ve
 takımı ~4 sn örtüyordu, oda kenarı kıskacı yüzünden kamera onu atlatamıyordu. Soru anlatıcıyla yine duyulur. Kat hedefinin kural satırı dik telefonda en çok
 196 px genişlikte sarılır (sol sütundaki kart seçimi çipine biniyordu).

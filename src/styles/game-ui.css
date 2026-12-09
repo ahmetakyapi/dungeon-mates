@@ -2335,3 +2335,14 @@ button.gh-inv-slot:hover, .gh-inv-slot[data-focus] { box-shadow: 0 0 0 2px var(-
 }
 .gh-map[data-compact]::before { width: 18px; height: 18px; right: 7px; top: 7px; }
 .gh-map-key, .gh-map-count { background: linear-gradient(180deg, #4a3624, #1e150e); box-shadow: 0 0 0 1px #070504, 0 0 0 2px rgba(214, 170, 96, 0.6); }
+
+/* [boss-side] Dik telefonda sağ sütunun çipleri boss çubuğunun (ve faz kartının) altından başlar (HUD → --tr-push;
+   "Kırılmayan Zincir" ve Takım Hedefi çubuğun sayılarının üstüne biniyordu). */
+.gu-hud[data-layout='portrait'] .gu-hud-map { margin-bottom: var(--tr-push, 0px); }
+/* Dik telefonda seviye kartı ince şerit (üst bant uzun, kart ekranın ortasına, kahramanın üstüne iniyordu). */
+@media (max-width: 699px) and (orientation: portrait) {
+  .gh-lvl { gap: 8px; padding: 4px 14px 4px 6px; }
+  .gh-lvl-medal { width: 30px; height: 30px; font-size: 16px; }
+  .gh-lvl-title { font-size: 16px; }
+  .gh-lvl .gh-lvl-sub, .gh-lvl p:not(.gh-lvl-title) { display: none; }
+}
