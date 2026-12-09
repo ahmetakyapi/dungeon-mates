@@ -438,9 +438,15 @@ export class GameGuide {
       if (ember) {
         // A neighbour inside a room that still has to be cleared: which side.
         let ix = 0, iy = 0;
-        for (let k = 0; k < 4; k++) {
+        // The way in is across the doorway: a door running sideways opens up or down.
+        const runX = tiles[y]?.[x - 1] === 'door' || tiles[y]?.[x + 1] === 'door';
+        const runY = tiles[y - 1]?.[x] === 'door' || tiles[y + 1]?.[x] === 'door';
+        for (let k = runX ? 2 : 0; k < (runY && !runX ? 2 : 4); k++) {
           const nx = x + (k === 0 ? 1 : k === 1 ? -1 : 0), ny = y + (k === 2 ? 1 : k === 3 ? -1 : 0);
           if (nx < 0 || ny < 0 || nx >= gw || ny >= tiles.length) continue;
+          // The next door tile of a wide doorway also maps to the room: only the ground beyond counts.
+          const nt = tiles[ny][nx];
+          if (nt === 'door' || !walkable(nt)) continue;
           const r = grid[ny * gw + nx];
           if (r === 0) continue;
           const room = rooms[r - 1];

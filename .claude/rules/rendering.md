@@ -194,7 +194,7 @@ haritasının (`hudBand.map`, Minimap yazar) dışında, masaüstünde aksiyon �
 `EDGE_HERO_CLEAR` (30 px) yakınsa söner (kahraman üst kenardayken hap ad etiketine biniyordu; yerdeki ok yolu zaten gösterir). Temizlenmemiş odaya
 açılan kapı eşiğinde kor havuzu + içeri ok (sakinlik çarpanı `calmK`: dövüşte sıfır); kapı başına tek havuz ve tek ok, kapının orta
 karosunda ve kapı boyunca uzamış (`[door-ember]`, 10 Ara 2026: geniş kapıda her karoya bir kırmızı daire düşüyor, takımın durduğu
-yerde tehlike sütunu gibi okunuyordu). Hedef ve yürüme rotası
+yerde tehlike sütunu gibi okunuyordu). İçeri yönü kapının uzandığı eksene dik ve yalnız kapı olmayan yürünebilir komşudan seçilir (geniş kapının yandaki kapı karosu da odaya sayıldığı için ok kapı boyunca yana bakıyordu, her karo ayrı havuz alıyordu). Hedef ve yürüme rotası
 `game/guide-state.ts`'e yazılır (sabit `Int16Array`, `version`); harita aynı rotayı çizer. "Yön İşaretleri" tercihi
 (`dm-guide-on`, varsayılan açık; harita penceresinde anahtar) ok, kenar işareti, kapı parıltısı ve harita rotasını kapatır;
 "!" ve takım okları kalır. Oda temizlenince sakinlik sıfırlanır, ~1,1 sn sonra ok sıradaki hedefi gösterir.
