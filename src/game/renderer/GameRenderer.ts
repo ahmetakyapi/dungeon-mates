@@ -335,6 +335,9 @@ const HERO_LIGHT_R_DARK = 62;
 const TELEGRAPH_CROWD = 2;
 /** Mob telegraphs within this much wind-up of the soonest one stay strong. */
 const TELEGRAPH_LEAD_BAND = 0.14;
+/** [heavy-tell] Uyarı üçgeni yerel kahramanın ad etiketinden bu kadar (px) yana kaçar; etiket kahraman merkezinin bu kadar karo üstünde. */
+const HEAVY_GLYPH_TAG_CLEAR = 30;
+const HEAVY_GLYPH_TAG_LIFT = 1.45;
 /** [heavy-tell] Landing flashes in flight at once (fixed pool, oldest overwritten). */
 const HEAVY_FLASH_N = 8;
 /** Ground item names show within this many tiles of the local hero (rare weapons always). */
@@ -3927,8 +3930,14 @@ export class GameRenderer {
     const bs = MONSTER_STATS[m.type]?.size ?? 1;
     const lp = this.prevEntityPositions.get(m.id) ?? m.position;
     const artH = monsterArtHeight(false, Math.floor(TILE_SIZE * bs)) * (m.isElite ? 1.15 : 1);
-    const gx = Math.round((lp.x + bs / 2) * TILE_SIZE - camX);
-    const gy = Math.round((lp.y + bs) * TILE_SIZE - artH - camY - 5);
+    let gx = Math.round((lp.x + bs / 2) * TILE_SIZE - camX);
+    let gy = Math.round((lp.y + bs) * TILE_SIZE - artH - camY - 5);
+    // Yerel kahramanın ad etiketinin üstüne binmesin: yandaki canavarın üçgeni etiketin yanına kayar (dikte etiketi örtüyordu).
+    const hx = this.localHeroWX - camX, tagY = this.localHeroWY - camY - TILE_SIZE * HEAVY_GLYPH_TAG_LIFT;
+    if (Math.abs(gx - hx) < HEAVY_GLYPH_TAG_CLEAR && Math.abs(gy - tagY) < 14) {
+      gx = Math.round(hx + (gx >= hx ? 1 : -1) * HEAVY_GLYPH_TAG_CLEAR);
+      gy = Math.round(tagY);
+    }
     const pop = this.reducedMotion ? 1 : p < 0.15 ? 0.55 + (p / 0.15) * 0.45 : 1 + pulse * 0.14;
     const hc = this.highContrastTelegraph;
     ctx.save();

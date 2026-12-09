@@ -342,7 +342,7 @@ güçlü, gerisi ince/soluk ve efekt üstü kenar geçişinde yeniden çizilmez;
 iyi olmalı"): sunucunun `heavyHitMult` ağırlığıyla aynı ölçü (`telegraphWeight`, `isHeavyTell` ve `HEAVY_TELL_TUNING` `shared/combat.ts`'te):
 uzun hazırlıklı yakın dövüş (Minotor, Kristal Dev, Kara Şövalye, Zincirli Dev…), nişanlı atış (Derin Nişancı) ve her boss telegrafı
 kalın çift kenarlı (iç kenar 2,5 px içeride), hazırlığın son %30'unda kenarı ve dolgusu hızlanan kırmızı-beyaz nabız atar (renk
-"inerken" açılmaz, nabız onun yerine), saldıranın başında küçük uyarı üçgeni (efekt üstü geçişte), vuruş anında şeklin 200 ms beyaz
+"inerken" açılmaz, nabız onun yerine), saldıranın başında küçük uyarı üçgeni (efekt üstü geçişte; yerel kahramanın ad etiketine binecekse etiketin yanına kayar, `HEAVY_GLYPH_TAG_CLEAR`), vuruş anında şeklin 200 ms beyaz
 parlaması (sabit havuz `HEAVY_FLASH_N` 8; geçişten türer: hazırlık → active ya da alan kaybolur; sersemleme ve denge kırılması parlamaz).
 Kısa sıyırma telegrafları tek ince kenar (0,9). Yer tehlikeleri (`ContentFx`) de son %30'da beyaz nabız atar ve inişte parlar; fitilli
 türler (blast, fire, brand, burrow) kendi görünümünde, halka parlamaz, sakin karede yalnız büyük daireler. Yüksek Kontrastlı Uyarılar'da
