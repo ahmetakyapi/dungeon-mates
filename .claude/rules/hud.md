@@ -321,3 +321,9 @@ sunucunun koşusunu hâlâ kullanır (`SPRINT_SPEED_MULT`). Haydut 3,0 → 2,7, 
 - Dükkânda Tezgâhı Yenile ve silah kartı fiyatındaki altın simgesi altın renginde (grimsi kalıyordu); kat geçişi filminin
   (`game/cinema/DescentFilm.ts`) duvar meşaleleri saplı, demir kaseli, eğilen iki katlı alevle (düz dikdörtgen + kubbeydi) (10 Ara 2026).
   Dükkân başsız tarayıcıda: rehber rotasını (`__dmRenderer.guide.routeX/Y`, `heroX/Y`) izleyen bir Playwright betiğiyle merdivene yürünür.
+
+**Arena modları** (`[training]` `[duel]`, 10 Ara 2026, sahibi: "training modu da ekleyelim…", "1v1 ve 2v2 modu da ekleyelim"): düelloda
+üst ortada skor (`arena/DuelHud.tsx` → `DuelScore`: iki takımın raunt boncukları, "Raunt N", halka süresi), ekranın ortasında geri sayım /
+"Dövüş!" / "{Takım} Rauntu Aldı" / "{Takım} Kazandı" afişi (`DuelBanner`, tıklamayı yutmaz), sağ sütunda yere seriliş akışı (`DuelSide`).
+Antrenmanda sağ sütunda panel düğmesi ve kukla sayaçları (`TrainingSide`; telefonda yalnız düğme), panel sağdan açılan çekmece
+(`TrainingPanel`: oyun durmaz, düğmeler fareyle odak almaz, Esc kapatır). Stiller `mode-ui.css` sonunda. Üst başlık arenada kat adı, perde ve canavar sayısı yazmaz ("Kukla Meydanı" / "Düello Arenası"; `FloorHeader`, kuklalar "5 Canavar" sayılıyordu).

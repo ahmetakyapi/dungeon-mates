@@ -8,7 +8,7 @@ import { ScreenAtmosphere } from '@/components/fx/ScreenAtmosphere';
 import { RunSummaryPanel } from '@/components/game/RunSummaryPanel';
 import { formatCount, formatDuration } from '@/lib/format';
 import type { GameModeId, RunSummary } from '../../../shared/types';
-import { DEFAULT_MODE, DIFFICULTIES, STORY_ENDING_MODES, HORDE_WAVES, defeatLine, epilogueFor, floorLore, floorProgress } from '../../../shared/types';
+import { DEFAULT_MODE, DIFFICULTIES, STORY_ENDING_MODES, HORDE_WAVES, defeatLine, epilogueFor, floorLore, floorProgress, isArenaMode, DUEL_TEAM_INFO } from '../../../shared/types';
 import { floorHeading } from '@/lib/floor-label';
 import { ModeTag } from './ModeTag';
 import { ModeResultPanel } from './ModeResultPanel';
@@ -121,7 +121,10 @@ export function GameOverScreen({
   onPlayAgain,
   onMainMenu,
 }: GameOverScreenProps) {
-  const isVictory = result === 'victory';
+  // [duel] Maç her zaman 'victory' fazıyla biter; sonuç yerel oyuncunun takımına göre.
+  const duelRes = runSummary?.modeResult?.kind === 'duel' ? runSummary.modeResult : null;
+  const duelTeam = duelRes ? duelRes.teams[localPlayerId] : undefined;
+  const isVictory = duelRes && duelTeam !== undefined ? duelTeam === duelRes.winner : result === 'victory';
   const accent = isVictory ? 'var(--gu-gold)' : 'var(--gu-danger-hi)';
   const primaryRef = useRef<HTMLButtonElement>(null);
 
@@ -144,6 +147,7 @@ export function GameOverScreen({
   const tier = runSummary ? DIFFICULTIES[runSummary.difficulty] : null;
   const floor = Math.max(1, stats.floorsCleared);
   const mode = runSummary?.mode ?? modeProp;
+  const arena = isArenaMode(mode); // [training] [duel] kat, rekor ve ödül yok
   const floorName = floorLore(floor).name;
   // Ten floors, five bosses, or no end at all (Sonsuz Derinlik shows the depth alone).
   const progress = floorProgress(mode, floor);
@@ -179,16 +183,22 @@ export function GameOverScreen({
         <header className="go-head flex flex-col items-center gap-3 text-center">
           <span className="go-head-icon"><Icon name={isVictory ? 'trophy' : 'skull'} size={44} color={accent} /></span>
           <h1 id="gameover-title" className="go-title gu-title gu-title--xl" style={{ color: accent, textShadow: isVictory ? '0 0 48px rgba(240, 192, 90, 0.35)' : '0 0 48px rgba(229, 72, 77, 0.3)' }}>
-            {isVictory ? 'Zafer Kazanıldı' : 'Bu Sefer Yenildin'}
+            {mode === 'training' ? 'Antrenman Bitti' : duelRes ? (isVictory ? 'Düelloyu Kazandın' : 'Düelloyu Kaybettin') : isVictory ? 'Zafer Kazanıldı' : 'Bu Sefer Yenildin'}
           </h1>
-          {isVictory && (
+          {isVictory && !arena && (
             <div className="flex gap-2" role="img" aria-label={`Üç yıldızdan ${starCount}`}>
               {[0, 1, 2].map((i) => (
                 <Icon key={i} name="star" size={26} color={i < starCount ? 'var(--gu-gold)' : '#3a3230'} />
               ))}
             </div>
           )}
-          {isVictory && storyEnding ? (
+          {arena ? (
+            <p className="go-lede gu-lede max-w-[60ch]">
+              {duelRes
+                ? `${DUEL_TEAM_INFO[duelRes.winner].name} maçı ${duelRes.scores[duelRes.winner]} – ${duelRes.scores[duelRes.winner === 0 ? 1 : 0]} aldı. Ödül ve sıralama yok, yalnız onur.`
+                : 'Kuklalar yerinde, sıradaki denemeyi bekliyor.'}
+            </p>
+          ) : isVictory && storyEnding ? (
             // The epilogue: line by line, the last one in gold (story-ui.css; still under reduced motion).
             <div className="st-epilogue st-serif text-[17px] italic leading-snug text-[color:var(--gu-parch)] sm:text-[19px]">
               {epilogueFor(isSolo).map((line, i) => (
@@ -208,12 +218,12 @@ export function GameOverScreen({
             {headerExtra}
             <Chip color="var(--gu-dim)"><Icon name="user" size={16} />{isSolo ? 'Tek Kişilik' : `${runSummary?.players.length ?? stats.partyStats?.length ?? 2} Oyuncu`}</Chip>
             {story && bestFloor > 0 && !newRecord && <Chip color="var(--gu-gold)"><Icon name="trophy" size={16} />Rekor Kat {bestFloor}</Chip>}
-            {isSolo && (
+            {isSolo && !arena && (
               <Chip color="var(--gu-danger-hi)"><Icon name="heart" size={16} />Kalan Can {soloDeathsRemaining} / {tier ? tier.soloLives : Math.max(2, soloDeathsRemaining)}</Chip>
             )}
             {stats.isMVP && !isSolo && <Chip color="var(--gu-gold)" solid><Icon name="crown" size={16} />Takımın Yıldızı</Chip>}
           </div>
-          {!isVictory && stats.defeatCause && (
+          {!isVictory && !arena && stats.defeatCause && (
             <p className="flex items-center gap-2 text-[15px] font-semibold text-[color:var(--gu-danger-hi)]">
               <Icon name="skull" size={18} />{stats.defeatCause}
             </p>
@@ -221,7 +231,7 @@ export function GameOverScreen({
         </header>
 
         {/* The run in five numbers */}
-        <motion.div {...rise(0)} className="go-tiles grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {!arena && <motion.div {...rise(0)} className="go-tiles grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {hordeResult ? (
             <Tile
               icon="swords"
@@ -249,7 +259,7 @@ export function GameOverScreen({
             color="#7fd6ff"
             className="max-sm:col-span-2 sm:max-lg:col-span-2"
           />
-        </motion.div>
+        </motion.div>}
 
         {/* [leaderboard] The rank row right under the numbers: on a phone it is on the first screen. */}
         {hasSummary && runSummary && <motion.div {...rise(1)}><RunLeaderboardResult summary={runSummary} /></motion.div>}

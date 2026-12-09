@@ -29,6 +29,7 @@ import {
   type PlayerInput, type PlayerRunStats, type SynergyId, type TeamGoalId, type TeamGoalState,
   type TeamVoteState, type TileType, type Vec2, type WeaponRarity,
 } from '../shared/types';
+import { isArenaMode } from '../shared/modes';
 
 
 const DEV_TEAM_VOTE = process.env.NODE_ENV !== 'production' && !!process.env.DM_TEAM_VOTE;
@@ -143,7 +144,8 @@ export class CoopDirector {
 
   /** 2+ kişi: takım sistemleri açık. */
   enabled(): boolean {
-    return this.host.players.size >= COOP_MIN_PARTY;
+    // [training] [duel] Arena modlarında takım sistemleri (hedef, kaldırma, ruh dönüşü, ganimet zarı) yok.
+    return this.host.players.size >= COOP_MIN_PARTY && !isArenaMode(this.host.getMode());
   }
 
   /** Yeni sefer. */
@@ -912,7 +914,7 @@ export class CoopDirector {
    * yerdekinin ilerlemesi yavaşça söner. Tek kişide kapalı.
    */
   updateRevives(): void {
-    if (this.host.isSolo()) return;
+    if (this.host.isSolo() || isArenaMode(this.host.getMode())) return; // [training] [duel]
     this.updateGhosts();
     const R2 = REVIVE_TUNING.radius * REVIVE_TUNING.radius;
     const count = this.reviveCount;

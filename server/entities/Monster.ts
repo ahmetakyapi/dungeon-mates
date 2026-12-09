@@ -339,6 +339,13 @@ export class Monster implements MonsterContext {
   public abilityTargetId: string | null = null;
   /** Underground or in the air: not drawn, not hittable. */
   public hidden = false;
+  /** [training] [duel] Ölmez gövde (Antrenman kuklası, düello vekili): can 1'in altına inmez. */
+  public unkillable = false;
+  /**
+   * [duel] Düello vekili: bu kaynağın vuruşu geçmez mi (kendi takımı)? Kaynaklı her isabet
+   * (mermi, yetenek, tılsım) takımdaşının vekiline 0 vurur — can çalma ve sayaç da işlemez.
+   */
+  public pvpGuard: ((sourceId: string) => boolean) | null = null;
   /** Support types: the ally they are feeding or warding (ContentDirector). */
   public supportTarget: SupportTarget | null = null;
   public tetherPlayerId: string | null = null;
@@ -1767,6 +1774,7 @@ export class Monster implements MonsterContext {
     this.lastBlocked = false;
     this.lastAbsorbed = false;
     if (!this.state.alive) return 0;
+    if (this.pvpGuard && sourceId !== undefined && this.pvpGuard(sourceId)) return 0; // [duel]
 
     // Wraith is invulnerable while phased; a sealed boss room cannot be hit from outside.
     if (this.isPhased() || this.sealed) return 0;
@@ -1910,6 +1918,7 @@ export class Monster implements MonsterContext {
       : MON_HITSTOP_NORMAL_TICKS;
     if (hitStop > this.state.hitStopTicks) this.state.hitStopTicks = hitStop;
 
+    if (this.unkillable && this.state.hp < 1) this.state.hp = 1; // [training] [duel]
     if (this.state.hp <= 0) {
       this.state.hp = 0;
       this.state.alive = false;

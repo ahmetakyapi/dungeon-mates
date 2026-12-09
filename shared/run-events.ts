@@ -19,6 +19,7 @@
 
 import type { GameModeId } from './modes';
 import type { TimeRushBonusReason } from './time-rush';
+import type { DuelTeam, DuelPlayerStats } from './duel';
 import type { CurseLoadout } from './curses';
 
 // ---------- Kat olayları ----------
@@ -231,7 +232,10 @@ export type RunEventsState = {
 export type ModeResult =
   | { kind: 'horde'; waves: number; wavesCleared: number; timeSec: number; kills: number; won: boolean }
   | { kind: 'timerush'; timeMs: number; splitsMs: number[]; remainingMs: number; timedOut: boolean }
-  | { kind: 'cursed'; heat: number; curses: CurseLoadout };
+  | { kind: 'cursed'; heat: number; curses: CurseLoadout }
+  // [duel] Maç sonucu: skor, kazanan takım, oyuncuların takımları ve sayaçları.
+  | { kind: 'duel'; format: 1 | 2; scores: [number, number]; winner: DuelTeam; rounds: number;
+      teams: Record<string, DuelTeam>; stats: Record<string, DuelPlayerStats> };
 
 // ---------- Olay bildirimi ----------
 

@@ -43,6 +43,8 @@ import type { RunEventPayload } from './run-events';
 import type { StateFrame } from './state-frame';
 import type { CoopAction } from './coop';
 import type { FloorNotePayload, FloorPathId, PathOfferPayload } from './floors';
+import type { TrainingAction } from './training';
+import type { DuelTeam } from './duel';
 
 // Rich damage event metadata — broadcast per hit for premium feedback
 export type DamageEventMeta = {
@@ -116,6 +118,10 @@ export type ClientEvents = {
   'chat:send': (data: { text: string }) => void;
   /** Takım olayı (shared/coop.ts): işaret, söz, zar, oy, altın bağışı. Sunucu doğrular ve sınırlar. */
   'coop:action': (data: CoopAction) => void;
+  /** [training] Antrenman paneli: sınıf, seviye, tılsım, silah, kukla (shared/training.ts). Yalnız o modda. */
+  'training:action': (data: TrainingAction) => void;
+  /** [duel] Düello öncesi takım seçimi (lobi / sınıf seçimi). */
+  'duel:set_team': (data: { team: DuelTeam }) => void;
 };
 
 // Server → Client
@@ -130,7 +136,7 @@ export type ServerEvents = {
   /** [resume] Sunucu yeni sürüme geçiyor: istemci kopunca kaydıyla geri döner. */
   'server:restarting': () => void;
   /** Room settings: tier, mode and who may change them. */
-  'room:difficulty': (data: { difficulty: DifficultyId; hostId: string; mode: GameModeId; curses?: CurseLoadout }) => void;
+  'room:difficulty': (data: { difficulty: DifficultyId; hostId: string; mode: GameModeId; curses?: CurseLoadout; duelTeams?: Record<string, DuelTeam> }) => void;
   /** Sefer içi olay ve mod anı: afiş, bildirim ve ses için (shared/run-events.ts). */
   'game:run_event': (data: RunEventPayload) => void;
   /** Kat keşfi bildirimi: sayfa, gizli kasa, hedef, perde odası (shared/floors.ts). */

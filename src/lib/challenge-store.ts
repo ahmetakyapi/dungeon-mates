@@ -13,6 +13,7 @@
 
 import { useSyncExternalStore } from 'react';
 import type { RunProgress, RunSummary } from '../../shared/types';
+import { isArenaMode } from '../../shared/types';
 import {
   applyRun, createInitialState, normalizeChallengeState, rollPeriods, selectTitle, swapChallenge,
   type ApplyRunResult, type ChallengeScope, type ChallengeState, type TitleId,
@@ -121,6 +122,7 @@ function settlePending(now: Date, force: boolean): void {
 }
 
 function commitRun(summary: RunSummary, playerId: string, now: Date): ApplyRunResult | null {
+  if (isArenaMode(summary.mode)) return null; // [training] [duel] mücadele ilerlemesi yok
   const state = cache ?? loadChallenges(now);
   let result: ApplyRunResult;
   try {

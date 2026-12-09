@@ -116,6 +116,15 @@ export type BotWorld = {
   pingFocus?: () => string | null;
   /** Güç Küreleri on the floor (server/PowerUpDirector.ts). */
   powerOrbs?: () => Iterable<PowerOrbState>;
+  /**
+   * [duel] Düello: bu canavar (karşı takımın vekili) bu botun hedefi mi? Varken uzaklık
+   * süzgeci yok (arena tek salon), kendi takımının vekili hiç sayılmaz.
+   */
+  foe?: (bot: Player, m: Monster) => boolean;
+  /** [duel] Aynı takım mı? Lider, şifa ve kaldırma yalnız takımdaşa. */
+  sameSide?: (a: Player, b: Player) => boolean;
+  /** [duel] Güvenli halka (dışı yakar); yoksa null. */
+  safeRing?: () => { x: number; y: number; r: number } | null;
 };
 
 const MAX_THREATS = 48;
@@ -317,6 +326,9 @@ export class BotController {
       this.doing = 'evade';
     } else if (tile === 'lava' && this.leaveLava(w)) {
       this.doing = 'leave-lava';
+    } else if (this.leaveRing(w)) {
+      this.doing = 'leave-lava'; // [duel] halkanın dışı yakar: içeri
+
     } else if (this.leaveClosedRoom(w)) {
       this.doing = 'puzzle'; // knocked or pushed into a fight no human opened: back out
     } else if (this.reviveAlly(w, input)) {
@@ -343,6 +355,19 @@ export class BotController {
     this.applyMove(w, input);
   }
 
+  /** [duel] Daralan halkanın kenarına bir karodan yakınsa merkeze yürür. */
+  private leaveRing(w: BotWorld): boolean {
+    const ring = w.safeRing?.();
+    if (!ring) return false;
+    const st = this.player.state;
+    const dx = st.position.x - ring.x;
+    const dy = st.position.y - ring.y;
+    const edge = Math.max(0.5, ring.r - 1.2);
+    if (dx * dx + dy * dy <= edge * edge) return false;
+    this.moveTo(w, ring.x, ring.y, Math.max(0.5, ring.r * 0.4));
+    return true;
+  }
+
   // ===========================================================================
   // Perception
   // ===========================================================================
@@ -358,6 +383,7 @@ export class BotController {
     let leaderAlive = false;
     for (const p of w.players.values()) {
       if (p.state.isBot || p.away) continue;
+      if (w.sameSide && !w.sameSide(this.player, p)) continue; // [duel] rakibin peşine takılmaz
       const dx = p.state.position.x - px;
       const dy = p.state.position.y - py;
       // Sticky: do not flip between two humans standing about as far away.
@@ -394,7 +420,9 @@ export class BotController {
       const dx = ms.position.x - px;
       const dy = ms.position.y - py;
       const d2 = dx * dx + dy * dy;
-      if (d2 > 196) continue;
+      const duelFoe = w.foe ? w.foe(this.player, m) : false; // [duel]
+      if (w.foe && !duelFoe) continue;
+      if (d2 > 196 && !duelFoe) continue;
       // Something growling from inside a room the humans have not opened is not
       // the bots' fight (they could not get in to finish it anyway) unless it is
       // close enough to hurt, or has come out.
@@ -409,7 +437,7 @@ export class BotController {
       }
       const ldx = ms.position.x - lx;
       const ldy = ms.position.y - ly;
-      if (d2 > engageSq && ldx * ldx + ldy * ldy > engageSq) continue;
+      if (!duelFoe && d2 > engageSq && ldx * ldx + ldy * ldy > engageSq) continue;
       const d = Math.sqrt(d2);
       if (count < MAX_THREATS) {
         this.threats[count] = m;
@@ -436,6 +464,7 @@ export class BotController {
     let downedD: number = BOT_TUNING.reviveSeekRadius;
     for (const p of w.players.values()) {
       if (p === this.player) continue;
+      if (w.sameSide && !w.sameSide(this.player, p)) continue; // [duel]
       const dx = p.state.position.x - px;
       const dy = p.state.position.y - py;
       const d = Math.sqrt(dx * dx + dy * dy);

@@ -214,6 +214,34 @@ export class RelicEffects {
     return true;
   }
 
+  /** [training] Bir dereceyi geri al (1. derecedeyse tılsım gider). False: elinde yok. */
+  removeRelic(player: Player, id: RelicId): boolean {
+    const s = this.get(player);
+    const i = s.relics.findIndex((r) => r.id === id);
+    if (i < 0) return false;
+    if (s.relics[i].rank > 1) s.relics[i].rank -= 1;
+    else s.relics.splice(i, 1);
+    this.refresh(player);
+    return true;
+  }
+
+  /**
+   * [training] Kahraman sıfırdan kurulduktan sonra (`Player.resetHero`): seviye kartı sayacı ve
+   * bekleyen teklifler sıfırlanır, tılsımlar (`keepRelics` değilse) gider, build yeni kahramana
+   * baştan uygulanır (eski yüzde farkı sıfırlanmış `blessingMods`'a binmesin diye).
+   */
+  rebuild(player: Player, keepRelics: boolean): void {
+    const s = this.get(player);
+    if (!keepRelics) { s.relics = []; s.boons = {}; }
+    s.queue = [];
+    s.active = null;
+    s.levelPicks = 0;
+    s.applied = emptyPct();
+    s.evolution = null;
+    player.state.pendingTalentChoice = false;
+    this.refresh(player);
+  }
+
   /** Re-derive the build after relics, boons, weapon or proximity changed. */
   refresh(player: Player): void {
     const s = this.get(player);
@@ -333,6 +361,14 @@ export class RelicEffects {
       }
     }
     player.state.pendingTalentChoice = s.active !== null;
+  }
+
+  /** [duel] Bekleyen bütün teklifleri botun seçimiyle kapatır (düello başının seviye kartları: geri sayım 7 sn). */
+  autoResolve(player: Player): void {
+    const wasBot = player.state.isBot;
+    player.state.isBot = true;
+    this.activate(player);
+    player.state.isBot = wasBot;
   }
 
   /** Take one card of the active offer. */
@@ -693,7 +729,7 @@ export class RelicEffects {
       const next: Dynamic = { allies: 0, attackPct: 0, defense: 0, damageTaken: 0, crit: 0, regen: 0 };
       if (p.state.alive) {
         for (const q of players.values()) {
-          if (q === p || !q.state.alive) continue;
+          if (q === p || !q.state.alive || (this.host.allies && !this.host.allies(p.state.id, q.state.id))) continue; // [duel]
           const dx = q.state.position.x - p.state.position.x;
           const dy = q.state.position.y - p.state.position.y;
           if (dx * dx + dy * dy > r2) continue;

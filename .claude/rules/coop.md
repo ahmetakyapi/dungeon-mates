@@ -109,3 +109,7 @@ bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectile
   kilitlemez; botlar diğer taşa/kola geçer (`CoopDirector.botDuty`). Sefer sonu ödülleri `RunSummary.coop`
   (`computeTeamAwards`, sunucu sayaçları). İstemci `renderer/CoopFx.ts`, `components/game/coop/` (şerit, çark,
   özet), ses `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:coopsys`.
+
+**Düelloda botlar** (`[duel]`, 10 Ara 2026, sahibi: "düello modu falan da çok keyifli olmalı beraber oynayarak eğlenebilmeliyiz"):
+`BotWorld` düelloda `foe` (rakip kahramanların vekilleri, uzaklık sınırı yok), `sameSide` (lider ve müttefik yalnız kendi takımından)
+ve `safeRing` (halka dışındaysa merkeze yürür, lavdan kaçış gibi) alır. Boş yerleri `DuelDirector.onRunStart` doldurur. Ölçüm `check:duel`, `check:duelsim`.

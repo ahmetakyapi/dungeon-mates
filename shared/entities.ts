@@ -23,6 +23,8 @@ import type { PlayerPowers, PowerOrbState } from './powerups';
 import type { PuzzleLayout, PuzzleState } from './puzzles';
 import type { CoopState } from './coop';
 import type { FloorState } from './floors';
+import type { TrainingState } from './training';
+import type { DuelState } from './duel';
 
 // --- Enum'lar ---
 export type GamePhase = 'lobby' | 'class_select' | 'playing' | 'boss' | 'victory' | 'defeat' | 'game_over' | 'shopping';
@@ -210,6 +212,8 @@ export type MonsterState = {
   // --- İkinci içerik paketi: yalnızca ilgili tiplerde gönderilir ---
   /** Yerin altında / havada: çizilmez, vurulamaz (Gulyabani, Selvira'nın inişi). */
   hidden?: boolean;
+  /** [training] Antrenman kuklası: ölmez, sayaçları `GameState.training`'de. */
+  dummy?: boolean;
   /** Bağ kurduğu hedefin id'si (Kül Çırağı → canavar, Hiçlik Sülüğü → oyuncu). */
   tetherId?: string;
   /** Güçlendirme halkasının yarıçapı (Lanetli Kafatası). */
@@ -387,6 +391,10 @@ export type GameState = {
   coop?: CoopState;
   /** Kat keşfi: çatlaklar, sayfalar, perde odası, hedef, yol (shared/floors.ts). */
   floor?: FloorState;
+  /** [training] Antrenman: kukla sayaçları, ölümsüzlük (yalnız o modda). */
+  training?: TrainingState;
+  /** [duel] Düello: raunt, skor, takımlar, halka (yalnız o modlarda). */
+  duel?: DuelState;
 };
 
 // Player Input (her tick gönderilir)

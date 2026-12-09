@@ -49,3 +49,5 @@ export * from './codex';
 export * from './moves';
 export * from './powerups';
 export * from './aim';
+export * from './training';
+export * from './duel';

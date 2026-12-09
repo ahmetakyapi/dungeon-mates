@@ -526,6 +526,20 @@ io.on('connection', (socket) => {
     room.handleCoopAction(socket.id, data);
   });
 
+  // [training] Antrenman paneli (doğrulama GameRoom → sanitizeTrainingAction).
+  socket.on('training:action', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode) return;
+    rooms.get(currentRoomCode)?.handleTrainingAction(socket.id, data);
+  });
+
+  // [duel] Takım tercihi (lobi / sınıf seçimi).
+  socket.on('duel:set_team', (data) => {
+    if (!checkRateLimit(socket.id)) return;
+    if (!currentRoomCode || !data || typeof data !== 'object') return;
+    rooms.get(currentRoomCode)?.handleDuelTeam(socket.id, data.team);
+  });
+
   socket.on('disconnect', (reason) => {
     console.log(`[Socket] Disconnected: ${socket.id} (${reason})`);
 

@@ -299,6 +299,8 @@ export const PUZZLE_MODE_MULT: Readonly<Record<GameModeId, number>> = {
   horde: 0, timerush: 0.6, cursed: 1,
   // Derin Zindan: kısa ve sert; arada bir oda nefes aldırır.
   abyss: 0.6,
+  // [training] [duel] Tek arena: üretici çağrılmaz.
+  training: 0, duel1v1: 0, duel2v2: 0,
 };
 /**
  * Tema katına göre tür ağırlıkları. İlk katlar düşünmeye, sonrakiler

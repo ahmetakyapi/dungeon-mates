@@ -69,3 +69,7 @@ kaybı kat kat düzgün artar (ayar `BOSS_PARTY_PACE`); süre bantları orada da
 silinir ve ≥ 2,5× can kaybeder; boss'a sarılan savaşçı (4 kişi, 6/8/10. kat, `FIGHT_HUG_RUNS` 4, `FIGHT_HUG_FLOORS`) ilk 60 sn'de
 azami canının ≥ %75'i kadar hasar alır (Yakın Nabız) (`FIGHT_RUNS` 8, `FIGHT_LEVEL` / `FIGHT_RELICS` deneme için seviye/tılsım, `FIGHT_PRESSURE_FLOORS`, `FIGHT_FLOORS`, `FIGHT_PARTIES`, `FIGHT_SOLO_RUNS`, `FIGHT_SOLO_FLOORS`, `FIGHT_STILL_RUNS`, `FIGHT_VERBOSE`).
 Boss sayılarını değiştirince bunu da koş.
+
+**Arena modlarında tılsım** (`[training]` `[duel]`, 10 Ara 2026): `RelicEffects.removeRelic` (bir kademe geri), `rebuild` (sınıf
+değişince yığını yeniden kurar ya da siler), `autoResolve` (bekleyen seviye kartlarını bot gibi seçer: düello başı seviye 6).
+Düelloda dinamik müttefik süzgeci `host.allies` (aura, paylaşılan küre, şifa yalnız kendi takımına).

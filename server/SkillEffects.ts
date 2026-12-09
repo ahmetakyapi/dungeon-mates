@@ -64,6 +64,8 @@ export interface SkillHost {
   findPlayer(playerId: string): Player | undefined;
   /** Tek bir canavara hasar: çarpanlar, tehdit, can çalma, hasar yazısı, ölüm. */
   hitMonster(monsterId: string, monster: Monster, rawDamage: number, owner: Player | undefined, ownerId: string, opts: SkillHitOptions): void;
+  /** [duel] Aynı taraf mı? Düello dışında herkes dost. */
+  allies?(aId: string, bId: string): boolean;
   /** Bir oyuncuyu iyileştir ve yeşil sayıyı yayınla. */
   healPlayer(target: Player, amount: number, sourceId: string): void;
   /**

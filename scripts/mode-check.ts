@@ -124,7 +124,7 @@ function spawnProblems(room: GameRoom): number {
 // ---------------------------------------------------------------------------
 section('Mode data');
 {
-  check('nine modes, Sefer is the default', MODE_ORDER.length === 9 && DEFAULT_MODE === 'story' && MODE_ORDER.every((id) => !!GAME_MODES[id]?.name && !!GAME_MODES[id].rules));
+  check('twelve modes (nine runs + Antrenman, Düello 1v1/2v2), Sefer is the default', MODE_ORDER.length === 12 && DEFAULT_MODE === 'story' && MODE_ORDER.every((id) => !!GAME_MODES[id]?.name && !!GAME_MODES[id].rules));
   check('Derin Zindan: floors 16-20, boss on 17/18/20, final on 20, themes loop to 6-10',
     firstFloor('abyss') === 16 && nextFloor('abyss', 19) === 20 && nextFloor('abyss', 20) === null
     && isBossFloor('abyss', 17) && isBossFloor('abyss', 18) && isBossFloor('abyss', 20) && !isBossFloor('abyss', 16)

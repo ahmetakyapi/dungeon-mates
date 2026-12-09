@@ -32,12 +32,15 @@ import { ChatBox } from '@/components/game/ChatBox';
 import { Lobby } from '@/components/game/Lobby';
 import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
-import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, firstFloor, nextFloor, isBossFloor, MONSTER_STATS, type ActId } from '../../../shared/types';
+import { themeFloorOf, modeDef, dailyKey, isArenaMode, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, firstFloor, nextFloor, isBossFloor, MONSTER_STATS, type ActId } from '../../../shared/types';
 import { ActCard, BossFallBeat } from '@/components/game/StoryBeats';
 import { actFilmSeen, finalFilmSeen, markActFilmSeen, markFinalFilmSeen } from '@/lib/act-films';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
 import { BotControls } from '@/components/game/BotControls';
 import { ModePicker, ModeBadge } from '@/components/game/ModePicker';
+import { DuelBanner, DuelSide } from '@/components/game/arena/DuelHud'; // [duel]
+import { DuelTeamPicker } from '@/components/game/arena/DuelTeamPicker'; // [duel]
+import { TrainingSide, TrainingPanel } from '@/components/game/arena/TrainingHud'; // [training]
 import { EventBanner } from '@/components/game/hud/EventBanner';
 import { FloorNotes } from '@/components/game/hud/FloorNotes';
 import { PathChoice } from '@/components/game/floors/PathChoice';
@@ -257,7 +260,14 @@ function GamePage() {
     runProgress,
     setTitle,
     coopAction,
+    trainingAction, // [training]
+    duelTeams, // [duel]
+    setDuelTeam, // [duel]
   } = useGameSocket();
+  const [trainingOpen, setTrainingOpen] = useState(false); // [training]
+  const openTraining = useCallback(() => setTrainingOpen(true), []);
+  const closeTraining = useCallback(() => setTrainingOpen(false), []);
+  const toggleTraining = useCallback(() => setTrainingOpen((v) => !v), []);
 
   const [gameOverStats, setGameOverStats] = useState<{
     phase: 'victory' | 'defeat';
@@ -605,7 +615,7 @@ function GamePage() {
   const runMode = gameState?.mode ?? mode;
   useEffect(() => {
     if (phase === 'lobby' || phase === 'class_select') { lastActRef.current = 0; setPendingAct(null); setActCard(null); setActFilm(null); return; }
-    if (phase !== 'playing' || !storyFloor || runMode === 'bossrush' || runMode === 'horde') return;
+    if (phase !== 'playing' || !storyFloor || runMode === 'bossrush' || runMode === 'horde' || isArenaMode(runMode)) return; // [training] [duel] perde kartı yok
     const act = actForFloor(storyFloor).id;
     if (act === lastActRef.current) return;
     lastActRef.current = act;
@@ -664,6 +674,7 @@ function GamePage() {
   const BUILD_PICK_SAFE_TILES = 7;
   const threatNear = useMemo(() => {
     if (!gameState || !localPlayer) return false;
+    if (gameState.duel?.phase === 'fight') return true; // [duel] raunt sürerken kart şeridi çipte bekler
     const { x, y } = localPlayer.position;
     for (const id in gameState.monsters) {
       const m = gameState.monsters[id];
@@ -1196,16 +1207,19 @@ function GamePage() {
         // The day the server seeded the dungeon with; today's key until the summary arrives.
         dailySeed: (gameState?.mode ?? mode) === 'daily' ? (runSummary?.dailySeed ?? dailyKey()) : undefined,
       };
-      setEarnedShards(shardsForRun(record));
-      const nextMeta = recordRun(loadMeta(), record);
-      saveMeta(nextMeta);
-      setBestFloorEver(nextMeta.bestFloor);
+      // [training] [duel] Arena modları ödülsüz: kayıt, kadim altın, rekor yok.
+      if (!isArenaMode(record.mode)) {
+        setEarnedShards(shardsForRun(record));
+        const nextMeta = recordRun(loadMeta(), record);
+        saveMeta(nextMeta);
+        setBestFloorEver(nextMeta.bestFloor);
+      } else setEarnedShards(0);
     }
   }, [phase, gameState, playerId, difficulty, mode, runSummary]);
 
   // Kodeks: yalnız sunucunun sefer sayaçlarından (ara sayaçlar birleşir, bitiş bir kez işlenir).
   useEffect(() => { if (runProgress) noteCodexProgress(runProgress); }, [runProgress]);
-  useEffect(() => { if (runSummary) applyCodexRun(runSummary); }, [runSummary]);
+  useEffect(() => { if (runSummary && !isArenaMode(runSummary.mode)) applyCodexRun(runSummary); }, [runSummary]); // [training] [duel]
   // A summary that lands after the game-over snapshot still corrects kills and downs.
   useEffect(() => {
     if (!runSummary) return;
@@ -1621,7 +1635,7 @@ function GamePage() {
           difficulty={difficulty}
           onDifficultyChange={setDifficulty}
           difficultyLocked={!!modeDef(mode).fixedDifficulty}
-          rulesExtra={<ModePicker value={mode} canEdit={hostId === playerId} onChange={setMode} curses={curses} onCursesChange={setCurses} />}
+          rulesExtra={<><ModePicker value={mode} canEdit={hostId === playerId} onChange={setMode} curses={curses} onCursesChange={setCurses} />{playerId && <DuelTeamPicker mode={mode} players={playerList} playerId={playerId} teams={duelTeams} onPick={setDuelTeam} />}</>}
           headerExtra={<><ChallengesButton compact /><CodexButton compact /><RecordsLinks newTab /></>} // [leaderboard] RecordsLinks
           playersExtra={playerId ? <BotControls players={players} canEdit={hostId === playerId} onAdd={addBot} onRemove={removeBot} /> : undefined}
           minPlayers={MIN_PLAYERS_TO_START}
@@ -1748,10 +1762,18 @@ function GamePage() {
             </>
           ) : undefined}
           onEquipWeapon={equipWeapon}
-          sideExtra={gameState.coop && phase === 'boss' && isTouchDevice ? <CoopGoalSide gameState={gameState} /> : undefined}
+          sideExtra={gameState.training ? <TrainingSide gameState={gameState} onOpen={openTraining} onToggle={toggleTraining} /> // [training]
+            : gameState.duel ? <DuelSide gameState={gameState} /> // [duel]
+            : gameState.coop && phase === 'boss' && isTouchDevice ? <CoopGoalSide gameState={gameState} /> : undefined}
           topRightExtra={coopLive && isTouchDevice ? <PingButton onOpen={openPingWheel} small /> : undefined}
           onMapPing={gameState.coop ? handleMapPing : undefined}
         />
+      )}
+
+      {/* [duel] raunt afişi · [training] panel */}
+      {gameState?.duel && !gameOverStats && <DuelBanner gameState={gameState} localId={playerId} />}
+      {gameState?.training && localPlayer && !gameOverStats && (
+        <TrainingPanel open={trainingOpen} onClose={closeTraining} gameState={gameState} player={localPlayer} send={trainingAction} />
       )}
 
       {/* Co-op ping / emote wheel (G, middle click, touch button) */}

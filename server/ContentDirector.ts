@@ -43,6 +43,8 @@ import {
 } from '../shared/types';
 
 export interface ContentHost {
+  /** [duel] Aynı taraf mı? (Güç Küresi paylaşımı) */
+  allies?(aId: string, bId: string): boolean;
   readonly monsters: Map<string, Monster>;
   readonly players: Map<string, Player>;
   getTiles(): TileType[][];
@@ -114,6 +116,7 @@ export class ContentDirector {
       players: host.players,
       monsters: host.monsters,
       lootItems: () => host.lootItems(),
+      allies: host.allies ? (a, b) => host.allies?.(a, b) ?? true : undefined, // [duel]
     });
   }
 

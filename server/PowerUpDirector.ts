@@ -26,6 +26,8 @@ export interface PowerUpHost {
   readonly monsters: Map<string, Monster>;
   /** Yerdeki ganimet — Mıknatıs altını çeker. */
   lootItems(): Map<string, LootState> | undefined;
+  /** [duel] Aynı taraf mı? Küre yalnız takımdaşla paylaşılır (yoksa herkes dost). */
+  allies?(aId: string, bId: string): boolean;
 }
 
 export class PowerUpDirector {
@@ -125,6 +127,7 @@ export class PowerUpDirector {
     const sr2 = POWER_TUNING.shareRadius * POWER_TUNING.shareRadius;
     for (const other of this.host.players.values()) {
       if (other === p || !other.state.alive) continue;
+      if (this.host.allies && !this.host.allies(p.state.id, other.state.id)) continue; // [duel]
       const dx = other.state.position.x - orb.x;
       const dy = other.state.position.y - orb.y;
       if (dx * dx + dy * dy <= sr2) this.grant(other, orb.kind, share);

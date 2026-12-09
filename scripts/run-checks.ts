@@ -55,10 +55,13 @@ const JOBS: Job[] = [
   { name: 'camera', tier: 'fast', cmd: tsx('camera-check.ts'), note: 'kamera çerçevesi, kalite kademesi' },
   { name: 'shop', tier: 'fast', cmd: tsx('shop-check.ts'), note: 'dükkân' },
   { name: 'keybind', tier: 'fast', cmd: tsx('keybind-check.ts'), note: 'tuş atamaları, klavye düzenleri' },
+  { name: 'training', tier: 'fast', cmd: tsx('training-check.ts'), note: 'Antrenman: kuklalar, panel' },
+  { name: 'duel', tier: 'fast', cmd: tsx('duel-check.ts'), note: 'Düello: raunt, PvP hasar yolu, halka' },
   { name: 'docs', tier: 'fast', cmd: tsx('docs-check.ts'), note: 'CLAUDE.md / kurallar / skill atıfları koda uyuyor' },
   // Yavaş benzetimler: dengeye dokununca ve yayından önce.
   { name: 'bots', tier: 'slow', cmd: tsx('bot-check.ts'), note: 'bot yoldaşlar + denge koşuları' },
   { name: 'bossfight', tier: 'slow', cmd: tsx('bossfight-sim.ts'), note: 'gerçek GameRoom boss dövüşleri' },
+  { name: 'duelsim', tier: 'slow', cmd: tsx('duel-sim.ts'), note: 'düello sınıf dengesi (bot-bot)' },
   { name: 'power', tier: 'slow', cmd: tsx('power-curve.ts'), note: 'güç eğrisi, tılsım/build dengesi' },
   // Çalışan sunucu ister; check:live sunucuyu kendisi açar.
   { name: 'smoke', tier: 'live', cmd: tsx('smoke.mjs'), note: 'tek kişilik gerçek sefer (60 sn)' },

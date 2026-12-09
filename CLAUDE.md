@@ -61,7 +61,7 @@ npm run build          # Next production build
 npm run build:server   # tsc -p tsconfig.server.json → dist/server
 npm run start:server   # node dist/server/index.js
 npm run check          # hızlı denetim: tip + ölü kod + belgeler + bütün sunucusuz denetimler (paralel, ~30 sn)
-npm run check:full     # + yavaş benzetimler: bots, bossfight, power (~1 dk)
+npm run check:full     # + yavaş benzetimler: bots, bossfight, duelsim, power (~1 dk)
 npm run check:live     # kendi sunucusunu açıp uçtan uca smoke + co-op (~2 dk)
 npm run check -- maps boss   # yalnız adı verilenler; tek betik: npm run check:<ad>
 ```
@@ -79,8 +79,8 @@ katta/modda açmak için `DM_*` değişkenleri: `.claude/rules/dev-env.md`.
 | Yayından önce | `npm run check:full` + `npm run build` + tarayıcıda deneme (masaüstü + telefon) → `release` skill'i |
 
 Denetimler: `audio · boss · bossfight · bots · camera · challenges · classes · combo · content · coopsys · core · crowd ·
-dead · decals · docs · enemies · events · floors · frames · hazards · keybind · leaderboard · lobby · maps · modes ·
-modifiers · power · puzzles · resume · revive · shop · weapons` (+ canlı `smoke`, `coop`; tip `types`). Hepsi aynı biçimde yazar
+dead · decals · docs · duel · duelsim · enemies · events · floors · frames · hazards · keybind · leaderboard · lobby · maps · modes ·
+modifiers · power · puzzles · resume · revive · shop · training · weapons` (+ canlı `smoke`, `coop`; tip `types`). Hepsi aynı biçimde yazar
 (`ok` / `FAIL` satırları, son satır `PASS <ad> — N denetim`), `Math.random` tohumludur. Betik yazma
 sözleşmesi: `.claude/rules/testing.md`. Bant geçmiyorsa bandı değil sayıyı düzelt (`balance-change`).
 

@@ -26,14 +26,20 @@
 //                               döner), üç boss (Miran, Kael,
 //                               Karanmir) "hiçlik" düzeninde: ilk fazı atlar, hiçlik
 //                               çatlakları açar, fazları hızlıdır. Seviye 10 ile başla.
+//   training Antrenman        : tek meydanda kuklalar; sınıf, seviye, tılsım, silah anında
+//                               değişir (shared/training.ts). Ödül, sıralama, mücadele yok.
+//   duel1v1  Düello 1v1       : kapalı arenada oyuncu oyuncuya; üç raunt alan kazanır,
+//   duel2v2  Düello 2v2         küçülen halka, güç küreleri, boş yere bot (shared/duel.ts).
 // ==========================================
 
 import type { DifficultyId } from './difficulty';
 import { HORDE_WAVES, HORDE_ELITE_EVERY, HORDE_BOSS_EVERY } from './horde';
 import { TIMERUSH_FLOORS, TIMERUSH_START_SEC } from './time-rush';
 import { CURSE_REWARD_PER_HEAT } from './curses';
+import { DUEL_TUNING } from './duel';
 
-export type GameModeId = 'story' | 'endless' | 'bossrush' | 'horde' | 'timerush' | 'cursed' | 'daily' | 'weekly' | 'abyss';
+export type GameModeId = 'story' | 'endless' | 'bossrush' | 'horde' | 'timerush' | 'cursed' | 'daily' | 'weekly' | 'abyss'
+  | 'training' | 'duel1v1' | 'duel2v2';
 
 export type GameModeDef = {
   id: GameModeId;
@@ -142,9 +148,36 @@ export const GAME_MODES: Record<GameModeId, GameModeDef> = {
     rules: `${STORY_FLOORS} kat · ${WEEKLY_MUTATOR_COUNT} sabit mutatör · haftaya bağlı harita · zorluk sabit`,
     fixedDifficulty: WEEKLY_DIFFICULTY,
   },
+  // [training] 10 Ara 2026, sahibi: "training modu da ekleyelim kuklaya vuralım karakterleri tanıyabilelim"
+  training: {
+    id: 'training', name: 'Antrenman', color: '#94a3b8',
+    description: 'Kuklaya vur, sınıfları tanı. Yetenek, kombo, tılsım ve silahları dilediğince dene.',
+    rules: 'Ödül yok · sıralama yok · sınıf, seviye, tılsım ve silah anında değişir',
+  },
+  // [duel] 10 Ara 2026, sahibi: "bir de 1v1 ve 2v2 modu da ekleyelim arena düello tarzında olsun"
+  duel1v1: {
+    id: 'duel1v1', name: 'Düello 1v1', color: '#f97316',
+    description: 'Kapalı arenada teke tek. Küreleri kap, halkadan kaç, rakibini yere ser.',
+    rules: `${DUEL_TUNING.roundsToWin} raunt alan kazanır · halka daralır · her raunt bir tılsım · boş yere bot`,
+  },
+  duel2v2: {
+    id: 'duel2v2', name: 'Düello 2v2', color: '#ef4444',
+    description: 'İkiye iki arena. Arkadaşınla omuz omuza, karşı takımı silen raundu alır.',
+    rules: `${DUEL_TUNING.roundsToWin} raunt alan kazanır · halka daralır · her raunt bir tılsım · boş yere bot`,
+  },
 } as const;
 
-export const MODE_ORDER: readonly GameModeId[] = ['story', 'endless', 'bossrush', 'horde', 'timerush', 'cursed', 'daily', 'weekly', 'abyss'];
+export const MODE_ORDER: readonly GameModeId[] = ['story', 'endless', 'bossrush', 'horde', 'timerush', 'cursed', 'daily', 'weekly', 'abyss', 'training', 'duel1v1', 'duel2v2'];
+
+/** [training] [duel] Tek arenada geçen, kat ilerleyişi olmayan modlar: sefer kuralları (oda, olay, takım hedefi) işlemez. */
+export const ARENA_MODES: ReadonlySet<GameModeId> = new Set<GameModeId>(['training', 'duel1v1', 'duel2v2']);
+export function isArenaMode(mode: GameModeId | undefined | null): boolean {
+  return !!mode && ARENA_MODES.has(mode);
+}
+/** [duel] Düello modunda takım başına oyuncu (1v1 → 1, 2v2 → 2); düello değilse 0. */
+export function duelTeamSize(mode: GameModeId | undefined | null): number {
+  return mode === 'duel1v1' ? 1 : mode === 'duel2v2' ? 2 : 0;
+}
 
 /** Hikâyeyi bitirmeden seçilemeyen modlar (ModePicker kilidi; sunucu da reddetmez, kilit yereldir). */
 export const POSTGAME_MODES: ReadonlySet<GameModeId> = new Set<GameModeId>(['abyss']);
@@ -185,8 +218,8 @@ export function firstFloor(mode: GameModeId): number {
 export function nextFloor(mode: GameModeId, floor: number): number | null {
   if (mode === 'endless') return floor + 1;
   if (mode === 'abyss') return floor < ABYSS_LAST_FLOOR ? floor + 1 : null;
-  // Kuşatma tek meydandır: kat ilerlemesi yok, sefer dalgalarla biter.
-  if (mode === 'horde') return null;
+  // Kuşatma tek meydandır: kat ilerlemesi yok, sefer dalgalarla biter. Antrenman ve Düello da tek arena.
+  if (mode === 'horde' || isArenaMode(mode)) return null;
   if (mode === 'timerush') return floor < TIMERUSH_FLOORS ? floor + 1 : null;
   if (mode === 'bossrush') {
     const i = BOSS_RUSH_FLOORS.indexOf(floor);
@@ -202,7 +235,7 @@ export function isFinalFloor(mode: GameModeId, floor: number): boolean {
 
 export function isBossFloor(mode: GameModeId, floor: number): boolean {
   if (mode === 'bossrush') return true;
-  if (mode === 'horde') return false;
+  if (mode === 'horde' || isArenaMode(mode)) return false;
   if (mode === 'timerush') return floor === TIMERUSH_FLOORS;
   if (mode === 'abyss') return ABYSS_BOSS_FLOORS.includes(floor);
   if (floor <= STORY_FLOORS) return STORY_BOSS_FLOORS.includes(floor);
@@ -221,7 +254,7 @@ export function endlessAttackMult(floor: number, mode?: GameModeId): number {
 
 /** Bu katta kaç modifiye edici çekilir. */
 export function modifierCount(mode: GameModeId, floor: number): number {
-  if (mode === 'bossrush' || mode === 'horde' || mode === 'timerush') return 0;
+  if (mode === 'bossrush' || mode === 'horde' || mode === 'timerush' || isArenaMode(mode)) return 0;
   // Haftalık Sefer: kat başına çekiliş yok, haftanın sabit üçlüsü geçerli.
   if (mode === 'weekly') return 0;
   if (mode === 'abyss') return ABYSS_MODIFIERS;
@@ -244,6 +277,7 @@ export function floorLabel(mode: GameModeId, floor: number): string {
   if (mode === 'endless') return `Derinlik ${floor}`;
   if (mode === 'abyss') return `Derin Kat ${floor - ABYSS_FIRST_FLOOR + 1}/${ABYSS_LAST_FLOOR - ABYSS_FIRST_FLOOR + 1}`;
   if (mode === 'horde') return 'Kuşatma';
+  if (isArenaMode(mode)) return GAME_MODES[mode].name;
   if (mode === 'timerush') return `Kat ${floor}/${TIMERUSH_FLOORS}`;
   if (mode === 'bossrush') return `Boss ${Math.max(1, bossRushStage(floor))}/${BOSS_RUSH_FLOORS.length}`;
   return `Kat ${floor}/${STORY_FLOORS}`;
@@ -252,7 +286,7 @@ export function floorLabel(mode: GameModeId, floor: number): string {
 /** İlerleme noktaları: kaç adım var, kaçıncısındayız (sonsuzda turun içindeki kat). */
 export function floorProgress(mode: GameModeId, floor: number): { step: number; total: number } {
   if (mode === 'bossrush') return { step: Math.max(1, bossRushStage(floor)), total: BOSS_RUSH_FLOORS.length };
-  if (mode === 'horde') return { step: 1, total: 1 };
+  if (mode === 'horde' || isArenaMode(mode)) return { step: 1, total: 1 };
   if (mode === 'abyss') {
     return { step: Math.max(1, floor - ABYSS_FIRST_FLOOR + 1), total: ABYSS_LAST_FLOOR - ABYSS_FIRST_FLOOR + 1 };
   }

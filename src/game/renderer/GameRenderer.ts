@@ -53,6 +53,7 @@ import { WEAPON_FAMILY } from './HeroWeapons';
 import { resolveWeapon, MELEE_WEAPON_KINDS, WEAPON_TUNING, MELEE_SLASH_RADIUS, MELEE_SPAWN_OFFSET, MONSTER_RADIUS_BASE } from '../../../shared/types';
 import { renderDangerEdges } from './ContentFx';
 import { renderPowerOrbs, renderPowerAuras } from './PowerFx';
+import { renderArenaGround } from './ArenaFx'; // [training] [duel]
 import { drawLockReticle } from './LockFx';
 import { lockOn } from '../lockOn';
 
@@ -2355,6 +2356,7 @@ export class GameRenderer {
     this.renderLoot(ctx, lootArr, camX, camY);
     // 5a. Güç Küreleri on the ground (shared/powerups.ts).
     renderPowerOrbs(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
+    renderArenaGround(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame); // [training] [duel] halka, takım, kukla
 
     // 5b. Death shards: debris on the ground layer, under the living.
     this.fx.renderShards(ctx, camX, camY);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { GAME_MODES, MODE_ORDER, DIFFICULTIES, POSTGAME_MODES, STORY_FLOORS, BOSS_RUSH_FLOORS, dailyKey } from '../../../shared/types';
+import { GAME_MODES, MODE_ORDER, DIFFICULTIES, POSTGAME_MODES, STORY_FLOORS, BOSS_RUSH_FLOORS, dailyKey, isArenaMode } from '../../../shared/types';
 import type { CurseLoadout, GameModeId } from '../../../shared/types';
 import { loadMeta, type MetaState } from '@/lib/meta-progression';
 import { loadModeRecords, type ModeRecords } from '@/lib/mode-records';
@@ -35,7 +35,7 @@ function personalBest(meta: MetaState | null, mode: GameModeId, records: ModeRec
     return today.outcome === 'victory' ? 'Bugünün seferini tamamladın' : `Bugünkü en iyin: Kat ${today.floors}`;
   }
   if (mode === 'weekly') return 'Mutatörler ve en iyi sonucun Mücadeleler panelinde';
-  if (mode === 'abyss') return '';
+  if (mode === 'abyss' || isArenaMode(mode)) return ''; // [training] [duel] rekor yok
   return meta.bestFloor > 0 ? `En iyi kat: ${Math.min(10, meta.bestFloor)}/10` : '';
 }
 

@@ -30,6 +30,8 @@ import type {
   TitleId,
   CosmeticId,
   CoopAction,
+  TrainingAction,
+  DuelTeam,
 } from '../../shared/types';
 import { DEFAULT_DIFFICULTY, DEFAULT_MODE } from '../../shared/types';
 import { applyStateFrame } from '../../shared/state-frame';
@@ -170,6 +172,11 @@ type UseGameSocketReturn = {
   setTitle: (title: TitleId | null) => void;
   /** Takım olayı (shared/coop.ts): işaret, söz, zar, oy, bağış — sunucu doğrular. */
   coopAction: (action: CoopAction) => void;
+  /** [training] Antrenman paneli eylemi (sunucu doğrular). */
+  trainingAction: (action: TrainingAction) => void;
+  /** [duel] Lobide seçilen takımlar (oyuncu kimliği → takım). */
+  duelTeams: Record<string, DuelTeam>;
+  setDuelTeam: (team: DuelTeam) => void;
 };
 
 export function useGameSocket(): UseGameSocketReturn {
@@ -216,6 +223,7 @@ export function useGameSocket(): UseGameSocketReturn {
   const [hostId, setHostId] = useState('');
   const [mode, setModeState] = useState<GameModeId>(DEFAULT_MODE);
   const [curses, setCursesState] = useState<CurseLoadout>({});
+  const [duelTeams, setDuelTeams] = useState<Record<string, DuelTeam>>({}); // [duel]
   const [runEvents, setRunEvents] = useState<Array<RunEventPayload & { _id: number }>>([]);
   const runEventSeqRef = useRef(0);
   const [floorNotes, setFloorNotes] = useState<Array<FloorNotePayload & { _id: number }>>([]);
@@ -448,6 +456,7 @@ export function useGameSocket(): UseGameSocketReturn {
       setHostId(data.hostId);
       if (data.mode) setModeState(data.mode);
       if (data.curses) setCursesState(data.curses);
+      setDuelTeams(data.duelTeams ?? {}); // [duel]
     });
 
     socket.on('game:run_event', (data) => {
@@ -884,6 +893,14 @@ export function useGameSocket(): UseGameSocketReturn {
     socketRef.current?.emit('coop:action', action);
   }, []);
 
+  const trainingAction = useCallback((action: TrainingAction) => {
+    socketRef.current?.emit('training:action', action);
+  }, []);
+
+  const setDuelTeam = useCallback((team: DuelTeam) => {
+    socketRef.current?.emit('duel:set_team', { team });
+  }, []);
+
   const selectBlessing = useCallback((blessingId: BlessingId) => {
     socketRef.current?.emit('player:select_blessing', { blessingId });
   }, []);
@@ -981,5 +998,8 @@ export function useGameSocket(): UseGameSocketReturn {
     runProgress,
     setTitle,
     coopAction,
+    trainingAction,
+    duelTeams,
+    setDuelTeam,
   };
 }

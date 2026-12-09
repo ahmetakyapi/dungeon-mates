@@ -500,3 +500,6 @@ kademenin 2× karesi ~2,4×, düşük kademenin 1× karesi ~5× geriliyordu, sah
 Parlama (`renderBloom`) gerçek parlaklık süzgeci: kare kendisiyle iki kez çarpılır (x³) sonra gri; eski düz ×0,17 aydınlık zemini
 de taşıyıp her odaya süt gibi pus seriyordu.
 
+**Arena zemini** (`[training]` `[duel]`, `renderer/ArenaFx.ts`, 10 Ara 2026): düello halkası (daralırken dışı kırmızı örtü, kesik kenar),
+kahramanların altında takım elipsi, yere serilişte genişleyen halka, kuklanın altında durum renginde hedef halkası (zırhlıda çift).
+GameRenderer'da güç kürelerinden sonra tek satır kanca; durumdan türetilir, karede bellek ayırmaz.

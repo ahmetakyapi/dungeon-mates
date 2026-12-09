@@ -63,6 +63,7 @@ import {
   BLINK_MIN,
   SKILL_GEO,
 } from '../../shared/types';
+import { isCosmeticFor } from '../../shared/cosmetics';
 import { bodyHitsWall, moveBody } from '../../shared/movement';
 import { Projectile } from './Projectile';
 import { buildWeaponAttack } from '../WeaponEffects';
@@ -237,6 +238,8 @@ export class Player {
   /** Development only (DM_GOD): hits leave at least 1 HP. The room tops HP up
    *  once per tick, but a tick's hits together could still exceed it (floor 10). */
   public devGod = false;
+  /** [duel] Can çalma çarpanı (düelloda PvP hasar çarpanıyla ölçeklenir; vuruş vekile tam düşer). */
+  public lifestealScale = 1;
   /** [coop] Son nefes ayarı — sefer başında zorluktan (shared/coop.ts → DOWN_TUNING). */
   public downTuning: DownTuning = DOWN_TUNING.normal;
   /** [coop] Bu kattaki düşüş sayısı: her düşüş kanamayı kısaltır. */
@@ -689,6 +692,70 @@ export class Player {
     this.recalculateStats();
     this.state.hp = this.state.maxHp;
     this.state.mana = this.state.maxMana;
+  }
+
+  /**
+   * [training] Antrenman: kahraman sıfırdan bu sınıfla kurulur (seviye 1, ustalıksız, silah
+   * sınıfın ilki). Kimlik, ad, yer, bot olması ve ölümsüzlük kalır; görünüm sınıf değişince düşer.
+   */
+  resetHero(cls: PlayerClass): void {
+    const { id, name, position, isBot, cosmetic, title, inputSeq } = this.state;
+    const keep = { isSolo: this.isSolo, soloMaxDeaths: this.soloMaxDeaths, devGod: this.devGod, downTuning: this.downTuning };
+    Object.assign(this, new Player(id, name, position));
+    Object.assign(this, keep);
+    this.state.isBot = isBot;
+    this.state.title = title;
+    this.state.inputSeq = inputSeq;
+    this.selectClass(cls);
+    this.state.cosmetic = isCosmeticFor(cosmetic, cls) ? cosmetic : undefined;
+  }
+
+  /** [training] [duel] Bütün bekleme süreleri biter (yetenek, ikinci yetenek, ulti, takla, saldırı). */
+  resetCooldowns(): void {
+    this.abilityCooldownTicks = 0;
+    this.skill2CooldownTicks = 0;
+    this.ultimateCooldownTicks = 0;
+    this.dodgeCooldownTicks = 0;
+    this.state.dodgeCooldownTicks = 0;
+    this.state.lastAttackTime = 0;
+  }
+
+  /**
+   * [duel] Raunt başı: verilen yerde ayağa kalkar, tam can ve mana, bekleme ve durumlar sıfır,
+   * kısa dokunulmazlık. Ruh / kanama izi kalmaz.
+   */
+  duelRespawn(pos: Vec2, immunityTicks: number): void {
+    this.state.alive = true;
+    this.ghost = false;
+    this.bleedTicks = 0;
+    this.reviveTicks = 0;
+    this.respawnTimer = 0;
+    this.state.hp = this.state.maxHp;
+    this.state.mana = this.state.maxMana;
+    this.state.position = { x: pos.x, y: pos.y };
+    this.spawnPosition = { x: pos.x, y: pos.y };
+    this.state.velocity.x = 0;
+    this.state.velocity.y = 0;
+    this.state.stunTicks = 0;
+    this.state.knockbackTicks = 0;
+    this.slowTicks = 0;
+    this.slowMultiplier = 1;
+    this.poisonTicks = 0;
+    this.barrierHp = 0;
+    this.barrierTicks = 0;
+    this.state.powers = undefined;
+    this.resetCooldowns();
+    this.immunityTicks = Math.max(this.immunityTicks, immunityTicks);
+  }
+
+  /** [duel] Raunt içinde düşen kahraman kaldırılamaz: soluk bir ruh gibi izler (sayaç yok). */
+  duelOut(): void {
+    this.bleedTicks = 0;
+    this.reviveTicks = 0;
+    this.respawnTimer = 0;
+    this.ghost = true;
+    this.state.velocity.x = 0;
+    this.state.velocity.y = 0;
   }
 
   setSpawnPosition(pos: Vec2): void {
@@ -2251,7 +2318,7 @@ export class Player {
   applyLifesteal(damageDealt: number): void {
     const lifesteal = this.talentBonuses.lifesteal + this.blessingMods.lifesteal;
     if (lifesteal > 0 && this.state.alive) {
-      const heal = Math.floor(damageDealt * lifesteal);
+      const heal = Math.floor(damageDealt * lifesteal * this.lifestealScale);
       if (heal > 0) {
         this.state.hp = Math.min(this.state.maxHp, this.state.hp + heal);
       }

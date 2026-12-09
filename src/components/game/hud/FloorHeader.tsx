@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DifficultyId, DungeonRoom, FloorModifier, GameModeId } from '../../../../shared/types';
-import { DEFAULT_MODE, difficultyDef, floorLabel, floorLore } from '../../../../shared/types';
+import { DEFAULT_MODE, difficultyDef, floorLabel, floorLore, isArenaMode } from '../../../../shared/types';
 import { actForFloor } from '../../../../shared/lore';
 import { descentTint } from '@/game/cinema/DescentFilm';
 import type { SkillIconName } from '@/game/ui/skillIcons';
@@ -88,7 +88,9 @@ export const FloorHeader = memo(function FloorHeader({
 }: FloorHeaderProps) {
   const tier = difficultyDef(difficulty);
   // floorLore also names the generated floors past 10 (Sonsuz Derinlik).
-  const name = floorLore(floor).name;
+  // [training] [duel] An arena is no floor of the descent: no floor name, no act, no monster count.
+  const arena = isArenaMode(mode);
+  const name = arena ? (mode === 'training' ? 'Kukla Meydanı' : 'Düello Arenası') : floorLore(floor).name;
   const label = floorLabel(mode, floor);
   const cleared = rooms.reduce((n, r) => n + (r.cleared ? 1 : 0), 0);
 
@@ -116,7 +118,7 @@ export const FloorHeader = memo(function FloorHeader({
     return () => { clearTimeout(look); clearTimeout(fold); mo?.disconnect(); };
   }, [floor]);
 
-  const status = isBoss ? 'Boss Savaşı' : monstersHere > 0 ? `${monstersHere} Canavar` : null;
+  const status = arena ? null : isBoss ? 'Boss Savaşı' : monstersHere > 0 ? `${monstersHere} Canavar` : null;
 
   return (
     <div className="gh-floor" data-intro={intro ?? undefined} style={{ '--act': descentTint(act.id - 1) } as CSSProperties}>
@@ -124,7 +126,7 @@ export const FloorHeader = memo(function FloorHeader({
       <div className="gh-floor-intro" aria-hidden={!intro}>
         <b>{name}</b>
         <i className="gh-floor-intro-rule" aria-hidden />
-        <span>{label}{mode !== 'bossrush' && mode !== 'horde' && <em className="gh-floor-intro-act"> · {act.roman} · {act.name}</em>}</span>
+        <span>{label}{mode !== 'bossrush' && mode !== 'horde' && !arena && <em className="gh-floor-intro-act"> · {act.roman} · {act.name}</em>}</span>
       </div>
 
       <div className="gh-floor-pill gh-frame">

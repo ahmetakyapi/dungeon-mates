@@ -100,3 +100,21 @@ bir kez yeniden dener). Botlar ve profilsizler satır almaz, kat geçilmemiş se
 `src/lib/leaderboard-cache.ts` ile 60 sn önbellek) ve `/profile/[id]` (`/profile` yerel profile yönlendirir; eski Türkçe yollar (liderlik, profil, künye) `next.config.js`'te kalıcı yönlenir); stiller
 `styles/records.css` (telefonda sekmeler kısa adla `BOARDS.short`, süzgeç seçenekleri alt satıra akar; `[rec-tabs]`, 10 Ara 2026: kayan şeritte "En Derin K…" ve "Kuşatma" kenarda kesikti), girişler `RecordsLinks` (lobi, oyun sonu) ve landing `HeroMenu`. Oyun sonu tablosu
 (`RunSummaryPanel`) herkesin satırını sunucu sayaçlarıyla gösterir. Değişiklikten sonra `npm run check:leaderboard`.
+
+**Antrenman ve Düello** (`[training]` `[duel]`, 10 Ara 2026, sahibi: "training modu da ekleyelim kuklaya vuralım karakterleri
+tanıyabilelim … yetenekleri komboları itemleri her şeyi oradan deneyebilelim", "bir de 1v1 ve 2v2 modu da ekleyelim arena düello
+tarzında olsun", "düello modu falan da çok keyifli olmalı beraber oynayarak eğlenebilmeliyiz"): `ARENA_MODES` / `isArenaMode`
+(`shared/modes.ts`) tek arenada geçer: olay, kat kuralı, kuyu, takım hedefi, kontrol noktası, `checkGameEnd`, `game:run_progress`,
+sıralama ve arşiv yok; istemci meta kaydı, kadim altın, Keşif Defteri ve mücadele ilerlemesi yazmaz (`GameClient`, `lib/challenge-store.ts`).
+**Antrenman** (`shared/training.ts`, `server/TrainingDirector.ts`): ölmeyen kuklalar (Gargoyl gövdesi, 1 canda durur, 3 sn vuruşsuz
+kalınca dolar; saniyede hasar, son isabet, zincir, en iyi; durağan / gezen / karşılık veren, zırhlı, üşümüş/yanan/zehirli), tek olay
+`training:action` (`sanitizeTrainingAction`): sınıf, seviye, tılsım ekle/kaldır, silah (başka sınıfınki sınıfı değiştirir), can/mana,
+bekleme, ölümsüzlük, kukla, canavar çağırma, temizleme. Düşen kahraman yerinde kalkar. Arayüz `src/components/game/arena/TrainingHud.tsx`
+(K ya da yan sütundaki düğme; K başka eyleme atanmışsa yalnız düğme). Denetim `check:training`.
+**Düello** (`shared/duel.ts`, `server/DuelDirector.ts`): 1v1 / 2v2, üç raunt alan kazanır; boş yerlere bot, takım seçimi lobide
+(`duel:set_team`, `DuelTeamPicker`). Her kahramanın görünmez, ölmez bir vekil canavarı var: bütün saldırı kodu canavar hedefler, vekile
+düşen hasar `redirect` ile rakip kahramana `damageMult × classTaken[sınıf]` olarak geçer (itme, sersemleme, yanma/zehir de); aynı
+takımın vekili o oyuncunun girdisi ve mermileri işlenirken gizlenir (`mask`). Şifa `healMult` ile küçülür (`settleHeals`). Raunt:
+geri sayım (girdi yok) → dövüş (18 sn sonra daralan halka, güç küreleri) → raunt sonu; her raunt herkese tılsım teklifi, maç başı
+seviye 6 (kartlar kendiliğinden). Sonuç `ModeResult` `kind: 'duel'` (`ModeResultPanel`, oyun sonu başlığı yerel takıma göre).
+`classTaken` bot-bot eşleşmeleriyle ölçüldü (`check:duelsim`: raunt 20-40 sn, her sınıf ~%50); insan oyunuyla yeniden bakılmalı.

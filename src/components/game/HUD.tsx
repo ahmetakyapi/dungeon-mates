@@ -14,6 +14,7 @@ import { WeaponInventory } from './hud/WeaponInventory';
 import { MoveHud } from './hud/MoveHud';
 import { FloorHeader } from './hud/FloorHeader';
 import { ModeHud } from './hud/ModeHud';
+import { DuelScore } from './arena/DuelHud';
 import { PowerHud } from './hud/PowerHud';
 import { LockChip } from './hud/LockChip';
 import { BossPhaseCard } from './hud/BossPhaseCard';
@@ -251,9 +252,12 @@ export function HUD({
   const mode = gameState.mode ?? DEFAULT_MODE;
   const rooms = gameState.dungeon.rooms;
 
+  const duelTeams = gameState.duel?.teams;
   const mates = useMemo(
-    () => Object.values(gameState.players).filter((p) => p.id !== player.id),
-    [gameState.players, player.id],
+    // [duel] Rakipler takım çerçevesinde değil (skor tablosu ve dünyadaki takım halkası onları gösterir).
+    () => Object.values(gameState.players).filter((p) => p.id !== player.id
+      && (!duelTeams || duelTeams[p.id] === duelTeams[player.id])),
+    [gameState.players, player.id, duelTeams],
   );
   const playerCount = mates.length + 1;
 
@@ -469,6 +473,7 @@ export function HUD({
         extra={<>{mode !== DEFAULT_MODE && <ModeTag mode={mode} />}{mode === 'cursed' && <ModeHud gameState={gameState} />}{headerExtra}</>}
       />
       {(gameState.horde || gameState.rush) && <ModeHud gameState={gameState} />}
+      {gameState.duel && <DuelScore gameState={gameState} localId={player.id} />}{/* [duel] */}
       {boss && <BossBar boss={boss} dialogue={bossDialogue?.dialogue} />}
       {/* Phase title in the top band, right under the boss bar: never over the heroes. */}
       {boss && <BossPhaseCard gameState={gameState} />}

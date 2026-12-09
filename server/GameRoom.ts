@@ -111,6 +111,9 @@ import {
   DEFAULT_MODE,
   isGameModeId,
   modeDef,
+  isArenaMode, // [training] [duel]
+  sanitizeTrainingAction, // [training]
+  type ModeResult, // [duel]
   themeFloorOf,
   firstFloor,
   nextFloor,
@@ -189,6 +192,8 @@ import { CoopDirector } from './CoopDirector';
 import { WellDirector } from './WellDirector';
 import { FloorDirector } from './FloorDirector';
 import { LootDirector } from './LootDirector'; // [loot]
+import { TrainingDirector } from './TrainingDirector'; // [training]
+import { DuelDirector } from './DuelDirector'; // [duel]
 import { isPuzzleKind, type PuzzleKind } from '../shared/puzzles';
 import { CLASS_COSMETICS, isCosmeticFor } from '../shared/cosmetics';
 import { archiveRun, runsAreRanked } from './RunArchive'; // [leaderboard]
@@ -426,6 +431,8 @@ export class GameRoom {
   private soloOrigin = false;
   /** [resume] Sefer imzası doğrulanamayan bir kayıttan kuruldu: liderliğe sayılmaz. */
   private resumedUnsigned = false;
+  /** [duel] Maç sonucu (endRun'dan önce DuelDirector yazar). */
+  private duelResult: ModeResult | undefined;
   /** Rooms a human has stood in this floor — bots follow in, they never open a fight themselves. */
   private readonly humanRooms: Set<number> = new Set();
   /** Tick each loot item was first seen: bots leave fresh drops to the humans. */
@@ -461,6 +468,10 @@ export class GameRoom {
   private readonly wells: WellDirector;
   /** [loot] Oto toplama, silahın kendiliğinden kuşanılması, envanter (server/LootDirector.ts). */
   private readonly lootDir: LootDirector;
+  /** [training] Antrenman: kuklalar, panel eylemleri (server/TrainingDirector.ts). */
+  private readonly training: TrainingDirector;
+  /** [duel] Düello 1v1 / 2v2: takımlar, raunt, PvP hasar yolu, halka (server/DuelDirector.ts). */
+  private readonly duel: DuelDirector;
 
   constructor(io: Server, roomCode: string, onEmpty: (code: string) => void) {
     this.io = io;
@@ -538,7 +549,9 @@ export class GameRoom {
       findPlayer: (playerId) => this.findPlayerById(playerId),
       hitMonster: (monsterId, monster, rawDamage, owner, ownerId, opts) =>
         this.skillHitMonster(monsterId, monster, rawDamage, owner, ownerId, opts),
+      allies: (a, b) => this.duel.allies(a, b), // [duel]
       healPlayer: (target, amount, sourceId) => {
+        if (!this.duel.allies(target.state.id, sourceId)) return; // [duel] rakibe şifa yok
         const prevHp = target.state.hp;
         target.state.hp = Math.min(target.state.maxHp, target.state.hp + amount);
         const healed = target.state.hp - prevHp;
@@ -605,6 +618,7 @@ export class GameRoom {
       difficulty: () => this.diff,
       healNumber: (monsterId, amount) => this.queueDamage(monsterId, amount, monsterId, { isHeal: true }),
       lootItems: () => this.loot,
+      allies: (a, b) => this.duel.allies(a, b), // [duel]
     });
     // --- Mod ve olay yönetmenleri (ModeDirector, EventDirector) ---
     const emitRunEvent = (e: RunEventPayload): void => {
@@ -788,6 +802,63 @@ export class GameRoom {
       offerRelicsToAll: () => this.relics.offerRelicsToAll('altar'),
       emit: (note) => this.io.to(this.roomCode).emit('game:floor_note', note),
     });
+    const announce = (text: string): void => {
+      this.io.to(this.roomCode).emit('chat:message', { playerId: 'system', name: 'Sistem', text });
+    };
+    // [training] Antrenman (server/TrainingDirector.ts).
+    this.training = new TrainingDirector({
+      players: this.players,
+      monsters: this.monsters,
+      getMode: () => this.mode,
+      getTick: () => this.tick,
+      getRooms: () => this.rooms,
+      spawnMonster: (type, pos, room) => this.createScaledMonster(type, pos, room),
+      safePoint: (room, pos) => this.safePoint(room, pos),
+      relics: this.relics,
+      grantLevel: (player, level) => this.grantLevel(player, level),
+      announce,
+    });
+    // [duel] Düello (server/DuelDirector.ts).
+    this.duel = new DuelDirector({
+      players: this.players,
+      monsters: this.monsters,
+      getMode: () => this.mode,
+      getTick: () => this.tick,
+      getRooms: () => this.rooms,
+      safePoint: (room, pos) => this.safePoint(room, pos),
+      relics: this.relics,
+      grantLevel: (player, level) => this.grantLevel(player, level),
+      addBot: () => this.addBot(this.hostId),
+      clearField: () => {
+        this.projectiles.clear();
+        this.skills.clear();
+        this.content.clear();
+        this.loot.clear();
+      },
+      dropOrb: (pos, kind) => this.content.powerups.drop(pos, kind),
+      pushDamage: (targetId, damage, sourceId, meta) => this.queueDamage(targetId, damage, sourceId, meta),
+      playerDied: (player) => this.handlePlayerDeath(player),
+      announce,
+      endRun: (result) => { this.duelResult = result; this.endRun('victory'); },
+    });
+  }
+
+  /** [training] Antrenman paneli: sınıf, seviye, tılsım, silah, kukla… (server/TrainingDirector.ts). */
+  handleTrainingAction(socketId: string, raw: unknown): boolean {
+    if (this.mode !== 'training' || (this.phase !== 'playing' && this.phase !== 'boss')) return false;
+    const action = sanitizeTrainingAction(raw);
+    const player = this.players.get(socketId);
+    if (!action || !player) return false;
+    return this.training.handleAction(player, action);
+  }
+
+  /** [duel] Lobide / sınıf seçiminde takım tercihi; maç başında takımlar bundan kurulur. */
+  handleDuelTeam(socketId: string, team: unknown): boolean {
+    if (this.phase !== 'lobby' && this.phase !== 'class_select') return false;
+    const player = this.players.get(socketId);
+    if (!player || !this.duel.setTeamPref(player.state.id, team)) return false;
+    this.broadcastDifficulty();
+    return true;
   }
 
   /** [coop] İstemcinin takım olayı (işaret, söz, zar, oy, bağış). */
@@ -1130,11 +1201,11 @@ export class GameRoom {
 
   /** Tell one socket (a joiner) the current difficulty and who the host is. */
   sendDifficulty(socket: Socket): void {
-    socket.emit('room:difficulty', { difficulty: this.difficulty, hostId: this.hostId, mode: this.mode, curses: this.modes.getCurses() });
+    socket.emit('room:difficulty', { difficulty: this.difficulty, hostId: this.hostId, mode: this.mode, curses: this.modes.getCurses(), duelTeams: this.duel.teamPrefs() }); // [duel]
   }
 
   private broadcastDifficulty(): void {
-    this.io.to(this.roomCode).emit('room:difficulty', { difficulty: this.difficulty, hostId: this.hostId, mode: this.mode, curses: this.modes.getCurses() });
+    this.io.to(this.roomCode).emit('room:difficulty', { difficulty: this.difficulty, hostId: this.hostId, mode: this.mode, curses: this.modes.getCurses(), duelTeams: this.duel.teamPrefs() }); // [duel]
   }
 
   getMode(): GameModeId {
@@ -2071,6 +2142,13 @@ export class GameRoom {
   }
 
   private startGame(): void {
+    this.duelResult = undefined; // [duel]
+    this.training.reset(); // [training]
+    this.duel.onRunStart(); // [duel] boş koltuğa bot, takımlar, başlangıç seviyesi
+    const duelOn = this.duel.active();
+    this.botWorld.foe = duelOn ? (bot, m) => this.duel.isFoe(bot, m) : undefined; // [duel] botlar karşı takımı avlar
+    this.botWorld.sameSide = duelOn ? (a, b) => this.duel.allies(a.state.id, b.state.id) : undefined;
+    this.botWorld.safeRing = duelOn ? () => this.duel.safeRing() : undefined;
     // Store player count at game start for scaling (bots are players)
     this.playerCount = this.players.size;
     this.assignBotClasses();
@@ -2134,9 +2212,9 @@ export class GameRoom {
       }
     }
 
-    this.emitCheckpoint(); // [resume]
+    if (!isArenaMode(this.mode)) this.emitCheckpoint(); // [resume] [training] [duel] meydan kaydedilmez
     this.generateFloor(this.currentFloor);
-    this.floors.onRunStart(); // Kat keşfi: Başlangıç Lütfu, Yalnız Kurt
+    if (!isArenaMode(this.mode)) this.floors.onRunStart(); // Kat keşfi: Başlangıç Lütfu, Yalnız Kurt
 
     this.setPhase('playing');
     this.startGameLoop();
@@ -2399,10 +2477,14 @@ export class GameRoom {
     // Generate dungeon for current floor (scaled by player count)
     const generator = new DungeonGenerator();
     const hasBoss = isBossFloor(this.mode, floor);
-    // Kuşatma: tek büyük meydan (ModeDirector kurar), üretici çalışmaz.
-    const dungeon = this.mode === 'horde'
+    // Kuşatma: tek büyük meydan (ModeDirector kurar), üretici çalışmaz. [training] [duel] Antrenman / düello salonu da öyle.
+    const arena = this.mode === 'horde' ? this.modes.buildHordeArena()
+      : this.training.active() ? this.training.buildArena()
+      : this.duel.active() ? this.duel.buildArena()
+      : null;
+    const dungeon = arena
       ? {
-        ...this.modes.buildHordeArena(), layout: 'gauntlet' as LayoutId,
+        ...arena, layout: 'gauntlet' as LayoutId,
         floorDifficulty: { hpMultiplier: FLOOR_CONFIG[1].hpMultiplier, attackMultiplier: FLOOR_CONFIG[1].attackMultiplier, hasBoss: false, floor },
       }
       : generator.generate(floor, this.playerCount, {
@@ -2488,6 +2570,11 @@ export class GameRoom {
     }
 
     this.modes.onFloorGenerated();
+    if (isArenaMode(this.mode)) { // [training] [duel] meydanda olay, takım odası, kat keşfi, kuyu yok
+      this.training.onFloorGenerated();
+      this.duel.onFloorGenerated();
+      return;
+    }
     this.events.onFloorGenerated(floor);
     this.coop.onFloorGenerated(); // [coop] takım odaları ve Takım Hedefi
     this.floors.onFloorGenerated(floor, objectivesBlockedBy(this.coop.currentGoalId())); // Kat keşfi: kasa, perde odası, sayfa, hedef (Takım Hedefiyle çakışmadan)
@@ -2946,19 +3033,22 @@ export class GameRoom {
       }
     }
 
+    this.duel.update(); // [duel] raunt akışı, halka, küreler; vekiller kahramanların üstüne
+    this.training.update(); // [training] kukla sayaçları, yürüyüş, ölümsüzlük
+
     // Build monster target list for auto-aim (reuse array, reference state directly)
-    const monsterTargets = this._monsterTargetsBuf;
+    const allTargets = this._monsterTargetsBuf;
     let mtIdx = 0;
     for (const m of this.monsters.values()) {
-      if (mtIdx < monsterTargets.length) {
-        monsterTargets[mtIdx].position = m.state.position;
-        monsterTargets[mtIdx].alive = m.state.alive && !m.hidden;
+      if (mtIdx < allTargets.length) {
+        allTargets[mtIdx].position = m.state.position;
+        allTargets[mtIdx].alive = m.state.alive && !m.hidden;
       } else {
-        monsterTargets.push({ position: m.state.position, alive: m.state.alive && !m.hidden });
+        allTargets.push({ position: m.state.position, alive: m.state.alive && !m.hidden });
       }
       mtIdx++;
     }
-    monsterTargets.length = mtIdx;
+    allTargets.length = mtIdx;
 
     // AI companions decide their inputs for this tick
     if (this.bots.size > 0) this.updateBots();
@@ -2967,6 +3057,10 @@ export class GameRoom {
     for (const [socketId, player] of this.players) {
       const input = this.playerInputs.get(socketId);
       if (!input) continue;
+      // [duel] Geri sayımda girdi donar; kendi takımının vekilleri bu kahramanın vuruşlarına kapalı, nişan karşı takımda.
+      if (this.duel.holdsInput()) { input.dx = 0; input.dy = 0; input.attack = false; input.ability = false; input.ultimate = false; input.skill2 = false; input.dodge = false; }
+      this.duel.mask(player.state.id);
+      const monsterTargets = this.duel.targetsFor(player, allTargets);
 
       const droughtActive = this.hasModifier('drought');
       const projectile = player.processInput(input, this.tiles, this.tick, monsterTargets, droughtActive);
@@ -3035,7 +3129,7 @@ export class GameRoom {
             case 'healing_wave': {
               // Heal all alive allies (including self) within radius
               for (const [, ally] of this.players) {
-                if (!ally.state.alive) continue;
+                if (!ally.state.alive || !this.duel.allies(ally.state.id, player.state.id)) continue; // [duel] rakibe şifa yok
                 const dx = ally.state.position.x - abilityResult.position.x;
                 const dy = ally.state.position.y - abilityResult.position.y;
                 const dist = Math.sqrt(dx * dx + dy * dy);
@@ -3121,7 +3215,7 @@ export class GameRoom {
             case 'divine_intervention': {
               // Heal all alive allies + grant immunity
               for (const [, ally] of this.players) {
-                if (!ally.state.alive) continue;
+                if (!ally.state.alive || !this.duel.allies(ally.state.id, player.state.id)) continue; // [duel] rakibe şifa yok
                 const prevHp = ally.state.hp;
                 ally.state.hp = Math.min(ally.state.maxHp, ally.state.hp + ultResult.healAmount);
                 const healed = ally.state.hp - prevHp;
@@ -3158,6 +3252,8 @@ export class GameRoom {
       // kahraman yeniden takla atıyordu.
       input.dodge = false;
     }
+    this.duel.unmask(); // [duel]
+    this.duel.pin(); // [duel] vekiller yürüyen kahramanların yeni yerinde
 
     // [spacing] Kahramanlar aynı karoya yığılmasın: yumuşak, bütçeli itme.
     separatePlayers(this.players.values(), this.tiles, this._spacingBuf);
@@ -3262,6 +3358,7 @@ export class GameRoom {
       if (!monster.state.alive) continue;
       // Kaçan Hazine Cücesi'ni EventDirector yürütür.
       if (this.events.isScripted(monster)) continue;
+      if (this.duel.isProxy(monster) || this.training.holdsAi(monster)) continue; // [duel] vekil düşünmez · [training] kukla kendi yürür
       // Activate on spawn-room occupancy OR proximity to any living player.
       // Room-only activation froze any monster that chased a player into a corridor
       // (corridors belong to no room), which made corridor-kiting strictly dominant.
@@ -3513,8 +3610,10 @@ export class GameRoom {
     this.content.update();
     // Mod kuralları (dalgalar, saat, lanetler) ve sefer olayları.
     this.modes.update();
-    this.events.update();
-    this.floors.update(); // Kat keşfi
+    if (!isArenaMode(this.mode)) { // [training] [duel] meydanda olay ve kat keşfi yok
+      this.events.update();
+      this.floors.update(); // Kat keşfi
+    }
     if (this.phase !== 'playing' && this.phase !== 'boss') {
       this.flushDamageBatch();
       this.broadcastState();
@@ -3535,6 +3634,7 @@ export class GameRoom {
 
       const owner = this.players.get(projectile.state.ownerId);
       const isPlayerProjectile = owner !== undefined;
+      if (owner) this.duel.mask(owner.state.id); // [duel] mermi kendi takımının vekilinden geçer
 
       if (isPlayerProjectile) {
         this.coop.onProjectileTick(projectile, owner); // [coop] dostun alanından geçen mermi
@@ -3728,6 +3828,7 @@ export class GameRoom {
       }
     }
 
+    this.duel.unmask(); // [duel]
     for (const projId of projectilesToRemove) {
       this.projectiles.delete(projId);
     }
@@ -3880,6 +3981,8 @@ export class GameRoom {
     this.io.to(this.roomCode).emit('game:player_died', {
       playerId: player.state.id,
     });
+    // [training] yerinde tam canla kalkar · [duel] raunt sonuna dek ruh; ceza, altın kaybı, takım sayacı yok.
+    if (this.training.onPlayerDeath(player) || this.duel.onPlayerDeath(player)) return;
     this.partyFacts.downs += 1;
     this.floorDowns += 1;
     this.coop.onPlayerDown(); // [coop] "Kimse Düşmesin" bozulur
@@ -4294,6 +4397,7 @@ export class GameRoom {
   }
 
   private checkGameEnd(): void {
+    if (isArenaMode(this.mode)) return; // [training] [duel] antrenman bitmez, düelloyu DuelDirector bitirir
     if (this.isSolo) {
       // Solo defeat: player has died 3 times total
       const soloPlayer = this.players.values().next().value ?? null;
@@ -4455,6 +4559,8 @@ export class GameRoom {
     sourceId: string,
     meta?: { isCrit?: boolean; isHeal?: boolean; damageType?: DamageType; kx?: number; ky?: number; shake?: number; label?: CombatLabel },
   ): void {
+    if (this.duel.redirect(targetId, damage, sourceId, meta)) return; // [duel] vekile düşen vuruş kahramana (PvP çarpanıyla) geçer
+    this.training.onDamage(targetId, damage, sourceId, !!meta?.isHeal); // [training] kukla sayaçları
     // Healing someone else, or healing through an ability (typed holy), counts
     // toward the healer's run statistics. Passive regen and pickups do not.
     if (meta?.isHeal && (sourceId !== targetId || meta.damageType === 'holy')) {
@@ -4567,9 +4673,9 @@ export class GameRoom {
       outcome,
       awards: computeRunAwards(players),
       coop: this.coop.summary(players), // [coop] takım ödülleri
-      ranked: runsAreRanked() && !this.resumedUnsigned, // [leaderboard] [resume]
+      ranked: runsAreRanked() && !this.resumedUnsigned && !isArenaMode(this.mode), // [leaderboard] [resume] [training] [duel]
     };
-    archiveRun(summary); // [leaderboard] GET /runs/:runId
+    if (!isArenaMode(this.mode)) archiveRun(summary); // [leaderboard] GET /runs/:runId
     this.io.to(this.roomCode).emit('game:run_summary', summary);
   }
 
@@ -4587,13 +4693,13 @@ export class GameRoom {
         ...this.partyFacts, bossKills: this.partyFacts.bossKills.slice(),
         ...this.modes.partyFacts(), ...this.events.partyFacts(), ...this.floors.partyFacts(),
       },
-      modeResult: this.modes.result(),
+      modeResult: this.duelResult ?? this.modes.result(), // [duel]
     };
   }
 
   /** The same counters mid-run, for the in-run challenge tracker. */
   private emitRunProgress(): void {
-    if (this.runSummarySent || !this.runId) return;
+    if (this.runSummarySent || !this.runId || isArenaMode(this.mode)) return; // [training] [duel] meydan sayaç tutmaz
     this.io.to(this.roomCode).emit('game:run_progress', this.buildRunProgress(this.buildRunStats()));
   }
 
@@ -4636,7 +4742,7 @@ export class GameRoom {
     for (const a of alive) {
       if (a.state.class !== 'warrior') continue;
       for (const b of alive) {
-        if (a === b) continue;
+        if (a === b || !this.duel.allies(a.state.id, b.state.id)) continue; // [duel]
         const dx = a.state.position.x - b.state.position.x;
         const dy = a.state.position.y - b.state.position.y;
         if (dx * dx + dy * dy <= nearSq) {
@@ -4650,7 +4756,7 @@ export class GameRoom {
       const radius = provider.getAuraRadius();
       const radSq = radius * radius;
       for (const target of alive) {
-        if (target === provider) continue;
+        if (target === provider || !this.duel.allies(target.state.id, provider.state.id)) continue; // [duel] aura rakibe değmez
         const dx = target.state.position.x - provider.state.position.x;
         const dy = target.state.position.y - provider.state.position.y;
         if (dx * dx + dy * dy > radSq) continue;
@@ -4752,7 +4858,7 @@ export class GameRoom {
   private getMonstersRecord(): Record<string, import('../shared/types').MonsterState> {
     const record: Record<string, import('../shared/types').MonsterState> = {};
     for (const [id, monster] of this.monsters) {
-      if (monster.state.alive) {
+      if (monster.state.alive && !this.duel.isProxy(monster)) { // [duel] vekil görünmez
         record[id] = monster.getState();
       }
     }
@@ -4824,6 +4930,8 @@ export class GameRoom {
       zones: this.skills.getZonesRecord(),
       dangers: this.content.getDangersRecord(),
       powerups: this.content.powerups.getRecord(), // [enemies] Güç Küreleri
+      training: this.training.state(), // [training]
+      duel: this.duel.state(), // [duel]
       puzzles: this.puzzles.getRecord(),
       dungeon: this._cachedDungeon,
       currentRoomId: this.currentRoomId,
