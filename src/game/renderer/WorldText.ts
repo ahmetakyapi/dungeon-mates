@@ -380,6 +380,7 @@ export class WorldText {
   private layout(ctx: CanvasRenderingContext2D, kx: number, ky: number, dpr: number): void {
     const n = this.n;
     this.placed = 0;
+    let localPill = -1;
     const gap = Math.round(2 * dpr);
     for (let i = 0; i < n; i++) {
       this.dy[i] = 0;
@@ -424,6 +425,7 @@ export class WorldText {
         continue;
       }
       this.lift(i, this.wOf[i], h, kx, ky, h + gap, 6);
+      if (this.flag[i] === 1) localPill = this.placed - 1;
     }
     // 2. Ground item names: merge an identical name on the same spot, else stack.
     for (let i = 0; i < n; i++) {
@@ -457,8 +459,15 @@ export class WorldText {
       const px = this.pxOf[i];
       const h = Math.round(px * 0.95);
       const w = this.wOf[i];
-      const l = this.x[i] * kx - w / 2;
+      let l = this.x[i] * kx - w / 2;
       const t0 = this.y[i] * ky - h / 2;
+      // [num-pill] Your own name stays readable: a number born on your pill steps
+      // aside, to the side its centre is on ("143" sat across "Ahmet").
+      if (localPill >= 0 && l < this.rR[localPill] && l + w > this.rL[localPill] && t0 < this.rB[localPill] && t0 + h > this.rT[localPill]) {
+        const pc = (this.rL[localPill] + this.rR[localPill]) / 2;
+        l = l + w / 2 >= pc ? this.rR[localPill] + gap : this.rL[localPill] - gap - w;
+        this.x[i] = (l + w / 2) / kx;
+      }
       let d = 0;
       for (let k = 0; k < 3; k++) {
         let hit = false;
