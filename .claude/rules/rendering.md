@@ -307,7 +307,8 @@ rengi aynı — sekiz üst üste şeridin her biri üç çizgiyle karmaşa gibi 
 (`CoopFx`) yalnız en genç uyumun, daha ince ve soluk: dört kişilik boss dövüşünde Çapraz Ateş birkaç vuruşta bir tetiklenip boss'un
 çevresinde telegraf gibi okunan kırmızı iç içe elipsler yığıyordu. Keşfedilmemiş alan opak ama zifiri değil: duvar zeminden bir ton açık,
 haritanın silueti seçilir, içindekiler görünmez; renk perdeye göre (`FOG_BY_ACT`, harita dışı `CLEAR_BY_ACT`: Yüzey koyu orman, Derinlikler koyu turkuaz,
-Ateşin Kalbi sıcak toprak). `[world-light]`: ekran ~%60 siyahtı, görülmüş ama görüş dışı örtü `FOG_SEEN_ALPHA` 92 (118'di), sis bulanıklığı `FOG_BLUR_TAP` 4
+Ateşin Kalbi sıcak toprak; `[fog-umber]`, 10 Ara 2026: Ateşin Kalbi'nde sis altı duvar tonu boşluktan çok açıktı, görülmemiş odaların
+duvar şeritleri aydınlık odanın çevresinde çamurlu kahverengi kutular gibi okunuyordu, adım öteki perdelere indirildi). `[world-light]`: ekran ~%60 siyahtı, görülmüş ama görüş dışı örtü `FOG_SEEN_ALPHA` 92 (118'di), sis bulanıklığı `FOG_BLUR_TAP` 4
 (bir karo; 3'tü), boss karartması 0,03 ve köşe kararması 0,08 / 0,06. Sunucu `VISION_RADIUS` aynı.
 **Oda ışığı** (`[room-light]`, 7 Ara 2026; "karanlık mantıklı mı"): keşfedilmemiş yer opak kalır (keşif oyunun parçası), ama
 kahramanın durduğu oda bütünüyle görünür: sis yeniden dökülürken kahramanın karosundan oda kutusu (+1 duvar) içinde yürünebilir

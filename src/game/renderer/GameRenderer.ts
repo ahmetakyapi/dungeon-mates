@@ -336,7 +336,9 @@ const CLEAR_BY_ACT: readonly string[] = ['rgb(22,38,32)', 'rgb(16,34,42)', 'rgb(
 const FOG_BY_ACT: ReadonlyArray<readonly number[]> = [
   [44, 66, 50, 30, 48, 38, 22, 38, 32],
   [34, 62, 66, 22, 44, 50, 16, 34, 42],
-  [70, 46, 40, 48, 32, 30, 36, 24, 24],
+  // [fog-umber] Wall 56,38,34 (was 70,46,40): the brighter umber wall bands of unseen rooms read as muddy
+  // brown boxes around the lit room; now the step over the void matches the other acts.
+  [56, 38, 34, 44, 30, 28, 36, 24, 24],
 ];
 /** [word-cap] Combat words ("Patlama!", "Yoruldu!") alive on one target at once. */
 const LABELS_PER_TARGET = 2;
