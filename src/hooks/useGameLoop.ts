@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import type { RefObject } from 'react';
 import type { AimSlot, GameState, PlayerClass, PlayerInput } from '../../shared/types';
 import { stateFeed } from '@/game/stateFeed';
+import { cycleLock, releaseLock, resolveLockAim, lockAim } from '@/game/lockOn';
+import { isBound } from '@/lib/keybind-store';
 
 /** What the touch buttons need to draw the class's own icons and the seconds left. */
 export type TouchSkillMeta = { cls: PlayerClass; skillSecs: number; skill2Secs: number };
@@ -319,8 +321,14 @@ export function useGameLoop({
         // [aim] The pointer and the held skill drive the preview (AimFx); the pointer's distance
         // in tiles goes to the server so throws land where the preview shows.
         const mouse = isTouch ? null : inputManager;
+        // [lock-on] Kilitliyken nişan hedefe döner (sunucu işaretçiye yakın düşmana kendisi oturur);
+        // alan yeteneği basılı tutulurken nişan farede kalır.
+        if (input && !(mouse && mouse.aimHeld) && resolveLockAim(stateFeed.state ?? gameStateRef.current, localPlayerId, time)) {
+          input.aimAngle = lockAim.angle;
+          input.aimDist = lockAim.dist;
+        }
         renderer.setAim(input?.aimAngle ?? null, mouse ? mouse.pointerFx : -1, mouse ? mouse.pointerFy : -1, mouse ? mouse.aimHeld : null);
-        if (input && input.aimAngle !== undefined) {
+        if (input && input.aimAngle !== undefined && input.aimDist === undefined) {
           const d = renderer.aimDistanceTiles();
           if (d >= 0) input.aimDist = d;
         }
@@ -367,8 +375,20 @@ export function useGameLoop({
 
     animFrameRef.current = requestAnimationFrame(loop);
 
+    // [lock-on] Kilitlen tuşu: boss, şampiyon, elit, sonra en yakın; yeniden basınca sıradaki.
+    const handleLockKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !isBound('lock', e.code)) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (document.documentElement.hasAttribute('data-dm-keycapture')) return;
+      cycleLock(stateFeed.state ?? gameStateRef.current, localPlayerId, performance.now());
+    };
+    window.addEventListener('keydown', handleLockKey);
+
     return () => {
       disposed = true;
+      window.removeEventListener('keydown', handleLockKey);
+      releaseLock(performance.now());
       cancelAnimationFrame(animFrameRef.current);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleOrientationChange);

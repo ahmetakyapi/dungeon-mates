@@ -445,8 +445,9 @@ export function drawMonsterMarks(
     ctx.fillRect(cx, top, 1, 3);
     ctx.fillRect(cx, top + 4, 1, 1);
   }
+  // [poise-hud] (10 Ara 2026, sahibi: "bossun altındaki can falan da tuhaf oldu"): the poise line at the
+  // feet read as a second, broken health bar; it lives under the HUD boss bar now (hud/Frames.tsx).
   if (m.exposed) drawBossExposed(ctx, m.exposed, sx, sy, size, frame);
-  else if (m.poise) drawPoiseBar(ctx, m.poise, sx, sy, size);
 }
 
 /**
@@ -475,19 +476,6 @@ function drawBossExposed(
     ctx.fillRect(x, y - 1, 1, 3);
     ctx.fillRect(x - 1, y, 3, 1);
   }
-}
-
-/** Denge çubuğu: boss'un ayağında ince bir çizgi; dolunca boss sendeler. */
-function drawPoiseBar(ctx: CanvasRenderingContext2D, poise: number, sx: number, sy: number, size: number): void {
-  const w = Math.max(8, Math.floor(size * 0.7));
-  const x = Math.floor(sx + (size - w) / 2);
-  const y = Math.floor(sy + size + 2);
-  ctx.globalAlpha = 0.7;
-  ctx.fillStyle = '#0b0b12';
-  ctx.fillRect(x - 1, y - 1, w + 2, 3);
-  ctx.fillStyle = poise > 0.75 ? '#fdba74' : '#fde68a';
-  ctx.fillRect(x, y, Math.max(1, Math.round(w * Math.min(1, poise))), 1);
-  ctx.globalAlpha = 1;
 }
 
 /**

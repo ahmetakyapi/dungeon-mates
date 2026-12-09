@@ -152,6 +152,9 @@ export const BossBar = memo(function BossBar({ boss, dialogue }: { boss: Monster
       <div className="gh-boss-head"><span className="gh-boss-name">{info.name}</span></div>
       <div className="gh-boss-bar">
         <HudBar value={boss.hp} max={boss.maxHp} height={12} ghost label={`${info.name} canı`} />
+        {/* [poise-hud] Denge: boss'un ayağındaki 1 px çizgi yerine çubuğun altında ince şerit; dolunca sendeler. */}
+        <i className="gh-boss-poise" data-hot={(boss.poise ?? 0) > 0.75 ? '' : undefined} data-open={boss.exposed ? '' : undefined}
+          style={{ ['--p' as string]: boss.exposed ? 1 : Math.min(1, boss.poise ?? 0) } as CSSProperties} aria-hidden />
       </div>
       <div className="gh-boss-meta">
         <span className="gh-boss-tag">

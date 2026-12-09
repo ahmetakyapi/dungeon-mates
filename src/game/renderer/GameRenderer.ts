@@ -53,6 +53,8 @@ import { resolveWeapon, MELEE_WEAPON_KINDS, WEAPON_TUNING, MELEE_SLASH_RADIUS, M
 import { renderDangerEdges } from './ContentFx';
 import { renderPowerOrbs, renderPowerAuras } from './PowerFx';
 
+import { drawLockReticle } from './LockFx';
+import { lockOn } from '../lockOn';
 // Logical render resolution. The short side is fixed (it sets how big a hero
 // is on screen); the long side follows the screen's aspect ratio, so the frame
 // is always scaled uniformly, never stretched, on any shape of screen
@@ -289,7 +291,6 @@ const LAVA_LIGHT_BAKE_ALPHA = 0.56;
 // darkness #6b6e93): Yüzey is sunlit overgrown ruins, Derinlikler glowing teal
 // caves, Ateşin Kalbi warm but bright. Torches still add warm pools on top.
 const AMBIENT_BY_ACT: readonly string[] = ['#eef4e0', '#d6eeea', '#fae6d4'];
-const AMBIENT_BOSS = '#e6d8dc';
 const AMBIENT_DARKNESS = '#8e93b4';
 /** [readable] Overhead pill bars (world px): heights, capsule padding, gap and colours. */
 const WORLD_BAR = {
@@ -766,7 +767,6 @@ export class GameRenderer {
   private waterDripTimer = 0;
 
   // Boss room entrance effect
-  private bossEntranceFlash = 0;
 
   // Loot pickup flash
   private lootFlashAlpha = 0;
@@ -1253,7 +1253,7 @@ export class GameRenderer {
   }
 
   /** Apply color grading tint — boss rooms and themed floors get atmospheric shift */
-  private renderColorGrade(ctx: CanvasRenderingContext2D, floor: number, inBossRoom: boolean): void {
+  private renderColorGrade(ctx: CanvasRenderingContext2D, floor: number): void {
     ctx.save();
     // The tiles themselves now carry each floor's palette, so this pass is only a
     // light unifying wash. It used to be the ONLY per-floor differentiation, and at
@@ -1263,13 +1263,7 @@ export class GameRenderer {
     ctx.globalAlpha = 0.05;
     ctx.fillStyle = theme.light;
     ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
-    // Boss-room warm/danger overlay on top
-    if (inBossRoom) {
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.08;
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
-    }
+    // [boss-bright] No red multiply over the boss room any more.
     ctx.restore();
   }
 
@@ -1798,9 +1792,12 @@ export class GameRenderer {
 
   /** Trigger boss phase transition visual — red flash + enrage particles at boss */
   triggerBossPhase(wx: number, wy: number, phase: number): void {
-    // Softened from 0.55 → 0.3
-    this.triggerScreenFlash('#dc2626', 0.3);
+    // [boss-bright] No full-screen red flash (it read as the screen going dark-red); the beat is
+    // carried in the world: light column, three shockwaves, a crater and the rear-up pose.
     this.hitstop(150);
+    this.fx.pillar(wx, wy, 26, 120, 0.7, phase >= 3 ? '#fca5a5' : '#fdba74');
+    this.fx.ring(wx, wy, 10, 130, 1.0, '#fde68a', 2, 0.5);
+    this.addCrater(wx, wy, 2.6);
     this.camera.beat('phase'); // [camera-guide] push-in + thump (was shakeBossSlam)
     // Phase change: a double shockwave rolls out of the boss across the room.
     this.fx.ring(wx, wy, 6, 90, 0.8, '#ef4444', 3);
@@ -2037,8 +2034,7 @@ export class GameRenderer {
     const isBossPhase = state.phase === 'boss';
     if (isBossPhase && !this.wasBossPhase) {
       this.camera.enterBossRoom();
-      // Boss entrance: red flash + a slow push-in on the arena
-      this.bossEntranceFlash = 0.5;
+      // Boss entrance: a slow push-in on the arena ([boss-bright]: no red flash)
       this.camera.beat('reveal');
       this.camera.shake(4, 360);
       if (QUALITY_PRESETS[this.quality].particles) {
@@ -2067,6 +2063,15 @@ export class GameRenderer {
     if (preset.ambientParticles) {
       // Spawn ambient dust particles (more frequent)
       this.dustSpawnTimer += dt;
+      // [lock-on] A locked target (not the boss: it has its own point) is framed with the party.
+      if (lockOn.targetId && (!bossM || bossM.id !== lockOn.targetId)) {
+        const lm = state.monsters[lockOn.targetId];
+        if (lm && lm.alive && !lm.hidden) {
+          const ls = MONSTER_STATS[lm.type].size;
+          const lp = this.prevEntityPositions.get(lm.id) ?? lm.position;
+          this.camera.addFramePoint(lp.x + ls / 2, lp.y + ls / 2);
+        }
+      }
       if (this.dustSpawnTimer >= 0.3) {
         this.dustSpawnTimer -= 0.3;
         const camX = this.camera.scrollX;
@@ -2122,11 +2127,6 @@ export class GameRenderer {
     // Decay screen flash
     if (this.screenFlashAlpha > 0) {
       this.screenFlashAlpha = Math.max(0, this.screenFlashAlpha - dt * 6); // ~0.1s decay
-    }
-
-    // Decay boss entrance flash
-    if (this.bossEntranceFlash > 0) {
-      this.bossEntranceFlash = Math.max(0, this.bossEntranceFlash - dt * 3);
     }
 
     // Decay loot flash
@@ -2469,7 +2469,7 @@ export class GameRenderer {
 
     // 10d. Color grading — floor theme + boss tint
     if (preset.colorGrade) {
-      this.renderColorGrade(ctx, state.dungeon.currentFloor, isBossPhase);
+      this.renderColorGrade(ctx, state.dungeon.currentFloor);
     }
 
     // 11. Post-processing effects (drawn on top of everything). The low-HP and
@@ -2495,26 +2495,11 @@ export class GameRenderer {
         }
       }
 
-      // Boss room dramatic lighting (subtle red tint without excessive darkening)
-      if (isBossPhase) {
-        ctx.globalAlpha = 0.03; // [world-light] was 0.06: boss rooms read too dark
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
-        ctx.globalAlpha = 0.04;
-        ctx.fillStyle = '#7f1d1d';
-        ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
-        ctx.globalAlpha = 1;
-
-        // Heat distortion effect (subtle wave via shifting scanlines)
-        if (this.ambientEnabled && preset.ambient) this.renderHeatDistortion(ctx, nowSec);
-      }
-
-      // Vignette effect
-      if (isBossPhase) {
-        this.renderVignette(ctx, 0.08); // [verdant] was 0.14 ([world-light] 0.18)
-      } else {
-        this.renderVignette(ctx, 0.06); // [verdant] was 0.1
-      }
+      // [boss-bright] (10 Ara 2026, owner: "no screen-darkening in boss fights"): the boss phase
+      // no longer lays a black + red sheet over the frame, darker ambient, a red multiply grade or
+      // a heavier vignette; the room is lit like any other. Only the heat shimmer stays.
+      if (isBossPhase && this.ambientEnabled && preset.ambient) this.renderHeatDistortion(ctx, nowSec);
+      this.renderVignette(ctx, 0.06); // [verdant] was 0.1
 
       // Subtle film grain overlay (1.5% alpha). High tier only: a 64 px noise
       // tile stretched over the whole frame is ~5 ms on a CPU canvas, for a
@@ -2530,13 +2515,6 @@ export class GameRenderer {
       ctx.globalAlpha = 1;
     }
 
-    // Boss entrance red flash
-    if (this.flashEnabled && this.bossEntranceFlash > 0.01) {
-      ctx.globalAlpha = this.bossEntranceFlash * 0.4;
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
-      ctx.globalAlpha = 1;
-    }
 
     // Loot pickup flash
     if (this.flashEnabled && this.lootFlashAlpha > 0.01) {
@@ -3439,6 +3417,24 @@ export class GameRenderer {
           : me.ultimateCooldownTicks <= 0 && me.level >= ULTIMATE_UNLOCK_LEVEL;
     }
     drawAim(ctx, v, me, ready, this.worldText, performance.now());
+    // [lock-on] Kilitli hedefin halkası (src/game/lockOn.ts), çizilen (ara değerlenmiş) konumda.
+    const lockId = lockOn.targetId;
+    if (lockId) {
+      for (let i = 0; i < monsters.length; i++) {
+        const m = monsters[i];
+        if (m.id !== lockId) continue;
+        if (!m.alive || m.hidden) break;
+        const bs = MONSTER_STATS[m.type].size;
+        const lp = this.prevEntityPositions.get(m.id) ?? m.position;
+        const boss = m.type.startsWith('boss_');
+        // On the painted body (it stands on the box's bottom edge), not at the feet.
+        const artH = monsterArtHeight(boss, Math.floor(TILE_SIZE * bs));
+        const r = Math.max(10, artH * (boss ? 0.42 : 0.5));
+        drawLockReticle(ctx, (lp.x + bs / 2) * TILE_SIZE - camX, (lp.y + bs) * TILE_SIZE - artH * 0.5 - camY, r, boss,
+          performance.now(), lockOn.changedAt, this.reducedMotion);
+        break;
+      }
+    }
   }
 
   /**
@@ -5501,7 +5497,7 @@ export class GameRenderer {
 
     l.globalCompositeOperation = 'source-over';
     l.globalAlpha = 1;
-    l.fillStyle = darkness ? AMBIENT_DARKNESS : bossPhase ? AMBIENT_BOSS : (AMBIENT_BY_ACT[actOfFloor(state.dungeon.currentFloor)] ?? AMBIENT_BY_ACT[0]);
+    l.fillStyle = darkness ? AMBIENT_DARKNESS : (AMBIENT_BY_ACT[actOfFloor(state.dungeon.currentFloor)] ?? AMBIENT_BY_ACT[0]);
     l.fillRect(0, 0, w, h);
     // Per-act split tone, screen-anchored (see Lighting.gradeLightMap).
     if (QUALITY_PRESETS[this.quality].colorGrade) {

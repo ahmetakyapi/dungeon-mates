@@ -102,8 +102,12 @@ biri şeklin yakınında durduysa — kısa **Yorgunluk** (1,5 sn, hasar ×1.25)
 ×2.6, Odak Bitiriş'i ×2.6×1.4, ağır ×1.8, kritik ×1.4; yanma/zehir doldurmaz), dolunca **Kırılma** (2 sn, ×1.4,
 çubuk her seferinde büyür). İkisi de `staggerTicks` kullanır: boss durur, saatleri işlemez, Fırsat/sersemlemiş
 bonusları geçerli; faz geçişi pencereyi kapatır, Çaresizlikte pencere kısa. Monster.ts'te üç `[boss-poise]`
-kancası; durum `MonsterState.exposed` / `.poise`, çizim `ContentFx.drawMonsterMarks` (dönen yıldızlar + halka,
-ayakta denge çizgisi). Değişiklikten sonra `npm run check:boss`
+kancası; durum `MonsterState.exposed` / `.poise`, çizim `ContentFx.drawMonsterMarks` (dönen yıldızlar + halka);
+denge HUD boss çubuğunun alt kenarında ince şerit (`[poise-hud]`, `hud/Frames.tsx`, 10 Ara 2026, sahibi: "bossun altındaki can falan da
+tuhaf oldu": ayaktaki 1 px çizgi kırık ikinci can çubuğu gibi okunuyordu). **Kararma yok** (`[boss-bright]`, 10 Ara 2026, sahibi: "ekranın
+kararma animasyonları falan olmamalı"): boss fazı tam ekran siyah/kırmızı örtü, koyu ortam ışığı, kırmızı çarpma derecelendirmesi, ağır köşe
+kararması, giriş ve faz geçişindeki tam ekran kırmızı flaşı kaldırıldı; faz geçişi dünyada: boss'un kutusunun ortasında ışık sütunu, üç şok
+dalgası, krater, şaha kalkma, kamera vuruşu. Değişiklikten sonra `npm run check:boss`
 ve `check:enemies`; sayı değiştiyse `check:bossfight` ve `check:power`.
 
 **Tek kişilik boss** (`SOLO_BOSS_TUNING`, `Monster.soloBoss`, yalnız botsuz solo):

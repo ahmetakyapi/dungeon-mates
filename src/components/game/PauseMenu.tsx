@@ -110,6 +110,7 @@ function keyGroups(coop: boolean, chat: boolean, layout: KeyLayout): Group<KeyRo
       rows: [
         { actions: ['attack'], label: 'Saldırı', note: 'Sol tık da olur' },
         { keys: ['Fare'], label: 'Nişan', note: 'Almazsan en yakın düşman' },
+        { actions: ['lock'], label: 'Kilitlen', note: 'Önce boss; yeniden bas, sıradaki' },
         { actions: ['ability'], label: 'Yetenek' },
         { actions: ['skill2'], label: 'İkinci Yetenek', note: 'Sağ tık da olur; mana harcar' },
         { actions: ['ultimate'], label: 'Ulti', note: `${ULTIMATE_UNLOCK_LEVEL}. seviyede açılır` },

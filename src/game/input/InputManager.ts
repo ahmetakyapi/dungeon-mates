@@ -42,6 +42,9 @@ const RECT_TTL_MS = 500;
 
 export class InputManager {
   private readonly keysDown: Set<string> = new Set();
+  /** [socd] Son basılan yatay/dikey yön (-1/+1): iki zıt tuş basılıyken o kazanır. */
+  private lastX = 0;
+  private lastY = 0;
   private attackPressed = false;
   /** [auto-run] When the current uninterrupted walk began (ms, 0 = standing) and its last direction. */
   private abilityPressed = false;
@@ -164,6 +167,12 @@ export class InputManager {
         e.preventDefault();
       }
       this.keysDown.add(e.code);
+      if (!e.repeat) {
+        if (this.isKeyInBinding(e.code, this.codes.left)) this.lastX = -1;
+        else if (this.isKeyInBinding(e.code, this.codes.right)) this.lastX = 1;
+        else if (this.isKeyInBinding(e.code, this.codes.up)) this.lastY = -1;
+        else if (this.isKeyInBinding(e.code, this.codes.down)) this.lastY = 1;
+      }
 
       // Edge-triggered presses
       if (this.isKeyInBinding(e.code, this.codes.attack)) {
@@ -256,10 +265,12 @@ export class InputManager {
     let dx = 0;
     let dy = 0;
 
-    if (this.isDown(this.codes.left)) dx -= 1;
-    if (this.isDown(this.codes.right)) dx += 1;
-    if (this.isDown(this.codes.up)) dy -= 1;
-    if (this.isDown(this.codes.down)) dy += 1;
+    // [socd] (10 Ara 2026, sahibi: "kamera ve yön tuşu hareketleri çok iyi olmalı"): sol tutarken sağa
+    // basınca kahraman duruyordu (ikisi birbirini siliyordu); son basılan yön kazanır, bırakınca öteki sürer.
+    const l = this.isDown(this.codes.left), r = this.isDown(this.codes.right);
+    const u = this.isDown(this.codes.up), d = this.isDown(this.codes.down);
+    if (l && r) dx = this.lastX; else if (l) dx = -1; else if (r) dx = 1;
+    if (u && d) dy = this.lastY; else if (u) dy = -1; else if (d) dy = 1;
 
     // Merge gamepad axes
     const gpInput = this.getGamepadAxes();

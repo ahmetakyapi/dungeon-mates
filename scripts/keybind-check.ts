@@ -33,6 +33,7 @@ check('WASD düzeni eski tuşlar: W A S D, Boşluk, E, C, F, Q, Shift, R, M, I, 
   && DEFAULT_BINDINGS.skill2 === 'KeyC' && DEFAULT_BINDINGS.ultimate === 'KeyF' && DEFAULT_BINDINGS.dodge === 'KeyQ'
   && DEFAULT_BINDINGS.sprint === 'ShiftLeft' && DEFAULT_BINDINGS.interact === 'KeyR' && DEFAULT_BINDINGS.map === 'KeyM'
   && DEFAULT_BINDINGS.inventory === 'KeyI' && DEFAULT_BINDINGS.cards === 'KeyB' && DEFAULT_BINDINGS.ping === 'KeyG');
+check('Kilitlen iki düzende de T [lock-on]', DEFAULT_BINDINGS.lock === 'KeyT' && ARROW_BINDINGS.lock === 'KeyT');
 check('WASD: oklar da yürütür', matchesBinding(DEFAULT_BINDINGS, 'up', 'ArrowUp') && matchesBinding(DEFAULT_BINDINGS, 'right', 'ArrowRight'));
 check('WASD: iki Shift de koşturur', matchesBinding(DEFAULT_BINDINGS, 'sprint', 'ShiftLeft') && matchesBinding(DEFAULT_BINDINGS, 'sprint', 'ShiftRight'));
 
@@ -53,8 +54,8 @@ check('Her tuş en çok bir eylemi yürütür (iki düzende, oklar dahil)', KEY_
 // ---------------------------------------------------------------------------
 section('Değiştirme ve yer değiştirme');
 {
-  const r = assignBinding(DEFAULT_BINDINGS, 'ability', 'KeyT');
-  check('boş tuş atanır', r.ok && r.bindings.ability === 'KeyT' && r.swapped === null && unique(r.bindings));
+  const r = assignBinding(DEFAULT_BINDINGS, 'ability', 'KeyY');
+  check('boş tuş atanır', r.ok && r.bindings.ability === 'KeyY' && r.swapped === null && unique(r.bindings));
   check('varsayılan nesne değişmez', DEFAULT_BINDINGS.ability === 'KeyE');
 }
 {

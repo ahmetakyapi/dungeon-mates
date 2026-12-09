@@ -15,6 +15,7 @@ import { MoveHud } from './hud/MoveHud';
 import { FloorHeader } from './hud/FloorHeader';
 import { ModeHud } from './hud/ModeHud';
 import { PowerHud } from './hud/PowerHud';
+import { LockChip } from './hud/LockChip';
 import { BossPhaseCard } from './hud/BossPhaseCard';
 import { AbilityBar, type AbilitySlot } from './hud/AbilityBar';
 import { BossBar, PartyFrames, PlayerFrame, findBoss, findMiniBoss } from './hud/Frames';
@@ -544,6 +545,9 @@ export function HUD({
 
         {/* Challenge tracker, docked here so it never covers the map or the toasts */}
         <div ref={trackerSlot} className="gu-hud-tracker gu-hud-tap" />
+
+        {/* [lock-on] Hedef kilidi: kilitliyken ad, dokunmatikte boss varken "Kilitlen" düğmesi. */}
+        <LockChip gameState={gameState} localId={player.id} isTouchDevice={isTouchDevice} />
 
         {/* [loot] Silah envanteri: çip (I) ve açılınca panel; envanter boşken hiçbir şey. */}
         {onEquipWeapon && <WeaponInventory player={player} isTouchDevice={isTouchDevice} onEquip={onEquipWeapon} />}

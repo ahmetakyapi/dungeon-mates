@@ -18,7 +18,7 @@
 export type BindAction =
   | 'up' | 'down' | 'left' | 'right'
   | 'attack' | 'ability' | 'skill2' | 'ultimate' | 'dodge' | 'sprint' | 'interact'
-  | 'map' | 'inventory' | 'cards' | 'ping';
+  | 'map' | 'inventory' | 'cards' | 'ping' | 'lock';
 
 export type Bindings = Readonly<Record<BindAction, string>>;
 
@@ -41,6 +41,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   inventory: 'KeyI',
   cards: 'KeyB',
   ping: 'KeyG',
+  lock: 'KeyT',
 };
 
 /**
@@ -63,6 +64,7 @@ export const ARROW_BINDINGS: Bindings = {
   inventory: 'KeyI',
   cards: 'KeyB',
   ping: 'KeyG',
+  lock: 'KeyT',
 };
 
 export const KEY_LAYOUTS: Readonly<Record<KeyLayout, Bindings>> = { wasd: DEFAULT_BINDINGS, arrows: ARROW_BINDINGS };
@@ -93,6 +95,7 @@ export const BIND_ACTION_LABELS: Readonly<Record<BindAction, string>> = {
   inventory: 'Silah Envanteri',
   cards: 'Güç Kartları',
   ping: 'İşaret',
+  lock: 'Kilitlen',
 };
 
 /** Yürüme eylemlerinin sabit ikinci tuşu. */

@@ -32,7 +32,7 @@ import { ChatBox } from '@/components/game/ChatBox';
 import { Lobby } from '@/components/game/Lobby';
 import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
-import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, firstFloor, nextFloor, isBossFloor, type ActId } from '../../../shared/types';
+import { themeFloorOf, modeDef, dailyKey, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, firstFloor, nextFloor, isBossFloor, MONSTER_STATS, type ActId } from '../../../shared/types';
 import { ActCard, BossFallBeat } from '@/components/game/StoryBeats';
 import { actFilmSeen, finalFilmSeen, markActFilmSeen, markFinalFilmSeen } from '@/lib/act-films';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
@@ -1413,9 +1413,11 @@ function GamePage() {
     } | null;
     if (monster && renderer?.triggerBossPhase) {
       const TILE = 16;
+      // [boss-bright] Centre of the boss's box (bosses are several tiles wide), not its corner tile.
+      const half = MONSTER_STATS[monster.type].size / 2;
       renderer.triggerBossPhase(
-        monster.position.x * TILE + TILE / 2,
-        monster.position.y * TILE + TILE / 2,
+        (monster.position.x + half) * TILE,
+        (monster.position.y + half) * TILE,
         bossPhaseEvent.phase,
       );
     }
@@ -1890,7 +1892,7 @@ function GamePage() {
         chat={!isSolo && !isTouchDevice && hasHumanMates}
       />
 
-      {/* Floor transition */}
+      {/* Floor transition [descent-film]: the stair footsteps again as the camera lands */}
       <FloorTransition
         isVisible={showFloorTransition}
         completedFloor={floorTransitionData.completed}
@@ -1899,6 +1901,7 @@ function GamePage() {
         timeSpent={floorTransitionData.time}
         mode={gameState?.mode ?? mode}
         onContinue={handleFloorTransitionContinue}
+        onLand={sound.playStairsDescend}
       />
 
       {/* Cinematic phase-transition wipe — fires on phase change for premium feel */}

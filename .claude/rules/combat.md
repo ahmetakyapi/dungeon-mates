@@ -62,6 +62,15 @@ imlecin `AIM_SNAP_TOLERANCE` yakınındaki düşman, yoksa erimdeki en yakın d�
 kırmızı/turuncu olmaz: düşman uyarılarının rengi — Savaşçı ve Şifacı soluk altın), adı üstünde, bekleme sürüyorsa gri. Denetim
 `check:classes` → atış imlece iner, menzile kırpılır, Işınlanma kısalır.
 
+**Hedefe kilitlenme** (`[lock-on]`, 10 Ara 2026, sahibi: "bossa kitlenme mekaniği de ekleyelim"): yalnız istemcide, yeni olay
+yok (`src/game/lockOn.ts`). Kilitlen tuşu (`lock`, iki düzende de T; dokunmatikte boss ya da şampiyon varken sağ sütunda
+"Kilitlen" çipi) önce `LOCK_PICK_RANGE` (13 karo) içindeki boss'a, yoksa şampiyon/elite, yoksa en yakın canavara kilitlenir;
+yeniden basınca sıradaki, aday kalmayınca bırakır. Hedef ölünce, `LOCK_BREAK_RANGE` (18) dışına çıkınca ya da kahraman düşünce
+kilit kalkar. Kilitliyken `useGameLoop` nişan açısını ve uzaklığını hedefe çevirir (alan yeteneği basılı tutulurken nişan farede
+kalır); sunucu `resolveBasicAim` ile o düşmana oturur: temel saldırı, atılan yetenekler ve atılmalar hedefe gider, hasar yine
+sunucuda. Hedefte dönen parantez halkası (`renderer/LockFx.ts`, kilit kurulunca içeri kapanır), kamera hedefi takımla birlikte
+çerçeveler (boss zaten çerçevede), HUD çipi "Kilit · <ad>" (`hud/LockChip.tsx`: tık sıradaki, ✕ bırakır).
+
 **Yer alanları**: `GameState.zones` (asit havuzu, fitilli karışım, alev, tuzak, sis, buz ve
 birkaç tick yaşayan görsel işaretler) — sunucuda `server/SkillEffects.ts`, istemcide
 `renderer/ClassFx.ts` (durum farkı) + `renderer/SkillFx.ts` (ikinci yetenek çizimleri). Bu yetenekler için ayrı socket
