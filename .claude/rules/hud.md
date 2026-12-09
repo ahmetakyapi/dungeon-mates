@@ -63,6 +63,11 @@ kalıyordu. **Renk güvenli harita** (`[map-cb]`, "Yüksek Kontrastlı Uyarılar
 (`EMBER_ROOM_SAFE`, `BOSS_SAFE`), işaretler turuncu kalır — eski turuncu güvenli tonlar deuteranopide parşömenin haki rengine
 düşüyor, temizlenmemiş oda bulunduğun oda gibi okunuyordu (benzetimle bakıldı).
 
+**Kat hedefi satırı** (`hud/FloorHeader.tsx`, `[start-goal]`, 10 Ara 2026, sahibi: "oyundaki başlangıç ve hedef çok daha iyi ve belirgin olmalı"):
+kat başlığının hemen altında her zaman görünen renkli çip: "Hedef Odaları Temizle · N oda kaldı" (turuncu) → "Boss Kapısına Git" / "Boss'u Yen"
+(kırmızı) → "Merdivene İn" (mavi); sıra rehberinkiyle aynı (`GameGuide`). Değişince parlayarak gelir, dövüşte soluk, kat girişi başlığı
+sırasında gizli; arena, Kuşatma ve Boss Koşusu'nda yok. Telefonda "Hedef" sözcüğü düşer, 13 px (dikte mücadele çipinin altına giriyordu).
+
 Takım kararları (`CoopDock`) ve bekleyen kart seçimi çipi (`BuildPickChip`) sol sütunda: `.claude/rules/coop.md`.
 
 **Telefonda dövüşte geçici kartlar** (`html[data-dm-combat]`): Kayıp Sayfa telefonda dövüş sırasında kart değil, kat notu

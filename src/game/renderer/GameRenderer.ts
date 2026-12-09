@@ -2507,6 +2507,7 @@ export class GameRenderer {
       const lp = this.prevEntityPositions.get(localPlayerId);
       this.guide.renderChevron(ctx, localPlayer, lp ? lp.x : localPlayer.position.x, lp ? lp.y : localPlayer.position.y, camX, camY);
       this.guide.renderHint(this.worldText, lp ? lp.x : localPlayer.position.x, lp ? lp.y : localPlayer.position.y, camX, camY);
+      this.guide.renderGoalText(this.worldText, this.camera, camX, camY); // [start-goal]
     }
 
     // Pop the zoom transform here — everything past this point is screen-space.

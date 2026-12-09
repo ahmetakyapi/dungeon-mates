@@ -118,6 +118,21 @@ export const FloorHeader = memo(function FloorHeader({
     return () => { clearTimeout(look); clearTimeout(fold); mo?.disconnect(); };
   }, [floor]);
 
+  // [start-goal] (10 Ara 2026, sahibi: "oyundaki başlangıç ve hedef çok daha iyi ve belirgin olmalı"): the floor's
+  // goal, always written under the pill — clear the rooms, then the boss gate, then the stairs (GameGuide's order).
+  let left = 0;
+  let bossRoom: (typeof rooms)[number] | null = null;
+  for (let i = 0; i < rooms.length; i++) {
+    const r = rooms[i];
+    if (r.isBossRoom) bossRoom = r;
+    else if (!r.cleared && !r.isStartRoom) left++;
+  }
+  const goal: { kind: string; text: string; n?: string } | null = arena || mode === 'horde' || mode === 'bossrush' ? null
+    : isBoss ? { kind: 'boss', text: "Boss'u Yen" }
+      : left > 0 ? { kind: 'rooms', text: 'Odaları Temizle', n: `${left} oda kaldı` }
+        : bossRoom && !bossRoom.cleared ? { kind: 'boss', text: 'Boss Kapısına Git' }
+          : { kind: 'stairs', text: 'Merdivene İn' };
+
   const status = arena ? null : isBoss ? 'Boss Savaşı' : monstersHere > 0 ? `${monstersHere} Canavar` : null;
 
   return (
@@ -164,6 +179,13 @@ export const FloorHeader = memo(function FloorHeader({
           </span>
         )}
       </div>
+
+      {goal && (
+        <div className="gh-floor-goal" data-kind={goal.kind} key={goal.kind} role="status">
+          <i className="gh-floor-goal-dot" aria-hidden />
+          <span><em>Hedef</em> {goal.text}{goal.n && <small> · {goal.n}</small>}</span>
+        </div>
+      )}
 
       <div className="gh-floor-extra">
         <TipChip color={tier.color} label={tier.name} tip={`Zorluk: ${tier.name}. ${tier.description}`} />

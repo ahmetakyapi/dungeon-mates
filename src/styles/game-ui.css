@@ -597,6 +597,23 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gh-floor-status { flex: none; font: 600 12.5px/1 var(--font-body), system-ui, sans-serif; color: #ff9a8a; white-space: nowrap; }
 .gh-floor-mods { display: flex; align-items: center; gap: 4px; }
 .gh-floor-mod { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--c); background: color-mix(in srgb, var(--c) 14%, #0c0a0d); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent); }
+/* [start-goal] The floor's goal under the pill: clear the rooms → boss gate → stairs. A new goal flashes in. */
+.gh-floor-goal { --g: #ffb070; display: inline-flex; align-items: center; gap: 7px; height: var(--chip-h, 30px); padding: 0 12px 0 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--g) 16%, rgba(12, 9, 8, 0.86)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--g) 60%, transparent), 0 4px 14px rgba(0, 0, 0, 0.35);
+  font: 700 14px/1 var(--font-body); color: #fff4e2; white-space: nowrap; animation: gh-goal-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.gh-floor-goal em { font-style: normal; font-weight: 600; color: color-mix(in srgb, var(--g) 70%, #fff); margin-right: 2px; }
+.gh-floor-goal small { font: inherit; }
+/* Phones: no "Hedef" word, a smaller face and just the count — the full sentence ran under the side chips. */
+.gu-hud[data-layout='portrait'] .gh-floor-goal, .gu-hud[data-layout='landscape'] .gh-floor-goal { font-size: 13px; gap: 6px; padding: 0 10px 0 8px; max-width: 100%; }
+.gu-hud[data-layout='portrait'] .gh-floor-goal em, .gu-hud[data-layout='landscape'] .gh-floor-goal em { display: none; }
+.gh-floor-goal[data-kind='stairs'] { --g: #7fd8ff; }
+.gh-floor-goal[data-kind='boss'] { --g: #ff8a6b; }
+.gh-floor-goal-dot { flex: none; align-self: center; width: 9px; height: 9px; min-height: 0; max-height: 9px; border-radius: 50%; background: var(--g); box-shadow: 0 0 0 3px color-mix(in srgb, var(--g) 25%, transparent), 0 0 10px var(--g); animation: gh-goal-dot 2.4s ease-in-out infinite; }
+.gh-floor[data-intro] .gh-floor-goal { display: none; }
+html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
+@keyframes gh-goal-in { 0% { opacity: 0; transform: translateY(-4px) scale(0.94); box-shadow: 0 0 0 1px var(--g), 0 0 26px var(--g); } 100% { opacity: 1; transform: none; } }
+@keyframes gh-goal-dot { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { .gh-floor-goal, .gh-floor-goal-dot { animation: none; } }
 .gh-floor-extra { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; max-height: 0; opacity: 0; overflow: hidden; transition: max-height 380ms ease, opacity 300ms ease; }
 .gh-floor[data-intro] .gh-floor-extra, .gh-floor:hover .gh-floor-extra, .gh-floor:focus-within .gh-floor-extra { max-height: 140px; opacity: 1; overflow: visible; }
 /* Entering a floor: the name is a moment — the display face, large, then it folds into the pill. */

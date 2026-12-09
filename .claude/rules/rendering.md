@@ -208,6 +208,11 @@ yerde tehlike sütunu gibi okunuyordu). İçeri yönü kapının uzandığı eks
 `game/guide-state.ts`'e yazılır (sabit `Int16Array`, `version`); harita aynı rotayı çizer. "Yön İşaretleri" tercihi
 (`dm-guide-on`, varsayılan açık; harita penceresinde anahtar) ok, kenar işareti, kapı parıltısı ve harita rotasını kapatır;
 "!" ve takım okları kalır. Oda temizlenince sakinlik sıfırlanır, ~1,1 sn sonra ok sıradaki hedefi gösterir.
+`[start-goal]` (10 Ara 2026, sahibi: "oyundaki başlangıç ve hedef çok daha iyi ve belirgin olmalı"): başlangıç odasının ortasında
+altın giriş mührü (iki elips halka, dönen rün çentikleri; kata girince ~9 sn parlak, yükselen ışık ve "Başlangıç" etiketiyle, sonra %30'da
+dinlenir). Hedef merdivense (bütün odalar ve boss bitti) merdivenin üstünde üç bantlı ışık sütunu, yerde yayılan iki halka, sallanan büyük
+işaret ve "Merdiven" etiketi (`renderGoalText`, WorldText Tag; sakinlikle güçlenir, dövüşte %45). Ekran kenarı işareti büyüdü (ok 16 px, disk 8 px,
+nabız atan hale, hap 44 px içeride). Boss kapısına sütun çizilmez (boss'un üstüne biniyordu). Metin hedefi HUD'da: `rules/hud.md` → Kat hedefi satırı.
 
 ## Dünya ve canavar görselleri
 

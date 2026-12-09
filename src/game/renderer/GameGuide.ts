@@ -42,6 +42,11 @@ const OBJ_STAIRS = 1;
 const OBJ_BOSS = 2;
 const OBJ_ROOM = 3;
 const OBJ_COLOR = ['#ffffff', '#7fd8ff', '#ff8a6b', '#ffb070'] as const;
+/** [start-goal] Entry seal: colour, how long it stays bright on a new floor, its fade, and its resting strength. */
+const START_COLOR = '#ffd98a';
+const START_BRIGHT_S = 9;
+const START_FADE_S = 4;
+const START_REST = 0.3;
 /** [guide] Edge marker pill: what the target is, and its plate edge. */
 const OBJ_LABEL = ['', 'Merdiven', 'Boss Kapısı', 'Sıradaki Oda'] as const;
 const OBJ_EDGE = ['', 'rgba(127,216,255,0.7)', 'rgba(255,138,107,0.75)', 'rgba(255,176,112,0.75)'] as const;
@@ -134,6 +139,11 @@ export class GameGuide {
   private hurt = false;
   /** Keyboard hints are off on touch devices (set by the renderer). */
   hintsEnabled = true;
+  /** [start-goal] Floor key the entry seal belongs to, seconds on this floor, the start room's centre (tiles). */
+  private startKey = 0;
+  private floorT = 0;
+  private startX = -1;
+  private startY = 0;
 
   /** Per frame, before drawing. `threat`: awake monsters near the hero. */
   update(state: GameState, localId: string, dt: number, threat: number): void {
@@ -143,6 +153,17 @@ export class GameGuide {
     const local = state.players[localId];
     const key = (d.currentFloor * 7919 + d.width * 31 + d.height) | 0;
     this.scanAge += dt;
+    if (key !== this.startKey) {
+      // [start-goal] A new floor: the entry seal is bright for its first seconds.
+      this.startKey = key;
+      this.floorT = 0;
+      this.startX = -1;
+      for (let i = 0; i < d.rooms.length; i++) {
+        const r = d.rooms[i];
+        if (r.isStartRoom) { this.startX = r.centerX; this.startY = r.centerY; break; }
+      }
+    }
+    this.floorT += dt;
     if (key !== this.scanKey || this.scanAge > 2.5) this.scan(state, key);
     if (key !== this.roomKey || this.roomAt.length !== d.width * d.height) this.buildRoomGrid(state, key);
 
@@ -492,25 +513,85 @@ export class GameGuide {
     if (this.objKind === OBJ_NONE) { ctx.globalAlpha = 1; return; }
     const color = OBJ_COLOR[this.objKind];
 
-    // --- target beacon (stairs / boss gate only; a room centre needs none) ---
-    if ((this.objKind === OBJ_STAIRS || this.objKind === OBJ_BOSS) && this.calm > CALM_DELAY && guideEnabled()) {
-      const wx = this.objX * T + T / 2, wy = this.objY * T + T / 2;
-      if (camera.isVisible(wx - 24, wy - 30, 48, 54)) {
+    // --- [start-goal] entry seal in the start room: bright for the floor's first seconds, then a quiet mark ---
+    if (this.startX >= 0 && guideEnabled()) {
+      const wx = this.startX * T, wy = this.startY * T;
+      if (camera.isVisible(wx - 40, wy - 30, 80, 60)) {
         const sx = wx - camX, sy = wy - camY;
-        const ph = (t * 0.35) % 1;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.2;
-        ctx.globalAlpha = (1 - ph) * 0.6;
-        ctx.beginPath();
-        ctx.ellipse(sx, sy + 2, 6 + ph * 12, (6 + ph * 12) * 0.55, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        // Bobbing marker over it.
-        const by = sy - 16;
-        ctx.globalAlpha = 0.92;
-        ctx.fillStyle = '#0b0807';
-        ctx.beginPath(); ctx.moveTo(sx - 4.6, by - 3.2); ctx.lineTo(sx + 4.6, by - 3.2); ctx.lineTo(sx, by + 3.6); ctx.closePath(); ctx.fill();
+        const fresh = this.floorT < START_BRIGHT_S ? 1 : Math.max(0, 1 - (this.floorT - START_BRIGHT_S) / START_FADE_S);
+        const k = START_REST + (1 - START_REST) * fresh;
+        ctx.fillStyle = START_COLOR;
+        ctx.globalAlpha = k * 0.16;
+        ctx.beginPath(); ctx.ellipse(sx, sy, 26, 15, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = START_COLOR;
+        ctx.lineWidth = 1.4;
+        ctx.globalAlpha = k * 0.8;
+        ctx.beginPath(); ctx.ellipse(sx, sy, 24, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 0.9;
+        ctx.globalAlpha = k * 0.55;
+        ctx.beginPath(); ctx.ellipse(sx, sy, 17, 9.5, 0, 0, Math.PI * 2); ctx.stroke();
+        // Six rune ticks turning slowly between the rings.
+        const rot = t * 0.25;
+        ctx.globalAlpha = k * 0.85;
+        for (let i = 0; i < 6; i++) {
+          const a = rot + (i * Math.PI) / 3;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          ctx.beginPath();
+          ctx.moveTo(sx + ca * 18.5, sy + sa * 10.4);
+          ctx.lineTo(sx + ca * 22.5, sy + sa * 12.6);
+          ctx.stroke();
+        }
+        // While fresh: a light rising out of it, "you came in here".
+        if (fresh > 0.02) {
+          const rise = (t * 0.6) % 1;
+          ctx.globalAlpha = fresh * 0.18;
+          ctx.fillRect(sx - 7, sy - 40, 14, 40);
+          ctx.globalAlpha = fresh * (1 - rise) * 0.7;
+          ctx.beginPath(); ctx.ellipse(sx, sy, 12 + rise * 22, (12 + rise * 22) * 0.56, 0, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+    }
+
+    // --- target beacon (stairs / boss gate only; a room centre needs none) ---
+    // [start-goal] (10 Ara 2026, sahibi: "oyundaki başlangıç ve hedef çok daha iyi ve belirgin olmalı"): a light
+    // column you see from across the room, two rolling rings and a large bobbing marker (it was a 6 px ring
+    // and a 5 px chevron). Shown from the moment it is the objective, softer in a fight.
+    // The boss objective is the room centre — the boss itself; its doorway already glows (ember door).
+    if (this.objKind === OBJ_STAIRS && guideEnabled()) {
+      const wx = this.objX * T + T / 2, wy = this.objY * T + T / 2;
+      if (camera.isVisible(wx - 40, wy - 90, 80, 110)) {
+        const sx = wx - camX, sy = wy - camY;
+        const k = 0.45 + 0.55 * this.calmK;
+        const breathe = 0.5 + 0.5 * Math.sin(t * 1.6);
+        // Light column: stacked soft bands, widest and faintest outside.
         ctx.fillStyle = color;
-        ctx.beginPath(); ctx.moveTo(sx - 3.4, by - 2.4); ctx.lineTo(sx + 3.4, by - 2.4); ctx.lineTo(sx, by + 2.4); ctx.closePath(); ctx.fill();
+        for (let b = 0; b < 3; b++) {
+          const w = 18 - b * 6, h = 74 - b * 10;
+          ctx.globalAlpha = k * (0.07 + b * 0.05) * (0.8 + breathe * 0.2);
+          ctx.fillRect(sx - w / 2, sy - h, w, h);
+        }
+        // Ground glow and two rings rolling outward.
+        ctx.globalAlpha = k * 0.22;
+        ctx.beginPath(); ctx.ellipse(sx, sy + 2, 15, 8.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        for (let r = 0; r < 2; r++) {
+          const ph = (t * 0.4 + r * 0.5) % 1;
+          ctx.globalAlpha = k * (1 - ph) * 0.75;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + 2, 8 + ph * 20, (8 + ph * 20) * 0.55, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // Bobbing marker high over it.
+        const by = sy - 30 - breathe * 3;
+        ctx.globalAlpha = k;
+        ctx.fillStyle = '#0b0807';
+        ctx.beginPath(); ctx.moveTo(sx - 8, by - 6); ctx.lineTo(sx + 8, by - 6); ctx.lineTo(sx, by + 6.5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.moveTo(sx - 6.2, by - 4.8); ctx.lineTo(sx + 6.2, by - 4.8); ctx.lineTo(sx, by + 4.4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = k * 0.7;
+        ctx.beginPath(); ctx.moveTo(sx - 3.4, by - 3.6); ctx.lineTo(sx + 0.6, by - 3.6); ctx.lineTo(sx - 1.6, by - 0.6); ctx.closePath(); ctx.fill();
       }
     }
 
@@ -696,16 +777,21 @@ export class GameGuide {
     ctx.rotate(a);
     ctx.globalAlpha = alpha;
     ctx.fillStyle = '#0b0807';
-    ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(4.5, -6); ctx.lineTo(4.5, 6); ctx.closePath(); ctx.fill();
+    // [start-goal] A third larger, with a slow halo: the marker read as a pale dot.
+    ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(6, -8); ctx.lineTo(6, 8); ctx.closePath(); ctx.fill();
     ctx.fillStyle = color;
-    ctx.beginPath(); ctx.moveTo(10.5, 0); ctx.lineTo(5, -4.4); ctx.lineTo(5, 4.4); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(6.6, -6); ctx.lineTo(6.6, 6); ctx.closePath(); ctx.fill();
     ctx.restore();
-    // Disc with a slow ring while the hint is strong.
+    const halo = (this.time * 0.5) % 1;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = alpha * (1 - halo) * 0.6;
+    ctx.beginPath(); ctx.arc(ex, ey, 8 + halo * 8, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = '#0b0807';
-    ctx.beginPath(); ctx.arc(ex, ey, 6.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex, ey, 8.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = color;
-    ctx.beginPath(); ctx.arc(ex, ey, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ex, ey, 6.8, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#11131c';
     if (this.objKind === OBJ_STAIRS) {
       ctx.fillRect(ex - 3, ey + 1, 6, 1.6); ctx.fillRect(ex - 1, ey - 1, 4, 2); ctx.fillRect(ex + 1, ey - 3, 2, 2);
@@ -725,9 +811,9 @@ export class GameGuide {
     const rooms = guideState.roomsAhead;
     const sub = rooms > 0 ? ROOMS_LABEL[rooms > 9 ? 10 : rooms] : '';
     let lx = ex, ly = ey;
-    if (side) lx = ex < viewW / 2 ? ex + 38 : ex - 38;
-    else ly = ey < viewH / 2 ? ey + 14 : ey - 14;
-    text.push(TextKind.Tag, lx, ly, 3.6, OBJ_LABEL[this.objKind], color, OBJ_EDGE[this.objKind], alpha, sub, 0);
+    if (side) lx = ex < viewW / 2 ? ex + 44 : ex - 44;
+    else ly = ey < viewH / 2 ? ey + 17 : ey - 17;
+    text.push(TextKind.Tag, lx, ly, 4.2, OBJ_LABEL[this.objKind], color, OBJ_EDGE[this.objKind], alpha, sub, 0);
   }
 
   /** Result y of the last dodge() (x is returned). */
@@ -888,6 +974,25 @@ export class GameGuide {
     if (this.hintNow === HINT_MOVE) text.push(TextKind.Prompt, x, y, 4.2, 'Yürü', '#f3ead6', '#05060b', this.hintAlpha, caps.move);
     else if (this.hintNow === HINT_ATTACK) text.push(TextKind.Prompt, x, y, 4.2, 'Saldır', '#ffb85c', '#05060b', this.hintAlpha, caps.attack);
     else text.push(TextKind.Prompt, x, y, 4.2, 'Takla at, o an hasar almazsın', '#67d6f0', '#05060b', this.hintAlpha, caps.dodge);
+  }
+
+  /**
+   * [start-goal] World words: "Başlangıç" under the entry seal while it is fresh, and "Merdiven" over
+   * the stairs' beacon when it is on screen.
+   */
+  renderGoalText(text: WorldText, camera: Camera, camX: number, camY: number): void {
+    if (!guideEnabled()) return;
+    if (this.startX >= 0 && this.floorT < START_BRIGHT_S + START_FADE_S) {
+      const a = this.floorT < START_BRIGHT_S ? 1 : 1 - (this.floorT - START_BRIGHT_S) / START_FADE_S;
+      const wx = this.startX * T, wy = this.startY * T;
+      if (camera.isVisible(wx - 30, wy - 30, 60, 60)) text.push(TextKind.Tag, wx - camX, wy - camY + 30, 3.8, 'Başlangıç', START_COLOR, 'rgba(255,217,138,0.7)', a, '', 0);
+    }
+    if (this.objKind === OBJ_STAIRS) {
+      const wx = this.objX * T + T / 2, wy = this.objY * T + T / 2;
+      if (camera.isVisible(wx - 30, wy - 60, 60, 80)) {
+        text.push(TextKind.Tag, wx - camX, wy - camY - 46, 4.2, OBJ_LABEL[this.objKind], OBJ_COLOR[this.objKind], OBJ_EDGE[this.objKind], 0.5 + 0.5 * this.calmK, '', 0);
+      }
+    }
   }
 
   /** Debug / tests: what the chevron points at. */
