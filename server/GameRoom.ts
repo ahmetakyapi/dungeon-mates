@@ -860,7 +860,9 @@ export class GameRoom {
   handleDuelTeam(socketId: string, team: unknown): boolean {
     if (this.phase !== 'lobby' && this.phase !== 'class_select') return false;
     const player = this.players.get(socketId);
-    if (!player || !this.duel.setTeamPref(player.state.id, team)) return false;
+    // [duel-team-cs] Sınıf seçiminde "Hazırım" dedikten sonra takım kilitli.
+    if (!player || this.readyStates.get(socketId)?.ready) return false;
+    if (!this.duel.setTeamPref(player.state.id, team)) return false;
     this.broadcastDifficulty();
     return true;
   }

@@ -133,7 +133,8 @@ bekleme, ölümsüzlük, kukla, canavar çağırma, temizleme. Düşen kahraman 
 (K ya da yan sütundaki düğme; K başka eyleme atanmışsa yalnız düğme). Denetim `check:training`. Çağrılan canavar kahramanın seviyesine denk katın ölçeğiyle bir kez ölçeklenir (`createScaledMonster(…, floor)`; 10 Ara 2026:
 ikinci `scaleForFloor` canı katlıyor, tek kişi saldırı ölçeğini siliyordu).
 **Düello** (`shared/duel.ts`, `server/DuelDirector.ts`): 1v1 / 2v2, üç raunt alan kazanır; boş yerlere bot, takım seçimi lobide
-(`duel:set_team`, `DuelTeamPicker`). Her kahramanın görünmez, ölmez bir vekil canavarı var: bütün saldırı kodu canavar hedefler, vekile
+(`duel:set_team`, `DuelTeamPicker`) ve sınıf seçiminde (`[duel-team-cs]`, 10 Ara 2026: ekibin satırında tek satırlık şerit; "Hazırım" diyenin
+takımı kilitlenir, sunucu `handleDuelTeam` reddeder; botlar yine maç başında boş yere dağılır, `check:duel` "Sınıf seçiminde takım"). Her kahramanın görünmez, ölmez bir vekil canavarı var: bütün saldırı kodu canavar hedefler, vekile
 düşen hasar `redirect` ile rakip kahramana `damageMult × classTaken[sınıf]` olarak geçer (itme, sersemleme, yanma/zehir de); aynı
 takımın vekili o oyuncunun girdisi ve mermileri işlenirken gizlenir (`mask`). Şifa `healMult` ile küçülür (`settleHeals`). Raunt:
 geri sayım (girdi yok) → dövüş (18 sn sonra daralan halka, güç küreleri) → raunt sonu; her raunt herkese tılsım teklifi, maç başı

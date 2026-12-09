@@ -5,7 +5,7 @@
  * server/DuelDirector.ts'in sözünü sınar ([duel]):
  *
  *   - kuruluş: 1v1 tek kişiyle açılınca boş koltuğa bot, 2v2'de dört koltuk, takımlar dengeli,
- *     lobide seçilen takım tutulur, tek salon, canavar yok, vekiller istemciye gitmez
+ *     lobide ve sınıf seçiminde seçilen takım tutulur ("Hazırım"dan sonra kilitli), tek salon, canavar yok, vekiller istemciye gitmez
  *   - geri sayım: girdi donar, kimse vuramaz
  *   - PvP hasar yolu: rakibin vuruşu kahramana PvP çarpanıyla geçer; takımdaşın ve kendi
  *     vuruşu hiç işlemez; rakibe şifa yok
@@ -218,6 +218,37 @@ const RUN = (): void => {
     check('bot-bot 2v2 maçı biter', m2.done && m2.winner !== null, `${m2.roundsSec.length} raunt · ${m2.roundsSec.map((x) => x.toFixed(0)).join(' ')} sn`);
     check('2v2 takımlar karışık değil (sınıf başına bir takım, 2-2)', m2.classTeam.size === 4
       && [...m2.classTeam.values()].filter((t) => t === 0).length === 2);
+  }
+
+  // ---------------------------------------------------------------------------
+  section('Sınıf seçiminde takım');
+  {
+    // [duel-team-cs] Sınıf seçiminde takım değişir; "Hazırım"dan sonra kilitli; botlar boşluğa dağılır.
+    broadcasts = [];
+    const r3 = new GameRoom(io, 'DUEL', () => {});
+    r3.addPlayer(socket('h0'), 'Ahmet');
+    r3.addPlayer(socket('h1'), 'Oyuncu 2');
+    r3.startClassSelect('h0');
+    r3.handleSetMode('h0', 'duel2v2');
+    const inCs = phaseOf(r3) === 'class_select';
+    const a1 = r3.handleDuelTeam('h0', 0);
+    const a2 = r3.handleDuelTeam('h0', 1);
+    r3.handleDuelTeam('h1', 1);
+    const bad = r3.handleDuelTeam('h1', 2);
+    check('2v2: sınıf seçiminde takım değişir, son seçim geçerli', inCs && a1 && a2 && !bad
+      && duelOf(r3).teamPrefs()?.h0 === 1, `${phaseOf(r3)} ${JSON.stringify(duelOf(r3).teamPrefs())}`);
+    const sentTeams = [...broadcasts].reverse().find((b) => b.event === 'room:difficulty')?.data as { duelTeams?: Record<string, number> } | undefined;
+    check('2v2: sınıf seçimindeki takım herkese yayınlanır', sentTeams?.duelTeams?.h0 === 1, JSON.stringify(sentTeams?.duelTeams));
+    r3.handleClassSelect('h0', 'mage');
+    r3.handleReady('h0');
+    check('2v2: "Hazırım" sonrası takım kilitli', !r3.handleDuelTeam('h0', 0) && duelOf(r3).teamPrefs()?.h0 === 1);
+    r3.handleClassSelect('h1', 'archer');
+    r3.handleReady('h1');
+    r3['stopGameLoop']();
+    const d3 = duel(r3);
+    check('2v2: sınıf seçiminde seçilen takım tutulur, botlar karşıya', d3.teams.h0 === 1 && d3.teams.h1 === 1
+      && Object.entries(d3.teams).filter(([id, x]) => id !== 'h0' && id !== 'h1' && x === 0).length === 2, JSON.stringify(d3.teams));
+
   }
 };
 

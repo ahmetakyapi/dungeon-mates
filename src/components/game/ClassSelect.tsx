@@ -332,6 +332,8 @@ type ClassSelectProps = {
   isSolo?: boolean;
   /** Run settings shown beside the title (difficulty, mode). */
   headerSlot?: ReactNode;
+  /** [duel-team-cs] Düello takım şeridi, ekibin satırında; `locked` "Hazırım"dan sonra. */
+  teamSlot?: (locked: boolean) => ReactNode;
 };
 
 const EMPTY: string[] = [];
@@ -343,6 +345,7 @@ export function ClassSelect({
   onReady,
   isSolo = false,
   headerSlot,
+  teamSlot,
 }: ClassSelectProps) {
   const binds = useKeyBindings();
   const [selected, setSelected] = useState<PlayerClass | null>(null);
@@ -480,7 +483,7 @@ export function ClassSelect({
 
   // Team composition hint
   const teamHint = useMemo((): { text: string; icon: IconName; color: string } | null => {
-    if (isSolo) return null;
+    if (isSolo || teamSlot) return null; // düelloda takım dengesi öğüdü geçmez
     const all = [...otherPlayers.map((p) => p.class), selected].filter(Boolean) as PlayerClass[];
     const hasTank = all.includes('warrior');
     const hasMage = all.includes('mage');
@@ -489,7 +492,7 @@ export function ClassSelect({
     if (hasTank && hasMage && hasArcher) return { text: 'Dengeli bir takım: önde tank, arkada iki menzilli.', icon: 'check', color: 'var(--gu-good)' };
     if (!hasMage && all.length >= 2) return { text: 'Kalabalık odalar için bir Büyücü iyi gider.', icon: 'orb', color: '#c9a0ff' };
     return null;
-  }, [isSolo, otherPlayers, selected]);
+  }, [isSolo, teamSlot, otherPlayers, selected]);
 
   const urgent = countdown <= 5;
   const shown: PlayerClass = hoveredClass ?? selected ?? BEGINNER_CLASS;
@@ -531,10 +534,11 @@ export function ClassSelect({
           </div>
         </header>
 
-        {/* Team: who picked what */}
-        {!isSolo && (otherPlayers.length > 0 || teamHint) && (
+        {/* Team: who picked what (and in a duel, which side you are on) */}
+        {((!isSolo && (otherPlayers.length > 0 || teamHint)) || teamSlot) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            {otherPlayers.map((p) => (
+            {teamSlot?.(isReady)}
+            {!isSolo && otherPlayers.map((p) => (
               <Chip key={p.id} color={p.class ? CLASS_STATS[p.class].color : 'var(--gu-dim)'}>
                 <Icon name={p.class ? CLASS_ICON[p.class] : 'user'} size={16} />
                 {p.name}: {p.class ? CLASS_STATS[p.class].label : 'Seçiyor'}

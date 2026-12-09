@@ -35,7 +35,7 @@ import { ChatBox } from '@/components/game/ChatBox';
 import { Lobby } from '@/components/game/Lobby';
 import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
-import { themeFloorOf, modeDef, dailyKey, isArenaMode, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, firstFloor, nextFloor, isBossFloor, MONSTER_STATS, type ActId } from '../../../shared/types';
+import { themeFloorOf, modeDef, dailyKey, isArenaMode, duelTeamSize, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, firstFloor, nextFloor, isBossFloor, MONSTER_STATS, type ActId } from '../../../shared/types';
 import { ActCard, BossFallBeat } from '@/components/game/StoryBeats';
 import { actFilmSeen, finalFilmSeen, markActFilmSeen, markFinalFilmSeen } from '@/lib/act-films';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
@@ -1713,6 +1713,9 @@ function GamePage() {
           onSelectClass={handleSelectClass}
           onReady={ready}
           isSolo={isSolo}
+          teamSlot={playerId && duelTeamSize(mode) > 0
+            ? (locked) => <DuelTeamPicker variant="bar" locked={locked} mode={mode} players={playerList} playerId={playerId} teams={duelTeams} onPick={setDuelTeam} />
+            : undefined}
           // Solo has no lobby, so the tier is chosen here; in co-op the host can
           // still change it until the run starts.
           headerSlot={(
