@@ -71,7 +71,9 @@ export default async function LeaderboardPage({ searchParams }: Props) {
       <nav className="rec-tabs" aria-label="Tablolar">
         {BOARD_ORDER.map((id) => (
           <Link key={id} href={hrefFor(f, { board: id })} className="rec-tab" aria-current={id === f.board ? 'page' : undefined} scroll={false}>
-            {BOARDS[id].title}
+            {/* [rec-tabs] Phone: the short name, so all five tabs fit (the long ones were cut at the edge). */}
+            <span className="rec-tab-long">{BOARDS[id].title}</span>
+            <span className="rec-tab-short" aria-hidden>{BOARDS[id].short}</span>
           </Link>
         ))}
       </nav>

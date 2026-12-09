@@ -48,6 +48,7 @@
 }
 .rec-tab:hover { color: var(--gu-parch); background: rgba(239, 230, 214, 0.05); }
 .rec-tab[aria-current='page'] { color: #1d0b02; background: var(--gu-ember); }
+.rec-tab-short { display: none; }
 
 .rec-filters { display: flex; flex-direction: column; gap: 10px; }
 .rec-filter { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: start; gap: 10px; }
@@ -123,10 +124,11 @@
 @media (max-width: 560px) {
   .rec-filter { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .rec-filter-label { padding-top: 0; }
-  .rec-filter-opts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -14px; padding-right: 14px; }
-  .rec-filter-opts::-webkit-scrollbar { display: none; }
-  .rec-opt { flex: none; }
-  .rec-tab { flex: none; padding: 10px 12px; }
+  /* [rec-tabs] Options wrap and tabs take their short names: nothing is cut at the screen's edge. */
+  .rec-tabs { overflow: visible; gap: 4px; }
+  .rec-tab { flex: 1 1 0; min-width: 0; padding: 10px 4px; }
+  .rec-tab-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .rec-tab-short { display: inline; }
   .rec-row { grid-template-columns: 28px 30px minmax(0, 1fr) auto; gap: 9px; padding: 11px 4px; }
   .rec-cls { width: 30px; height: 30px; }
   .rec-val { font-size: 16.5px; }

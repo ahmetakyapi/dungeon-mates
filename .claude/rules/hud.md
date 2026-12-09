@@ -224,7 +224,7 @@ sütunu (portre kartın yüksekliğine büyür) ve altında "Hazırım" düğmes
 yan yana, beş güç değeri tek bantta, altı yetenek 2×3 ızgarada. Yetenek satırları panelden kalan yeri paylaşır; sığmayan
 metin satırın sığdığı kadar kırpılır (`useSkillClamp`, `--lines`), kırpılan satır odaklanabilir ve üstüne gelince / odakta
 tamamı komşularının üstünde kartta açılır (`[data-clip]`). Telefonda tek sütun, kaydırılır, düğme altta yapışık (yatayda ince).
-Fare paneli hiç değiştirmez (8 Ara 2026, sahibi: "üstüne gelince karakter değişmesin"; eskiden ~180 ms sonra kartın
+Başka oyuncunun seçtiği kartın altında "Can seçti" yazar (eskiden yalnız ad: bot adı "Can" can değeri gibi okunuyordu). Fare paneli hiç değiştirmez (8 Ara 2026, sahibi: "üstüne gelince karakter değişmesin"; eskiden ~180 ms sonra kartın
 sınıfına geçiyordu): panel tıklanan sınıfı ya da klavye odağını (`:focus-visible`) gösterir. Görünüm seçicide de üstüne gelme
 önizlemesi yok; kilitli görünüm tıklanınca önizlenir. Değişince başlık ve yetenekler ~200 ms solup kayarak gelir, güç çubukları eski değerden yenisine ~320 ms akar
 (azaltılmış harekette ikisi de yok). Başka sınıf önizlenirken fark seçilen sınıfa göre sayının yanında.

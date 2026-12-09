@@ -98,5 +98,5 @@ sunucusundan okuyup idempotent yazar (`src/lib/leaderboard-store.ts`, ON CONFLIC
 bir kez yeniden dener). Botlar ve profilsizler satır almaz, kat geçilmemiş sefer sayılmaz. Tablolar `runs` +
 `run_players` ilk kullanımda kurulur (`src/lib/db.ts`). Sayfalar `/leaderboard` (süzgeç anahtarları `board`/`mode`/`difficulty`/`range`; eski Türkçe anahtarlar da okunur, okumalar
 `src/lib/leaderboard-cache.ts` ile 60 sn önbellek) ve `/profile/[id]` (`/profile` yerel profile yönlendirir; eski Türkçe yollar (liderlik, profil, künye) `next.config.js`'te kalıcı yönlenir); stiller
-`styles/records.css`, girişler `RecordsLinks` (lobi, oyun sonu) ve landing `HeroMenu`. Oyun sonu tablosu
+`styles/records.css` (telefonda sekmeler kısa adla `BOARDS.short`, süzgeç seçenekleri alt satıra akar; `[rec-tabs]`, 10 Ara 2026: kayan şeritte "En Derin K…" ve "Kuşatma" kenarda kesikti), girişler `RecordsLinks` (lobi, oyun sonu) ve landing `HeroMenu`. Oyun sonu tablosu
 (`RunSummaryPanel`) herkesin satırını sunucu sayaçlarıyla gösterir. Değişiklikten sonra `npm run check:leaderboard`.
