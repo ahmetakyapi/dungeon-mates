@@ -131,5 +131,6 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
       `[crisp]` telefonu 3× çiziyor), ilk karelerde takılma, pişirme süresi (zemin, sandık açılışı, `tintGround`); akıcılık
       (yerel tahmin, takla, kamera, ince kaydırma, kare hızı bağımsızlığı); sınıf tekniklerinin hissi ve yazı sıklığı, Simyacı
       ve Büyücü hissi; dokunmatik saldırının gerçek parmakla hissi (`[touch-attack]`); sinematikler ve kat geçişi kuyusu
-      telefonda; 4 kişilik gerçek co-op boss dövüşünde kalabalık ve savaş sözleri. Kuşatma 17. dalga başsız telefonda ~27 fps.
+      telefonda; 4 kişilik gerçek co-op boss dövüşünde kalabalık ve savaş sözleri. Kuşatma 17. dalga başsız telefonda ~27 fps. Profil (10 Ara 2026, `bench --profile`, 1×): render p50 ~6 ms, zamanın ~%80'i
+      yazılım çizimi (`(program)` ~630 ms/sn + `drawImage` ~180 ms/sn), JS payı ~%20 — tavan başsız ortamın, gerçek GPU'lu telefonda ölçülmeli.
       Bu madde yalnız sahibinin elinde, gerçek cihazda kapanır; emülasyonda ölçülebilen alt maddeler dalga 19'da kapatıldı.
