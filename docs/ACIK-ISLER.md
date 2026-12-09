@@ -141,6 +141,17 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
 - **Mana zamanla dolar** (`[mana-regen]`: taban + sakinlikte yüzde dolum), **kaldırma H tuşu** (`[revive-key]`: erim 2,6 karo, istem, söner değil yavaşça düşer).
 - **Boss canı** (`[boss-hp-cut]`) kesildi, mana dolumuyla birlikte 3 tohumda bantta yeniden ayarlandı; vuruş işareti (`[hit-fx]`), düello seçici sınıf seçiminde.
 
+## Dalga 23 (10 Ara 2026) — "her şey daha iyi olmalı"
+
+- **Ağır ve öldürücü saldırılar** (`[heavy-tell]`): sunucunun ağır vuruş ölçüsüyle (`isHeavyTell`) çift kenar, son %30'da kırmızı-beyaz
+  nabız, saldıranın başında uyarı üçgeni (ad etiketine binmez), vuruş anı parlaması ve kendi uyarı sesi; sıyırma vuruşları sade.
+- **Patlayacak şeyler** (`[blast-read]`, `renderer/BlastFx.ts`): fitilci ayağında gerçek patlama yarıçapı, hızlanan yanıp sönme + bip,
+  son 150 ms beyaz; kurulan bombalar tick'ler arasında akıcı; patlama halkası, kıvılcım, is izi; Barut Kalpli ölüm halkası.
+- **Merdiven sütunu** (`[beacon-bright]`) görüldü ve güçlendi.
+- Açık: gerçek cihazda ve kalabalıkta (birden çok fitilci, sakin kare) bakılmalı; sesler kulakla dinlenmedi; sıradan canavar
+  telegraflarının zemin noktası payı (`GROUND_OFFSET`) olmadan çizildiği not edildi (~8-11 px kayma olabilir), ölçülmedi;
+  `game:elite_explosion` olayının istemcide dinleyicisi yok.
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz
