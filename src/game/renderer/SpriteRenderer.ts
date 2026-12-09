@@ -5,19 +5,21 @@
 
 import { itemSprite } from './ItemArt';
 import type { Direction, PlayerClass, MonsterType, TileType, LootType, ProjectileState } from '../../../shared/types';
-import { MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
+import { CLASS_STATS, MONSTER_STATS, LOOT_TABLE, TILE_SIZE, floorTheme } from '../../../shared/types';
 import type { FloorTheme } from '../../../shared/types';
 import { drawSparkBolt } from './WeaponFx';
 import { glowSprite } from './WorldFx';
 import { drawEntityArt, solveArtPose, drawSolvedArt, monsterArtKey, setArtPreScale, type ArtPose } from './EntityArt';
 import { drawFallbackMonster, drawSniperBolt } from './ContentFx';
 import { HD, drawPainted, loadPaintedWorld, paintedAct, paintedVersion } from './PaintedWorld';
-import { HERO_ACTION, HERO_HEAD_ROOM, drawHero, getHeroFrame, heroDensity, heroIdlePhase, type HeroAction } from './HeroSprites';
+import { HERO_ACTION, HERO_HEAD_ROOM, drawHero, getHeroFrame, heroDensity, heroIdlePhase, heroSpinOn, type HeroAction } from './HeroSprites';
 import {
   drawDaggerSlashProjectile, drawThrowingKnifeProjectile, drawFlaskProjectile,
 } from './ClassSprites';
 
 const GHOST_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/** [roll-anim] Roll afterimages in the hero's class colour. */
+const CLASS_TINT_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 const WHITE_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 /** Hurt tint (after the white flash). */
 const RED_CACHE = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
@@ -550,14 +552,15 @@ export class SpriteRenderer {
 
   /**
    * Hero frame washed in one colour: 0 = dodge afterimage (cool cyan),
-   * 1 = hit flash (white). Built around the public sprite API, so it keeps
+   * 1 = hit flash (white), 2 = hurt red,
+   * 3 = [roll-anim] roll afterimage in the class colour. Built around the public sprite API, so it keeps
    * working whatever draws the hero frames; the tinted copy is cached per
    * frame canvas (WeakMap) and dies with it. `action` -1 resolves to the
    * idle breath exactly as drawPlayer does, so an overlay lines up.
    */
   drawHeroTinted(
     ctx: CanvasRenderingContext2D, x: number, y: number, cls: PlayerClass, facing: Direction,
-    action: number, phase: number, frame: number, weapon: string | undefined, tint: 0 | 1 | 2,
+    action: number, phase: number, frame: number, weapon: string | undefined, tint: 0 | 1 | 2 | 3,
   ): void {
     let act: HeroAction;
     let ph = phase;
@@ -565,7 +568,7 @@ export class SpriteRenderer {
     else { act = HERO_ACTION.idle; ph = heroIdlePhase(cls, frame); }
     const f = getHeroFrame(cls, facing, act, ph, weapon, false);
     const src = f.canvas;
-    const cache = tint === 0 ? GHOST_CACHE : tint === 1 ? WHITE_CACHE : RED_CACHE;
+    const cache = tint === 0 ? GHOST_CACHE : tint === 1 ? WHITE_CACHE : tint === 3 ? CLASS_TINT_CACHE : RED_CACHE;
     let out = cache.get(src);
     if (!out) {
       out = document.createElement('canvas');
@@ -575,17 +578,21 @@ export class SpriteRenderer {
       if (g) {
         g.drawImage(src, 0, 0);
         g.globalCompositeOperation = 'source-atop';
-        g.fillStyle = tint === 0 ? 'rgba(103, 232, 249, 0.82)' : tint === 1 ? '#ffe2cc' : '#ff3048';
+        // [roll-anim] Afterimages take the class colour (the frame canvas belongs to one class), lifted towards white.
+        g.fillStyle = tint === 0 ? 'rgba(103, 232, 249, 0.82)' : tint === 1 ? '#ffe2cc' : tint === 3 ? CLASS_STATS[cls].color : '#ff3048';
         g.fillRect(0, 0, out.width, out.height);
+        if (tint === 3) { g.globalAlpha = 0.28; g.fillStyle = '#ffffff'; g.fillRect(0, 0, out.width, out.height); }
       }
       cache.set(src, out);
     }
-    // Same anchoring and density snap as drawHero, so the overlay lines up.
+    // Same anchoring, density snap and [roll-anim] spin as drawHero, so the overlay lines up.
+    const spun = heroSpinOn(ctx, x, y);
     const d = heroDensity();
     const prev = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(out, Math.round((x + f.x) * d) / d, Math.round((y + f.y) * d) / d, f.w, f.h);
+    ctx.drawImage(out, spun ? x + f.x : Math.round((x + f.x) * d) / d, spun ? y + f.y : Math.round((y + f.y) * d) / d, f.w, f.h);
     ctx.imageSmoothingEnabled = prev;
+    if (spun) ctx.restore();
   }
 
   /**

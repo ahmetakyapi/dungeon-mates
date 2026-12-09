@@ -32,7 +32,7 @@ import type { Direction, PlayerClass } from '../../../shared/types';
 import { CLASS_ORDER, WEAPONS, resolveWeapon, type WeaponKind } from '../../../shared/types';
 import { MAX_COSMETICS_PER_CLASS } from '../../../shared/cosmetics';
 import {
-  ACT_CHEER, ACT_DIVE, ACT_HURT, ACT_LAND, ACT_WAVE, FACE, TUCK_Y, applyChibiSkin, drawChibi, drawChibiDowned, drawChibiFx,
+  ACT_CHEER, ACT_DIVE, ACT_HURT, ACT_LAND, ACT_WAVE, CAST_GATHER, CAST_THRUST, FACE, TUCK_Y, applyChibiSkin, drawChibi, drawChibiDowned, drawChibiFx,
   drawChibiRollFx, drawChibiTuck, newPose, type HeroView,
 } from './ChibiHero';
 
@@ -68,6 +68,16 @@ export const HERO_ACTION = {
   /** Durunca pelerin/saç/şapka ucunun salınıp oturması (0..3). */
   settle: 11,
 } as const;
+/**
+ * [roll-anim] Takla topunun dönmesiz, izsiz karesi (dodge fazı 4). Oyun onu kare saatine göre
+ * sürekli döndürür (`setHeroSpin`); 0-3 vitrin ve sayfalar için pişmiş dört aşama olarak kalır.
+ */
+export const DODGE_SPIN_PHASE = 4;
+/** [skill-fx] Yetenek pozunun hazırlık (E, C, F'nin ilk ~90 ms'i) ve nişana itiş (C) fazları. */
+export const CAST_PHASE_GATHER = 2;
+export const CAST_PHASE_THRUST = 3;
+/** Takla topunun merkezi ayak tabanından yukarı, mantıksal px (dönme ekseni). */
+export const HERO_TUCK_LIFT = TUCK_Y * (HERO_HEIGHT / 100);
 /** Eylem sayısı (anahtar uzayı). */
 const ACTION_SLOTS = 12;
 /** Yürüyüş döngüsünün kare sayısı. */
@@ -207,15 +217,27 @@ function poseFor(view: HeroView, action: HeroAction, phase: number, flash: boole
     p.bob = (phase & 3) === 0 ? 0.8 : 0;
     p.breath = (phase & 3) === 0 ? 0.985 : 1;
   } else if (action === HERO_ACTION.cast) {
+    // [skill-fx] 0-1 yukarı kalkmış silah (parıltı döngüsü) · 2 hazırlık: çömelip eller göğüste ·
+    // 3 ikinci yetenek: silah nişana uzanır.
     p.act = 4;
-    p.pulse = phase & 1;
-    p.bob = -1.4 * (phase & 1);
-    p.sway = (phase & 1) === 0 ? 0.8 : -0.6;
-    p.face = FACE.joy;
+    if (phase === CAST_PHASE_GATHER) {
+      p.pulse = CAST_GATHER; p.bob = 3.2; p.breath = 0.94; p.sway = 0.7; p.face = FACE.focus;
+      p.lean = view === 'side' ? -0.08 : 0;
+    } else if (phase === CAST_PHASE_THRUST) {
+      p.pulse = CAST_THRUST; p.bob = -0.6; p.sway = -0.9; p.face = FACE.focus;
+      p.lean = view === 'side' ? 0.16 : 0; p.step = view === 'side' ? 1 : -1;
+    } else {
+      p.pulse = phase & 1;
+      p.bob = -1.4 * (phase & 1);
+      p.sway = (phase & 1) === 0 ? 0.8 : -0.6;
+      p.face = FACE.joy;
+    }
   } else if (action === HERO_ACTION.dodge) {
     // 0 atılış (öne eğik, eller önde) · 1-2 toplanmış takla · 3 iniş (çömelik)
     const d = phase & 3;
-    if (d === 0) {
+    if (phase === DODGE_SPIN_PHASE) {
+      kind = 'tuck';
+    } else if (d === 0) {
       p.act = ACT_DIVE; p.bob = 6; p.lean = view === 'side' ? 0.55 : 0; p.step = 1; p.sway = 1; p.face = FACE.focus;
       p.breath = view === 'side' ? 1 : 0.92;
     } else if (d === 3) {
@@ -334,7 +356,8 @@ function bakeFigure(cls: PlayerClass, kind: WeaponKind, facing: Direction, actio
     drawChibi(fig, cls, kind, POSE);
   } else if (fk === 'tuck') {
     // Toplanmış beden öne yuvarlanır: 1. karede çeyrek turu geçmiş, 2.'de baş aşağı.
-    const q = ((phase & 3) === 1 ? 0.55 : 1.3) * (view === 'back' ? -1 : 1);
+    // [roll-anim] DODGE_SPIN_PHASE: the ball upright and bare; the game turns it smoothly (setHeroSpin).
+    const q = phase === DODGE_SPIN_PHASE ? 0 : ((phase & 3) === 1 ? 0.55 : 1.3) * (view === 'back' ? -1 : 1);
     fig.translate(0, -TUCK_Y);
     fig.rotate(q * Math.PI);
     fig.translate(0, TUCK_Y);
@@ -353,7 +376,7 @@ function bakeFigure(cls: PlayerClass, kind: WeaponKind, facing: Direction, actio
     designTransform(out, k, flip);
     drawChibiFx(out, cls, kind, POSE);
     out.setTransform(1, 0, 0, 1, 0, 0);
-  } else if (fk === 'tuck') {
+  } else if (fk === 'tuck' && phase !== DODGE_SPIN_PHASE) {
     designTransform(out, k, flip);
     drawChibiRollFx(out, cls, view === 'side' ? 0 : view === 'front' ? 1 : -1, phase & 3);
     out.setTransform(1, 0, 0, 1, 0, 0);
@@ -497,7 +520,8 @@ export function setHeroSkin(i: number): void {
  * Önbellekteki kareyi döndürür, yoksa pişirir. `phase` 0..7:
  *   idle — bit0-1 nefes döngüsü, bit2 göz kırpma · walk — adım (0..7; 1 ve
  *   5 temas) · attack — 0 hazırlık, 1 vuruş, 2 toparlanma (4-6: ters vuruş) · cast — parıltı
- *   (0..1) · dodge — 0 atılış, 1-2 takla, 3 iniş · downed — 0 · wave — 0..3
+ *   (0..1; 2 hazırlık, 3 nişana itiş) · dodge — 0 atılış, 1-2 takla, 3 iniş, 4 dönmesiz top
+ *   (oyun döndürür, `setHeroSpin`) · downed — 0 · wave — 0..3
  * `k` verilmezse son `setHeroDensity` değeri kullanılır.
  */
 export function getHeroFrame(
@@ -507,7 +531,8 @@ export function getHeroFrame(
   const wi = WEAPON_INDEX.get(def.id) ?? 0;
   const fi = FACING_INDEX[facing];
   const tr = action !== HERO_ACTION.walk ? 0 : trail === undefined ? trailIdx : trail > 0 && trail < TRAIL_BUCKETS ? trail | 0 : 0;
-  let ph = action === HERO_ACTION.idle || action === HERO_ACTION.walk || action === HERO_ACTION.attack ? phase & 7 : phase & 3;
+  let ph = action === HERO_ACTION.idle || action === HERO_ACTION.walk || action === HERO_ACTION.attack
+    || action === HERO_ACTION.dodge || action === HERO_ACTION.cast ? phase & 7 : phase & 3;
   if (tr === TRAIL_BURST) ph &= 6;
   const di = k === undefined ? densityIdx : bucket(k);
   const sk = skin === undefined ? skinIdx : skin > 0 && skin < MAX_COSMETICS_PER_CLASS ? skin | 0 : 0;
@@ -515,6 +540,7 @@ export function getHeroFrame(
   const dens = DENSITIES[di];
   const lru = dens > 4 ? LARGE : SMALL;
   let f = lru.map.get(key);
+  standIn = false;
   if (f) {
     // LRU: en son kullanılan sona
     lru.map.delete(key);
@@ -529,6 +555,7 @@ export function getHeroFrame(
     if (now > bakeDeadline && now - bakeDeadline < 250) {
       const stand = fallbackFrame(lru, wi, fi, action, ph, flash, di, sk);
       if (stand) {
+        standIn = true;
         if (!pendingBakes.has(key)) {
           pendingBakes.add(key);
           warmQueue.unshift({ cls, weapon: def.id, facing, action, phase: ph, k: dens, flash, skin: sk, trail: tr });
@@ -637,6 +664,11 @@ function warmUp(cls: PlayerClass, weapon: string, groupKey: number, k: number, s
     for (let ph = 0; ph < 2; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.hurt, phase: ph, k, skin });
     for (let ph = 4; ph < 7; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.attack, phase: ph, k, skin });
     for (let ph = 0; ph < 4; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.settle, phase: ph, k, skin });
+    // [roll-anim] Takla ve yetenek kareleri ilk kullanımda pişip yerine duruş karesi çizilmesin.
+    warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.dodge, phase: 0, k, skin });
+    warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.dodge, phase: DODGE_SPIN_PHASE, k, skin });
+    warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.dodge, phase: 3, k, skin });
+    for (let ph = 0; ph < 4; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.cast, phase: ph, k, skin });
   }
   for (const facing of WARM_FACINGS) {
     for (let ph = 0; ph < HERO_WALK_FRAMES; ph += 2) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.walk, phase: ph, k, skin, trail: TRAIL_BURST, opt: true });
@@ -684,13 +716,41 @@ export function drawHero(
   cls: PlayerClass, facing: Direction, action: HeroAction, phase: number, weaponId?: string, flash = false,
 ): void {
   const f = getHeroFrame(cls, facing, action, phase, weaponId, flash);
+  const spun = heroSpinOn(ctx, x, y);
   const d = density;
-  const dx = Math.round((x + f.x) * d) / d;
-  const dy = Math.round((y + f.y) * d) / d;
+  const dx = spun ? x + f.x : Math.round((x + f.x) * d) / d;
+  const dy = spun ? y + f.y : Math.round((y + f.y) * d) / d;
   const prev = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(f.canvas, dx, dy, f.w, f.h);
   ctx.imageSmoothingEnabled = prev;
+  if (spun) ctx.restore();
+}
+
+// ---------- [roll-anim] Takla dönüşü ----------
+
+let spinA = 0;
+let spinLift = 0;
+/** The last `getHeroFrame` handed out a stand-in (not yet baked): a standing figure must not be spun. */
+let standIn = false;
+/**
+ * Sonraki kahraman çizimlerinin (gövde, parlama, hayalet kopyaları) takla dönüşü: topun merkezi
+ * çevresinde `a` radyan, `lift` px yukarı sıçrayış. Gölge `drawPlayer`'da yerde kalır. Çizimden
+ * sonra (0, 0) ile kapatılır; kare saatinden gelir, 30-240 Hz aynı döner.
+ */
+export function setHeroSpin(a: number, lift = 0): void {
+  spinA = a; spinLift = lift;
+}
+
+/** Dönüş açıksa save + dönüşüm (çağıran restore eder) ve true; değilse dokunmaz. */
+export function heroSpinOn(ctx: Ctx, x: number, y: number): boolean {
+  if ((spinA === 0 && spinLift === 0) || standIn) return false;
+  const cx = x + 8, cy = y + 16 - HERO_TUCK_LIFT;
+  ctx.save();
+  ctx.translate(cx, cy - spinLift);
+  if (spinA !== 0) ctx.rotate(spinA);
+  ctx.translate(-cx, -cy);
+  return true;
 }
 
 // ---------- Poz API'si ----------

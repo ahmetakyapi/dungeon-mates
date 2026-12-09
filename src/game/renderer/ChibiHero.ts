@@ -49,6 +49,9 @@ export type ChibiPose = {
 
 /** `act` değerleri: 5 selam (pulse 0..3 el sallama), 6 takla atılışı, 7 takla inişi. */
 export const ACT_WAVE = 5;
+/** [skill-fx] Yetenek pozunun (act 4) `pulse` bitleri: hazırlık (eller toplanır) ve nişana itiş (ikinci yetenek). */
+export const CAST_GATHER = 4;
+export const CAST_THRUST = 2;
 export const ACT_DIVE = 6;
 export const ACT_LAND = 7;
 /** Vuruş yeme: silah eli geriye savrulur, öbür el yüzü korur. */
@@ -2185,6 +2188,25 @@ function solveGrip(kind: WeaponKind, p: ChibiPose): Grip {
     else { g.wa = m > 0 ? -2.15 : -0.99; }
   }
 
+  if (p.act === 4 && (p.pulse & CAST_GATHER) !== 0) {
+    // [skill-fx] Hazırlık: eller göğüste toplanır, silah aşağı-öne; güç avuçta birikir.
+    g.glow = true;
+    if (v === 'side') { g.wx = 10; g.wy = -30; g.ox = 6; g.oy = -33; }
+    else { g.wx = -9 * m; g.wy = -31; g.ox = 9 * m; g.oy = -33; }
+    if (!item && fam !== 'shoot') g.wa = v === 'side' ? 0.55 : (m > 0 ? 2.1 : 1.04);
+    if (kind === 'daggers') g.oa = v === 'side' ? 0.7 : (m > 0 ? 1.0 : 2.1);
+    return g;
+  }
+  if (p.act === 4 && (p.pulse & CAST_THRUST) !== 0) {
+    // [skill-fx] İkinci yetenek: silah eli nişana uzanır (atış / itiş), öbür el dengede geride.
+    g.glow = true;
+    if (v === 'side') { g.wx = 26; g.wy = -36; g.ox = -8; g.oy = -40; }
+    else { g.wx = -14 * m; g.wy = -36; g.ox = 20 * m; g.oy = -44; }
+    if (!item && fam !== 'shoot') g.wa = v === 'side' ? -0.15 : (m > 0 ? -2.5 : -0.64);
+    if (fam === 'shoot') g.wa = v === 'side' ? 0 : -PI / 2;
+    if (kind === 'daggers') g.oa = v === 'side' ? 0.3 : -PI / 2 - 0.4 * m;
+    return g;
+  }
   if (p.act === 4) {
     // Yetenek: silah yukarı, öbür el havada
     g.glow = true;
@@ -2537,7 +2559,20 @@ export function drawChibiFx(ctx: Ctx, cls: PlayerClass, kind: WeaponKind, p: Chi
       sparkle(ctx, SPARK_X[k] * 1.1, SPARK_Y[k] - rise, k & 1 ? 5.4 : 3.8, k & 1 ? '#fff4c0' : '#ffd25e');
     }
   }
-  if (p.act === 4) {
+  if (p.act === 4 && (p.pulse & (CAST_GATHER | CAST_THRUST)) !== 0) {
+    // [skill-fx] Hazırlıkta avuçta biriken ışık; itişte silah ucunda patlayan parıltı.
+    const g = solveGrip(kind, p);
+    const gather = (p.pulse & CAST_GATHER) !== 0;
+    const hx = gather ? (g.wx + g.ox) / 2 : g.wx + (v === 'side' ? 10 : 0);
+    const hy = gather ? (g.wy + g.oy) / 2 : g.wy - (v === 'side' ? 2 : 8);
+    glowDot(ctx, hx, hy, gather ? 13 : 16, tint, gather ? 0.6 : 0.7);
+    glowDot(ctx, hx, hy, gather ? 6 : 8, '#ffffff', 0.85);
+    sparkle(ctx, hx, hy, gather ? 6 : 9, '#ffffff');
+    for (let k = 0; k < 4; k++) {
+      const a = k * PI / 2 + (gather ? 0.4 : 0);
+      sparkle(ctx, hx + Math.cos(a) * (gather ? 15 : 20), hy + Math.sin(a) * (gather ? 15 : 20), 3.2, tint);
+    }
+  } else if (p.act === 4) {
     for (let k = 0; k < SPARK_X.length; k++) {
       if (((k + p.pulse) & 1) === 0) continue;
       glowDot(ctx, SPARK_X[k], SPARK_Y[k] - p.pulse * 3, 7, tint, 0.5);

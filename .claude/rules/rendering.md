@@ -434,6 +434,34 @@ Gölge Adımı atılma yolu boyunca kesik izi (`ClassFxHooks.onDash`; yerel oyun
 Bombası yumuşak yuvarlak bulutlar (kare piksel değil, orta gri — koyu ton zeminde kayboluyordu); alev alanı, ışınlanma sütunu
 ve buz kristalleri yumuşak ışık/çokgen.
 
+**Yetenek dili** (`[skill-fx]`, `renderer/CastFx.ts`, 10 Ara 2026, sahibi: "karakter yetenekleri yetenek animasyonları
+her şey çok daha premium olsun her karakter için özel özel çalış … tutarlı şekilde gözüksün"): E, C ve F aynı üç vuruşla
+açılır — **hazırlık** (`CAST_PHASE_GATHER`, ilk `CAST_GATHER_MS` 70: çömelip eller göğüste, avuçta ışık), **salınım**
+(E ve F silahı kaldırır, C silah elini nişana uzatır: `CAST_PHASE_THRUST`, `CAST_THRUST_MS` 330'a dek) ve **imza**:
+ayakta sınıfın kendi mührü yerde belirir (aşımlı ölçek, yavaş dönüş, ~%30'da kenarından kopan ışık halkası; E 620 ms,
+C 480, F 900 ve iki kat büyük). Mühür sınıf başına bir kez pişer (Savaşçı arma/kalkan uçları, Haydut hilal bıçaklar,
+Okçu ok uçları + nişangâh, Büyücü altı köşeli yıldız, Simyacı simya üçgeni + kabarcık, Şifacı dört yaprak); havuz sabit
+(12). Kıvılcımların biçimi de sınıfın (`CAST_SHAPE`: kare kıymık, çizgi, rün, kabarcık, yıldız). Eski düz halka
+inceldi, sütun daraldı, figür parlaması 0,6 → 0,4 (mührün altında kahraman beyaza gömülüyordu). Arkadaşınki soluk ve küçük.
+
+**Takla** (`[roll-anim]`, 10 Ara 2026, sahibi: "takla animasyonunu çok daha iyi hale getirelim"): sunucu süresine
+(`DODGE_DURATION_TICKS`) göre zamanlanır, kare sayısına değil: ilk %13 itiş (dive karesi, çömelme + öne yatış), %13-80
+toplanmış top tek tur döner (dönmesiz `DODGE_SPIN_PHASE` karesi, `setHeroSpin` ile kare saatinden sürekli açı, öne
+yüklü hıza uyan yavaşlayan eğri) ve `ROLL_HOP_PX` sıçrar (gölge yerde kalır), son %20 iniş ezilmesi; eskiden 75 ms'lik
+dört pişmiş kareydi, top iki sabit açıda sıçrıyordu. İz: yol boyunca sınıf renginde yumuşak ışık kuyruğu, yalnız
+top karelerinin sınıf rengindeki hayaletleri (eğik açılarıyla; tam boy hayalet pembe kesik gibi duruyordu, `drawHeroTinted`
+tint 3), topun ardında hız çizgileri, dokunulmazlıkta gövde %88 ve üstünde zamanla nefes alan sıcak parıltı (eski düz
+camgöbeği disk kalktı). Kalkışta geriye toz, inişte toz halkası + iki yana kayma tozu + sınıf renginde ince halka. Tahmin
+edilen takla sunucu onayıyla yeniden oturunca bir karelik boşluk itişi baştan başlatıyordu: aynı takla
+`ROLL_REARM_MS` içinde tek takla sayılır. Pişmemiş (yedek) kare döndürülmez; takla ve yetenek kareleri ilk görüşte
+ön pişer (eskiden hiç pişmiyordu, ilk takla duruş karesiyle başlıyordu).
+
+**Vuruş imzası** (`[hit-fx]`, 10 Ara 2026, sahibi: "vuruş animasyonları da iyileştirmemiz gerek"): kendi isabetinde
+hasar türü kıvılcımının üstüne sınıfın işareti (`classHitMark`): Savaşçı ağır şok yayı + çelik kıymıkları, Haydut çapraz
+ikinci kesik, Okçu gövdeden geçip giden ince ışık çizgisi, Büyücü mor halka + rünler, Simyacı yukarı sıçrayan asit
+damlaları, Şifacı altın yıldız parıltısı. Savuruş izinin dışında ince beyaz kenar (bıçağın yolu), Haydut'ta ters yönde
+ikinci hızlı yay; okta kiriş halkası + yaprak yeşili zerreler; asa atışında rün (Büyücü) / yıldız (Şifacı) zerreleri.
+
 **Kahraman pozları ve görünümleri**: `HERO_ACTION` idle · walk · attack (faz 0-2 aşağı inen
 yay, 4-6 ters yay) · cast · dodge · downed · wave · hurt · cheer · levelup · revive · settle
 (durunca pelerin/saç salınımı). Adla seçim `heroPose(kind, t)` (`windup/strike/follow`,
@@ -471,3 +499,4 @@ Yoğun ekranda (`devicePixelRatio` ≥ 1,75) her kademe bir adım ince (`[crisp-
 kademenin 2× karesi ~2,4×, düşük kademenin 1× karesi ~5× geriliyordu, sahibinin ekran görüntüsünde zemin ve nesneler buğuluydu).
 Parlama (`renderBloom`) gerçek parlaklık süzgeci: kare kendisiyle iki kez çarpılır (x³) sonra gri; eski düz ×0,17 aydınlık zemini
 de taşıyıp her odaya süt gibi pus seriyordu.
+

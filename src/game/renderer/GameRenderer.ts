@@ -8,6 +8,7 @@
 import { HD, loadPaintedWorld, paintedVersion, paintedAct } from './PaintedWorld';
 import { shadeGround } from './GroundShade'; // [world-visual]
 import { drawTorchFlame, glowSprite, drawSparkle } from './WorldFx'; // [world-visual]
+import { CastFx, warmCastSigils } from './CastFx';
 import { drawProjectileHD } from './ProjectileFx'; // [world-visual]
 import { Decor } from './Decor';
 import { GroundCache, isStaticTile } from './GroundCache';
@@ -16,7 +17,7 @@ import { addDecorLights, renderFlames, renderShafts, renderSigilPulse, gradeLigh
 import { initEntityArt } from './EntityArt';
 import { LocalPredictor } from './LocalPredict'; // [predict]
 import { inputLog } from '../inputLog';
-import type { GameState, PlayerState, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2, DungeonRoom, AimSlot } from '../../../shared/types';
+import type { GameState, PlayerState, PlayerClass, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2, DungeonRoom, AimSlot } from '../../../shared/types';
 import { TILE_SIZE, TICK_MS, ATTACK_BUFFER_TICKS, DODGE_DURATION_TICKS, CHAIN_TUNING, CLASS_STATS, MONSTER_STATS, LOOT_TABLE, ELITE_AFFIXES, WEAPON_RARITY, floorTheme, themeFloorOf, TELEGRAPH_NONE, TELEGRAPH_CONE, TELEGRAPH_LINE, CHAIN_LENGTH, comboTierOf, AIM_SNAP_TOLERANCE, SKILL_GEO } from '../../../shared/types';
 import { drawGroundWeapon, groundWeaponDef } from './WeaponFx';
 import { renderRelicFx } from './RelicFx';
@@ -37,7 +38,7 @@ import { ClassFx } from './ClassFx';
 import { renderDangers, renderMonsterLinks, drawMonsterMarks, setHotGround, strokeEdge } from './ContentFx';
 import { renderRunProps, renderGoblinGlow, renderHorde } from './EventFx';
 import { renderPuzzleGround, renderPuzzleObjects } from './PuzzleFx';
-import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, drawHero, type HeroAction, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST, heroBakeStats } from './HeroSprites';
+import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, DODGE_SPIN_PHASE, CAST_PHASE_GATHER, CAST_PHASE_THRUST, setHeroSpin, drawHero, type HeroAction, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST, heroBakeStats } from './HeroSprites';
 import { cosmeticIndex } from '../../../shared/cosmetics';
 import { InterpBuffer } from './Interp';
 import { CoopFx } from './CoopFx';
@@ -52,9 +53,9 @@ import { WEAPON_FAMILY } from './HeroWeapons';
 import { resolveWeapon, MELEE_WEAPON_KINDS, WEAPON_TUNING, MELEE_SLASH_RADIUS, MELEE_SPAWN_OFFSET, MONSTER_RADIUS_BASE } from '../../../shared/types';
 import { renderDangerEdges } from './ContentFx';
 import { renderPowerOrbs, renderPowerAuras } from './PowerFx';
-
 import { drawLockReticle } from './LockFx';
 import { lockOn } from '../lockOn';
+
 // Logical render resolution. The short side is fixed (it sets how big a hero
 // is on screen); the long side follows the screen's aspect ratio, so the frame
 // is always scaled uniformly, never stretched, on any shape of screen
@@ -232,12 +233,15 @@ const HIT_SHAKE_MIN_RATIO = 0.06;
 const WALK_STRIDE = 0.29;
 /** [cast-fx] Body flash on a skill cast (ms, strength of the warm wash). */
 const CAST_FLASH_MS = 140;
+/** [skill-fx] Cast pose: the gather before the release, and how long C's reach to the aim is held (ms). */
+const CAST_GATHER_MS = 70;
+const CAST_THRUST_MS = 330;
 /** [blend] Fade of the previous pose after a swing / cast / roll / flinch (ms). */
 const BLEND_MS = 120;
 /** [smooth] Fog easing per tile: newly seen ground clears, ground left behind dims (ms for a full swing). */
 const FOG_REVEAL_MS = 160;
 const FOG_COVER_MS = 380;
-const CAST_FLASH_MAX = 0.6;
+const CAST_FLASH_MAX = 0.4;
 /** Sparks of a cast, per class (long-lived arrays: ParticleSystem.burst keeps the reference). */
 const CAST_SPARKS: Record<string, readonly string[]> = {
   warrior: ['#fecaca', '#ef4444', '#fff7ed'],
@@ -248,6 +252,10 @@ const CAST_SPARKS: Record<string, readonly string[]> = {
   alchemist: ['#ecfccb', '#bef264', '#ffffff'],
 };
 const CAST_SPARKS_DEFAULT: readonly string[] = ['#ffffff', '#fde68a'];
+/** [skill-fx] Each class's cast sparks have their own shape: steel shards, blade streaks, runes, stars, bubbles. */
+const CAST_SHAPE: Record<string, 'square' | 'circle' | 'star' | 'rune' | 'line'> = {
+  warrior: 'square', rogue: 'line', archer: 'line', mage: 'rune', alchemist: 'circle', healer: 'star',
+};
 /**
  * [hero-size] In-game hero figure scale around the feet: 1 read as ~1.8 tiles
  * tall and filled a room (landing, portraits and the class screen keep 1).
@@ -386,9 +394,25 @@ const HIT_RED_MS = 300;
 /** Soft halo behind the hero after a level up / revive (cached glow sprite). */
 const LEVEL_HALO_MS = 1100;
 
-/** Afterimage samples kept per hero during a dodge. */
-const TRAIL_LEN = 5;
-const TRAIL_EVERY_MS = 32;
+/** Afterimage samples kept per hero during a dodge: world x, y, pose phase, spin angle. */
+const TRAIL_LEN = 6;
+const TRAIL_STRIDE = 4;
+const TRAIL_EVERY_MS = 30;
+/**
+ * [roll-anim] (10 Ara 2026, sahibi: "takla animasyonunu çok daha iyi hale getirelim") The roll's
+ * clock, as a share of its server length: push-off crouch (dive frame), then the tucked ball turns
+ * one full smooth turn (eased like the front-loaded speed) with a small hop, then the landing frame.
+ */
+const ROLL_DIVE = 0.13;
+const ROLL_LAND = 0.8;
+/** Hop of the ball at the middle of the turn (px above its rest; the shadow stays on the floor). */
+const ROLL_HOP_PX = 3.2;
+/** A roll edge this soon after the last roll's pose is the same roll re-anchored, not a new one. */
+const ROLL_REARM_MS = 120;
+/** Seen-through body during the i-frames, and the shimmer's strength and speed (rad/ms). */
+const ROLL_BODY_ALPHA = 0.88;
+const ROLL_SHIMMER = 0.22;
+const ROLL_SHIMMER_W = 0.045;
 
 type HeroAnim = {
   atkStart: number; castStart: number; wasAttacking: boolean; prevCd: number;
@@ -410,8 +434,10 @@ type HeroAnim = {
   prevCd2: number;
   /** [blend] Pose drawn last frame, and the pose fading out since blendAt. */
   lastAction: number; lastPhase: number; lastFrame: number; blendAt: number; blendAction: number; blendPhase: number;
-  /** Dodge start (the roll plays dive → tuck → tuck → land from it). */
-  dodgeAt: number; wasDodging: boolean;
+  /** Dodge start (the roll plays dive → spinning ball → land from it), and the ball's turn now. */
+  dodgeAt: number; wasDodging: boolean; spin: number;
+  /** [skill-fx] What the last cast was: 0 ability (E), 1 second skill (C), 2 ultimate (F). */
+  castKind: number;
   /** [dash-feel] Roll's end: the landing squash and dust ring play from it. */
   landAt: number;
   /** Dodge afterimages: ring buffer of tile-corner world positions + phase. */
@@ -540,6 +566,19 @@ const PARTY_TAG_EDGE: readonly string[] = ['rgba(56,189,248,0.6)', 'rgba(244,114
 /** Incorporeal monsters dissolve upward instead of shattering onto the floor. */
 const GHOST_DEATH = new Set<string>(['wraith', 'phantom', 'frost_spirit', 'void_leech', 'cursed_skull']);
 const DIR_ANGLE: Readonly<Record<Direction, number>> = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+/**
+ * [hit-fx] (10 Ara 2026, sahibi: "vuruş animasyonları da iyileştirmemiz gerek") Your own hits carry
+ * your class's mark on top of the damage-type sparks: steel shards and a heavy shock arc (Savaşçı),
+ * a crossing twin cut (Haydut), a streak that runs on through the target (Okçu), arcane motes and a
+ * violet ring (Büyücü), acid droplets thrown up (Simyacı), a gold star glint (Şifacı). Long-lived
+ * arrays: ParticleSystem.burst keeps the reference.
+ */
+const HIT_STEEL: readonly string[] = ['#ffffff', '#fecaca', '#e5e7eb'];
+const HIT_ARCANE: readonly string[] = ['#ddd6fe', '#a78bfa', '#ffffff'];
+const HIT_ACID: readonly string[] = ['#ecfccb', '#bef264', '#84cc16'];
+const HIT_HOLY: readonly string[] = ['#fffbeb', '#fde68a', '#ffffff'];
+const HIT_LEAF: readonly string[] = ['#f0fdf4', '#86efac', '#ffffff'];
+const HIT_SHADOW: readonly string[] = ['#ecfeff', '#67e8f9', '#ffffff'];
 
 /** [fps] Shake noise in [-0.5, 0.5] that changes on a fixed 60 Hz step, not per
  *  rendered frame: a fresh Math.random() each frame buzzed 4× faster at 240 Hz. */
@@ -590,6 +629,10 @@ export class GameRenderer {
   private readonly particles: ParticleSystem;
   /** [ult-fx] Each ultimate's staged cinematic (UltFx). */
   private readonly ultFx: UltFx;
+  /** [hit-fx] The local hero's class (its hits carry the class mark). */
+  private localHeroClass: PlayerClass | null = null;
+  /** [skill-fx] Class sigil under every cast (E, C, F). */
+  private readonly castFx = new CastFx();
   private readonly damageNumbers: DamageNumber[] = [];
   private fogGrid: FogState[][] = [];
   private animFrame = 0;
@@ -815,15 +858,19 @@ export class GameRenderer {
     const cx = wx + TILE_SIZE / 2;
     const fy = wy + TILE_SIZE - 1;
     const k = isLocal ? 1 : 0.7;
+    // [skill-fx] The class sigil on the floor: every class casts in the same language, in its own mark.
+    this.castFx.play(this.nowMs, player.class, cx, fy, secondary ? 1 : 0, isLocal ? 1 : this.othersFxDim, k);
     this.fx.setDim(isLocal ? 1 : this.othersFxDim);
-    this.fx.ring(cx, fy, 3, (secondary ? 22 : 28) * k, secondary ? 0.36 : 0.46, color, 2.4, 0.5);
-    this.fx.ring(cx, fy, 2, (secondary ? 13 : 17) * k, 0.26, '#ffffff', 1.4, 0.5);
-    if (!secondary) this.fx.pillar(cx, fy, 12 * k, 34 * k, 0.34, color);
+    // The sigil carries the rim now: one thin class ring, the white inner ring, a slimmer column
+    // (a wide pillar and the full-strength flash washed the hero out under the sigil).
+    this.fx.ring(cx, fy, 3, (secondary ? 20 : 26) * k, secondary ? 0.3 : 0.38, color, 1.4, 0.5);
+    this.fx.ring(cx, fy, 2, (secondary ? 13 : 17) * k, 0.26, '#ffffff', 1.2, 0.5);
+    if (!secondary) this.fx.pillar(cx, fy, 7 * k, 30 * k, 0.3, color);
     this.fx.glint(cx, fy - 12, (secondary ? 9 : 12) * k, 0.24, '#ffffff');
     this.fx.setDim(1);
     if (QUALITY_PRESETS[this.quality].particles) {
       this.particles.burst(cx, fy - 6, isLocal ? 14 : 7, CAST_SPARKS[player.class] ?? CAST_SPARKS_DEFAULT,
-        30, 80, 1, 2.2, 0.25, 0.5, -30, 0.9, -Math.PI / 2, Math.PI * 1.6, 'square', isLocal ? 1 : 2);
+        30, 80, 1, 2.2, 0.25, 0.5, -30, 0.9, -Math.PI / 2, Math.PI * 1.6, CAST_SHAPE[player.class] ?? 'square', isLocal ? 1 : 2);
     }
   }
 
@@ -1056,6 +1103,7 @@ export class GameRenderer {
     this.sprites = new SpriteRenderer();
     this.particles = new ParticleSystem();
     this.ultFx = new UltFx(this.fx, this.particles);
+    warmCastSigils();
     this.classFx = new ClassFx(this.particles, this.sprites, this.camera, {
       onBrewBlast: (wx, wy, radiusPx) => {
         this.triggerScreenFlash('#d9f99d', 0.2);
@@ -1763,6 +1811,7 @@ export class GameRenderer {
     const aim = local && this.aimAngle !== null ? this.aimAngle
       : facing === 'up' ? -Math.PI / 2 : facing === 'left' ? Math.PI : facing === 'right' ? 0 : Math.PI / 2;
     this.ultFx.play(this.nowMs, kind, wx, wy, aim);
+    if (playerClass in CLASS_STATS) this.castFx.play(this.nowMs, playerClass as PlayerClass, wx, wy + TILE_SIZE / 2 - 1, 2, local ? 1 : this.othersFxDim);
 
     // Kind-specific extra particles
     switch (kind) {
@@ -1869,6 +1918,7 @@ export class GameRenderer {
       this.fogCacheDirty = true;
       this.fx.clear();
       this.ultFx.clear();
+      this.castFx.clear();
     }
 
     // Track frame time for auto-quality
@@ -2014,6 +2064,15 @@ export class GameRenderer {
         }
       }
       if (!roomSet) { this.camera.setRoom(-2, 0, 0, 0, 0); this.camera.setArena(0, 0, 0, 0); }
+      // [lock-on] A locked target (not the boss: it has its own point) is framed with the party.
+      if (lockOn.targetId && (!bossM || bossM.id !== lockOn.targetId)) {
+        const lm = state.monsters[lockOn.targetId];
+        if (lm && lm.alive && !lm.hidden) {
+          const ls = MONSTER_STATS[lm.type].size;
+          const lp = this.prevEntityPositions.get(lm.id) ?? lm.position;
+          this.camera.addFramePoint(lp.x + ls / 2, lp.y + ls / 2);
+        }
+      }
       if (bossM) {
         // Centre of its box, and the top of its painted body (bosses stand > 4 tiles tall).
         const bs = MONSTER_STATS[bossM.type].size;
@@ -2063,15 +2122,6 @@ export class GameRenderer {
     if (preset.ambientParticles) {
       // Spawn ambient dust particles (more frequent)
       this.dustSpawnTimer += dt;
-      // [lock-on] A locked target (not the boss: it has its own point) is framed with the party.
-      if (lockOn.targetId && (!bossM || bossM.id !== lockOn.targetId)) {
-        const lm = state.monsters[lockOn.targetId];
-        if (lm && lm.alive && !lm.hidden) {
-          const ls = MONSTER_STATS[lm.type].size;
-          const lp = this.prevEntityPositions.get(lm.id) ?? lm.position;
-          this.camera.addFramePoint(lp.x + ls / 2, lp.y + ls / 2);
-        }
-      }
       if (this.dustSpawnTimer >= 0.3) {
         this.dustSpawnTimer -= 0.3;
         const camX = this.camera.scrollX;
@@ -2279,6 +2329,7 @@ export class GameRenderer {
     // effects. Same layer as telegraphs: on the floor, under everything.
     this.classFx.update(state, playersArr, projectilesArr, localPlayerId, this.animFrame, dt, preset.particles, this.emit60);
     this.classFx.renderGround(ctx, state, camX, camY, this.animFrame);
+    this.castFx.render(ctx, camX, camY, this.nowMs); // [skill-fx]
     // 4c. Room props: the Sunak altar and the Meydan brazier, on their room's
     // centre tile, under the entities.
     this.renderRoomProps(ctx, state, camX, camY, localPlayerId);
@@ -4508,7 +4559,7 @@ export class GameRenderer {
           wasAlive: player.alive, seen: false, prevWalk: -1, prevMoving: false, dodgeAt: -1e9, wasDodging: false, landAt: -1e9,
           speed: 0, walkDist: 0, walkFrame: -1, prevCd2: player.skill2CooldownTicks ?? 0,
           lastAction: -1, lastPhase: 0, lastFrame: -1, blendAt: -1e9, blendAction: 0, blendPhase: 0,
-          trail: new Float32Array(TRAIL_LEN * 3), trailHead: 0, trailN: 0, trailAt: 0,
+          trail: new Float32Array(TRAIL_LEN * TRAIL_STRIDE), trailHead: 0, trailN: 0, trailAt: 0, spin: 0, castKind: 0,
           bleedMax: 0, wasGhost: !!player.ghost, ghostAt: -1e9, ghostX: player.position.x, ghostY: player.position.y,
         };
         this.heroAnim.set(player.id, anim);
@@ -4621,16 +4672,16 @@ export class GameRenderer {
       }
       anim.wasAttacking = player.attacking;
       // The cooldown jumping up means the ability fired this snapshot.
-      if (player.abilityCooldownTicks > anim.prevCd + 10) { anim.castStart = nowMs; this.castBurst(player, wx, wy, isLocal, false); }
+      if (player.abilityCooldownTicks > anim.prevCd + 10) { anim.castStart = nowMs; anim.castKind = 0; this.castBurst(player, wx, wy, isLocal, false); }
       anim.prevCd = player.abilityCooldownTicks;
       // [cast-fx] Second skill (C): its own cooldown jumping up.
       const cd2 = player.skill2CooldownTicks ?? 0;
-      if (cd2 > anim.prevCd2 + 10) { anim.castStart = nowMs; this.castBurst(player, wx, wy, isLocal, true); }
+      if (cd2 > anim.prevCd2 + 10) { anim.castStart = nowMs; anim.castKind = 1; this.castBurst(player, wx, wy, isLocal, true); }
       anim.prevCd2 = cd2;
       if (this.ultCastAt > anim.castStart && nowMs - this.ultCastAt < 450
         && Math.abs(this.ultCastX - (wx + TILE_SIZE / 2)) < TILE_SIZE * 1.5
         && Math.abs(this.ultCastY - (wy + TILE_SIZE / 2)) < TILE_SIZE * 1.5) {
-        anim.castStart = nowMs;
+        anim.castStart = nowMs; anim.castKind = 2;
       }
       // [walk] Moving = the drawn body moves (hysteresis, so a tick boundary
       // never pops the figure between walk and idle). The server velocity
@@ -4641,7 +4692,10 @@ export class GameRenderer {
       // Swings and casts face where the server says now (they start now);
       // walking faces along the drawn path.
       // [predict] The own roll draws from the press (LocalPredict), not a round trip later.
-      const heroDodging = player.dodging || (isLocal && this.predictOk && this.predict.dodging);
+      // [roll-anim] One roll stays one roll: when the server's confirmation re-anchors the predicted
+      // window, a one-frame gap restarted the push-off (long dive, double landing dust).
+      const heroDodging = player.dodging || (isLocal && this.predictOk && this.predict.dodging)
+        || (anim.wasDodging && nowMs - anim.dodgeAt < DODGE_POSE_MS);
       const facing: Direction = player.attacking || player.dodging || sinceAtk < 300 || sinceCast < 450 ? player.facing : drawnFacing;
       // Reaction clock (the old prevHp test never fired: prevHp is updated
       // before drawing, so heroes never flashed when hit).
@@ -4655,12 +4709,19 @@ export class GameRenderer {
       const sinceStop = nowMs - anim.stopAt;
       let heroAction: number;
       let heroPhase: number;
-      if (heroDodging && !anim.wasDodging) {
+      if (heroDodging && !anim.wasDodging && nowMs - anim.dodgeAt > DODGE_POSE_MS + ROLL_REARM_MS) {
         anim.dodgeAt = nowMs;
         // Predicted roll: its burst now; the server's start is then skipped (renderPlayerFx).
         if (isLocal && !player.dodging && QUALITY_PRESETS[this.quality].particles) {
           this.localRollFxAt = performance.now();
           this.particles.emitDodge(wx + TILE_SIZE / 2, wy + TILE_SIZE / 2, CLASS_STATS[player.class].color);
+        }
+        // [roll-anim] Push-off: a kick of dust thrown back from the feet.
+        if (QUALITY_PRESETS[this.quality].particles) {
+          const bx = player.facing === 'right' ? -1 : player.facing === 'left' ? 1 : 0;
+          const by = player.facing === 'down' ? -1 : player.facing === 'up' ? 1 : 0;
+          this.particles.burst(wx + TILE_SIZE / 2 + bx * 3, wy + TILE_SIZE - 1, isLocal ? 7 : 4, DUST, 18, 44, 1.2, 2.6, 0.22, 0.42, -12, 0.84,
+            Math.atan2(by - 0.35, bx || 0.001), 1.3, 'circle', 0);
         }
       }
       // [dash-feel] The roll lands: a soft dust ring at the feet and a short squash.
@@ -4668,15 +4729,23 @@ export class GameRenderer {
         anim.landAt = nowMs;
         if (QUALITY_PRESETS[this.quality].particles) {
           this.particles.burst(wx + TILE_SIZE / 2, wy + TILE_SIZE - 2, 9, DUST, 16, 34, 1.5, 3, 0.22, 0.4, -6, 0.86, 0, Math.PI * 2, 'circle', 0);
+          // [roll-anim] Two skid puffs to the sides of the landing.
+          this.particles.burst(wx + TILE_SIZE / 2, wy + TILE_SIZE - 1, 4, DUST, 20, 40, 1.4, 2.6, 0.24, 0.4, -8, 0.82, 0, 0.5, 'circle', 0);
+          this.particles.burst(wx + TILE_SIZE / 2, wy + TILE_SIZE - 1, 4, DUST, 20, 40, 1.4, 2.6, 0.24, 0.4, -8, 0.82, Math.PI, 0.5, 'circle', 0);
         }
+        this.fx.ring(wx + TILE_SIZE / 2, wy + TILE_SIZE - 1, 3, 13, 0.22, CLASS_STATS[player.class].color, 1.2, 0.45);
       }
       anim.wasDodging = heroDodging;
       if (heroDodging) {
+        // [roll-anim] dive → one turning ball frame (spun smoothly below) → land.
         heroAction = HERO_ACTION.dodge;
-        heroPhase = Math.min(3, Math.floor((nowMs - anim.dodgeAt) / 75));
+        const u = (nowMs - anim.dodgeAt) / DODGE_POSE_MS;
+        heroPhase = u < ROLL_DIVE ? 0 : u < ROLL_LAND ? DODGE_SPIN_PHASE : 3;
       } else if (sinceCast < 450) {
+        // [skill-fx] Gather (hands at the chest) → release: E and F raise the weapon (twinkle), C reaches to the aim.
         heroAction = HERO_ACTION.cast;
-        heroPhase = Math.floor(sinceCast / 150) & 1;
+        heroPhase = sinceCast < CAST_GATHER_MS ? CAST_PHASE_GATHER
+          : anim.castKind === 1 && sinceCast < CAST_THRUST_MS ? CAST_PHASE_THRUST : Math.floor(sinceCast / 150) & 1;
       } else if (sinceAtk < 300 || player.attacking) {
         heroAction = HERO_ACTION.attack;
         heroPhase = sinceAtk < 70 ? 0 : sinceAtk < 190 ? 1 : 2;
@@ -4779,22 +4848,36 @@ export class GameRenderer {
           }
         }
       } else if (heroAction === HERO_ACTION.dodge) {
-        // [dash-feel] Squash-stretch over the roll: crouch to push off (first ~50 ms), stretch
-        // along the burst (peaks with the front-loaded speed), ease back towards the landing.
-        const t = Math.min(1, (nowMs - anim.dodgeAt) / DODGE_POSE_MS);
-        const push = t < 0.14 ? 1 - t / 0.14 : 0;
-        const stretch = t < 0.14 ? t / 0.14 : 1 - (t - 0.14) / 0.86 * 0.75;
-        if (fdx !== 0) {
-          scX = 1 - 0.06 * push + 0.2 * stretch;
-          scY = 1 - 0.12 * push - 0.13 * stretch;
+        // [roll-anim] Push-off crouch → stretched ball turning one eased turn with a hop → landing squash.
+        const u = Math.min(1, (nowMs - anim.dodgeAt) / DODGE_POSE_MS);
+        if (u < ROLL_DIVE) {
+          const push = 1 - u / ROLL_DIVE;
+          scX = 1 + 0.12 * push; scY = 1 - 0.16 * push;
+          offX = -fdx * 1.6 * push; offY = -fdy * 1.2 * push;
+          anim.spin = 0;
+        } else if (u < ROLL_LAND) {
+          const r = (u - ROLL_DIVE) / (ROLL_LAND - ROLL_DIVE);
+          const st = 1 - r;
+          if (fdx !== 0) { scX = 1 + 0.14 * st; scY = 1 - 0.08 * st; } else { scX = 1 - 0.06 * st; scY = 1 + 0.12 * st; }
+          const ease = 1 - (1 - r) * (1 - r) * (1 - r);
+          const dir = fdx !== 0 ? fdx : fdy >= 0 ? 1 : -1;
+          anim.spin = this.reducedMotion ? 0 : dir * Math.PI * 2 * ease;
         } else {
-          scX = 1 + 0.08 * push - 0.1 * stretch;
-          scY = 1 - 0.12 * push + 0.16 * stretch;
+          const k = 1 - (u - ROLL_LAND) / (1 - ROLL_LAND);
+          scX = 1 + 0.16 * k; scY = 1 - 0.18 * k;
+          offX = fdx * 0.8 * k;
+          anim.spin = 0;
         }
-        offX = -fdx * 1.5 * push + fdx * 1.2 * stretch;
-        offY = -fdy * 1.5 * push;
       } else if (heroAction === HERO_ACTION.cast) {
-        scY = 1.04; scX = 0.98; offY = -1;
+        if (heroPhase === CAST_PHASE_GATHER) {
+          // [skill-fx] Anticipation: sink and widen, a breath before the release.
+          scY = 0.93; scX = 1.06; offY = 0.5;
+        } else {
+          // Release: spring up past rest, settle by the end of the pose.
+          const k = decay01(sinceCast - CAST_GATHER_MS, 260);
+          scY = 1 + 0.08 * k; scX = 1 - 0.05 * k; offY = -1.2 * k;
+          if (heroPhase === CAST_PHASE_THRUST) { offX = fdx * 1.6 * k; offY += fdy * 1.2 * k; }
+        }
       }
       // [dash-feel] Landing: a quick squash that springs back.
       const landK = heroAction !== HERO_ACTION.dodge ? decay01(nowMs - anim.landAt, LAND_SQUASH_MS) : 0;
@@ -4818,8 +4901,8 @@ export class GameRenderer {
         offY += react.hitDY * 2 * hk;
         rot = react.hitDX * 0.16 * hk * motion;
       }
-      // [dash-feel] Lean into the roll's sideways burst.
-      if (heroAction === HERO_ACTION.dodge && fdx !== 0) rot += fdx * 0.12 * motion * (1 - Math.min(1, (nowMs - anim.dodgeAt) / DODGE_POSE_MS));
+      // [dash-feel] Lean into the roll's sideways push-off (the ball turns on its own: setHeroSpin).
+      if (heroAction === HERO_ACTION.dodge && heroPhase === 0 && fdx !== 0) rot += fdx * 0.14 * motion;
       // Turning round: a quick horizontal pinch.
       scX *= 1 - 0.3 * decay01(nowMs - react.flipAt, FLIP_MS);
       // Level-up / revive pop: a springy bounce.
@@ -4892,10 +4975,11 @@ export class GameRenderer {
       if (heroDodging) {
         if (nowMs - anim.trailAt >= TRAIL_EVERY_MS) {
           anim.trailAt = nowMs;
-          const o = anim.trailHead * 3;
+          const o = anim.trailHead * TRAIL_STRIDE;
           anim.trail[o] = wx;
           anim.trail[o + 1] = wy;
           anim.trail[o + 2] = heroPhase;
+          anim.trail[o + 3] = anim.spin;
           anim.trailHead = (anim.trailHead + 1) % TRAIL_LEN;
           if (anim.trailN < TRAIL_LEN) anim.trailN++;
         }
@@ -4903,36 +4987,62 @@ export class GameRenderer {
         anim.trailN = 0;
       }
 
-      // Dodge roll visual: cyan i-frame glow + afterimage trail
+      // [roll-anim] Roll visual: a soft comet of light in the class colour along the path, class-coloured
+      // afterimages turning as the ball did, speed lines behind the ball; the body goes slightly see-through.
       if (heroDodging) {
-        // Cyan glow halo behind player
-        const gcx = sx + TILE_SIZE / 2;
-        const gcy = sy + TILE_SIZE / 2 - 3;
-        const glowR = TILE_SIZE * 0.95;
-        const iframePulse = 0.55 + Math.sin(this.animFrame * 1.2) * 0.1;
-        ctx.save();
-        ctx.globalAlpha = iframePulse * 0.35;
-        ctx.fillStyle = '#22d3ee';
-        ctx.beginPath();
-        ctx.arc(gcx, gcy, glowR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // Afterimages from where the hero actually was, oldest faintest.
+        const col = CLASS_STATS[player.class].color;
         const tr = anim.trail;
+        const u = Math.min(1, (nowMs - anim.dodgeAt) / DODGE_POSE_MS);
+        const glow = glowSprite(col);
+        const pa = ctx.globalAlpha;
+        if (glow && anim.trailN > 0) {
+          const op = ctx.globalCompositeOperation;
+          ctx.globalCompositeOperation = 'lighter';
+          for (let k = anim.trailN - 1; k >= 0; k--) {
+            const idx = ((anim.trailHead - 1 - k + TRAIL_LEN * 2) % TRAIL_LEN) * TRAIL_STRIDE;
+            const gx = this.bodyX(tr[idx], camX) + TILE_SIZE / 2;
+            const gy = this.bodyY(tr[idx + 1], camY) + TILE_SIZE - 5;
+            const r = 9 - k * 0.9;
+            ctx.globalAlpha = pa * 0.42 * (1 - k / (TRAIL_LEN + 1)) * (1 - u * 0.5);
+            ctx.drawImage(glow, gx - r * 1.3, gy - r, r * 2.6, r * 2);
+          }
+          ctx.globalCompositeOperation = op;
+        }
+        // Afterimages from where the hero actually was, oldest faintest (not the newest: the body is there).
+        // Only the turning ball leaves ghosts: a full standing figure behind read as a pink cut-out.
         for (let k = anim.trailN - 1; k >= 1; k--) {
-          const idx = ((anim.trailHead - 1 - k + TRAIL_LEN * 2) % TRAIL_LEN) * 3;
-          ctx.globalAlpha = 0.5 * (1 - k / TRAIL_LEN);
+          const idx = ((anim.trailHead - 1 - k + TRAIL_LEN * 2) % TRAIL_LEN) * TRAIL_STRIDE;
+          if (tr[idx + 2] !== DODGE_SPIN_PHASE) continue;
+          ctx.globalAlpha = pa * 0.34 * (1 - k / TRAIL_LEN);
           const ax = this.bodyX(tr[idx], camX), ay = this.bodyY(tr[idx + 1], camY);
           this.heroScaleOn(ctx, ax, ay);
-          this.sprites.drawHeroTinted(
-            ctx, ax, ay,
-            player.class, facing, heroAction, tr[idx + 2], this.animFrame, player.weapon, 0,
-          );
+          setHeroSpin(tr[idx + 3]);
+          this.sprites.drawHeroTinted(ctx, ax, ay, player.class, facing, heroAction, tr[idx + 2], this.animFrame, player.weapon, 3);
+          setHeroSpin(0);
           ctx.restore();
         }
-        // Main sprite slightly translucent to match i-frame feel
-        ctx.globalAlpha = 0.7;
+        // Speed lines behind the ball while it turns (strongest at the front-loaded start).
+        if (heroPhase === DODGE_SPIN_PHASE && !this.reducedMotion) {
+          const r = (u - ROLL_DIVE) / (ROLL_LAND - ROLL_DIVE);
+          const lx = sx + TILE_SIZE / 2, ly = sy + TILE_SIZE - 8;
+          const bx = fdx !== 0 ? -fdx : 0, by = fdx !== 0 ? 0 : -(fdy || 1);
+          const px = -by, py = bx;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineCap = 'round';
+          for (let k = -1; k <= 1; k++) {
+            const off = k * 3.2;
+            const len = (k === 0 ? 13 : 9) * (1 - r * 0.6);
+            const x0 = lx + bx * 6 + px * off, y0 = ly + by * 6 + py * off;
+            ctx.globalAlpha = pa * (k === 0 ? 0.55 : 0.35) * (1 - r);
+            ctx.lineWidth = k === 0 ? 1.1 : 0.8;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x0 + bx * len, y0 + by * len);
+            ctx.stroke();
+          }
+          ctx.lineCap = 'butt';
+        }
+        ctx.globalAlpha = pa * ROLL_BODY_ALPHA;
       }
 
       // Dynamic shadow source for player
@@ -5053,6 +5163,8 @@ export class GameRenderer {
         ctx.globalAlpha = pa;
       }
 
+      setHeroSpin(heroDodging ? anim.spin : 0, heroDodging && heroPhase === DODGE_SPIN_PHASE
+        ? ROLL_HOP_PX * Math.sin(Math.PI * ((nowMs - anim.dodgeAt) / DODGE_POSE_MS - ROLL_DIVE) / (ROLL_LAND - ROLL_DIVE)) * motion : 0);
       this.sprites.drawPlayer(
         ctx, sx, sy,
         player.class,
@@ -5081,6 +5193,14 @@ export class GameRenderer {
         this.sprites.drawHeroTinted(ctx, sx, sy, player.class, facing, heroAction, heroPhase, this.animFrame, player.weapon, 2);
         ctx.globalAlpha = pa;
       }
+      // [roll-anim] I-frame shimmer: a warm-white wash breathing over the rolling body (time-based).
+      if (heroDodging && !this.reducedMotion) {
+        const pa = ctx.globalAlpha;
+        ctx.globalAlpha = pa * ROLL_SHIMMER * (0.6 + 0.4 * Math.sin(nowMs * ROLL_SHIMMER_W));
+        this.sprites.drawHeroTinted(ctx, sx, sy, player.class, facing, heroAction, heroPhase, this.animFrame, player.weapon, 1);
+        ctx.globalAlpha = pa;
+      }
+      setHeroSpin(0);
       const sinceBlend = nowMs - anim.blendAt;
       if (sinceBlend < BLEND_MS && !heroDodging) {
         const pa = ctx.globalAlpha;
@@ -5093,9 +5213,8 @@ export class GameRenderer {
 
       if (heroDodging) {
         ctx.globalAlpha = 1;
-        // Dodge dust particles
-        if (QUALITY_PRESETS[this.quality].particles && this.emit60 && this.animFrame % 2 === 0) {
-          this.particles.emitFootstepDust(wx + TILE_SIZE / 2, wy + TILE_SIZE);
+        // Dust kicked up while the ball rolls (60 Hz clock: same amount at any refresh rate).
+        if (heroPhase === DODGE_SPIN_PHASE && QUALITY_PRESETS[this.quality].particles && this.emit60 && this.animFrame % 2 === 0) {
           this.particles.emitFootstepDust(wx + TILE_SIZE / 2, wy + TILE_SIZE);
         }
       }
@@ -5117,6 +5236,7 @@ export class GameRenderer {
 
       if (player.id === localPlayerId) {
         this.localHeroWX = wx + TILE_SIZE / 2; // [aim]
+        this.localHeroClass = player.class; // [hit-fx]
         this.localHeroWY = wy + TILE_SIZE / 2;
         const z = this.camera.zoom;
         this.dbgLocal.x = ((sx + TILE_SIZE / 2 - this.logicalWidth / 2) * z + this.logicalWidth / 2) / this.logicalWidth;
@@ -6322,7 +6442,7 @@ export class GameRenderer {
       r.predHitAt = this.nowMs;
       const px = (m.position.x + half) * TILE_SIZE - ax * 3;
       const py = (m.position.y + size * 0.35) * TILE_SIZE - ay * 2;
-      this.spawnImpact(px, py, ax, ay, undefined, false, r.hitPow, QUALITY_PRESETS[this.quality].particles, true);
+      this.spawnImpact(px, py, ax, ay, undefined, false, r.hitPow, QUALITY_PRESETS[this.quality].particles, true, this.localHeroClass);
       if (landed === 1) { inputLog.impactPredAt = performance.now(); inputLog.onPredictedImpact?.(px / TILE_SIZE, py / TILE_SIZE); }
     }
     if (landed > 0) {
@@ -6338,7 +6458,7 @@ export class GameRenderer {
    */
   private spawnImpact(
     x: number, y: number, dx: number, dy: number, dType: DamageType | undefined,
-    crit: boolean, pow: number, particlesOn: boolean, local = false,
+    crit: boolean, pow: number, particlesOn: boolean, local = false, cls: PlayerClass | null = null,
   ): void {
     const ang = Math.atan2(dy, dx);
     const type = dType ?? 'physical';
@@ -6389,7 +6509,45 @@ export class GameRenderer {
       this.fx.glint(x, y - 2, local ? 16 : 10, 0.3, '#fde047');
       this.fx.ring(x, y, 4, local ? 26 : 18, 0.4, '#ffffff', 1);
     }
+    if (local && cls) this.classHitMark(cls, x, y, ang, crit, pow, particlesOn);
     this.fx.setDim(1);
+  }
+
+  /** [hit-fx] The class's own accent on your hit (see HIT_* above); one call per impact, pooled effects only. */
+  private classHitMark(cls: PlayerClass, x: number, y: number, ang: number, crit: boolean, pow: number, particlesOn: boolean): void {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const color = CLASS_SPARK[cls] ?? '#ffffff';
+    switch (cls) {
+      case 'warrior':
+        // Heavy: a flat shock arc facing the blow and steel chips thrown on.
+        this.fx.smear(SMEAR_ARC, x - c * 4, y - s * 4, ang, 1.5, 9 + pow * 4, 3, 0.16, '#ffffff');
+        if (particlesOn) this.particles.burst(x, y, crit ? 6 : 4, HIT_STEEL, 50, 120, 1.2, 2.4, 0.18, 0.34, 220, 0.9, ang, 1.4, 'square', 1);
+        break;
+      case 'rogue':
+        // Twin daggers: a second, crossing cut in the class colour.
+        this.slashCut(x, y - 2, ang - 0.9, 12 + pow * 3, 1.3, color);
+        if (particlesOn) this.particles.burst(x, y - 2, 3, HIT_SHADOW, 60, 120, 1, 1.8, 0.1, 0.2, 0, 0.85, ang, 0.9, 'line', 1);
+        break;
+      case 'archer':
+        // Piercing: a thin bright streak that runs on through the body.
+        this.fx.smear(SMEAR_THRUST, x - c * 2, y - s * 2, ang, 0, 16 + pow * 6, 1.4, 0.12, color);
+        if (particlesOn) this.particles.burst(x + c * 3, y + s * 3, 3, HIT_LEAF, 60, 130, 1, 1.8, 0.1, 0.22, 0, 0.86, ang, 0.6, 'line', 1);
+        break;
+      case 'mage':
+        this.fx.ring(x, y, 2, 9 + pow * 5, 0.22, color, 1.4);
+        if (particlesOn) this.particles.burst(x, y, crit ? 5 : 3, HIT_ARCANE, 20, 60, 1.6, 2.6, 0.3, 0.5, -40, 0.92, -Math.PI / 2, Math.PI * 1.4, 'rune', 1);
+        break;
+      case 'alchemist':
+        if (particlesOn) this.particles.burst(x, y, crit ? 7 : 5, HIT_ACID, 30, 80, 1.2, 2.2, 0.3, 0.5, 260, 0.95, -Math.PI / 2, 1.8, 'circle', 1);
+        this.fx.ring(x, y + 2, 1, 8 + pow * 4, 0.2, color, 1.2, 0.5);
+        break;
+      case 'healer':
+        this.fx.glint(x, y - 3, 9 + pow * 4, 0.22, color);
+        if (particlesOn) this.particles.burst(x, y, 3, HIT_HOLY, 10, 35, 2, 3, 0.35, 0.55, -50, 0.95, -Math.PI / 2, 1.2, 'star', 1);
+        break;
+      default:
+        break;
+    }
   }
 
   /** [slash-cut] One cut streak centred on (x, y) along `angle`, drawn from one end. */
@@ -6647,6 +6805,10 @@ export class GameRenderer {
     switch (family) {
       case 'swing':
         this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 2.6 * mirror, 19, 7, 0.2, color);
+        // [hit-fx] A thin white edge on the outside of the arc (the blade's path), and for the
+        // rogue's twin daggers a second, quicker arc the other way.
+        this.fx.smear(SMEAR_ARC, cx + cos * 3, cy + sin * 3, angle, 2.2 * mirror, 21, 1.6, 0.14, '#ffffff');
+        if (player.class === 'rogue') this.fx.smear(SMEAR_ARC, cx + cos * 3, cy + sin * 3, angle, -1.8 * mirror, 15, 3, 0.15, color);
         break;
       case 'thrust':
         this.fx.smear(SMEAR_THRUST, cx + cos * 5, cy + sin * 5, angle, 0, 24, 2.5, 0.15, color);
@@ -6654,10 +6816,18 @@ export class GameRenderer {
       case 'shoot':
         this.fx.ring(cx + cos * 11, cy + sin * 11, 1, 6, 0.14, color, 1);
         this.fx.smear(SMEAR_THRUST, cx + cos * 9, cy + sin * 9, angle, 0, 12, 1.5, 0.1, '#ffffff');
+        // [hit-fx] Bowstring snap: a flat ring across the shot and a puff of leaf-green motes.
+        this.fx.ring(cx + cos * 6, cy + sin * 6, 1, 9, 0.12, color, 1, 0.35);
+        if (QUALITY_PRESETS[this.quality].particles) this.particles.burst(cx + cos * 9, cy + sin * 9, isLocal ? 3 : 1, HIT_LEAF, 30, 70, 1, 1.6, 0.12, 0.24, 0, 0.85, angle, 0.7, 'line', isLocal ? 1 : 2);
         break;
       case 'cast':
         this.fx.ring(cx + cos * 8, cy + sin * 8 - 3, 1, 8, 0.22, color, 1);
         this.fx.glint(cx + cos * 8, cy + sin * 8 - 3, 6, 0.18, color);
+        // [hit-fx] The bolt leaves the staff in the class's motes: runes (Büyücü), stars (Şifacı).
+        if (QUALITY_PRESETS[this.quality].particles) {
+          this.particles.burst(cx + cos * 8, cy + sin * 8 - 3, isLocal ? 3 : 1, player.class === 'healer' ? HIT_HOLY : HIT_ARCANE,
+            15, 45, 1.4, 2.2, 0.22, 0.4, -30, 0.92, angle + Math.PI, 1.6, player.class === 'healer' ? 'star' : 'rune', isLocal ? 1 : 2);
+        }
         break;
       default:
         this.fx.smear(SMEAR_ARC, cx + cos * 2, cy + sin * 2, angle, 1.6 * mirror, 11, 3, 0.14, color);
@@ -6904,7 +7074,7 @@ export class GameRenderer {
           if (!confirmed || isCrit) this.spawnImpact(
             m.position.x * TILE_SIZE + size / 2 - dx * 3,
             m.position.y * TILE_SIZE + size * 0.35 - dy * 2,
-            dx, dy, dType, isCrit, pow, preset.particles, local,
+            dx, dy, dType, isCrit, pow, preset.particles, local, local && localP ? localP.class : null,
           );
 
           if (local && (!confirmed || isCrit)) {
