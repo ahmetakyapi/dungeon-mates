@@ -26,7 +26,7 @@ paths:
   ölçekte; ışık yalnız pencereden taşar), ikisinin altında **`HeroMenu`**: Mücadeleler, Keşif Defteri,
   Profilim, Liderlik Tablosu; her biri işaret + ad + ne olduğunu söyleyen tek satır + okurun kendi durumu
   (kalan günlük hedef, defterin doluluk ölçeri, seviye / rütbe ve en derin kat; yerel kayıtlardan, montajdan
-  sonra). Sprite hiçbir metnin üstünden geçmez: tam ekran sahne + perde düzenine dönülmez. Oyna paneli
+  sonra; girişliyken Profilim hücresi kullanıcı adını taşır, girişsizken şeridin altında tek satır Üye Ol / Giriş Yap, `[account]`). Sprite hiçbir metnin üstünden geçmez: tam ekran sahne + perde düzenine dönülmez. Oyna paneli
   yalnız oynamaya başlatır; ikincil yerler panele düğme olarak eklenmez, `HeroMenu`'ye hücre olarak girer
   (Finale de aynı menüyü 2×2 gösterir). Dizilim: ≥1280 dört hücre tek şerit, 640-1279 2×2, <640 liste.
   <1024 alt alta: önce başlık + panel, sonra küçük pencere (16:10, telefonda 5:4), sonra menü; yatay

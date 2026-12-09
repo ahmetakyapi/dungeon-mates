@@ -8,6 +8,7 @@ import { CodexPanel } from '@/components/game/codex/CodexPanel';
 import { useChallenges } from '@/lib/challenge-store';
 import { useCodex } from '@/lib/codex-store';
 import { loadMeta } from '@/lib/meta-progression';
+import { useAccount } from '@/lib/account';
 import { getProfileId, profilePath } from '@/lib/profile';
 
 /**
@@ -20,7 +21,8 @@ import { getProfileId, profilePath } from '@/lib/profile';
  * with the plain descriptions and the state fills in after mount.
  *
  * Two panels open in place (challenges, the discovery book); profile and
- * leaderboard are pages.
+ * leaderboard are pages. Under the strip, one line for the account: sign up /
+ * log in, or (signed in) the profile cell carries the username instead.
  */
 
 type Glyph = 'flag' | 'book' | 'crest' | 'podium';
@@ -104,12 +106,14 @@ export function HeroMenu({ className = '', label = 'Oyun menüsü' }: { classNam
   const [href, setHref] = useState('/profile');
   const [me, setMe] = useState<Me | null>(null);
   const close = useCallback(() => setOpen(null), []);
+  const account = useAccount(); // [account]
+  const signedIn = account.status === 'in' ? account.account : null;
 
   useEffect(() => {
     setHref(profilePath(getProfileId()));
     const meta = loadMeta();
     setMe({ bestFloor: meta.bestFloor, runs: meta.totalRuns });
-  }, [open]);
+  }, [open, account]);
 
   let left: number | null = null;
   if (challenges) {
@@ -142,7 +146,7 @@ export function HeroMenu({ className = '', label = 'Oyun menüsü' }: { classNam
           )}
         />
         <Cell
-          glyph="crest" name="Profilim" href={href}
+          glyph="crest" name={signedIn ? signedIn.username : 'Profilim'} href={signedIn ? profilePath(signedIn.profileId) : href}
           desc={rank && me && me.runs > 0
             ? `${rank.rank.name} rütbesi, en derin ${me.bestFloor}. kat, ${me.runs} sefer`
             : 'Rütben, seviyen ve en iyi seferlerin'}
@@ -153,6 +157,15 @@ export function HeroMenu({ className = '', label = 'Oyun menüsü' }: { classNam
           desc="Zindanın en derine inenleri ve en hızlı zaferler"
         />
       </ul>
+      {account.status === 'anon' && (
+        <p className="lp-menu-account">
+          <span>Seferlerini bir hesapta topla, her cihazdan aynı profille gir.</span>
+          <span className="lp-menu-account-links">
+            <a href="/account?mode=signup" className="lp-btn lp-btn--ghost lp-btn--sm">Üye Ol</a>
+            <a href="/account" className="lp-btn lp-btn--quiet lp-btn--sm">Giriş Yap</a>
+          </span>
+        </p>
+      )}
       {open === 'challenges' && typeof document !== 'undefined' && createPortal(<ChallengesPanel open onClose={close} />, document.body)}
       {open === 'codex' && typeof document !== 'undefined' && createPortal(<div className="gu"><CodexPanel onClose={close} /></div>, document.body)}
     </nav>

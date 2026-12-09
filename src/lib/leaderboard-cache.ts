@@ -10,6 +10,7 @@ import { unstable_cache } from 'next/cache';
 import type { BoardId } from '../../shared/leaderboard';
 import { getSql } from './db';
 import { readBoard, readProfile, type BoardEntry, type BoardFilter, type ProfileData } from './leaderboard-store';
+import { accountNameForProfile } from './account-store';
 
 export const LEADERBOARD_TAG = 'leaderboard';
 const REVALIDATE_S = 60;
@@ -26,13 +27,17 @@ const cachedBoard = unstable_cache(
   { revalidate: REVALIDATE_S, tags: [LEADERBOARD_TAG] },
 );
 
+/** Profil sayfası: seferlerden toplananlar ve (varsa) profile bağlı hesabın adı. */
+export type ProfilePage = { profile: ProfileData | null; accountName: string | null };
+
 const cachedProfile = unstable_cache(
-  async (profileId: string): Promise<ProfileData | null | 'no_database'> => {
+  async (profileId: string): Promise<ProfilePage | 'no_database'> => {
     const sql = await getSql();
     if (!sql) return 'no_database';
-    return readProfile(sql, profileId);
+    const [profile, accountName] = await Promise.all([readProfile(sql, profileId), accountNameForProfile(sql, profileId)]);
+    return { profile, accountName };
   },
-  ['dm-profile-v1'],
+  ['dm-profile-v2'],
   { revalidate: REVALIDATE_S, tags: [LEADERBOARD_TAG] },
 );
 
@@ -45,7 +50,7 @@ export async function loadBoard(board: BoardId, filter: BoardFilter): Promise<Lo
   }
 }
 
-export async function loadProfile(profileId: string): Promise<Loaded<ProfileData | null>> {
+export async function loadProfile(profileId: string): Promise<Loaded<ProfilePage>> {
   try {
     const data = await cachedProfile(profileId);
     return data === 'no_database' ? { ok: false, reason: 'no_database' } : { ok: true, data };

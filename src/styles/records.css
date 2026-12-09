@@ -25,6 +25,10 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent), 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 .rec-owner { margin-top: 8px; font-size: 14px; color: var(--gu-torch); }
+.rec-owner-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
+.rec-owner-bar .rec-owner { margin-top: 0; max-width: 62ch; }
+.rec-owner-actions { display: inline-flex; gap: 8px; }
+.rec-owner-bar a { text-decoration: none; }
 
 /* ── Bağlantı çifti (Profilim / Liderlik Tablosu) ──────── */
 
@@ -33,6 +37,7 @@
 .rec-links--block { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
 .rec-links--center { display: flex; justify-content: center; }
 .rec-links a { text-decoration: none; }
+.rec-link-user { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gu-torch); }
 
 /* ── Tablo seçimi ──────────────────────────────────────── */
 
@@ -92,6 +97,48 @@
 .rec-run[data-outcome='victory'] .rec-outcome { color: var(--gu-gold); }
 .rec-run-nums { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13.5px; color: var(--gu-mute); white-space: nowrap; }
 .rec-run-nums b { font-size: 15px; color: var(--gu-parch); font-weight: 600; }
+.rec-meta--wrap { white-space: normal; }
+.rec-mates { font-size: 13.5px; line-height: 1.45; color: var(--gu-mute); }
+.rec-mate { color: var(--gu-parch); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.rec-mate:hover { color: var(--gu-torch); }
+.rec-more { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 14px; border-top: 1px solid var(--gu-line); }
+
+/* ── Hesap (/account) ──────────────────────────────────── */
+
+.acc-panel { width: 100%; max-width: 480px; margin: clamp(4px, 3vh, 32px) auto 0; padding: clamp(20px, 3.4vw, 32px); display: flex; flex-direction: column; gap: 14px; }
+.acc-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--gu-well); box-shadow: inset 0 0 0 1px var(--gu-line); }
+.acc-tab {
+  min-height: 42px; border: 0; border-radius: 9px; background: transparent; cursor: pointer;
+  font: 600 15px/1.2 var(--font-body), system-ui, sans-serif; color: var(--gu-dim);
+  transition: color 150ms var(--gu-ease), background-color 150ms var(--gu-ease);
+}
+.acc-tab:hover { color: var(--gu-parch); }
+.acc-tab:focus-visible { outline: 2px solid var(--gu-focus); outline-offset: 2px; }
+.acc-tab[aria-selected='true'] { color: #1d0b02; background: var(--gu-ember); }
+.acc-lede { font-size: 16px; line-height: 1.55; color: var(--gu-dim); text-wrap: pretty; }
+.acc-name { color: var(--gu-torch); font-weight: 600; overflow-wrap: anywhere; }
+.acc-form { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.acc-field { display: flex; flex-direction: column; gap: 6px; }
+.acc-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.acc-label { font-size: 14px; font-weight: 600; color: var(--gu-parch); }
+.acc-hint { font-size: 13px; line-height: 1.4; color: var(--gu-mute); }
+.acc-reveal {
+  border: 0; background: none; cursor: pointer; padding: 4px 6px; border-radius: 6px;
+  font: 500 13.5px/1 var(--font-body), system-ui, sans-serif; color: var(--gu-dim);
+}
+.acc-reveal:hover { color: var(--gu-parch); }
+.acc-reveal:focus-visible { outline: 2px solid var(--gu-focus); outline-offset: 1px; }
+.acc-error, .acc-alert { padding: 10px 12px; border-radius: 9px; font-size: 15px; line-height: 1.45; }
+.acc-error { color: var(--gu-danger-hi); background: rgba(229, 72, 77, 0.08); box-shadow: inset 0 0 0 1px rgba(229, 72, 77, 0.4); }
+.acc-alert { color: var(--gu-parch); background: rgba(240, 192, 90, 0.06); box-shadow: inset 0 0 0 1px rgba(240, 192, 90, 0.38); }
+.acc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.acc-actions a { text-decoration: none; }
+.acc-swap { font-size: 15px; color: var(--gu-dim); text-align: center; }
+.acc-swap-btn { font-size: 15px; color: var(--gu-torch); padding: 4px; }
+.acc-note { font-size: 13.5px; line-height: 1.45; color: var(--gu-mute); text-align: center; text-wrap: pretty; }
+@media (max-width: 420px) {
+  .acc-actions { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* ── Profil ızgarası ───────────────────────────────────── */
 

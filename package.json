@@ -13,6 +13,7 @@
     "check": "tsx scripts/run-checks.ts",
     "check:full": "tsx scripts/run-checks.ts --tier=full",
     "check:live": "tsx scripts/run-checks.ts --tier=live",
+    "check:account": "tsx scripts/account-check.ts",
     "check:audio": "tsx scripts/audio-check.ts",
     "check:boss": "tsx scripts/boss-check.ts",
     "check:bossfight": "tsx scripts/bossfight-sim.ts",

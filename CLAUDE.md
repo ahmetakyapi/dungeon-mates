@@ -78,7 +78,7 @@ katta/modda açmak için `DM_*` değişkenleri: `.claude/rules/dev-env.md`.
 | Socket olayı, oda akışı, yeniden bağlanma değişince | `npm run check:live` |
 | Yayından önce | `npm run check:full` + `npm run build` + tarayıcıda deneme (masaüstü + telefon) → `release` skill'i |
 
-Denetimler: `audio · boss · bossfight · bots · camera · challenges · classes · combo · content · coopsys · core · crowd ·
+Denetimler: `account · audio · boss · bossfight · bots · camera · challenges · classes · combo · content · coopsys · core · crowd ·
 dead · decals · docs · duel · duelsim · enemies · events · floors · frames · hazards · keybind · leaderboard · lobby · maps · modes ·
 modifiers · power · puzzles · resume · revive · shop · training · weapons` (+ canlı `smoke`, `coop`; tip `types`). Hepsi aynı biçimde yazar
 (`ok` / `FAIL` satırları, son satır `PASS <ad> — N denetim`), `Math.random` tohumludur. Betik yazma

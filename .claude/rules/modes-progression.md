@@ -101,6 +101,26 @@ bir kez yeniden dener). Botlar ve profilsizler satır almaz, kat geçilmemiş se
 `styles/records.css` (telefonda sekmeler kısa adla `BOARDS.short`, süzgeç seçenekleri alt satıra akar; `[rec-tabs]`, 10 Ara 2026: kayan şeritte "En Derin K…" ve "Kuşatma" kenarda kesikti), girişler `RecordsLinks` (lobi, oyun sonu) ve landing `HeroMenu`. Oyun sonu tablosu
 (`RunSummaryPanel`) herkesin satırını sunucu sayaçlarıyla gösterir. Değişiklikten sonra `npm run check:leaderboard`.
 
+**Üyelik ve profil** (`[account]`, 10 Ara 2026, sahibi: "üye ol giriş yap da ekleyelim o zaman oyuna profil falan geçmiş maçları
+koyarız oraya"): hesap cihaz profilinin **üstüne** kurulur, oyun sunucusu değişmedi (`profileId` yolu aynı). Kurallar saf
+`shared/account.ts` (kullanıcı adı 3-20: harf (Türkçe dahil), rakam, `_ . -`; eşsizlik anahtarı `usernameKey` Türkçe küçük harf +
+aksan katlaması, "Şahin" = "sahin"; şifre 8-128; e-posta yok, unutulan şifre geri alınamaz), veritabanı `src/lib/account-store.ts`
+(tablolar `accounts`, `sessions`, `auth_attempts`, `src/lib/db.ts` ilk kullanımda kurar; yeni ortam değişkeni yok, `DATABASE_URL`
+yeter). Şifre `crypto.scrypt` (N 16384, rastgele tuz, `timingSafeEqual`); oturum 32 baytlık belirteç, veritabanında yalnız SHA-256'sı;
+çerez `dm_session` httpOnly, SameSite=Lax, üretimde Secure, 60 gün. Yollar `src/app/api/auth/` (signup, login, logout POST; me GET),
+ortak parçalar `src/lib/auth-http.ts` (yalnız `application/json`, başka siteden Origin reddedilir, gövde ≤4 KB). Giriş hatası tek
+metin ("Kullanıcı adı ya da şifre yanlış"), olmayan adda da scrypt koşar; adres + ad başına 15 dk'da 8 başarısız deneme
+(`auth_attempts`, anahtar özetli), hesap açma adres başına saatte 6 (örnek belleği). Veritabanı yoksa 503 / `available: false`,
+arayüz "Hesap sistemi şu an kapalı" der. **Profil kimliği**: hesap açılınca cihazın kimliği hesabın olur (geçmiş seferler gelir; o
+kimlik başka hesabınsa yeni kimlik); başka cihazda girişte yerel kimlik hesabınkine döner, önceki anonim kimlik
+`dungeon-mates-device-profile-id`'de saklanır; çıkışta o geri gelir (yoksa yeni boş kimlik), çıkıştan sonraki seferler hesaba yazılmaz
+(`src/lib/profile.ts`, istemci `src/lib/account.ts` → `useAccount`, sayfa başına bir `/api/auth/me`). Sayfa `/account`
+(`?mode=signup`, `?next=/yol`; `components/records/AccountPanel.tsx`). Profilde başlık hesap adı, "Geçmiş Maçlar" (`RunHistory`:
+sonuç, mod, kat, sınıf, zorluk, süre, tarih, skor, takım arkadaşları; "Daha Fazla" `GET /api/runs?profile=&offset=`, sayfa 10, en
+derin 500), sahibine çıkış / cihaz profiline üyelik çağrısı (`ProfileOwnerBar`). Girişler: `RecordsLinks` (girişliyken kullanıcı adı,
+değilse "Giriş Yap"), landing `HeroMenu` (profil hücresinde ad; girişsizken şeridin altında tek satır Üye Ol / Giriş Yap). Bilinen
+sınır: profil kimlikleri herkese açık (bağlantıda), sahiplenilmemiş bir kimliği ilk üye olan alır. Değişiklikten sonra `npm run check:account`.
+
 **Antrenman ve Düello** (`[training]` `[duel]`, 10 Ara 2026, sahibi: "training modu da ekleyelim kuklaya vuralım karakterleri
 tanıyabilelim … yetenekleri komboları itemleri her şeyi oradan deneyebilelim", "bir de 1v1 ve 2v2 modu da ekleyelim arena düello
 tarzında olsun", "düello modu falan da çok keyifli olmalı beraber oynayarak eğlenebilmeliyiz"): `ARENA_MODES` / `isArenaMode`

@@ -4,21 +4,22 @@ import { notFound } from 'next/navigation';
 import { isProfileId } from '../../../../shared/types';
 import { CLASS_ICON, Icon } from '@/components/game/ui';
 import { RecordsFrame } from '@/components/records/RecordsFrame';
-import { OwnerNote } from '@/components/records/HighlightMe';
+import { ProfileOwnerBar } from '@/components/records/HighlightMe';
+import { RunHistory } from '@/components/records/RunHistory';
 import { RecordsLinks } from '@/components/records/RecordsLinks';
 import {
-  className, classColor, difficultyColor, difficultyName, modeName, partyLabel, shortDate,
+  className, classColor, difficultyColor, difficultyName, modeName, shortDate,
 } from '@/components/records/records-format';
 import { loadProfile } from '@/lib/leaderboard-cache';
+import { HISTORY_PAGE } from '@/lib/leaderboard-store';
 import { formatCount, formatDuration } from '@/lib/format';
-import { floorHeading } from '@/lib/floor-label';
 
 type Props = { params: { id: string } };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!isProfileId(params.id)) return { title: 'Profil Bulunamadı' };
   const res = await loadProfile(params.id);
-  const name = res.ok && res.data ? res.data.totals.name : null;
+  const name = res.ok ? res.data.accountName ?? res.data.profile?.totals.name ?? null : null;
   return {
     title: name ? `${name} · Kahraman Profili` : 'Kahraman Profili',
     robots: { index: false, follow: true },
@@ -30,11 +31,13 @@ export default async function ProfilePage({ params }: Props) {
   const res = await loadProfile(params.id);
   const nav = <RecordsLinks wrapClassName="rec-links rec-links--nav" />;
 
-  if (!res.ok || !res.data) {
+  if (!res.ok || !res.data.profile) {
+    const accountName = res.ok ? res.data.accountName : null;
     return (
       <RecordsFrame nav={nav}>
         <header className="rec-head">
-          <h1 className="gu-title gu-title--lg">Kahraman Profili</h1>
+          <h1 className="gu-title gu-title--lg rec-profile-name">{accountName ?? 'Kahraman Profili'}</h1>
+          <ProfileOwnerBar profileId={params.id} />
         </header>
         <section className="gu-panel rec-board">
           <div className="rec-empty">
@@ -51,7 +54,7 @@ export default async function ProfilePage({ params }: Props) {
               <>
                 <h2 className="gu-h">Henüz Yazılmış Bir Sefer Yok</h2>
                 <p className="gu-text mt-1 max-w-[56ch]">
-                  Bu profile ait bitmiş bir sefer bulamadık. En az bir kat inip seferi bitirdiğinde sayılar burada toplanır.
+                  Bu profile ait bitmiş bir sefer bulamadık. En az bir kat inip seferi bitirdiğinde sayılar ve geçmiş maçlar burada toplanır.
                 </p>
                 <p className="mt-4"><Link href="/" className="gu-btn" data-variant="ember">Zindana İn</Link></p>
               </>
@@ -62,7 +65,8 @@ export default async function ProfilePage({ params }: Props) {
     );
   }
 
-  const { totals: t, classes, recent, ranks } = res.data;
+  const { totals: t, classes, recent, ranks } = res.data.profile;
+  const displayName = res.data.accountName ?? t.name; // [account]
   const favourite = classes[0];
   const winRate = t.runs > 0 ? Math.round((t.wins / t.runs) * 100) : 0;
 
@@ -90,13 +94,11 @@ export default async function ProfilePage({ params }: Props) {
           </span>
         )}
         <div className="min-w-0">
-          <h1 className="gu-title gu-title--lg rec-profile-name">{t.name}</h1>
+          <h1 className="gu-title gu-title--lg rec-profile-name">{displayName}</h1>
           <p className="gu-lede mt-1">
             {favourite ? `En çok ${className(favourite.playerClass)} oynuyor` : 'Kahraman'} · ilk seferi {shortDate(t.firstAt)}
           </p>
-          <OwnerNote profileId={params.id}>
-            Bu senin profilin. Bağlantıyı paylaşırsan arkadaşların da görebilir; profil bu cihaza bağlı.
-          </OwnerNote>
+          <ProfileOwnerBar profileId={params.id} />
         </div>
       </header>
 
@@ -152,31 +154,10 @@ export default async function ProfilePage({ params }: Props) {
 
       <section className="gu-panel rec-board" aria-labelledby="rec-recent">
         <div className="rec-board-head">
-          <h2 id="rec-recent" className="gu-title gu-title--sm">Son Seferler</h2>
-          <p className="gu-label">En yeni on sefer, oyun sunucusunun saydığı gibi</p>
+          <h2 id="rec-recent" className="gu-title gu-title--sm">Geçmiş Maçlar</h2>
+          <p className="gu-label">Yeniden eskiye, oyun sunucusunun saydığı gibi · {formatCount(t.runs)} sefer</p>
         </div>
-        <ol className="rec-runs">
-          {recent.map((r) => (
-            <li key={r.runId} className="rec-run" data-outcome={r.outcome}>
-              <span className="rec-cls" style={{ color: classColor(r.playerClass) }} aria-hidden>
-                <Icon name={CLASS_ICON[r.playerClass] ?? 'sword'} size={22} />
-              </span>
-              <span className="rec-who">
-                <span className="rec-run-title">
-                  <span className="rec-outcome">{r.outcome === 'victory' ? 'Zafer' : 'Yenilgi'}</span>
-                  {' · '}{modeName(r.mode)} · {floorHeading(r.mode, r.floorReached)}
-                </span>
-                <span className="rec-meta">
-                  {className(r.playerClass)} Sv {r.level} · {partyLabel(r.partySize)} · <span style={{ color: difficultyColor(r.difficulty) }}>{difficultyName(r.difficulty)}</span> · {formatDuration(r.durationS)} · {shortDate(r.at)}
-                </span>
-              </span>
-              <span className="rec-run-nums">
-                <span><b className="gu-num">{formatCount(r.kills)}</b> canavar</span>
-                <span><b className="gu-num">{formatCount(r.score)}</b> puan</span>
-              </span>
-            </li>
-          ))}
-        </ol>
+        <RunHistory profileId={params.id} initial={recent} pageSize={HISTORY_PAGE} />
       </section>
     </RecordsFrame>
   );

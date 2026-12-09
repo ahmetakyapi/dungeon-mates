@@ -235,7 +235,11 @@ export type ProfileRun = {
   eliteKills: number;
   damage: number;
   score: number;
+  /** Aynı seferdeki öteki kahramanlar (botlar satır almaz); hesabı olanın görünen adı hesap adı. */
+  mates: RunMate[];
 };
+
+export type RunMate = { profileId: string; name: string; playerClass: PlayerClass };
 
 export type ProfileData = {
   totals: ProfileTotals;
@@ -263,10 +267,7 @@ export async function readProfile(sql: SqlFn, profileId: string): Promise<Profil
   const [classRows, recentRows, rankRows] = await Promise.all([
     sql`SELECT class, COUNT(*)::int AS runs FROM run_players WHERE profile_id = ${profileId}
         GROUP BY class ORDER BY runs DESC, class ASC`,
-    sql`SELECT r.run_id, r.mode, r.difficulty, r.outcome, r.floor_reached, r.duration_s, r.party_size, r.created_at,
-               rp.class, rp.level, rp.kills, rp.elite_kills, rp.damage, rp.score
-        FROM run_players rp JOIN runs r ON r.run_id = rp.run_id
-        WHERE rp.profile_id = ${profileId} ORDER BY r.created_at DESC LIMIT 10`,
+    readRunHistory(sql, profileId, 0, HISTORY_PAGE),
     sql`WITH best AS (
           SELECT r.mode, r.difficulty, rp.profile_id, MAX(rp.score) AS s
           FROM run_players rp JOIN runs r ON r.run_id = rp.run_id
@@ -300,24 +301,62 @@ export async function readProfile(sql: SqlFn, profileId: string): Promise<Profil
       firstAt: str(t.first_at),
     },
     classes: classRows.map((r) => ({ playerClass: str(r.class) as PlayerClass, runs: num(r.runs) })),
-    recent: recentRows.map((r) => ({
-      runId: str(r.run_id),
-      mode: str(r.mode) as GameModeId,
-      difficulty: str(r.difficulty) as DifficultyId,
-      outcome: str(r.outcome) === 'victory' ? 'victory' : 'defeat',
-      floorReached: num(r.floor_reached),
-      durationS: num(r.duration_s),
-      partySize: num(r.party_size),
-      at: str(r.created_at),
-      playerClass: str(r.class) as PlayerClass,
-      level: num(r.level),
-      kills: num(r.kills),
-      eliteKills: num(r.elite_kills),
-      damage: num(r.damage),
-      score: num(r.score),
-    })),
+    recent: recentRows,
     ranks: rankRows.map((r) => ({
       rank: num(r.rk), total: num(r.n), mode: str(r.mode) as GameModeId, difficulty: str(r.difficulty) as DifficultyId,
     })),
   };
+}
+
+/** "Geçmiş Maçlar" sayfa boyu (profil ilk sayfayı sunucuda çizer, "Daha Fazla" `/api/runs?profile=` ile gelir). */
+export const HISTORY_PAGE = 10;
+/** Sayfalama derinliği sınırı: profil başına en eski 500 sefere kadar. */
+export const HISTORY_MAX_OFFSET = 500;
+
+function parseMates(v: unknown): RunMate[] {
+  const list: unknown = typeof v === 'string' ? safeJson(v) : v;
+  if (!Array.isArray(list)) return [];
+  const out: RunMate[] = [];
+  for (const m of list) {
+    if (!m || typeof m !== 'object') continue;
+    const o = m as Record<string, unknown>;
+    out.push({ profileId: str(o.p), name: str(o.n), playerClass: str(o.c) as PlayerClass });
+  }
+  return out;
+}
+
+function safeJson(text: string): unknown {
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+/** Profilin seferleri, yeniden eskiye; her satırda takım arkadaşları. */
+export async function readRunHistory(sql: SqlFn, profileId: string, offset: number, limit: number = HISTORY_PAGE): Promise<ProfileRun[]> {
+  const from = Math.max(0, Math.min(HISTORY_MAX_OFFSET, Math.floor(offset) || 0));
+  const size = Math.max(1, Math.min(25, Math.floor(limit) || HISTORY_PAGE));
+  const rows = await sql`
+    SELECT r.run_id, r.mode, r.difficulty, r.outcome, r.floor_reached, r.duration_s, r.party_size, r.created_at,
+           rp.class, rp.level, rp.kills, rp.elite_kills, rp.damage, rp.score,
+           (SELECT json_agg(json_build_object('p', o.profile_id, 'n', COALESCE(a.username, o.name), 'c', o.class) ORDER BY o.score DESC)
+              FROM run_players o LEFT JOIN accounts a ON a.profile_id = o.profile_id
+              WHERE o.run_id = r.run_id AND o.profile_id <> rp.profile_id) AS mates
+    FROM run_players rp JOIN runs r ON r.run_id = rp.run_id
+    WHERE rp.profile_id = ${profileId}
+    ORDER BY r.created_at DESC, r.run_id DESC LIMIT ${size} OFFSET ${from}`;
+  return rows.map((r) => ({
+    runId: str(r.run_id),
+    mode: str(r.mode) as GameModeId,
+    difficulty: str(r.difficulty) as DifficultyId,
+    outcome: str(r.outcome) === 'victory' ? 'victory' : 'defeat',
+    floorReached: num(r.floor_reached),
+    durationS: num(r.duration_s),
+    partySize: num(r.party_size),
+    at: str(r.created_at),
+    playerClass: str(r.class) as PlayerClass,
+    level: num(r.level),
+    kills: num(r.kills),
+    eliteKills: num(r.elite_kills),
+    damage: num(r.damage),
+    score: num(r.score),
+    mates: parseMates(r.mates),
+  }));
 }

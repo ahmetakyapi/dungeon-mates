@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache';
 import type { RunSummary } from '../../../../shared/run-stats';
 import { isProfileId, isRunId } from '../../../../shared/leaderboard';
 import { getSql } from '@/lib/db';
-import { ingestSummary, readScoreRank } from '@/lib/leaderboard-store';
+import { HISTORY_MAX_OFFSET, ingestSummary, readRunHistory, readScoreRank } from '@/lib/leaderboard-store';
 import { LEADERBOARD_TAG } from '@/lib/leaderboard-cache';
 
 /*
@@ -13,6 +13,12 @@ import { LEADERBOARD_TAG } from '@/lib/leaderboard-cache';
  * authoritative summary from the game server (GET <ws>/runs/<id>, kept there
  * for ~2 h) and writes it idempotently. If the game server cannot be reached
  * the answer is 202 and the client tries once more a little later.
+ *
+ * GET /api/runs?profile=<id>&offset=<n>
+ *
+ * One page of a profile's past runs ("Geçmiş Maçlar" → "Daha Fazla"). Profiles
+ * are public pages, so this is too; it is only paged further than the first
+ * page the profile page draws itself.
  */
 
 export const runtime = 'nodejs';
@@ -104,4 +110,23 @@ export async function POST(req: NextRequest) {
     rank = await readScoreRank(sql, profileId, summary.mode, summary.difficulty).catch(() => null);
   }
   return NextResponse.json({ status: result.status, rank });
+}
+
+export async function GET(req: NextRequest) {
+  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.ip || 'local';
+  if (limited(`h:${ip}`)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+  const profileId = req.nextUrl.searchParams.get('profile');
+  const offset = Number(req.nextUrl.searchParams.get('offset') ?? 0);
+  if (!isProfileId(profileId)) return NextResponse.json({ error: 'bad_profile_id' }, { status: 400 });
+  if (!Number.isInteger(offset) || offset < 0 || offset > HISTORY_MAX_OFFSET) {
+    return NextResponse.json({ error: 'bad_offset' }, { status: 400 });
+  }
+  const sql = await getSql().catch(() => null);
+  if (!sql) return NextResponse.json({ error: 'no_database' }, { status: 503 });
+  try {
+    const runs = await readRunHistory(sql, profileId, offset);
+    return NextResponse.json({ runs }, { headers: { 'cache-control': 'no-store' } });
+  } catch {
+    return NextResponse.json({ error: 'server' }, { status: 500 });
+  }
 }
