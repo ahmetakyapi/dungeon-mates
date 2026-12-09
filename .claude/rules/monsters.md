@@ -66,7 +66,8 @@ Sıcak döngüde bellek ayırma yok. Değişiklikten sonra `npm run check:crowd`
 **Tehlike alanları** (`GameState.dangers`, `shared/dangers.ts`): canavar tarafının zemin
 alanları — kurulur (hasarsız, kaçma penceresi), vurur, bazıları yerde kalır. YZ yalnız istek
 bırakır (`dangerRequests` / `summonRequests` / `manaDrains` / `allyHeals` / `hookPulls`); `server/ContentDirector.ts`
-uygular (ölüm kancaları, destek bağları, Yutan sandığı da orada). İstemci
+uygular (ölüm kancaları, destek bağları, Yutan sandığı da orada). Patlayanların (blast, brand, Fitilci, Barut Kalpli) geri sayımı ve
+patlaması `[blast-read]`: `.claude/rules/rendering.md` → Patlayacak şeyler. İstemci
 `renderer/ContentFx.ts` — şekil sunucunun sınadığıyla aynı (`dangerContains`: daire, şerit, halka;
 damga `followId` ile oyuncuyla yürür, `lockAt`'ta durur).
 

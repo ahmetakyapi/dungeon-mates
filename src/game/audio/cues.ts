@@ -13,23 +13,28 @@
  * and lock, ember pulse), danger impacts by kind, power orbs (spawn, taken,
  * expired), boss exhaustion / poise break / phase card, bleed-out heartbeat for
  * the local player and downed teammates, ghost ambience and return, revive
- * progress ticks and completion.
+ * progress ticks and completion. [blast-read] Fuse beeps that speed up with the
+ * blink clock (`BLAST_READ`, `fuseBlinkPhase`) for a burning bomber and an arming
+ * bomb / brand near the local hero; the bomber's own blast is a `dangerImpact`.
  */
 import type { GameState, MonsterState } from '../../../shared/types';
 import type { DangerKind } from '../../../shared/dangers';
+import { BLAST_READ, dangerExplodes, fuseBlinkPhase } from '../../../shared/dangers';
+import { TELEGRAPH_NONE } from '../../../shared/combat';
+import { MONSTER_BEHAVIOR } from '../../../shared/monsters';
 
 export type CueId =
   | 'houndLeap' | 'nunPrayer' | 'prayerBroken' | 'chainThrow' | 'chainDrag' | 'mortarWhistle' | 'brood'
   | 'vanish' | 'appear' | 'crystalRing' | 'brandMark' | 'brandLock' | 'emberPulse' | 'dangerImpact'
   | 'orbSpawn' | 'orbTaken' | 'orbExpire' | 'bossExhaust' | 'poiseBreak' | 'phaseCard'
-  | 'bleedBeat' | 'allyBeat' | 'ghostAmb' | 'ghostReturn' | 'reviveTick' | 'reviveDone';
+  | 'bleedBeat' | 'allyBeat' | 'ghostAmb' | 'ghostReturn' | 'reviveTick' | 'reviveDone' | 'fuseTick';
 
 /** Every cue id, for the audit in audio-check. */
 export const CUE_IDS: readonly CueId[] = [
   'houndLeap', 'nunPrayer', 'prayerBroken', 'chainThrow', 'chainDrag', 'mortarWhistle', 'brood',
   'vanish', 'appear', 'crystalRing', 'brandMark', 'brandLock', 'emberPulse', 'dangerImpact',
   'orbSpawn', 'orbTaken', 'orbExpire', 'bossExhaust', 'poiseBreak', 'phaseCard',
-  'bleedBeat', 'allyBeat', 'ghostAmb', 'ghostReturn', 'reviveTick', 'reviveDone',
+  'bleedBeat', 'allyBeat', 'ghostAmb', 'ghostReturn', 'reviveTick', 'reviveDone', 'fuseTick',
 ];
 
 /** `dangerImpact` argument: which kind landed. */
@@ -60,6 +65,9 @@ const BROOD_RADIUS = 3.2;
 /** Mortar: a blast circle arming while a Goblin Topçu is this close is its shell (tiles). */
 const MORTAR_RADIUS = 14;
 
+/** `dangerImpact` index of a blast — the bomber's own boom. */
+const BLAST_IMPACT = 0;
+
 const PH_IDLE = 0;
 const PH_WINDUP = 1;
 const PH_ACTIVE = 2;
@@ -73,8 +81,12 @@ function phaseOf(m: MonsterState): number {
   }
 }
 
-type MonMem = { seen: number; phase: number; hidden: boolean; casting: boolean; exposed: number; shift: boolean };
-type DangerMem = { seen: number; armLeft: number; locked: boolean };
+type MonMem = {
+  seen: number; phase: number; hidden: boolean; casting: boolean; exposed: number; shift: boolean;
+  /** [blast-read] Bomber: last fuse progress (-1 = not burning), its per-tick step and where it stands. */
+  fuse: number; fuseStep: number; x: number; y: number;
+};
+type DangerMem = { seen: number; armLeft: number; locked: boolean; beat: number };
 type OrbMem = { seen: number; ticksLeft: number; x: number; y: number };
 type PlayerMem = { seen: number; downed: boolean; ghost: boolean; revive: number; alive: boolean };
 
@@ -113,6 +125,10 @@ export class CueWatcher {
     const f = ++this.frame;
     const emit = this.primed;
 
+    const meP = state.players[localId];
+    const meX = meP && meP.alive ? meP.position.x : NaN;
+    const meY = meP && meP.alive ? meP.position.y : NaN;
+
     // --- Monsters ---
     for (const id in state.monsters) {
       const m = state.monsters[id];
@@ -126,13 +142,15 @@ export class CueWatcher {
       const x = m.position.x;
       const y = m.position.y;
       if (!mem) {
-        mem = { seen: f, phase: ph, hidden, casting, exposed, shift };
+        mem = { seen: f, phase: ph, hidden, casting, exposed, shift, fuse: -1, fuseStep: 0, x, y };
         this.mons.set(id, mem);
         // A newcomer next to a spawner is its brood.
         if (emit && m.type !== 'deep_spawner' && this.nearType(state, 'deep_spawner', x, y, BROOD_RADIUS)) this.push('brood', x, y);
         continue;
       }
       mem.seen = f;
+      mem.x = x; mem.y = y;
+      if (m.type === 'bomber') this.bomberFuse(m, mem, emit, meX, meY);
       if (!emit) { mem.phase = ph; mem.hidden = hidden; mem.casting = casting; mem.exposed = exposed; mem.shift = shift; continue; }
       if (ph !== mem.phase) {
         if (ph === PH_ACTIVE) {
@@ -154,7 +172,15 @@ export class CueWatcher {
       if (shift && !mem.shift) this.push('phaseCard', x, y, m.desperate ? 1 : 0);
       mem.phase = ph; mem.hidden = hidden; mem.casting = casting; mem.exposed = exposed; mem.shift = shift;
     }
-    for (const id of this.mons.keys()) if (this.mons.get(id)?.seen !== f) this.mons.delete(id);
+    for (const id of this.mons.keys()) {
+      const mem = this.mons.get(id);
+      if (!mem || mem.seen === f) continue;
+      // [blast-read] A bomber gone on its fuse's last tick blew up (killed mid-fuse: no boom).
+      if (emit && mem.fuse >= 0 && mem.fuse + mem.fuseStep * 1.5 >= 1) {
+        this.push('dangerImpact', mem.x, mem.y, BLAST_IMPACT);
+      }
+      this.mons.delete(id);
+    }
 
     // --- Dangers ---
     const dl = state.dangers;
@@ -165,7 +191,7 @@ export class CueWatcher {
         const x = d.position.x;
         const y = d.position.y;
         if (!mem) {
-          mem = { seen: f, armLeft: d.armLeft, locked: false };
+          mem = { seen: f, armLeft: d.armLeft, locked: false, beat: -1 };
           this.dangers.set(d.id, mem);
           if (emit && d.armLeft > 0) {
             if (d.kind === 'crystal') this.push('crystalRing', x, y);
@@ -183,6 +209,20 @@ export class CueWatcher {
             this.push('brandLock', x, y, d.followId === localId ? 1 : 0);
           }
           if (mem.armLeft > 0 && d.armLeft <= 0) this.push('dangerImpact', x, y, IMPACT_KINDS.indexOf(d.kind));
+          // [blast-read] A bomb near you ticks faster and faster.
+          if (d.armLeft > 0 && d.armTotal > 0 && dangerExplodes(d.kind)) {
+            const beat = Math.floor(fuseBlinkPhase(1 - d.armLeft / d.armTotal) + 0.5);
+            if (beat > mem.beat && mem.beat >= 0) {
+              const mine = d.followId === localId;
+              const ddx = meX - x;
+              const ddy = meY - y;
+              const reach = d.radius + BLAST_READ.beepReach;
+              if (mine || (d.shape !== 1 && ddx * ddx + ddy * ddy <= reach * reach)) {
+                this.push('fuseTick', x, y, 1 - d.armLeft / d.armTotal);
+              }
+            }
+            mem.beat = beat;
+          }
         }
         mem.armLeft = d.armLeft;
       }
@@ -266,6 +306,23 @@ export class CueWatcher {
 
     this.primed = true;
     return this.n;
+  }
+
+  /** [blast-read] Bomber fuse: beep on each blink beat while the local hero is near. */
+  private bomberFuse(m: MonsterState, mem: MonMem, emit: boolean, meX: number, meY: number): void {
+    if (m.telegraphKind === TELEGRAPH_NONE) { mem.fuse = -1; return; }
+    const p = m.attackProgress;
+    const prev = mem.fuse;
+    if (prev >= 0 && p > prev && p - prev < 0.5) mem.fuseStep = p - prev;
+    else if (prev < 0) mem.fuseStep = 0.06;
+    mem.fuse = p;
+    if (!emit) return;
+    const beat = Math.floor(fuseBlinkPhase(p) + 0.5);
+    if (prev >= 0 && beat <= Math.floor(fuseBlinkPhase(prev) + 0.5)) return;
+    const dx = meX - m.position.x;
+    const dy = meY - m.position.y;
+    const reach = MONSTER_BEHAVIOR.bomber.blastRadius + BLAST_READ.beepReach;
+    if (dx * dx + dy * dy <= reach * reach) this.push('fuseTick', m.position.x, m.position.y, p);
   }
 
   private nearType(state: GameState, type: string, x: number, y: number, r: number): boolean {

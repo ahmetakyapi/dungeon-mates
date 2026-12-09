@@ -25,6 +25,10 @@ pan/uzaklık, sabit ses bütçesi. Oyun sayfası her durumda `sound.syncWithStat
 canavar işaretleri, tehlike inişleri, güç küreleri, boss yorgunluğu/kırılması/faz kartı, kanama kalbi, ruh,
 kaldırma); aynı sesten en çok `MAX_SAME` ses çalar (sürü yığılmaz). Liderlik sırası `playRankSting`. Sınıf tekniklerinin adı yazılınca kendi tınısı (`playTechStrike`: impact, blade, whoosh,
 pierce, frost, steam; eşleme `GameClient` → `TECH_SOUND`; eskiden "Blok" sesi çalıyordu).
+Fitil bipi (`[blast-read]`, 10 Ara 2026, sahibi: "patlayacak şeyler … daha iyi olmalı"): yanan
+fitilci ve yerel kahramana yakın (şekil + `BLAST_READ.beepReach` karo, damgada her zaman) kurulan bomba/damga yanıp sönmenin her vuruşunda
+kısa bip çalar (`fuseTick`, `playFuseTick`: sona doğru tizleşir; aynı anda en çok 2); fitilcinin kendi patlaması `dangerImpact` (blast),
+fitil yanarken öldürülen patlamaz. `check:audio` → bipler hızlanır, öldürülen sessiz, son tick'te kaybolan patlar.
 Takım sesleri `SoundManager.syncCoop`. Değişiklikten sonra `npm run check:audio`.
 
 **Seslendirme yok** (8 Ara 2026, sahibi): tarayıcı konuşma sentezi (eski narrator modülü, Web Speech) kaldırıldı; robotik

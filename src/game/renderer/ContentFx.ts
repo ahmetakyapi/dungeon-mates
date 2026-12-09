@@ -12,7 +12,7 @@
 
 import { softDot } from './WorldFx';
 import type { DangerState, GameState, MonsterState } from '../../../shared/types';
-import { TILE_SIZE, DANGER_LINE, DANGER_RING, DANGER_COLORS } from '../../../shared/types';
+import { TILE_SIZE, TICK_MS, DANGER_LINE, DANGER_RING, DANGER_COLORS, BLAST_READ, dangerExplodes, fuseBlinkOn } from '../../../shared/types';
 import { GROUND_OFFSET_X, GROUND_OFFSET_Y } from './SkillFx';
 
 const TAU = Math.PI * 2;
@@ -37,6 +37,24 @@ const HOT_CORE = '#fff7ed';
 export function setHotGround(on: boolean): void {
   hotGround = on;
 }
+
+/**
+ * [blast-read] Ticks since the state arrived (0..1): `armLeft` steps at 20 Hz,
+ * so the countdown disc moved in 50 ms jumps. The renderer sets it each frame;
+ * every arming fill and the final beat read the smoothed progress.
+ */
+let armAge = 0;
+export function setArmAge(ticks: number): void {
+  armAge = ticks < 0 ? 0 : ticks > 1 ? 1 : ticks;
+}
+
+/** Arming progress 0..1, smoothed between server ticks. */
+function armProgress(d: DangerState): number {
+  if (d.armTotal <= 0) return 1;
+  const left = d.armLeft - armAge;
+  return 1 - (left > 0 ? left : 0) / d.armTotal;
+}
+
 
 /**
  * Stroke the current path. On hot ground (lava act) an edge is three lines:
@@ -128,7 +146,7 @@ function drawDanger(
 ): void {
   const arming = d.armLeft > 0;
   const pal = arming ? armPalette(d.kind) : DANGER_COLORS[d.kind];
-  const p = d.armTotal > 0 ? 1 - d.armLeft / d.armTotal : 1;
+  const p = armProgress(d);
   const imminent = arming && p > 0.8;
   const r = d.radius * TILE_SIZE;
   const seed = seedOf(d.id);
@@ -138,10 +156,13 @@ function drawDanger(
   let fillAlpha: number;
   let edgeAlpha: number;
   if (arming) {
-    edge = highContrast ? (imminent ? HC_NOW : HC_ARM) : (imminent ? pal.glow : pal.arm);
+    // [blast-read] A bomb blinks faster and faster (steady at the end): the edge
+    // flicks to its bright colour on each beat. Calm frame: only the last 30%.
+    const blink = dangerExplodes(d.kind) && (!calm || p > 0.7) && fuseBlinkOn(p, d.armTotal * TICK_MS);
+    edge = highContrast ? (imminent || blink ? HC_NOW : HC_ARM) : (imminent || blink ? pal.glow : pal.arm);
     fill = highContrast ? HC_ARM : pal.arm;
-    fillAlpha = 0.10 + p * 0.22;
-    edgeAlpha = imminent ? 0.95 : 0.5 + p * 0.3;
+    fillAlpha = 0.10 + p * 0.22 + (blink ? 0.05 : 0);
+    edgeAlpha = imminent || blink ? 0.95 : 0.5 + p * 0.3;
   } else {
     // Kalıcı alan: sönerken solar, kenarı nabız gibi atar.
     const left = d.lingerTotal > 0 ? d.lingerLeft / d.lingerTotal : 0;
@@ -313,12 +334,31 @@ export function renderDangerEdges(
     const r = d.radius * TILE_SIZE;
     const reach = (d.shape === DANGER_LINE ? d.length + d.radius : d.radius) * TILE_SIZE;
     if (sx + reach < 0 || sy + reach < 0 || sx - reach > viewW || sy - reach > viewH) continue;
-    const p = d.armTotal > 0 ? 1 - d.armLeft / d.armTotal : 1;
+    const p = armProgress(d);
     const imminent = p > 0.8;
     // [calm-telegraph] In a calm frame only lanes about to land are redrawn over the effects.
     if (calm && d.shape === DANGER_LINE && !imminent) continue;
     const pal = armPalette(d.kind);
     const big = d.radius >= CALM_BIG_R;
+    // [blast-read] Final beat: the whole shape goes white just before it blows — "now".
+    if (dangerExplodes(d.kind)) {
+      const remMs = (1 - p) * d.armTotal * TICK_MS;
+      if (remMs <= BLAST_READ.finalBeatMs) {
+        ctx.globalAlpha = (0.16 + (1 - remMs / BLAST_READ.finalBeatMs) * 0.4) * (calm ? 0.7 : 1);
+        ctx.fillStyle = highContrast ? HC_NOW : '#ffffff';
+        if (d.shape === DANGER_LINE) {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(Math.atan2(d.dirY, d.dirX));
+          ctx.fillRect(0, -r, d.length * TILE_SIZE, r * 2);
+          ctx.restore();
+        } else {
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, 0, TAU);
+          ctx.fill();
+        }
+      }
+    }
     ctx.strokeStyle = highContrast ? (imminent ? HC_NOW : HC_ARM) : (imminent ? pal.glow : pal.arm);
     ctx.globalAlpha = calm ? (imminent ? 0.75 : 0.45) : (imminent ? 0.9 : 0.55);
     ctx.lineWidth = 1;
