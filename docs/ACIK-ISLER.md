@@ -124,6 +124,16 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
 - Tahmin (gerçek cihazda oynanmadı): Animasyon 8 → 9, Görsel 8 → 9, YZ 8 → 9; ötekiler 8. 10 için kalan: gerçek cihaz ve
   gerçek co-op turu (sahibinin elinde), canavar başına kendi animasyon karesi olan çizimler (boyama tek resim).
 
+## Dalga 21 (10 Ara 2026) — sahibinin oturum listesi
+
+- **Sürüm geçişinde sefer sürer** (kat başı kaydı) ve **Windows'ta ani kararma** (`[no-blackout]`: kademe değişimi kare tuvalini çizimin ortasında siliyordu).
+- **Kat inişi filmi** (`[descent-film]`, `[floor-title]`): kuyuya düşen kamera, iniş vuruşu ve sesi, yazılar inişe bağlı.
+- **Boss'a kilitlenme** (`[lock-on]`, T) ve zıt yön tuşlarında son basılan kazanır (`[socd]`).
+- **Boss dövüşü**: kararma örtüsü, kırmızı flaş ve renk derecelendirmesi kalktı (`[boss-bright]`), faz geçişi dünyada; denge çubuğu boss çubuğunda (`[poise-hud]`).
+- **Daha zorlu sıradan canavarlar** (`[mob-tough]`): kat başına can +%10-25; tek kişi oda kaybı 1-3. kat ~%10-12, 8-10. kat ~%21-24.
+- **Takla, yetenek ve vuruş animasyonları** (`[roll-anim]`, `[skill-fx]`, `[hit-fx]`): sınıf mührü, dönen top takla, sınıfa özel isabet işareti.
+- **Antrenman ve Düello 1v1/2v2** (`[training]`, `[duel]`): kuklalar, anlık sınıf/seviye/silah/tılsım paneli; raunt, daralan halka, botlar.
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz
@@ -134,3 +144,9 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
       telefonda; 4 kişilik gerçek co-op boss dövüşünde kalabalık ve savaş sözleri. Kuşatma 17. dalga başsız telefonda ~27 fps. Profil (10 Ara 2026, `bench --profile`, 1×): render p50 ~6 ms, zamanın ~%80'i
       yazılım çizimi (`(program)` ~630 ms/sn + `drawImage` ~180 ms/sn), JS payı ~%20 — tavan başsız ortamın, gerçek GPU'lu telefonda ölçülmeli.
       Bu madde yalnız sahibinin elinde, gerçek cihazda kapanır; emülasyonda ölçülebilen alt maddeler dalga 19'da kapatıldı.
+- [ ] **Düello dengesi insanla**: `DUEL_TUNING.classTaken` yalnız bot-bot maçlarıyla ayarlandı ve aralığı çok açık (Okçu 3,1,
+      Büyücü 2,98, Savaşçı 1,71; Haydut 0,38, Simyacı 0,47, Şifacı 0,41). Gerçek oyuncularla yeniden ölçülmeli (`check:duelsim`).
+- [ ] **Düşük cihazlarda akıcılık** (sahibinin isteği, 10 Ara 2026): henüz başlanmadı; kademe bütçeleri, yeni `CastFx`/takla izinin
+      düşük kademe maliyeti, telefonda bench.
+- [ ] Antrenmanda çağrılan canavarın ölçeklemeden iki kez geçip geçmediği doğrulanmadı; düello takım seçici yalnız lobide.
+- [ ] Görüntüde doğrulanmayanlar: sınıf isabet işaretleri (`[hit-fx]`), Simyacı C/F ve Şifacı E/C/F mühürleri, telefonda arena HUD'u.
