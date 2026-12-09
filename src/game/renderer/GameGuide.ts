@@ -447,7 +447,16 @@ export class GameGuide {
           if (room && !room.cleared && !room.isStartRoom) { ix = nx - x; iy = ny - y; break; }
         }
         if (ix !== 0 || iy !== 0) {
-          this.drawEmberDoor(ctx, wx - camX + T / 2, wy - camY + T / 2, ix, iy, x, y, t);
+          // [door-ember] One pool and one arrow per doorway, on its middle tile and
+          // stretched along it: a pool on every tile of a wide door read as a
+          // column of danger circles the party was standing in.
+          const px = -iy, py = ix;
+          let a = 0, b = 0;
+          while (a < 8 && tiles[y - py * (a + 1)]?.[x - px * (a + 1)] === 'door') a++;
+          while (b < 8 && tiles[y + py * (b + 1)]?.[x + px * (b + 1)] === 'door') b++;
+          if (a !== (a + b) >> 1) continue;
+          const off = (b - a) * 0.5 * T; // even run: between the two middle tiles
+          this.drawEmberDoor(ctx, wx - camX + T / 2 + px * off, wy - camY + T / 2 + py * off, ix, iy, a + b + 1, t);
           continue;
         }
       }
@@ -507,17 +516,20 @@ export class GameGuide {
    * the threshold and a small arrow pointing in. Scaled by the calm factor, so
    * it is gone in a fight and eases back after it.
    */
-  private drawEmberDoor(ctx: CanvasRenderingContext2D, sx: number, sy: number, ix: number, iy: number, x: number, y: number, t: number): void {
+  private drawEmberDoor(ctx: CanvasRenderingContext2D, sx: number, sy: number, ix: number, iy: number, run: number, t: number): void {
     const k = this.calmK;
     const pulse = 0.5 + 0.2 * Math.sin(t * 0.9); // [calm-guide] slow, together
-    ctx.globalAlpha = k * (0.16 + pulse * 0.14);
+    // Long axis along the doorway (perpendicular to the way in).
+    const along = Math.min(run, 4) * T * 0.42 + 4;
+    const rx = iy !== 0 ? along : 10, ry = iy !== 0 ? 9 : along * 0.8;
+    ctx.globalAlpha = k * (0.12 + pulse * 0.1);
     ctx.fillStyle = DOOR_EMBER;
     ctx.beginPath();
-    ctx.ellipse(sx, sy, 15, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.globalAlpha = k * (0.28 + pulse * 0.2);
+    ctx.globalAlpha = k * (0.2 + pulse * 0.14);
     ctx.beginPath();
-    ctx.ellipse(sx, sy, 8.5, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(sx, sy, rx * 0.55, ry * 0.55, 0, 0, Math.PI * 2);
     ctx.fill();
     // Arrow into the room, drifting a little inward.
     const drift = 2.5;
