@@ -79,6 +79,15 @@ payıyla iyileştirir (yerinde duran Şifacı kendi okuyla taşınmasın). Kat d
 [1, `BOSS_MODIFIER_HP_CAP` 1.25] aralığında (`Monster.scaleModifierHp`; Sürü boss'u küçültmez, Ödül × Kanlı Geçit × olay
 yığılmaz).
 
+**Boss canı** `[boss-hp-cut]` (10 Ara 2026, sahibi: "boss canı çok fazla tutarlı şekilde iyileştir"): takım can payı
+`BOSS_PARTY_HP_WEIGHT` (2-4 kişi, kat başına) dövüşleri bantların alt-orta kısmına indirecek kadar düştü; `BOSS_FLOOR_HP`
+değişmedi. Önce → sonra (gerçek dövüş, `FIGHT_SEED` 20261206/7/11 medyanlarının ortalaması): 4 kişi Bekçi 2/4/6/9. kat
+56/75/76/59 → 49/49/57/52 sn, ara boss 3/5/7/8. kat 68/75/81/85 → 68/72/69/70, final 166 → 139; 2 kişi 2-9. kat 50-81 →
+50-67 sn (9. kat Bekçi 50 sn aynı kaldı), final 192 → 132. 4 kişi 3. kat değişmedi (60 sn alt sınırına yakın). Tek kişi zaten alt yarıdaydı (2-9. kat 45-69 sn,
+final 104-135): yalnız Gorbak (`SOLO_BOSS_HP_BY_FLOOR` 2. kat 0.78 → 0.72, 57 → 52 sn); 6-7. katı inince yerinde duran tek kişinin
+6-10. kat silinmesi bandın sınırına (53/80, bant ≥ 52) iniyordu. Baskı korunur: 4 kişi hikâye boss'unda can kaybı ortalaması %58-95 (bant %30-100, final %150).
+`check:power` modelinin `bossPartyPace` satırı yeni gerçek sürelere yeniden kalibre edildi (eski satır geç katlarda %20-35 hızlıydı).
+
 **Boss uyanışı** `[boss-wake]` (8 Ara 2026): boss odası kapı sırasında durmakla uyanmaz; bir insan duvar sırasını geçip
 zemine `BOSS_WAKE_DEPTH` (1,5 karo) girince (`GameRoom.bossEngagedBy` → `bossEngaged`) ya da boss'a hasar değince başlar.
 İnsan varken önden giren bot uyandırmaz (tek başına botlar kalırsa uyandırabilir). Denetim `check:enemies` → boss-wake.

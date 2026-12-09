@@ -188,11 +188,15 @@ export const BOSS_PARTY_ATTACK: Readonly<Record<number, number>> = { 2: 0.78, 3:
  * 10. kat 2 kişi 102-109 sn, bant 110+); 4 kişi 7. kat 5.3 → 6 (check:bossfight 4 tohumda
  * 56-72 sn, bant 60+ → 67-87 sn). 4 kişi final 7.5 → 6.8 (10 Ara 2026): Karanmir 179 sn ile 120-180 bandının
  * kenarındaydı; 3 tohumda 152-159 sn.
+ * [boss-hp-cut] 10 Ara 2026 (sahibi: "boss canı çok fazla tutarlı şekilde iyileştir"): 2-4 kişi satırları
+ * bantların alt-orta kısmına indi (3 FIGHT_SEED ortalaması): 4 kişi ara boss ~68-72 sn (5. kat 75 → 72,
+ * 7. kat 81 → 69, 8. kat 85 → 70), Bekçi ~49-57 sn (75-76 → 49-57), final 166 → 139 sn; 2 kişi 2-9. kat
+ * 50-67 sn (50-81 idi), final 192 → 132 sn. 4 kişi 3. kat (68 sn) bant altına (60) yakın olduğu için değişmedi.
  */
 export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> = {
-  2: [1, 1, 1.3, 1.4, 1.2, 1.8, 2.4, 2.7, 2.3, 2.6],
-  3: [2, 2, 3, 2.6, 2.1, 3.9, 3.7, 4, 5, 4.6],
-  4: [3, 3, 5, 4.1, 3, 6.3, 6, 6.5, 8.3, 6.8],
+  2: [1, 0.45, 0.85, 0.85, 0.55, 1.15, 2, 1.8, 1.75, 1.35],
+  3: [2, 1.35, 2.65, 1.7, 1.5, 2.8, 3.15, 2.8, 4.15, 3.4],
+  4: [3, 2.35, 5, 2.8, 2.65, 4.65, 5.1, 5.3, 7.05, 5.55],
 };
 /**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),
@@ -308,8 +312,9 @@ export const SOLO_BOSS_ATTACK_BY_FLOOR: Readonly<Record<number, number>> = { 3: 
  * düşmesin, yer değiştirip telegrafı okuyabilsin.
  */
 export const SOLO_RESPAWN = { hpFrac: 0.5, manaFrac: 0.5, immunityTicks: 40 } as const;
-/** 2. kat 0.85 → 0.78: 3 tohum × 32 koşuda silinme eski haritada 5/96, yeni haritada 9/96 → 5/96. 5. kat: SOLO_BOSS_ATTACK_BY_FLOOR. */
-export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.78, 0.7, 0.85, 0.72, 1.2, 1.14, 1.08, 1.4, 0.88];
+/** 2. kat 0.78 → 0.72 ([boss-hp-cut], 10 Ara 2026: Gorbak 57 → 52 sn). 6-10. kat inmez: yerinde duran tek kişinin
+ * silinme bandı (≥ %65) 0.9× canla 56/80 → 53/80'e düşüyordu. Eski not — 2. kat 0.85 → 0.78: 3 tohum × 32 koşuda silinme eski haritada 5/96, yeni haritada 9/96 → 5/96. 5. kat: SOLO_BOSS_ATTACK_BY_FLOOR. */
+export const SOLO_BOSS_HP_BY_FLOOR: readonly number[] = [0.85, 0.72, 0.7, 0.85, 0.72, 1.2, 1.14, 1.08, 1.4, 0.88];
 
 /**
  * Boss'un kat başına can payı — kat boss'u da, o katın Bekçi'si de (2/4/6/9).

@@ -383,11 +383,13 @@ const MODEL = {
    * multiplier, index = floor - 1; 3 players halfway between 2 and 4). A boss is no
    * longer held still by being hit (hit-stop / knock-back do not stop its AI), so a
    * party's late fights run at a pace the flat uptime does not see; the values are
-   * model ÷ real fight time from check:bossfight (12 runs, Normal).
+   * model ÷ real fight time from check:bossfight (12 runs, Normal). Recalibrated 10 Dec 2026 after the
+   * party boss-HP cut (BOSS_PARTY_HP_WEIGHT): FIGHT_SEED 20261206 / 7 / 11 × 8 runs, mean of medians
+   * (the old row ran 20-35% fast at the late floors: 2-person final 126 s modelled vs 192 s real).
    */
   bossPartyPace: {
-    2: [1, 1.6, 0.88, 1, 0.92, 1.82, 2.02, 2.22, 2.36, 2.14],
-    4: [1, 0.84, 1.54, 1.02, 0.74, 2.98, 2.05, 2.32, 3.93, 3.25],
+    2: [1, 1.44, 0.77, 0.45, 0.56, 1.57, 1.23, 1.49, 1.68, 1.24],
+    4: [1, 1.11, 1.64, 0.68, 0.63, 2.58, 1.59, 1.77, 3.63, 2.32],
   } as Record<number, readonly number[]>,
   /** While a boss reels (exhausted / poise broken) the party is on it this much. */
   reelUptime: 0.8,

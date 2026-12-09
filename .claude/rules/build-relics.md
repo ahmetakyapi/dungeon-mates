@@ -46,6 +46,9 @@ sınıf gücü ortalamanın 0.85-1.15'i (şifa desteği dahil), odaklı (Uyum pl
 ortalama ≥1.25×, her sınıf ≥1.15× güç; teklif uyumu; pürüzsüz eğri — oda kaybı kat kat düşmez (≤%15), uçurum
 ≤1.6×, 10. kat 1. kattan belirgin sert, 4 kişi tek kişinin ±%35'inde, TTK kat arası ≤1.6×).
 `POWER_VERBOSE=1` sınıf ayrıntısını ve odak dökümünü yazar.
+**Boss temposu kalibrasyonu** (10 Ara 2026, `[boss-hp-cut]`, sahibi: "boss canı çok fazla tutarlı şekilde iyileştir"):
+takım boss canı düşünce `MODEL.bossPartyPace` (2 ve 4 kişi, kat başına; model ÷ gerçek süre) `check:bossfight`'ın üç
+`FIGHT_SEED` ortalamasına yeniden oturtuldu — eski satır 2 kişi finali 126 sn modelliyordu, gerçek 192 sn. Bantlar değişmedi.
 **Sınıf teknikleri** (10 Ara 2026): model teknikleri temel hasara pay olarak sayar (`techBonus`, `MODEL.tech`): Arkadan Vuruş
 sırttan vuruş payı 0,3, Sıçrama Atışı 4 sn'de bir takla (deler, kalabalığa da), Kalkan İtmesi kalkan açık Bitiriş payı 0,25,
 Arkan Mızrağı büyük atışların yarısı tek hedefte, Kutsanmış Oklar beklemenin 40/300'ü; Erime durum kombosu, Donmuş Asit ve Vur-Kaç
