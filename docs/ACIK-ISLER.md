@@ -114,6 +114,8 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
 - **Takım dövüşünde okunurluk**: zehir ve buz gövdeyi soldurmuyor, yalnız rengini değiştiriyor (`[status-hue]`); seviye kartı
   perde kartının altına iniyor (`[beat-slot]`); arkadaşın ad etiketi senin gövdenin üstünde çizilmiyor (`[tag-body]`); canavar kahramanı
   fark edince kısa bir sıçrama yapıyor (`[alert-hop]`).
+- **Ekran turu (masaüstü + telefon, boss)**: temizlenmemiş oda kapısında tek kor havuzu (`[door-ember]`), Ateşin Kalbi sis altı
+  siluetleri sakin (`[fog-umber]`), hasar sayısı yerel ad etiketini örtmüyor (`[num-pill]`). Bench yatay telefon boss p99 ~11 ms.
 - Tahmin (gerçek cihazda oynanmadı): Animasyon 8 → 9, Görsel 8 → 9, YZ 8 → 9; ötekiler 8. 10 için kalan: gerçek cihaz ve
   gerçek co-op turu (sahibinin elinde), canavar başına kendi animasyon karesi olan çizimler (boyama tek resim).
 
