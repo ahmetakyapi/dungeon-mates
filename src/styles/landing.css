@@ -491,6 +491,15 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
 .lp-play-code .lp-btn { min-height: 52px; padding: 0 24px; }
 .lp-play-error { display: none; font-size: 15px; line-height: 22px; color: var(--danger); }
 .lp-play-error[data-on] { display: block; }
+/* [rejoin] Yarım kalan sefer: panelin başında kor kenarlı şerit. */
+.lp-resume { display: grid; gap: 12px; padding: 14px 16px; border-radius: 14px; background: rgba(255, 138, 61, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 138, 61, 0.45); }
+.lp-resume-text { display: grid; gap: 4px; min-width: 0; }
+.lp-resume-text b { font: 600 17px/1.2 var(--sans); color: var(--text); }
+.lp-resume-text span { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.lp-resume-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.lp-resume-drop { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: none; color: var(--text-2); font: 500 15px/1 var(--sans); cursor: pointer; }
+.lp-resume-drop:hover { color: var(--text); background: rgba(239, 230, 214, 0.06); }
+.lp-resume-drop:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
 
 /* ── Menu (HeroMenu) ───────────────────────────────────── */
 

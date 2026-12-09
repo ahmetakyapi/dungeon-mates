@@ -1,6 +1,7 @@
 'use client';
 
 import { getProfileId } from '@/lib/profile'; // [leaderboard]
+import { clearActiveRun, saveActiveRun, touchActiveRun, type ActiveRun } from '@/lib/active-run'; // [rejoin]
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type {
@@ -109,6 +110,8 @@ type UseGameSocketReturn = {
   reconnectAttempt: number;
   /** [resume] Sunucu yeni sürüme geçiyor: kopuş bekleniyor, kat başı kaydıyla dönülecek. */
   serverRestarting: boolean;
+  /** [stable] Neden: yeni sürüm ya da bozulan odanın kayıttan yeniden kurulması. */
+  restartReason: 'update' | 'recover';
   /** Round-trip time in ms, 0 until the first heartbeat lands. */
   ping: number;
   createRoom: (playerName: string) => void;
@@ -119,6 +122,8 @@ type UseGameSocketReturn = {
   /** Host only. */
   removeBot: (botId: string) => void;
   joinRoom: (roomCode: string, playerName: string) => void;
+  /** [rejoin] Cihazda kalan seferine dön. */
+  resumeRun: (run: ActiveRun) => void;
   /** Move a multiplayer lobby on to class select (needs a second player). */
   startRoom: () => void;
   selectClass: (playerClass: PlayerClass, meta?: MetaBonusPayload, cosmetic?: CosmeticId) => void;
@@ -208,6 +213,9 @@ export function useGameSocket(): UseGameSocketReturn {
   const [stairsUsedEvents, setStairsUsedEvents] = useState<number[]>([]);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [serverRestarting, setServerRestarting] = useState(false);
+  const [restartReason, setRestartReason] = useState<'update' | 'recover'>('update');
+  /** [stable] Sefer sürüyor: denemeler tükenince de bağlanmayı bırakma. */
+  const inRunRef = useRef(false);
   /** [resume] Son kat başı kaydı (shared/checkpoint.ts); sekmede de saklı, sayfa yenilense de döner. */
   const checkpointRef = useRef<{ room: string; blob: string; sig: string } | null>(null);
   const [ping, setPing] = useState(0);
@@ -268,6 +276,8 @@ export function useGameSocket(): UseGameSocketReturn {
   const roomCodeRef = useRef('');
   const pendingEmitRef = useRef(false);
   const connectErrorCountRef = useRef(0);
+  /** [rejoin] Kayıttan dönüş sürüyor: başarısızsa yeni oda kurulmaz, oyuncuya söylenir. */
+  const resumingRef = useRef(false);
 
   // Helper: execute room intent on a connected socket
   const executeRoomIntent = useCallback((socket: Socket<ServerEvents, ClientEvents>) => {
@@ -373,6 +383,13 @@ export function useGameSocket(): UseGameSocketReturn {
     });
 
     socket.io.on('reconnect_failed', () => {
+      // [stable] Sefer sürüyorsa vazgeçme: kısa bir aradan sonra yeni bir deneme dizisi (kahraman sunucuda
+      // RECONNECT_WINDOW_MS bekler, sonra kat başı kaydı). Seferde değilken eskisi gibi durur.
+      if (inRunRef.current) {
+        setConnectionState('connecting');
+        window.setTimeout(() => { if (!socket.connected) socket.connect(); }, 3000);
+        return;
+      }
       // All reconnection attempts exhausted — NOW set disconnected
       setConnectionState('disconnected');
       setError('Sunucuya bağlanılamadı. Biraz sonra yeniden dene.');
@@ -391,12 +408,14 @@ export function useGameSocket(): UseGameSocketReturn {
       const room = roomCodeRef.current;
       if (!room || typeof data?.blob !== 'string') return;
       checkpointRef.current = { room, blob: data.blob, sig: data.sig };
+      saveActiveRun({ room, cp: { blob: data.blob, sig: data.sig, at: Date.now() } }); // [rejoin]
     });
 
-    socket.on('server:restarting', () => setServerRestarting(true));
+    socket.on('server:restarting', (data) => { setRestartReason(data?.reason ?? 'update'); setServerRestarting(true); });
 
     socket.on('room:joined', (data) => {
       setServerRestarting(false);
+      resumingRef.current = false;
       setPlayerId(data.playerId);
       setPlayers(data.players);
       roomJoinedRef.current = true;
@@ -422,6 +441,15 @@ export function useGameSocket(): UseGameSocketReturn {
       pendingEmitRef.current = false;
       const intent = roomIntentRef.current;
 
+      // [rejoin] Kayıttan dönüş tutmadı (sefer bitti ya da kahraman çoktan gitti): yeni oda kurma, söyle.
+      if (resumingRef.current && !roomJoinedRef.current) {
+        resumingRef.current = false;
+        roomCodeRef.current = '';
+        checkpointRef.current = null;
+        clearActiveRun();
+        setError('Bu sefer artık sürmüyor. Yeni bir sefere başlayabilirsin.');
+        return;
+      }
       // If rejoin failed after reconnect (room destroyed/game over), create a new room
       if (!roomJoinedRef.current && intent && roomCodeRef.current) {
         if (data.message === 'Oda bulunamadı' || data.message === 'Oyun devam ediyor') {
@@ -444,7 +472,10 @@ export function useGameSocket(): UseGameSocketReturn {
     // Game events
     socket.on('game:phase_change', (data) => {
       setPhase(data.phase);
-      if (data.phase === 'victory' || data.phase === 'defeat' || data.phase === 'game_over' || data.phase === 'lobby') checkpointRef.current = null; // [resume] biten sefer geri kurulmaz
+      if (data.phase === 'victory' || data.phase === 'defeat' || data.phase === 'game_over' || data.phase === 'lobby') {
+        checkpointRef.current = null; // [resume] biten sefer geri kurulmaz
+        clearActiveRun(); // [rejoin]
+      }
       // [descent] The shop leaves with its phase (it stays up after "Yola Devam" until then).
       if (data.phase !== 'shopping') { setShopOpenEvent(null); setShopWaiting(false); }
       // Yol oylaması dükkâna aittir: her faz değişiminde eskisi düşer, yenisi ardından gelir.
@@ -734,6 +765,20 @@ export function useGameSocket(): UseGameSocketReturn {
     [executeRoomIntent],
   );
 
+  /** [rejoin] Cihazda kalan seferine dön: adıyla kahramanını alır; oda gittiyse kat başı kaydıyla kurulur. */
+  const resumeRun = useCallback((run: ActiveRun) => {
+    if (run.solo) setIsSolo(true);
+    setRoomCode(run.room);
+    roomCodeRef.current = run.room;
+    checkpointRef.current = run.cp ? { room: run.room, blob: run.cp.blob, sig: run.cp.sig } : null;
+    roomIntentRef.current = { type: 'join', playerName: run.name, roomCode: run.room };
+    roomJoinedRef.current = false;
+    pendingEmitRef.current = false;
+    resumingRef.current = true;
+    const socket = socketRef.current;
+    if (socket?.connected) executeRoomIntent(socket);
+  }, [executeRoomIntent]);
+
   const selectClass = useCallback((playerClass: PlayerClass, meta?: MetaBonusPayload, cosmetic?: CosmeticId) => {
     socketRef.current?.emit('player:class_select', { playerClass, meta, cosmetic, profileId: getProfileId() }); // [leaderboard]
   }, []);
@@ -922,6 +967,36 @@ export function useGameSocket(): UseGameSocketReturn {
     socket.connect();
   }, [executeRoomIntent]);
 
+  // [rejoin] Sürmekte olan sefer cihazda: kat, sınıf ve son görülme anı tazelenir (sekme gizlenince de),
+  // yenileme / sekmeyi yeniden açma "Seferine Dön" ile buradan döner.
+  const runFloor = gameState?.dungeon?.currentFloor ?? 0;
+  const runClass = playerId ? players[playerId]?.class : undefined;
+  const inRun = phase === 'playing' || phase === 'boss' || phase === 'shopping';
+  inRunRef.current = inRun;
+  // [stable] Seferde birkaç dakikada bir HTTP dürtmesi: barındırma boşta sanıp sunucuyu uyutmasın
+  // (socket trafiği her zaman "gelen istek" sayılmıyor). Yalnız /health, yanıtı okunmaz.
+  useEffect(() => {
+    if (!inRun) return;
+    const url = `${process.env.NEXT_PUBLIC_WS_URL ?? 'http://localhost:3001'}/health`;
+    const t = window.setInterval(() => { fetch(url, { cache: 'no-store' }).catch(() => {}); }, 240_000);
+    return () => window.clearInterval(t);
+  }, [inRun]);
+  useEffect(() => {
+    const room = roomCodeRef.current;
+    const intent = roomIntentRef.current;
+    if (!inRun || !room || !intent || !roomJoinedRef.current) return;
+    saveActiveRun({ room, name: intent.playerName, solo: isSolo, floor: runFloor || 1, cls: runClass, mode });
+    const beat = window.setInterval(() => { if (socketRef.current?.connected) touchActiveRun(room); }, 10_000);
+    const hide = () => touchActiveRun(room);
+    window.addEventListener('pagehide', hide);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      window.clearInterval(beat);
+      window.removeEventListener('pagehide', hide);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, [inRun, runFloor, runClass, isSolo, mode, roomCode]);
+
   // A private room with AI companions plays by co-op rules (revive, no lives).
   let hasBots = false;
   for (const id in players) {
@@ -956,12 +1031,14 @@ export function useGameSocket(): UseGameSocketReturn {
     stairsUsedEvents,
     reconnectAttempt,
     serverRestarting,
+    restartReason,
     ping,
     createRoom,
     createSoloRoom,
     addBot,
     removeBot,
     joinRoom,
+    resumeRun,
     startRoom,
     selectClass,
     ready,

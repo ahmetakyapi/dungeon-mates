@@ -33,6 +33,20 @@ başından kurulur (`GameRoom.restoreCheckpoint`: insanlar dönüşü bekleyen k
 kahramanını alır. Kat içi ilerleme gider; seviye, tılsım, silah, envanter, altın kalır. İmza anahtarı `DM_CHECKPOINT_SECRET` (Render'da tanımlı
 değilse süreç başına rastgele: kurulan sefer liderliğe sayılmaz). Sürüm `CHECKPOINT_VERSION`, en çok 3 sa. Denetim `check:resume`.
 
+**Seferine dön** (`[rejoin]`, 10 Ara 2026; sahibi: "oyuna tekrar bağlanma seçeneği de ekleyelim"): sürmekte olan sefer cihazda
+(`src/lib/active-run.ts`, `dungeon-mates-active-run-v1`: oda, ad, kat, sınıf, mod, son görülme, son kat başı kaydı; sekme bileti
+`dungeon-mates-run-tab`). Aynı sekmenin yenilemesi ve aynı odanın adresi sormadan döner; landing oyna panelinde "Yarım Kalan Seferin" kartı
+(Seferine Dön → `/game?resume=1`, Bırak), başka bir girişte (Tek Oyna, Oda Kur, davet) önce seçtirir (`ResumeRunPrompt`). Dönüş `resumeRun`:
+kayıt varsa `room:resume` (oda gittiyse katın başından kurulur), yoksa adıyla katılma; tutmazsa yeni oda kurulmaz, "Bu sefer artık sürmüyor".
+Pencere: kahraman sunucuda `RECONNECT_WINDOW_MS` (180 sn, `shared/constants.ts`) bekler, kayıtla 3 sa. Biten sefer, "Seferden Çık", "Baştan
+Başla" ve "Tekrar Oyna" kaydı siler. Kopma penceresinde "Şimdi Bağlan". Bilinen: dönüşte perde kartı yeniden çıkar.
+
+**Sunucudan düşmeme** (`[stable]`, 10 Ara 2026; sahibi: "sunucudan falan da düşmeyelim lütfen bunlar önemli"): tick hatası süreci düşürmez
+(`GameRoom.safeTick`: kaydedip geçer; üst üste `TICK_ERROR_LIMIT` (~3 sn) hata veren oda `recoverRoom` ile kapanır, oyuncular
+`server:restarting {reason:'recover'}` "Zindan Toparlanıyor" görür ve kat başı kaydıyla aynı kodla yeniden kurulur); `uncaughtException` /
+`unhandledRejection` günlüğe yazılır, süreç sürer. İstemci seferde deneme dizisi tükenince 3 sn sonra yenisini başlatır (seferde değilken 10
+denemede durur); seferde 4 dk'da bir `/health` dürtmesi (barındırma boşta sanıp uyutmasın).
+
 **Davet bağlantısı** `/game?room=KOD` (isim yok) → `JoinPrompt` isim sorar. Oyuncu adı
 `src/lib/player-name.ts`'te saklanır; solo, "Tekrar Oyna" ve landing formu oradan okur. Landing formundan giren sekme
 oturum bileti taşır (`joinGameUrl` → `hasRoomEntry`): aynı adres isim sormadan katılır (`.claude/rules/landing.md` → Adresler).

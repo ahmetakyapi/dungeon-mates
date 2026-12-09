@@ -19,6 +19,7 @@ import {
   MetaBonusPayload,
   TICK_MS,
   TICK_RATE,
+  RECONNECT_WINDOW_MS,
   CHEST_TOUCH_RADIUS,
   BOSS_ROOM_POTION_MULT,
   MAX_PLAYERS,
@@ -276,7 +277,9 @@ function pickWeightedMonster(pool: WeightedMonster[]): MonsterType {
 
 // --- Game constants ---
 // Long enough for a phone to drop Wi-Fi, switch to mobile data and come back.
-const RECONNECT_TIMEOUT_MS = 90_000;
+const RECONNECT_TIMEOUT_MS = RECONNECT_WINDOW_MS; // [rejoin]
+/** [stable] Üst üste bu kadar tick (~3 sn) hata veren oda kurtarılır. */
+const TICK_ERROR_LIMIT = 60;
 // Room population constants live in shared/constants.ts so they can be
 // verified — Swarm's whole effect depends on the per-room cap.
 const AOE_DAMAGE_MULTIPLIER = 0.6;
@@ -2846,11 +2849,43 @@ export class GameRoom {
     if (this.gameLoopTimer) return;
 
     this.gameLoopTimer = setInterval(() => {
-      if (!PERF_LOG) { this.gameTick(); return; }
+      if (!PERF_LOG) { this.safeTick(); return; }
       const t0 = performance.now();
-      this.gameTick();
+      this.safeTick();
       this.perfSample(performance.now() - t0);
     }, TICK_MS);
+  }
+
+  // [stable] (10 Ara 2026, sahibi: "sunucudan falan da düşmeyelim lütfen … oyunu baltalayacak şeyler"):
+  // bir tick hatası süreci (ve sunucudaki herkesi) düşürmez. Tek seferlik hata kaydedilip geçilir; oda üst üste
+  // TICK_ERROR_LIMIT tick hata verirse yalnız bu oda kapanır ve istemciler kat başı kaydıyla aynı kodla yeniden kurar.
+  private tickErrors = 0;
+  private recovering = false;
+  private safeTick(): void {
+    try {
+      this.gameTick();
+      this.tickErrors = 0;
+    } catch (err) {
+      this.tickErrors++;
+      if (this.tickErrors === 1 || this.tickErrors % 20 === 0) {
+        console.error(`[Room ${this.roomCode}] tick hatası (${this.tickErrors} üst üste, faz ${this.phase})`, err);
+      }
+      if (this.tickErrors >= TICK_ERROR_LIMIT) this.recoverRoom();
+    }
+  }
+
+  /** [stable] Bozulan odayı bırak: oyunculara söyle, odayı kapat, bağlantıları kes (istemci kayıtla döner). */
+  private recoverRoom(): void {
+    if (this.recovering) return;
+    this.recovering = true;
+    this.stopGameLoop();
+    console.error(`[Room ${this.roomCode}] kurtarma: oda kapanıyor, oyuncular kat başı kaydıyla dönecek`);
+    this.io.to(this.roomCode).emit('server:restarting', { reason: 'recover' });
+    setTimeout(() => {
+      this.destroy();
+      this.onEmpty(this.roomCode);
+      this.io.in(this.roomCode).disconnectSockets(true);
+    }, 1500);
   }
 
   // DM_PERF=1: tick cost and broadcast size, logged as one JSON line every 5 s

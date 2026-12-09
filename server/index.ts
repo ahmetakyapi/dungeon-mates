@@ -564,7 +564,7 @@ const shutdown = (signal: string) => {
   shuttingDown = true;
   console.log(`[Server] ${signal} received, shutting down gracefully...`);
   // [resume] Yeni sürüm: oyunculara söyle, istemci kat başı kaydıyla yeni sunucuya döner.
-  io.emit('server:restarting');
+  io.emit('server:restarting', { reason: 'update' });
   setTimeout(() => closeAll(), rooms.size > 0 ? RESTART_NOTICE_MS : 0);
 };
 const closeAll = () => {
@@ -581,5 +581,9 @@ const closeAll = () => {
   // Force exit after 5s if graceful shutdown hangs
   setTimeout(() => process.exit(1), 5000);
 };
+// [stable] Bir olay işleyicisindeki ya da zamanlayıcıdaki beklenmedik hata süreci düşürmesin: bütün odalar,
+// bütün oyuncular giderdi. Hata günlüğe yazılır, sunucu sürer (odanın kendi tick koruması GameRoom.safeTick).
+process.on('uncaughtException', (err) => { console.error('[Server] yakalanmamış hata (sunucu sürüyor)', err); });
+process.on('unhandledRejection', (err) => { console.error('[Server] yakalanmamış söz reddi (sunucu sürüyor)', err); });
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));

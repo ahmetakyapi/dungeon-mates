@@ -134,7 +134,8 @@ export type ServerEvents = {
   /** [resume] Kat başı kaydı (shared/checkpoint.ts): `blob` JSON, `sig` sunucunun imzası. */
   'run:checkpoint': (data: { blob: string; sig: string }) => void;
   /** [resume] Sunucu yeni sürüme geçiyor: istemci kopunca kaydıyla geri döner. */
-  'server:restarting': () => void;
+  /** [resume] Sunucu yeni sürüme geçiyor; [stable] `recover`: oda bir hatadan sonra kat başı kaydından yeniden kurulacak. */
+  'server:restarting': (data?: { reason?: 'update' | 'recover' }) => void;
   /** Room settings: tier, mode and who may change them. */
   'room:difficulty': (data: { difficulty: DifficultyId; hostId: string; mode: GameModeId; curses?: CurseLoadout; duelTeams?: Record<string, DuelTeam> }) => void;
   /** Sefer içi olay ve mod anı: afiş, bildirim ve ses için (shared/run-events.ts). */

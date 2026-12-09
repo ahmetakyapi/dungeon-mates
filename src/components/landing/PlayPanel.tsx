@@ -5,6 +5,7 @@ import { useTransitionRouter } from '@/components/fx/PageTransition';
 import {
   PLAYER_NAME_MAX, cleanPlayerName, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl,
 } from '@/lib/player-name';
+import { clearActiveRun, loadActiveRun, runLine, type ActiveRun } from '@/lib/active-run'; // [rejoin]
 
 const EMBER = '#ff8a3d';
 const ROOM_CODE_LENGTH = 4;
@@ -46,6 +47,12 @@ export function PlayPanel({ state, idPrefix, onStoke }: {
   const { name, setName, code, setCode } = state;
   const [problem, setProblem] = useState<Problem>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  // [rejoin] Cihazda yarım kalan sefer: montajdan sonra okunur (kayıt yalnız tarayıcıda).
+  const [run, setRun] = useState<ActiveRun | null>(null);
+  useEffect(() => { setRun(loadActiveRun()); }, []);
+  const resume = useCallback(() => {
+    navigate('/game?resume=1', { label: 'Seferine dönülüyor', edge: EMBER });
+  }, [navigate]);
   const codeRef = useRef<HTMLInputElement>(null);
 
   const fail = useCallback((p: NonNullable<Problem>) => {
@@ -98,6 +105,18 @@ export function PlayPanel({ state, idPrefix, onStoke }: {
 
   return (
     <form className="lp-play" onSubmit={onSubmit} noValidate>
+      {run && (
+        <div className="lp-resume" role="group" aria-label="Yarım kalan sefer">
+          <div className="lp-resume-text">
+            <b>Yarım Kalan Seferin</b>
+            <span>{runLine(run, Date.now())}</span>
+          </div>
+          <div className="lp-resume-actions">
+            <button type="button" className="lp-btn lp-btn--ember" onClick={resume}>Seferine Dön</button>
+            <button type="button" className="lp-resume-drop" onClick={() => { clearActiveRun(); setRun(null); }}>Bırak</button>
+          </div>
+        </div>
+      )}
       <div className="lp-field">
         <label htmlFor={nameId}>İsmin</label>
         <input

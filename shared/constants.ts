@@ -4,6 +4,8 @@
 
 // --- Sabitler ---
 export const TICK_RATE = 20; // server tick/saniye
+/** [rejoin] Kopan kahramanın seferde beklediği süre; istemci "Seferine Dön" penceresini buna göre tutar. */
+export const RECONNECT_WINDOW_MS = 180_000; // [stable] 90 sn telefonda arka plana atılan sekmeye kısa geliyordu
 export const TICK_MS = 1000 / TICK_RATE;
 export const TILE_SIZE = 16;
 /**

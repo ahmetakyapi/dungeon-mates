@@ -26,6 +26,8 @@ import { LoadingScreen } from '@/components/game/LoadingScreen';
 import { WaitingScreen } from '@/components/game/WaitingScreen';
 import { PauseMenu, type PauseRun } from '@/components/game/PauseMenu';
 import { DisconnectOverlay } from '@/components/game/DisconnectOverlay';
+import { ResumeRunPrompt } from '@/components/game/ResumeRunPrompt'; // [rejoin]
+import { clearActiveRun, isRunTab, loadActiveRun, type ActiveRun } from '@/lib/active-run'; // [rejoin]
 import { FloorTransition } from '@/components/game/FloorTransition';
 import { CinematicWipe } from '@/components/game/CinematicWipe';
 import { ChatBox } from '@/components/game/ChatBox';
@@ -194,6 +196,7 @@ function GamePage() {
   const {
     connectionState,
     serverRestarting,
+    restartReason,
     gameState,
     playerId,
     players,
@@ -203,6 +206,7 @@ function GamePage() {
     addBot,
     removeBot,
     joinRoom,
+    resumeRun,
     startRoom,
     selectClass,
     ready,
@@ -435,9 +439,30 @@ function GamePage() {
     showFps: settings.showFps,
   });
 
+  // [rejoin] Cihazda yarım kalan sefer: aynı sekme / aynı oda / `?resume=1` sormadan döner, başka bir girişte seçtirir.
+  const [pendingRun, setPendingRun] = useState<ActiveRun | null>(null);
+
   // Auto-join or create room once the name is resolved
   useEffect(() => {
     if (!nameReady) return;
+    const run = loadActiveRun();
+    if (searchParams.get('resume') === '1') {
+      if (run) resumeRun(run);
+      else router.push('/');
+      return;
+    }
+    if (run) {
+      const sameRoom = !!roomParam && roomParam !== 'new' && run.room === roomParam.toUpperCase();
+      if (sameRoom || isRunTab(run)) { resumeRun(run); return; }
+      setPendingRun(run);
+      return;
+    }
+    startEntry();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nameReady]);
+
+  /** Adresin istediği giriş: tek kişilik sefer, oda kurma ya da katılma. */
+  function startEntry(): void {
     // Solo mode
     if (modeParam === 'solo') {
       const name = nameParam ?? '';
@@ -459,8 +484,7 @@ function GamePage() {
     } else if (roomParam) {
       joinRoom(roomParam, nameParam);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nameReady]);
+  }
 
   const handleInviteJoin = useCallback((name: string) => {
     if (!roomParam) return;
@@ -1254,6 +1278,7 @@ function GamePage() {
   }, [selectClass]);
 
   const handlePlayAgain = useCallback(() => {
+    clearActiveRun(); // [rejoin]
     if (isSolo) {
       // Restart solo under the same name
       window.location.href = soloGameUrl();
@@ -1549,10 +1574,12 @@ function GamePage() {
   }, [setShowFps, showFps]);
 
   const handlePauseRestart = useCallback(() => {
+    clearActiveRun(); // [rejoin] baştan başlayan eski seferi bırakır
     window.location.href = soloGameUrl();
   }, []);
 
   const handlePauseLeave = useCallback(() => {
+    clearActiveRun(); // [rejoin] bilerek çıkan oyuncuya "Seferine Dön" sorulmaz
     navigate('/', EXIT_TO_MENU);
   }, [navigate]);
 
@@ -1588,6 +1615,19 @@ function GamePage() {
         {modeParam === 'solo'
           ? <JoinPrompt solo onJoin={handleSoloName} onBack={handleMainMenu} />
           : <JoinPrompt roomCode={roomParam ?? ''} onJoin={handleInviteJoin} onBack={handleMainMenu} />}
+      </MotionConfig>
+    );
+  }
+
+  // ====== [rejoin] YARIM KALAN SEFER ======
+  if (pendingRun) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <ResumeRunPrompt
+          run={pendingRun}
+          onResume={() => { const run = pendingRun; setPendingRun(null); resumeRun(run); }}
+          onNew={() => { clearActiveRun(); setPendingRun(null); startEntry(); }}
+        />
       </MotionConfig>
     );
   }
@@ -1893,6 +1933,8 @@ function GamePage() {
       <DisconnectOverlay
         isDisconnected={(connectionState !== 'connected' || serverRestarting) && (phase as string) !== 'lobby'}
         restarting={serverRestarting}
+        reason={restartReason}
+        onRetry={retryConnection}
         onLeave={handleMainMenu}
       />
 
