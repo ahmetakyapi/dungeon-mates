@@ -678,7 +678,7 @@ export function DownedCard({ lastKiller, respawnCountdown, isSolo, lastStand = f
   /** [coop] Son Direniş: bütün takım yerde, yenilgiden önce kalan saniye (sunucudan). */
   standSecs?: number;
 }) {
-  const rKey = useKeyLabel('interact');
+  const rKey = useKeyLabel('revive') // [revive-key];
   const gKey = useKeyLabel('ping');
   // The ring drains from the first countdown seen (the server knows the bleed total).
   const totalRef = useRef(0);

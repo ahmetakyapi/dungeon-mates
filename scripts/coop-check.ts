@@ -73,6 +73,9 @@ function startRun(humans: PlayerClass[], bots: PlayerClass[] = []): GameRoom {
   for (const cls of bots) room.addBot('h0', cls);
   if (!solo) room.startClassSelect('h0');
   for (let i = 0; i < humans.length; i++) room.handleClassSelect(`h${i}`, humans[i]);
+  // [unique-class] The lobby refuses a held class; the loot-roll cases still need two of a
+  // kind (a resumed or older room can hold them), so the test sets the class directly.
+  for (let i = 0; i < humans.length; i++) room['players'].get(`h${i}`)?.selectClass(humans[i]);
   for (let i = 0; i < humans.length; i++) room.handleReady(`h${i}`);
   room['stopGameLoop']();
   return room;

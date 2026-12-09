@@ -197,6 +197,7 @@ import { TrainingDirector } from './TrainingDirector'; // [training]
 import { DuelDirector } from './DuelDirector'; // [duel]
 import { isPuzzleKind, type PuzzleKind } from '../shared/puzzles';
 import { CLASS_COSMETICS, isCosmeticFor } from '../shared/cosmetics';
+import { CLASS_ORDER } from '../shared/classes'; // [unique-class]
 import { archiveRun, runsAreRanked } from './RunArchive'; // [leaderboard]
 import { heroFromJson, heroToJson, signCheckpoint } from './RunCheckpoint'; // [resume]
 import { isProfileId } from '../shared/leaderboard'; // [leaderboard]
@@ -1529,11 +1530,14 @@ export class GameRoom {
     const id = `${BOT_ID_PREFIX}${nanoid(10)}`;
     const player = new Player(id, this.pickBotName(), { x: 5, y: 5 });
     player.state.isBot = true;
-    player.selectClass(playerClass ?? pickBotClass(this.takenClasses()));
+    // [unique-class] A host-chosen class that someone already holds falls back to a free one.
+    const held = playerClass !== undefined && !this.classUniqueExempt() && this.takenClasses().includes(playerClass);
+    player.selectClass(playerClass !== undefined && !held ? playerClass : pickBotClass(this.takenClasses()));
+    player.state.classHeld = playerClass !== undefined && !held && !this.classUniqueExempt();
     this.players.set(id, player);
     this.readyStates.set(id, { classSelected: true, ready: true });
     this.playerInputs.set(id, { dx: 0, dy: 0, attack: false, ability: false });
-    this.bots.set(id, new BotController(player, playerClass === undefined));
+    this.bots.set(id, new BotController(player, playerClass === undefined || held));
     this.renumberBots();
 
     this.io.to(this.roomCode).emit('room:player_joined', { player: player.getState() });
@@ -1583,13 +1587,30 @@ export class GameRoom {
   }
 
   /** Classes already spoken for: humans who have picked, and bots the host chose a class for. */
-  private takenClasses(): PlayerClass[] {
+  private takenClasses(except?: string): PlayerClass[] {
     const taken: PlayerClass[] = [];
     for (const [id, p] of this.players) {
+      if (id === except) continue;
       const bot = this.bots.get(id);
       if (bot ? !bot.autoClass : this.readyStates.get(id)?.classSelected) taken.push(p.state.class);
     }
     return taken;
+  }
+
+  /**
+   * [unique-class] Owner, 10 Ara 2026: "herkes aynı karakteri seçemesin otomatik atasın eğer bir
+   * şey seçemezsen rastgele ata". Duels are a mirror match by design, so the rule is off there.
+   */
+  private classUniqueExempt(): boolean {
+    return this.mode === 'duel1v1' || this.mode === 'duel2v2';
+  }
+
+  /** [unique-class] A random class nobody else in the room holds (6 classes, at most 4 players). */
+  private randomFreeClass(except: string): PlayerClass {
+    const taken = this.classUniqueExempt() ? [] : this.takenClasses(except);
+    const free = CLASS_ORDER.filter((c) => !taken.includes(c));
+    const pool = free.length > 0 ? free : CLASS_ORDER;
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   /** Bots without a host-chosen class fill the gaps around what the humans picked. */
@@ -1825,7 +1846,15 @@ export class GameRoom {
 
     if (this.phase !== 'class_select') return;
 
+    // [unique-class] A class another player holds is refused: the player keeps (or, with
+    // nothing yet, is given) a free one, and the state shows the client what stuck.
+    if (!this.classUniqueExempt() && this.takenClasses(socketId).includes(playerClass)) {
+      if (readyState.classSelected) { this.broadcastState(); return; }
+      playerClass = this.randomFreeClass(socketId);
+      cosmetic = undefined;
+    }
     player.selectClass(playerClass);
+    player.state.classHeld = !this.classUniqueExempt();
     // Look only: any id of this class is accepted (unlocks are local for now);
     // anything else falls back to the class default.
     player.state.cosmetic = isCosmeticFor(cosmetic, playerClass) ? cosmetic : undefined;
@@ -1858,7 +1887,13 @@ export class GameRoom {
 
   handleReady(socketId: string): void {
     const readyState = this.readyStates.get(socketId);
-    if (!readyState || !readyState.classSelected) return;
+    if (!readyState) return;
+    // [unique-class] Ready without a pick (the class-select clock ran out): a random free class.
+    if (!readyState.classSelected) {
+      if (this.phase !== 'class_select') return;
+      this.handleClassSelect(socketId, this.randomFreeClass(socketId));
+      if (!readyState.classSelected) return;
+    }
 
     readyState.ready = true;
 

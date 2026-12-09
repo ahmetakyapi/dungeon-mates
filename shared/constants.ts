@@ -59,6 +59,19 @@ export const DODGE_SPEED_CURVE = [1.3, 1.15, 1.0, 0.85, 0.7] as const;
 export const ATTACK_BUFFER_TICKS = 4;
 export const DODGE_COOLDOWN_TICKS = 30;
 export const DODGE_MANA_COST = 5;
+
+/**
+ * Mana yenilenmesi (`[mana-regen]`, 10 Ara 2026; sahibi: "mana zamanla dolsun"). Tick başına taban
+ * (co-op / solo) her zaman işler; `calmAfterTicks` boyunca mana harcamayan ve hasar almayan kahraman
+ * ayrıca saniyede en çok mananın `calmPctPerSec`'i kadar dolar (dövüş arasında çubuk ~15 sn'de dolar).
+ * Eskiden co-op'ta yalnız 0,6/sn vardı: 100 manalık Büyücü boş çubuğu 2,5 dakikada dolduruyordu.
+ */
+export const MANA_REGEN = {
+  coopPerTick: 0.03,
+  soloPerTick: 0.06,
+  calmAfterTicks: 50,
+  calmPctPerSec: 0.07,
+} as const;
 /** Nişan yakalama: fare yönüne bu açı (radyan) içindeki düşmana kilitlenir (sunucu ve istemcinin isabet tahmini). */
 export const AIM_SNAP_TOLERANCE = 0.61;
 /** Yakın dövüş darbesinin doğduğu uzaklık (karo); sunucu ve istemcinin isabet tahmini aynı sayıyı okur. */

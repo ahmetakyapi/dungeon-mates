@@ -41,12 +41,41 @@ console.log('\nMultiplayer lobby');
   room.addPlayer(socket('c'), 'Ayşe');
   check('a friend can still join during class select', room.getAllPlayers().c !== undefined);
 
-  for (const id of ['a', 'b', 'c']) room.handleClassSelect(id, 'warrior');
-  room.handleReady('a');
-  room.handleReady('b');
-  check('the run waits for everyone to be ready', room.getPhase() === 'class_select', room.getPhase());
+  // [unique-class] No two players share a class; the clock running out picks a free one.
+  room.handleClassSelect('a', 'warrior');
+  room.handleClassSelect('b', 'warrior');
+  const cls = (id: string) => room.getAllPlayers()[id]?.class;
+  check('a class someone holds is refused (a fresh picker gets a free one)', cls('a') === 'warrior' && cls('b') !== 'warrior', `${cls('a')} ${cls('b')}`);
+  const bBefore = cls('b');
+  room.handleClassSelect('b', 'warrior');
+  check('a player who already picked keeps their class', cls('b') === bBefore, `${cls('b')}`);
   room.handleReady('c');
+  check('ready without a pick gets a random free class', !!cls('c') && cls('c') !== cls('a') && cls('c') !== cls('b'), `${cls('a')} ${cls('b')} ${cls('c')}`);
+  check('the held flag reaches the clients', room.getAllPlayers().a?.classHeld === true);
+  room.handleReady('a');
+  check('the run waits for everyone to be ready', room.getPhase() === 'class_select', room.getPhase());
+  room.handleReady('b');
   check('the run starts once all are ready', room.getPhase() === 'playing', room.getPhase());
+  room.destroy();
+}
+
+{
+  broadcasts.length = 0;
+  const room = new GameRoom(io, 'BOTS', () => {});
+  room.addPlayer(socket('h'), 'Ev');
+  room.addPlayer(socket('g'), 'Misafir');
+  room.startClassSelect('h');
+  room.handleClassSelect('h', 'healer');
+  const auto = room.addBot('h');
+  const fixed = room.addBot('h', 'healer');
+  const all = room.getAllPlayers();
+  check('an auto bot steps around the humans', all[auto]?.class !== 'healer', all[auto]?.class);
+  check('a host-chosen bot class already held falls back to a free one', all[fixed]?.class !== 'healer' && all[fixed]?.class !== all[auto]?.class, `${all[fixed]?.class} ${all[auto]?.class}`);
+  room.handleClassSelect('g', all[auto]!.class);
+  const after = room.getAllPlayers();
+  check('a human may take an auto bot\'s class; the bot moves', after.g?.class === all[auto]?.class && after[auto]?.class !== after.g?.class, `${after.g?.class} ${after[auto]?.class}`);
+  const classes = Object.values(after).map((p) => p.class);
+  check('everyone in the room plays a different class', new Set(classes).size === classes.length, classes.join());
   room.destroy();
 }
 

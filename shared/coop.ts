@@ -247,8 +247,19 @@ export type EmoteState = { seq: number; by: string; id: EmoteId; until: number }
 // ==========================================
 
 export const REVIVE_TUNING = {
-  /** Canlandırma yarıçapı (karo). */
-  radius: 1.8,
+  /**
+   * Canlandırma yarıçapı (karo). `[revive-key]` 10 Ara 2026, sahibi: "ölene kaldırma mekaniği daha
+   * tutarlı ve kolay olsun h tuşu olsun": 1,8 karoda takım ayrışması (2,0) kaldıranı halkanın dışına
+   * itiyor, kanal kesilip duruyordu; 2,6 karoda yanına gelmek yeter.
+   */
+  radius: 2.6,
+  /** Kanal süresi (tick, tek kişi): 1,5 sn. */
+  channelTicks: 30,
+  /**
+   * Bırakılan kanalın tick başına sönümü. Doluşun dörtte biri: bir takla ya da kısa bir kaçış
+   * ilerlemeyi silmez, geri dönen kaldığı yerden sürdürür (eskiden 1: dolduğu hızda sönüyordu).
+   */
+  decayPerTick: 0.25,
   /** Kanal hızı, aynı anda canlandıran kişi sayısına göre (indeks = kişi). */
   speedByRevivers: [0, 1, 1.7, 2.2, 2.5],
   /** Yerdeki oyuncu sürünebilir: bu hızla (karo/tick). */

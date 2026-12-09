@@ -414,9 +414,12 @@ export function ClassSelect({
   useEffect(() => {
     if (isSolo) return;
     if (countdown === 0 && !isReady) {
+      // [unique-class] Nothing picked when the clock runs out: a random class nobody holds.
       if (!selected) {
-        onSelectClass('warrior', lookOf('warrior'));
-        setSelected('warrior');
+        const free = CLASS_ORDER.filter((c) => !takenRef.current[c]);
+        const pick = free[Math.floor(Math.random() * free.length)] ?? CLASS_ORDER[0];
+        onSelectClass(pick, lookOf(pick));
+        setSelected(pick);
       }
       setIsReady(true);
       onReady();
@@ -425,7 +428,7 @@ export function ClassSelect({
 
   const handleSelect = useCallback(
     (cls: PlayerClass) => {
-      if (isReady) return;
+      if (isReady || takenRef.current[cls]) return;
       setSelected(cls);
       previewClass(cls, true);
       onSelectClass(cls, lookOf(cls));
@@ -435,7 +438,7 @@ export function ClassSelect({
 
   const handlePickLook = useCallback(
     (cls: PlayerClass, id: CosmeticId) => {
-      if (isReady) return;
+      if (isReady || takenRef.current[cls]) return;
       saveCosmetic(cls, id);
       setLooks((prev) => ({ ...prev, [cls]: id }));
       // Picking a look also picks the class, so the choice is never lost.
@@ -464,6 +467,16 @@ export function ClassSelect({
     }
     return map;
   }, [otherPlayers]);
+
+  // [unique-class] Classes nobody else may take: a human's pick or a host-chosen bot class
+  // (the server marks them; an auto bot moves out of the way, duels allow mirrors).
+  const held = useMemo(() => {
+    const map: Partial<Record<PlayerClass, true>> = {};
+    for (const p of otherPlayers) if (p.classHeld) map[p.class] = true;
+    return map;
+  }, [otherPlayers]);
+  const takenRef = useRef(held);
+  takenRef.current = held;
 
   // Team composition hint
   const teamHint = useMemo((): { text: string; icon: IconName; color: string } | null => {
@@ -552,7 +565,7 @@ export function ClassSelect({
                   // Savaşçı tile as if it were chosen while the button still
                   // said "Bir Sınıf Seç".
                   isShown={hoveredClass === cls}
-                  locked={isReady}
+                  locked={isReady || !!held[cls]}
                   takenBy={takenBy[cls] ?? EMPTY}
                   skin={cosmeticIndex(cls, previewLook !== null && cls === shown && COSMETICS[previewLook].cls === cls ? previewLook : lookOf(cls))}
                   onSelect={handleSelect}

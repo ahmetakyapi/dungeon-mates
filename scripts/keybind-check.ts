@@ -34,6 +34,7 @@ check('WASD düzeni eski tuşlar: W A S D, Boşluk, E, C, F, Q, Shift, R, M, I, 
   && DEFAULT_BINDINGS.sprint === 'ShiftLeft' && DEFAULT_BINDINGS.interact === 'KeyR' && DEFAULT_BINDINGS.map === 'KeyM'
   && DEFAULT_BINDINGS.inventory === 'KeyI' && DEFAULT_BINDINGS.cards === 'KeyB' && DEFAULT_BINDINGS.ping === 'KeyG');
 check('Kilitlen iki düzende de T [lock-on]', DEFAULT_BINDINGS.lock === 'KeyT' && ARROW_BINDINGS.lock === 'KeyT');
+check('Arkadaşı Kaldır iki düzende de H [revive-key]', DEFAULT_BINDINGS.revive === 'KeyH' && ARROW_BINDINGS.revive === 'KeyH');
 check('WASD: oklar da yürütür', matchesBinding(DEFAULT_BINDINGS, 'up', 'ArrowUp') && matchesBinding(DEFAULT_BINDINGS, 'right', 'ArrowRight'));
 check('WASD: iki Shift de koşturur', matchesBinding(DEFAULT_BINDINGS, 'sprint', 'ShiftLeft') && matchesBinding(DEFAULT_BINDINGS, 'sprint', 'ShiftRight'));
 

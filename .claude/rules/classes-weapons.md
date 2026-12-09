@@ -61,3 +61,8 @@ Kahraman görünümleri, pozlar ve `SKINS` çizimi: `.claude/rules/rendering.md`
 **Seviye ritmi** (`[level-rhythm]`, `shared/constants.ts` → `LEVEL_ATTACK_RHYTHM`, 8 Ara 2026; sahibi: "başlangıçta çok hızlı vuruyor"):
 temel saldırı beklemesi 1. seviyede ×1,15, her seviyede eşit adımla azalır, 7. seviyede sınıfın kendi hızı (`levelAttackMult`; sunucu
 `Player.getAttackCooldownTicks`, istemci tahmini ve çubuk aynı işlevi okur).
+
+**Mana yenilenmesi** (`[mana-regen]`, `shared/constants.ts` → `MANA_REGEN`, 10 Ara 2026; sahibi: "mana zamanla dolsun"): taban
+yenilenme (co-op 0,03/tick, solo 0,06) dövüşte aynı; `calmAfterTicks` (2,5 sn) mana harcamayan ve hasar almayan kahraman ayrıca saniyede
+mananın %7'si kadar dolar (`Player.update`, `ticksSinceManaSpend`): oda arasında çubuk ~15 sn'de dolar (eskiden 100 manalık Büyücü 2,5 dk).
+Tabanı 0,04'e çıkarmak 4 kişilik erken katı `check:bots` bandının altına (%16), 3. kat boss'unu 59 sn'ye indiriyordu; yalnız sakin dolum kaldı.

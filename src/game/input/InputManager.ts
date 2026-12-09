@@ -13,8 +13,8 @@ import { getBindings, subscribeBindings } from '../../lib/keybind-store';
 // overrides). Movement also always answers to the arrow keys, sprint to both
 // Shifts, the character sheet to Tab. The per-action code lists below are
 // rebuilt only when the bindings change, never per frame.
-type InputAction = 'up' | 'down' | 'left' | 'right' | 'attack' | 'ability' | 'skill2' | 'interact' | 'dodge' | 'ultimate' | 'sprint' | 'toggleMap';
-const INPUT_ACTIONS: readonly InputAction[] = ['up', 'down', 'left', 'right', 'attack', 'ability', 'skill2', 'interact', 'dodge', 'ultimate', 'sprint', 'toggleMap'];
+type InputAction = 'up' | 'down' | 'left' | 'right' | 'attack' | 'ability' | 'skill2' | 'interact' | 'dodge' | 'ultimate' | 'sprint' | 'toggleMap' | 'revive';
+const INPUT_ACTIONS: readonly InputAction[] = ['up', 'down', 'left', 'right', 'attack', 'ability', 'skill2', 'interact', 'dodge', 'ultimate', 'sprint', 'toggleMap', 'revive'];
 
 function buildCodes(b: Bindings): Record<InputAction, string[]> {
   const codes = {} as Record<InputAction, string[]>;
@@ -305,7 +305,8 @@ export class InputManager {
     const interact = this.interactPressed || this.gamepadInteractPressed;
     // Held state, read straight off the live key set rather than the consumed
     // edge flag — this is what drives the revive channel.
-    const interactHeld = this.isBindingDown(this.codes.interact) || this.isGamepadButtonDown(2);
+    // [revive-key] The revive key holds the same channel the interact key does.
+    const interactHeld = this.isBindingDown(this.codes.interact) || this.isBindingDown(this.codes.revive) || this.isGamepadButtonDown(2);
     // Edge-detect the gamepad buttons. isGamepadButtonDown is level-triggered, so
     // holding L1/R1 previously re-fired dodge and ultimate on every single frame.
     const gpDodgeDown = this.isGamepadButtonDown(4); // L1

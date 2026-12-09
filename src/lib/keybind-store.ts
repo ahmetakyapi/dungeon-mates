@@ -30,13 +30,14 @@ const listeners = new Set<() => void>();
  * Tuval yazıları için hazır kapak adları (rehber ipuçları): yalnız atama
  * değişince yazılır, kare döngüsü yalnız okur (bellek ayırmaz).
  */
-const caps = { move: 'WASD', attack: 'Boşluk', dodge: 'Q', interact: 'R' };
+const caps = { move: 'WASD', attack: 'Boşluk', dodge: 'Q', interact: 'R', revive: 'H' };
 
 function refreshCaps(): void {
   caps.move = movementLabel(current);
   caps.attack = keyLabel(current.attack);
   caps.dodge = keyLabel(current.dodge);
   caps.interact = keyLabel(current.interact);
+  caps.revive = keyLabel(current.revive);
 }
 
 /** Geçerli tuşların kapak adları; nesne hep aynı, alanları değişir. */

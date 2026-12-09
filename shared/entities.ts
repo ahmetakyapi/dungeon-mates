@@ -47,6 +47,11 @@ export type PlayerState = {
   class: PlayerClass;
   /** Sunucunun yönettiği yol arkadaşı (shared/bots.ts). Arayüz rozetle gösterir. */
   isBot?: boolean;
+  /**
+   * Sınıf seçiminde bu sınıf tutuldu: insan seçti ya da oda sahibi bota verdi (`[unique-class]`).
+   * Tutulan sınıfı odada başka kimse seçemez; tutulmamış bot sınıfı boşluğa göre değişir.
+   */
+  classHeld?: boolean;
   /** `shared/weapons.ts` kimliği. Yoksa sınıfın varsayılan silahı çizilir. */
   weapon?: string;
   /**

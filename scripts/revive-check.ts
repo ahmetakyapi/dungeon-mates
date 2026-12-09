@@ -9,6 +9,7 @@ import { GameRoom } from '../server/GameRoom';
 import type { CoopDirector } from '../server/CoopDirector';
 import { TICK_RATE, DOWN_TUNING, GHOST_TUNING, DIFFICULTY_ORDER, LAST_STAND_TICKS, LAST_STAND_TUNING, bleedTicksFor, type DungeonRoom, type PlayerInput } from '../shared/types';
 
+import { REVIVE_TUNING, PLAYER_SPACING } from '../shared/coop';
 import { check, finish } from './lib/check';
 
 const downed = () => {
@@ -73,6 +74,19 @@ console.log('\nRevive channel');
   for (let i = 0; i < 6; i++) p.decayReviveChannel();
   check('a brief interruption keeps most progress', p.getState().reviveProgress > before * 0.4,
     `${before.toFixed(2)} -> ${p.getState().reviveProgress.toFixed(2)}`);
+}
+
+// --- [revive-key] easier and steadier: a reviver can step away and come back, and team
+// spacing never pushes them out of reach ---
+{
+  const p = downed();
+  for (let i = 0; i < 20; i++) p.tickReviveChannel();
+  const before = p.getState().reviveProgress;
+  for (let i = 0; i < 30; i++) p.decayReviveChannel(); // 1.5 s away
+  check('stepping away for 1.5 s keeps over half the progress [revive-key]', p.getState().reviveProgress > before * 0.5,
+    `${before.toFixed(2)} -> ${p.getState().reviveProgress.toFixed(2)}`);
+  check('revive reach clears team spacing by half a tile [revive-key]', REVIVE_TUNING.radius >= PLAYER_SPACING.minDist + 0.5,
+    `${REVIVE_TUNING.radius} vs ${PLAYER_SPACING.minDist}`);
 }
 
 // --- completing the channel actually revives, and beats waiting it out ---

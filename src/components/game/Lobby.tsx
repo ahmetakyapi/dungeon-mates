@@ -1,8 +1,9 @@
 'use client';
 
 import type { CSSProperties, ReactNode } from 'react';
-import type { DifficultyId, PlayerState } from '../../../shared/types';
-import { MAX_PLAYERS } from '../../../shared/types';
+import type { DifficultyId, PlayerClass, PlayerState } from '../../../shared/types';
+import { MAX_PLAYERS, CLASS_ORDER } from '../../../shared/types';
+import { HudPortrait } from './hud/HudPortrait';
 import { ChatBox, type ChatMessage } from './ChatBox';
 import { DifficultyPicker } from './DifficultyPicker';
 import { Button, Chip, Panel, Icon, Screen } from './ui';
@@ -82,6 +83,17 @@ export function Lobby({
   const canStart = players.length >= minPlayers;
   const missing = Math.max(0, minPlayers - players.length);
   const emptySeats = Math.max(0, MAX_PLAYERS - players.length);
+  // [lobby-chibi] Each row's chibi: a bot's or a held class as it is; anyone still undecided gets
+  // a hero nobody else in the list shows, starting from their seat.
+  const avatarClass: PlayerClass[] = players.map((p) => p.class);
+  const shown = new Set<PlayerClass>(players.filter((p) => p.isBot || p.classHeld).map((p) => p.class));
+  players.forEach((p, i) => {
+    if (p.isBot || p.classHeld) return;
+    for (let k = 0; k < CLASS_ORDER.length; k++) {
+      const c = CLASS_ORDER[(i + k) % CLASS_ORDER.length];
+      if (!shown.has(c)) { avatarClass[i] = c; shown.add(c); return; }
+    }
+  });
 
   return (
     <Screen>
@@ -164,7 +176,11 @@ export function Lobby({
                   const color = SEAT_COLORS[i % SEAT_COLORS.length];
                   return (
                     <li key={p.id} className="gu-well gu-slot-row gu-pop" style={{ ['--c' as string]: color } as CSSProperties}>
-                      <span className="gu-avatar"><Icon name="user" size={24} /></span>
+                      {/* [lobby-chibi] 10 Ara 2026, sahibi: "başlangıç ikonu falan da ekleyelim chibilerden": seçilmiş ya da
+                          bota verilmiş sınıfın chibisi; sınıfı henüz belli değilse yerinin sırasına göre bir kahraman. */}
+                      <span className="gu-avatar gu-avatar--chibi">
+                        <HudPortrait playerClass={avatarClass[i]} cosmetic={p.isBot || p.classHeld ? p.cosmetic : undefined} />
+                      </span>
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-[17px] font-semibold">{p.name}</span>
                         <PlayerTitle id={p.title} />

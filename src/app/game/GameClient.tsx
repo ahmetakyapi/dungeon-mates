@@ -11,6 +11,7 @@ import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useGameLoop } from '@/hooks/useGameLoop';
 import { useSound } from '@/hooks/useSound';
+import { useKeyLabel } from '@/hooks/useKeyBinding'; // [revive-key]
 import { HUD, useHudLayout } from '@/components/game/HUD';
 import { ChallengeRuntime } from '@/components/game/challenges/ChallengeRuntime';
 import { ChallengesButton } from '@/components/game/challenges/ChallengesButton';
@@ -1494,6 +1495,7 @@ function GamePage() {
   // Teammate death feedback. `game:player_died` was populated and destructured but
   // never read, and playDeath() existed in useSound and was never called anywhere.
   const lastDeathIdxRef = useRef(0);
+  const reviveKey = useKeyLabel('revive'); // [revive-key]
   useEffect(() => {
     if (playerDiedEvents.length <= lastDeathIdxRef.current) {
       lastDeathIdxRef.current = playerDiedEvents.length;
@@ -1504,7 +1506,10 @@ function GamePage() {
       sound.playDeath();
       if (deadId !== playerId) {
         const name = gameState?.players[deadId]?.name ?? 'Takım arkadaşı';
-        setTeammateNotice({ text: `${name} düştü!`, tone: 'danger', at: Date.now() });
+        // [revive-key] Say how to help, not only that it happened.
+        const how = isTouchDevice ? 'yanına git, düğmeyi basılı tut' : `yanına git, ${reviveKey} basılı tut`;
+        const solo = !gameState || gameState.isSolo || isArenaMode(gameState.mode);
+        setTeammateNotice({ text: solo ? `${name} düştü!` : `${name} düştü · ${how}`, tone: 'danger', at: Date.now() });
       }
     }
     lastDeathIdxRef.current = playerDiedEvents.length;

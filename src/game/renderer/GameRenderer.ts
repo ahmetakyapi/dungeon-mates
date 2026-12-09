@@ -40,6 +40,7 @@ import { renderRunProps, renderGoblinGlow, renderHorde } from './EventFx';
 import { renderPuzzleGround, renderPuzzleObjects } from './PuzzleFx';
 import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, DODGE_SPIN_PHASE, CAST_PHASE_GATHER, CAST_PHASE_THRUST, setHeroSpin, drawHero, type HeroAction, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST, heroBakeStats } from './HeroSprites';
 import { cosmeticIndex } from '../../../shared/cosmetics';
+import { REVIVE_TUNING } from '../../../shared/coop'; // [revive-key]
 import { InterpBuffer } from './Interp';
 import { CoopFx } from './CoopFx';
 import { renderFloorGround, renderFloorObjects } from './FloorFx';
@@ -551,6 +552,10 @@ const DUST: readonly string[] = ['#8f877e', '#6f6760', '#7d746b'];
 const HIT_FLASH_MAX = 0.45;
 const GHOST_MOTES: readonly string[] = ['#bfdbfe', '#93c5fd', '#dbeafe'];
 /** "0".."60": countdown digits without building a string per frame. */
+/** [revive-key] Revive prompt over a downed ally: key cap + verb (static strings, no per-frame allocation). */
+const REVIVE_VERB = 'Basılı Tut · Kaldır';
+const REVIVE_VERB_HOLDING = 'Kaldırılıyor…';
+const REVIVE_TOUCH_CAP = '✚';
 const SECONDS_TEXT: readonly string[] = Array.from({ length: 61 }, (_, i) => String(i));
 const SPAWN_MOTES: readonly string[] = ['#c4b5fd', '#a78bfa', '#e9d5ff', '#ffffff'];
 const LEVEL_MOTES: readonly string[] = ['#fef08a', '#fde047', '#ffffff', '#fbbf24'];
@@ -1030,6 +1035,9 @@ export class GameRenderer {
   private streakCount = 0;
   private lastKillAt = -1e9;
   private localIdForFx = '';
+  /** [revive-key] Local hero is standing in a co-op run (revive prompt), and a touch screen is in use. */
+  private localCanRevive = false;
+  private readonly touchHint = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
   /** Frame clock in ms, read by every reaction curve this frame. */
   private nowMs = 0;
   /** Room dressing (props, ground marks, wall pieces, decor lights) for the floor. */
@@ -1911,6 +1919,9 @@ export class GameRenderer {
     const nowSec = now / 1000;
     this.nowMs = now;
     this.localIdForFx = localPlayerId;
+    // [revive-key] The revive prompt over a downed ally shows only to a standing local hero.
+    const me = state.players[localPlayerId];
+    this.localCanRevive = !!me && me.alive && !state.isSolo;
     {
       const hot = themeFloorOf(state.dungeon.currentFloor) >= HOT_THEME_FLOOR;
       if (hot !== this.hotGround) { this.hotGround = hot; setHotGround(hot); }
@@ -4447,6 +4458,20 @@ export class GameRenderer {
     }
     ctx.restore();
     ctx.globalAlpha = 1;
+
+    // [revive-key] Standing within reach: the revive key and what holding it does, right over
+    // the body (owner, 10 Ara 2026: "h tuşu olsun ama kullanıcıya anlatsın belli olsun").
+    if (this.localCanRevive && player.id !== this.localIdForFx) {
+      const lp = this.prevEntityPositions.get(this.localIdForFx);
+      if (lp) {
+        const rx = lp.x - player.position.x, ry = lp.y - player.position.y;
+        const reach = REVIVE_TUNING.radius;
+        if (rx * rx + ry * ry <= reach * reach) {
+          this.worldText.push(TextKind.Prompt, cx, cy + 15, 4.2, progress > 0 ? REVIVE_VERB_HOLDING : REVIVE_VERB,
+            '#4ade80', '#05060b', 1, this.touchHint ? REVIVE_TOUCH_CAP : liveKeyCaps().revive);
+        }
+      }
+    }
 
     if (down > 0 && bleedMax > 0) {
       const sec = Math.min(SECONDS_TEXT.length - 1, Math.ceil(down / TICK_RATE));

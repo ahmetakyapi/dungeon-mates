@@ -155,7 +155,7 @@ silahın adıyla), yeteneği, ikinci yeteneği (mana), ultisi (kilitliyse açıl
 gruplar alt alta, her grup satırı dolduran esnek kutucuklar (boş sütun kalmaz; kısa ekranda başlıklar ekran okuyucuya
 kalır, 12 kutu 3'erli akar, kaydırma yok), yürüme tuşları küçük artı biçiminde
 (`[pause-menu]`, 8 Ara 2026, sahibi: "boşluk ve alan kullanımı, zengin görsel"), kısa not altında. Tuşlar oyuncunun gerçek bağlamaları (aşağıda: Tuş atama); sabit kalanlar Tab, Esc,
-fare, co-op'ta V oy, Enter sohbet. Ulti seviyesi
+fare, co-op'ta V oy, Enter sohbet. Hareket grubunda "Arkadaşı Kaldır" (H, `[revive-key]`, kural `coop.md`). Ulti seviyesi
 `shared/constants.ts` → `ULTIMATE_UNLOCK_LEVEL` (sunucu kuralı da oradan). Dokunmatikte tuş yerine dokunma haritası (ikon +
 ad + kısa not). Ses / Görüntü / Erişilebilirlik ayar başına bir kutu, iki sütun. Bütün sekme panelleri aynı ızgara hücresinde
 (seçili olmayan `visibility: hidden`): sekme değişince menü boyu oynamaz. 1280×720-1920×1080 ve iPhone 13 yatayda kaydırmasız
@@ -238,7 +238,7 @@ sütunu (portre kartın yüksekliğine büyür) ve altında "Hazırım" düğmes
 yan yana, beş güç değeri tek bantta, altı yetenek 2×3 ızgarada. Yetenek satırları panelden kalan yeri paylaşır; sığmayan
 metin satırın sığdığı kadar kırpılır (`useSkillClamp`, `--lines`), kırpılan satır odaklanabilir ve üstüne gelince / odakta
 tamamı komşularının üstünde kartta açılır (`[data-clip]`). Telefonda tek sütun, kaydırılır, düğme altta yapışık (yatayda ince).
-Başka oyuncunun seçtiği kartın sol üst köşesinde küçük çip "Can seçti" (eskiden yalnız ad: bot adı "Can" can değeri gibi okunuyordu; `[cs-taken]`, 10 Ara 2026: kartın altındaki ek satır masaüstünün sabit kart boyunda kesiliyordu). Fare paneli hiç değiştirmez (8 Ara 2026, sahibi: "üstüne gelince karakter değişmesin"; eskiden ~180 ms sonra kartın
+Başka oyuncunun seçtiği kartın sol üst köşesinde küçük çip "Can seçti" (eskiden yalnız ad: bot adı "Can" can değeri gibi okunuyordu; `[cs-taken]`, 10 Ara 2026: kartın altındaki ek satır masaüstünün sabit kart boyunda kesiliyordu). Tutulan sınıfın kartı kilitli (`[unique-class]`, kural `coop.md`). Fare paneli hiç değiştirmez (8 Ara 2026, sahibi: "üstüne gelince karakter değişmesin"; eskiden ~180 ms sonra kartın
 sınıfına geçiyordu): panel tıklanan sınıfı ya da klavye odağını (`:focus-visible`) gösterir. Görünüm seçicide de üstüne gelme
 önizlemesi yok; kilitli görünüm tıklanınca önizlenir. Değişince başlık ve yetenekler ~200 ms solup kayarak gelir, güç çubukları eski değerden yenisine ~320 ms akar
 (azaltılmış harekette ikisi de yok). Başka sınıf önizlenirken fark seçilen sınıfa göre sayının yanında.
@@ -320,6 +320,9 @@ sunucunun koşusunu hâlâ kullanır (`SPRINT_SPEED_MULT`). Haydut 3,0 → 2,7, 
 - **Menü ekranları** (`[menu-vector]`, 10 Ara 2026): ekran kenarı meşaleleri (`fx/ScreenAtmosphere.tsx`) vektör SVG (piksel karelerdi);
   lobi başlığında Mücadeleler ve Keşif Defteri öteki bağlantılarla aynı küçük sessiz düğme (`compact`; büyük ve farklı biçimdeydiler,
   yatay telefonda "Ana Sayfa" tek başına alt satıra düşüyordu); sonuç ekranının alt düğme şeridi içeriği tam örter (`.go-actions`).
+- **Lobi oyuncu ikonu** (`[lobby-chibi]`, 10 Ara 2026; sahibi: "başlangıç ikonu falan da ekleyelim chibilerden"): "Odadaki Oyuncular"
+  satırında genel kişi ikonu yerine chibi portre (`HudPortrait`, yer renginde kuyu): bot ve sınıfı tutulmuş oyuncu kendi sınıfı ve
+  görünümüyle, sınıfı henüz belli olmayan yerinin sırasıyla bir kahraman.
 - **Lobi masaüstünde** (10 Ara 2026): boş yerler tek satır ("3 boş yer · kodu paylaş…", `[lobby-seats]`; üç ayrı satır 1080p'de "Oyunu Başlat"ı
   ekranın altına itiyordu, şimdi 1920×1080 kaydırmasız); kilitli mod (Derin Zindan) ad + kilit ikonu, neden `title`/aria'da (`[mode-lock]`;
   "· Kilitli" iki satıra sıkışıyordu).

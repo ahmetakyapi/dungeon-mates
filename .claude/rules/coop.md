@@ -24,6 +24,13 @@ paths:
 basabilir, en az `MIN_PLAYERS_TO_START` = 2 kişi; `GameRoom.startClassSelect`). Sınıf
 seçimi sırasında katılan oyuncuya faz ayrıca gönderilir. Solo'da lobi ve geri sayım yok.
 
+**Herkese ayrı sınıf** (`[unique-class]`, 10 Ara 2026; sahibi: "herkes aynı karakteri seçemesin otomatik atasın eğer bir şey seçemezsen
+rastgele ata"): odada bir sınıfı bir kişi tutar (`PlayerState.classHeld`: insanın seçtiği ya da oda sahibinin bota verdiği sınıf).
+Tutulan sınıfı isteyen reddedilir: önceden seçmişse kendi sınıfında kalır, hiç seçmemişse rastgele boş bir sınıf alır
+(`GameRoom.randomFreeClass`). Sınıf seçmeden "hazır" olan (geri sayım bitti) rastgele boş sınıf alır; istemci de saat bitince Savaşçı
+yerine rastgele boş sınıf gönderir. Sınıfı kendiliğinden verilen bot insanın seçtiğine yol verir (`assignBotClasses`); oda sahibinin
+tutulmuş bir sınıfı verdiği bot boş sınıfa düşer. Sınıf seçiminde başkasının tuttuğu kart kilitli. Düelloda kural yok (ayna maç). Denetim `check:lobby`.
+
 **Sunucu yeniden başlayınca sefer sürer** (`[resume]`, 10 Ara 2026; sahibi: "versiyon geçtiğimizde sunucuda oynayan insanlar resetlenmese"):
 her katın başında (`startGame`, `generateNextFloor`, kat üretilmeden önce) sunucu imzalı kat başı kaydını odaya yollar (`run:checkpoint`;
 biçim `shared/checkpoint.ts`, imza/doğrulama/kahraman kopyası `server/RunCheckpoint.ts`; kahraman `Player` nesnesinin düz kopyası, build
@@ -83,7 +90,13 @@ bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectile
 - **Son nefes**: düşen oyuncu
   kanar (`DOWN_TUNING`, zorluğa göre: Kolay 30 sn · Normal 20 · Zor 15 · Kâbus 12; aynı katta her düşüş
   süreyi kısaltır, `bleedTicksFor`, taban 6-16 sn), kanal sürerken sayaç durur; sürünür ve işaret koyar,
-  iki kişi daha hızlı kaldırır (`REVIVE_TUNING`, `CoopDirector.updateRevives`). Süre biterse **ruh** olur
+  iki kişi daha hızlı kaldırır (`REVIVE_TUNING`, `CoopDirector.updateRevives`). **Kaldırma tuşu** (`[revive-key]`, 10 Ara 2026; sahibi:
+  "ölene kaldırma mekaniği daha tutarlı ve kolay olsun h tuşu olsun ama kullanıcıya anlatsın belli olsun"): ayrı eylem `revive`, iki
+  düzende de H (atanabilir; R de çalışır, ikisi aynı `interactHeld` kanalını tutar). Erim 1,8 → 2,6 karo (takım ayrışması 2,0 karoda
+  kaldıranı halkanın dışına itiyordu), bırakılan kanal dolduğu hızın dörtte biriyle söner (`decayPerTick` 0,25: takla atıp dönen kaldığı
+  yerden sürer); kanal 1,5 sn (`channelTicks`). Erimdeki ayaktaki oyuncu yerdekinin altında "H · Basılı Tut · Kaldır" istemini görür
+  (`GameRenderer.renderDownedMarker`, kanal sürerken "Kaldırılıyor…"; dokunmatikte ✚ — etkileşim düğmesi zaten çıkar); arkadaş düşünce
+  duyuru "X düştü · yanına git, H basılı tut"; yerdeki oyuncunun kartı ve duraklatma menüsü (Hareket → "Arkadaşı Kaldır") aynı tuşu yazar. Süre biterse **ruh** olur
   (`PlayerState.ghost`, `downTicks`): kaldırılamaz, yavaş süzülür; savaş odası temizlenince ya da 6 sn
   sakinlikte (8 karoda canavar yok) %30 canla en yakın canlı oyuncunun yanına döner (`GHOST_TUNING`,
   kat başına dönüş hakkı: Kolay sınırsız · Normal 4 · Zor 2 · Kâbus 1), Diriliş Totemi de kaldırır;

@@ -26,6 +26,7 @@ import {
   ATTACK_BUFFER_TICKS,
   DODGE_COOLDOWN_TICKS,
   DODGE_MANA_COST,
+  MANA_REGEN, // [mana-regen]
   AIM_SNAP_TOLERANCE,
   TICK_RATE,
   ULTIMATE_UNLOCK_LEVEL,
@@ -63,6 +64,7 @@ import {
   BLINK_MIN,
   SKILL_GEO,
 } from '../../shared/types';
+import { REVIVE_TUNING } from '../../shared/coop'; // [revive-key]
 import { isCosmeticFor } from '../../shared/cosmetics';
 import { bodyHitsWall, moveBody } from '../../shared/movement';
 import { Projectile } from './Projectile';
@@ -157,7 +159,6 @@ const POST_CAP_DEFENSE_PER_LEVEL = 2;
 const KNOCKBACK_DECAY = PLAYER_KNOCKBACK.decay;
 const KNOCKBACK_MIN = PLAYER_KNOCKBACK.min;
 
-const SOLO_MANA_REGEN = 0.06;
 const SOLO_HP_REGEN = 0.01;
 const SOLO_NO_COMBAT_THRESHOLD = 100;
 const SOLO_MAX_DEATHS = 2;
@@ -168,16 +169,9 @@ const SOLO_RESPAWN_DELAY_TICKS = 3 * TICK_RATE;
  * Short enough to be worth attempting mid-fight, long enough that doing it with
  * a monster still swinging is a choice rather than a free action.
  */
-const REVIVE_CHANNEL_TICKS = 30;
-/**
- * How fast an abandoned channel drains back to zero.
- *
- * Same rate as it fills. Draining faster than it fills meant a 0.3s dodge —
- * exactly the thing a reviver should be allowed to do when an attack lands on
- * them — cost 60% of the progress, which taught players to stand still and eat
- * the hit instead.
- */
-const REVIVE_DECAY_PER_TICK = 1;
+// [revive-key] Channel length and drain live in shared/coop.ts (REVIVE_TUNING).
+const REVIVE_CHANNEL_TICKS = REVIVE_TUNING.channelTicks;
+const REVIVE_DECAY_PER_TICK = REVIVE_TUNING.decayPerTick;
 
 export type MonsterTarget = { position: Vec2; alive: boolean };
 
@@ -266,6 +260,9 @@ export class Player {
   private respawnTimer: number;
   private spawnPosition: Vec2;
   private ticksSinceLastDamage: number;
+  /** [mana-regen] Mana at the end of the last tick, and ticks since it last went down. */
+  private manaSeen = 0;
+  private ticksSinceManaSpend = 0;
   private abilityCooldownTicks: number;
   private ultimateCooldownTicks: number;
   private immunityTicks: number;
@@ -1073,12 +1070,18 @@ export class Player {
       this.lastWasFinisher = false;
     }
 
-    // Mana regen (faster in solo) + talent bonus — drought halves it
-    const baseManaRegen = this.isSolo ? SOLO_MANA_REGEN : 0.03;
-    const manaRegenRate = (baseManaRegen + this.talentBonuses.manaRegen + (this.auraBuffs.manaRegenPerTick ?? 0)) * (droughtActive ? 0.5 : 1);
+    // Mana regen (faster in solo) + talent bonus — drought halves it. [mana-regen] A calm hero
+    // (no mana spent, no damage taken for a moment) also refills a share of the bar.
+    if (this.state.mana < this.manaSeen - 1e-6) this.ticksSinceManaSpend = 0;
+    else this.ticksSinceManaSpend += 1;
+    const baseManaRegen = this.isSolo ? MANA_REGEN.soloPerTick : MANA_REGEN.coopPerTick;
+    const calm = this.ticksSinceManaSpend >= MANA_REGEN.calmAfterTicks && this.ticksSinceLastDamage >= MANA_REGEN.calmAfterTicks;
+    const calmRegen = calm ? (this.state.maxMana * MANA_REGEN.calmPctPerSec) / TICK_RATE : 0;
+    const manaRegenRate = (baseManaRegen + calmRegen + this.talentBonuses.manaRegen + (this.auraBuffs.manaRegenPerTick ?? 0)) * (droughtActive ? 0.5 : 1);
     if (this.state.mana < this.state.maxMana) {
       this.state.mana = Math.min(this.state.maxMana, this.state.mana + manaRegenRate);
     }
+    this.manaSeen = this.state.mana;
 
     // HP regen (solo out-of-combat + talent bonus always + co-op healer aura)
     this.ticksSinceLastDamage += 1;
