@@ -76,6 +76,22 @@ const KEY_INK = '#efe8dc';
 const NUMBER_EDGE = '#0b0807';
 const CRIT_SHADOW = 'rgba(28,10,5,0.8)';
 const CHAIN_TONE = '#ffd59a';
+/** [hit-pop] Crit number burst: outer star and its hot core. */
+const CRIT_BURST = '#f59e0b';
+const CRIT_BURST_CORE = '#fff7d6';
+
+/** [hit-pop] Eight-point star path round (cx, cy): spikes `r`, waist `r2`, turned by `rot`. No allocation. */
+function starBurst(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, r2: number, rot: number): void {
+  ctx.beginPath();
+  for (let k = 0; k < 16; k++) {
+    const a = rot + (k * Math.PI) / 8;
+    const rr = (k & 1) === 0 ? r : r2;
+    const x = cx + Math.cos(a) * rr;
+    const y = cy + Math.sin(a) * rr * 0.8;
+    if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
 /** [font-cache] Reference size the number kinds are set in; the transform scales them to their px. */
 const REF_PX = 48;
 const SUB_REF_PX = Math.round(REF_PX * 0.55);
@@ -92,6 +108,9 @@ export class WorldText {
   private readonly color: string[] = new Array(MAX).fill('#fff');
   private readonly edge: string[] = new Array(MAX).fill('#000');
   private readonly flag = new Uint8Array(MAX);
+  /** [hit-pop] Scale applied after the size clamp (a number's pop-in can overshoot it), and a crit's burst (0..1). */
+  private readonly popK = new Float32Array(MAX);
+  private readonly burst = new Float32Array(MAX);
 
   /**
    * Layout (device px), filled by `layout()` before anything is drawn: rects
@@ -198,6 +217,18 @@ export class WorldText {
     this.edge[i] = edge;
     this.alpha[i] = alpha;
     this.flag[i] = flag;
+    this.popK[i] = 1;
+    this.burst[i] = 0;
+  }
+
+  /**
+   * [hit-pop] For the string just pushed: `scale` multiplies its px after the clamp (the pop-in
+   * overshoot reads even at the size floor), `burst` (0..1) puts a gold star behind a crit.
+   */
+  setLastFx(scale: number, burst: number): void {
+    if (this.n === 0) return;
+    this.popK[this.n - 1] = scale;
+    this.burst[this.n - 1] = burst;
   }
 
   private readFamilies(): void {
@@ -271,7 +302,7 @@ export class WorldText {
       const lo = clamp[0] * dpr * KIND_EM[kind];
       const hi = clamp[1] * dpr * KIND_EM[kind];
       if (px < lo) px = lo; else if (px > hi) px = hi;
-      this.pxOf[i] = Math.round(px);
+      this.pxOf[i] = Math.max(1, Math.round(px * this.popK[i]));
       const pr = this.pxOf[i];
       this.wOf[i] = kind === TextKind.Tag ? this.tagWidth(ctx, i, pr) : kind === TextKind.Key || kind === TextKind.Prompt ? 0 : this.width(ctx, kind, this.text[i], pr);
     }
@@ -312,6 +343,23 @@ export class WorldText {
           this.setFont(ctx, this.font(kind, REF_PX));
           ctx.setTransform(k, 0, 0, k, x0, y0);
           const heavy = kind === TextKind.Crit || kind === TextKind.Damage || kind === TextKind.Label;
+          const bu = this.burst[i];
+          if (bu > 0.01) {
+            // [hit-pop] Crit burst: an eight-point gold star behind the number, opening and fading.
+            const a0 = ctx.globalAlpha;
+            const r = (w * inv * 0.5 + REF_PX * 0.35) * (1.25 - bu * 0.35);
+            starBurst(ctx, w * inv * 0.5, 0, r, r * 0.42, bu * 0.6);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = CRIT_BURST;
+            ctx.globalAlpha = a0 * bu * 0.55;
+            ctx.fill();
+            starBurst(ctx, w * inv * 0.5, 0, r * 0.62, r * 0.28, bu * 0.6 + 0.39);
+            ctx.fillStyle = CRIT_BURST_CORE;
+            ctx.globalAlpha = a0 * bu * 0.5;
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = a0;
+          }
           if (kind === TextKind.Crit) {
             // A dropped shadow under the outline: reads as another kind of number.
             ctx.fillStyle = CRIT_SHADOW;

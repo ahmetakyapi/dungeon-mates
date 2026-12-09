@@ -335,7 +335,7 @@ export type ArtPose = {
   fam: number;
   /** Ground speed relative to the type's top speed (0..~1.5): gait rate. */
   speed: number;
-  /** 0..1, decays from the moment of a hit: squash. */
+  /** -0.2..1 from the moment of a hit: squash, then a small stretch back ([hit-pop]). */
   hit: number;
   /** Horizontal direction of the last blow (-1..1): the top whips that way. */
   hitDX: number;
@@ -408,6 +408,9 @@ const TINT_BURN = '#ff7a1a';
 /** [status-tint] Body height (px) up to which status tints are full strength; taller bodies scale down to the floor. */
 const STATUS_TINT_REF_H = 48;
 const STATUS_TINT_MIN = 0.45;
+/** [hit-pop] Hit flash: additive strength, and the opaque white laid on only above 0.6 (× (flash − 0.6)). */
+const FLASH_ADD = 0.75;
+const FLASH_OVER = 1.2;
 const TINT_FREEZE = '#a5e4ff';
 const TINT_FREEZE_HUE = '#3aa8ff';
 const TINT_POISON = '#9b7bff';
@@ -732,8 +735,9 @@ export function solveArtPose(
   }
 
   // --- Hit: squash, the top whips with the blow; knockback slide leans in ---
+  // [hit-pop] Negative = the stretch back after the squash (GameRenderer's hitSquash spring).
   const hit = P.hit;
-  if (hit > 0) {
+  if (hit !== 0) {
     sx += 0.2 * hit;
     sy -= 0.18 * hit;
     bend += P.hitDX * hit * h * 0.08;
@@ -1131,8 +1135,19 @@ function drawSolvedNow(ctx: CanvasRenderingContext2D, P: ArtPose): void {
     overlay(ctx, token, P.exposed >= 2 ? TINT_BROKEN : TINT_EXPOSED, st * (0.2 + Math.sin(P.time * 9) * 0.12));
   }
   if (P.flash > 0.01 && token.flashMips.length) {
-    ctx.globalAlpha = alpha * Math.min(1, P.flash);
-    drawBody(ctx, pickMip(token.flashMips, devH));
+    // [hit-pop] Mostly additive: the painting lights up with its shading still there; only the
+    // peak (flash > 0.6) lays a thin opaque white over it. A plain white silhouette at 0.95 read
+    // as a ragged white cloud the size of the token.
+    const fk = Math.min(1, P.flash);
+    const img = pickMip(token.flashMips, devH);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha * fk * FLASH_ADD;
+    drawBody(ctx, img);
+    ctx.globalCompositeOperation = 'source-over';
+    if (fk > 0.6) {
+      ctx.globalAlpha = alpha * (fk - 0.6) * FLASH_OVER;
+      drawBody(ctx, img);
+    }
   }
   ctx.restore();
   ctx.globalAlpha = prevAlpha;

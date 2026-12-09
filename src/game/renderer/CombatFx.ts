@@ -4,6 +4,7 @@
 // Sabit havuzlu, kare başına hiç nesne üretmeyen efektler:
 //   - halka: çarpma, büyü, doğuş, seviye atlama dalgaları
 //   - parıltı: kritik vuruşta dört kollu ışık yıldızı
+//   - darbe yıldızı ([hit-pop]): her isabette darbe yönüne uzanan kısa ışık patlaması
 //   - savurma izi (smear): kılıç yayı, mızrak hamlesi, atış ağzı
 //   - ışık sütunu: dirilme ve seviye atlama
 //   - seviye rozeti: altın madalyon + sayı, yaylanarak belirir, yükselip söner
@@ -26,6 +27,8 @@ const SHARDS = 144;
 const BADGES = 4;
 /** [anim] Whole-body death sequences (crumple, splat, drop, dissolve). */
 const CORPSES = 24;
+/** [hit-pop] Directional impact flares: one per landed hit, short-lived. */
+const IMPACTS = 24;
 
 /** Rozet bitmap'inin çözünürlüğü (mantıksal pikselin katı) ve mantıksal boyu. */
 const BADGE_RES = 4;
@@ -109,6 +112,19 @@ export class CombatFx {
   private readonly gColor: string[] = new Array<string>(GLINTS).fill('#ffffff');
   private readonly gDim = new Float32Array(GLINTS).fill(1);
   private gNext = 0;
+
+  // --- [hit-pop] Darbe yıldızları ---
+  private readonly iX = new Float32Array(IMPACTS);
+  private readonly iY = new Float32Array(IMPACTS);
+  private readonly iAng = new Float32Array(IMPACTS);
+  private readonly iSize = new Float32Array(IMPACTS);
+  private readonly iLife = new Float32Array(IMPACTS);
+  private readonly iMax = new Float32Array(IMPACTS);
+  /** 1: crit/finisher (eight spikes, white-hot core held longer). */
+  private readonly iBig = new Uint8Array(IMPACTS);
+  private readonly iColor: string[] = new Array<string>(IMPACTS).fill('#ffffff');
+  private readonly iDim = new Float32Array(IMPACTS).fill(1);
+  private iNext = 0;
 
   // --- Savurma izleri ---
   private readonly sX = new Float32Array(SMEARS);
@@ -222,6 +238,45 @@ export class CombatFx {
     this.gColor[i] = color;
     this.gDim[i] = this.dim;
     this.live = 1;
+  }
+
+  /**
+   * [hit-pop] A hit landing: a flare of light stretched along the blow
+   * (`angle`, the way the target is knocked), a short spike back toward the
+   * attacker and two side spikes, over a soft additive glow. `big` (crit or
+   * finisher) adds four diagonal spikes and holds the white core longer.
+   */
+  impact(x: number, y: number, angle: number, size: number, life: number, color: string, big = false): void {
+    const i = this.iNext;
+    this.iNext = (i + 1) % IMPACTS;
+    this.iX[i] = x; this.iY[i] = y; this.iAng[i] = angle; this.iSize[i] = size;
+    this.iLife[i] = life; this.iMax[i] = life; this.iBig[i] = big ? 1 : 0;
+    this.iColor[i] = color;
+    this.iDim[i] = this.dim;
+    this.live = 1;
+  }
+
+  /** Star path: `n` spike pairs, long axis `a` (forward `f`, back `b`), side `w`, waist `waist`. No allocation. */
+  private starPath(ctx: CanvasRenderingContext2D, x: number, y: number, a: number, f: number, b: number, w: number, waist: number, diag: number): void {
+    const c = Math.cos(a), s = Math.sin(a);
+    // Eight points walked round: forward, side, back, side; waist points between.
+    const n = diag > 0 ? 8 : 4;
+    ctx.beginPath();
+    for (let k = 0; k < n; k++) {
+      const ang = (k / n) * Math.PI * 2;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      // Spike length per axis: forward, side, back, side (diagonals between).
+      let len: number;
+      if (n === 4) len = k === 0 ? f : k === 2 ? b : w;
+      else len = k === 0 ? f : k === 4 ? b : k === 2 || k === 6 ? w : diag;
+      const px = ca * len, py = sa * len;
+      const tx = x + px * c - py * s, ty = y + px * s + py * c;
+      if (k === 0) ctx.moveTo(tx, ty); else ctx.lineTo(tx, ty);
+      const wa = ang + Math.PI / n;
+      const wx = Math.cos(wa) * waist, wy = Math.sin(wa) * waist;
+      ctx.lineTo(x + wx * c - wy * s, y + wx * s + wy * c);
+    }
+    ctx.closePath();
   }
 
   /**
@@ -383,6 +438,7 @@ export class CombatFx {
     let any = 0;
     for (let i = 0; i < RINGS; i++) if (this.rLife[i] > 0) { this.rLife[i] -= dt; any = 1; }
     for (let i = 0; i < GLINTS; i++) if (this.gLife[i] > 0) { this.gLife[i] -= dt; any = 1; }
+    for (let i = 0; i < IMPACTS; i++) if (this.iLife[i] > 0) { this.iLife[i] -= dt; any = 1; }
     for (let i = 0; i < SMEARS; i++) if (this.sLife[i] > 0) { this.sLife[i] -= dt; any = 1; }
     for (let i = 0; i < PILLARS; i++) if (this.pLife[i] > 0) { this.pLife[i] -= dt; any = 1; }
     for (let i = 0; i < BADGES; i++) if (this.bLife[i] > 0) { this.bLife[i] -= dt; any = 1; }
@@ -553,6 +609,42 @@ export class CombatFx {
       ctx.stroke();
     }
     ctx.lineWidth = 1;
+
+    // [hit-pop] Darbe yıldızları: bir an aşarak açılır, kollar incelerek söner.
+    for (let i = 0; i < IMPACTS; i++) {
+      const life = this.iLife[i];
+      if (life <= 0) continue;
+      const t = 1 - life / this.iMax[i];
+      const big = this.iBig[i] === 1;
+      const open = t < 0.22 ? 0.55 + (t / 0.22) * 0.6 : 1.15 - (t - 0.22) * 0.25;
+      const sz = this.iSize[i] * open;
+      const thin = 1 - t * 0.75;
+      const a = (1 - t * t) * this.iDim[i];
+      const x = this.iX[i] - camX;
+      const y = this.iY[i] - camY;
+      const ang = this.iAng[i];
+      const color = this.iColor[i];
+      const op = ctx.globalCompositeOperation;
+      ctx.globalCompositeOperation = 'lighter';
+      const glow = glowSprite(color);
+      if (glow) {
+        ctx.globalAlpha = 0.8 * a;
+        ctx.drawImage(glow, x - sz * 1.6, y - sz * 1.6, sz * 3.2, sz * 3.2);
+      }
+      ctx.globalAlpha = 0.9 * a;
+      ctx.fillStyle = color;
+      this.starPath(ctx, x, y, ang, sz * 1.5, sz * 0.55, sz * 0.62 * thin, sz * 0.24 * thin, big ? sz * 0.5 * thin : 0);
+      ctx.fill();
+      ctx.globalCompositeOperation = op;
+      // White-hot core: gone by mid-life (a crit holds it a little longer).
+      const coreA = 1 - t / (big ? 0.7 : 0.5);
+      if (coreA > 0) {
+        ctx.globalAlpha = coreA * this.iDim[i];
+        ctx.fillStyle = '#ffffff';
+        this.starPath(ctx, x, y, ang, sz * 0.95, sz * 0.35, sz * 0.38 * thin, sz * 0.14 * thin, big ? sz * 0.3 * thin : 0);
+        ctx.fill();
+      }
+    }
 
     // Parıltılar (en üstte)
     for (let i = 0; i < GLINTS; i++) {
@@ -737,6 +829,7 @@ export class CombatFx {
 
   clear(): void {
     this.cLife.fill(0);
+    this.iLife.fill(0);
     this.rLife.fill(0); this.gLife.fill(0); this.sLife.fill(0); this.pLife.fill(0); this.kLife.fill(0); this.bLife.fill(0);
     this.live = 0;
   }

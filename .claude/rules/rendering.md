@@ -473,6 +473,19 @@ ikinci kesik, Okçu gövdeden geçip giden ince ışık çizgisi, Büyücü mor 
 damlaları, Şifacı altın yıldız parıltısı. Savuruş izinin dışında ince beyaz kenar (bıçağın yolu), Haydut'ta ters yönde
 ikinci hızlı yay; okta kiriş halkası + yaprak yeşili zerreler; asa atışında rün (Büyücü) / yıldız (Şifacı) zerreleri.
 
+**Belirgin vuruş** (`[hit-pop]`, 10 Ara 2026, sahibi: "vuruşları daha belirgin ve güzel yap"): her isabette darbe yönüne
+uzanan kısa ışık yıldızı (`CombatFx.impact`, sabit havuz 24: toplamsal hale + öne uzun, geriye kısa, iki yana kol + beyaz çekirdek);
+renk hasar türünden, yerel düz vuruş sıcak altın-beyaz, başkasınınki küçük ve soluk (`HIT_POP_OTHER`); kritik ve yerel Bitiriş
+(zincirin 3. adımı, `chain` + `lastAttackTime`) sekiz kollu, büyük, Bitiriş'te beyaz halka. Canavarın beyaz parlaması çoğunlukla
+toplamsal (`FLASH_ADD`; opak beyaz yalnız tepede) ve kısa (`HIT_FLASH_PEAK` 0,78, ~130 ms; kritikte tam beyaz 55 ms): 70 ms tam
+beyaz siluet vurulan gövdeyi pürüzlü beyaz bulut gibi gösteriyordu. Gövde ezilir, sonra hafifçe uzayarak oturur (`hitSquash`
+sönümlü yay, `HIT_SQUASH_MS`; kritikte ×1,25). Hasar sayıları yarım boydan aşarak açılır (`numPop`, `DMG_POP_IN`; ölçek
+`WorldText.setLastFx` ile boy kıskacından sonra uygulanır, en küçük boyda da okunur), birleşince yeniden şişer; kritik sayının
+arkasında açılıp sönen altın yıldız (`DMG_BURST_S`); şifa açılışta da yeşil. Canavarın kahramana vuruşu kahramanda kırmızı-turuncu
+küçük yıldız (`HURT_POP_COLOR`); yerel kahramana vuruşta darbenin geldiği kenar kırmızı (`renderRedVignette` yönlü, `HURT_EDGE_*`;
+ekran flaşı kapalıysa yarım), eskiden ağır vuruşta bütün ekranı beyaz yıkayan flaş yerine (yalnız çok ağırda soluk koyu kırmızı).
+Azaltılmış harekette sayı açılışı ve gövde yayı yok (düz sönüm). Hepsi olay anında havuza yazar; karede bellek ayırmaz.
+
 **Kahraman pozları ve görünümleri**: `HERO_ACTION` idle · walk · attack (faz 0-2 aşağı inen
 yay, 4-6 ters yay) · cast · dodge · downed · wave · hurt · cheer · levelup · revive · settle
 (durunca pelerin/saç salınımı). Adla seçim `heroPose(kind, t)` (`windup/strike/follow`,

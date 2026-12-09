@@ -172,6 +172,18 @@ const LOCAL_CLEAR_DOWN = 14;
 const DMG_GRAVITY = 150;
 /** The first beat after a number appears (or grows) it is one glyph size bigger. */
 const DMG_POP = 0.07;
+/** [hit-pop] Number pop-in: length (s), overshoot past full size (plain / crit), merge re-bump, crit burst length (s). */
+const DMG_POP_IN = 0.18;
+const DMG_POP_OVER = 0.28;
+const DMG_POP_OVER_CRIT = 0.45;
+const DMG_MERGE_BUMP = 0.22;
+const DMG_BURST_S = 0.32;
+/** [hit-pop] 0..1 → scale: from 0.55 up past 1 + `over` around a third of the way, settling on 1. */
+function numPop(u: number, over: number): number {
+  if (u < 0.35) { const k = u / 0.35; return 0.55 + (0.45 + over) * (1 - (1 - k) * (1 - k)); }
+  const k = (u - 0.35) / 0.65;
+  return 1 + over * (1 - k) * (1 - k);
+}
 /** "x0".."x30": precomputed so the render loop never builds a string. */
 const HIT_TAGS: readonly string[] = Array.from({ length: 31 }, (_, i) => `x${i}`);
 
@@ -563,6 +575,20 @@ const REVIVE_MOTES: readonly string[] = ['#bbf7d0', '#86efac', '#ffffff', '#fef9
 const RING_COLOR: Readonly<Record<string, string>> = {
   physical: '#fef3c7', fire: '#fb923c', ice: '#7dd3fc', poison: '#a3e635', holy: '#fde68a',
 };
+/** [hit-pop] Impact flare size (logical px) for a plain hit (+ up to 3 with weight), crit/finisher, and a teammate's scale; your plain flare's colour. */
+const HIT_POP_SIZE = 7;
+const HIT_POP_BIG = 12;
+const HIT_POP_OTHER = 0.62;
+const HIT_POP_LOCAL = '#fff1c2';
+/** [hit-pop] Struck body: squash, then a small stretch back (ms), and the hero's red edge (peak alpha range, decay /s). */
+const HIT_SQUASH_MS = 230;
+/** [hit-pop] Your plain hit's flash peak on a monster (crit / finisher: 1). */
+const HIT_FLASH_PEAK = 0.78;
+const HURT_EDGE_MIN = 0.22;
+const HURT_EDGE_MAX = 0.6;
+const HURT_EDGE_DECAY = 1.9;
+const HURT_POP_COLOR = '#ff7a59';
+const HURT_EDGE_SCALE = 1.3;
 const CLASS_SPARK: Readonly<Record<string, string>> = {
   warrior: '#f87171', mage: '#c084fc', archer: '#4ade80', healer: '#facc15', rogue: '#22d3ee', alchemist: '#a3e635',
 };
@@ -591,6 +617,14 @@ const HIT_SHADOW: readonly string[] = ['#ecfeff', '#67e8f9', '#ffffff'];
 function shiver(nowMs: number, salt: number): number {
   const v = Math.sin(Math.floor(nowMs * 0.06) * 12.9898 + salt * 78.233) * 43758.5453;
   return v - Math.floor(v) - 0.5;
+}
+
+/** [hit-pop] Struck-body spring: 1 at the blow, crosses 0 at a third, a ~20 % stretch back, 0 by HIT_SQUASH_MS. */
+function hitSquash(sinceMs: number): number {
+  if (sinceMs < 0 || sinceMs >= HIT_SQUASH_MS) return 0;
+  const u = sinceMs / HIT_SQUASH_MS;
+  const fall = 1 - u;
+  return Math.cos(u * Math.PI * 1.5) * fall * Math.sqrt(fall);
 }
 
 function decay01(sinceMs: number, lenMs: number): number {
@@ -765,6 +799,10 @@ export class GameRenderer {
 
   // Low HP vignette pulse timer
   private lowHpPulseTimer = 0;
+  /** [hit-pop] Red edge after a hit on the local hero: strength (decays) and the blow's direction. */
+  private hurtEdge = 0;
+  private hurtEdgeX = 0;
+  private hurtEdgeY = 0;
 
   // Torch flame animation frame
   private torchFlameFrame = 0;
@@ -2198,6 +2236,8 @@ export class GameRenderer {
       this.screenFlashAlpha = Math.max(0, this.screenFlashAlpha - dt * 6); // ~0.1s decay
     }
 
+    if (this.hurtEdge > 0) this.hurtEdge = Math.max(0, this.hurtEdge - dt * HURT_EDGE_DECAY); // [hit-pop]
+
     // Decay loot flash
     if (this.lootFlashAlpha > 0) {
       this.lootFlashAlpha = Math.max(0, this.lootFlashAlpha - dt * 4);
@@ -2565,6 +2605,8 @@ export class GameRenderer {
         } else {
           this.lowHpPulseTimer = 0;
         }
+        // [hit-pop] Hit on you: the red edge, heavier on the side the blow came from.
+        if (this.hurtEdge > 0.01) this.renderRedVignette(ctx, this.hurtEdge, this.hurtEdgeX, this.hurtEdgeY);
       }
 
       // [boss-bright] (10 Ara 2026, owner: "no screen-darkening in boss fights"): the boss phase
@@ -2774,7 +2816,7 @@ export class GameRenderer {
   }
 
   /** Render pulsing red vignette for low HP — cached canvas, intensity via globalAlpha */
-  private renderRedVignette(ctx: CanvasRenderingContext2D, intensity: number): void {
+  private renderRedVignette(ctx: CanvasRenderingContext2D, intensity: number, dirX = 0, dirY = 0): void {
     // Rebuild red vignette cache only when needed (shape is fixed, intensity
     // changes); backing density as in renderVignette.
     const rs = this.renderScale;
@@ -2800,7 +2842,15 @@ export class GameRenderer {
       }
     }
     ctx.globalAlpha = intensity;
-    ctx.drawImage(this.redVignetteCanvas, 0, 0, this.logicalWidth, this.logicalHeight);
+    if (dirX === 0 && dirY === 0) {
+      ctx.drawImage(this.redVignetteCanvas, 0, 0, this.logicalWidth, this.logicalHeight);
+    } else {
+      // [hit-pop] Drawn larger and slid so the attacker's side keeps its full red edge and the far side
+      // falls off screen (`dir` is the blow's direction: the attacker is on the other side).
+      const w = this.logicalWidth, h = this.logicalHeight;
+      const k = (HURT_EDGE_SCALE - 1) / 2;
+      ctx.drawImage(this.redVignetteCanvas, -w * k + dirX * w * k, -h * k + dirY * h * k, w * HURT_EDGE_SCALE, h * HURT_EDGE_SCALE);
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -3986,9 +4036,14 @@ export class GameRenderer {
         const sinceFlash = nowMs - react.flashAt;
         flashK = (sinceFlash < 40 ? 1 : decay01(sinceFlash - 40, 70)) * (react.hitLocal ? BOSS_FLASH_LOCAL : BOSS_FLASH_OTHER);
       } else {
+        // [hit-pop] A crisp pop, not a white cut-out: your hit peaks just under full white for 40 ms
+        // (a crit / finisher holds full white 55 ms) and is gone by ~130 ms; the painting shows through.
+        // At 1.0 for 70 ms + 80 ms the struck body read as a ragged white cloud.
         flashK = react.hitLocal
-          ? (sinceHit < 70 ? 1 : decay01(sinceHit - 70, 80))
-          : (sinceHit < 30 ? 0.7 : decay01(sinceHit - 30, 50) * 0.7);
+          ? react.hitCrit
+            ? (sinceHit < 55 ? 1 : decay01(sinceHit - 55, 90))
+            : (sinceHit < 40 ? HIT_FLASH_PEAK : HIT_FLASH_PEAK * decay01(sinceHit - 40, 85))
+          : (sinceHit < 30 ? 0.55 : decay01(sinceHit - 30, 50) * 0.55);
       }
       const flashWhite = flashK > 0.5;
 
@@ -3999,7 +4054,9 @@ export class GameRenderer {
       const motion = this.reducedMotion ? 0.5 : 1;
       const pose = resetArtPose(nowMs / 1000);
       const rk = hitK * hitK;
-      pose.hit = hitK * (0.5 + 0.5 * react.hitPow) * motion;
+      // [hit-pop] Squash on the blow, then a small stretch back before settling (a damped spring);
+      // a crit squashes harder. Reduced motion: the plain decaying squash, no rebound.
+      pose.hit = (this.reducedMotion ? hitK : hitSquash(sinceHit)) * (0.5 + 0.5 * react.hitPow) * motion * (react.hitCrit ? 1.25 : 1);
       pose.flash = flashK;
       pose.offX = react.hitDX * 4 * rk * react.hitPow * motion;
       pose.offY = react.hitDY * 3 * rk * react.hitPow * motion;
@@ -5479,7 +5536,16 @@ export class GameRenderer {
       // [anim] The local player's numbers stand out; others are smaller and dimmer.
       // [dmg-read] Bigger own hits (6 → 7, crit 9 → 10.5), a stronger pop, and a wider gap to teammates' numbers.
       const prioK = isLabel ? 1 : dn.prio === 1 ? 1.12 : 0.74;
-      const size = ((isCrit ? 10.5 : isLabel ? (dn.scale > 1 ? 7.5 : 5.6) : 7) + pop * 2.2 + chain * 1.4) * prioK;
+      // [hit-pop] The pop is a scale with overshoot (WorldText.setLastFx, after the size clamp), not a
+      // one-glyph step: born at ~half size it springs past full and settles; a merge re-bumps it.
+      const size = ((isCrit ? 10.5 : isLabel ? (dn.scale > 1 ? 7.5 : 5.6) : 7) + chain * 1.4) * prioK;
+      let popK = 1;
+      let burst = 0;
+      if (!this.reducedMotion) {
+        if (age < DMG_POP_IN) popK = numPop(age / DMG_POP_IN, isCrit ? DMG_POP_OVER_CRIT : isLabel ? DMG_POP_OVER * 0.6 : DMG_POP_OVER);
+        if (dn.mergeBumpTimer > 0) popK *= 1 + Math.sin(dn.mergeBumpTimer * Math.PI) * DMG_MERGE_BUMP;
+      } else if (pop) popK = 1.15;
+      if (isCrit && age < DMG_BURST_S) burst = 1 - age / DMG_BURST_S;
 
       // Alpha: fade out in last 30%
       const alpha = (progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3)) * (isLabel || dn.prio === 1 ? 1 : 0.72);
@@ -5496,9 +5562,10 @@ export class GameRenderer {
       } else {
         this.worldText.push(
           isLabel ? TextKind.Label : TextKind.Damage, x, y, size, dn.text,
-          pop && !isLabel && dn.kind !== 'hurt' ? '#ffffff' : dn.color, dn.kind === 'hurt' ? '#3b0707' : '#05060b', alpha, hitTag,
+          pop && !isLabel && dn.kind !== 'hurt' && dn.kind !== 'heal' ? '#ffffff' : dn.color, dn.kind === 'hurt' ? '#3b0707' : '#05060b', alpha, hitTag,
         );
       }
+      this.worldText.setLastFx(popK, burst);
 
       // Heal: upward green sparkle
       if (dn.kind === 'heal' && progress < 0.3) {
@@ -6493,10 +6560,11 @@ export class GameRenderer {
    */
   private spawnImpact(
     x: number, y: number, dx: number, dy: number, dType: DamageType | undefined,
-    crit: boolean, pow: number, particlesOn: boolean, local = false, cls: PlayerClass | null = null,
+    crit: boolean, pow: number, particlesOn: boolean, local = false, cls: PlayerClass | null = null, finisher = false,
   ): void {
     const ang = Math.atan2(dy, dx);
     const type = dType ?? 'physical';
+    const big = crit || finisher;
     // [hit-feel] In a crowd your own blows read first: a teammate's impact is
     // spawned dimmer (CombatFx.setDim) and throws fewer sparks.
     this.fx.setDim(local ? 1 : this.othersFxDim);
@@ -6544,6 +6612,13 @@ export class GameRenderer {
       this.fx.glint(x, y - 2, local ? 16 : 10, 0.3, '#fde047');
       this.fx.ring(x, y, 4, local ? 26 : 18, 0.4, '#ffffff', 1);
     }
+    // [hit-pop] (10 Ara 2026, sahibi: "vuruşları daha belirgin ve güzel yap") The hit itself: a short
+    // flare stretched along the blow, in the element's colour (your plain hit warm gold-white, a
+    // teammate's pale and small). Crit and finisher: bigger, eight-pointed, with a white ring.
+    const flareC = type !== 'physical' ? RING_COLOR[type] ?? '#fef3c7' : big ? '#fde047' : local ? HIT_POP_LOCAL : '#fef3c7';
+    this.fx.impact(x, y, ang, (big ? HIT_POP_BIG : HIT_POP_SIZE + pow * 3) * (local ? 1 : HIT_POP_OTHER),
+      big ? 0.2 : 0.13, flareC, big);
+    if (finisher && !crit) this.fx.ring(x, y, 3, local ? 22 : 14, 0.32, '#ffffff', 1.4);
     if (local && cls) this.classHitMark(cls, x, y, ang, crit, pow, particlesOn);
     this.fx.setDim(1);
   }
@@ -6950,6 +7025,21 @@ export class GameRenderer {
           r.hitDY = hy;
           r.hitPow = Math.min(1, 0.45 + (diff / Math.max(1, p.maxHp)) * 3);
           r.hitCrit = serverMeta?.isCrit ?? false;
+          // [hit-pop] A monster's blow on a hero reads as a hit too: a small red-orange flare on the
+          // body along the blow (a teammate's dimmer), so in a crowd you see who is being struck.
+          const heroLocal = p.id === localPlayerId;
+          this.fx.setDim(heroLocal ? 1 : this.othersFxDim);
+          this.fx.impact(wx - hx * 2, wy + TILE_SIZE * 0.3 - hy * 2, hm > 0.001 ? Math.atan2(hy, hx) : -Math.PI / 2,
+            (r.hitCrit ? HIT_POP_BIG : HIT_POP_SIZE) * (heroLocal ? 0.9 : HIT_POP_OTHER), r.hitCrit ? 0.18 : 0.12,
+            HURT_POP_COLOR, r.hitCrit);
+          this.fx.setDim(1);
+          if (heroLocal) {
+            // [hit-pop] Red edge on the side the blow came from, scaled by what it took.
+            const ek = Math.min(HURT_EDGE_MAX, HURT_EDGE_MIN + (diff / Math.max(1, p.maxHp)) * 2.2) * (this.flashEnabled ? 1 : 0.5);
+            if (ek > this.hurtEdge) this.hurtEdge = ek;
+            this.hurtEdgeX = hx;
+            this.hurtEdgeY = hy;
+          }
         }
         if (diff > 0 && p.id === localPlayerId) {
           const kx = serverMeta?.kx ?? 0;
@@ -7002,16 +7092,14 @@ export class GameRenderer {
           }
           // Other players' damage: no shake at all — avoids phantom jitter
 
-          // Screen flash on player damage (softened alphas)
+          // [hit-pop] Big hits on you: the red edge (above) carries it; the full-screen white wash was
+          // the same white as your own crits and washed the room out. A faint red one for heavy blows.
           if (p.id === localPlayerId) {
             if (diff > p.maxHp * 0.3) {
-              this.triggerScreenFlash('#ffffff', 0.28);
+              this.triggerScreenFlash('#7f1d1d', 0.14);
               this.freezeFrame(50);
             } else if (isCritical) {
-              this.triggerScreenFlash('#ffffff', 0.15);
               this.freezeFrame(40);
-            } else if (diff > p.maxHp * 0.08) {
-              this.triggerScreenFlash('#ffffff', 0.08);
             }
           }
         } else {
@@ -7106,11 +7194,15 @@ export class GameRenderer {
           }
           // Impact point: the body's middle, nudged toward the attacker.
           const size = TILE_SIZE * MONSTER_STATS[m.type].size;
-          if (!confirmed || isCrit) this.spawnImpact(
+          // [hit-pop] Your melee finisher (third step of the chain, swung just now) lands big.
+          const finisher = local && !!localP && serverMeta?.sourceId === localPlayerId
+            && (localP.chain ?? 0) >= CHAIN_LENGTH && state.tick - localP.lastAttackTime <= 8;
+          if (!confirmed || isCrit || finisher) this.spawnImpact(
             m.position.x * TILE_SIZE + size / 2 - dx * 3,
             m.position.y * TILE_SIZE + size * 0.35 - dy * 2,
-            dx, dy, dType, isCrit, pow, preset.particles, local, local && localP ? localP.class : null,
+            dx, dy, dType, isCrit, pow, preset.particles, local, local && localP ? localP.class : null, finisher,
           );
+          if (finisher) r.hitCrit = true;
 
           if (local && (!confirmed || isCrit)) {
             // Hitstop and a camera nudge along the blow: the two cheapest,
