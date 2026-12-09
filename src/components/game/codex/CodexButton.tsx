@@ -11,7 +11,12 @@ import { CodexPanel } from './CodexPanel';
  * ekrana tek satırla eklenir. `className` verilirse o ekranın düğme sınıfını
  * giyer; yanında tamamlanma yüzdesi.
  */
-export function CodexButton({ className, label = 'Keşif Defteri' }: { className?: string; label?: string }) {
+export function CodexButton({ className, compact = false, label = 'Keşif Defteri' }: {
+  className?: string;
+  /** A small quiet button, the size of the links beside it (lobby header). */
+  compact?: boolean;
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const state = useCodex();
   const close = useCallback(() => setOpen(false), []);
@@ -21,6 +26,8 @@ export function CodexButton({ className, label = 'Keşif Defteri' }: { className
       <button
         type="button"
         className={className ?? 'gu-btn cx-open'}
+        data-variant={compact ? 'quiet' : undefined}
+        data-size={compact ? 'sm' : undefined}
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         data-codex-open

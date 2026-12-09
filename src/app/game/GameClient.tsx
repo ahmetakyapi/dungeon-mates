@@ -1619,7 +1619,7 @@ function GamePage() {
           onDifficultyChange={setDifficulty}
           difficultyLocked={!!modeDef(mode).fixedDifficulty}
           rulesExtra={<ModePicker value={mode} canEdit={hostId === playerId} onChange={setMode} curses={curses} onCursesChange={setCurses} />}
-          headerExtra={<><ChallengesButton /><CodexButton /><RecordsLinks newTab /></>} // [leaderboard] RecordsLinks
+          headerExtra={<><ChallengesButton compact /><CodexButton compact /><RecordsLinks newTab /></>} // [leaderboard] RecordsLinks
           playersExtra={playerId ? <BotControls players={players} canEdit={hostId === playerId} onAdd={addBot} onRemove={removeBot} /> : undefined}
           minPlayers={MIN_PLAYERS_TO_START}
           onStart={startRoom}

@@ -1910,7 +1910,7 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
 }
 
 /* Game over action bar: sticks to the bottom, the page fades under it. */
-.go-actions { background: linear-gradient(to bottom, transparent, #0b0a0c 45%); }
+.go-actions { background: linear-gradient(to bottom, rgba(11, 10, 12, 0), rgba(11, 10, 12, 0.9) 34%, #0b0a0c 52%); }
 
 /* Game over on a phone (GameOverScreen): a compact header (icon + title on one
    line, no lede), tight tiles and, sideways, all five numbers in one row; the

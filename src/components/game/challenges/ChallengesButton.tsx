@@ -12,9 +12,11 @@ import styles from './challenges.module.css';
  * eklenir. Rozet, günün bitmemiş hedef sayısını gösterir. `className` verilirse
  * düğme o ekranın kendi sınıflarını giyer (rozet yine çizilir).
  */
-export function ChallengesButton({ className, wide = false, label = 'Mücadeleler' }: {
+export function ChallengesButton({ className, wide = false, compact = false, label = 'Mücadeleler' }: {
   className?: string;
   wide?: boolean;
+  /** A small quiet `gu-btn`, the size of the links beside it (lobby header). */
+  compact?: boolean;
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -30,7 +32,9 @@ export function ChallengesButton({ className, wide = false, label = 'Mücadelele
     <>
       <button
         type="button"
-        className={className ?? `${styles.root} ${styles.openButton} ${wide ? styles.openButtonWide : ''}`}
+        className={className ?? (compact ? `gu-btn ${styles.root}` : `${styles.root} ${styles.openButton} ${wide ? styles.openButtonWide : ''}`)}
+        data-variant={compact ? 'quiet' : undefined}
+        data-size={compact ? 'sm' : undefined}
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         data-challenges-open
