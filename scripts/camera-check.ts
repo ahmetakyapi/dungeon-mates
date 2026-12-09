@@ -236,6 +236,18 @@ section('Kalite kademesi yük altında iner (Quality.ts)');
   const dropped = floor.lowFloor && floor.tier === 'low';
   for (let i = 0; i < 9000 / 16.7; i++) { tf += 16.7; floor.sample(1, 16.7, 16.7, tf); }
   check('en düşük kademede zorlanınca kare 1×e iner, sakinleşince geri döner [low-floor]', dropped && !floor.lowFloor && floor.tier === 'low', `${dropped} ${floor.lowFloor} ${floor.tier}`);
+  // [slow-device] A 3-4 fps device: every gap is over the hitch bar, but a run of them is the frame rate.
+  const crawl = new QualityGovernor('medium');
+  const tCrawl = feed(crawl, 300, 12000, 0);
+  const crawlFloor = new QualityGovernor('low');
+  let tc = 0;
+  for (let i = 0; i < 12000 / 300 && !crawlFloor.lowFloor; i++) { tc += 300; crawlFloor.sample(30, 300, 33.3, tc); }
+  check('3 fps cihazda kademe ve en dip basamak birkaç saniyede iner (uzun kareler takılma sayılmaz) [slow-device]',
+    crawl.tier === 'low' && tCrawl > 0 && tCrawl < 4000 && crawlFloor.lowFloor && tc < 5000, `${tCrawl} ms, dip ${tc} ms`);
+  const hitchy = new QualityGovernor('high');
+  let th = 0;
+  for (let i = 0; i < 6000 / 16.7; i++) { th += i % 40 === 0 ? 400 : 16.7; hitchy.sample(4, i % 40 === 0 ? 400 : 16.7, 16.7, th); }
+  check('tek tük takılma (GC, pişirme) kademeyi indirmez', hitchy.tier === 'high');
 }
 
 // [smooth] Snapshot interpolation (renderer/Interp.ts): 20 Hz server steps,

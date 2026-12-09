@@ -11,11 +11,20 @@
 
 import type { GameState } from '../../shared/types';
 
-export type StateFeed = { state: GameState | null; arrivedAt: number };
+export type StateFeed = {
+  state: GameState | null;
+  arrivedAt: number;
+  /**
+   * [lean-hud] Called with every published state, before (and independent of) the React commit: the sound
+   * director listens here, so its state-derived cues see every tick even when the HUD is fed less often.
+   */
+  onPublish: ((state: GameState) => void) | null;
+};
 
-export const stateFeed: StateFeed = { state: null, arrivedAt: 0 };
+export const stateFeed: StateFeed = { state: null, arrivedAt: 0, onPublish: null };
 
 export function publishState(state: GameState): void {
   stateFeed.state = state;
   stateFeed.arrivedAt = performance.now();
+  stateFeed.onPublish?.(state);
 }

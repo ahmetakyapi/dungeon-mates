@@ -155,6 +155,26 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
       Büyücü 2,98, Savaşçı 1,71; Haydut 0,38, Simyacı 0,47, Şifacı 0,41). Gerçek oyuncularla yeniden ölçülmeli (`check:duelsim`).
 - [ ] **Düşük cihazlarda akıcılık** (sahibinin isteği, 10 Ara 2026): en dip basamak (`lowFloor`: düşük kademede 2× çizimden 1×'e,
       `Quality.ts`) ve dünya yazısı tek geçişte yayında; kazanç başsız benchte ölçülemedi (yazılım çizimi baskın), gerçek telefonda bakılmalı.
+      **Her cihazda akıcılık turu** (10 Ara 2026, sahibi: "performans iyileştirmelerini hala yapmamız lazım cihaz her cihazda çalışabilir ve
+      kusursuz takılmadan olmalı"; `[slow-device]`, `[bake-pool]`, `[bake-lean]`, `[lean-hud]`, `[font-ref]`, ayrıntı `rules/rendering.md`).
+      Bulunan asıl hata: kademe yöneticisi 250 ms'den uzun her kareyi takılma sayıp atıyordu, 3-8 fps cihazda kademe ve en dip basamak hiç
+      inmiyordu (orta kademede 3 fps'te takılı kalıyordu). Ölçüm: `npm run bench` başsız Chromium, CDP CPU yavaşlatma, 4 kişi (`bots=3`),
+      eski kopya (`--root`) ile sıra sıra; makine paylaşımlı ve yazılım bileştirmeli, mutlak sayılar telefonu temsil etmez, aynı ayarın
+      iki koşusu arasında ±%40 oynuyor. Oturmuş durum (22 sn ısınma, 10 sn ölçüm):
+
+      | Sahne | Cihaz | CPU | Kademe önce → sonra | fps önce → sonra | kare arası p50/p95 ms önce → sonra | render p50 ms önce → sonra |
+      |---|---|---|---|---|---|---|
+      | 1. kat kalabalık | iPhone 13 (390×844, dpr 3) | 6× | orta (takılı) → düşük + dip | 3,2 → 9,8 | 317/417 → 83/167 | 50 → 13 |
+      | 1. kat kalabalık | Android (360×740, dpr 2) | 6× | orta (takılı) → düşük + dip | 3,6 → 9,2 | 283/333 → 83/217 | 48 → 12,5 |
+      | 5. kat kalabalık | Android | 6× | düşük → düşük + dip | 8,8 → 10,1 | 100/200 → 83/217 | 12,9 → 11,2 |
+      | Kuşatma dalga 17 | Android | 6× | düşük → düşük + dip | 3,4 → 3,0 | 317/400 → 333/467 | 40 → 52 |
+      | 1. kat, 1× masaüstü | 1440×810 | 1× | — | 53 → 51 (60 sınırlı) | 17/33 → 17/33 | render p95 12,3 → 8,6 |
+
+      Kısa ısınmada (6 sn + 8 sn) yeni kopyanın ölçüm penceresi dip basamağa geçişe denk gelir (kare tuvali yeniden boyutlanır, kahraman ve
+      zemin yeni yoğunlukta pişer): o pencerede render p95 300-600 ms kareler görülür, ortalama fps karışık (12 ayarın 7'sinde daha iyi, 3'ünde daha kötü, 2'sinde aynı).
+      Bu tek seferlik geçiş maliyeti gerçek cihazda da ~1 sn takılma olarak hissedilebilir. Açık: (1) geçişi yumuşatmak (zemin parçalarını
+      yeni ölçekte birkaç karede pişirmek); (2) 6× Kuşatma'da kazanç yok (boyama baskın); (3) gerçek GPU'lu telefonda (iPhone Safari dahil)
+      ölçülmedi, ses senkronunun `stateFeed.onPublish`'e taşınması kulakla, köşe haritasının taban önbelleği gözle denetlenmedi.
 - [x] Antrenmanda çağrılan canavar iki kez ölçekleniyordu (can karesi alınıyor, tek kişi/takım saldırı ölçeği siliniyordu); tek geçiş,
       `check:training` "çağrılan canavar bir kez ölçeklenir".
 - [x] Düello takım seçici yalnız lobideydi: sınıf seçiminde de ekibin satırında şerit, "Hazırım"a dek değişir, sonra kilitli (`[duel-team-cs]`,

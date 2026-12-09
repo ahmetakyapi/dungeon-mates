@@ -14,7 +14,8 @@
 //   --root DIR          project to run (default: this repo); must hold a .next build
 //   --client-port N     next start port (default 3412)   --server-port N  game server (default 3411)
 //   --no-client         a client is already serving on --client-port
-//   --scenes a,b        quiet,fight,boss,horde            --devices desktop,phone,phoneLand
+//   --scenes a,b        quiet,fight,boss,horde,f1,f5,f10  --devices desktop,phone,phoneLand,android
+//   --bots N            override the scene's bot allies (0 = one hero alone, 3 = a team of four)
 //   --throttle 1,4,6    CPU slowdown via CDP Emulation.setCPUThrottlingRate
 //   --quality auto|high|medium|low   lock the renderer tier (default auto)
 //   --seconds N         measured window (default 8)      --warmup N  seconds before it (default 6)
@@ -74,6 +75,7 @@ const PROFILE = opt('profile', '');
 const OUT = String(opt('out', resolve(tmpdir(), `dm-bench-${Date.now()}.json`)));
 const LOAD = opt('load', false) === true;
 const NO_CLIENT = opt('no-client', false) === true;
+const BOTS = opt('bots', '');
 
 const SCENE_DEFS = {
   // Start room, nothing in it, nobody else: the floor of the cost.
@@ -90,12 +92,18 @@ const SCENE_DEFS = {
   boss: { bots: 3, env: { DM_GOD: '1', DM_LEVEL: '20', DM_START_FLOOR: '8', DM_SPAWN: 'boss_flame_knight@0.5,fire_imp,fire_imp,lava_slime' } },
   // Kuşatma, wave 17 of 20: the densest the game gets.
   horde: { bots: 3, env: { DM_GOD: '1', DM_LEVEL: '20', DM_MODE: 'horde', DM_HORDE_WAVE: '17' } },
+  // Floor arcs (act 1, act 2, the last boss): a packed start room on floors 1 and 5, Karanmir at half health on 10.
+  f1: { bots: 3, env: { DM_GOD: '1', DM_LEVEL: '8', DM_START_FLOOR: '1', DM_SPAWN: 'goblin,goblin,goblin,skeleton,skeleton,slime,slime,bat,bat,spider,spider,fire_imp' } },
+  f5: { bots: 3, env: { DM_GOD: '1', DM_LEVEL: '14', DM_START_FLOOR: '5', DM_SPAWN: 'dark_knight,shield_bearer,bone_mage,ghoul,ghoul,cultist,cultist,spider,spider,bat,bat,skeleton,skeleton,fire_imp' } },
+  f10: { bots: 3, env: { DM_GOD: '1', DM_LEVEL: '20', DM_START_FLOOR: '10', DM_SPAWN: 'boss_demon@0.5,dark_knight,fire_imp,fire_imp' } },
 };
 
 const DEVICE_DEFS = {
   desktop: { viewport: { width: 1440, height: 810 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
   phoneLand: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+  // A low-end Android (360×740, dpr 2): with --throttle 6 the slowest phone the game aims at.
+  android: { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -247,7 +255,7 @@ async function measureScene(browser, sceneName, deviceName, throttle, server) {
     if (e.response.payloadData.startsWith('42["game:state"') || e.response.payloadData.startsWith('42["game:frame"')) { stateBytes += len; stateFrames++; }
   });
 
-  const url = `http://localhost:${CLIENT_PORT}/game?mode=solo&bots=${scene.bots}&name=Bench&perf=1${QUALITY !== 'auto' ? `&quality=${QUALITY}` : ''}`;
+  const url = `http://localhost:${CLIENT_PORT}/game?mode=solo&bots=${BOTS !== '' ? Number(BOTS) : scene.bots}&name=Bench&perf=1${QUALITY !== 'auto' ? `&quality=${QUALITY}` : ''}`;
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await enterGame(page);
   if (QUALITY !== 'auto') await page.evaluate((q) => window.__dmRenderer?.lockQuality(q), QUALITY);
@@ -329,6 +337,7 @@ async function measureScene(browser, sceneName, deviceName, throttle, server) {
     fps: r1(res.frames / wall),
     renderP50: r2(rq.p50), renderP95: r2(rq.p95), renderP99: r2(rq.p99),
     gapP50: r1(gq.p50), gapP95: r1(gq.p95), gapP99: r1(gq.p99), jank50: res.gaps.filter((g) => g > 50).length,
+    long33: r1((100 * res.gaps.filter((g) => g > 33.4).length) / Math.max(1, res.gaps.length)),
     longTasks: lt.length, longTaskMs: Math.round(lt.reduce((a, b) => a + b, 0)),
     scriptMsPerSec: Math.round(((m1.ScriptDuration - m0.ScriptDuration) * 1000) / wall),
     taskMsPerSec: Math.round(((m1.TaskDuration - m0.TaskDuration) * 1000) / wall),
@@ -520,7 +529,7 @@ async function main() {
             const s = row.server;
             console.log(
               `${sceneName.padEnd(6)} ${deviceName.padEnd(9)} ${String(throttle).padStart(2)}x  q=${row.quality.padEnd(6)} fps=${String(row.fps).padStart(5)}`
-              + `  render p50/p95/p99=${row.renderP50}/${row.renderP95}/${row.renderP99}ms  gap p95/p99=${row.gapP95}/${row.gapP99}`
+              + `  render p50/p95/p99=${row.renderP50}/${row.renderP95}/${row.renderP99}ms  gap p50/p95/p99=${row.gapP50}/${row.gapP95}/${row.gapP99} >33ms=${row.long33}%`
               + `  script=${row.scriptMsPerSec}ms/s  alloc=${row.allocMBps}MB/s gc=${row.gcPerSec}/s heap=${row.heapMB}MB`
               + `  lt=${row.longTasks}  ws=${row.wsKBps}KB/s state=${row.stateBytes}B`
               + (row.heroBakes >= 0 ? `  bakes=${row.heroBakes} ${row.heroCache}` : '')

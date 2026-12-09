@@ -38,7 +38,8 @@ import { ClassFx } from './ClassFx';
 import { renderDangers, renderMonsterLinks, drawMonsterMarks, setHotGround, strokeEdge } from './ContentFx';
 import { renderRunProps, renderGoblinGlow, renderHorde } from './EventFx';
 import { renderPuzzleGround, renderPuzzleObjects } from './PuzzleFx';
-import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, DODGE_SPIN_PHASE, CAST_PHASE_GATHER, CAST_PHASE_THRUST, setHeroSpin, drawHero, type HeroAction, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST, heroBakeStats } from './HeroSprites';
+import { perfTier } from '../perfTier';
+import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, DODGE_SPIN_PHASE, CAST_PHASE_GATHER, CAST_PHASE_THRUST, setHeroSpin, drawHero, type HeroAction, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, setHeroWarmLean, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST, heroBakeStats } from './HeroSprites';
 import { cosmeticIndex } from '../../../shared/cosmetics';
 import { REVIVE_TUNING } from '../../../shared/coop'; // [revive-key]
 import { InterpBuffer } from './Interp';
@@ -1186,6 +1187,9 @@ export class GameRenderer {
     this.governor = new QualityGovernor(this.quality);
     this.particles.setMaxParticles(QUALITY_PRESETS[this.quality].particleMax);
     this.particles.setSoft(this.quality !== 'low'); // [world-visual]
+    // [bake-lean] [lean-hud] A device that starts on low never passes through applyTier.
+    setHeroWarmLean(this.quality === 'low');
+    perfTier.low = this.quality === 'low';
     // [camera-guide] Base zoom per device / orientation is set in resizeCanvas().
     // Keyboard hints only where there is a keyboard.
     this.guide.hintsEnabled = !this.isMobile;
@@ -1432,6 +1436,8 @@ export class GameRenderer {
     const preset = QUALITY_PRESETS[level];
     this.particles.setMaxParticles(preset.particleMax);
     this.particles.setSoft(level !== 'low'); // [world-visual]
+    setHeroWarmLean(level === 'low'); // [bake-lean]
+    perfTier.low = level === 'low'; // [lean-hud]
   }
 
   /**
@@ -2299,8 +2305,10 @@ export class GameRenderer {
     // zoom never re-bakes them (the density buckets are coarse).
     setHeroDensity(this.renderScale * this.camera.densityZoom * HERO_GAME_SCALE);
     // At most ~4 ms of hero bakes per frame; further misses draw a stand-in
-    // frame and bake when idle (HeroSprites.beginHeroFrame).
-    beginHeroFrame(4);
+    // frame and bake when idle (HeroSprites.beginHeroFrame). [bake-lean] On the
+    // low tier none: a bake there costs a whole frame; a miss with any stand-in
+    // (another pose, another density) draws that and bakes in the next idle slot.
+    beginHeroFrame(this.quality === 'low' ? 0 : 4);
     ctx.save();
     if (zoom !== 1) {
       const cx = this.logicalWidth / 2;

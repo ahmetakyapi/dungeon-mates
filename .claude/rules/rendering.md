@@ -67,6 +67,28 @@ okuyup React HUD commit'inden sonra eşzamanlı yerleşim zorluyordu (boss sahne
 kahraman için ayrı dolgu yapıyordu; aynı dökümde zaten dolgulanmış karodan başlayan kahraman yeniden dolgulamaz (`roomFillRecast`),
 kendi süresi ~%6 → ~1,7 ms/sn. `WorldText` sayıları (hasar, kritik, vuruş, söz) tür başına tek referans boyda (`REF_PX` 48)
 dönüşümle ölçekleyerek çizer: font ayarlayıcısı her boy için dizeyi yeniden ayrıştırıyordu. Render p99 32 → ~20 ms.
+**Her cihazda akıcılık** (`[slow-device]`, `[bake-pool]`, `[bake-lean]`, `[lean-hud]`, `[font-ref]`, 10 Ara 2026, sahibi: "performans
+iyileştirmelerini hala yapmamız lazım cihaz her cihazda çalışabilir ve kusursuz takılmadan olmalı"):
+kademe yöneticisi 250 ms'den uzun kareyi takılma sayıp atıyordu; 3-8 fps cihazda her kare atılınca pencere hiç kapanmıyor, kademe ve
+en dip basamak hiç inmiyordu. Arka arkaya üç uzun kare cihazın kare hızıdır (`HITCH_RUN`; altıda yavaş telefon saniyeler sonra, dövüşün ortasında uyum sağlıyordu), az kareli pencere 2 sn'de kapanır
+(`SLOW_WINDOW_MS`; `check:camera` → "[slow-device]", tek tük takılma yine indirmez). Kahraman pişirmesinin geçici tuvalleri boy başına
+ayrı (`HeroSprites.scratch`, 4 boy, vitrin boyu tek): oyun iki yoğunlukta (kare + ekran yoğunluğundaki kahraman geçişi, HUD portreleri)
+pişirirken tek tuval her pişirmede yeniden boyutlanıyor, ilk çizimde belleğini yeniden ayırıyordu (bench'te tek 336 px kopya ~25 ms).
+Düşük kademede (`setHeroWarmLean`) isteğe bağlı ön pişirmeler (koşu kovaları, seviye/diriliş/zafer) yapılmaz, boş zaman yoksa zorunlu ön
+pişirme 1,5 yerine 5 sn'de bir, karede pişirme bütçesi 0 (yedek kare varsa o çizilir, gerçeği boşta pişer; bekleyen yedek de 200 ms yerine 1 sn'de bir zorlar, `warmTimeout`): dört kahramanın ~460 ön
+pişirmesi yavaş telefonda dakikalarca 1,5 sn'de bir kare düşürüyordu. Yedek kare bulunamazsa başka yönün duruş karesi geçer; ön pişirme
+önce dört yönün duruş karesini kuyruğa alır; bütçe karar anı `>=` (bütçe 0'da kaba saatli tarayıcıda `now === deadline` pişiriyordu),
+eski bütçe 2 sn sonra geçersiz (`STALE_FRAME_MS`). Düşük kademeden başlayan cihaz bu kipleri kurucuda alır (eskiden yalnız kademe
+değişince). Düşük kademe `game/perfTier.ts`'e yazılır: React HUD durumu 10 Hz
+alır (`LEAN_HUD_MS`; tuval ve ses her tick'i `stateFeed`'den okur, ses yönetmeni artık React commit'ini değil `stateFeed.onPublish`'i
+dinler), köşe haritası 10 Hz çizilir, statik katmanı yeni görülen zemin için en çok 400 ms'de bir yenilenir (`LEAN_LAYER_MS`); kağıt, ızgara ve
+statik katman tek taban tuvalinde birleşir (`MinimapModel.composeBase`, yalnız köken/ölçek/katman değişince yeniden), görüş yıkaması her
+çizimde kırpılmış kaynakla üstüne gelir. `WorldText`
+genişliği çizim yazı tipinde (`REF_PX`) ölçer, zincir sayısı ("x3") aynı yazı tipiyle ölçeklenir: yeni ya da birleşen sayı başına yazı
+tipi değişmez (bağlı tuvalde `ctx.font` ataması kirli HUD stilini yeniden hesaplatıyordu; boss sahnesinde `setFont` ~60 ms/sn).
+Bench: `--scenes f1,f5,f10` (1. ve 5. kat kalabalık oda, 10. kat Karanmir yarı canda), `--devices android` (360×740, dpr 2), `--bots N`;
+satırda kare arası p50/p95/p99 ve 33 ms'yi aşan kare yüzdesi. Bu makinede (başsız, yazılım bileştirme, paylaşılan çekirdekler) ana iş
+parçacığının yarısı `Commit`: mutlak fps telefonu temsil etmez, aynı yük penceresinde sıra sıra A/B karşılaştırılır (`--root` ile eski kopya).
 Bench adresi: `[clean-urls]` eski `name`i silerken `perf`/`quality`/`bots`'u da siliyordu, bench oyuna giremiyordu; artık yalnız `name` gider.
 
 ## Akıcılık (konum, kamera, yürüyüş)

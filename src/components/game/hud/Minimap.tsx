@@ -1,5 +1,6 @@
 'use client';
 
+import { perfTier } from '@/game/perfTier';
 import { memo, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { GameState } from '../../../../shared/types';
 import { CLASS_STATS, floorLore } from '../../../../shared/types';
@@ -160,7 +161,9 @@ export const Minimap = memo(function Minimap({ gameState, localPlayerId, size = 
         const m = hudBand.map;
         if (box && box.width > 2) { m.left = box.left; m.right = box.right; m.top = box.top; m.bottom = box.bottom; } else m.bottom = 0;
       }
-      if (corner && !openRef.current) {
+      // [lean-hud] Low tier: the corner map at 10 Hz (the dots still move; the canvas pass and its
+      // layer re-render no longer compete with every other game frame on a struggling phone).
+      if (corner && !openRef.current && (!perfTier.low || (n & 1) === 0)) {
         if (!cornerViewRef.current) cornerViewRef.current = new MinimapView(corner, 'corner');
         cornerViewRef.current.setWindow(size, scale);
         cornerViewRef.current.draw(model, state, localPlayerId, pulse, safeRef.current);

@@ -1,6 +1,7 @@
 'use client';
 
 import { inputLog } from '@/game/inputLog';
+import { stateFeed } from '@/game/stateFeed';
 import { markServerReady, useServerWake, wakeServer } from '@/lib/server-wake';
 import { closeWaitStory, useWaitStory } from '@/lib/wait-story';
 
@@ -915,9 +916,16 @@ function GamePage() {
 
   // The music director: theme, intensity (awake monsters, boss phase), low
   // health, listener position and state-derived cues (telegraphs, dodge).
+  // [lean-hud] Fed from the state feed on every tick (not the React commit, which
+  // the low tier thins to 10 Hz): state-diff cues never skip a tick.
+  const hasState = !!gameState;
   useEffect(() => {
-    sound.syncWithState(phase, gameState ?? null, playerId ?? null);
-  }, [phase, gameState, playerId, sound]);
+    const id = playerId ?? null;
+    const sync = (s: GameState | null) => sound.syncWithState(phase, hasState ? s : null, id);
+    sync(stateFeed.state);
+    stateFeed.onPublish = sync;
+    return () => { if (stateFeed.onPublish === sync) stateFeed.onPublish = null; };
+  }, [phase, hasState, playerId, sound]);
 
   // Phase change sounds + floor ambience. Which theme plays is the director's
   // job (syncWithState above); these are the one-shots that mark the moment.

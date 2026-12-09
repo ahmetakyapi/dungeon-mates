@@ -37,6 +37,10 @@ import type {
 import { DEFAULT_DIFFICULTY, DEFAULT_MODE } from '../../shared/types';
 import { applyStateFrame } from '../../shared/state-frame';
 import { publishState } from '@/game/stateFeed';
+import { perfTier } from '@/game/perfTier';
+
+/** [lean-hud] Low tier: the React HUD's state rate (ms between commits). */
+const LEAN_HUD_MS = 100;
 import { inputLog } from '@/game/inputLog';
 
 /** [predict] How long a swing keeps the server's sprint off (attack animation + buffer, ms). */
@@ -264,6 +268,7 @@ export function useGameSocket(): UseGameSocketReturn {
   const levelUpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bossDialogueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const damageCleanupRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hudTimerRef = useRef<(() => void) | null>(null);
 
   // Room intent tracking for reconnection
   const roomIntentRef = useRef<{
@@ -535,8 +540,33 @@ export function useGameSocket(): UseGameSocketReturn {
       // The game loop reads it straight from here, stamped with the real
       // arrival time (renderer/Interp.ts), without waiting for React.
       publishState(next);
+      // [lean-hud] Low tier: the React HUD takes the newest state at most every
+      // LEAN_HUD_MS (10 Hz) instead of every tick; the canvas and the sound
+      // director read the feed and still see all 20.
+      if (perfTier.low) {
+        hudPending = next;
+        const wait = LEAN_HUD_MS - (performance.now() - hudPushedAt);
+        if (wait <= 0) pushHud();
+        else if (!hudTimer) hudTimer = window.setTimeout(pushHud, wait);
+        return;
+      }
+      if (hudTimer) { window.clearTimeout(hudTimer); hudTimer = 0; }
+      hudPending = null;
+      hudPushedAt = performance.now();
       onState(next);
     });
+    let hudPending: GameState | null = null;
+    let hudPushedAt = 0;
+    let hudTimer = 0;
+    const pushHud = () => {
+      hudTimer = 0;
+      const s = hudPending;
+      if (!s) return;
+      hudPending = null;
+      hudPushedAt = performance.now();
+      onState(s);
+    };
+    hudTimerRef.current = () => { if (hudTimer) window.clearTimeout(hudTimer); hudTimer = 0; };
     const onState = (data: GameState) => {
       setGameState(data);
       setPlayers(data.players);
@@ -723,6 +753,7 @@ export function useGameSocket(): UseGameSocketReturn {
       if (levelUpTimerRef.current) clearTimeout(levelUpTimerRef.current);
       if (bossDialogueTimerRef.current) clearTimeout(bossDialogueTimerRef.current);
       if (damageCleanupRef.current) clearInterval(damageCleanupRef.current);
+      hudTimerRef.current?.();
     };
   }, []);
 

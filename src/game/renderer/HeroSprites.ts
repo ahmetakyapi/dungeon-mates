@@ -255,21 +255,40 @@ function poseFor(view: HeroView, action: HeroAction, phase: number, flash: boole
 // ---------- Pişirme ----------
 
 /** Pişirmede yeniden kullanılan geçici tuvaller (oyun döngüsünde dokunulmaz). */
-let scrFig: HTMLCanvasElement | null = null;
-let scrOut: HTMLCanvasElement | null = null;
+type ScratchPool = Map<number, HTMLCanvasElement>;
+/**
+ * [bake-pool] (10 Ara 2026, sahibi: "her cihazda … kusursuz takılmadan"): one scratch canvas per size, a few
+ * sizes kept. The game bakes at two densities at once (the frame and the screen-density hero overlay, plus the
+ * HUD portraits): a single scratch was resized on every other bake, and a resized canvas reallocates its
+ * backing on the next draw (~25 ms for one 336-px copy on a throttled phone in the bench).
+ */
+const SCRATCH_SIZES = 4;
+/** Showcase sizes (landing, ≥5× density) are megapixels: only one of them is kept per pool. */
+const SCRATCH_BIG = 420;
+const scrFig: ScratchPool = new Map();
+const scrOut: ScratchPool = new Map();
 /** [perf-trim] Coarse copy the trim box is read from. */
-let scrTrim: HTMLCanvasElement | null = null;
-let scrHalf: HTMLCanvasElement | null = null;
+const scrTrim: ScratchPool = new Map();
+const scrHalf: ScratchPool = new Map();
 const TRIM_STEP = 4;
-let scrTmp: HTMLCanvasElement | null = null;
+const scrTmp: ScratchPool = new Map();
 
-function scratch(c: HTMLCanvasElement | null, size: number, readBack = false): HTMLCanvasElement {
-  const cv = c ?? document.createElement('canvas');
-  if (cv.width !== size || cv.height !== size) { cv.width = size; cv.height = size; }
+function scratch(pool: ScratchPool, size: number): HTMLCanvasElement {
+  let cv = pool.get(size);
+  if (!cv) {
+    if (size > SCRATCH_BIG) pool.forEach((_c, s) => { if (s > SCRATCH_BIG) pool.delete(s); });
+    if (pool.size >= SCRATCH_SIZES) {
+      const oldest = pool.keys().next().value;
+      if (oldest !== undefined) pool.delete(oldest);
+    }
+    cv = document.createElement('canvas');
+    cv.width = size; cv.height = size;
+    pool.set(size, cv);
+  }
   // The bake scratches are CPU-backed: the result is read back (trim →
   // getImageData) on every bake, and mixing GPU and CPU canvases in one bake
   // would stall on a GPU→CPU copy per drawImage.
-  const ctx = cv.getContext('2d', readBack ? { willReadFrequently: true } : undefined);
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
   if (ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, size, size); }
   return cv;
 }
@@ -283,8 +302,8 @@ const ANGLES = 12;
 function rimLight(fig: HTMLCanvasElement, size: number, r: number): void {
   const fctx = fig.getContext('2d');
   if (!fctx) return;
-  scrTmp = scratch(scrTmp, size, true);
-  const t = scrTmp.getContext('2d');
+  const tmp = scratch(scrTmp, size);
+  const t = tmp.getContext('2d');
   if (!t) return;
   const pass = (dx: number, dy: number, color: string, alpha: number): void => {
     t.globalCompositeOperation = 'source-over';
@@ -297,7 +316,7 @@ function rimLight(fig: HTMLCanvasElement, size: number, r: number): void {
     t.fillRect(0, 0, size, size);
     fctx.globalCompositeOperation = 'source-atop';
     fctx.globalAlpha = alpha;
-    fctx.drawImage(scrTmp as HTMLCanvasElement, 0, 0);
+    fctx.drawImage(tmp, 0, 0);
     fctx.globalAlpha = 1;
   };
   // Yumuşak ılık tepe ışığı (meşale yukarıda) ve sağ kenarda soluk serin karşı ışık.
@@ -344,10 +363,10 @@ function bakeFigure(cls: PlayerClass, kind: WeaponKind, facing: Direction, actio
   const size = Math.ceil(HERO_CELL * k);
   const view: HeroView = facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side';
   const flip = facing === 'left';
-  scrFig = scratch(scrFig, size, true);
-  scrOut = scratch(scrOut, size, true);
-  const fig = scrFig.getContext('2d');
-  const out = scrOut.getContext('2d');
+  const figC = scratch(scrFig, size);
+  const outC = scratch(scrOut, size);
+  const fig = figC.getContext('2d');
+  const out = outC.getContext('2d');
   if (!fig || !out) return { canvas: document.createElement('canvas'), x: 0, y: 0, w: 0, h: 0, k };
 
   const fk = poseFor(view, action, phase, flash, trail);
@@ -369,8 +388,8 @@ function bakeFigure(cls: PlayerClass, kind: WeaponKind, facing: Direction, actio
 
   // Dış kontur iç çizgilerden kalın (ChibiHero LW 1.25 tb).
   const lineR = Math.max(1, 2.1 * DU * k);
-  rimLight(scrFig, size, Math.max(0.75, 1.5 * DU * k));
-  outline(scrFig, scrOut, size, lineR);
+  rimLight(figC, size, Math.max(0.75, 1.5 * DU * k));
+  outline(figC, outC, size, lineR);
 
   if (fk === 'figure' && (POSE.act === 2 || POSE.act === 4 || (POSE.act === ACT_CHEER && POSE.pulse >= 2))) {
     designTransform(out, k, flip);
@@ -387,7 +406,7 @@ function bakeFigure(cls: PlayerClass, kind: WeaponKind, facing: Direction, actio
     out.fillRect(0, 0, size, size);
     out.globalCompositeOperation = 'source-over';
   }
-  return trim(scrOut, size, k);
+  return trim(outC, size, k);
 }
 
 /** Boş kenarları atar; kare yalnız figürün kapladığı kutu kadar bellek tutar. */
@@ -406,15 +425,15 @@ function trim(src: HTMLCanvasElement, size: number, k: number): HeroFrame {
   // the middle of each 4×4 block and could skip a thin blade).
   const hs = Math.max(1, Math.ceil(size / 2));
   const cs = Math.max(1, Math.ceil(size / TRIM_STEP));
-  scrHalf = scratch(scrHalf, hs, true);
-  scrTrim = scratch(scrTrim, cs, true);
-  const hctx = scrHalf.getContext('2d');
-  const tctx = scrTrim.getContext('2d');
+  const half = scratch(scrHalf, hs);
+  const coarse = scratch(scrTrim, cs);
+  const hctx = half.getContext('2d');
+  const tctx = coarse.getContext('2d');
   if (!tctx || !hctx) return empty();
   hctx.imageSmoothingEnabled = true;
   hctx.drawImage(src, 0, 0, hs * 2, hs * 2, 0, 0, hs, hs);
   tctx.imageSmoothingEnabled = true;
-  tctx.drawImage(scrHalf, 0, 0, cs * 2, cs * 2, 0, 0, cs, cs);
+  tctx.drawImage(half, 0, 0, cs * 2, cs * 2, 0, 0, cs, cs);
   const data = tctx.getImageData(0, 0, cs, cs).data;
   let x0 = cs, y0 = cs, x1 = -1, y1 = -1;
   for (let y = 0; y < cs; y++) {
@@ -456,8 +475,8 @@ const FACING_INDEX: Readonly<Record<Direction, number>> = { down: 0, up: 1, righ
  * karelerine yeter. Büyük vitrin boyları (landing): kare başına ~0,5 M piksel;
  * 8 M piksel tek kahramanın yürüme + saldırı döngüsünü tutar.
  */
-/** `?perf=1` aid: bakes so far (the bench reads it through `__dmPerf`). */
-export const heroBakeStats = { bakes: 0, lastDi: 0, small: (): number => SMALL.px, smallN: (): number => SMALL.map.size };
+/** `?perf=1` aid: bakes so far (the bench reads it through `__dmPerf`); `sync` = bakes inside a frame with a budget set, `lastSync` its packed pose. */
+export const heroBakeStats = { bakes: 0, lastDi: 0, sync: 0, lastSync: 0, small: (): number => SMALL.px, smallN: (): number => SMALL.map.size };
 
 type Lru = { map: Map<number, HeroFrame>; px: number; budget: number };
 const SMALL: Lru = { map: new Map(), px: 0, budget: 9_000_000 };
@@ -552,7 +571,7 @@ export function getHeroFrame(
   // a fight starts, the density changes or four heroes appear at once).
   if (bakeDeadline > 0) {
     const now = performance.now();
-    if (now > bakeDeadline && now - bakeDeadline < 250) {
+    if (now >= bakeDeadline && now - bakeDeadline < STALE_FRAME_MS) {
       const stand = fallbackFrame(lru, wi, fi, action, ph, flash, di, sk);
       if (stand) {
         standIn = true;
@@ -568,6 +587,7 @@ export function getHeroFrame(
   f = bake(cls, def.kind, facing, action, ph, flash, dens, sk, tr);
   heroBakeStats.bakes++;
   heroBakeStats.lastDi = di;
+  if (bakeDeadline > 0) { heroBakeStats.sync++; heroBakeStats.lastSync = ((action * 8 + ph) * 16 + di) * 2 + (flash ? 1 : 0); }
   pendingBakes.delete(key);
   store(lru, key, f);
   // Oyun boylarında: bu kahramanın sık kullanılan karelerini boşta pişir,
@@ -579,6 +599,12 @@ export function getHeroFrame(
 // ---------- Kare başına pişirme bütçesi ----------
 
 let bakeDeadline = 0;
+/**
+ * A deadline older than this belongs to a game that is gone (landing, portraits bake freely). [bake-lean]
+ * (10 Ara 2026) It was 250 ms: a slow phone's long frame passed it mid-frame, and from then on every miss
+ * of that frame baked synchronously, making the long frame longer still.
+ */
+const STALE_FRAME_MS = 2000;
 const pendingBakes = new Set<number>();
 
 /**
@@ -605,6 +631,13 @@ function fallbackFrame(lru: Lru, wi: number, fi: number, action: number, ph: num
     const hit = SMALL.map.get(keyOf(wi, fi, action, ph, f, d, sk)) ?? SMALL.map.get(keyOf(wi, fi, HERO_ACTION.idle, 0, 0, d, sk));
     if (hit) return hit;
   }
+  // [bake-lean] Still nothing (a hero turning to a side not baked yet): any side's standing frame for a
+  // moment beats a whole-frame bake on a slow phone; the real one bakes in the next idle slot.
+  for (let side = 0; side < 4; side++) {
+    if (side === fi) continue;
+    const any = lru.map.get(keyOf(wi, side, HERO_ACTION.idle, 0, 0, di, sk));
+    if (any) return any;
+  }
   return null;
 }
 
@@ -615,6 +648,16 @@ const WARM_FACINGS: readonly Direction[] = ['down', 'right', 'left', 'up'];
 const warmed = new Set<number>();
 const warmQueue: WarmTask[] = [];
 let warmScheduled = false;
+/**
+ * [bake-lean] (10 Ara 2026) The renderer sets this on the low tier: a device that has no idle time
+ * does not bake the optional extras (run buckets, level-up / revive / cheer) ahead of use, and the
+ * common frames are forced through a long idle timeout only every few seconds. On a throttled phone
+ * four heroes' warm-up (~460 bakes) used to force one bake every 1.5 s for minutes, each a dropped frame.
+ */
+let warmLean = false;
+export function setHeroWarmLean(on: boolean): void {
+  warmLean = on;
+}
 
 type IdleWindow = Window & { requestIdleCallback?: (cb: (d: { timeRemaining(): number; didTimeout: boolean }) => void, o?: { timeout: number }) => number };
 
@@ -629,7 +672,7 @@ function warmStep(deadline?: { timeRemaining(): number; didTimeout?: boolean }):
     const t = warmQueue.shift() as WarmTask;
     // Optional extras (run buckets, rare poses) never push common frames out of
     // the cache: skipped once it is mostly full; they then bake on first use.
-    if (t.opt && SMALL.px > SMALL.budget * 0.7) continue;
+    if (t.opt && (warmLean || SMALL.px > SMALL.budget * 0.7)) continue;
     // Outside the game's frame: the budget does not apply here.
     const saved = bakeDeadline;
     bakeDeadline = 0;
@@ -640,11 +683,20 @@ function warmStep(deadline?: { timeRemaining(): number; didTimeout?: boolean }):
   if (warmQueue.length > 0) scheduleWarm();
 }
 
+/**
+ * A stand-in waiting for its real frame forces the next idle bake soon (200 ms); on the low tier only every
+ * second ([bake-lean]: at 6× CPU each forced bake is a ~60-100 ms frame, and stand-ins kept ~3 a second coming).
+ */
+function warmTimeout(): number {
+  if (pendingBakes.size > 0) return warmLean ? 1000 : 200;
+  return warmLean ? 5000 : 1500;
+}
+
 function scheduleWarm(): void {
   if (warmScheduled || typeof window === 'undefined') return;
   warmScheduled = true;
   const w = window as IdleWindow;
-  if (w.requestIdleCallback) w.requestIdleCallback(warmStep, { timeout: pendingBakes.size > 0 ? 200 : 1500 });
+  if (w.requestIdleCallback) w.requestIdleCallback(warmStep, { timeout: warmTimeout() });
   else window.setTimeout(() => warmStep(), 50);
 }
 
@@ -655,6 +707,8 @@ function warmUp(cls: PlayerClass, weapon: string, groupKey: number, k: number, s
   // Order = likelihood of being needed: standing, walking, the first swing, then
   // the reactive poses (hurt, stop settle), the run / start-burst walk buckets,
   // and last the rare poses (level up, revive, cheer) so their first use never pops.
+  // [bake-lean] First one standing frame per side: every later miss then has a stand-in.
+  for (const facing of WARM_FACINGS) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.idle, phase: 0, k, skin });
   for (const facing of WARM_FACINGS) {
     for (let ph = 0; ph < 5; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.idle, phase: ph, k, skin });
     for (let ph = 0; ph < HERO_WALK_FRAMES; ph++) warmQueue.push({ cls, weapon, facing, action: HERO_ACTION.walk, phase: ph, k, skin });

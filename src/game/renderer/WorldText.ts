@@ -94,7 +94,8 @@ function starBurst(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: num
 }
 /** [font-cache] Reference size the number kinds are set in; the transform scales them to their px. */
 const REF_PX = 48;
-const SUB_REF_PX = Math.round(REF_PX * 0.55);
+/** The chain tag's size against the number's (it was drawn in a 26-px reference font). */
+const SUB_SCALE = Math.round(REF_PX * 0.55) / REF_PX;
 
 export class WorldText {
   private n = 0;
@@ -269,19 +270,21 @@ export class WorldText {
     return f;
   }
 
-  /** Width of `s` at `px`, measured once per string at 100 px. */
+  /**
+   * Width of `s` at `px`, measured once per string at the reference size. [font-ref] (10 Ara 2026) In the
+   * draw font itself (REF_PX, the weight of its kind): a new number no longer swaps the font to 100 px and
+   * back; the four number kinds share one font string, so a frame of fresh numbers parses it once.
+   */
   private width(ctx: CanvasRenderingContext2D, kind: number, s: string, px: number): number {
     const cache = this.widths[kind];
     let w = cache.get(s);
     if (w === undefined) {
       if (cache.size > 400) cache.clear();
-      const prev = this.curFont;
-      this.setFont(ctx, this.font(kind, 100));
+      this.setFont(ctx, this.font(kind, REF_PX));
       w = ctx.measureText(s).width;
-      if (prev) this.setFont(ctx, prev);
       cache.set(s, w);
     }
-    return (w * px) / 100;
+    return (w * px) / REF_PX;
   }
 
   /**
@@ -374,14 +377,15 @@ export class WorldText {
           ctx.fillText(text, 0, 0);
           const sub = this.sub[i];
           if (sub) {
-            // Chain tag ("x3") beside the number, smaller, in the Hits face.
-            this.setFont(ctx, this.font(TextKind.Hits, SUB_REF_PX));
-            const sx = w * inv + REF_PX * 0.18;
-            const sy = -REF_PX * 0.18;
-            ctx.lineWidth = Math.max(2, px * 0.55 * 0.22) * inv;
-            ctx.strokeText(sub, sx, sy);
+            // Chain tag ("x3") beside the number, smaller, in the Hits face. [font-ref] The same
+            // reference font (Hits has the numbers' weight), scaled down: no font swap per number.
+            const ks = k * SUB_SCALE;
+            ctx.setTransform(ks, 0, 0, ks, x0 + w + REF_PX * 0.18 * k, y0 - REF_PX * 0.18 * k);
+            this.setFont(ctx, this.font(TextKind.Hits, REF_PX));
+            ctx.lineWidth = Math.max(2, px * 0.55 * 0.22) / ks;
+            ctx.strokeText(sub, 0, 0);
             ctx.fillStyle = CHAIN_TONE;
-            ctx.fillText(sub, sx, sy);
+            ctx.fillText(sub, 0, 0);
           }
           ctx.setTransform(1, 0, 0, 1, 0, 0);
         }

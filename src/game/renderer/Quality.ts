@@ -66,6 +66,16 @@ export function estimateTier(isMobile: boolean): QualityTier {
 const WINDOW_MS = 1000;
 const SETTLE_MS = 1500;
 const HITCH_MS = 250;
+/**
+ * [slow-device] (10 Ara 2026, sahibi: "her cihazda çalışabilir ve kusursuz takılmadan olmalı") A gap over
+ * HITCH_MS is a one-off (GC, bake, tab switch) only while it stands alone: this many in a row are the
+ * device's frame rate (six was tried: the slow phone then adapted seconds later, mid-fight). A 4-8 fps phone used
+ * to have every frame thrown away as a hitch, so the governor never saw a window and the tier never moved.
+ */
+const HITCH_RUN = 3;
+/** At a few frames a second a window closes on time even with fewer than ten frames. */
+const SLOW_WINDOW_MS = 2000;
+const SLOW_WINDOW_FRAMES = 3;
 const FAIL_WINDOW_MS = 15000;
 const BASE_UP_WINDOWS = 5;
 /** A failed upgrade is forgotten after this long without a new failure. */
@@ -95,6 +105,7 @@ export class QualityGovernor {
   private expectedSum = 0;
   private badWindows = 0;
   private goodWindows = 0;
+  private hitchRun = 0;
   private settleUntil = 0;
   private upgradedAt = -1e9;
   private upgradedTo: QualityTier | null = null;
@@ -123,6 +134,7 @@ export class QualityGovernor {
     this.badWindows = 0;
     this.goodWindows = 0;
     this.winStart = 0;
+    this.hitchRun = 0;
   }
 
   /**
@@ -138,13 +150,16 @@ export class QualityGovernor {
       this.frames = 0; this.late = 0; this.gapSum = 0; this.costSum = 0; this.expectedSum = 0;
       return null;
     }
-    if (gapMs > HITCH_MS) return null;
+    if (gapMs > HITCH_MS) {
+      if (++this.hitchRun < HITCH_RUN) return null;
+    } else this.hitchRun = 0;
     this.frames++;
     this.gapSum += gapMs;
     this.costSum += costMs;
     this.expectedSum += expectedMs;
     if (gapMs > expectedMs * 1.6) this.late++;
-    if (now - this.winStart < WINDOW_MS || this.frames < 10) return null;
+    const span = now - this.winStart;
+    if (span < WINDOW_MS || (this.frames < 10 && (span < SLOW_WINDOW_MS || this.frames < SLOW_WINDOW_FRAMES))) return null;
 
     const avgGap = this.gapSum / this.frames;
     const avgCost = this.costSum / this.frames;

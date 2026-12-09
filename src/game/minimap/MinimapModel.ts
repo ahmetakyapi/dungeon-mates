@@ -6,6 +6,7 @@ import {
 } from './sight';
 import { drawBadge, iconColor, roomMark, shade } from './icons';
 import { uiFont } from '../uiFont';
+import { perfTier } from '../perfTier';
 import { GUIDE_BOSS, GUIDE_NONE, GUIDE_ROOM, GUIDE_STAIRS, guideEnabled, guideState } from '../guide-state';
 
 /**
@@ -39,6 +40,8 @@ const TILE_CODE: Record<TileType, number> = {
 const MAX_ROOMS = 64;
 const MAX_FRONTIER = 256;
 const MAX_FEATURES = 48;
+/** [lean-hud] Low tier: the static layer takes newly seen ground at most this often. */
+const LEAN_LAYER_MS = 400;
 
 /** [hud-art] Warm ink-dark parchment under the map (was a cold near-black). */
 const BG = '#17120d';
@@ -918,6 +921,7 @@ export class MinimapView {
   private sightImage: ImageData | null = null;
   private sightVersion = -1;
   private layerVersion = -1;
+  private layerAt = 0;
   private layerScale = 0;
   private layerSafe = false;
   private lastSig = -1;
@@ -1078,39 +1082,43 @@ export class MinimapView {
     this.lastS = S;
 
     if (this.layerVersion !== model.version || this.layerScale !== S || this.layerSafe !== colorSafe) {
-      if (this.layer.width !== lw || this.layer.height !== lh) { this.layer.width = lw; this.layer.height = lh; }
-      model.renderLayer(lctx, S, dpr, state, colorSafe);
-      this.layerVersion = model.version;
-      this.layerScale = S;
-      this.layerSafe = colorSafe;
+      // [lean-hud] Low tier: newly seen ground joins the static layer at most every LEAN_LAYER_MS
+      // (the team exploring bumped the version several times a second, each a full layer render).
+      const now = performance.now();
+      const onlySeen = this.layerVersion >= 0 && this.layerScale === S && this.layerSafe === colorSafe && this.layer.width === lw && this.layer.height === lh;
+      if (onlySeen && perfTier.low && now - this.layerAt < LEAN_LAYER_MS) {
+        this.lastSig = -1; // try again on the next pass
+      } else {
+        if (this.layer.width !== lw || this.layer.height !== lh) { this.layer.width = lw; this.layer.height = lh; }
+        model.renderLayer(lctx, S, dpr, state, colorSafe);
+        this.layerStamp++;
+        this.layerVersion = model.version;
+        this.layerScale = S;
+        this.layerSafe = colorSafe;
+        this.layerAt = now;
+      }
     }
     this.updateSight(model);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    // Dark parchment with a warm centre and grain, then fine chart lines on
-    // the tile grid that travel with the map.
-    const paper = this.paperFor(vw, vh, dpr);
-    if (paper) ctx.drawImage(paper, 0, 0);
+    // [lean-hud] (10 Ara 2026) Paper, chart lines and the static layer go into a
+    // window-sized base that is recomposed only when one of them or the origin moves. In a fight the
+    // monsters' dots change every pass while the ground does not: one small copy instead of paper, chart
+    // lines and a full-floor layer copy per pass (~3 ms a pass on a phone-class CPU in the bench).
+    this.composeBase(vw, vh, S, dpr, originX, originY, lw, lh);
+    if (this.base) ctx.drawImage(this.base, 0, 0);
     else { ctx.fillStyle = BG; ctx.fillRect(0, 0, vw, vh); }
-    const grid = this.gridPattern(ctx, S, dpr);
-    if (grid) {
-      const period = this.gridStep;
-      ctx.save();
-      ctx.translate(((originX % period) + period) % period - period, ((originY % period) + period) % period - period);
-      ctx.fillStyle = grid;
-      ctx.fillRect(0, 0, vw + period * 2, vh + period * 2);
-      ctx.restore();
-    }
-    ctx.drawImage(this.layer, originX, originY);
 
-    // What the party sees right now: a soft warm wash over the layer.
-    if (this.sctx) {
+    // What the party sees right now: a soft warm wash over the layer (only its part inside the window).
+    const sx = Math.max(0, -originX), sy = Math.max(0, -originY);
+    const sw = Math.min(lw, vw - originX) - sx, sh = Math.min(lh, vh - originY) - sy;
+    if (this.sctx && sw > 0 && sh > 0) {
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.globalAlpha = 0.16;
-      ctx.drawImage(this.sight, originX, originY, lw, lh);
+      ctx.drawImage(this.sight, sx / S, sy / S, sw / S, sh / S, originX + sx, originY + sy, sw, sh);
       ctx.restore();
     }
 
@@ -1558,6 +1566,47 @@ export class MinimapView {
   }
 
   /** Light the tiles in sight on a one-pixel-per-tile canvas (scaled up smooth when drawn). */
+  /** [lean-hud] Window-sized ground: paper, chart lines and the floor layer (see draw). */
+  private base: HTMLCanvasElement | null = null;
+  private bctx: CanvasRenderingContext2D | null = null;
+  private layerStamp = 0;
+  private baseOX = Number.NaN;
+  private baseOY = 0;
+  private baseS = 0;
+  private baseStamp = -1;
+  private composeBase(vw: number, vh: number, S: number, dpr: number, originX: number, originY: number, lw: number, lh: number): void {
+    if (!this.base) {
+      this.base = document.createElement('canvas');
+      this.bctx = this.base.getContext('2d');
+    }
+    const b = this.bctx;
+    if (!b) return;
+    if (this.base.width !== vw || this.base.height !== vh) { this.base.width = vw; this.base.height = vh; this.baseStamp = -1; }
+    if (this.baseOX === originX && this.baseOY === originY && this.baseS === S && this.baseStamp === this.layerStamp) return;
+    this.baseOX = originX; this.baseOY = originY; this.baseS = S; this.baseStamp = this.layerStamp;
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.globalAlpha = 1;
+    // Dark parchment with a warm centre and grain, then fine chart lines on
+    // the tile grid that travel with the map.
+    const paper = this.paperFor(vw, vh, dpr);
+    if (paper) b.drawImage(paper, 0, 0);
+    else { b.fillStyle = BG; b.fillRect(0, 0, vw, vh); }
+    const grid = this.gridPattern(b, S, dpr);
+    if (grid) {
+      const period = this.gridStep;
+      b.save();
+      b.translate(((originX % period) + period) % period - period, ((originY % period) + period) % period - period);
+      b.fillStyle = grid;
+      b.fillRect(0, 0, vw + period * 2, vh + period * 2);
+      b.restore();
+    }
+    // Only the part of the floor layer inside the window.
+    const sx = Math.max(0, -originX), sy = Math.max(0, -originY);
+    const sw = Math.min(lw, vw - originX) - sx, sh = Math.min(lh, vh - originY) - sy;
+    if (sw > 0 && sh > 0) b.drawImage(this.layer, sx, sy, sw, sh, originX + sx, originY + sy, sw, sh);
+
+  }
+
   private updateSight(model: MinimapModel): void {
     const sctx = this.sctx;
     if (!sctx || this.sightVersion === model.visVersion) return;
