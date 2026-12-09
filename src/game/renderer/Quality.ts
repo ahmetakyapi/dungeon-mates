@@ -80,6 +80,12 @@ const SEVERE_GAP = 1.7;
 
 export class QualityGovernor {
   tier: QualityTier;
+  /**
+   * [low-floor] (10 Ara 2026, sahibi: "oyun düşük cihazlarda da akıcı olsun") One step under low: a dense
+   * phone still struggling at the bottom tier draws its frame at 1× instead of 2× (a quarter of the pixels;
+   * the bench showed raster, not script, as the cost there). Cleared again after the calm windows a climb needs.
+   */
+  lowFloor = false;
   private locked = false;
   private winStart = 0;
   private frames = 0;
@@ -108,6 +114,7 @@ export class QualityGovernor {
   lock(tier: QualityTier | null): void {
     this.locked = tier !== null;
     if (tier) this.tier = tier;
+    this.lowFloor = false;
   }
 
   /** The renderer changed tier on its own (manual setting): start fresh. */
@@ -161,6 +168,13 @@ export class QualityGovernor {
     if (bad) {
       this.goodWindows = 0;
       this.badWindows++;
+      if (idx === 0 && !this.lowFloor && (severe || this.badWindows >= 2)) {
+        this.lowFloor = true;
+        this.badWindows = 0;
+        this.settleUntil = now + SETTLE_MS;
+        this.winStart = 0;
+        return null;
+      }
       if (idx > 0 && (severe || this.badWindows >= 2)) {
         if (this.upgradedTo === this.tier && now - this.upgradedAt < FAIL_WINDOW_MS) {
           this.fails[this.tier]++;
@@ -173,9 +187,8 @@ export class QualityGovernor {
       return null;
     }
     this.badWindows = 0;
-    if (idx >= this.ceiling) return null;
-    const next = ORDER[idx + 1];
-    if (this.fails[next] >= 2) return null;
+    if (idx >= this.ceiling && !this.lowFloor) return null;
+    const next = ORDER[Math.min(idx + 1, ORDER.length - 1)];
     // The next tier fills ~2.25× the pixels (density 2 → 3) or turns effects
     // on: only climb with plenty of headroom, measured on the late-frame side
     // as well as on script time.
@@ -186,6 +199,16 @@ export class QualityGovernor {
     const calm = lateShare < 0.04 && avgGap < expected * 1.12 && (avgCost < budget * 0.3 || recovered);
     if (!calm) { this.goodWindows = 0; return null; }
     this.goodWindows++;
+    if (this.lowFloor) {
+      // Climb out of the floor step first, with the same patience as a tier climb.
+      if (this.goodWindows < BASE_UP_WINDOWS) return null;
+      this.lowFloor = false;
+      this.goodWindows = 0;
+      this.settleUntil = now + SETTLE_MS;
+      this.winStart = 0;
+      return null;
+    }
+    if (this.fails[next] >= 2) return null;
     if (this.goodWindows < BASE_UP_WINDOWS * (1 << this.fails[next])) return null;
     this.upgradedAt = now;
     this.upgradedTo = next;

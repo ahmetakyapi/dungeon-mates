@@ -38,6 +38,12 @@ yarışında ikinci renderer ve tam ekran 3× dokunma tuvali DOM'da kalıyordu (
 yöneticisi kare çizildikten sonra karar verir; kademe değişimi kare tuvalini yeniden boyutlar, boyutlanan tuval silinir ve sayfa o kareyi
 boş (siyah) gösteriyordu — tam yükün sıçradığı anda (vuruş, patlama, sandık). Yeni kademe `pendingTier` olarak bekler, bir sonraki
 çizilen karenin başında, çizimden önce uygulanır. Kare tuvalinin boyutu yalnız çizimden önce değişir (`resizeCanvas` de karenin başında).
+**En dip basamak** (`[low-floor]`, 10 Ara 2026, sahibi: "oyun düşük cihazlarda da akıcı olsun"): yoğun ekranlı telefonda düşük
+kademe kareyi 2× çiziyordu (`[crisp-phone]`); en düşük kademede de iki kötü (ya da bir çok kötü) pencere gelirse yönetici
+`lowFloor` açar ve kare 1×e iner (piksel dörtte bir; 6× yavaşlatılmış bench'te maliyetin çoğu betik değil boyama), kademe yükselişi
+kadar sakin pencereden sonra geri döner; kilitli kademede yok. Uygulama da karenin başında, çizimden önce (`appliedLowFloor`).
+Dünya yazıları iki geçişte çizilir (`[font-pass]`: önce etiket plakaları, sonra sayı ve sözler; etiket yazısı da tek referans
+boyda dönüşümle), yazı tipi karede birkaç kez değişir. Denetim `check:camera` → "[low-floor]".
 Ölçüm:
 `npm run build:bench` + `npm run bench` (`?perf=1` → `window.__dmPerf` bölüm süreleri). Kademeyi sabitlemek (geliştirmede ya da
 `?perf=1` ile): konsolda `window.__dmRenderer.lockQuality('low' | 'medium' | 'high')`, otomatiğe dönüş `lockQuality(null)`

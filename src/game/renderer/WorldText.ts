@@ -281,15 +281,20 @@ export class WorldText {
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
-    for (let i = 0; i < n; i++) {
+    // [font-pass] (10 Ara 2026, düşük cihaz: bench boss sahnesinde `setFont` betiğin ~%10'u) Plates first,
+    // numbers and words over them: two passes, so the context font changes a few times a frame instead of
+    // at every tag ↔ number switch. Words already sit above the tags (layout pushes them up).
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) {
       if (this.skip[i]) continue;
       const kind = this.kind[i];
+      const plate = kind === TextKind.Tag || kind === TextKind.Prompt || kind === TextKind.Key;
+      if (plate !== (pass === 0)) continue;
       const px = this.pxOf[i];
       const cx = this.x[i] * kx;
       const cy = this.y[i] * ky + this.dy[i];
       const text = this.text[i];
       ctx.globalAlpha = this.alpha[i];
-      if (kind === TextKind.Tag || kind === TextKind.Prompt || kind === TextKind.Key) this.setFont(ctx, this.font(kind, px));
+      if (kind === TextKind.Prompt || kind === TextKind.Key) this.setFont(ctx, this.font(kind, px));
 
       switch (kind) {
         case TextKind.Tag: this.drawTag(ctx, i, cx, cy, px, dpr); break;
@@ -510,13 +515,19 @@ export class WorldText {
     ctx.fillStyle = PLATE_SHEEN;
     roundRect(ctx, x0 + r * 0.5, y0 + Math.max(1, Math.round(dpr)), total - r, Math.max(1, Math.round(dpr)), 0);
     ctx.fill();
+    // [font-pass] Name and level in one reference font, scaled by the transform (tags come in many sizes).
+    this.setFont(ctx, this.font(TextKind.Tag, REF_PX));
+    let k = px / REF_PX;
+    ctx.setTransform(k, 0, 0, k, x0 + padX, Math.round(cy + px * 0.04));
     ctx.fillStyle = this.color[i];
-    ctx.fillText(text, x0 + padX, Math.round(cy + px * 0.04));
+    ctx.fillText(text, 0, 0);
     if (sub) {
-      this.setFont(ctx, this.font(TextKind.Tag, Math.round(px * 0.86)));
+      k *= 0.86;
+      ctx.setTransform(k, 0, 0, k, x0 + padX + w + gap, Math.round(cy + px * 0.06));
       ctx.fillStyle = local ? SUB_TONE_LOCAL : SUB_TONE;
-      ctx.fillText(sub, x0 + padX + w + gap, Math.round(cy + px * 0.06));
+      ctx.fillText(sub, 0, 0);
     }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   private drawKey(ctx: CanvasRenderingContext2D, key: string, cx: number, cy: number, px: number, dpr: number, accent: string): number {

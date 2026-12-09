@@ -229,6 +229,13 @@ section('Kalite kademesi yük altında iner (Quality.ts)');
   locked.lock('high');
   feed(locked, 40, 4000, 0);
   check('kilitli kademe inmez (bench, duraklatma menüsü)', locked.tier === 'high');
+  // [low-floor] Still struggling at the bottom tier: one more step (1× frame on dense phones), then back.
+  const floor = new QualityGovernor('low');
+  let tf = 0;
+  for (let i = 0; i < 4000 / 30; i++) { tf += 30; floor.sample(4, 30, 16.7, tf); }
+  const dropped = floor.lowFloor && floor.tier === 'low';
+  for (let i = 0; i < 9000 / 16.7; i++) { tf += 16.7; floor.sample(1, 16.7, 16.7, tf); }
+  check('en düşük kademede zorlanınca kare 1×e iner, sakinleşince geri döner [low-floor]', dropped && !floor.lowFloor && floor.tier === 'low', `${dropped} ${floor.lowFloor} ${floor.tier}`);
 }
 
 // [smooth] Snapshot interpolation (renderer/Interp.ts): 20 Hz server steps,

@@ -1393,6 +1393,9 @@ export class GameRenderer {
    * devices — every fill and composite scales with it — so it follows the
    * quality tier, and never exceeds what the screen can actually show.
    */
+  /** [low-floor] The governor's step under low, as applied to the frame size. */
+  private appliedLowFloor = false;
+
   private applyRenderScale(): void {
     // [crisp] (8 Ara 2026, owner: "buğulu gibi, çok daha net görseller"): the frame follows the
     // screen's device pixels, not CSS px. A HiDPI desktop on high draws at 4× (the 3× frame was
@@ -1402,7 +1405,7 @@ export class GameRenderer {
     // [crisp-phone] (8 Ara 2026, owner's phone screenshot: hero and potions sharp, floor, walls and
     // props a soft blur): on a dense screen every tier draws one step finer — a 3-dpr phone on medium
     // stretched the 2× frame ~2.4×, on low the 1× frame ~5×. Medium 3×, low 2× there.
-    const byQuality = this.quality === 'high' ? (hiDpi ? CRISP_SCALE_HIDPI : HD) : this.quality === 'medium' ? (hiDpi ? HD : 2) : (hiDpi ? 2 : 1);
+    const byQuality = this.quality === 'high' ? (hiDpi ? CRISP_SCALE_HIDPI : HD) : this.quality === 'medium' ? (hiDpi ? HD : 2) : (hiDpi && !this.appliedLowFloor ? 2 : 1);
     const byScreen = Math.max(1, Math.ceil(this.canvas.width / this.logicalWidth));
     const scale = Math.max(1, Math.min(byQuality, byScreen, this.isMobile ? HD : CRISP_SCALE_HIDPI));
     if (scale === this.renderScale && this.offscreen.width === this.logicalWidth * scale && this.offscreen.height === this.logicalHeight * scale) return;
@@ -1896,6 +1899,10 @@ export class GameRenderer {
       const tier = this.pendingTier;
       this.pendingTier = null;
       if (tier !== this.quality) this.applyTier(tier);
+    }
+    if (this.governor.lowFloor !== this.appliedLowFloor) { // [low-floor] also before drawing: resizing clears the frame
+      this.appliedLowFloor = this.governor.lowFloor;
+      this.applyRenderScale();
     }
     const dt = this.lastFrameTime === 0 ? 1 / 60 : Math.min((now - this.lastFrameTime) / 1000, 0.1);
     this.lastFrameTime = now;
