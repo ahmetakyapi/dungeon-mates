@@ -231,9 +231,12 @@ export function partyEarlyAttack(floor: number, players: number): number {
  * Oyuncunun gücü 2-4. katlarda (ilk ustalıklar, ilk tılsımlar) sıçrar; boss
  * sürelerine dokunmadan oda zorluğunu kat kat düzgün yükseltmek için burada.
  * 10'dan derin katlar son değeri kullanır. check:power eğriyi denetler.
+ * [mob-tough] (10 Ara 2026, sahibi: "boss olmayan karakterler çok zayıf, biraz daha zorlu olmalı"): can
+ * 1-2. ve 4-5. katta ~%20-30, öteki katlarda ~%5-17 arttı; tek kişi oda kaybı 1-3. katta %6-11 → %10-12,
+ * 8-10. katta %19-24 → %21-24 (bantların üst yarısı). Tek düşmanı öldürme 0,70 → 0,88 sn (1. kat).
  */
 export const MOB_FLOOR_CURVE = {
-  hp: [1, 0.95, 1, 1.12, 1.12, 0.92, 1, 1.06, 1.11, 1.06],
+  hp: [1.25, 1.16, 1.17, 1.31, 1.24, 1.03, 1.17, 1.24, 1.15, 1.15],
   attack: [1.43, 1.12, 1.32, 2.0, 1.71, 1.65, 1.38, 1.62, 1.83, 1.53],
 } as const;
 /**
@@ -249,9 +252,10 @@ export const SOLO_MOB_HP_BY_FLOOR: readonly number[] = [0.7, 0.62, 0.66, 0.7, 0.
  * kişi Normal oda kaybı 1-2. kat %7 → %5-6. Geç katlar check:power'ın büyük örnekleminde
  * (64 kat tohumu × 12 yürüyüş, 8 tohum tabanı) beceri bandının üstündeydi: 9. kat %26-31 → %21-24
  * (0.85), 10. kat %25-26 → %19-24 (0.9); 6. ve 8. kat (0.95) kendinden sonraki kattan sert çıkıyordu.
- * Takım boyları bu tablodan etkilenmez; PARTY_EARLY_ATTACK aynı.
+ * Takım boyları bu tablodan etkilenmez; PARTY_EARLY_ATTACK aynı. [mob-tough] ile can artınca 3. ve 8-10. katın
+ * saldırısı biraz indi (0.9 → 0.8, 0.95/0.85/0.9 → 0.92/0.82/0.88): kayıp bandın içinde kalır, canavar daha dayanıklı.
  */
-export const SOLO_MOB_ATTACK_BY_FLOOR: readonly number[] = [0.95, 0.92, 0.9, 1, 1, 0.95, 1, 0.95, 0.85, 0.9];
+export const SOLO_MOB_ATTACK_BY_FLOOR: readonly number[] = [0.95, 0.92, 0.8, 1, 1, 0.95, 0.96, 0.92, 0.82, 0.88];
 /**
  * Tek kişide boss'un can payı, boss'un çıktığı kata göre (Bekçi katları 2/4/6/9
  * düz pay). Yalnız oyuncunun gücü katlar arasında partiden farklı büyür: 3. katta

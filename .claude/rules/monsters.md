@@ -84,7 +84,8 @@ yerinde durup yiyen cezalanır. **Kâbus'a özgü kural** `deathMark` — **Lane
 açıklama seçicide).
 
 **Kat ve takım eğrisi** (`shared/constants.ts`, `Monster.scaleForFloor/ForSolo/ForPlayerCount`): sıradan canavar
-kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı), her boss'a (Bekçi dahil) `BOSS_FLOOR_HP` + `BOSS_FLOOR_ATTACK`, tek kişide
+kat çarpanı `MOB_FLOOR_CURVE` (can + saldırı; `[mob-tough]`, 10 Ara 2026, sahibi: "boss olmayan karakterler çok zayıf, biraz daha zorlu olmalı":
+can %5-30 arttı, tek kişi oda kaybı bantların üst yarısında — 1-3. kat ~%10-12, 8-10. kat ~%21-24, beş tohum tabanında denendi), her boss'a (Bekçi dahil) `BOSS_FLOOR_HP` + `BOSS_FLOOR_ATTACK`, tek kişide
 `SOLO_MOB_HP_BY_FLOOR` / `SOLO_MOB_ATTACK_BY_FLOOR` (sıradan canavar saldırısı kat başına: 1-3. kat ×0.95-0.9 yeni oyuncu için, 9-10. kat ×0.85-0.9 beceri bandı) / `SOLO_BOSS_HP_BY_FLOOR` / `SOLO_BOSS_ATTACK` (0.44, kat başına ek `SOLO_BOSS_ATTACK_BY_FLOOR` — 5. kat Selvira ×0.6; davranış `SOLO_BOSS_TUNING`, `.claude/rules/bosses.md`), takımda `PARTY_SCALE` × `PARTY_SIZE_WEIGHT` × kat başına
 `PARTY_SCALE_BY_FLOOR` (boss'lar `PARTY_SCALE.bossHp` 0.7 can × `BOSS_PARTY_HP_WEIGHT` — takım boyu × kat başına fazladan oyuncu, 1-2. katta düz n-1, 3. kattan
 gerçek dövüş süresine göre; 4 kişi final 6,8 — 10 Ara 2026, 7,5'te Karanmir 179 sn ile bandın kenarındaydı, şimdi ~155 sn —, saldırı takım boyuna göre `BOSS_PARTY_ATTACK` 2: 0.78 · 3: 0.85 · 4: 1). **Kalabalık takımın ilk
