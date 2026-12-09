@@ -316,7 +316,8 @@ function ClassTile({ cls, index, isSelected, isShown, locked, takenBy, skin, onS
         </span>
       )}
       {takenBy.length > 0 && (
-        <span className="gu-label mt-1 block max-w-full truncate text-[color:var(--gu-dim)]">{takenBy.join(', ')} seçti</span>
+        // [cs-taken] Köşede küçük çip: kartın akışında ek satır masaüstünün sabit kart boyunda kesiliyordu (tam liste üstteki takım çiplerinde).
+        <span className="gu-cs-taken" data-below={isSelected ? '' : undefined}>{takenBy.join(', ')} seçti</span>
       )}
     </button>
   );

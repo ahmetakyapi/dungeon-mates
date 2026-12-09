@@ -224,7 +224,7 @@ sütunu (portre kartın yüksekliğine büyür) ve altında "Hazırım" düğmes
 yan yana, beş güç değeri tek bantta, altı yetenek 2×3 ızgarada. Yetenek satırları panelden kalan yeri paylaşır; sığmayan
 metin satırın sığdığı kadar kırpılır (`useSkillClamp`, `--lines`), kırpılan satır odaklanabilir ve üstüne gelince / odakta
 tamamı komşularının üstünde kartta açılır (`[data-clip]`). Telefonda tek sütun, kaydırılır, düğme altta yapışık (yatayda ince).
-Başka oyuncunun seçtiği kartın altında "Can seçti" yazar (eskiden yalnız ad: bot adı "Can" can değeri gibi okunuyordu). Fare paneli hiç değiştirmez (8 Ara 2026, sahibi: "üstüne gelince karakter değişmesin"; eskiden ~180 ms sonra kartın
+Başka oyuncunun seçtiği kartın sol üst köşesinde küçük çip "Can seçti" (eskiden yalnız ad: bot adı "Can" can değeri gibi okunuyordu; `[cs-taken]`, 10 Ara 2026: kartın altındaki ek satır masaüstünün sabit kart boyunda kesiliyordu). Fare paneli hiç değiştirmez (8 Ara 2026, sahibi: "üstüne gelince karakter değişmesin"; eskiden ~180 ms sonra kartın
 sınıfına geçiyordu): panel tıklanan sınıfı ya da klavye odağını (`:focus-visible`) gösterir. Görünüm seçicide de üstüne gelme
 önizlemesi yok; kilitli görünüm tıklanınca önizlenir. Değişince başlık ve yetenekler ~200 ms solup kayarak gelir, güç çubukları eski değerden yenisine ~320 ms akar
 (azaltılmış harekette ikisi de yok). Başka sınıf önizlenirken fark seçilen sınıfa göre sayının yanında.
@@ -291,6 +291,12 @@ halka, kenar ortalarında perçin, sıcak mürekkep zemini (`MinimapModel.BG` `#
 pirinç plakada (`[map-count]`, 9 Ara 2026: çıplak yazı bir oda mührünün üstüne denk gelebiliyordu). Büyük harita ya da envanter
 açıkken `<html data-dm-window>`: perde kartı ve diğer şerit kartlar (`.st-banner`, z 62 > pencere örtüsü 60) gizlenir (`[map-over]`;
 telefonda büyük haritanın üstüne biniyordu).
+
+**Büyük masaüstü ekranı** (`[hud-scale]`, 10 Ara 2026; sahibi: "masaüstü sürümlerine odaklan"): 1080p ve üstünde HUD küçük kalıyordu.
+Fareli (`hover: hover`) ≥1600×860 ekranda `.gu-hud` `zoom: 1.25`, ≥2300×1250'de 1,5; kart seçimi sahnesi (`.bp-stage`) ve perde/düşüş kartı
+(`.st-banner-card`) 1,2 / 1,4. `zoom` altında `getBoundingClientRect` büyütülmüş kutuyu verir, bant ölçümü değişmez; `vw` kullanan kurallar
+`--hz`'ye böler. Bir pencere (`[role=dialog][aria-modal=true]`: dükkân, duraklatma, kat geçişi, sonuç) açıkken perde/boss düşüş kartı gizlenir
+(`[banner-modal]`, `story-ui.css`; "Dorvan Düştü" kartı açılan dükkânın üstünde soluyordu).
 
 **Tek hız** (`[one-speed]`, 8 Ara 2026; sahibi: "Shift'e gerek kaldı mı", "biraz daha yavaş ve tutarlı"): insan oyuncu için koşu yok
 (Shift ve otomatik koşu kalktı, `InputManager` `sprint` hep false; aksiyon çubuğunda Koş yuvası, menüde Koş satırı ve "Otomatik Koşu"

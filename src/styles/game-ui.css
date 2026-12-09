@@ -409,6 +409,15 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   color: var(--gh-text);
 }
 @media (max-width: 639px), (max-height: 499px) { .gu-hud { --pad: 8px; } }
+/* [hud-scale] Büyük masaüstü ekranda HUD ekranla büyür: px ölçüler 1280×720'ye göre ayarlı, 1920×1080'de çerçeve,
+   boss adı ve çipler köşelerde ufacık kalıyordu. `zoom` ölçüyü de taşır (getBoundingClientRect yakınlaştırılmış
+   kutuyu verir: --hud-tc-end ve kameranın güvenli alanı doğru kalır); vw kullanan kurallar --hz'ye böler. */
+.gu-hud { --hz: 1; }
+@media (min-width: 1600px) and (min-height: 860px) and (hover: hover) { .gu-hud { --hz: 1.25; zoom: 1.25; } }
+@media (min-width: 2300px) and (min-height: 1250px) and (hover: hover) { .gu-hud { --hz: 1.5; zoom: 1.5; } }
+/* HUD dışındaki ortalanmış kartlar da aynı oranda: kart seçimi sahnesi ve hikâye/boss düşüş kartı. */
+@media (min-width: 1600px) and (min-height: 860px) and (hover: hover) { .bp-stage, .st-banner-card { zoom: 1.2; } }
+@media (min-width: 2300px) and (min-height: 1250px) and (hover: hover) { .bp-stage, .st-banner-card { zoom: 1.4; } }
 
 /* ── One HUD chip ──
    Every small pill of the play HUD — floor goal, challenge tracker, team goal,
@@ -430,7 +439,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 /* [boss-fold] Phone: Takım Hedefi in the boss phase, then the Güç Küreleri (HUD.tsx). */
 .gu-hud-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .gu-hud-side:empty { display: none; }
-.gu-hud-tc { position: absolute; left: 50%; top: var(--st); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; width: min(620px, calc(100vw - 2 * 330px)); }
+.gu-hud-tc { position: absolute; left: 50%; top: var(--st); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; width: min(620px, calc(100vw / var(--hz, 1) - 2 * 330px)); }
 .gu-hud-bl { position: absolute; left: var(--sl); bottom: var(--sb); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .gu-hud-bc { position: absolute; left: 50%; bottom: var(--sb); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .gu-hud-br { position: absolute; right: var(--sr); bottom: var(--sb); display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
@@ -822,7 +831,7 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gu-feed { padding: 4px 10px 5px; border-radius: 7px; font: 500 13px/1.25 var(--font-body), system-ui, sans-serif; color: var(--gh-dim); background: rgba(12, 10, 13, 0.62); box-shadow: inset 2px 0 0 0 var(--c, var(--gh-gold)); }
 
 /* Hamleler: Ritim counter, chain pips, Odak (hud/MoveHud.tsx) */
-.gh-moves { position: absolute; right: max(24px, 6vw); top: 38%; z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.gh-moves { position: absolute; right: max(24px, calc(6vw / var(--hz, 1))); top: 38%; z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
 .gh-combo { --combo: #f3e3c3; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 12px; border-radius: 14px;
   background: linear-gradient(100deg, rgba(14, 10, 8, 0.82), rgba(24, 16, 10, 0.72)); transform-origin: right center;
   box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.08), 0 0 0 1px color-mix(in srgb, var(--combo) 45%, transparent), 0 6px 22px rgba(0, 0, 0, 0.45), 0 0 26px color-mix(in srgb, var(--combo) 22%, transparent); }
@@ -1222,6 +1231,12 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
   color: color-mix(in srgb, var(--k) 75%, #f3e6d0); background: color-mix(in srgb, var(--k) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 30%, transparent);
 }
+.gu-cs-taken {
+  position: absolute; left: 6px; top: 6px; max-width: calc(100% - 46px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 2px 8px; border-radius: 99px; font: 600 12.5px/1.3 var(--font-body), sans-serif; color: var(--gu-text, #efe6d6);
+  background: rgba(14, 11, 13, 0.82); box-shadow: inset 0 0 0 1px rgba(239, 230, 214, 0.18);
+}
+.gu-cs-taken[data-below] { top: 40px; }
 .gu-cs-tile .gu-name { transition: color 180ms, text-shadow 180ms; }
 .gu-cs-tile[data-sel] .gu-name { text-shadow: 0 0 18px color-mix(in srgb, var(--k) 55%, transparent); }
 
@@ -1858,7 +1873,7 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
 .gh-downed[data-strip][data-layout='landscape'] { bottom: var(--sb); max-width: calc(100vw - 2 * 170px); }
 /* Upright: under the whole top row (a fixed 150px sat on the boss bar in the boss phase). */
 .gh-downed[data-strip][data-layout='portrait'] { bottom: auto; top: calc(max(var(--hud-band-end, 150px), var(--st) + 150px) + 6px); }
-.gh-downed[data-strip][data-layout='wide'] { bottom: calc(var(--sb) + 8px); max-width: calc(100vw - 2 * 260px); }
+.gh-downed[data-strip][data-layout='wide'] { bottom: calc(var(--sb) + 8px); max-width: calc(100vw / var(--hz, 1) - 2 * 260px); }
 /* Son Direniş (shared/coop.ts LAST_STAND_TUNING): the whole team is down, the run
    waits a few seconds. One HUD chip (danger accent) above the downed card. */
 .gh-downed:has(.gh-stand) { display: flex; flex-direction: column; align-items: center; gap: 6px; }
