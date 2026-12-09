@@ -175,12 +175,13 @@ export function Lobby({
                     </li>
                   );
                 })}
-                {Array.from({ length: emptySeats }, (_, i) => (
-                  <li key={`empty-${i}`} className="gu-slot-row" data-empty="">
+                {/* [lobby-seats] Boş yerler tek satır: üç ayrı 64 px satır 1080p'de "Oyunu Başlat"ı ekranın altına itiyordu. */}
+                {emptySeats > 0 && (
+                  <li className="gu-slot-row" data-empty="">
                     <span className="gu-avatar" style={{ boxShadow: 'none', background: 'transparent' }}><Icon name="plus" size={16} /></span>
-                    <span className="text-[15px]">Boş yer</span>
+                    <span className="text-[15px]">{emptySeats} boş yer · kodu paylaş, arkadaşın katılsın</span>
                   </li>
-                ))}
+                )}
               </ul>
             </Panel>
 

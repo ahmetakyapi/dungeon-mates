@@ -79,11 +79,14 @@ export function ModePicker({ value, canEdit, onChange, compact = false, classNam
               aria-checked={selected}
               disabled={!canEdit || locked}
               title={locked ? 'Karanmir\'i yenince açılır' : undefined}
+              aria-label={locked ? `${def.name}, kilitli: Karanmir'i yenince açılır` : undefined}
               onClick={() => { if (canEdit && !selected && !locked) onChange(id); }}
               className="gu-seg-btn"
-              style={{ ['--c' as string]: def.color, minHeight: compact ? 36 : undefined, opacity: locked ? 0.45 : undefined } as CSSProperties}
+              style={{ ['--c' as string]: def.color, minHeight: compact ? 36 : undefined, opacity: locked ? 0.6 : undefined } as CSSProperties}
             >
-              {def.name}{locked ? ' · Kilitli' : ''}
+              {/* [mode-lock] Kilit yazı değil ikon: "Derin Zindan · Kilitli" masaüstü ızgarasında iki satıra sıkışıyordu (neden title ve aria'da). */}
+              {locked && <Icon name="lock" size={14} className="mr-1 inline-block align-[-2px]" />}
+              {def.name}
             </button>
           );
         })}

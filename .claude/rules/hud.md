@@ -306,6 +306,9 @@ sunucunun koşusunu hâlâ kullanır (`SPRINT_SPEED_MULT`). Haydut 3,0 → 2,7, 
 - **Menü ekranları** (`[menu-vector]`, 10 Ara 2026): ekran kenarı meşaleleri (`fx/ScreenAtmosphere.tsx`) vektör SVG (piksel karelerdi);
   lobi başlığında Mücadeleler ve Keşif Defteri öteki bağlantılarla aynı küçük sessiz düğme (`compact`; büyük ve farklı biçimdeydiler,
   yatay telefonda "Ana Sayfa" tek başına alt satıra düşüyordu); sonuç ekranının alt düğme şeridi içeriği tam örter (`.go-actions`).
+- **Lobi masaüstünde** (10 Ara 2026): boş yerler tek satır ("3 boş yer · kodu paylaş…", `[lobby-seats]`; üç ayrı satır 1080p'de "Oyunu Başlat"ı
+  ekranın altına itiyordu, şimdi 1920×1080 kaydırmasız); kilitli mod (Derin Zindan) ad + kilit ikonu, neden `title`/aria'da (`[mode-lock]`;
+  "· Kilitli" iki satıra sıkışıyordu).
 - Dükkânda Tezgâhı Yenile ve silah kartı fiyatındaki altın simgesi altın renginde (grimsi kalıyordu); kat geçişi filminin
   (`game/cinema/DescentFilm.ts`) duvar meşaleleri saplı, demir kaseli, eğilen iki katlı alevle (düz dikdörtgen + kubbeydi) (10 Ara 2026).
   Dükkân başsız tarayıcıda: rehber rotasını (`__dmRenderer.guide.routeX/Y`, `heroX/Y`) izleyen bir Playwright betiğiyle merdivene yürünür.
