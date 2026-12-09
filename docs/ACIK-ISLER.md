@@ -134,6 +134,13 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
 - **Takla, yetenek ve vuruş animasyonları** (`[roll-anim]`, `[skill-fx]`, `[hit-fx]`): sınıf mührü, dönen top takla, sınıfa özel isabet işareti.
 - **Antrenman ve Düello 1v1/2v2** (`[training]`, `[duel]`): kuklalar, anlık sınıf/seviye/silah/tılsım paneli; raunt, daralan halka, botlar.
 
+## Dalga 22 (10 Ara 2026) — sahibinin oturum listesi
+
+- **Seferine dön** (`[rejoin]`), **sunucudan düşmeme** (`[stable]`), **üyelik ve geçmiş maçlar** (hesap API'leri, `check:account`).
+- **Herkese ayrı sınıf** (`[unique-class]`), seçmeyene rastgele boş sınıf; lobide chibi portre.
+- **Mana zamanla dolar** (`[mana-regen]`: taban + sakinlikte yüzde dolum), **kaldırma H tuşu** (`[revive-key]`: erim 2,6 karo, istem, söner değil yavaşça düşer).
+- **Boss canı** (`[boss-hp-cut]`) kesildi, mana dolumuyla birlikte 3 tohumda bantta yeniden ayarlandı; vuruş işareti (`[hit-fx]`), düello seçici sınıf seçiminde.
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz
@@ -158,3 +165,6 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
       karışım, Şifacı E/C/F mühürleri. Bozuk bulunmadı; başsız tarayıcı ~3 kare/sn yakaladığı için kısa ömürlü işaretlerin akışı (ör. Simyacı
       C mührü, 480 ms) gerçek cihazda bakılmalı. Telefonda arena HUD'u (`[arena-phone]`): kukla tablosu, skor, afiş, seriliş akışı ve düello ruh
       kartı düzeltildi, arenada "Başlangıç" yazısı kalktı.
+- [ ] **Hesap akışı canlı veritabanıyla denenmedi** (`check:account` sahte havuzla geçiyor); Neon'da tablolar ilk istekte kurulur, canlıda kayıt/giriş/profil denenmeli.
+- [ ] Seferine dönüşte perde kartı yeniden çıkıyor (`[rejoin]` bilinen).
+- [ ] Düello ajanının gördükleri: düelloda "Sunak Armağanı" etiketi çıkıyor; kuklalarda hasar sayıları üst üste biniyor; Simyacı F şişesi hâlâ piksel kare.
