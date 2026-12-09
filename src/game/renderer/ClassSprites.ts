@@ -223,14 +223,65 @@ export function drawGroundZone(
   ctx.setLineDash([]);
   ctx.restore();
 
-  // The big flask itself, sitting in the middle and swelling
-  const swell = progress > 0.6 ? 1 : 0;
-  px(ctx, sx - 3 - swell, sy - 3 - swell, 6 + swell * 2, 6 + swell * 2, '#3f6212');
-  px(ctx, sx - 2 - swell, sy - 2 - swell, 4 + swell * 2, 4 + swell * 2, urgent ? '#fef08a' : '#84cc16');
-  px(ctx, sx - 2 - swell, sy - 2 - swell, 2, 1, '#ecfccb');
-  px(ctx, sx - 1, sy - 6 - swell, 2, 3, '#c98a1e');
-  // Fuse spark
-  const spark = frame % 3;
-  px(ctx, sx - 1 + spark, sy - 8 - swell, 1, 1, '#ffffff');
-  px(ctx, sx + (spark === 0 ? 1 : -1), sy - 7 - swell, 1, 1, '#fb923c');
+  // [brew-vector] (10 Ara 2026, sahibi: "kalanları da hallet"): the flask was four pixel squares — a square blob at
+  // every tier. Now a round-bellied glass flask (rim, liquid, highlight), neck, cork and a glowing fuse spark.
+  const swell = progress > 0.6 ? 0.6 + (progress - 0.6) * 1.5 : 0;
+  const br = 3.6 + swell; // belly radius (world px)
+  const by = sy + 0.5;
+  ctx.save();
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = '#000000';
+  ctx.beginPath();
+  ctx.ellipse(sx, by + br + 0.6, br * 0.9, br * 0.32, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  // neck
+  ctx.fillStyle = '#2f4a10';
+  ctx.fillRect(sx - 1.3, by - br - 2.6, 2.6, 3.2);
+  ctx.fillStyle = 'rgba(236, 252, 203, 0.55)';
+  ctx.fillRect(sx - 0.9, by - br - 2.4, 1.8, 2.8);
+  // belly: dark glass rim, then liquid
+  ctx.fillStyle = '#2f4a10';
+  ctx.beginPath();
+  ctx.arc(sx, by, br + 0.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = urgent ? '#fef08a' : '#84cc16';
+  ctx.beginPath();
+  ctx.arc(sx, by, br, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = urgent ? '#fde047' : '#4d7c0f';
+  ctx.beginPath();
+  ctx.arc(sx, by, br, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.fill();
+  // glass highlight
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = '#ecfccb';
+  ctx.beginPath();
+  ctx.ellipse(sx - br * 0.42, by - br * 0.4, br * 0.28, br * 0.16, -0.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  // cork
+  ctx.fillStyle = '#c98a1e';
+  ctx.beginPath();
+  ctx.ellipse(sx, by - br - 2.9, 1.7, 1.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // fuse and its spark (a soft glow, a hot core)
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(sx, by - br - 3.6);
+  ctx.quadraticCurveTo(sx + 1.6, by - br - 4.8, sx + 1, by - br - 6);
+  ctx.stroke();
+  const flick = 0.75 + 0.25 * Math.sin(frame * 0.9);
+  ctx.globalAlpha = 0.5 * flick;
+  ctx.fillStyle = '#fb923c';
+  ctx.beginPath();
+  ctx.arc(sx + 1, by - br - 6.2, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#fff7d6';
+  ctx.beginPath();
+  ctx.arc(sx + 1, by - br - 6.2, 0.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
