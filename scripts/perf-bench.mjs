@@ -25,6 +25,7 @@
 //   --load              first-load run instead of scenes
 //   --shots DIR         screenshot of each scene at the end of its window
 //   --profile DIR       CPU profile of each measured window (.cpuprofile) + top self-time
+//   --flip-floor        toggle the low tier's 1× floor every 2 s in the window; prints the worst frame after each flip (use with --quality low)
 //                       functions printed; with a `DM_SOURCEMAPS=1 npm run build:bench`
 //                       build the names are mapped back to source files
 //
@@ -72,6 +73,7 @@ const REPEAT = Number(opt('repeat', 1));
 const LATENCY = Number(opt('latency', 0));
 const SHOTS = opt('shots', '');
 const PROFILE = opt('profile', '');
+const FLIP_FLOOR = opt('flip-floor', false) === true;
 const OUT = String(opt('out', resolve(tmpdir(), `dm-bench-${Date.now()}.json`)));
 const LOAD = opt('load', false) === true;
 const NO_CLIENT = opt('no-client', false) === true;
@@ -290,7 +292,17 @@ async function measureScene(browser, sceneName, deviceName, throttle, server) {
   }
   counting = true;
   const t0 = Date.now();
-  await sleep(SECONDS * 1000);
+  // [rescale-spread] The low tier's 1× step re-sizes the frame: the frames right after it are the ones that hitch.
+  const flips = [];
+  if (FLIP_FLOOR) {
+    for (let t = 0; t + 2 <= SECONDS; t += 2) {
+      flips.push(await page.evaluate(() => {
+        const g = window.__dmRenderer.governor; g.lowFloor = !g.lowFloor;
+        return window.__dmPerf.renderMs.length;
+      }));
+      await sleep(2000);
+    }
+  } else await sleep(SECONDS * 1000);
   counting = false;
   const wall = (Date.now() - t0) / 1000;
   if (PROFILE) {
@@ -328,11 +340,13 @@ async function measureScene(browser, sceneName, deviceName, throttle, server) {
   await ctx.close();
 
   const rq = quantiles(res.renderMs);
+  const flipWorst = flips.map((i) => r1(Math.max(0, ...res.renderMs.slice(i, i + 12))));
   const gq = quantiles(res.gaps);
   const sec = {};
   for (const [k, v] of Object.entries(res.sections)) sec[k] = r2(v / Math.max(1, res.frames));
   const lt = res.longTasks;
   return {
+    flipWorst,
     scene: sceneName, device: deviceName, throttle, quality: res.quality, canvas: res.canvas, onScreen,
     fps: r1(res.frames / wall),
     renderP50: r2(rq.p50), renderP95: r2(rq.p95), renderP99: r2(rq.p99),
@@ -534,6 +548,7 @@ async function main() {
               + `  lt=${row.longTasks}  ws=${row.wsKBps}KB/s state=${row.stateBytes}B`
               + (row.heroBakes >= 0 ? `  bakes=${row.heroBakes} ${row.heroCache}` : '')
               + (s ? `  tick p50/p95=${s.tickP50}/${s.tickP95}ms mon=${s.monsters}` : '')
+              + (row.flipWorst && row.flipWorst.length ? `  flip worst=${row.flipWorst.join('/')}ms` : '')
               + (row.onScreen === false ? '  [run over or overlay: not a frame-rate sample]' : ''),
             );
           }

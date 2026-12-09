@@ -42,6 +42,11 @@ boş (siyah) gösteriyordu — tam yükün sıçradığı anda (vuruş, patlama,
 kademe kareyi 2× çiziyordu (`[crisp-phone]`); en düşük kademede de iki kötü (ya da bir çok kötü) pencere gelirse yönetici
 `lowFloor` açar ve kare 1×e iner (piksel dörtte bir; 6× yavaşlatılmış bench'te maliyetin çoğu betik değil boyama), kademe yükselişi
 kadar sakin pencereden sonra geri döner; kilitli kademede yok. Uygulama da karenin başında, çizimden önce (`appliedLowFloor`).
+**Ölçek değişimi yayılır** (`[rescale-spread]`, 10 Ara 2026, sahibi: "geçiş takılmasını da düzelt, kareleri yay"): kare ölçeği değişince
+(kademe ya da en dip basamak) `GroundCache` bütün zemin parçalarını silip görünen ekranı tek karede (64 parçaya dek) yeniden pişiriyordu;
+6× yavaşlatılmış Android'de geçiş karesi 250-745 ms. Artık eski parçalar aynı dünya kutusuna gerilerek çizilmeye devam eder, karede bir
+parça yeni ölçekte pişer (`REBAKES_PER_FRAME`); geçişten sonraki en uzun kare 43-130 ms (olağan p99 içinde). Ölçüm
+`npm run bench -- --scenes f1 --devices android --throttle 6 --quality low --flip-floor` (basamağı 2 sn'de bir çevirir, her çevirmeden sonraki en uzun kareyi yazar).
 Dünya yazıları iki geçişte çizilir (`[font-pass]`: önce etiket plakaları, sonra sayı ve sözler; etiket yazısı da tek referans
 boyda dönüşümle), yazı tipi karede birkaç kez değişir. Denetim `check:camera` → "[low-floor]".
 Ölçüm:

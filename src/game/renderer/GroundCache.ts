@@ -23,8 +23,13 @@ const CHUNK_PX = CHUNK_TILES * TILE_SIZE;
 const MAX_CHUNKS = 48;
 /** Bakes allowed per frame once the first screen is up; spreads the cost of walking. */
 const BAKES_PER_FRAME = 3;
+/**
+ * [rescale-spread] (10 Ara 2026, sahibi: "geçiş takılmasını da düzelt, kareleri yay"): chunks re-baked per frame
+ * after a render-scale change. The old chunks stay on screen, stretched to the same world box, until their turn.
+ */
+const REBAKES_PER_FRAME = 1;
 
-type Chunk = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; sig: number; used: number };
+type Chunk = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; sig: number; used: number; scale: number };
 
 /** Tiles the chunk owns outright; everything else is drawn per frame. */
 export function isStaticTile(t: TileType | undefined): boolean {
@@ -62,7 +67,7 @@ export class GroundCache {
   private bakedThisFrame = 0;
   private firstScreen = true;
 
-  /** Drop everything (new floor, new render scale, textures arrived). */
+  /** Drop everything (new floor, textures arrived). A new render scale keeps the old bakes ([rescale-spread]). */
   invalidate(): void {
     for (const c of this.chunks.values()) this.pool.push(c);
     this.chunks.clear();
@@ -80,10 +85,13 @@ export class GroundCache {
     camX: number, camY: number, viewX: number, viewY: number, viewW: number, viewH: number,
     fallback: (tx0: number, ty0: number, tx1: number, ty1: number) => void,
   ): void {
-    if (scale !== this.scale || key !== this.key) {
+    if (key !== this.key) {
       this.invalidate();
       this.scale = scale;
       this.key = key;
+    } else if (scale !== this.scale) {
+      // [rescale-spread] Same ground, new density: keep drawing the old bakes, re-bake a few a frame.
+      this.scale = scale;
     }
     this.frame++;
     this.bakedThisFrame = 0;
@@ -128,6 +136,10 @@ export class GroundCache {
           }
           c = made;
           this.bakedThisFrame++;
+        }
+        else if (c.scale !== this.scale && this.bakedThisFrame < REBAKES_PER_FRAME) {
+          const made = this.bake(tiles, width, height, sprites, decor, cx, cy);
+          if (made) { this.pool.push(c); c = made; this.bakedThisFrame++; }
         }
         c.used = this.frame;
         ctx.drawImage(c.canvas, cx * CHUNK_PX + ox, cy * CHUNK_PX + oy, CHUNK_PX, CHUNK_PX);
@@ -176,7 +188,7 @@ export class GroundCache {
       const canvas = document.createElement('canvas');
       const g = canvas.getContext('2d');
       if (!g) return null;
-      c = { canvas, ctx: g, sig: 0, used: 0 };
+      c = { canvas, ctx: g, sig: 0, used: 0, scale: s };
     }
     if (c.canvas.width !== size) { c.canvas.width = size; c.canvas.height = size; }
     const g = c.ctx;
@@ -216,6 +228,7 @@ export class GroundCache {
     decor.bake(g, wx0, wy0, wx0 + CHUNK_PX, wy0 + CHUNK_PX, tiles);
     g.imageSmoothingEnabled = false;
     c.sig = this.signature(tiles, cx, cy);
+    c.scale = s;
     this.chunks.set(cy * 4096 + cx, c);
     return c;
   }
