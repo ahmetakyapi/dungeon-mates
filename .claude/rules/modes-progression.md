@@ -110,7 +110,8 @@ sıralama ve arşiv yok; istemci meta kaydı, kadim altın, Keşif Defteri ve m�
 kalınca dolar; saniyede hasar, son isabet, zincir, en iyi; durağan / gezen / karşılık veren, zırhlı, üşümüş/yanan/zehirli), tek olay
 `training:action` (`sanitizeTrainingAction`): sınıf, seviye, tılsım ekle/kaldır, silah (başka sınıfınki sınıfı değiştirir), can/mana,
 bekleme, ölümsüzlük, kukla, canavar çağırma, temizleme. Düşen kahraman yerinde kalkar. Arayüz `src/components/game/arena/TrainingHud.tsx`
-(K ya da yan sütundaki düğme; K başka eyleme atanmışsa yalnız düğme). Denetim `check:training`.
+(K ya da yan sütundaki düğme; K başka eyleme atanmışsa yalnız düğme). Denetim `check:training`. Çağrılan canavar kahramanın seviyesine denk katın ölçeğiyle bir kez ölçeklenir (`createScaledMonster(…, floor)`; 10 Ara 2026:
+ikinci `scaleForFloor` canı katlıyor, tek kişi saldırı ölçeğini siliyordu).
 **Düello** (`shared/duel.ts`, `server/DuelDirector.ts`): 1v1 / 2v2, üç raunt alan kazanır; boş yerlere bot, takım seçimi lobide
 (`duel:set_team`, `DuelTeamPicker`). Her kahramanın görünmez, ölmez bir vekil canavarı var: bütün saldırı kodu canavar hedefler, vekile
 düşen hasar `redirect` ile rakip kahramana `damageMult × classTaken[sınıf]` olarak geçer (itme, sersemleme, yanma/zehir de); aynı

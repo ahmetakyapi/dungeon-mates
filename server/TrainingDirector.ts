@@ -20,7 +20,6 @@ import {
   type DungeonRoom, type GameModeId, type MonsterType, type Vec2,
   type DummyBehavior, type DummyElement, type DummyStats, type TrainingAction, type TrainingState,
 } from '../shared/types';
-import { FLOOR_CONFIG } from './dungeon/DungeonGenerator';
 import { buildArenaHall, type ArenaLayout } from './dungeon/Arena';
 
 export type TrainingHost = {
@@ -29,7 +28,8 @@ export type TrainingHost = {
   getMode(): GameModeId;
   getTick(): number;
   getRooms(): DungeonRoom[];
-  spawnMonster(type: MonsterType, pos: Vec2, room: DungeonRoom): Monster;
+  /** `floor`: o katın ölçeğiyle doğar (yoksa odanın katı). */
+  spawnMonster(type: MonsterType, pos: Vec2, room: DungeonRoom, floor?: number): Monster;
   safePoint(room: DungeonRoom, pos: Vec2): Vec2;
   relics: RelicEffects;
   /** Seviyeye çıkar (kart teklifleri sıraya girer). */
@@ -283,11 +283,9 @@ export class TrainingDirector {
         const at = this.host.safePoint(room, {
           x: player.state.position.x + Math.cos(ang) * 6, y: player.state.position.y + Math.sin(ang) * 4,
         });
-        const m = this.host.spawnMonster(a.type, at, room);
-        // Canavar kahramanın seviyesine yakın bir kattan gelir (1. kat 1-2. seviye … 10. kat 15. seviye).
+        // Canavar kahramanın seviyesine yakın bir kattan gelir (1. kat 1-2. seviye … 10. kat 15. seviye); tek ölçek geçişi.
         const floor = Math.max(1, Math.min(10, Math.ceil(player.state.level / 1.5)));
-        const cfg = FLOOR_CONFIG[floor];
-        if (cfg) m.scaleForFloor(cfg.hpMultiplier, cfg.attackMultiplier, floor);
+        const m = this.host.spawnMonster(a.type, at, room, floor);
         this.spawned.add(m.state.id);
         this.host.announce(`${MONSTER_NAMES[a.type].name} çağrıldı`);
         return true;

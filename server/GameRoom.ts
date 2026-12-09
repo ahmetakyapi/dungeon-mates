@@ -812,7 +812,7 @@ export class GameRoom {
       getMode: () => this.mode,
       getTick: () => this.tick,
       getRooms: () => this.rooms,
-      spawnMonster: (type, pos, room) => this.createScaledMonster(type, pos, room),
+      spawnMonster: (type, pos, room, floor) => this.createScaledMonster(type, pos, room, floor),
       safePoint: (room, pos) => this.safePoint(room, pos),
       relics: this.relics,
       grantLevel: (player, level) => this.grantLevel(player, level),
@@ -1343,9 +1343,12 @@ export class GameRoom {
   }
 
   /** Spawn one fully scaled monster into a room and register it. */
-  private createScaledMonster(type: MonsterType, pos: Vec2, room: DungeonRoom): Monster {
+  private createScaledMonster(type: MonsterType, pos: Vec2, room: DungeonRoom, floor?: number): Monster {
     const monster = new Monster(type, pos, room.id);
-    monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
+    // [training] Antrenman çağrısı kahramanın seviyesine denk katı verir; ölçek yine tek geçiş (eskiden iki kez ölçekleniyordu).
+    const cfg = floor ? FLOOR_CONFIG[floor] : null;
+    if (cfg && floor) monster.scaleForFloor(cfg.hpMultiplier, cfg.attackMultiplier, floor);
+    else monster.scaleForFloor(this.monsterHpMult, this.floorAttackMultiplier, this.currentFloor, this.modifierHpMult);
     if (this.isSolo) monster.scaleForSolo();
     monster.scaleForPlayerCount(Math.max(1, Math.min(4, this.playerCount)));
     if (this.hasModifier('haste_monsters')) monster.floorSpeedMultiplier *= MODIFIER_EFFECTS.hasteSpeedMult;

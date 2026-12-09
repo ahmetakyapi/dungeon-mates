@@ -18,7 +18,8 @@ import type { Server, Socket } from 'socket.io';
 import { check, section, finish } from './lib/check';
 import { GameRoom } from '../server/GameRoom';
 import type { Player } from '../server/entities/Player';
-import type { Monster } from '../server/entities/Monster';
+import { Monster as MonsterClass, type Monster } from '../server/entities/Monster';
+import { FLOOR_CONFIG } from '../server/dungeon/DungeonGenerator';
 import type { RelicEffects } from '../server/RelicEffects';
 import {
   TICK_RATE, TRAINING_TUNING, WEAPONS, sanitizeTrainingAction,
@@ -151,6 +152,17 @@ section('Panel');
     `${dummies(room).length}`);
   check('canavar çağrılır', room.handleTrainingAction('h0', { t: 'monster', type: 'goblin' })
     && [...monstersOf(room).values()].some((m) => m.state.type === 'goblin' && m.state.alive) && training(room).monsters === 1);
+  {
+    // [training] Tek ölçek geçişi: çağrılan canavar, kahramanın seviyesine denk katta bir kez ölçeklenmiş eşiyle aynı can.
+    const gob = [...monstersOf(room).values()].find((m) => m.state.type === 'goblin' && m.state.alive) as Monster;
+    const f = Math.max(1, Math.min(10, Math.ceil(p.state.level / 1.5)));
+    const twin = new MonsterClass('goblin', { x: 0, y: 0 }, 0);
+    twin.scaleForFloor(FLOOR_CONFIG[f].hpMultiplier, FLOOR_CONFIG[f].attackMultiplier, f);
+    if (room['isSolo']) twin.scaleForSolo();
+    twin.scaleForPlayerCount(Math.max(1, Math.min(4, room['playerCount'] as number)));
+    check('çağrılan canavar bir kez ölçeklenir', !!gob && gob.state.maxHp === twin.state.maxHp && gob['scaledAttack'] === twin['scaledAttack'],
+      `${gob?.state.maxHp}/${twin.state.maxHp} · ${gob?.['scaledAttack']}/${twin['scaledAttack']}`);
+  }
   check('temizle: kukla ve canavar gider', room.handleTrainingAction('h0', { t: 'clear' })
     && [...monstersOf(room).values()].every((m) => !m.state.alive || false) && dummies(room).length === 0, `${monstersOf(room).size}`);
 }

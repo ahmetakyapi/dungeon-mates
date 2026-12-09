@@ -146,7 +146,11 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
       Bu madde yalnız sahibinin elinde, gerçek cihazda kapanır; emülasyonda ölçülebilen alt maddeler dalga 19'da kapatıldı.
 - [ ] **Düello dengesi insanla**: `DUEL_TUNING.classTaken` yalnız bot-bot maçlarıyla ayarlandı ve aralığı çok açık (Okçu 3,1,
       Büyücü 2,98, Savaşçı 1,71; Haydut 0,38, Simyacı 0,47, Şifacı 0,41). Gerçek oyuncularla yeniden ölçülmeli (`check:duelsim`).
-- [ ] **Düşük cihazlarda akıcılık** (sahibinin isteği, 10 Ara 2026): henüz başlanmadı; kademe bütçeleri, yeni `CastFx`/takla izinin
-      düşük kademe maliyeti, telefonda bench.
-- [ ] Antrenmanda çağrılan canavarın ölçeklemeden iki kez geçip geçmediği doğrulanmadı; düello takım seçici yalnız lobide.
+- [ ] **Düşük cihazlarda akıcılık** (sahibinin isteği, 10 Ara 2026): en dip basamak (`lowFloor`: düşük kademede 2× çizimden 1×'e,
+      `Quality.ts`) ve dünya yazısı tek geçişte yayında; kazanç başsız benchte ölçülemedi (yazılım çizimi baskın), gerçek telefonda bakılmalı.
+- [x] Antrenmanda çağrılan canavar iki kez ölçekleniyordu (can karesi alınıyor, tek kişi/takım saldırı ölçeği siliniyordu); tek geçiş,
+      `check:training` "çağrılan canavar bir kez ölçeklenir".
+- [ ] Düello takım seçici yalnız lobide.
+- [ ] Merdiven ışık sütunu (`[start-goal]`) ekran görüntüsünde görülmedi (başsız betik katı bitiremedi); başlangıç mührü ve hedef satırı
+      masaüstü + telefonda görüldü.
 - [ ] Görüntüde doğrulanmayanlar: sınıf isabet işaretleri (`[hit-fx]`), Simyacı C/F ve Şifacı E/C/F mühürleri, telefonda arena HUD'u.
