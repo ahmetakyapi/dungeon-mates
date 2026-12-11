@@ -9,6 +9,7 @@
     "outDir": "./dist",
     "rootDir": ".",
     "resolveJsonModule": true,
+    "types": ["node"],
     "paths": {
       "@shared/*": ["./shared/*"]
     }

@@ -5,7 +5,7 @@ description: src/app/ altında sayfa, yerleşim, metadata, API rotası ya da src
 
 # Next.js ve React arayüzü
 
-Yığın: Next.js 14 App Router, React 18, Tailwind 3.4 (`dm-*` renkleri), Framer Motion, Lenis yalnız landing'de.
+Yığın: Next.js 16 App Router (Turbopack), React 19, Tailwind 3.4 (`dm-*` renkleri), Framer Motion, Lenis yalnız landing'de.
 Landing dili ve kuralları `.claude/rules/landing.md`, oyun içi HUD `.claude/rules/hud.md` (+ skill `add-hud-element`).
 
 ## Sunucu / istemci sınırı
@@ -16,6 +16,10 @@ Landing dili ve kuralları `.claude/rules/landing.md`, oyun içi HUD `.claude/ru
 - `'use client'` yalnız gereken yaprakta; hook, tarayıcı API'si, Framer Motion, tuval kullanan dosyada şart.
 - `next/router` yok, `next/navigation` (`useRouter`, `useSearchParams`, `usePathname`). `useSearchParams` kullanan bileşen
   `<Suspense>` içinde (aksi hâlde derleme statik üretimde kırılır).
+- Next 16 (11 Aralık 2026, sahibinin isteğiyle 14'ten geçildi): sayfanın `params` / `searchParams` değeri `Promise`,
+  `await` ile okunur (`profile/[id]`, `leaderboard`, `account`, `game`). `revalidateTag` ikinci argüman ister (liderlik
+  `{ expire: 0 }`), `NextRequest.ip` yok (adres `x-forwarded-for` / `x-real-ip` başlığından). `@shared` takma adı
+  tsconfig `paths` + `next.config.js` `turbopack.resolveAlias`; webpack ayarı yok. `next-env.d.ts` Next üretir, repoda tutulmaz.
 - `window`, `localStorage`, `matchMedia` yalnız `useEffect` içinde ya da `typeof window` korumasıyla (hidrasyon farkı olmasın).
 
 ## Veri ve durum

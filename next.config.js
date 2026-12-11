@@ -4,9 +4,12 @@ const nextConfig = {
   // `DM_SOURCEMAPS=1 npm run build:bench` + `npm run bench -- --profile DIR`:
   // the CPU profile names source files instead of minified chunks.
   productionBrowserSourceMaps: process.env.DM_SOURCEMAPS === '1',
-  webpack: (config) => {
-    config.resolve.alias['@shared'] = require('path').resolve(__dirname, 'shared');
-    return config;
+  // Turbopack is the default bundler since Next 16. It also reads tsconfig
+  // `paths`; this alias mirrors `@shared/*` there so both stay in step.
+  turbopack: {
+    resolveAlias: {
+      '@shared/*': './shared/*',
+    },
   },
   // Painted art (public/art) has stable, unhashed names, so Next serves it with
   // `max-age=0` and every visit revalidates ~80 files. A day of freshness plus a

@@ -96,7 +96,7 @@ function StatCell({ label, value, max, color, delta }: { label: string; value: n
  * lifted first, so a taller window gives the lines back. Below lg the CSS
  * clamp does not apply and nothing is marked clipped.
  */
-function useSkillClamp(ref: RefObject<HTMLUListElement>) {
+function useSkillClamp(ref: RefObject<HTMLUListElement | null>) {
   useEffect(() => {
     const list = ref.current;
     if (!list || typeof ResizeObserver === 'undefined') return;

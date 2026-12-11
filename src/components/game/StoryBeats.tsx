@@ -21,7 +21,7 @@ const FALL_MS = 5200;
  * step below the card instead of covering it. [camera-safe] The card also goes to
  * `hudBand.card` (as the coach card does), so the camera eases the local hero below it.
  */
-function useBeatSlot(ref: RefObject<HTMLDivElement>): void {
+function useBeatSlot(ref: RefObject<HTMLDivElement | null>): void {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

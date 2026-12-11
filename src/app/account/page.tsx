@@ -11,14 +11,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-type Props = { searchParams: Record<string, string | string[] | undefined> };
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
 /** /account?mode=signup|login&next=/yol — giriş ve üyelik formu (istemci bileşeni). */
-export default function AccountPage({ searchParams }: Props) {
-  const mode = first(searchParams.mode) === 'signup' ? 'signup' : 'login';
-  const next = safeNextPath(first(searchParams.next));
+export default async function AccountPage({ searchParams }: Props) {
+  const sp = await searchParams;
+  const mode = first(sp.mode) === 'signup' ? 'signup' : 'login';
+  const next = safeNextPath(first(sp.next));
   return (
     <RecordsFrame nav={<RecordsLinks wrapClassName="rec-links rec-links--nav" account={false} />}>
       <AccountPanel initialMode={mode} next={next} />

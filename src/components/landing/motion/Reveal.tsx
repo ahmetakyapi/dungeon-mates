@@ -142,7 +142,7 @@ const PIN_OFFSET: SceneOffset = ['start start', 'end end'];
  * One scroll listener per scene; every beat inside it is a transform of this
  * one value, never a scroll listener of its own.
  */
-export function useScene(ref: RefObject<HTMLElement>, offset: SceneOffset = PIN_OFFSET): MotionValue<number> {
+export function useScene(ref: RefObject<HTMLElement | null>, offset: SceneOffset = PIN_OFFSET): MotionValue<number> {
   // Raw progress: Lenis already turns wheel notches into a glide, and touch
   // scrolling is smooth on its own, so a spring here would only add lag.
   const { scrollYProgress } = useScroll({ target: ref, offset });
@@ -158,7 +158,7 @@ export function useScene(ref: RefObject<HTMLElement>, offset: SceneOffset = PIN_
  * a short distance: it finishes the reader's own move rather than taking
  * over.
  */
-export function useSettle(ref: RefObject<HTMLElement>, p: MotionValue<number>, windows: ReadonlyArray<readonly [number, number]>) {
+export function useSettle(ref: RefObject<HTMLElement | null>, p: MotionValue<number>, windows: ReadonlyArray<readonly [number, number]>) {
   const reduce = useReducedMotionSafe();
   useEffect(() => {
     if (reduce || windows.length === 0) return;

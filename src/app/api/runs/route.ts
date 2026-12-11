@@ -74,7 +74,7 @@ async function fetchSummary(runId: string): Promise<{ summary?: RunSummary; stat
 }
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.ip || 'local';
+  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || 'local';
   if (limited(ip)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
 
   let body: unknown;
@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
   if (result.status === 'rejected') {
     return NextResponse.json({ status: 'rejected', reason: result.reason }, { status: 200 });
   }
-  if (result.status === 'stored') revalidateTag(LEADERBOARD_TAG);
+  if (result.status === 'stored') revalidateTag(LEADERBOARD_TAG, { expire: 0 });
 
   let rank = null;
   if (isProfileId(profileId) && summary.players.some((p) => p.profileId === profileId)) {
@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.ip || 'local';
+  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || 'local';
   if (limited(`h:${ip}`)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
   const profileId = req.nextUrl.searchParams.get('profile');
   const offset = Number(req.nextUrl.searchParams.get('offset') ?? 0);
