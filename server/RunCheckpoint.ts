@@ -23,6 +23,9 @@ function sigMatches(blob: string, sig: string): boolean {
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
+/** [guard] Nesnenin prototipine ya da kurucusuna dokunan anahtarlar: kayıttan hiç okunmaz. */
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /** Kahramanın sunucu nesnesinden kayda girmeyecek, tick içi geçici alanlar. */
 const TRANSIENT = new Set(['moveEvents', 'extraProjectiles', 'attackBufferAim', 'aimDist']);
 
@@ -39,11 +42,16 @@ export function heroFromJson(id: string, name: string, data: unknown): Player | 
   const fresh = player.state;
   const saved = (data as { state: Record<string, unknown> }).state;
   // Bilinmeyen alan eklenmez: yalnız kurucunun tanıdığı anahtarlar kayıttan okunur.
+  // [guard] Kayıt imzasız da gelebilir (istemcinin elinde): `__proto__` anahtarı nesnenin prototipini,
+  // bir yöntem adı ("processInput") yöntemi ezebiliyordu. Prototip anahtarları ve yöntem adları atlanır.
+  const own = player as unknown as Record<string, unknown>;
   for (const k of Object.keys(data as object)) {
-    if (k === 'state' || TRANSIENT.has(k) || !(k in player)) continue;
-    (player as unknown as Record<string, unknown>)[k] = (data as Record<string, unknown>)[k];
+    if (k === 'state' || TRANSIENT.has(k) || UNSAFE_KEYS.has(k) || !(k in player) || typeof own[k] === 'function') continue;
+    own[k] = (data as Record<string, unknown>)[k];
   }
-  Object.assign(fresh, saved);
+  const clean: Record<string, unknown> = {};
+  for (const k of Object.keys(saved)) if (!UNSAFE_KEYS.has(k)) clean[k] = saved[k];
+  Object.assign(fresh, clean);
   fresh.id = id;
   fresh.name = name;
   player.away = false;

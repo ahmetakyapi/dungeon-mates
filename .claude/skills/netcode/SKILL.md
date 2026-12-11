@@ -25,14 +25,20 @@ Takım etkileşimi tek olaydan geçer: `coop:action` (`ping` · `emote` · `roll
 2. Sunucu `server/index.ts` — hız sınırı, oda, yükü **doğrula**, sonra odaya devret:
 
 ```ts
-socket.on('player:pick_path', (data) => {
+socket.on('player:pick_path', guard('player:pick_path', (data) => {
   if (!checkRateLimit(socket.id)) return;
   if (!currentRoomCode) return;
   const room = rooms.get(currentRoomCode);
   if (!room) return;
-  room.handlePickPath(socket.id, data?.path);   // unknown kabul eder, içeride doğrular
-});
+  room.handlePickPath(socket.id, asRecord(data).path);   // unknown kabul eder, içeride doğrular
+}));
 ```
+
+   `[guard]` (`server/SocketGuard.ts`, 11 Ara 2026 denetimi): her işleyici `guard(...)` ile sarılır, bir olaydaki hata
+   yalnız günlüğe gider. Yük her zaman güvenilmez: `null`, sayı, dizi, metin gelebilir — parametrede yapı bozma
+   (`({ x }) =>`) yok, `asRecord(data)` kullanılır. Sayı alanı `Number.isFinite` ve aralıkla süzülür (`player:input`
+   → `sanitizeInput`; sayı olmayan `dx` tick'te NaN konum üretip odayı bütün takım için düşürüyordu). Odaya yayılan
+   seli olan olaya genel sınırın üstüne `TokenBucket` (sohbet: 5 mesaj, sonra saniyede bir). Denetim: `npm run check:guard`.
 
 3. `GameRoom.handleX(socketId, raw: unknown)` yükü `shared/` doğrulayıcısıyla süzer (`isGameModeId`, `sanitizeCurses` örnekleri),
    kuralı ilgili director'a verir (`FloorDirector`, `CoopDirector`…). GameRoom'da yalnız kanca.
@@ -62,7 +68,7 @@ Yeni alan eklerken delta boyutunu düşün: karede değişmeyen büyük nesne g�
 ## Doğrula
 
 ```bash
-npm run check -- types lobby frames coopsys
+npm run check -- types lobby frames coopsys guard
 npm run check:live      # kendi sunucusunu :3417'de açar; smoke (oda, sınıf, sefer) + co-op (iki istemci)
 ```
 
