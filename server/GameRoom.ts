@@ -166,7 +166,6 @@ import {
   type RunEventPayload,
   BOSS_WAKE_DEPTH,
   SKILL_GEO,
-  AIM_DIST_MAX,
   CHECKPOINT_MAX_BYTES, CHECKPOINT_VERSION, type CheckpointHero, type RunCheckpoint, // [resume]
 } from '../shared/types';
 import { DOWN_TUNING, objectivesBlockedBy } from '../shared/coop'; // [coop] son nefes, hedef çakışması
@@ -201,6 +200,7 @@ import { CLASS_ORDER } from '../shared/classes'; // [unique-class]
 import { archiveRun, runsAreRanked } from './RunArchive'; // [leaderboard]
 import { heroFromJson, heroToJson, signCheckpoint } from './RunCheckpoint'; // [resume]
 import { isProfileId } from '../shared/leaderboard'; // [leaderboard]
+import { sanitizeInput } from './SocketGuard'; // [guard]
 
 type ReadyState = {
   classSelected: boolean;
@@ -1916,7 +1916,12 @@ export class GameRoom {
     }
   }
 
-  handleInput(socketId: string, input: PlayerInput): void {
+  handleInput(socketId: string, raw: unknown): void {
+    // [guard] The payload is the client's: only known fields, of the right type. A non-number dx
+    // ("abc", {}, missing) became a NaN position in the tick, every tick threw and the room was
+    // torn down for the whole party (server/SocketGuard.ts).
+    const input = sanitizeInput(raw);
+    if (!input) return;
     const existing = this.playerInputs.get(socketId);
     if (existing) {
       // Update continuous values
@@ -1925,16 +1930,12 @@ export class GameRoom {
       existing.sprint = input.sprint;
       existing.toggleMap = input.toggleMap;
       // [predict] Which input this is (validated: a finite integer, else none).
-      existing.seq = typeof input.seq === 'number' && Number.isInteger(input.seq) ? input.seq : undefined;
+      existing.seq = input.seq;
       // Manual aim was sent by the client and dropped here, so every attack and
       // ability silently fell back to auto-target.
-      existing.aimAngle = typeof input.aimAngle === 'number' && Number.isFinite(input.aimAngle)
-        ? input.aimAngle
-        : undefined;
-      // [aim] How far the pointer is (tiles): throws and Işınlanma land there.
-      existing.aimDist = typeof input.aimDist === 'number' && Number.isFinite(input.aimDist)
-        ? Math.max(0, Math.min(AIM_DIST_MAX, input.aimDist))
-        : undefined;
+      existing.aimAngle = input.aimAngle;
+      // [aim] How far the pointer is (tiles): throws and Işınlanma land there (clamped in sanitizeInput).
+      existing.aimDist = input.aimDist;
       // Preserve one-shot flags that haven't been processed yet
       existing.interact = input.interact || existing.interact;
       // Held R drives the revive channel (CoopDirector.updateRevives); it was
@@ -1943,9 +1944,7 @@ export class GameRoom {
       existing.dodge = input.dodge || existing.dodge;
       // Don't overwrite attack/ability — they're set via separate events
     } else {
-      const first = { ...input };
-      if (!(typeof first.seq === 'number' && Number.isInteger(first.seq))) first.seq = undefined;
-      this.playerInputs.set(socketId, first);
+      this.playerInputs.set(socketId, input);
     }
   }
 

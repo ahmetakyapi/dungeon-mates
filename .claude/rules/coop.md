@@ -54,6 +54,12 @@ Başla" ve "Tekrar Oyna" kaydı siler. Kopma penceresinde "Şimdi Bağlan". Dön
 `unhandledRejection` günlüğe yazılır, süreç sürer. İstemci seferde deneme dizisi tükenince 3 sn sonra yenisini başlatır (seferde değilken 10
 denemede durur); seferde 4 dk'da bir `/health` dürtmesi (barındırma boşta sanıp uyutmasın).
 
+**Socket yükü güvenilmez** (`[guard]`, 11 Ara 2026, güvenlik denetimi; `[stable]`'ın devamı): `server/index.ts`'teki her işleyici
+`guard(...)` ile sarılı (hata günlüğe, süreç ve oda sürer), yük `asRecord` ile okunur (`null` yük yapı bozmada patlamaz). `player:input`
+`GameRoom.handleInput` → `sanitizeInput` ile süzülür: eksen sonlu sayı değilse 0, [-1, 1]'e kırpılır, bayraklar yalnız `true` (eskiden
+sayı olmayan `dx` NaN konum üretip her tick'i düşürüyor, oda `recoverRoom` ile bütün takımı atıyordu). Sohbet genel sınırın üstüne soket
+başına jeton kovası (5 mesaj, sonra saniyede bir). İmzasız kat başı kaydında `__proto__` ve yöntem adları kahramana yazılmaz. Denetim `check:guard`.
+
 **Davet bağlantısı** `/game?room=KOD` (isim yok) → `JoinPrompt` isim sorar. Oyuncu adı
 `src/lib/player-name.ts`'te saklanır; solo, "Tekrar Oyna" ve landing formu oradan okur. Landing formundan giren sekme
 oturum bileti taşır (`joinGameUrl` → `hasRoomEntry`): aynı adres isim sormadan katılır (`.claude/rules/landing.md` → Adresler).

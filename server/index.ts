@@ -1,6 +1,6 @@
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-import type { ClientEvents, ServerEvents } from '../shared/types';
+import type { ClientEvents, MetaBonusPayload, ServerEvents } from '../shared/types';
 import { ROOM_CODE_LENGTH, isPlayerClass, isDifficultyId, isBlessingId, isGameModeId, isTitleId, MAX_BOTS, isBotId } from '../shared/types';
 import { GameRoom } from './GameRoom';
 import { StateStream } from './StateStream';
@@ -8,6 +8,7 @@ import { getArchivedRun } from './RunArchive'; // [leaderboard]
 import { isRunId } from '../shared/types'; // [leaderboard]
 import { RESTART_NOTICE_MS } from '../shared/types'; // [resume]
 import { parseCheckpoint } from './RunCheckpoint'; // [resume]
+import { TokenBucket, asRecord, guard } from './SocketGuard'; // [guard]
 
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -83,6 +84,10 @@ function checkRateLimit(socketId: string): boolean {
   return entry.count <= RATE_LIMIT_MAX_EVENTS;
 }
 
+// [guard] Sohbet ayrıca sınırlı: genel sınır saniyede 30 olay, odadaki herkese yayılan mesaj için çok.
+// 5 mesajlık patlama, sonra saniyede bir.
+const chatLimiter = new TokenBucket(5, 1);
+
 // Cleanup stale rate limit entries periodically
 setInterval(() => {
   const now = Date.now();
@@ -117,7 +122,8 @@ io.on('connection', (socket) => {
 
   let currentRoomCode: string | null = null;
 
-  socket.on('room:create', ({ playerName }) => {
+  socket.on('room:create', guard('room:create', (data) => {
+    const { playerName } = asRecord(data);
     if (!checkRateLimit(socket.id)) return;
     const name = sanitizePlayerName(playerName);
     if (!name) {
@@ -147,9 +153,10 @@ io.on('connection', (socket) => {
     });
     room.sendDifficulty(socket);
     console.log(`[Room] ${roomCode} created by ${name}`);
-  });
+  }));
 
-  socket.on('room:create_solo', ({ playerName, bots }) => {
+  socket.on('room:create_solo', guard('room:create_solo', (data) => {
+    const { playerName, bots } = asRecord(data);
     if (!checkRateLimit(socket.id)) return;
     const name = sanitizePlayerName(playerName);
     if (!name) {
@@ -191,9 +198,10 @@ io.on('connection', (socket) => {
     for (let i = 0; i < wanted; i++) room.addBot(socket.id);
 
     console.log(`[Room] ${roomCode} created as SOLO by ${name}`);
-  });
+  }));
 
-  socket.on('room:join', ({ roomCode, playerName }) => {
+  socket.on('room:join', guard('room:join', (data) => {
+    const { roomCode, playerName } = asRecord(data);
     if (!checkRateLimit(socket.id)) return;
     const name = sanitizePlayerName(playerName);
     if (!name) {
@@ -244,11 +252,11 @@ io.on('connection', (socket) => {
     }
 
     console.log(`[Room] ${name} joined ${code}`);
-  });
+  }));
 
   // [resume] Sunucu yeniden başladıktan sonra dönen oyuncu: oda varsa olağan katılma (adıyla kahramanını
   // geri alır), yoksa kat başı kaydından aynı kodla kurulur.
-  socket.on('room:resume', (data) => {
+  socket.on('room:resume', guard('room:resume', (data) => {
     if (!checkRateLimit(socket.id)) return;
     const name = sanitizePlayerName(data?.playerName);
     if (!name || currentRoomCode || !isValidRoomCode(data?.roomCode)) {
@@ -284,9 +292,9 @@ io.on('connection', (socket) => {
     }
     room.sendDifficulty(socket);
     socket.to(code).emit('room:player_joined', { player: room.getAllPlayers()[playerId] });
-  });
+  }));
 
-  socket.on('room:start', () => {
+  socket.on('room:start', guard('room:start', () => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
@@ -294,9 +302,9 @@ io.on('connection', (socket) => {
     if (room.startClassSelect(socket.id)) {
       console.log(`[Room] ${currentRoomCode} moved to class select`);
     }
-  });
+  }));
 
-  socket.on('room:add_bot', (data) => {
+  socket.on('room:add_bot', guard('room:add_bot', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
@@ -306,18 +314,18 @@ io.on('connection', (socket) => {
     if (room.addBot(socket.id, playerClass)) {
       console.log(`[Room] ${currentRoomCode} bot added (${room.getBotCount()})`);
     }
-  });
+  }));
 
-  socket.on('room:remove_bot', (data) => {
+  socket.on('room:remove_bot', guard('room:remove_bot', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     if (typeof data?.botId !== 'string' || data.botId.length > 40 || !isBotId(data.botId)) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.removeBot(socket.id, data.botId);
-  });
+  }));
 
-  socket.on('room:set_difficulty', (data) => {
+  socket.on('room:set_difficulty', guard('room:set_difficulty', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     // Never trust the payload: it must be one of the four known tier ids.
@@ -325,18 +333,18 @@ io.on('connection', (socket) => {
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleSetDifficulty(socket.id, data.difficulty);
-  });
+  }));
 
-  socket.on('room:set_curses', (data) => {
+  socket.on('room:set_curses', guard('room:set_curses', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     // The loadout is sanitised on the way in (shared/curses.ts → sanitizeCurses).
     room.handleSetCurses(socket.id, data?.curses);
-  });
+  }));
 
-  socket.on('room:set_mode', (data) => {
+  socket.on('room:set_mode', guard('room:set_mode', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     // Never trust the payload: it must be one of the known mode ids.
@@ -344,9 +352,9 @@ io.on('connection', (socket) => {
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleSetMode(socket.id, data.mode);
-  });
+  }));
 
-  socket.on('player:set_title', (data) => {
+  socket.on('player:set_title', guard('player:set_title', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     // Cosmetic and client-owned (there are no accounts), but it must be a known id.
@@ -355,90 +363,94 @@ io.on('connection', (socket) => {
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleSetTitle(socket.id, title);
-  });
+  }));
 
-  socket.on('player:select_blessing', (data) => {
+  socket.on('player:select_blessing', guard('player:select_blessing', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     if (!isBlessingId(data?.blessingId)) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleSelectBlessing(socket.id, data.blessingId);
-  });
+  }));
 
-  socket.on('player:class_select', ({ playerClass, meta, cosmetic, profileId }) => {
+  socket.on('player:class_select', guard('player:class_select', (data) => {
+    const { playerClass, meta, cosmetic, profileId } = asRecord(data);
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     if (!isPlayerClass(playerClass)) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
-    room.handleClassSelect(socket.id, playerClass, meta, cosmetic, profileId); // [leaderboard] profileId
-  });
+    // [guard] meta yalnız nesne olarak geçer; alanları handleClassSelect'te kırpılır.
+    const metaBonus = meta !== null && typeof meta === 'object' && !Array.isArray(meta) ? (meta as MetaBonusPayload) : undefined;
+    room.handleClassSelect(socket.id, playerClass, metaBonus, cosmetic, profileId); // [leaderboard] profileId
+  }));
 
-  socket.on('player:ready', () => {
+  socket.on('player:ready', guard('player:ready', () => {
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleReady(socket.id);
-  });
+  }));
 
-  socket.on('state:resync', () => {
+  socket.on('state:resync', guard('state:resync', () => {
     if (!currentRoomCode || !checkRateLimit(socket.id)) return;
     rooms.get(currentRoomCode)?.requestKeyframe(socket.id);
-  });
+  }));
 
-  socket.on('player:input', (data) => {
+  socket.on('player:input', guard('player:input', (data) => {
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleInput(socket.id, data);
-  });
+  }));
 
-  socket.on('player:attack', () => {
+  socket.on('player:attack', guard('player:attack', () => {
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleAttack(socket.id);
-  });
+  }));
 
-  socket.on('player:use_ability', () => {
+  socket.on('player:use_ability', guard('player:use_ability', () => {
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleAbility(socket.id);
-  });
+  }));
 
-  socket.on('player:use_ultimate', () => {
+  socket.on('player:use_ultimate', guard('player:use_ultimate', () => {
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleUltimate(socket.id);
-  });
+  }));
 
-  socket.on('player:use_skill2', () => {
+  socket.on('player:use_skill2', guard('player:use_skill2', () => {
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleSkill2(socket.id);
-  });
+  }));
 
-  socket.on('player:interact', () => {
+  socket.on('player:interact', guard('player:interact', () => {
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleInteract(socket.id);
-  });
+  }));
 
-  socket.on('player:select_talent', ({ talentId }) => {
+  socket.on('player:select_talent', guard('player:select_talent', (data) => {
+    const { talentId } = asRecord(data);
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     if (typeof talentId !== 'string' || talentId.length > 10) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleSelectTalent(socket.id, talentId);
-  });
+  }));
 
-  socket.on('player:pick_card', (data) => {
+  socket.on('player:pick_card', guard('player:pick_card', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     const cardId = data?.cardId;
@@ -446,102 +458,106 @@ io.on('connection', (socket) => {
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handlePickCard(socket.id, cardId);
-  });
+  }));
 
   // [loot] Envanterden silah kuşan; yük ve kural GameRoom → LootDirector'da doğrulanır.
-  socket.on('player:equip_weapon', (data) => {
+  socket.on('player:equip_weapon', guard('player:equip_weapon', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleEquipWeapon(socket.id, data);
-  });
+  }));
 
-  socket.on('player:pause', (data) => {
+  socket.on('player:pause', guard('player:pause', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handlePause(socket.id, data?.paused === true);
-  });
+  }));
 
-  socket.on('player:reroll_cards', () => {
+  socket.on('player:reroll_cards', guard('player:reroll_cards', () => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleRerollCards(socket.id);
-  });
+  }));
 
-  socket.on('player:buy_item', ({ itemId }) => {
+  socket.on('player:buy_item', guard('player:buy_item', (data) => {
+    const { itemId } = asRecord(data);
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     if (typeof itemId !== 'string' || itemId.length > 30) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleBuyItem(socket.id, itemId);
-  });
+  }));
 
-  socket.on('player:shop_reroll', () => {
+  socket.on('player:shop_reroll', guard('player:shop_reroll', () => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleShopReroll(socket.id);
-  });
+  }));
 
-  socket.on('player:pick_path', (data) => {
+  socket.on('player:pick_path', guard('player:pick_path', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handlePickPath(socket.id, data?.path);
-  });
+  }));
 
-  socket.on('player:shop_done', () => {
+  socket.on('player:shop_done', guard('player:shop_done', () => {
     if (!currentRoomCode) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleShopDone(socket.id);
-  });
+  }));
 
-  // Chat — rate limited more strictly
-  socket.on('chat:send', (data) => {
+  // Chat — rate limited more strictly ([guard] chatLimiter)
+  socket.on('chat:send', guard('chat:send', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
-    if (typeof data?.text !== 'string') return;
+    const { text } = asRecord(data);
+    if (typeof text !== 'string') return;
+    if (!chatLimiter.take(socket.id)) return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
-    room.handleChat(socket.id, data.text);
-  });
+    room.handleChat(socket.id, text);
+  }));
 
   // Takım olayı (shared/coop.ts): işaret, söz, zar, oy, bağış. Genel sınırın
   // üstüne CoopDirector kendi jeton kovasını ve beklemelerini uygular.
-  socket.on('coop:action', (data) => {
+  socket.on('coop:action', guard('coop:action', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     if (!data || typeof data !== 'object' || typeof data.t !== 'string') return;
     const room = rooms.get(currentRoomCode);
     if (!room) return;
     room.handleCoopAction(socket.id, data);
-  });
+  }));
 
   // [training] Antrenman paneli (doğrulama GameRoom → sanitizeTrainingAction).
-  socket.on('training:action', (data) => {
+  socket.on('training:action', guard('training:action', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode) return;
     rooms.get(currentRoomCode)?.handleTrainingAction(socket.id, data);
-  });
+  }));
 
   // [duel] Takım tercihi (lobi / sınıf seçimi).
-  socket.on('duel:set_team', (data) => {
+  socket.on('duel:set_team', guard('duel:set_team', (data) => {
     if (!checkRateLimit(socket.id)) return;
     if (!currentRoomCode || !data || typeof data !== 'object') return;
     rooms.get(currentRoomCode)?.handleDuelTeam(socket.id, data.team);
-  });
+  }));
 
-  socket.on('disconnect', (reason) => {
+  socket.on('disconnect', guard('disconnect', (reason) => {
     console.log(`[Socket] Disconnected: ${socket.id} (${reason})`);
+    chatLimiter.forget(socket.id);
 
     if (currentRoomCode) {
       const room = rooms.get(currentRoomCode);
@@ -550,7 +566,7 @@ io.on('connection', (socket) => {
       }
       currentRoomCode = null;
     }
-  });
+  }));
 });
 
 httpServer.listen(PORT, () => {

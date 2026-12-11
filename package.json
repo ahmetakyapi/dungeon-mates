@@ -35,6 +35,7 @@
     "check:events": "tsx scripts/event-check.ts",
     "check:floors": "tsx scripts/floor-check.ts",
     "check:frames": "tsx scripts/frame-check.ts",
+    "check:guard": "tsx scripts/guard-check.ts",
     "check:hazards": "tsx scripts/hazard-check.ts",
     "check:keybind": "tsx scripts/keybind-check.ts",
     "check:leaderboard": "tsx scripts/leaderboard-check.ts",
