@@ -5,3 +5,4 @@ dist/
 .env
 *.tsbuildinfo
 .claude/worktrees/
+next-env.d.ts

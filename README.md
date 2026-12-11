@@ -123,7 +123,7 @@ Kaynak: `server/dungeon/DungeonGenerator.ts`, `shared/constants.ts`. Zorluk kade
 ## Teknik Mimari
 
 ```
-Tarayıcı (Next.js 14)                 Socket.IO                 Sunucu (Node.js, 20 tick/sn)
+Tarayıcı (Next.js 16)                 Socket.IO                 Sunucu (Node.js, 20 tick/sn)
 ┌────────────────────────┐   girdi (hareket, eylemler)   ┌───────────────────────────┐
 │ React arayüzü ve HUD   │ ────────────────────────────► │ GameRoom (oyun döngüsü)   │
 │ Canvas 2D çizici       │                               │ *Director (sistem kuralı) │
@@ -255,7 +255,7 @@ ALLOWED_ORIGINS=*                          # CORS (canlıda istemci alan adı)
 
 | Katman | Teknoloji |
 |--------|-----------|
-| Arayüz | Next.js 14 (App Router), React 18, Framer Motion, Tailwind CSS 3.4 |
+| Arayüz | Next.js 16 (App Router), React 19, Framer Motion, Tailwind CSS 3.4 |
 | Gerçek zaman | Socket.IO 4.7, sunucu otoriteli, keyframe + delta durum akışı |
 | Çizim | Canvas 2D, vektör kahramanlar, açık lisanslı boyama görseller |
 | Ses | Web Audio API ile çalışırken sentez |

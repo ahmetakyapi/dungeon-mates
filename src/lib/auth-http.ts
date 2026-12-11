@@ -26,7 +26,7 @@ export function authError(code: AuthError, extra: Record<string, unknown> = {}):
 }
 
 export function clientIp(req: NextRequest): string {
-  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.ip || 'local';
+  return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || 'local';
 }
 
 /** Başka bir siteden gönderilmiş istek mi? (Origin varsa bu sitenin olmalı.) */

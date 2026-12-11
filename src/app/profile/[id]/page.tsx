@@ -14,11 +14,12 @@ import { loadProfile } from '@/lib/leaderboard-cache';
 import { HISTORY_PAGE } from '@/lib/leaderboard-store';
 import { formatCount, formatDuration } from '@/lib/format';
 
-type Props = { params: { id: string } };
+type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  if (!isProfileId(params.id)) return { title: 'Profil Bulunamadı' };
-  const res = await loadProfile(params.id);
+  const { id } = await params;
+  if (!isProfileId(id)) return { title: 'Profil Bulunamadı' };
+  const res = await loadProfile(id);
   const name = res.ok ? res.data.accountName ?? res.data.profile?.totals.name ?? null : null;
   return {
     title: name ? `${name} · Kahraman Profili` : 'Kahraman Profili',
@@ -27,8 +28,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function ProfilePage({ params }: Props) {
-  if (!isProfileId(params.id)) notFound();
-  const res = await loadProfile(params.id);
+  const { id } = await params;
+  if (!isProfileId(id)) notFound();
+  const res = await loadProfile(id);
   const nav = <RecordsLinks wrapClassName="rec-links rec-links--nav" />;
 
   if (!res.ok || !res.data.profile) {
@@ -37,7 +39,7 @@ export default async function ProfilePage({ params }: Props) {
       <RecordsFrame nav={nav}>
         <header className="rec-head">
           <h1 className="gu-title gu-title--lg rec-profile-name">{accountName ?? 'Kahraman Profili'}</h1>
-          <ProfileOwnerBar profileId={params.id} />
+          <ProfileOwnerBar profileId={id} />
         </header>
         <section className="gu-panel rec-board">
           <div className="rec-empty">
@@ -98,7 +100,7 @@ export default async function ProfilePage({ params }: Props) {
           <p className="gu-lede mt-1">
             {favourite ? `En çok ${className(favourite.playerClass)} oynuyor` : 'Kahraman'} · ilk seferi {shortDate(t.firstAt)}
           </p>
-          <ProfileOwnerBar profileId={params.id} />
+          <ProfileOwnerBar profileId={id} />
         </div>
       </header>
 
@@ -157,7 +159,7 @@ export default async function ProfilePage({ params }: Props) {
           <h2 id="rec-recent" className="gu-title gu-title--sm">Geçmiş Maçlar</h2>
           <p className="gu-label">Yeniden eskiye, oyun sunucusunun saydığı gibi · {formatCount(t.runs)} sefer</p>
         </div>
-        <RunHistory profileId={params.id} initial={recent} pageSize={HISTORY_PAGE} />
+        <RunHistory profileId={id} initial={recent} pageSize={HISTORY_PAGE} />
       </section>
     </RecordsFrame>
   );

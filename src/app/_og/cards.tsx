@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { ImageResponse } from 'next/og';
 import { PNG } from 'pngjs';
 import jpeg from 'jpeg-js';
@@ -44,7 +45,7 @@ async function King({ x, y, w, opacity }: { x: number; y: number; w: number; opa
  * (opaque card, no alpha needed): about a third of the size, and every crawler
  * reads it.
  */
-async function render(node: JSX.Element): Promise<Response> {
+async function render(node: ReactElement): Promise<Response> {
   const png = Buffer.from(await new ImageResponse(node, { ...OG_SIZE, fonts: await ogFonts() }).arrayBuffer());
   const { data, width, height } = PNG.sync.read(png);
   const jpg = jpeg.encode({ data, width, height }, OG_JPEG_QUALITY).data;

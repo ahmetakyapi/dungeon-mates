@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     const result = await createAccount(sql, { username, password, profileId });
     if (!result.ok) return authError('taken');
     const token = await createSession(sql, result.accountId);
-    revalidateTag(LEADERBOARD_TAG);
+    revalidateTag(LEADERBOARD_TAG, { expire: 0 });
     const res = NextResponse.json({ account: result.account }, { headers: { 'cache-control': 'no-store' } });
     setSessionCookie(res, token);
     return res;

@@ -45,7 +45,7 @@ Bu kural sahibinin tüm repolarında geçerli (9 Ekim 2026).
 
 ## Yığın
 
-- Next.js 14 App Router + React 18 + Framer Motion + Tailwind 3.4 (`dm-*` renkleri) · Lenis yalnız landing'de
+- Next.js 16 App Router (Turbopack) + React 19 + Framer Motion + Tailwind 3.4 (`dm-*` renkleri) · Lenis yalnız landing'de
 - Socket.IO 4.7 sunucusu (`server/`, tsx) — **server authoritative**, istemci yalnız çizer
 - Canvas 2D · kahramanlar, silahlar, efektler kodla çizilir (vektör chibi `ChibiHero.ts`, pişirme ve önbellek `HeroSprites.ts`); canavar/boss
   görselleri ve zemin/duvar dokuları açık lisanslı boyama görseller (`public/art/`, künye `public/art/CREDITS.md`,
@@ -56,7 +56,7 @@ Bu kural sahibinin tüm repolarında geçerli (9 Ekim 2026).
 ## Komutlar
 
 ```bash
-npm run dev            # server :3001 (tsx watch) + client :3002 (next dev --turbo)
+npm run dev            # server :3001 (tsx watch) + client :3002 (next dev, Turbopack)
 npm run build          # Next production build
 npm run build:server   # tsc -p tsconfig.server.json → dist/server
 npm run start:server   # node dist/server/index.js

@@ -9,10 +9,10 @@ import GameClient from './GameClient';
  * Discord read the meta tags from the server HTML, never from client code.
  */
 
-type Props = { searchParams: Record<string, string | string[] | undefined> };
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export function generateMetadata({ searchParams }: Props): Metadata {
-  const raw = searchParams.room;
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const raw = (await searchParams).room;
   const code = cleanRoomCode(Array.isArray(raw) ? raw[0] : raw);
   // Without a room (solo, or the bare URL) the root layout's site card applies.
   if (!code && raw === undefined) return {};

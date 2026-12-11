@@ -22,13 +22,14 @@ export const metadata: Metadata = {
   openGraph: { ...OG_BASE, url: '/leaderboard', title: 'Liderlik Tablosu' },
 };
 
-type Props = { searchParams: Record<string, string | string[] | undefined> };
+type SearchParams = Record<string, string | string[] | undefined>;
+type Props = { searchParams: Promise<SearchParams> };
 
 type Filter = { board: BoardId; mode: GameModeId; difficulty: DifficultyId | null; range: TimeRange };
 
 const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
-function readFilter(sp: Props['searchParams']): Filter {
+function readFilter(sp: SearchParams): Filter {
   const board = first(sp.board ?? sp.tablo);
   const mode = first(sp.mode ?? sp.mod);
   const diff = first(sp.difficulty ?? sp.zorluk);
@@ -55,7 +56,7 @@ function hrefFor(f: Filter, patch: Partial<Filter>): string {
 const RANGE_LABEL: Record<TimeRange, string> = { week: 'Bu Hafta', all: 'Tüm Zamanlar' };
 
 export default async function LeaderboardPage({ searchParams }: Props) {
-  const f = readFilter(searchParams);
+  const f = readFilter(await searchParams);
   const board = BOARDS[f.board];
   const result = await loadBoard(f.board, { mode: f.mode, difficulty: f.difficulty, range: f.range });
 
