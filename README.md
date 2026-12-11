@@ -1,52 +1,73 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Next.js-14-black?logo=next.js" alt="Next.js" />
   <img src="https://img.shields.io/badge/Socket.IO-4.7-white?logo=socket.io&logoColor=white" alt="Socket.IO" />
-  <img src="https://img.shields.io/badge/TypeScript-5.4-blue?logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Tailwind-3.4-38bdf8?logo=tailwind-css&logoColor=white" alt="Tailwind" />
-  <img src="https://img.shields.io/badge/Framer_Motion-11-ff69b4?logo=framer&logoColor=white" alt="Framer Motion" />
+  <img src="https://img.shields.io/badge/TypeScript-strict-blue?logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Canvas_2D-çizim-orange" alt="Canvas 2D" />
+  <img src="https://img.shields.io/badge/Web_Audio-sentez-8b5cf6" alt="Web Audio" />
 </p>
 
 <h1 align="center">Dungeon Mates</h1>
 
 <p align="center">
-  <strong>Co-op Zindan Macerası</strong><br/>
-  <em>2–4 kişilik gerçek zamanlı multiplayer pixel art dungeon crawler</em>
+  <strong>Arkadaşlarınla Zindana İn</strong><br/>
+  <em>Tarayıcıda açılan, 4 kişiye kadar gerçek zamanlı co-op zindan oyunu</em>
 </p>
 
 <p align="center">
-  Arkadaşlarınla birlikte zindanın derinliklerine dal.<br/>
-  Prosedürel olarak üretilen karanlık zindanlarda canavarlarla savaş, loot topla, boss'ları yen.
+  Oda kur, kodu gönder, Zephara'nın on katını birlikte inip Kral Karanmir'e ulaş.<br/>
+  Kurulum yok, hesap yok. Telefonda da oynanır.
 </p>
+
+<p align="center">
+  <img src="docs/screenshots/landing.webp" alt="Dungeon Mates açılış sayfası: oda kurma kartı ve oyunun kendi çizimiyle canlı sahne" width="100%" />
+</p>
+
+---
+
+## Ekran Görüntüleri
+
+| | |
+|---|---|
+| <img src="docs/screenshots/combat.webp" alt="Dört kişilik takım, Minotor'un hücum hattı ve ağır saldırı uyarısıyla dövüşte" /> | <img src="docs/screenshots/boss.webp" alt="Takım bir boss'la dövüşüyor; boss'un vuracağı alan zeminde çizili" /> |
+| **Dövüş** — Minotor'un hücum hattı zeminde; öldürücü saldırılar ayrı bir işaret ve sesle okunur | **Boss** — vurulacak alan önceden görünür, takım bağları (Çapraz Ateş) ekranda belirir |
+| <img src="docs/screenshots/class-select.webp" alt="Sınıf seçimi: altı sınıf, istatistikler, yetenekler ve görünümler" /> | <img src="docs/screenshots/mobile.webp" alt="Telefonda yatay oyun: sanal çubuk, yetenek tuşları ve boss can çubuğu" /> |
+| **Sınıf Seçimi** — altı sınıf, yetenekler, görünümler; botlar boş kalan sınıfları alır | **Telefon** — sanal çubuk, büyük yetenek tuşları, aynı oyun |
 
 ---
 
 ## Oyun Hakkında
 
-**Dungeon Mates**, tarayıcıda çalışan bir co-op zindan oyunudur. Kurulum ve hesap yok: tek başına başlarsın ya da bir oda kurup dört haneli kodu (veya davet bağlantısını) arkadaşlarına gönderirsin. Hedef, Zephara'nın 10 katını inip Taht Salonu'nda Kral Karanmir'e ulaşmak. Zindanlar her oyunda yeniden üretilir; zorluk dört kademeden seçilir ve oyuncu sayısına göre ölçeklenir. Hikâyenin tamamı `STORY.md` dosyasında.
+**Dungeon Mates** tarayıcıda çalışan bir co-op zindan oyunudur. Tek başına (istersen üç bot yoldaşla) başlarsın ya da bir oda
+kurup dört haneli kodu veya davet bağlantısını arkadaşlarına gönderirsin. Hedef Zephara'nın 10 katını inip Taht Salonu'nda
+Kral Karanmir'i yenmek. Zindanlar her seferde yeniden üretilir; zorluk dört kademeden seçilir ve oyuncu sayısına göre ölçeklenir.
+Hikâyenin tamamı `STORY.md` dosyasında.
 
 ### Nasıl Oynanır
 
-1. **Tek Oyna** — Solo sefer, 3 can hakkı. Sınıfını seçip hazır olduğunda başlar.
+1. **Tek Oyna** — solo sefer; sınıf seçiminde 0-3 bot yoldaş ekleyebilirsin.
 2. **Oda Kur** — 4 haneli oda kodu alırsın; kodu ya da davet bağlantısını paylaş.
-3. **Odaya Katıl** — Kodu gir ya da davet bağlantısını aç, ismini yaz.
-4. **Oyunu Başlat** — Odada en az iki kişi olunca herkes sınıf seçimine geçer; geç kalan arkadaş sınıf seçimi sırasında da katılabilir.
-5. **Zindana İn** — Her katı temizle, merdiveni bul; 3, 5, 7, 8 ve 10. katlarda boss var.
+3. **Odaya Katıl** — kodu gir ya da bağlantıyı aç, ismini yaz. Bağlantın koparsa aynı sefere geri dönersin.
+4. **Zindana İn** — odaları temizle, merdiveni bul; 3, 5, 7, 8 ve 10. katlarda hikâye boss'u, aradaki katlarda Bekçiler var.
+5. **Build Kur** — seviye atladıkça ve sandıklardan tılsım seç; aynı aileden tılsımlar set bonusu ve sınıf uyumu açar.
 
 ### Kontroller
 
-| Eylem | Masaüstü | Dokunmatik |
+| Eylem | Masaüstü (WASD düzeni) | Dokunmatik |
 |-------|----------|------------|
-| Hareket | WASD / Ok Tuşları | Ekranın solunda sürükle |
-| Nişan | Fare | Saldırı tuşunu sürükle |
-| Saldırı | Sol Tık / Space | ⚔️ tuşu (basılı tutunca seri saldırı) |
+| Hareket | WASD / Ok tuşları | Sol alttaki sanal çubuk |
+| Nişan | Fare (yakın hedefe otomatik nişan) | Otomatik |
+| Saldırı | Space / Sol tık (basılı tutunca zincir) | Kılıç tuşu |
 | Takla | Q | Takla tuşu |
-| Yetenek | E | ✨ tuşu |
-| İkinci Yetenek | C / Sağ Tık | 2 tuşu |
-| Ultimate (5. seviyeden) | F | ★ tuşu |
-| Etkileşim (sandık, merdiven) | R | 🔑 tuşu (yakındayken belirir) |
-| Koşu | Shift | — |
-| Karakter Özeti | Tab | — |
-| Duraklat | Esc | ⚙️ tuşu |
+| Yetenek | E | Kalkan/yetenek tuşu |
+| İkinci Yetenek | C / Sağ tık (basılı tutunca alan önizlemesi) | İkinci yetenek tuşu |
+| Ulti (5. seviyeden) | F | Ulti tuşu |
+| Etkileşim (sandık, merdiven, sunak) | R | Yakındayken belirir |
+| Düşen arkadaşı kaldır | H | Yakındayken belirir |
+| Boss'a kilitlen | T | Kilitlen düğmesi |
+| Harita · Tılsımlar · Envanter · İşaret | M · B · I · G | Köşe haritası |
+| Duraklat | Esc | Dişli düğmesi |
+
+Tuşlar duraklatma menüsünden değiştirilebilir; "Yön Tuşları" düzeni de var. Gamepad desteklenir.
 
 ---
 
@@ -56,135 +77,113 @@ Değerlerin tek kaynağı `shared/classes.ts`.
 
 | Sınıf | Rol | Can | Saldırı | Savunma | Hız | Yetenek (E) |
 |-------|-----|----:|--------:|--------:|----:|-------------|
-| **Savaşçı** | Ön Saf | 120 | 18 | 10 | 2,2 | Kalkan Duvarı — 4 sn boyunca hasarı %70 azaltır |
-| **Büyücü** | Alan Hasarı | 70 | 20 | 3 | 2,0 | Buz Fırtınası — çevreye hasar ve yavaşlatma |
-| **Okçu** | Menzil | 90 | 12 | 5 | 2,8 | Ok Yağmuru — yelpaze şeklinde 5 ok |
-| **Şifacı** | Destek | 85 | 10 | 6 | 2,2 | Şifa Dalgası — yakındaki takımı iyileştirir |
-| **Haydut** | Suikast | 80 | 11 | 4 | 3,0 | Gölge Adımı — nişan yönünde atılır, içinden geçtiği düşmanı biçer, atılırken hasar almaz |
-| **Simyacı** | Alan Kontrolü | 85 | 15 | 5 | 2,3 | Asit Havuzu — yerde 5 sn kalan, yakan ve yavaşlatan alan |
+| **Savaşçı** | Ön Saf | 120 | 18 | 10 | 2,2 | Kalkan Duvarı — 4 sn hasarı %70 azaltır, düşmanları üstüne çeker |
+| **Büyücü** | Alan Hasarı | 80 | 20 | 3 | 2,0 | Buz Fırtınası — çevreye hasar ve yavaşlatma |
+| **Okçu** | Menzil | 80 | 12 | 4 | 2,6 | Ok Yağmuru — yelpaze şeklinde oklar |
+| **Şifacı** | Destek | 85 | 16 | 7 | 2,2 | Şifa Dalgası — yakındaki takımı iyileştirir |
+| **Haydut** | Suikast | 80 | 11 | 4 | 2,7 | Gölge Adımı — nişan yönünde atılır, içinden geçtiğini biçer |
+| **Simyacı** | Alan Kontrolü | 85 | 15 | 5 | 2,3 | Asit Havuzu — yerde kalan, yakan ve yavaşlatan alan |
 
-Her sınıfın bir **ikinci yeteneği** (C / sağ tık) ve her zaman açık bir **pasifi** vardır:
-
-| Sınıf | İkinci Yetenek | Bekleme · Mana | Pasif |
-|-------|----------------|----------------|-------|
-| **Savaşçı** | Yer Sarsıntısı — sıçrayıp yere çakılır, 1,2 sn sersemletir, düşmanı üstüne çeker | 10 sn · 10 | Sarsılmaz Saf — %10 az hasar (yanında takım arkadaşı varsa %20), iki kat tehdit |
-| **Büyücü** | Işınlanma — 4,5 kare ışınlanır, çıktığı yerde 3 sn yanan alev bırakır | 8 sn · 20 | Arkan Birikimi — her 4. ateş topu %50 güçlü ve geniş alanlı |
-| **Okçu** | Tuzak — basan düşmanı ve yanındakileri 2 sn yere çakar, zehirler | 9 sn · 15 | Uzak Nişan — 6 karede %30'a varan mesafe hasarı |
-| **Şifacı** | Kutsal Kalkan — canı en az olana 5 sn hasar emen kalkan | 10 sn · 25 | Şifalı Dokunuş — isabet eden ok canı en az olanı iyileştirir |
-| **Haydut** | Sis Bombası — içindeki düşman ıskalar; sonraki vuruş kesin kritik | 14 sn · 14 | Fırsat Vuruşu — hazırlanan, toparlanan ya da sersemlemiş düşmana %40 fazla hasar |
-| **Simyacı** | Buz Şişesi — alanı üşütür (Kırılma'yı hazırlar), zemin 2,5 sn buz tutar | 9 sn · 18 | Damıtma Artığı — alanlarında ölen düşman şifa ve mana veren buhar salar |
-
-Simyacı'nın şişeleri düştüğü yerde patlar. 5. seviyede açılan ultimate'ler (F), rol
-etiketleri ve yetenek metinleri de `shared/classes.ts` → `CLASS_SKILLS` içindedir.
+Her sınıfın bir **ikinci yeteneği**, her zaman açık bir **pasifi**, 5. seviyede açılan bir **ultisi** ve zamanlamayla açılan
+**teknikleri** vardır (Savaşçı'nın Savuşturma'sı gibi: darbeden hemen önce kalkan kaldırmak saldıranı sersemletir). Temel saldırılar
+üç vuruşluk zincirdir; son vuruş ağırdır. Ayrıntı ve metinler `shared/classes.ts` → `CLASS_SKILLS`, zincirler `shared/moves.ts`.
 
 ---
 
-## Katlar ve Canavarlar
+## Modlar, Katlar ve Canavarlar
 
-- **Dört mod** (`shared/modes.ts`): **Sefer** (hikâye, 10 kat), **Sonsuz Derinlik** (kat sınırı yok, her üç katta rastgele boss, skor en derin kat), **Boss Koşusu** (beş boss art arda, arada dükkân), **Günlük Sefer** (o günün herkese aynı zindanı, zorluk Zor).
-- **10 kat, 3 perde**: Yüzey (1–4), Derinlikler (5–7), Ateşin Kalbi (8–10). Kat adları ve hikâye `shared/lore.ts` içinde.
-- **29 canavar türü** (aşağıdaki 17 + ikinci paket: Vebalı Hortlak ölünce veba bulutu bırakır, Gulyabani yerin altından arka safa çıkar, Lanetli Kafatası halkasındakileri güçlendirir, Minotor hat boyunca hücum eder ve duvara toslar, Derin Nişancı uzun nişan alır — vurunca bozulur, Zehir Nagası zehir gölü tükürür, Karanlık Çırak en iri dostunu kalkanlar, Ejder Soylu Çağırıcı ayağının altından alev sütunu çıkarır, Hiçlik Sülüğü bağ kurup mana emer, Kaos Dölü ölünce ikiye bölünür, Yutan sandık kılığındadır): sıçan, balçık, yarasa, iskelet, örümcek, goblin, zehirli mantar, hayalet, gargoyle, kara şövalye, fantom, lav balçığı; ayrıca kendine özgü davranışlı beş tür — Fitilci (koşup kendini patlatır), Kemik Büyücü (iskelet diriltir, büyüsü bölünebilir), Kalkanlı Muhafız (önden gelen hasarı keser, arkasına geç), Ayaz Ruhu (çevrende döner, yavaşlatır), Kor İblisi (ışınlanır, ateş topu atar).
-- **Elitler** sekiz özellikten birini taşır (Zırhlı, Kan Emici, Barutlu, Hızlı, Çağırıcı, Ayazlı, Bölünen, Kalkanlı); boss'suz katlarda iki özellikli, adlı bir **şampiyon** çıkabilir.
-- **Oda türleri**: hazine, dinlenme, tuzak, **Sunak** (üç kutsamadan birini seç, sefer boyunca kalır), **Meydan** (isteğe bağlı üç dalgalık arena, garantili ödül), **Şampiyon** odası.
-- **Durum komboları**: üşümüş ya da donmuş hedefe fiziksel vuruş **Kırılma**, zehirli hedefe ateş **Patlama** yaratır — hangi sınıf tetiklerse tetiklesin.
-- **9 boss**: Dorvan (kat 3), Selvira — Örümcek Kraliçe (5), Miran (7), Kael (8), Karanmir (10, final); boss'suz katlarda dört **Bekçi** çıkabilir — Gorbak Reis (2), Morvena (4), Veylin (6), Vorag (9). Her boss can eşiklerinde faz değiştirir, takım büyüdükçe mekanikleri çoğalır, dövüş uzarsa öfkelenir. Boss Koşusu her durakta iki adaydan birini, Sonsuz Derinlik dokuzundan birini çıkarır.
-- Düşman saldırıları üç aşamalıdır — hazırlık, vuruş, toparlanma. Vurulacak alan hazırlık sırasında zeminde görünür; alandan zamanında çıkan hasar almaz.
+- **12 mod** (`shared/modes.ts`): Sefer (hikâye, 10 kat), Sonsuz Derinlik, Boss Koşusu, Kuşatma (dalga savunması), Hız Koşusu,
+  Lanetli Sefer, Günlük ve Haftalık Sefer (herkese aynı tohum), Derin Zindan (Karanmir'den sonra açılır), Antrenman (kukla, anlık
+  sınıf değiştirme) ve **Düello 1v1 / 2v2** arena.
+- **10 kat, 3 perde**: Yüzey (1–4), Derinlikler (5–7), Ateşin Kalbi (8–10). Kat adları ve bütün anlatı `shared/lore.ts` içinde.
+- **38 canavar türü + 9 boss** (`shared/monsters.ts`): Fitilci koşup kendini patlatır, Kemik Büyücü iskelet diriltir, Kalkanlı Muhafız
+  önden gelen hasarı keser, Minotor hat boyunca hücum edip duvara toslar, Kaos Dölü ölünce ikiye bölünür, Yutan sandık kılığındadır…
+  Elitler sekiz özellikten birini taşır; boss'suz katlarda adlı bir şampiyon çıkabilir.
+- **Bosslar**: Dorvan, Selvira, Miran, Kael ve final Karanmir; ara katlarda dört Bekçi. Her boss can eşiklerinde faz değiştirir,
+  imza hamleleri ve bir denge çubuğu vardır (kırılınca açık penceresi), dövüş uzarsa öfkelenir.
+- **Okunur tehlike**: her düşman saldırısı hazırlık → vuruş → toparlanma akışındadır; vurulacak alan zeminde görünür. Sıradan sıyırma,
+  ağır darbe ve öldürücü saldırı ayrı çizilir ve ayrı seslenir; patlayıcıların fitili sayarak yanıp söner.
+- **Build**: 41 tılsım (set bonusları, sınıf uyumu), 18 silah (her birinin kendi etkisi ve Bitiriş'i), kalıcı **Kadim Kalıntılar**.
+- **Oda türleri**: hazine, dinlenme, tuzak, Sunak, Meydan (isteğe bağlı dalgalar), Dilek Kuyusu, bulmaca ve zamanlama odaları, gizli odalar.
+- **Durum komboları**: üşümüş hedefe fiziksel vuruş **Kırılma**, zehirli hedefe ateş **Patlama** yaratır; hangi sınıf tetiklerse tetiklesin.
 
-### Oyuncu Sayısına Göre Ölçek
+### Oyuncu Sayısı ve Zorluk
 
 | | Solo | 2 Kişi | 3 Kişi | 4 Kişi |
 |---|:---:|:---:|:---:|:---:|
-| Harita Boyutu | 48×48 | 56×56 | 64×64 | 72×72 |
-| Canavar Çarpanı | 0,85× | 1,5× | 1,9× | 2,4× |
+| Harita kenarı (karo) | 68 | 78 | 88 | 96 |
+| Oda kalabalığı | 0,85× | 1,15× | 1,35× | 1,55× |
 
-Kaynak: `server/dungeon/DungeonGenerator.ts`.
-
-### Zorluk Kademeleri
-
-Oda sahibi lobide (solo oyuncu sınıf seçiminde) belirler; yukarıdaki ölçeğin üstüne çarpılır.
-
-| | Kolay | Normal | Zor | Kâbus |
-|---|:---:|:---:|:---:|:---:|
-| Canavar Canı | 0,8× | 1× | 1,25× | 1,55× |
-| Canavar Hasarı | 0,75× | 1× | 1,25× | 1,5× |
-| Altın / XP | 0,9× / 0,9× | 1× / 1× | 1,25× / 1,15× | 1,6× / 1,3× |
-| Kadim Altın | 0,75× | 1× | 1,5× | 2,25× |
-| Solo Can | 3 | 2 | 2 | 1 |
-
-Kaynak: `shared/difficulty.ts`.
+Kaynak: `server/dungeon/DungeonGenerator.ts`, `shared/constants.ts`. Zorluk kademeleri (Kolay, Normal, Zor, Kâbus) canavar canı
+(0,8×–1,55×), hasarı (0,75×–1,5×), hazırlık süresi, elit sıklığı ve solo can hakkını (4, 2, 2, 1) birlikte değiştirir:
+`shared/difficulty.ts`.
 
 ---
 
 ## Teknik Mimari
 
 ```
-Tarayıcı (Next.js)          WebSocket           Sunucu (Node.js)
-┌──────────────────┐       (Socket.IO)       ┌──────────────────┐
-│  React UI        │ ◄──────────────────────►│  GameRoom        │
-│  Canvas Renderer │    gerçek zamanlı       │  Monster AI      │
-│  Input Manager   │    20 tick/sn           │  Collision       │
-│  Sound Engine    │                         │  Dungeon Gen     │
-│  Particle System │                         │  Loot System     │
-└──────────────────┘                         └──────────────────┘
-         │                                           │
-     shared/types.ts  ◄── Ortak tip tanımları ──►  shared/types.ts
+Tarayıcı (Next.js 14)                 Socket.IO                 Sunucu (Node.js, 20 tick/sn)
+┌────────────────────────┐   girdi (hareket, eylemler)   ┌───────────────────────────┐
+│ React arayüzü ve HUD   │ ────────────────────────────► │ GameRoom (oyun döngüsü)   │
+│ Canvas 2D çizici       │                               │ *Director (sistem kuralı) │
+│ Yerel tahmin + ara     │ ◄──────────────────────────── │ Canavar ve boss YZ'si     │
+│ değerleme              │  game:frame (keyframe+delta)  │ Zindan üretici, botlar    │
+│ Web Audio sentezleyici │                               │ StateStream               │
+└────────────────────────┘                               └───────────────────────────┘
+            └──────────────── shared/ (tipler, sayılar, metin) ────────────────┘
 ```
 
-### Sunucu Otoritesi
+- **Sunucu otoritesi** — dövüşün bütün sonucu sunucuda hesaplanır; istemci yalnız girdi gönderir ve çizer. Görsel ve ses, durum
+  farkından istemcide türetilir; bunlar için ayrı olay açılmaz.
+- **Durum akışı** — `game:frame` ilk karede ve isteyen istemciye (yeni katılan, yeniden bağlanan, kare kaçıran) tam bir keyframe,
+  ötekilere yalnız değişen alanları taşıyan delta gönderir; oda başına tick'te bir kodlama, tek yayın (`shared/state-frame.ts`,
+  `server/StateStream.ts`). Kimlikler kısaltılır, kare durumu küçük tutulur.
+- **Yerel tahmin** — kendi kahramanın hareketi ve atılmaları istemcide hemen uygulanır, sunucu cevabıyla yumuşakça uzlaştırılır;
+  öteki varlıklar iki sunucu karesi arasında ara değerlemeyle akar.
+- **Bağlantı** — polling ile açılıp websocket'e yükselir (mobil ağlarda güvenilir), 10 yeniden bağlanma denemesi; koparsan aynı
+  sefere, aynı kahramanla dönersin.
+- **Tek kaynak** — sunucu ile istemcinin tek ortak noktası `shared/`: sayılar `*_TUNING` tablolarında, metinler `shared/lore.ts`'te.
 
-Tüm oyun mantığı sunucu tarafında çalışır. Client sadece input gönderir ve state render eder — **hile önleme** için server-authoritative mimari.
+### Çizim
 
-- **Tick Rate**: 20 FPS (50ms aralık)
-- **Input Throttle**: Client ~22fps (45ms) ile input gönderir
-- **One-shot Actions**: Saldırı / yetenek / etkileşim ayrı socket event olarak gönderilir (kayıp önleme)
-- **State Broadcast**: Her tick'te tam oyun durumu tüm client'lara yayınlanır
+- **Mantıksal çözünürlük** — kısa kenar sabit (masaüstü 270, telefon 240 piksel), uzun kenar ekrana göre; sahne kalite kademesine
+  göre 1×–3× çizilir.
+- **Kahramanlar kodla çizilir** — altı sınıfın chibi figürleri, silahları ve portreleri Canvas yollarıyla vektör çizilip ekran
+  yoğunluğunda pişirilir (`ChibiHero.ts`, `HeroSprites.ts`).
+- **Canavar, boss ve zemin** — açık lisanslı boyama görseller ve dokular (`EntityArt.ts`, `PaintedWorld.ts`); zıplama, nefes, hamle
+  ve hasar parlaması koddan. Künye: `public/art/CREDITS.md`.
+- **Kare bütçesi** — çizim döngüsünde bellek ayırma yok; parçacıklar ve efektler sabit havuzda (768 parçacık), tek
+  `requestAnimationFrame` döngüsü. Kare süresi izlenir; zayıf cihazda kalite kendiliğinden iner.
 
-### Render Pipeline
+### Ses
 
-Oyun HTML5 Canvas üzerinde pixel-art tarzında render edilir:
+Örnek dosya yok: bütün efektler ve müzik Web Audio ile çalışırken sentezlenir. Canavar hamleleri, ağır saldırılar ve fitiller
+kendi sesiyle duyulur; aynı sesin üst üste binmesi sınırlıdır; müzik perdeye ve boss fazına göre değişir.
 
-1. **Mantıksal Çözünürlük** — 480×270 (masaüstü), 360×240 (mobil)
-2. **Offscreen Buffer** — Piksel artifact'larını önlemek için
-3. **Render Katmanları** — Zemin → Çevre Dekor → Loot → Canavarlar → Mermiler → Oyuncular → Parçacıklar → Sis → UI
-4. **Dinamik Aydınlatma** — Entity bazlı ışık (meşale, oyuncu, canavar, loot)
-5. **Fog of War** — 3 durumlu (gizli / keşif / görünür)
-6. **Kalite Otomatiği** — FPS izleme ile otomatik kalite ayarlama (Low / Medium / High)
+---
 
-### Görsel Sistem
+## Neler Öğrendim
 
-- **Kahramanlar kodla çizilir** — altı sınıfın chibi figürleri, silahları ve portreleri Canvas yollarıyla vektör olarak çizilip ekran yoğunluğunda pişirilir (`ChibiHero.ts`, `HeroSprites.ts`, `PortraitRenderer.ts`)
-- **Canavar ve boss görselleri** — açık lisanslı (CC-BY 4.0) boyama görseller, arka planı kaldırılmış; oyunda zıplama, nefes, saldırı hamlesi ve hasar parlaması koddan verilir (`EntityArt.ts`)
-- **Zemin, duvar ve lav** — perde başına el boyaması CC0 dokular (`PaintedWorld.ts`), arka depo cihaz yoğunluğunda
-- **Uyarlanır çözünürlük** — kalite kademesine göre 1×–3× çizim, kare süresi izlenerek düşürülür
-- Künye: `public/art/CREDITS.md`
-
-### Parçacık Sistemi
-
-Pool bazlı parçacık motoru (768 öncelik önbellekli parçacık):
-
-- **30+ efekt** — Hit spark, kan, büyü patlaması, ateş izi, zehir bulutu, ağ atışı, hayalet faz, boss slam...
-- **Öncelik sistemi** — Ambient parçacıklar (düşük) combat'tan önce geri dönüştürülür
-- **Fizik** — Yerçekimi, sürtünme, açı bazlı hız
-
-### Zindan Üretimi
-
-Her kat yedi düzenden biriyle üretilir (`shared/layouts.ts`, kat başına ağırlıklı seçim):
-
-- **Odalar** (koridorlu klasik düzen), **Mağara** (hücresel otomat, kıvrımlı tüneller),
-  **Büyük Salon** (sütunlu ana salon ve yan şapeller), **Dehliz** (labirent, çıkmazlarda sandık),
-  **Adalar** (su ya da lav üstünde köprülerle bağlı odalar), **Halka** (boss katları),
-  **Arena** (Boss Koşusu)
-- Oda içleri de değişir: L, T, artı ve sekizgen odalar, sütunlar, alçak duvarlar
-- Kapılar 1-2 karo; bağlantı her üretimde doğrulanır, gerekirse onarılır
-- Boss odası, başlangıç odası, sandık ve merdiven yerleştirme; harita boyutu oyuncu sayısına göre
-
-### Ses Motoru
-
-Web Audio API tabanlı retro ses sentezleyici:
-
-- Prosedürel ses efektleri (dalga formu sentezi)
-- Sınıf bazlı saldırı sesleri (kılıç, ateş topu, ok)
-- Cooldown / debounce sistemi (ses üstüste binmez)
+- **Otorite sunucuda, his istemcide.** Sunucu otoritesi hileyi ve senkron sorunlarını bitiriyor ama 50 ms'lik tick kendi kahramanında
+  hissediliyor. Yerel tahmin ve yumuşak uzlaştırma eklemeden hareket "lastikli" duruyordu; duvarda takılma ve ışınlanma hatalarının
+  çoğu tahmin ile sunucunun çarpışma kuralının ayrışmasından çıktı. Kural: aynı çarpışma kodu iki tarafta da `shared/`'dan okunur.
+- **Tam durum yerine keyframe + delta.** Her tick tam durum yollamak dört oyuncu ve kalabalık odada mobil bağlantıyı boğuyordu.
+  Yalnız farkı göndermek, kaçıran ya da yeniden bağlanan istemciye ise istek üzerine tam kare vermek yayını belirgin biçimde küçülttü.
+- **Okunurluk bir denge ayarıdır.** "Oyun zor" şikâyetlerinin bir kısmı aslında "ne vurduğunu göremedim"di. Sıyırma, ağır ve öldürücü
+  saldırıyı ayrı çizmek ve seslendirmek, fitili sayarak yakmak, hasar sayısını büyütmeden oyunu daha adil hissettirdi.
+- **Tuval performansı ayrıntıdadır.** Çizim döngüsünde tek bir `map` ya da spread bile telefonda çöp toplayıcı takılması yaratıyor.
+  Sabit havuzlar, pişirilmiş sprite'lar, önbelleğe alınmış context ve kare süresini izleyip kaliteyi indiren bir "vali" zayıf cihazları
+  akıcı tuttu.
+- **Denge, tohumlu benzetimle ölçülür.** Her denge sayısı bir bantla bağlı: gerçek `GameRoom` içinde botlarla boss dövüşü süresi,
+  sınıf gücü, kat eğrisi, tek kişilik kayıp oranı. `npm run check` 30'dan fazla sunucusuz denetimi tohumlu `Math.random` ile paralel
+  koşturuyor; bant geçmezse bandı değil sayıyı düzeltmek kural.
+- **Sayılar ve metin tek yerde.** Bileşene elle yazılmış her çarpan ve kat adı sonradan bir tutarsızlık oldu. Bütün sayıları `*_TUNING`
+  tablolarına, bütün anlatıyı `shared/lore.ts`'e toplamak; yeni sistemi kendi `Director` dosyasına koyup ana döngüye yalnız etiketli
+  bir kanca bırakmak büyüyen kodu yönetilebilir tuttu.
+- **Kod çizimi + boyama görsel iyi anlaşıyor.** Kahramanları vektör çizmek görünüm, silah ve animasyonu sınırsız kılıyor; canavar ve
+  zemini açık lisanslı boyamalardan almak sanatı tek kişilik projede mümkün kıldı. Sentez ses de aynı mantıkla tek dosya bile indirmeden
+  zengin geri bildirim veriyor.
 
 ---
 
@@ -192,159 +191,76 @@ Web Audio API tabanlı retro ses sentezleyici:
 
 ```
 dungeon-mates/
-├── shared/
-│   └── types.ts                 # Ortak tip tanımları, sabitler, istatistikler
-├── server/
-│   ├── index.ts                 # Socket.IO sunucu giriş noktası
-│   ├── GameRoom.ts              # Oda yönetimi, oyun döngüsü, combat
-│   ├── entities/
-│   │   ├── Player.ts            # Oyuncu entity, sınıf yetenekleri
-│   │   ├── Monster.ts           # Canavar durumu ve saldırı döngüsü
-│   │   └── Projectile.ts        # Mermi fiziği, çarpışma
-│   └── dungeon/
-│       └── DungeonGenerator.ts  # Kat düzenleri (oda, mağara, salon, dehliz, ada, halka, arena)
-└── src/
-    ├── app/
-    │   ├── page.tsx             # Landing page
-    │   ├── game/page.tsx        # Ana oyun sayfası (tüm fazlar)
-    │   ├── layout.tsx           # Root layout, fontlar, metadata
-    │   └── globals.css          # Global stiller, animasyonlar
-    ├── components/
-    │   ├── game/
-    │   │   ├── HUD.tsx              # HP, mana, minimap, combo sayacı
-    │   │   ├── ClassSelect.tsx      # Sınıf seçim ekranı
-    │   │   ├── TutorialOverlay.tsx  # Oyun içi tutorial
-    │   │   ├── GameOverScreen.tsx   # Bitiş istatistikleri
-    │   │   ├── ChatBox.tsx          # Oyun içi sohbet
-    │   │   ├── WaitingScreen.tsx    # Sunucu bekleme ekranı
-    │   │   ├── ui/                  # Oyun içi düğme, çip, panel, ikon
-    │   │   └── ...                  # hud/, coop/, codex/, floors/ ve diğerleri
-    ├── hooks/
-    │   ├── useGameSocket.ts     # WebSocket bağlantı & event yönetimi
-    │   ├── useGameLoop.ts       # Oyun döngüsü (requestAnimationFrame)
-    │   └── useSound.ts          # Ses efekt yönetimi
-    └── game/
-        ├── renderer/
-        │   ├── GameRenderer.ts      # Ana canvas render (~2.100 satır)
-        │   ├── SpriteRenderer.ts    # Prosedürel sprite çizim (~2.600 satır)
-        │   └── ParticleSystem.ts    # Parçacık motoru (~1.100 satır)
-        ├── audio/
-        │   └── SoundManager.ts      # Web Audio sentezleyici
-        └── input/
-            ├── InputManager.ts      # Klavye + gamepad girdi yönetimi
-            └── TouchControls.ts     # Mobil joystick ve aksiyon tuşları
+├── shared/        Sunucu ↔ istemci ortak noktası: tipler, sınıflar, canavarlar, bosslar, tılsımlar, silahlar, modlar, lore
+├── server/        index.ts (Socket.IO), GameRoom.ts (oyun döngüsü), *Director.ts (sistem kuralları), BotController,
+│                  StateStream, entities/ (Player, Monster, EnemyAI, BossAI…), dungeon/ (DungeonGenerator, SecretRooms)
+├── src/app/       landing, oyun sayfası, liderlik, profil, api/runs, künye, OG görselleri
+├── src/components/game/      oyun ekranları ve HUD (hud/, coop/, challenges/, codex/, floors/, ui/)
+├── src/components/landing/   açılış sayfası
+├── src/hooks/     useGameSocket (tek socket), useGameLoop (tek rAF), useSound
+├── src/game/      renderer/ (GameRenderer, Camera, EntityArt, ChibiHero, CombatFx…), audio/, input/
+├── scripts/       check:* denetimleri, benzetimler, ölçüm sayfaları
+└── public/art/    boyama görseller ve künye
 ```
 
+Ayrıntılı geliştirme kılavuzu ve kurallar: `CLAUDE.md` ve `.claude/rules/`.
 
 ---
 
 ## Kurulum
 
-### Gereksinimler
-
-- Node.js 18+
-- npm 9+
-
-### Yerel Geliştirme
+Gereksinim: Node.js 18+ ve npm 9+.
 
 ```bash
-# Repo'yu klonla
 git clone https://github.com/ahmetakyapi/dungeon-mates.git
-cd dungeon-mates
-
-# Bağımlılıkları kur
-npm install
-
-# Geliştirme sunucusunu başlat (client + server aynı anda)
-npm run dev
 ```
-
-Tarayıcıda aç: **http://localhost:3002**
-
-Sunucu otomatik olarak `localhost:3001` üzerinde çalışır.
-
-### Kontrol Betikleri
 
 ```bash
-npm run check           # hızlı katman: tip + sunucusuz denetimler, paralel (~20-40 sn)
-npm run check:full      # + bot, gerçek boss dövüşü ve güç eğrisi benzetimleri — yayından önce
-npm run check:live      # kendi sunucusunu açar: smoke + iki istemcili co-op (~2 dk)
-npm run check:maps      # tek denetim; tam liste ve ne zaman hangisi: CLAUDE.md → Test Akışı
+cd dungeon-mates && npm install
 ```
 
-### Environment Variables
+```bash
+npm run dev            # sunucu :3001 + istemci :3002
+```
+
+Tarayıcıda **http://localhost:3002** adresini aç. İstemci sunucuyu `NEXT_PUBLIC_WS_URL` değişkeninden bulur (varsayılan
+`http://localhost:3001`). Sunucuyu belli bir katta ya da modda açmak için `DM_*` değişkenleri: `.claude/rules/dev-env.md`.
+
+### Denetimler
+
+```bash
+npm run check          # tip + ölü kod + belgeler + bütün sunucusuz denetimler (paralel, ~30 sn)
+npm run check:full     # + bot, gerçek boss dövüşü, düello ve güç eğrisi benzetimleri
+npm run check:live     # kendi sunucusunu açar: uçtan uca smoke + iki istemcili co-op
+```
+
+### Ortam Değişkenleri
 
 ```env
-NEXT_PUBLIC_WS_URL=http://localhost:3001   # WebSocket sunucu URL'i
-PORT=3001                                   # Sunucu portu
-ALLOWED_ORIGINS=*                           # CORS izinleri (production'da domain belirt)
+NEXT_PUBLIC_WS_URL=http://localhost:3001   # oyun sunucusunun adresi
+PORT=3001                                  # sunucu portu
+ALLOWED_ORIGINS=*                          # CORS (canlıda istemci alan adı)
 ```
 
 ---
 
-## Deploy
+## Yayın
 
-### Frontend — Vercel
+- **İstemci** — Vercel (`npm run build`), `NEXT_PUBLIC_WS_URL` canlı sunucuyu gösterir.
+- **Oyun sunucusu** — Render (`npm run build:server` → `npm run start:server`), `ALLOWED_ORIGINS` istemci alan adını içerir.
+  Ücretsiz katmanda sunucu uykudan uyanırken oyun ipuçlu bir bekleme ekranı gösterir.
+- **Liderlik ve profil** — Neon Postgres.
 
-```bash
-npm run build
-```
+## Teknoloji
 
-Vercel'de environment variable olarak `NEXT_PUBLIC_WS_URL` değerini backend sunucu adresine ayarla.
-
-### Backend — Render / Railway / VPS
-
-```bash
-npm run build:server
-npm run start:server
-```
-
-> **Render Free Tier**: Sunucu uykuya geçebilir (~30–50sn). Oyun, sunucu uyanana kadar animasyonlu bekleme ekranı gösterir (ipuçları, ilerleme çubuğu, zindan animasyonu).
-
-Environment variable olarak `ALLOWED_ORIGINS` değerini frontend domain'ine ayarla.
-
----
-
-## Tech Stack
-
-| Katman | Teknoloji | Amaç |
-|--------|-----------|------|
-| Framework | Next.js 14 (App Router) | SSR, routing, build |
-| Gerçek Zaman | Socket.IO 4.7 | WebSocket multiplayer |
-| Render | HTML5 Canvas | Pixel-art oyun render |
-| UI | React 18 + Framer Motion | Animasyonlu arayüz |
-| Stil | Tailwind CSS 3.4 | Responsive tasarım |
-| Ses | Web Audio API | Prosedürel ses sentezi |
-| Dil | TypeScript 5.4 (strict) | End-to-end tip güvenliği |
-| ID | nanoid | Benzersiz entity kimlikleri |
-
----
-
-## Özellikler
-
-- **Gerçek Zamanlı Co-op** — 2–4 oyuncu, oda kodu ile anında bağlantı
-- **Davet Bağlantısı** — Bağlantıyı açan arkadaş ismini yazıp doğrudan odaya katılır
-- **Solo Mod** — Tek başına oyna; can sayısı zorluğa göre 3, 2 ya da 1
-- **Prosedürel Zindanlar** — Her oyun benzersiz harita
-- **29 Canavar + 9 Boss** — Her birinin önceden belli olan kendi tehlikesi; bosslarda evreler
-- **6 Kahraman Sınıfı** — Benzersiz yetenekler ve oyun tarzları
-- **Dört Zorluk Kademesi** — Kolay'dan Kâbus'a; üstüne oyuncu sayısına göre otomatik ölçek
-- **Görseller** — kodla çizilen kahramanlar, boyama canavarlar ve dokular
-- **Bot Yoldaşlar** — 3'e kadar bot; rolünü bilir, seni izler, düşeni kaldırır
-- **Silahlar** — 18 silah, her birinin kendi etkisi; düşer, dükkânda satılır
-- **Beş Mod** — Sefer, Sonsuz Derinlik, Boss Koşusu, Günlük ve Haftalık Sefer
-- **Günlük ve Haftalık Mücadeleler** — rütbe, unvan, seri ve başarımlar
-- **Dinamik Aydınlatma** — Entity bazlı ışık ve gölge sistemi
-- **Parçacık Efektleri** — 30+ efekt, 768 parçacık havuzu
-- **Mobil Destek** — Dokunmatik kontroller, responsive UI
-- **Gamepad Desteği** — Xbox / PlayStation controller uyumluluğu
-- **Oyun İçi Sohbet** — Gerçek zamanlı takım iletişimi
-- **Fog of War** — Keşif bazlı görünüm sistemi
-- **Loot Sistemi** — 5 farklı drop, sınıf bazlı denge
-- **Seviye Atlama** — XP sistemi, stat büyümesi
-- **Boss Savaşı** — Özel mekanikler, sahne efektleri
-- **Sunucu Otoritesi** — Hile önleme mimari
-- **4K Destek** — 3xl / 4xl breakpoint'ları ile ultra geniş ekran uyumu
+| Katman | Teknoloji |
+|--------|-----------|
+| Arayüz | Next.js 14 (App Router), React 18, Framer Motion, Tailwind CSS 3.4 |
+| Gerçek zaman | Socket.IO 4.7, sunucu otoriteli, keyframe + delta durum akışı |
+| Çizim | Canvas 2D, vektör kahramanlar, açık lisanslı boyama görseller |
+| Ses | Web Audio API ile çalışırken sentez |
+| Dil | TypeScript (strict), kimlikler `nanoid` |
+| Veri | Neon Postgres (liderlik, profil) |
 
 ---
 
