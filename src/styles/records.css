@@ -187,3 +187,59 @@
   .rec-badge { width: 60px; height: 60px; }
   .rec-nav .gu-btn { padding-left: 10px; padding-right: 10px; }
 }
+
+/* [touch-target] Telefonda süzgeçler ve küçük hesap düğmeleri parmak boyunda. */
+@media (pointer: coarse) {
+  .rec-opt { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; }
+  .rec-filter-label { padding-top: 11px; }
+  .acc-reveal, .acc-swap-btn { position: relative; }
+  .acc-reveal::after, .acc-swap-btn::after { content: ''; position: absolute; inset: -11px -8px; }
+}
+@media (max-width: 640px) {
+  /* Uzun mod listesi telefonda dört satır kaplıyordu: tek sıra, yana kayar. */
+  .rec-filter { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .rec-filter-label { padding-top: 0; }
+  .rec-filter-opts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * clamp(14px, 4vw, 48px)); padding: 1px clamp(14px, 4vw, 48px); }
+  .rec-filter-opts::-webkit-scrollbar { display: none; }
+  .rec-opt { flex: none; }
+}
+
+/* ── Künye (/credits) ──────────────────────────────────── */
+
+.cr { display: flex; flex-direction: column; gap: 14px; }
+.cr h1 { margin-bottom: 14px; font-size: clamp(32px, 5.4vw, 52px); }
+.cr-section { padding: clamp(18px, 2.6vw, 28px); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cr p, .cr li { font-size: 16px; line-height: 1.6; color: var(--gu-dim); text-wrap: pretty; overflow-wrap: anywhere; }
+.cr-lede p { max-width: 66ch; font-size: 17px; }
+.cr ul { display: grid; gap: 8px; padding-left: 18px; list-style: disc; }
+.cr li::marker { color: var(--gu-torch); }
+.cr strong { color: var(--gu-parch); font-weight: 600; }
+.cr a { color: var(--gu-torch); text-underline-offset: 3px; }
+.cr code { padding: 1px 6px; border-radius: 5px; font: 500 13.5px/1.5 var(--font-mono), monospace; color: var(--gu-parch); background: var(--gu-well); }
+/* Tablo satırı bir kart: görselin kendisi, dosyası ve kaynağı. */
+.cr-art { list-style: none !important; padding: 0 !important; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 10px !important; }
+.cr-art li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: center; padding: 10px; border-radius: 12px; background: var(--gu-well); box-shadow: inset 0 0 0 1px var(--gu-line); }
+.cr-art img { width: 72px; height: 72px; object-fit: contain; }
+.cr-art[data-wide] img { object-fit: cover; border-radius: 8px; }
+.cr-art-text { display: grid; gap: 3px; min-width: 0; font-size: 15px; line-height: 1.4; }
+.cr-art-text code { justify-self: start; max-width: 100%; padding: 0; background: none; color: var(--gu-mute); overflow-wrap: anywhere; }
+
+/* ── Kayıp sayfa ve hata (not-found, error) ────────────── */
+
+.lost { min-height: min(68vh, 620px); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: center; gap: clamp(20px, 5vw, 64px); }
+.lost-text { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.lost-text h1 { font-size: clamp(36px, 5.6vw, 60px); line-height: 1.06; text-wrap: balance; }
+.lost-text p { max-width: 40ch; font-size: 17px; line-height: 1.6; color: var(--gu-dim); }
+.lost-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.lost-actions a { text-decoration: none; }
+.lost-fig { position: relative; justify-self: center; width: min(100%, 360px); }
+.lost-fig::before { content: ''; position: absolute; inset: 18% -16% -6%; background: radial-gradient(closest-side, rgba(255, 150, 70, 0.26), transparent); }
+.lost-fig img { position: relative; width: 100%; height: auto; filter: drop-shadow(0 26px 34px rgba(0, 0, 0, 0.6)); animation: lost-breathe 4.2s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes lost-breathe { 50% { transform: scale(1.02, 0.985); } }
+@media (max-width: 720px) {
+  .lost { grid-template-columns: minmax(0, 1fr); align-content: center; }
+  .lost-fig { order: -1; width: min(58vw, 230px); }
+  .lost-text { align-items: center; text-align: center; }
+  .lost-actions { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .lost-fig img { animation: none; } }

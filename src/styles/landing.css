@@ -585,7 +585,18 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
   position: sticky; top: 0; height: 100vh; height: 100svh;
   display: flex; align-items: center;
 }
+/* The stair they are about to go down, barely lit, behind the sentence. */
+.lp-manifesto-stage::before {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 60% 44% at 50% 82%, rgba(255, 138, 61, 0.17), transparent 74%),
+    linear-gradient(rgba(11, 10, 12, 0.7), rgba(11, 10, 12, 0.7)),
+    url('/art/cinema/bg_cave.webp') center / cover;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 34%, #000 62%, transparent 98%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 34%, #000 62%, transparent 98%);
+}
 .lp-manifesto-text {
+  position: relative;
   max-width: 1120px;
   font-size: clamp(32px, 4.3vw, 66px); line-height: 1.14; letter-spacing: -0.025em;
   text-wrap: pretty;
@@ -958,6 +969,13 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
 }
 .lp-floor-boss figcaption { position: relative; margin-top: 12px; font-size: 14.5px; color: var(--text-2); }
 
+/* [floor-dwellers] A floor without a boss: who lives there, the commonest in front. */
+.lp-floor-pack { position: relative; justify-self: center; width: min(32vw, 420px); aspect-ratio: 1.12; }
+.lp-floor-pack img { position: absolute; bottom: 4%; width: 46%; filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.62)); }
+.lp-floor-pack img:nth-of-type(1) { left: 27%; bottom: 0; width: 56%; z-index: 1; }
+.lp-floor-pack img:nth-of-type(2) { left: -5%; bottom: 20%; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.6)) brightness(0.8); }
+.lp-floor-pack img:nth-of-type(3) { right: -7%; bottom: 25%; width: 42%; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.6)) brightness(0.74); }
+
 .lp-gauge { justify-self: end; display: grid; justify-items: end; gap: 22px; }
 .lp-gauge-read { font: 500 15px/1 var(--mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lp-gauge-rule { position: relative; width: 1px; height: 54vh; background: var(--line-2); margin-right: 6px; }
@@ -992,6 +1010,7 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
   }
   .lp-floor-boss { order: -1; width: min(52vw, 230px); }
   .lp-floor-boss figcaption { display: none; }
+  .lp-floor-pack { order: -1; width: min(60vw, 260px); }
   .lp-floor-name { margin-top: 12px; font-size: clamp(42px, 11vw, 64px); }
   .lp-floor-lore { margin-top: 14px; font-size: 16.5px; }
   .lp-floor-said { margin-top: 16px; font-size: 16px; }
@@ -1063,6 +1082,8 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
 @media (max-width: 520px) {
   .lp-keepers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
   .lp-keeper h4 { font-size: 21px; }
+  /* Five bosses in two columns: the last one stands in the middle, not alone at the left. */
+  .lp-keepers:not(.lp-keepers--minor) .lp-keeper:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 7px); }
 }
 
 /* ── Bestiary ──────────────────────────────────────────── */
@@ -1132,22 +1153,73 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
 
 /* ── Modes ─────────────────────────────────────────────── */
 
-.lp-modes { border-top: 1px solid var(--line); }
+/* The story run takes a 2×2 cell; the rest fill round it, whatever their number. */
+.lp-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; gap: 16px; }
 .lp-mode {
-  display: grid; grid-template-columns: 64px minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 24px; align-items: baseline;
-  padding: 34px 0; border-bottom: 1px solid var(--line);
+  position: relative; isolation: isolate; overflow: hidden; min-width: 0;
+  display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 22px; min-height: 340px;
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mode) 13%, #121013) 0%, var(--surface) 62%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode) 20%, var(--line)), inset 0 1px 0 rgba(239, 230, 214, 0.06);
+  transition: box-shadow 260ms var(--ease);
 }
-.lp-mode-n { display: inline-flex; align-items: center; gap: 10px; font: 500 14px/1 var(--mono); color: var(--text-3); }
-.lp-mode-n::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--mode); opacity: 0.5; transition: opacity 200ms linear; }
-.lp-mode-name { font-size: clamp(32px, 3.4vw, 50px); transition: transform 600ms var(--ease); }
-.lp-mode-body p { font-size: 17px; color: var(--text); }
-.lp-mode-body ul { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; }
-.lp-mode-body li { font-size: 14.5px; color: var(--text-3); }
-.lp-mode:hover .lp-mode-name { transform: translateX(8px); }
-.lp-mode:hover .lp-mode-n::before { opacity: 1; }
-@media (max-width: 767px) {
-  .lp-mode { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 28px 0; }
-  .lp-mode-name { font-size: 34px; }
+.lp-mode:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode) 58%, transparent), 0 26px 60px -34px color-mix(in srgb, var(--mode) 60%, transparent); }
+.lp-mode::before {
+  content: ''; position: absolute; z-index: -1; left: 50%; top: 0; width: 120%; height: 74%; translate: -50% 0;
+  background: radial-gradient(ellipse 46% 52% at 50% 58%, color-mix(in srgb, var(--mode) 32%, transparent), transparent 100%);
+}
+.lp-mode-art { flex: 1; min-height: 150px; display: flex; align-items: flex-end; justify-content: center; margin-bottom: 16px; }
+.lp-mode-art img {
+  width: auto; height: 160px; max-width: none; object-fit: contain;
+  filter: drop-shadow(0 16px 16px rgba(0, 0, 0, 0.55)); transition: transform 500ms var(--ease);
+}
+.lp-mode:hover .lp-mode-art img { transform: translateY(-5px); }
+.lp-mode-art[data-n='2'] img { height: 142px; margin: 0 -8px; }
+.lp-mode-art[data-n='3'] img { height: 116px; margin: 0 -8px; }
+.lp-mode-art[data-n='3'] img:nth-child(2) { height: 138px; z-index: 1; }
+.lp-mode-art[data-n='4'] img { height: 112px; margin: 0 -14px; }
+.lp-mode-art[data-n='4'] img:nth-child(2), .lp-mode-art[data-n='4'] img:nth-child(3) { height: 130px; z-index: 1; }
+.lp-mode-name { font-size: 28px; }
+.lp-mode-body p { margin-top: 8px; font-size: 16px; line-height: 1.5; color: var(--text); text-wrap: pretty; }
+.lp-mode-body ul { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.lp-mode-body li { padding: 4px 10px; border-radius: 999px; font-size: 13px; line-height: 1.4; color: var(--text-2); background: rgba(239, 230, 214, 0.06); }
+
+.lp-mode:first-child { grid-column: span 2; grid-row: span 2; padding: clamp(22px, 2.6vw, 36px); background: var(--surface); }
+.lp-mode:first-child::after {
+  content: ''; position: absolute; z-index: -2; inset: -20% -4% -9%; /* the painting is letterboxed: its black bars stay outside the card */
+  background:
+    linear-gradient(180deg, rgba(19, 17, 20, 0.12) 0%, rgba(19, 17, 20, 0.3) 45%, var(--surface) 80%),
+    url('/art/cinema/bg_stair.webp') center / cover;
+}
+.lp-mode:first-child .lp-mode-art img { height: clamp(150px, 14vw, 200px); margin: 0 -0.8vw; }
+.lp-mode:first-child .lp-mode-art img:nth-child(2), .lp-mode:first-child .lp-mode-art img:nth-child(3) { height: clamp(176px, 16.6vw, 236px); }
+.lp-mode:first-child .lp-mode-name { font-size: clamp(38px, 4vw, 58px); }
+.lp-mode:first-child .lp-mode-body p { font-size: 18px; }
+
+@media (max-width: 1023px) {
+  .lp-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-mode:first-child { grid-row: auto; }
+  /* The story card is two cells wide: an even count leaves one card alone on the last row. */
+  .lp-mode:last-child:nth-child(even) { grid-column: span 2; }
+  .lp-mode:first-child .lp-mode-art img { margin: 0 -1.6vw; }
+}
+@media (max-width: 639px) {
+  .lp-modes { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .lp-mode:first-child, .lp-mode:last-child:nth-child(even) { grid-column: auto; }
+  /* A phone reads a list: words left, the figure at the right edge. */
+  .lp-mode:not(:first-child) { min-height: 0; flex-direction: row-reverse; align-items: center; gap: 12px; padding: 18px 16px 18px 18px; }
+  .lp-mode:not(:first-child)::before { left: 82%; top: 0; width: 70%; height: 100%; }
+  .lp-mode:not(:first-child) .lp-mode-body { flex: 1; min-width: 0; }
+  .lp-mode:not(:first-child) .lp-mode-art { flex: none; width: 92px; min-height: 0; margin: 0; }
+  .lp-mode:not(:first-child) .lp-mode-art img { height: 92px; margin: 0; }
+  .lp-mode:not(:first-child) .lp-mode-art[data-n='2'] img { height: 58px; margin: 0 -5px; }
+  .lp-mode:not(:first-child) .lp-mode-art[data-n='3'] img { height: 48px; margin: 0 -8px; }
+  .lp-mode:not(:first-child) .lp-mode-art[data-n='3'] img:nth-child(2) { height: 58px; }
+  .lp-mode:not(:first-child) .lp-mode-art[data-n='4'] img { height: 42px; margin: 0 -9px; }
+  .lp-mode-name { font-size: 24px; }
+  .lp-mode:first-child .lp-mode-art img { height: 104px; margin: 0 -12px; }
+  .lp-mode:first-child .lp-mode-art img:nth-child(2), .lp-mode:first-child .lp-mode-art img:nth-child(3) { height: 124px; }
 }
 
 /* ── Progress ──────────────────────────────────────────── */
@@ -1252,6 +1324,7 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
   font: inherit; color: var(--text); text-decoration: none;
   transition: color 150ms var(--ease);
 }
+@media (pointer: coarse) { .lp-footer a, .lp-footer button { display: inline-flex; align-items: center; min-height: 44px; } }
 .lp-footer a:hover, .lp-footer button:hover { color: var(--ember); }
 
 @media (max-width: 1023px) {
@@ -1282,7 +1355,7 @@ html[data-dm-intro="skip"] .lp-hero-menu li { animation: lp-rise 720ms var(--eas
   .lp-manifesto-stage { position: static; height: auto; }
   .lp-word > span, .lp-roll-col > span, .lp-goal-bar i { transition: none; }
   .lp-hero-cue { display: none; }
-  .lp-nav, .lp-btn, .lp-menu-item, .lp-menu-mark, .lp-menu-chev, .lp-logo-badge, .lp-keeper-fig img, .lp-beast-fig img, .lp-mode-name, .lp-rail i, .lp-rail-label { transition: none; }
+  .lp-nav, .lp-btn, .lp-menu-item, .lp-menu-mark, .lp-menu-chev, .lp-logo-badge, .lp-keeper-fig img, .lp-beast-fig img, .lp-mode, .lp-mode-art img, .lp-rail i, .lp-rail-label { transition: none; }
   .lp-tl-bar i { animation: none; transform: scaleX(1); }
 }
 @media (max-width: 520px) { .lp-relics { grid-template-columns: minmax(0, 1fr); } }

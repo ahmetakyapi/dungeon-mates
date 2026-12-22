@@ -3,12 +3,13 @@
 import { hudBand } from '@/game/renderer/hudBand';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { usePickRetry } from './usePickRetry';
-import type { BuildOfferState, PlayerState, RelicTag, TalentBranch } from '../../../shared/types';
+import type { BuildOfferState, PlayerClass, PlayerState, RelicTag, TalentBranch } from '../../../shared/types';
 import {
   OFFER_SOURCE_LABEL, RELIC_MAX_RANK, RELIC_TAG_INFO, TALENT_BRANCH_NAMES, TALENT_TREE,
   computeBuild, decodeRelics, describeCard, type CardView,
 } from '../../../shared/types';
 import { KeyHint, Icon, type IconName } from './ui';
+import type { UiIconName } from '@/game/ui/skillIcons';
 import { useSound } from '@/hooks/useSound';
 import { isBound } from '@/lib/keybind-store';
 import { useKeyLabel } from '@/hooks/useKeyBinding';
@@ -41,6 +42,16 @@ const BRANCH_COLOR: Record<TalentBranch, string> = {
   branch_a: '#ff8f8a',
   branch_b: '#7fb4ff',
   branch_c: '#6cc47a',
+};
+
+/** [branch-icon] One mark per branch, so the three paths are told apart before a word is read (all three wore the same book). */
+const BRANCH_ICON: Record<PlayerClass, Record<TalentBranch, IconName | UiIconName>> = {
+  warrior: { branch_a: 'shield', branch_b: 'axe', branch_c: 'crown' },
+  mage: { branch_a: 'flame', branch_b: 'snow', branch_c: 'star' },
+  archer: { branch_a: 'target', branch_b: 'trap', branch_c: 'eye' },
+  healer: { branch_a: 'spark', branch_b: 'armor', branch_c: 'link' },
+  rogue: { branch_a: 'dagger', branch_b: 'ghost', branch_c: 'venom' },
+  alchemist: { branch_a: 'bomb', branch_b: 'plus', branch_c: 'drop' },
 };
 
 /** Card keys: the digit row and the keypad. Nothing in InputManager uses them. */
@@ -275,6 +286,7 @@ function StripCard({
     return TALENT_TREE[player.class].filter((d) => d.branch === t.branch && d.level >= t.level);
   }, [branchPick, view.talent, player.class]);
   const color = branchPick && view.talent ? BRANCH_COLOR[view.talent.branch] : view.color;
+  const icon = branchPick && view.talent ? BRANCH_ICON[player.class][view.talent.branch] : (view.icon as IconName);
   const badge = branchPick && branchInfo ? `${branchInfo.name} Dalı` : view.badge;
   const name = branchPick && branchInfo ? branchInfo.name : view.name;
   // Frame glow by rarity: relics carry theirs; a talent reads as rare, a boon as common.
@@ -315,7 +327,7 @@ function StripCard({
         }}
       >
         <span className="bp-mini-medal" style={{ ['--c' as string]: selected ? 'var(--gu-gold)' : color } as CSSProperties}>
-          <Icon name={(selected ? 'check' : view.icon) as IconName} size={compact ? 22 : 32} />
+          <Icon name={selected ? 'check' : icon} size={compact ? 22 : 32} />
         </span>
         {/* [branch-path] On phones the branch name already says "X Dalı"; the badge would only repeat it. */}
         {!(compact && path) && (

@@ -55,14 +55,12 @@ type PauseMenuProps = {
   chat?: boolean;
 };
 
-type Tab = 'skills' | 'controls' | 'sound' | 'display' | 'access';
+type Tab = 'skills' | 'controls' | 'settings';
 
 const TABS: readonly { id: Tab; label: string; icon: IconName }[] = [
   { id: 'skills', label: 'Yetenekler', icon: 'spark' },
   { id: 'controls', label: 'Kontroller', icon: 'help' },
-  { id: 'sound', label: 'Ses', icon: 'volume' },
-  { id: 'display', label: 'Görüntü', icon: 'eye' },
-  { id: 'access', label: 'Erişilebilirlik', icon: 'user' },
+  { id: 'settings', label: 'Ayarlar', icon: 'gear' },
 ];
 
 const QUALITY_LABELS: Record<QualityLevel, string> = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
@@ -209,7 +207,7 @@ function Toggle({ label, note, checked, onChange }: { label: string; note?: stri
   );
 }
 
-function SoundTab() {
+function SoundTiles() {
   const sound = useSound();
   const [master, setMaster] = useState(() => sound.getMasterVolume() * 100);
   const [sfx, setSfx] = useState(() => sound.getSfxVolume() * 100);
@@ -481,49 +479,60 @@ export function PauseMenu({
   const panels: Record<Tab, ReactNode> = {
     skills: run ? <SkillsTab cls={run.cls} level={run.level} weaponName={run.weaponName} touch={touch} /> : null,
     controls: <ControlsTab touch={touch} coop={coop} chat={chat} active={isOpen && tab === 'controls'} />,
-    sound: <SoundTab />,
-    display: (
-      <div className={s.tiles}>
-        {onQualityChange && (
-          <div className={`${s.tile} ${s.tileWide}`}>
-            <p className={s.tileLabel} id={`${tabsId}-q`}>Grafik Kalitesi</p>
-            <div role="radiogroup" aria-labelledby={`${tabsId}-q`} className={`gu-seg ${s.seg}`}>
-              {(['low', 'medium', 'high'] as QualityLevel[]).map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  role="radio"
-                  aria-checked={quality === q}
-                  className="gu-seg-btn"
-                  onClick={() => onQualityChange(q)}
-                >
-                  {QUALITY_LABELS[q]}
-                </button>
-              ))}
-            </div>
-            <p className={s.tileNote}>{QUALITY_NOTES[quality]}</p>
+    // [pause-settings] One tab, three headed groups: sound, display and accessibility held four tiles each on
+    // their own tab and left two thirds of the card empty.
+    settings: (
+      <div className={`${s.groups} ${s.settings}`}>
+        <section className={s.group} aria-label="Ses">
+          <h3 className={s.groupTitle}>Ses</h3>
+          <SoundTiles />
+        </section>
+        <section className={s.group} aria-label="Görüntü">
+          <h3 className={s.groupTitle}>Görüntü</h3>
+          <div className={s.tiles}>
+            {onQualityChange && (
+              <div className={`${s.tile} ${s.tileWide}`}>
+                <p className={s.tileLabel} id={`${tabsId}-q`}>Grafik Kalitesi</p>
+                <div role="radiogroup" aria-labelledby={`${tabsId}-q`} className={`gu-seg ${s.seg}`}>
+                  {(['low', 'medium', 'high'] as QualityLevel[]).map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      role="radio"
+                      aria-checked={quality === q}
+                      className="gu-seg-btn"
+                      onClick={() => onQualityChange(q)}
+                    >
+                      {QUALITY_LABELS[q]}
+                    </button>
+                  ))}
+                </div>
+                <p className={s.tileNote}>{QUALITY_NOTES[quality]}</p>
+              </div>
+            )}
+            {onToggleFps && <Toggle label="Kare Hızı Sayacı" note="Sağ üstte saniyedeki kare sayısı." checked={showFps} onChange={onToggleFps} />}
+            {settings && (
+              <Toggle
+                label="Atmosfer Efektleri"
+                note="Toz, kor ve hava efektleri."
+                checked={settings.ambientEffects}
+                onChange={() => set({ ambientEffects: !settings.ambientEffects })}
+              />
+            )}
           </div>
-        )}
-        {onToggleFps && <Toggle label="Kare Hızı Sayacı" note="Sağ üstte saniyedeki kare sayısı." checked={showFps} onChange={onToggleFps} />}
+        </section>
         {settings && (
-          <Toggle
-            label="Atmosfer Efektleri"
-            note="Toz, kor ve hava efektleri."
-            checked={settings.ambientEffects}
-            onChange={() => set({ ambientEffects: !settings.ambientEffects })}
-          />
+          <section className={s.group} aria-label="Erişilebilirlik">
+            <h3 className={s.groupTitle}>Erişilebilirlik</h3>
+            <div className={s.tiles}>
+              <Slider label="Ekran Sarsıntısı" value={settings.screenShake} max={1} step={0.1} onChange={(v) => set({ screenShake: v })} />
+              <Toggle label="Ekran Parlamaları" note="Darbe ve patlamalardaki tam ekran parlamalar." checked={settings.screenFlash} onChange={() => set({ screenFlash: !settings.screenFlash })} />
+              <Toggle label="Azaltılmış Hareket" note="Menü ve arayüz animasyonlarını sadeleştirir." checked={settings.reducedMotion} onChange={() => set({ reducedMotion: !settings.reducedMotion })} />
+              <Toggle label="Yüksek Kontrastlı Uyarılar" note="Düşman saldırı alanlarını daha belirgin çizer." checked={settings.highContrastTelegraph} onChange={() => set({ highContrastTelegraph: !settings.highContrastTelegraph })} />
+            </div>
+          </section>
         )}
       </div>
-    ),
-    access: settings ? (
-      <div className={s.tiles}>
-        <Slider label="Ekran Sarsıntısı" value={settings.screenShake} max={1} step={0.1} onChange={(v) => set({ screenShake: v })} />
-        <Toggle label="Ekran Parlamaları" note="Darbe ve patlamalardaki tam ekran parlamalar." checked={settings.screenFlash} onChange={() => set({ screenFlash: !settings.screenFlash })} />
-        <Toggle label="Azaltılmış Hareket" note="Menü ve arayüz animasyonlarını sadeleştirir." checked={settings.reducedMotion} onChange={() => set({ reducedMotion: !settings.reducedMotion })} />
-        <Toggle label="Yüksek Kontrastlı Uyarılar" note="Düşman saldırı alanlarını daha belirgin çizer." checked={settings.highContrastTelegraph} onChange={() => set({ highContrastTelegraph: !settings.highContrastTelegraph })} />
-      </div>
-    ) : (
-      <p className="gu-text">Bu ayarlar şu an kullanılamıyor.</p>
     ),
   };
 

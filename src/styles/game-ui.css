@@ -8,7 +8,7 @@
  * hairline, a line of light on the upper edge, a deep soft shadow, and on the
  * big frames two small gold corner brackets. No blur, no glass.
  *
- * Type ([readable], 7 Dec 2026): Fredoka (--font-display; --font-serif points
+ * Type ([readable], 7 Dec 2026): Baloo 2 (--font-display; --font-serif points
  * at it on /game, app/game/layout.tsx) for screen titles, card names, the floor
  * intro and boss bar; Nunito (--font-body) for everything read, buttons and
  * numbers (tabular digits). No pixel faces: they blurred on phones and HiDPI.
@@ -44,7 +44,7 @@
   --gu-xp: #f0b640;
   --gu-good: #6cc47a;
   --gu-gold: #e9c172;
-  /* [readable] Fredoka headings, Nunito figures with tabular digits (were Jersey 10 pixel and IBM Plex Mono). */
+  /* [readable] Baloo 2 headings, Nunito figures with tabular digits (were Jersey 10 pixel and IBM Plex Mono). */
   --gu-display: var(--font-display), var(--font-body), system-ui, sans-serif;
   --gu-mono: var(--font-body), system-ui, sans-serif;
   --gu-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -1108,6 +1108,19 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
   .gu-cs-ready { flex-wrap: nowrap; padding: 6px 0 max(6px, env(safe-area-inset-bottom)); }
   .gu-cs-ready .gu-btn[data-size='lg'] { min-height: 44px; padding: 0 20px; font-size: 16px; }
 }
+/* [cs-land] Yatay telefon: başlık ve ayarlar tek sırada, altı sınıf yan yana; bir sıra kart bile ekrana sığmıyordu (22 Ara 2026). */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 640px) {
+  .gu-cs-frame { gap: 12px; }
+  .gu-cs-frame > header { flex-wrap: nowrap; align-items: center; }
+  .gu-cs-frame > header .gu-title--lg { font-size: 26px; white-space: nowrap; }
+  .gu-cs-lede { display: none; }
+  .gu-cs-roster { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .gu-cs-tile { padding: 8px 4px; }
+  .gu-cs-tile .gu-name { margin-top: 4px; font-size: 18px; }
+  .gu-cs-tile .gu-cs-portrait { height: 64px; }
+  .gu-cs-tile .gu-cs-portrait > canvas { height: 62px !important; }
+  .gu-cs-tile .gu-cs-tile-emblem { display: none; }
+}
 
 @media (min-width: 1024px) {
   .gu-screen.gu-cs { padding-top: 24px; padding-inline: 32px; }
@@ -1273,6 +1286,8 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
   background: rgba(14, 11, 13, 0.82); box-shadow: inset 0 0 0 1px rgba(239, 230, 214, 0.18);
 }
 .gu-cs-taken[data-below] { top: 40px; }
+/* [picked-mark] Dar kartta "Seçildi" çipi sağdaki sınıf amblemine biniyordu: amblem seçili kartta çipe yer verir. */
+@media (max-width: 640px) { .gu-cs-tile[data-sel] .gu-cs-tile-emblem { opacity: 0; } }
 .gu-cs-tile .gu-name { transition: color 180ms, text-shadow 180ms; }
 .gu-cs-tile[data-sel] .gu-name { text-shadow: 0 0 18px color-mix(in srgb, var(--k) 55%, transparent); }
 
@@ -2427,4 +2442,15 @@ button.gh-inv-slot:hover, .gh-inv-slot[data-focus] { box-shadow: 0 0 0 2px var(-
   .gh-lvl-medal { width: 30px; height: 30px; font-size: 16px; }
   .gh-lvl-title { font-size: 16px; }
   .gh-lvl .gh-lvl-sub, .gh-lvl p:not(.gh-lvl-title) { display: none; }
+}
+
+/* [touch-target] Parmakla basılan küçük HUD düğmeleri: görünen boy aynı kalır, basılan alan görünmez bir payla ≥44px olur. */
+.gu-hud[data-touch] .gh-round.gu-hud-tap::after,
+.gu-hud[data-touch] .gu-chip.gu-hud-tap::after,
+.gu-hud[data-touch] button.gu-chip::after,
+.bp-strip[data-touch] .bp-strip-btn::after { content: ''; position: absolute; inset: -8px -4px; border-radius: inherit; }
+.bp-strip[data-touch] .bp-strip-btn { position: relative; }
+.gu-hud[data-touch] button.gu-chip { position: relative; }
+@media (pointer: coarse) {
+  .gu-range { height: 40px; }
 }

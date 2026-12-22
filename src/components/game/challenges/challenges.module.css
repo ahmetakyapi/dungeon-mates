@@ -353,6 +353,8 @@
   border: 0; background: transparent; color: var(--ch-text); cursor: pointer; text-align: left;
   font: var(--chip-font, 600 13.5px/1.2 sans-serif); border-radius: inherit;
 }
+/* [touch-target] Çip 28 px; dokunma alanı 44 px'e büyür. */
+@media (pointer: coarse) { .trackerToggle { position: relative; } .trackerToggle::after { content: ''; position: absolute; inset: -8px 0; } }
 .trackerToggle:focus-visible { outline: 2px solid #f4d99c; outline-offset: 2px; }
 .trackerIcon { flex: none; color: #f2c14e; }
 .trackerTitle { flex: 1; }

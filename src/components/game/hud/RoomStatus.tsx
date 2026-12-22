@@ -78,7 +78,7 @@ export function RoomStatus({ gameState, player, blessings, isTouchDevice = false
             transition={{ duration: 0.2 }}
             role="status"
           >
-            <Panel hud tone="gold" className="w-[min(340px,calc(100vw-32px))] px-3 pb-2.5 pt-2">
+            <Panel hud tone="gold" className="w-[340px] max-w-full px-3 pb-2.5 pt-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-2">
                   <Icon name="crown" size={16} color="var(--gu-gold)" />

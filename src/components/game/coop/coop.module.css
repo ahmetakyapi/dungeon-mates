@@ -13,7 +13,7 @@
 .goal[data-done] { box-shadow: 0 0 0 1px rgba(108, 196, 122, 0.6), var(--gu-bevel); }
 .goal[data-failed] { opacity: 0.6; }
 .goalName { white-space: nowrap; }
-.goalText { color: var(--gu-dim); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.goalText { color: var(--gu-dim); font-weight: 500; min-width: 0; line-height: 1.25; text-wrap: balance; }
 .num { font: var(--chip-num); font-variant-numeric: tabular-nums; color: var(--gu-torch); }
 
 .callout {

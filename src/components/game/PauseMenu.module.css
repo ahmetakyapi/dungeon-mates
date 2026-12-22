@@ -259,6 +259,9 @@
   .rowLabel { font-size: 13.5px; }
   .tile { padding: 9px 12px; gap: 4px; }
   .tiles { gap: 8px; }
+  .settings { flex-direction: column; flex-wrap: nowrap; gap: 8px; }
+  .settings .group { display: block; }
+  .settings .groupTitle { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 }
 
 /* Phone upright: one column; the whole card scrolls if it must. */
@@ -267,10 +270,9 @@
   .main { overflow: visible; padding: 12px 18px 18px; }
   .side { padding: 18px 18px 16px; gap: 12px; }
   .secondary { display: grid; grid-template-columns: 1fr 1fr; }
-  /* [pause-tabs] Dik telefonda beş sekme 3 + 2 ızgara: kayan şeritte "Erişilebilirlik" kenarda kesik kalıyordu. */
-  .tabs { margin-bottom: 12px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow-x: visible; }
-  .tabs > .tab { grid-column: span 2; justify-content: center; }
-  .tabs > .tab:nth-child(n + 4) { grid-column: span 3; }
+  /* [pause-tabs] Dik telefonda üç sekme eş genişlikte. */
+  .tabs { margin-bottom: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow-x: visible; }
+  .tabs > .tab { justify-content: center; }
   .tab { padding: 6px 8px 8px; }
   .tabIcon { display: none; }
   .title { font-size: 25px; }

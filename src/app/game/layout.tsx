@@ -15,7 +15,7 @@ export const viewport: Viewport = {
 };
 
 // [readable] Screen titles and card names in the menus (src/styles/game-ui.css →
-// .gu-title, .gu-name) take the round display face (Fredoka) instead of the
+// .gu-title, .gu-name) take the round display face (Baloo 2) instead of the
 // landing's serif: it matches the chibi heroes and stays legible small.
 // Also on :root, for dialogs portalled to <body> (challenges panel).
 export default function GameLayout({ children }: { children: React.ReactNode }) {

@@ -182,6 +182,9 @@ export class Decor {
     if (tx >= 0 && ty >= 0 && tx < this.width && ty < this.height) this.occupied[ty * this.width + tx] = 1;
   }
 
+  /** [floor-life] A prop, doorway or room centre holds this tile. */
+  taken(tx: number, ty: number): boolean { return !this.free(tx, ty); }
+
   private free(tx: number, ty: number): boolean {
     return tx >= 0 && ty >= 0 && tx < this.width && ty < this.height && this.occupied[ty * this.width + tx] === 0;
   }

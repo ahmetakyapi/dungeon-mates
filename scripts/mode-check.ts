@@ -25,6 +25,9 @@ import {
   LAST_STAND_TICKS,
 } from '../shared/types';
 
+import { MODE_ART } from '../src/components/landing/landing-data';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { check, section, finish } from './lib/check';
 
 const broadcasts: Array<{ event: string; data: unknown }> = [];
@@ -572,6 +575,12 @@ section('Seeded events (daily)');
   }
   check('two daily rooms roll the same floor events and props', same && any);
   one.destroy(); two.destroy();
+}
+
+section('Landing kartları');
+{
+  const missing = Object.values(MODE_ART).flat().filter((src) => !existsSync(join(__dirname, '../public', src)));
+  check('her modun kart görseli diskte', missing.length === 0, missing.join(', '));
 }
 
 finish('modes');

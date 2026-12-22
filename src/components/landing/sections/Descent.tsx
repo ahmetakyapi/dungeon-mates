@@ -6,7 +6,7 @@ import { useReducedMotionSafe } from '../motion/useReducedMotionSafe';
 import { Lines, Reveal, useScene, useSettle } from '../motion/Reveal';
 import {
   ACTS, ACT_ROCK, ACT_WALL, BOSS_BY_FLOOR, BOSS_LORE, FINAL_BOSS, FLOOR_LORE, LAVA_TEXTURE, METERS_PER_FLOOR, STORY_FLOORS,
-  curly, floorTheme, monsterTokenUrl, spokenLines, word,
+  curly, floorTheme, dwellers, monsterTokenUrl, spokenLines, word,
 } from '../landing-data';
 
 /**
@@ -169,6 +169,15 @@ function Slide({ p, i, floor }: { p: MotionValue<number>; i: number; floor: numb
           <img src={monsterTokenUrl(boss)} alt={BOSS_LORE[boss].name} width={360} height={360} loading="lazy" decoding="async" />
           <figcaption>{BOSS_LORE[boss].title}</figcaption>
         </motion.figure>
+      )}
+      {!boss && (
+        <motion.div aria-hidden className="lp-floor-pack" style={{ opacity, y: bossY, scale: bossScale }}>
+          <span className="lp-floor-boss-pool" />
+          {dwellers(floor).map((type) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={type} src={monsterTokenUrl(type)} alt="" width={240} height={240} loading="lazy" decoding="async" />
+          ))}
+        </motion.div>
       )}
     </div>
   );

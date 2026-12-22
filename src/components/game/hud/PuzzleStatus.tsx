@@ -86,14 +86,16 @@ export function PuzzleStatus({ room, state: s, tick }: PuzzleStatusProps) {
       exit={{ opacity: 0 }}
       role="status"
       ref={cardRef}
+      className="flex w-full justify-center"
     >
-      <Panel hud tone={tone} className="w-[min(380px,calc(100vw-32px))] px-3 pb-2 pt-1.5">
+      <Panel hud tone={tone} className="w-[380px] max-w-full px-3 pb-2 pt-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-2">
             <Icon name={KIND_ICON[l.kind] ?? 'help'} size={16} color={timing ? 'var(--gu-danger-hi)' : 'var(--gu-torch)'} />
             <span className="gu-display truncate text-[18px] text-[color:var(--gu-parch)]">{info.name}</span>
           </span>
-          <Chip color={timing ? '#f87171' : '#5ec8f0'}>{timing ? 'Zamanlama Odası' : 'Bulmaca Odası'}</Chip>
+          {/* Dar kartta (dik telefon) çip kısalır: oda adı kırpılmasın. */}
+          <Chip color={timing ? '#f87171' : '#5ec8f0'}><span>{timing ? 'Zamanlama' : 'Bulmaca'}<span className="max-[480px]:hidden"> Odası</span></span></Chip>
         </div>
 
         {/* [puzzle-ux] Girişte üç adım: nerede başlar, ne yapılır, ne kazanılır. Oyuncu odanın bir bulmaca

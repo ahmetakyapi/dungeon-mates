@@ -8,9 +8,9 @@
 
 import {
   ACTS, BOSS_LORE, CLASS_ORDER, CLASS_ROLES, CLASS_SKILLS, CLASS_STATS, FLOOR_LORE, MAX_PLAYERS, MINI_BOSS_LORE,
-  MONSTER_STATS, bossLore, floorTheme, isBossType, type MonsterType, type PlayerClass,
+  MONSTER_POOL_BY_FLOOR, MONSTER_STATS, bossLore, floorTheme, isBossType, type MonsterType, type PlayerClass,
 } from '../../../shared/types';
-import { GAME_MODES, MODE_ORDER, STORY_FLOORS } from '../../../shared/modes';
+import { GAME_MODES, MODE_ORDER, STORY_FLOORS, type GameModeId } from '../../../shared/modes';
 import {
   EVOLUTION_IDS, RELICS, RELIC_IDS, RELIC_RARITY, RELIC_TAGS, RELIC_TAG_INFO, type RelicId, type RelicRarity,
 } from '../../../shared/relics';
@@ -95,6 +95,27 @@ export const ACT_ROCK: Record<number, string> = {
   1: '/art/world/top_cavern.webp',
   2: '/art/world/floor_crypt.webp',
   3: '/art/world/top_fire.webp',
+};
+/** [floor-dwellers] The three commonest creatures of a floor, for the descent's floors without a boss. */
+export function dwellers(floor: number): MonsterType[] {
+  return [...(MONSTER_POOL_BY_FLOOR[floor] ?? [])].sort((a, b) => b.weight - a.weight).slice(0, 3).map((m) => m.type);
+}
+
+/** [mode-art] Who stands on each mode's card: one figure, or two facing each other. Painted art under public/art. */
+const cast = (id: string): string => `/art/cinema/ch_${id}.webp`;
+export const MODE_ART: Record<GameModeId, readonly string[]> = {
+  story: [cast('warrior'), cast('mage'), cast('archer'), cast('healer')],
+  endless: [monsterTokenUrl('deep_spawner')],
+  bossrush: [monsterTokenUrl('boss_flame_knight'), monsterTokenUrl('boss_spider_queen')],
+  horde: [monsterTokenUrl('skeleton'), monsterTokenUrl('goblin'), monsterTokenUrl('ghoul')],
+  timerush: [monsterTokenUrl('grave_hound')],
+  cursed: [monsterTokenUrl('cursed_skull')],
+  daily: [monsterTokenUrl('mimic')],
+  abyss: [monsterTokenUrl('boss_cinder_dragon')],
+  weekly: [monsterTokenUrl('crystal_golem')],
+  training: [monsterTokenUrl('shield_bearer')],
+  duel1v1: [cast('rogue'), cast('warrior')],
+  duel2v2: [cast('alchemist'), cast('healer'), cast('archer'), cast('mage')],
 };
 export const LAVA_TEXTURE = '/art/world/lava.webp';
 export const DESCENT_ART: readonly string[] = [

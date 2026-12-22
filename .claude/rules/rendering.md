@@ -579,3 +579,17 @@ de taşıyıp her odaya süt gibi pus seriyordu.
 **Arena zemini** (`[training]` `[duel]`, `renderer/ArenaFx.ts`, 10 Ara 2026): düello halkası (daralırken dışı kırmızı örtü, kesik kenar),
 kahramanların altında takım elipsi, yere serilişte genişleyen halka, kuklanın altında durum renginde hedef halkası (zırhlıda çift).
 GameRenderer'da güç kürelerinden sonra tek satır kanca; durumdan türetilir, karede bellek ayırmaz.
+
+## Canlı zemin ayrıntıları
+
+22 Ara 2026, sahibi: "görsel olarak çok daha güzel ve iyi seviyeye getirelim … yeni detaylar ekle".
+
+- **Canlı zemin** (`[floor-life]`, `renderer/FloorLife.ts`): salınan bitkiler (kahraman geçince yatar), süzülen ışıltılar (Yüzey'de ateş böceği,
+  Derinlikler'de spor, Ateşin Kalbi'nde kor) ve yaklaşınca kaçan küçük canlılar (fare, böcek, semender). Yalnız süstür: sunucu bilmez, çarpmaz,
+  toplanmaz; tehlike ya da ganimet sanılmasın diye küçük ve soluktur. Kat kurulurken `build` süslü karoları (`Decor.taken`) atlayarak sabit
+  `Float32Array` havuzlarına yazar, karede bellek ayırmaz; boss odasına konmaz. Bitki ve canlılar ışık haritasından önce (`preset.ambient`),
+  ışıltılar sonra (`preset.effects`, azaltılmış harekette yok) çizilir.
+- **Yumuşak ışık sütunu** (`[soft-beam]`, `GameGuide.lightBeam`): giriş mührü ve merdiven sütunu renk başına bir kez pişen, kenarı ve tepesi
+  sönen bir sütundur (düz dikdörtgen bantlar sert kenarlı kutu gibi okunuyordu). "Başlangıç" etiketi dövüşte söner, hikâye kartı asılıyken çizilmez.
+- **Söz kalabalığı** (`[word-crowd]`, `GameRenderer.addCombatLabel`): bir bölgede (46×34 mantıksal px) en çok üç savaş sözü; hedef başına sınır
+  (`[word-cap]`) yan yana duran birçok hedefte yetmiyor, sözler üst üste yığılıyordu.

@@ -157,9 +157,9 @@ kalır, 12 kutu 3'erli akar, kaydırma yok), yürüme tuşları küçük artı b
 (`[pause-menu]`, 8 Ara 2026, sahibi: "boşluk ve alan kullanımı, zengin görsel"), kısa not altında. Tuşlar oyuncunun gerçek bağlamaları (aşağıda: Tuş atama); sabit kalanlar Tab, Esc,
 fare, co-op'ta V oy, Enter sohbet. Hareket grubunda "Arkadaşı Kaldır" (H, `[revive-key]`, kural `coop.md`). Ulti seviyesi
 `shared/constants.ts` → `ULTIMATE_UNLOCK_LEVEL` (sunucu kuralı da oradan). Dokunmatikte tuş yerine dokunma haritası (ikon +
-ad + kısa not). Ses / Görüntü / Erişilebilirlik ayar başına bir kutu, iki sütun. Bütün sekme panelleri aynı ızgara hücresinde
+ad + kısa not). Ayarlar sekmesi (`[pause-settings]`, 22 Ara 2026: Ses, Görüntü, Erişilebilirlik ayrı sekmelerde kartın üçte ikisi boş kalıyordu) üç başlıklı grup, ayar başına bir kutu, iki sütun. Bütün sekme panelleri aynı ızgara hücresinde
 (seçili olmayan `visibility: hidden`): sekme değişince menü boyu oynamaz. 1280×720-1920×1080 ve iPhone 13 yatayda kaydırmasız
-(yatayda alt başlık gizli, düğmeler 38 px); dikte tek sütun, kart bütünüyle kayar; sekmeler dikte 3 + 2 ızgara (`[pause-tabs]`, 10 Ara 2026: kayan şeritte "Erişilebilirlik" kenarda kesik kalıyordu). `Modal` Tab'ı kendisi taşır (GameClient'ın
+(yatayda alt başlık gizli, düğmeler 38 px); dikte tek sütun, kart bütünüyle kayar; üç sekme dikte eş genişlikte (`[pause-tabs]`). `Modal` Tab'ı kendisi taşır (GameClient'ın
 Tab = karakter sayfası dinleyicisi varsayılanı iptal ediyordu, menüde odak hiç ilerlemiyordu) ve görünmeyen/`tabIndex=-1`
 öğeleri atlar.
 
@@ -287,7 +287,7 @@ Dokunmatikte aynı an tuvalde (`TouchControls` `[touch-ready]`, `READY_FX`): bek
 halka açılır, Ulti dolup düğmesi çıkınca arkasından dönen altın ışınlar; "Yeni Yetenek" tostu HUD'dan gelir.
 
 **Okunaklı yazı ve çubuklar** (`[readable]`, 7 Ara 2026; "piksel şeyler okunmuyor"): oyunda piksel yazı tipi yok. Başlıklar,
-kart adları, kat girişi ve boss adı Fredoka (`--font-display`; `/game`'de `--font-serif` de ona işaret eder), geri kalan her
+kart adları, kat girişi ve boss adı Baloo 2 (`--font-display`; `[display-tr]`: Türkçe harflerin tamamı var, Fredoka'da ğ ş İ yoktu; `/game`'de `--font-serif` de ona işaret eder), geri kalan her
 şey ve sayılar Nunito (`--font-body`, tablo rakamları; `--gu-mono` artık Nunito). Tuval yazıları aynı yüzleri `game/uiFont.ts`
 ile okur (dokunma düğmeleri, seviye madalyonu). Tuş kapağı (`.gu-key`, `.gh-skill-key`) yuvarlak, açık yüzlü, kalın;
 HUD çubukları kapsül (`.gh-bar` yarıçap `--h/2`), mana çubuğu 14 px ve sayılı ("30/30"). Kahramanın üstündeki çubuklar
@@ -335,3 +335,14 @@ sunucunun koşusunu hâlâ kullanır (`SPRINT_SPEED_MULT`). Haydut 3,0 → 2,7, 
 "Dövüş!" / "{Takım} Rauntu Aldı" / "{Takım} Kazandı" afişi (`DuelBanner`, tıklamayı yutmaz), sağ sütunda yere seriliş akışı (`DuelSide`).
 Antrenmanda sağ sütunda panel düğmesi ve kukla sayaçları (`TrainingSide`; telefonda yalnız düğme), panel sağdan açılan çekmece
 (`TrainingPanel`: oyun durmaz, düğmeler fareyle odak almaz, Esc kapatır). Stiller `mode-ui.css` sonunda. Sınıf seçiminde düello odası için "Takımın · Mavi Takım n/2 · Kızıl Takım n/2" şeridi ekibin satırında (`[duel-team-cs]`, 10 Ara 2026; "Hazırım"dan sonra kilitli, düelloda Savaşçı öğüdü yok; 1280×720 ve iPhone 13 dik/yatayda sığdığı görüldü). Telefonda (`[arena-phone]`, 10 Ara 2026, iPhone 13 dik/yatay ekran turu): kukla tablosu yalnız vurulan kuklalar, en çok iki, ad + saniyede hasar (dört sütunlu tablo yatayda haritayı ortaya itip kat çipini kesiyordu), panel düğmesinde K yok; skor tablosunda "· Sen" yazmaz (altı çizili ad; dikte adı ikiye bölüyordu), seriliş akışında son iki; afiş skorun altında (yatay %30, dik %47 — %22'de tablonun, dikte yere düşme şeridinin üstüne biniyordu) ve tek satır; kart seçimi açıkken skor çekilir ("Tılsım Seç" üstüne biniyordu). Düelloda ruh kartı kat/totem kuralını değil "Raunt bitince tam canla dönersin" der, Son Direniş yok (`DownedCard` `duel`). Arenada "Başlangıç" dünya yazısı ve mührü yok (`[start-goal]`; yazı mühürsüz tek başına kalıyordu). Üst başlık arenada kat adı, perde ve canavar sayısı yazmaz ("Kukla Meydanı" / "Düello Arenası"; `FloorHeader`, kuklalar "5 Canavar" sayılıyordu).
+
+## Telefon ve dokunma ayrıntıları
+
+22 Ara 2026 ekran turu (`npm run tour`) bulgularından.
+
+- `[beat-strip]` (`story-ui.css`): dik ve yatay telefonda perde kartı tek satırlık şerittir; hikâye kartı asılıyken koç ipucu bekler.
+- `[touch-target]`: küçük HUD düğmeleri görünen boyunu korur, `::after` payıyla basılan alan 44 px'e çıkar; kaydırıcılar 40, antrenman paneli 42 px.
+- `[cs-land]`: yatay telefonda sınıf seçimi tek sıra altı kart, ayarlar başlığın yanında (bir sıra kart bile ekrana sığmıyordu).
+- `[branch-icon]` (`BuildPick.tsx`): Yolunu Seç kartlarında her sınıf × dalın kendi simgesi. `[picked-mark]`: dar ekranda seçili sınıf kartında amblem gizlenir.
+- Kart genişliği `calc(100vw - …)` değil `max-w-full`: HUD sütunu ekrandan darken kart soldan taşıyor, "Parlayan taşa bas" kesiliyordu.
+- Yarı saydam kart düz renktir, `backdrop-filter` yok.

@@ -18,7 +18,7 @@ export function uiFont(): string {
   return body;
 }
 
-/** Fredoka: big round headings and badges. */
+/** Baloo 2: big round headings and badges. */
 export function uiDisplayFont(): string {
   if (display === null) {
     const f = read('--font-display');

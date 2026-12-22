@@ -1,12 +1,13 @@
 'use client';
 
 import { Lines, Reveal } from '../motion/Reveal';
-import { GAME_MODES, MODE_ORDER, word } from '../landing-data';
+import { GAME_MODES, MODE_ART, MODE_ORDER, word } from '../landing-data';
 
 /**
- * The ways to run the dungeon, as a typographic index: one calm row per mode,
- * the name large, what it is beside it and its rules under that. Read from
- * shared/modes.ts, so a ninth mode is a ninth row.
+ * The ways to run the dungeon, as a wall of cards: the story run holds a
+ * double cell, every other mode one, each lit in its own colour with who
+ * waits in it. Names, lines and rules are read from shared/modes.ts; a new
+ * mode is a new card (and needs a figure in MODE_ART, or it will not compile).
  */
 export function Modes() {
   const n = MODE_ORDER.length;
@@ -19,21 +20,27 @@ export function Modes() {
             Aynı zindan, aynı sınıflar, başka kurallar. Modu oda sahibi lobide ya da sınıf seçiminde belirler.
           </Reveal>
         </header>
-        <ol className="lp-modes">
+        <ul className="lp-modes">
           {MODE_ORDER.map((id, i) => {
             const m = GAME_MODES[id];
+            const art = MODE_ART[id];
             return (
-              <Reveal as="li" key={id} className="lp-mode" delay={Math.min(i, 4) * 0.05} style={{ ['--mode' as string]: m.color }}>
-                <span className="lp-mode-n" aria-hidden>{String(i + 1).padStart(2, '0')}</span>
-                <h3 className="lp-serif lp-mode-name">{m.name}</h3>
+              <Reveal as="li" key={id} className="lp-mode" delay={(i % 3) * 0.07} style={{ ['--mode' as string]: m.color }}>
+                <div className="lp-mode-art" data-n={art.length} aria-hidden>
+                  {art.map((src) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={src} src={src} alt="" width={200} height={200} loading="lazy" decoding="async" />
+                  ))}
+                </div>
                 <div className="lp-mode-body">
+                  <h3 className="lp-serif lp-mode-name">{m.name}</h3>
                   <p>{m.description}</p>
                   <ul>{m.rules.split(' · ').map((r) => <li key={r}>{r}</li>)}</ul>
                 </div>
               </Reveal>
             );
           })}
-        </ol>
+        </ul>
       </div>
     </section>
   );

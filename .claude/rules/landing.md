@@ -76,3 +76,15 @@ paths:
 taşımaz: `/game?mode=solo`, `/game?room=KOD` (`room=new` kurar). İsim `lib/player-name.ts` kaydında; açılış formundan giren sekme
 `joinGameUrl` ile oturum bileti alır (`hasRoomEntry`), oyun sayfası tekrar sormadan katılır, yenileme aynı odaya döner. Bileti olmayan
 `?room=KOD` davet sayılır (isim sorulur). Eski `&name=` bağlantıları bir kez okunur ve adres çubuğundan silinir.
+
+## Modlar duvarı ve yan sayfalar
+
+22 Ara 2026.
+
+- **Modes**: liste değil kart duvarı. Sefer iki hücre ve boyama arka planla, ötekiler kendi renginde. Kimlerin göründüğü `landing-data.ts` →
+  `MODE_ART` (`[mode-art]`; yeni mod figürsüz derlenmez), metin ve kurallar `shared/modes.ts`'ten. Boyama arka planın kendi siyah kenarı vardır,
+  `::after` kartın dışına taşırılarak gizlenir.
+- **Descent**: boss'suz katlarda o katın havuzundan üç canavar (`[floor-dwellers]`, `dwellers(floor)`); sahne boş kalıyordu.
+- **Manifesto**: arka planda mağara boyaması, iki ucu maskeyle söner (sert kenar bırakıyordu).
+- **Künye, 404, hata**: `RecordsFrame` içinde; künyede her görsel kendi resmiyle listelenir. 404 ve hata ortak bileşen `components/records/LostRoom.tsx`.
+- Oyun içi başlık yazısı Baloo 2 (`[display-tr]`, `src/app/layout.tsx`): önceki yazı tipinde Türkçe harfler yedek yazıya düşüyordu.

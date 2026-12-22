@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Nunito, IBM_Plex_Mono, Fredoka } from 'next/font/google';
+import { Baloo_2, IBM_Plex_Mono, Nunito } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/next';
 import { PageTransitionProvider } from '@/components/fx/PageTransition';
 import { BRAND, COPY, OG_BASE, SITE_NAME, SITE_URL } from '@/lib/site-meta';
@@ -28,10 +28,10 @@ const plexMono = IBM_Plex_Mono({
   display: 'swap',
 });
 
-// Display face: Fredoka, soft and round. Replaces the pixel faces (Press Start
-// 2P, Jersey 10) that blurred into grey mush on phones and HiDPI screens; the
-// game now reads as clean vector chibi art, so its headings do too.
-const fredoka = Fredoka({
+// [display-tr] Display face: Baloo 2, soft and round like the vector chibi art. It carries the whole Turkish
+// set; the face before it (Fredoka) has no ğ ş Ğ Ş İ, so every "Işık", "Dağ" and "İzci" on screen
+// mixed two typefaces inside one word. Check the glyph table before changing this again.
+const baloo = Baloo_2({
   weight: 'variable',
   subsets: ['latin', 'latin-ext'],
   variable: '--font-display',
@@ -105,7 +105,7 @@ export default function RootLayout({
   return (
     <html
       lang="tr"
-      className={`dark ${nunito.variable} ${plexMono.variable} ${fredoka.variable}`}
+      className={`dark ${nunito.variable} ${plexMono.variable} ${baloo.variable}`}
       suppressHydrationWarning
     >
       <body className="font-body antialiased safe-area-padding">

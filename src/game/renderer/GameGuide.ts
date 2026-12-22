@@ -44,6 +44,41 @@ const OBJ_ROOM = 3;
 const OBJ_COLOR = ['#ffffff', '#7fd8ff', '#ff8a6b', '#ffb070'] as const;
 /** [start-goal] Entry seal: colour, how long it stays bright on a new floor, its fade, and its resting strength. */
 const START_COLOR = '#ffd98a';
+
+/** [soft-beam] A column of light baked once per colour: brightest at its foot, soft sides, gone at the top. */
+const BEAM_W = 64;
+const BEAM_H = 160;
+const beams = new Map<string, HTMLCanvasElement>();
+function lightBeam(color: string): HTMLCanvasElement {
+  const hit = beams.get(color);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = BEAM_W; c.height = BEAM_H;
+  const g = c.getContext('2d');
+  if (g) {
+    const side = g.createLinearGradient(0, 0, BEAM_W, 0);
+    side.addColorStop(0, `${color}00`);
+    side.addColorStop(0.3, `${color}38`);
+    side.addColorStop(0.46, `${color}a0`);
+    side.addColorStop(0.5, '#ffffffc0');
+    side.addColorStop(0.54, `${color}a0`);
+    side.addColorStop(0.7, `${color}38`);
+    side.addColorStop(1, `${color}00`);
+    g.fillStyle = side;
+    g.fillRect(0, 0, BEAM_W, BEAM_H);
+    g.globalCompositeOperation = 'destination-in';
+    const up = g.createLinearGradient(0, 0, 0, BEAM_H);
+    up.addColorStop(0, 'rgba(0,0,0,0)');
+    up.addColorStop(0.45, 'rgba(0,0,0,0.35)');
+    up.addColorStop(0.9, 'rgba(0,0,0,1)');
+    up.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = up;
+    g.fillRect(0, 0, BEAM_W, BEAM_H);
+  }
+  beams.set(color, c);
+  return c;
+}
+
 const START_BRIGHT_S = 9;
 const START_FADE_S = 4;
 const START_REST = 0.3;
@@ -546,8 +581,8 @@ export class GameGuide {
         // While fresh: a light rising out of it, "you came in here".
         if (fresh > 0.02) {
           const rise = (t * 0.6) % 1;
-          ctx.globalAlpha = fresh * 0.18;
-          ctx.fillRect(sx - 7, sy - 40, 14, 40);
+          ctx.globalAlpha = fresh * 0.55;
+          ctx.drawImage(lightBeam(START_COLOR), sx - 15, sy - 52, 30, 56);
           ctx.globalAlpha = fresh * (1 - rise) * 0.7;
           ctx.beginPath(); ctx.ellipse(sx, sy, 12 + rise * 22, (12 + rise * 22) * 0.56, 0, 0, Math.PI * 2); ctx.stroke();
         }
@@ -565,19 +600,12 @@ export class GameGuide {
         const sx = wx - camX, sy = wy - camY;
         const k = 0.45 + 0.55 * this.calmK;
         const breathe = 0.5 + 0.5 * Math.sin(t * 1.6);
-        // Light column: stacked soft bands, widest and faintest outside. [beacon-bright] (10 Ara 2026, sahibi:
+        // Light column: one baked soft beam ([soft-beam]; it was stacked hard-edged rectangles). [beacon-bright] (10 Ara 2026, sahibi:
         // "kullanıcıyı yönlendirmeler … daha iyi olmalı"): toplamsal ışıkla, beyaz çekirdek ve yükselen zerrelerle;
         // düz %7-17 dolgu yosunlu zeminde yeşile karışıp görünmüyordu.
         ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = color;
-        for (let b = 0; b < 3; b++) {
-          const w = 24 - b * 7, h = 104 - b * 14;
-          ctx.globalAlpha = k * (0.1 + b * 0.07) * (0.75 + breathe * 0.25);
-          ctx.fillRect(sx - w / 2, sy - h, w, h);
-        }
-        ctx.fillStyle = '#ffffff';
-        ctx.globalAlpha = k * (0.22 + breathe * 0.12);
-        ctx.fillRect(sx - 1.5, sy - 70, 3, 70);
+        ctx.globalAlpha = k * (0.7 + breathe * 0.3);
+        ctx.drawImage(lightBeam(color), sx - 22, sy - 108, 44, 114);
         ctx.fillStyle = color;
         for (let m = 0; m < 6; m++) {
           const ph = (t * 0.45 + m * 0.167) % 1;
@@ -998,9 +1026,10 @@ export class GameGuide {
   renderGoalText(text: WorldText, camera: Camera, camX: number, camY: number): void {
     if (!guideEnabled()) return;
     if (this.startX >= 0 && this.floorT < START_BRIGHT_S + START_FADE_S) {
-      const a = this.floorT < START_BRIGHT_S ? 1 : 1 - (this.floorT - START_BRIGHT_S) / START_FADE_S;
+      // Yields to a fight and to the act card, like the rest of the guide's words.
+      const a = (this.floorT < START_BRIGHT_S ? 1 : 1 - (this.floorT - START_BRIGHT_S) / START_FADE_S) * this.calmK;
       const wx = this.startX * T, wy = this.startY * T;
-      if (camera.isVisible(wx - 30, wy - 30, 60, 60)) text.push(TextKind.Tag, wx - camX, wy - camY + 30, 3.8, 'Başlangıç', START_COLOR, 'rgba(255,217,138,0.7)', a, '', 0);
+      if (a > 0.05 && !hudBand.beat && camera.isVisible(wx - 30, wy - 30, 60, 60)) text.push(TextKind.Tag, wx - camX, wy - camY + 30, 3.8, 'Başlangıç', START_COLOR, 'rgba(255,217,138,0.7)', a, '', 0);
     }
     if (this.objKind === OBJ_STAIRS) {
       const wx = this.objX * T + T / 2, wy = this.objY * T + T / 2;

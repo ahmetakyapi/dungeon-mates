@@ -13,6 +13,7 @@ import { drawProjectileHD } from './ProjectileFx'; // [world-visual]
 import { Decor } from './Decor';
 import { GroundCache, isStaticTile } from './GroundCache';
 import { Features } from './Features';
+import { FloorLife } from './FloorLife';
 import { addDecorLights, renderFlames, renderShafts, renderSigilPulse, gradeLightMap, flicker, softLight } from './Lighting';
 import { initEntityArt } from './EntityArt';
 import { LocalPredictor } from './LocalPredict'; // [predict]
@@ -375,6 +376,10 @@ const FOG_BY_ACT: ReadonlyArray<readonly number[]> = [
 ];
 /** [word-cap] Combat words ("Patlama!", "Yoruldu!") alive on one target at once. */
 const LABELS_PER_TARGET = 2;
+/** [word-crowd] Combat words alive within one crowded patch (world px, half sizes). */
+const LABELS_PER_AREA = 3;
+const LABEL_AREA_X = 46;
+const LABEL_AREA_Y = 34;
 /** [room-light] Flood steps: 4 cardinal (walk), then 4 diagonal (only to light corner walls). */
 const ROOM_FILL_DX = [1, -1, 0, 0, 1, 1, -1, -1] as const;
 const ROOM_FILL_DY = [0, 0, 1, -1, 1, -1, 1, -1] as const;
@@ -1110,6 +1115,8 @@ export class GameRenderer {
   private readonly dangerArmSeen = new Map<string, number>();
   /** Room dressing (props, ground marks, wall pieces, decor lights) for the floor. */
   private readonly decor = new Decor();
+  /** [floor-life] Swaying plants, drifting lights and the small animals that run from the party. */
+  private readonly floorLife = new FloorLife();
   /** Floors, walls and dressing baked into chunks; see GroundCache. */
   private readonly ground = new GroundCache();
   /** Doors, stairs and chests — the tiles that change during a floor. */
@@ -1750,6 +1757,23 @@ export class GameRenderer {
       this.damageNumbers[oldestOn] = this.damageNumbers[this.damageNumbers.length - 1];
       this.damageNumbers.pop();
     }
+    // [word-crowd] Per-target caps still let four targets in one corner stack eight words into a wall of
+    // text over the heroes. A crowded patch keeps LABELS_PER_AREA: a small word gives way, a big one takes
+    // the place of the oldest there.
+    let inArea = 0, oldestIn = -1;
+    for (let i = 0; i < this.damageNumbers.length; i++) {
+      const dn = this.damageNumbers[i];
+      if (dn.kind !== 'label' || Math.abs(dn.x - x) > LABEL_AREA_X || Math.abs(dn.y - y) > LABEL_AREA_Y) continue;
+      if (dn.text === text && dn.life > dn.maxLife * 0.5) return; // already said here
+      inArea++;
+      if (oldestIn < 0 || dn.life < this.damageNumbers[oldestIn].life) oldestIn = i;
+    }
+    if (inArea >= LABELS_PER_AREA && oldestIn >= 0) {
+      if (!big) return;
+      this.dnPool.push(this.damageNumbers[oldestIn]);
+      this.damageNumbers[oldestIn] = this.damageNumbers[this.damageNumbers.length - 1];
+      this.damageNumbers.pop();
+    }
     if (this.damageNumbers.length >= MAX_DAMAGE_NUMBERS) {
       let oldestIdx = 0;
       for (let i = 1; i < this.damageNumbers.length; i++) {
@@ -2290,6 +2314,7 @@ export class GameRenderer {
     // The palette must be the new floor's before any chunk of it is baked.
     this.sprites.setFloorTheme(state.dungeon.currentFloor);
     this.decor.build(state);
+    this.floorLife.build(state, this.decor);
     this.features.begin(state, this.decor.key, dt);
 
     // Check particle system screen flash request
@@ -2387,6 +2412,12 @@ export class GameRenderer {
     this.decals.update(dt);
     this.decals.render(ctx, camX, camY, this.logicalWidth / zoom, this.logicalHeight / zoom);
 
+    if (preset.ambient && this.ambientEnabled) {
+      const vw = this.logicalWidth / zoom, vh = this.logicalHeight / zoom;
+      const lx = camX - (vw - this.logicalWidth) / 2, ly = camY - (vh - this.logicalHeight) / 2;
+      this.floorLife.render(ctx, camX, camY, lx, ly, lx + vw, ly + vh, this.worldTime, dt, playersArr, state.dungeon.tiles, this.reducedMotion);
+    }
+
     // 2c. Render torch light sources on floor (additive glow on top)
     if (preset.effects) {
       this.renderTorchLights(ctx, camX, camY);
@@ -2411,6 +2442,7 @@ export class GameRenderer {
       if (preset.effects) renderSigilPulse(ctx, this.decor, camX, camY, this.worldTime, isBossPhase);
       if (preset.shadowDynamic && this.ambientEnabled) renderShafts(ctx, this.decor, camX, camY, viewW + vx - camX, viewH + vy - camY, this.worldTime, actOfFloor(state.dungeon.currentFloor));
       renderFlames(ctx, this.decor, camX, camY, viewW, viewH, this.worldTime);
+      if (preset.effects && this.ambientEnabled && !this.reducedMotion) this.floorLife.renderMotes(ctx, camX, camY, vx, vy, vx + viewW, vy + viewH, this.worldTime);
       this.features.renderGlows(ctx, camX, camY, preset.effects ? 1 : 0);
     }
 

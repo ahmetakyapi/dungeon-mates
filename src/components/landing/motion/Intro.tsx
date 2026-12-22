@@ -113,7 +113,9 @@ export function Intro() {
 
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: PRE_PAINT }} />
+      {/* It must run while the server's HTML is parsed; in the browser React only needs the node to exist, and an
+          executable type there makes it warn on every client-side visit to "/". */}
+      <script type={typeof window === 'undefined' ? 'text/javascript' : 'text/plain'} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: PRE_PAINT }} />
       <div className="lp-intro" aria-hidden onClick={skip}>
         <div className="lp-intro-center">
           <div className="lp-intro-mark">
