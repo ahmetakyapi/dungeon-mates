@@ -43,6 +43,7 @@ export * from './puzzles';
 export * from './cosmetics';
 export * from './coop';
 export * from './floors';
+export * from './interact';
 export * from './marks';
 export * from './checkpoint';
 export * from './codex';

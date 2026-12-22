@@ -537,6 +537,7 @@ export class PuzzleDirector {
     let best = -1;
     let bestD = PUZZLE_INTERACT_RADIUS * PUZZLE_INTERACT_RADIUS;
     for (let i = 0; i < pts.length; i += 2) {
+      if (l.kind === 'braziers' && (run.s.mask & (1 << (i >> 1)))) continue; // yanan mangal basışı yutmaz
       const dx = fx - (pts[i] + 0.5);
       const dy = fy - (pts[i + 1] + 0.5);
       const d = dx * dx + dy * dy;

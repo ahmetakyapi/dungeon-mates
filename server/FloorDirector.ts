@@ -27,6 +27,7 @@ import {
   WISP_ROAM, OBJECTIVE_TUNING, TRAVEL_HASTE, LONE_WOLF, STEADY_FLOOR_HEAL_MULT, FLOOR_OBJECTIVES,
   pathsAllowed, resolvePathVote, isFloorPathId, emptyFloorFacts, lorePagesForFloor, actForFloor, LORE_PAGES,
   FLOOR_LORE, WHISPER_ROOMS, MONSTER_POOL_BY_FLOOR, composePack, themeFloorOf, isBossMonster, decodeRelics, createRng, hashSeed,
+  TILE_INTERACT_RADIUS, footNearTile, footTileX, footTileY,
 } from '../shared/types';
 import { placeVaults, type SecretVault } from './dungeon/SecretRooms';
 
@@ -514,15 +515,14 @@ export class FloorDirector {
   tryInteract(player: Player): boolean {
     // Merdiven ya da sandık dibindeyse basış onlarındır.
     const tiles = this.host.getTiles();
-    const px = player.state.position.x;
-    const py = player.state.position.y;
-    for (let ty = Math.floor(py - 1.5); ty <= Math.floor(py + 1.5); ty++) {
-      for (let tx = Math.floor(px - 1.5); tx <= Math.floor(px + 1.5); tx++) {
+    const pos = player.state.position;
+    const fx = footTileX(pos);
+    const fy = footTileY(pos);
+    for (let ty = fy - 2; ty <= fy + 2; ty++) {
+      for (let tx = fx - 2; tx <= fx + 2; tx++) {
         const t = tiles[ty]?.[tx];
         if (t !== 'stairs' && t !== 'chest') continue;
-        const dx = px - (tx + 0.5);
-        const dy = py - (ty + 0.5);
-        if (dx * dx + dy * dy <= 2.25) return false;
+        if (footNearTile(pos, tx, ty, TILE_INTERACT_RADIUS)) return false; // [foot-reach]
       }
     }
     const r2 = SET_PIECE_TUNING.interactRadius * SET_PIECE_TUNING.interactRadius;

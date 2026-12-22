@@ -18,7 +18,7 @@ import {
   RANK_REWARDS, START_BOON_RANK, applyRunToCodex, codexProgress, createRng, emptyChallengeState, emptyCodex,
   emptyFloorFacts, floorStatsAfterRun, isMarkId, lorePagesForFloor, nearestCodexSection, nextRankReward,
   normalizeCodex, objectivesBlockedBy, pathsAllowed, rankLevelForXp, resolvePathVote, startBoonUnlocked, totalXpForRankLevel,
-  unlockedMarks, type DungeonRoom, type FloorNotePayload, type FloorRunFacts, type LayoutId, type MetaBonusPayload,
+  interactVerb, unlockedMarks, type GameState, type DungeonRoom, type FloorNotePayload, type FloorRunFacts, type LayoutId, type MetaBonusPayload,
   type PathOfferPayload, type PlayerClass, type RunSummary, type TileType,
 } from '../shared/types';
 
@@ -132,6 +132,53 @@ section('Gizli kasalar (üretilmiş haritalarda)');
   check('kasa başka bir odaya taşmaz', apart === placed, `${apart}/${placed}`);
   check('kırılmadan kasaya yürünerek ulaşılmaz', sealed === placed, `${sealed}/${placed}`);
   check('çatlak açılınca kasaya ulaşılır', opened === placed, `${opened}/${placed}`);
+}
+
+// ---------------------------------------------------------------------------
+section('Dokunmatik etkileşim düğmesi [touch-interact]');
+{
+  // Gerçek kat, gerçek nesneler: düğmenin dediği ile sunucunun basışa verdiği yanıt aynı mı?
+  const late = new Set(['İn', 'Aç', 'Dua Et', 'Dilek', 'Yak', 'Kaldır']); // tryInteract zincirinden sonra işlenenler
+  const seen = new Map<string, number>();
+  let points = 0, silent = 0, empty = 0;
+  for (let run = 0; run < 12; run++) {
+    const room = startRun([['a', 'warrior']], true);
+    const p = playersOf(room).get('a')!;
+    for (let floor = 2; floor <= 9; floor++) {
+      room['currentFloor'] = floor;
+      room['generateFloor'](floor);
+      sustain(room);
+      const rooms = room['rooms'] as DungeonRoom[];
+      for (const r of rooms) r.cleared = true;
+      const at: Array<[number, number]> = [];
+      for (const r of rooms) {
+        if (r.puzzle) { at.push([r.puzzle.sx, r.puzzle.sy]); for (let i = 0; i + 1 < (r.puzzle.pts?.length ?? 0); i += 2) at.push([r.puzzle.pts![i], r.puzzle.pts![i + 1]]); }
+        else at.push([r.centerX, r.centerY]);
+      }
+      const view = (): GameState => {
+        broadcasts.length = 0;
+        room['broadcastState']();
+        return broadcasts.find((b) => b.event === 'game:state')!.data as GameState;
+      };
+      const st0 = view();
+      for (const o of [...(st0.runEvents?.props ?? []), ...(st0.floor?.props ?? [])]) at.push([o.x - 0.5, o.y - 0.5]);
+      for (const [x, y] of at) {
+        for (const [dx, dy] of [[0, 0.8], [1.2, 0], [-0.9, -0.9], [3, 0]]) {
+          p.state.position = { x: x + dx, y: y + dy };
+          const verb = interactVerb(view(), p.state);
+          const took = room['puzzles'].interact(p) || room['coop'].interact(p) || room['events'].tryInteract(p) || room['floors'].tryInteract(p);
+          points++;
+          if (verb) seen.set(verb, (seen.get(verb) ?? 0) + 1);
+          if (took && !verb) silent++;
+          if (verb && !took && !late.has(verb)) empty++;
+        }
+      }
+    }
+  }
+  console.log(`    ${points} nokta: ${[...seen].map(([k, n]) => `${k} ${n}`).join(', ')}`);
+  check('sunucunun aldığı her basışın düğmesi var', silent === 0, `${silent}/${points}`);
+  check('düğme görünüyorsa basış boşa gitmez', empty === 0, `${empty}/${points}`);
+  check('düğme olay, bulmaca, kat keşfi ve oda ortası nesnelerini tanır', ['Başla', 'Kır', 'Al', 'İn'].every((v) => seen.has(v)), [...seen.keys()].join(', '));
 }
 
 // ---------------------------------------------------------------------------

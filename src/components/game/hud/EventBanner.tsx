@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { GameState, PlayerState, RunEventPayload, RunEventTone } from '../../../../shared/types';
-import { FLOOR_EVENTS, RUN_PROP_INFO, TRIAL_INFO, TICK_RATE } from '../../../../shared/types';
+import { FLOOR_EVENTS, RUN_PROP_INFO, RUN_PROP_INTERACT_RADIUS, TRIAL_INFO, TICK_RATE } from '../../../../shared/types';
 import { BoundKey, Panel, Icon, type IconName } from '../ui';
 
 type Entry = RunEventPayload & { _id: number };
@@ -19,7 +19,6 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 const MAJOR_MS = 2600;
 const MINOR_MS = 2400;
 const MAX_MINOR = 3;
-const PROMPT_RADIUS = 1.7;
 
 const TONE_COLOR: Record<RunEventTone, string> = {
   info: 'var(--gu-parch)',
@@ -104,7 +103,7 @@ export function EventBanner({ events, gameState, player, isTouchDevice = false }
     const props = gameState.runEvents?.props;
     if (!props || !player.alive) return null;
     let best: (typeof props)[number] | null = null;
-    let bestD = PROMPT_RADIUS * PROMPT_RADIUS;
+    let bestD = RUN_PROP_INTERACT_RADIUS * RUN_PROP_INTERACT_RADIUS;
     for (const p of props) {
       if (p.status === 'done' || (p.status === 'active' && p.kind !== 'totem')) continue;
       const d = (p.x - player.position.x) ** 2 + (p.y - player.position.y) ** 2;

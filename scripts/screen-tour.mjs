@@ -62,6 +62,57 @@ const fightSteps = async (page, shot) => {
   await page.keyboard.press('KeyF'); await sleep(350); await shot('3');
 };
 
+/** Merdivene (ya da `goal(durum)` noktasına) yürür: haritada BFS, WASD ile. */
+async function walk(page, goal, ms = 45000) {
+  const end = Date.now() + ms;
+  const held = new Set();
+  const want = async (keys) => {
+    for (const k of [...held]) if (!keys.includes(k)) { held.delete(k); await page.keyboard.up(k); }
+    for (const k of keys) if (!held.has(k)) { held.add(k); await page.keyboard.down(k); }
+  };
+  while (Date.now() < end) {
+    const dir = await page.evaluate((kind) => {
+      const s = window.__dmFeed?.state;
+      if (!s || !s.dungeon || (s.phase !== 'playing' && s.phase !== 'boss')) return null;
+      const T = s.dungeon.tiles; // konum karo cinsinden, çarpışma gövdesinin merkezi
+      const me = Object.values(s.players).find((p) => !p.isBot).position;
+      const at = (v) => Math.floor(v);
+      const sx = at(me.x), sy = at(me.y);
+      let goalHit = (x, y) => T[y][x] === 'stairs';
+      if (kind === 'monster') {
+        const m = Object.values(s.monsters).filter((o) => o.alive !== false).map((o) => o.position);
+        if (!m.length) return null;
+        goalHit = (x, y) => m.some((o) => Math.abs(at(o.x) - x) < 2 && Math.abs(at(o.y) - y) < 2);
+      }
+      const ok = (x, y) => T[y]?.[x] && !/wall|void|lava|locked|sealed/.test(T[y][x]);
+      const W = T[0].length, prev = new Map([[sy * W + sx, -1]]), q = [[sx, sy]];
+      let found = null;
+      for (let i = 0; i < q.length && !found; i++) {
+        const [x, y] = q[i];
+        if (goalHit(x, y)) { found = [x, y]; break; }
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const k = (y + dy) * W + x + dx;
+          if (!prev.has(k) && ok(x + dx, y + dy)) { prev.set(k, y * W + x); q.push([x + dx, y + dy]); }
+        }
+      }
+      if (!found) return null;
+      // Menzil yeter (1,5 karo): tam üstüne basmaya çalışınca yük altında salınıyordu.
+      if (kind === 'stairs' && Math.hypot(found[0] + 0.5 - me.x, found[1] + 0.5 - me.y) < 0.9) return null;
+      let k = found[1] * W + found[0];
+      while (prev.get(k) !== sy * W + sx && prev.get(k) !== -1) k = prev.get(k);
+      return [(k % W) + 0.5 - me.x, Math.floor(k / W) + 0.5 - me.y];
+    }, goal);
+    if (!dir) break;
+    const keys = [];
+    if (Math.abs(dir[0]) > 0.12) keys.push(dir[0] > 0 ? 'KeyD' : 'KeyA');
+    if (Math.abs(dir[1]) > 0.12) keys.push(dir[1] > 0 ? 'KeyS' : 'KeyW');
+    await want(keys);
+    if (goal === 'monster') await page.keyboard.press('Space');
+    await sleep(60);
+  }
+  await want([]);
+}
+
 const page = (path, steps) => ({ path, run: steps ?? (async (p, shot) => { await sleep(1500); await shot('ust'); }) });
 const SCENES = {
   landing: page('/', async (p, shot) => {
@@ -104,6 +155,18 @@ const SCENES = {
     for (let i = 0; i < 30 && !(await p.getByText(/Tekrar Oyna|Yeniden Dene|Ana Men/).count()); i++) await sleep(1000);
     await sleep(2500); await shot('1');
   }),
+  shop: game('mode=solo', { DM_START_FLOOR: '4', DM_BOSS_ROOM: '2', DM_GOD: '1' }, async (p, shot) => {
+    await later(p); await walk(p, 'stairs', 6000); await sleep(500); await shot('merdiven', false);
+    const touch = await p.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    await p.keyboard.press('KeyR'); await sleep(700); await shot('inis', false); if (touch) await p.keyboard.press('KeyR'); await sleep(1500); await shot('inis2', false); await sleep(4500); await shot('1');
+    await p.getByRole('button', { name: /Yola Devam|Devam/ }).first().click({ timeout: 3000 }).catch(() => {}); await sleep(1200); await shot('yol'); await sleep(5000); await shot('kat');
+  }),
+  victory: game('mode=solo&bots=3', { DM_START_FLOOR: '10', DM_BOSS_ROOM: '1', DM_BOSS_HP: '0.03', DM_GOD: '1', DM_LEVEL: '20' }, async (p, shot) => {
+    await walk(p, 'stairs', 9000); await walk(p, 'monster', 30000); await shot('olum', false); await sleep(5000); await shot('1', false); await p.keyboard.press('Escape'); await sleep(500); await p.getByRole('button', { name: /Filmi Geç/ }).click({ timeout: 2000 }).catch(() => {}); await sleep(6000); await shot('2');
+    await p.evaluate(() => { for (const el of document.querySelectorAll('*')) if (el.scrollHeight > el.clientHeight + 60 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = 1e5; }); await sleep(600); await shot('3');
+  }),
+  duel: game('mode=solo&bots=1', { DM_MODE: 'duel1v1' }, async (p, shot) => { await sleep(2500); await shot('1'); await sleep(4000); await shot('2'); }),
+  horde: game('mode=solo&bots=2', { DM_MODE: 'horde', DM_HORDE_WAVE: '8', DM_GOD: '1', DM_LEVEL: '10' }, async (p, shot) => { await sleep(5000); await later(p); await shot('1'); await sleep(5000); await shot('2'); }),
   training: game('mode=solo', { DM_MODE: 'training' }, async (p, shot) => { await sleep(1500); await shot('1'); await p.keyboard.press('KeyK'); await sleep(800); await shot('2'); }),
 };
 if (opt('list', false)) { console.log(Object.keys(SCENES).join(' ')); process.exit(0); }

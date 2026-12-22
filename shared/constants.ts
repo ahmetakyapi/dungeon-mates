@@ -356,6 +356,8 @@ export const MONSTER_XP_MULT = 1.4;
 export const ULTIMATE_UNLOCK_LEVEL = 5;
 /** [chest-touch] Kahraman sandığın merkezine bu kadar yaklaşınca sandık kendiliğinden açılır (karo). */
 export const CHEST_TOUCH_RADIUS = 1.05;
+/** R ile sandık açma ve merdivenden inme menzili (karo, ayaktan karo ortasına; `footNearTile`). */
+export const TILE_INTERACT_RADIUS = 1.5;
 /**
  * [level-rhythm] (8 Ara 2026, sahibi: "başlangıçta çok hızlı vuruyor, saldırı hızı artarsa artsın",
  * "seviye atladıkça güçlendiğimizi hissedelim"): temel saldırı beklemesi 1. seviyede `startMult` kat,

@@ -57,7 +57,7 @@ import { CoopDock, CoopGoalSide, CoopStrip } from '@/components/game/coop/CoopSt
 import { PingButton, PingWheel } from '@/components/game/coop/PingWheel';
 import type { CoopAction } from '../../../shared/types';
 import type { PlayerInput, GamePhase, PlayerState, Direction, GameState } from '../../../shared/types';
-import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, DODGE_COOLDOWN_TICKS, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, REVIVE_TUNING, comboTierOf, levelAttackMult } from '../../../shared/types';
+import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, DODGE_COOLDOWN_TICKS, MIN_PLAYERS_TO_START, monsterDisplay, floorLore, resolveWeapon, interactVerb, comboTierOf, levelAttackMult } from '../../../shared/types';
 import type { CombatLabel, CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
@@ -433,7 +433,7 @@ function GamePage() {
     [phase, sendInput, inputBlocked],
   );
 
-  const { fps, isTouchDevice, setTouchCooldowns, setTouchInteractVisible, setTouchDodgeState, rendererRef } = useGameLoop({
+  const { fps, isTouchDevice, setTouchCooldowns, setTouchInteractVerb, setTouchDodgeState, rendererRef } = useGameLoop({
     canvasRef,
     gameState,
     localPlayerId: playerId,
@@ -645,6 +645,7 @@ function GamePage() {
     const act = actForFloor(storyFloor).id;
     if (act === lastActRef.current) return;
     lastActRef.current = act;
+    setActCard(null); // kısa süren katta asılı kalan eski perde kartı yeni perdede çıkmasın
     if (roomCode && actShownInRoom(roomCode) === act) return; // [rejoin] already shown before the reload / return
     setPendingAct(act);
   }, [phase, storyFloor, runMode, roomCode]);
@@ -854,36 +855,9 @@ function GamePage() {
     setTouchDodgeState(dodgeCooldownPct, localPlayer?.ultimateReady ?? false);
   }, [isTouchDevice, dodgeCooldownPct, localPlayer?.ultimateReady, setTouchDodgeState]);
 
-  // Show the mobile interact button when standing on a chest or the stairs.
-  // setTouchInteractVisible existed but was never called, so on touch devices the
-  // button could never appear and chests/stairs were unusable.
-  useEffect(() => {
-    if (!isTouchDevice || !localPlayer || !gameState) return;
-    const tiles = gameState.dungeon.tiles;
-    const px = Math.floor(localPlayer.position.x);
-    const py = Math.floor(localPlayer.position.y);
-    let near = false;
-    for (let dy = -1; dy <= 1 && !near; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const t = tiles[py + dy]?.[px + dx];
-        if (t === 'chest' || t === 'stairs') { near = true; break; }
-      }
-    }
-    // …or (co-op) beside a downed teammate: holding the button is the revive
-    // channel. A downed hero can lift too during Son Direniş (LAST_STAND_TUNING).
-    const coop = gameState.coop;
-    if (!near && coop && (localPlayer.alive || (!localPlayer.ghost && (coop.lastStand ?? 0) > 0))) {
-      const r2 = REVIVE_TUNING.radius * REVIVE_TUNING.radius;
-      for (const id in gameState.players) {
-        const mate = gameState.players[id];
-        if (mate.id === localPlayer.id || mate.alive || mate.ghost) continue;
-        const mdx = mate.position.x - localPlayer.position.x;
-        const mdy = mate.position.y - localPlayer.position.y;
-        if (mdx * mdx + mdy * mdy <= r2) { near = true; break; }
-      }
-    }
-    setTouchInteractVisible(near);
-  }, [isTouchDevice, localPlayer?.position.x, localPlayer?.position.y, localPlayer?.class, localPlayer?.alive, localPlayer?.ghost, gameState?.dungeon.tiles, gameState?.loot, gameState?.players, gameState?.coop, setTouchInteractVisible]);
+  // [touch-interact] Dokunmatik etkileşim düğmesi: basış bir şey yapacaksa görünür, üstünde fiiliyle.
+  const touchVerb = isTouchDevice && localPlayer && gameState ? interactVerb(gameState, localPlayer) : null;
+  useEffect(() => { setTouchInteractVerb(touchVerb ?? ''); }, [touchVerb, setTouchInteractVerb]);
 
   // The server may be asleep: poke it alongside the socket (the wait screen
   // reads how long it has been waking, from the landing page on).

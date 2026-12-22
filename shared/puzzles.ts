@@ -206,6 +206,15 @@ export const FOOT_DY = 0.65;
 
 export function footTileX(pos: Vec2): number { return Math.floor(pos.x + FOOT_DX); }
 export function footTileY(pos: Vec2): number { return Math.floor(pos.y + FOOT_DY); }
+/**
+ * [foot-reach] Kahramanın ayağı (tx, ty) karosunun ortasına `r` karo kadar yakın mı. Merdiven ve sandık menzili
+ * konumu (sprite'ın sol üstü) karo ortasıyla ölçüyordu: soldan 1,1 karoda "Aşağı İn" çıkmıyor, sağdan 1,7 karoda çıkıyordu.
+ */
+export function footNearTile(pos: Vec2, tx: number, ty: number, r: number): boolean {
+  const dx = pos.x + FOOT_DX - (tx + 0.5);
+  const dy = pos.y + FOOT_DY - (ty + 0.5);
+  return dx * dx + dy * dy <= r * r;
+}
 
 /** Parkur koordinatı (u: başlangıçtan uzaklık, v: kesit) → karo x. */
 export function courseX(l: PuzzleLayout, u: number, v: number): number {

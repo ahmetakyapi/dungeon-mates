@@ -115,3 +115,6 @@ Değişiklikten sonra `npm run check:floors` ve `check:maps`.
 Akını) kat başına çekilmez (`ROLLABLE_MODIFIER_IDS` dışı); yalnız Haftalık Sefer'de, seferin
 tamamında geçerlidir. Haftanın üçlüsü `shared/challenges.ts` → `weeklyMutators` (havuzda dört
 eski takas da var). Sayılar `MODIFIER_EFFECTS`'te.
+
+**Uzanma menzili** (`[foot-reach]`, 22 Ara 2026): sandık ve merdiven `TILE_INTERACT_RADIUS` ile kahramanın ayağından ölçülür (`footNearTile`);
+eskiden sprite köşesinden ölçülüyor, soldan yaklaşınca erken, sağdan geç açılıyordu. Yanan mangal basışı yutmaz, yanındaki sönük olan yanar.

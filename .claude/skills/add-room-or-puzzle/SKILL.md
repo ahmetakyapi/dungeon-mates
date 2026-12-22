@@ -12,7 +12,7 @@ zeminde ulaşılabilir, boss odası yaprak; canavar/ganimet `GameRoom.spawnPoint
 
 1. `shared/entities.ts` → `RoomCategory` birliğine kimlik.
 2. `shared/rooms.ts` → `ROOM_CATEGORY_INFO` (`{ name, glyph, color, legend }`), varsa `*_MIN_FLOOR` / `*_CHANCE` sabitleri;
-   ortada etkileşimli bir şey duruyorsa `roomHasCenterProp` (karo değil oda özelliği, `featureUsed`).
+   ortada etkileşimli bir şey duruyorsa `shared/interact.ts` (telefon düğmesi) ve `roomHasCenterProp` (karo değil oda özelliği, `featureUsed`).
 3. `server/dungeon/DungeonGenerator.ts`: kategoriyi dağıtan yer (Sunak örneği `SHRINE_MIN_FLOOR`/`SHRINE_CHANCE` satırı);
    canavarsız odaysa `room.cleared = true`. Tohumlu modlar (Günlük/Haftalık) üreticinin kendi `rng`'sini kullanır, `Math.random` değil.
 4. Kural: yeni `server/<Ad>Director.ts` ya da var olan director (Sunak `blessings`, Meydan dalgası `waveMonsterCount`);

@@ -84,7 +84,7 @@ import {
   type RunSummary,
   computeRunAwards,
   roomHasCenterProp,
-  ROOM_PROP_INTERACT_RADIUS,
+  ROOM_PROP_INTERACT_RADIUS, FOOT_DX, FOOT_DY, TILE_INTERACT_RADIUS, footNearTile,
   ARENA_WAVES,
   ARENA_WAVE_TICKS,
   ARENA_WAVE_BASE_COUNT,
@@ -356,6 +356,8 @@ export class GameRoom {
   private readonly devGod: boolean;
   /** Development aid (DM_BOSS_ROOM=1): rest of a boss floor counts as cleared, party starts just outside the boss door. */
   private readonly devBossRoom: boolean;
+  /** DM_BOSS_ROOM=2: boss'suz katta takım merdivenin iki karo solunda başlar (iniş ve dükkân denemesi). */
+  private readonly devByStairs: boolean;
   private readonly devGodName: string;
   /** Development aid (DM_BOSS_HP=0.05): floor bosses spawn at this share of their health (1: full). */
   private readonly devBossHp: number;
@@ -505,7 +507,8 @@ export class GameRoom {
     this.devWeaponDrops = dev && process.env.DM_WEAPON_DROPS === '1';
     this.devLayout = dev && devLayout !== undefined && devLayout in LAYOUT_INFO ? (devLayout as LayoutId) : undefined;
     this.devGod = dev && !!process.env.DM_GOD;
-    this.devBossRoom = dev && process.env.DM_BOSS_ROOM === '1';
+    this.devBossRoom = dev && (process.env.DM_BOSS_ROOM === '1' || process.env.DM_BOSS_ROOM === '2');
+    this.devByStairs = this.devBossRoom && process.env.DM_BOSS_ROOM === '2';
     this.devGodName = this.devGod && process.env.DM_GOD !== '1' ? process.env.DM_GOD ?? '' : '';
     const devBossHp = Number(process.env.DM_BOSS_HP);
     this.devBossHp = dev && devBossHp > 0 && devBossHp < 1 ? Math.max(0.01, devBossHp) : 1;
@@ -2655,7 +2658,10 @@ export class GameRoom {
       r.locked = false;
       r.wavesRemaining = 0;
     }
-    if (!boss) return;
+    if (!boss) {
+      if (this.devByStairs) this.devStartByStairs();
+      return;
+    }
     // Kapının iki karo dışı: boss girişi 'playing' → 'boss' geçişiyle açılır, odanın içinde başlamak onu atlar.
     let spot: Vec2 | null = null;
     for (let y = boss.y - 1; y <= boss.y + boss.height && !spot; y++) {
@@ -2671,6 +2677,18 @@ export class GameRoom {
     for (const player of this.players.values()) {
       player.state.position = { x: spot.x, y: spot.y };
       player.setSpawnPosition({ x: spot.x, y: spot.y });
+    }
+  }
+
+  private devStartByStairs(): void {
+    for (let y = 0; y < this.tiles.length; y++) {
+      const x = this.tiles[y].indexOf('stairs');
+      if (x < 0) continue;
+      for (const player of this.players.values()) {
+        player.state.position = { x: x - 1.5, y: y + 0.5 };
+        player.setSpawnPosition({ x: x - 1.5, y: y + 0.5 });
+      }
+      return;
     }
   }
 
@@ -3950,20 +3968,18 @@ export class GameRoom {
     // a hero who walks up to a chest opens it — no key. R still opens it from 1.5 tiles.
     for (const player of this.players.values()) {
       if (!player.state.alive || player.state.ghost) continue;
-      const cx = player.state.position.x, cy = player.state.position.y;
+      const cx = player.state.position.x + FOOT_DX, cy = player.state.position.y + FOOT_DY;
       const x0 = Math.max(0, Math.floor(cx - CHEST_TOUCH_RADIUS)), x1 = Math.min(this.tiles[0].length - 1, Math.floor(cx + CHEST_TOUCH_RADIUS));
       const y0 = Math.max(0, Math.floor(cy - CHEST_TOUCH_RADIUS)), y1 = Math.min(this.tiles.length - 1, Math.floor(cy + CHEST_TOUCH_RADIUS));
       for (let ty = y0; ty <= y1; ty++) {
         for (let tx = x0; tx <= x1; tx++) {
           if (this.tiles[ty][tx] !== 'chest') continue;
-          const dx = cx - (tx + 0.5), dy = cy - (ty + 0.5);
-          if (dx * dx + dy * dy <= CHEST_TOUCH_RADIUS * CHEST_TOUCH_RADIUS) this.openChestAt(tx, ty);
+          if (footNearTile(player.state.position, tx, ty, CHEST_TOUCH_RADIUS)) this.openChestAt(tx, ty);
         }
       }
     }
 
     // Sandık ve merdiven etkileşimi (R tuşu ile, 1.5 tile yarıçapında)
-    const INTERACT_RADIUS = 1.5;
     for (const [socketId, player] of this.players) {
       if (!player.state.alive) continue;
       const input = this.playerInputs.get(socketId);
@@ -3981,10 +3997,10 @@ export class GameRoom {
 
       const px = player.state.position.x;
       const py = player.state.position.y;
-      const startX = Math.max(0, Math.floor(px - INTERACT_RADIUS));
-      const endX = Math.min(this.tiles[0].length - 1, Math.floor(px + INTERACT_RADIUS));
-      const startY = Math.max(0, Math.floor(py - INTERACT_RADIUS));
-      const endY = Math.min(this.tiles.length - 1, Math.floor(py + INTERACT_RADIUS));
+      const startX = Math.max(0, Math.floor(px + FOOT_DX - TILE_INTERACT_RADIUS));
+      const endX = Math.min(this.tiles[0].length - 1, Math.floor(px + FOOT_DX + TILE_INTERACT_RADIUS));
+      const startY = Math.max(0, Math.floor(py + FOOT_DY - TILE_INTERACT_RADIUS));
+      const endY = Math.min(this.tiles.length - 1, Math.floor(py + FOOT_DY + TILE_INTERACT_RADIUS));
 
       // Shrine altar / arena brazier: a room feature standing on the centre tile.
       const propRoomId = this.getRoomAtPosition(player.state.position);
@@ -4005,9 +4021,7 @@ export class GameRoom {
 
       for (let ty = startY; ty <= endY; ty++) {
         for (let tx = startX; tx <= endX; tx++) {
-          const dx = px - (tx + 0.5);
-          const dy = py - (ty + 0.5);
-          if (dx * dx + dy * dy > INTERACT_RADIUS * INTERACT_RADIUS) continue;
+          if (!footNearTile(player.state.position, tx, ty, TILE_INTERACT_RADIUS)) continue; // [foot-reach]
 
           // Sandık etkileşimi
           if (this.openChestAt(tx, ty)) continue;

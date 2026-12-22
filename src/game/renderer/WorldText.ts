@@ -603,17 +603,17 @@ export class WorldText {
     return w;
   }
 
-  /** "R Aç": key cap, verb, on a dark pill edged in the accent colour. */
+  /** "R Aç": key cap (none on touch), verb, on a dark pill edged in the accent colour. */
   private drawPrompt(ctx: CanvasRenderingContext2D, i: number, cx: number, cy: number, px: number, dpr: number): void {
     const key = this.sub[i];
     const verb = this.text[i];
     const accent = this.color[i];
     const vw = this.width(ctx, TextKind.Prompt, verb, px);
-    const kw = Math.max(px * 1.45, this.width(ctx, TextKind.Key, key, px) + px * 0.8);
-    const pad = Math.round(px * 0.45);
-    const gap = Math.round(px * 0.5);
+    const kw = key ? Math.max(px * 1.45, this.width(ctx, TextKind.Key, key, px) + px * 0.8) : 0;
+    const pad = Math.round(px * (key ? 0.45 : 0.7));
+    const gap = key ? Math.round(px * 0.5) : 0;
     const h = Math.round(px * 2.1);
-    const total = pad + kw + gap + vw + pad * 1.6;
+    const total = pad + kw + gap + vw + (key ? pad * 1.6 : pad);
     const x0 = Math.round(cx - total / 2);
     const y0 = Math.round(cy - h / 2);
     ctx.fillStyle = PLATE;
@@ -622,8 +622,10 @@ export class WorldText {
     ctx.lineWidth = Math.max(1, Math.round(dpr));
     ctx.strokeStyle = accent;
     ctx.stroke();
-    this.setFont(ctx, this.font(TextKind.Key, px));
-    this.drawKey(ctx, key, x0 + pad + kw / 2, cy, px, dpr, accent);
+    if (key) {
+      this.setFont(ctx, this.font(TextKind.Key, px));
+      this.drawKey(ctx, key, x0 + pad + kw / 2, cy, px, dpr, accent);
+    }
     this.setFont(ctx, this.font(TextKind.Prompt, px));
     ctx.fillStyle = accent;
     ctx.fillText(verb, x0 + pad + kw + gap, Math.round(cy + px * 0.04));

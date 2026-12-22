@@ -145,7 +145,8 @@ export class TouchControls {
   private autoAttackInitial = true;
 
   // Interact button visibility
-  private _interactVisible = false;
+  /** [touch-interact] Düğmenin fiili; boşsa düğme yok. */
+  private _interactVerb = '';
   // Dodge and ultimate had no mobile control at all — both were desktop-only,
   // which meant touch players could not dodge the new attack telegraphs.
   private dodgePressed = false;
@@ -293,7 +294,7 @@ export class TouchControls {
     return input;
   }
 
-  set interactVisible(val: boolean) { this._interactVisible = val; }
+  set interactVerb(val: string) { this._interactVerb = val; }
   set dodgeCooldown(val: number) {
     const v = Math.max(0, Math.min(1, val));
     if (v === 0 && this._dodgeCooldown > 0) this.dodgeFlash = 1;
@@ -419,7 +420,7 @@ export class TouchControls {
     if (this._ultimateReady) this.drawUltimateButton(ctx);
 
     // Interact button (conditional)
-    if (this._interactVisible) {
+    if (this._interactVerb) {
       this.drawInteractButton(ctx);
     }
   }
@@ -827,6 +828,15 @@ export class TouchControls {
     ctx.stroke();
     ctx.restore();
     drawSkillIcon(ctx, 'interact', x, y, r * 1.1, 1);
+    ctx.font = LABEL_FONT_OF();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 3.5;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(5,6,11,0.9)';
+    ctx.strokeText(this._interactVerb, x, y - r - 9);
+    ctx.fillStyle = '#f3ead6';
+    ctx.fillText(this._interactVerb, x, y - r - 9);
   }
 
   /** [touch-ready] Spring pop while a ready flash runs (1 → 0): up ~14%, back with a small overshoot. */
@@ -972,7 +982,7 @@ export class TouchControls {
     test('dodge', this.dodgeBtnX, this.dodgeBtnY, DODGE_BTN_RADIUS);
     test('skill2', this.skill2BtnX, this.skill2BtnY, SKILL2_BTN_RADIUS);
     if (this._ultimateReady) test('ultimate', this.ultimateBtnX, this.ultimateBtnY, ULTIMATE_BTN_RADIUS);
-    if (this._interactVisible) test('interact', this.interactBtnX, this.interactBtnY, INTERACT_BTN_RADIUS);
+    if (this._interactVerb) test('interact', this.interactBtnX, this.interactBtnY, INTERACT_BTN_RADIUS);
     return best;
   }
 

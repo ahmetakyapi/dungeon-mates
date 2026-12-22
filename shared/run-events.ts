@@ -79,6 +79,9 @@ export const FLOOR_EVENT_CHANCE = 0.35;
 
 export type RunPropKind = 'merchant' | 'cursed_chest' | 'trial' | 'totem';
 
+/** Olay nesnesine (tüccar, sınav, totem, lanetli sandık) uzanma menzili, karo. */
+export const RUN_PROP_INTERACT_RADIUS = 1.7;
+
 export type RunPropState = {
   id: string;
   kind: RunPropKind;

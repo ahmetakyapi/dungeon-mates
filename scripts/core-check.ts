@@ -8,7 +8,7 @@ import { Monster } from '../server/entities/Monster';
 import { Player } from '../server/entities/Player';
 import { DungeonGenerator } from '../server/dungeon/DungeonGenerator';
 import { ELITE_AFFIXES, floorTheme, rollEliteAffix, TELEGRAPH_NONE, type MonsterType, type TileType } from '../shared/types';
-import { CLASS_STATS, DODGE_SPEED_MULT, PLAYER_SPEED, TICK_RATE } from '../shared/types';
+import { CLASS_STATS, FOOT_DX, FOOT_DY, TILE_INTERACT_RADIUS, footNearTile, DODGE_SPEED_MULT, PLAYER_SPEED, TICK_RATE } from '../shared/types';
 
 const open = (size: number): TileType[][] =>
   Array.from({ length: size }, () => Array.from({ length: size }, (): TileType => 'floor'));
@@ -192,6 +192,15 @@ section('Kat paletleri ve duvar döşemesi');
     }
   }
   check('duvar komşuluk maskesi çeşitli (otomatik döşeme)', masks.size > 6, `${masks.size} maske`);
+}
+
+section('[foot-reach] Merdiven ve sandık menzili');
+{
+  // Ayağı merdivenin dört yanına aynı uzaklığa koy: cevap yöne göre değişmez.
+  const at = (dx: number, dy: number) => ({ x: 10.5 + dx - FOOT_DX, y: 10.5 + dy - FOOT_DY });
+  const all = (d: number) => [[d, 0], [-d, 0], [0, d], [0, -d]].map(([x, y]) => footNearTile(at(x, y), 10, 10, TILE_INTERACT_RADIUS));
+  check('menzil içinde dört yandan da açılır', all(TILE_INTERACT_RADIUS - 0.05).every(Boolean));
+  check('menzil dışında hiçbir yandan açılmaz', !all(TILE_INTERACT_RADIUS + 0.05).some(Boolean));
 }
 
 finish('core');

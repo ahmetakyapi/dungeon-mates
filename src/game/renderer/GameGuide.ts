@@ -1023,7 +1023,7 @@ export class GameGuide {
    * [start-goal] World words: "Başlangıç" under the entry seal while it is fresh, and "Merdiven" over
    * the stairs' beacon when it is on screen.
    */
-  renderGoalText(text: WorldText, camera: Camera, camX: number, camY: number): void {
+  renderGoalText(text: WorldText, camera: Camera, camX: number, camY: number, byStairs: boolean): void {
     if (!guideEnabled()) return;
     if (this.startX >= 0 && this.floorT < START_BRIGHT_S + START_FADE_S) {
       // Yields to a fight and to the act card, like the rest of the guide's words.
@@ -1031,7 +1031,7 @@ export class GameGuide {
       const wx = this.startX * T, wy = this.startY * T;
       if (a > 0.05 && !hudBand.beat && camera.isVisible(wx - 30, wy - 30, 60, 60)) text.push(TextKind.Tag, wx - camX, wy - camY + 30, 3.8, 'Başlangıç', START_COLOR, 'rgba(255,217,138,0.7)', a, '', 0);
     }
-    if (this.objKind === OBJ_STAIRS) {
+    if (this.objKind === OBJ_STAIRS && !byStairs) {
       const wx = this.objX * T + T / 2, wy = this.objY * T + T / 2;
       if (camera.isVisible(wx - 30, wy - 60, 60, 80)) {
         text.push(TextKind.Tag, wx - camX, wy - camY - 46, 4.2, OBJ_LABEL[this.objKind], OBJ_COLOR[this.objKind], OBJ_EDGE[this.objKind], 0.5 + 0.5 * this.calmK, '', 0);

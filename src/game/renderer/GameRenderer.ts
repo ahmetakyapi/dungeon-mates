@@ -16,6 +16,7 @@ import { Features } from './Features';
 import { FloorLife } from './FloorLife';
 import { addDecorLights, renderFlames, renderShafts, renderSigilPulse, gradeLightMap, flicker, softLight } from './Lighting';
 import { initEntityArt } from './EntityArt';
+import { stateFeed } from '../stateFeed';
 import { LocalPredictor } from './LocalPredict'; // [predict]
 import { inputLog } from '../inputLog';
 import type { GameState, PlayerState, PlayerClass, MonsterState, ProjectileState, LootState, TileType, DamageType, Direction, MonsterType, Vec2, DungeonRoom, AimSlot } from '../../../shared/types';
@@ -30,7 +31,7 @@ import { installCanvasShims } from '../compat';
 import { SpriteRenderer, isTorchWall, TORCH_ANCHOR_X, TORCH_ANCHOR_Y, monsterArtHeight } from './SpriteRenderer';
 import { WorldText, TextKind } from './WorldText';
 import { drawShrineAltar, drawArenaBrazier } from './ContentSprites';
-import { FROST_AURA_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE, WELL_TUNING, levelAttackMult, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
+import { FROST_AURA_RADIUS, footNearTile, footTileX, footTileY, TILE_INTERACT_RADIUS, ROOM_PROP_INTERACT_RADIUS, TICK_RATE, WELL_TUNING, levelAttackMult, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import { drawWell } from './WellFx';
 import { drawAim, type AimView } from './AimFx';
 import { liveKeyCaps } from '../../lib/keybind-store';
@@ -589,6 +590,7 @@ const GHOST_MOTES: readonly string[] = ['#bfdbfe', '#93c5fd', '#dbeafe'];
 const REVIVE_VERB = 'Basılı Tut · Kaldır';
 const REVIVE_VERB_HOLDING = 'Kaldırılıyor…';
 const REVIVE_TOUCH_CAP = '✚';
+const STAIRS_ACCENT = '#38bdf8';
 const SECONDS_TEXT: readonly string[] = Array.from({ length: 61 }, (_, i) => String(i));
 const SPAWN_MOTES: readonly string[] = ['#c4b5fd', '#a78bfa', '#e9d5ff', '#ffffff'];
 const LEVEL_MOTES: readonly string[] = ['#fef08a', '#fde047', '#ffffff', '#fbbf24'];
@@ -1098,6 +1100,8 @@ export class GameRenderer {
   private localIdForFx = '';
   /** [revive-key] Local hero is standing in a co-op run (revive prompt), and a touch screen is in use. */
   private localCanRevive = false;
+  /** The "Aşağı İn" prompt is up: the stairs' own name tag steps aside. */
+  private byStairs = false;
   private readonly touchHint = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
   /** Frame clock in ms, read by every reaction curve this frame. */
   private nowMs = 0;
@@ -1254,6 +1258,7 @@ export class GameRenderer {
       this.perf = { sections: new Float64Array(PERF_SECTIONS.length), names: PERF_SECTIONS, frames: 0, renderMs: [] };
       Reflect.set(window, '__dmPerf', this.perf);
       Reflect.set(window, '__dmHeroBakes', heroBakeStats);
+      Reflect.set(window, '__dmFeed', stateFeed); // scripts/screen-tour.mjs walks to the stairs by it
       // `?perf=1&quality=high`: the tier is pinned from the start, on every
       // renderer the page builds (the game page builds a new one when the run
       // starts, so a lock set from the console after entering was lost).
@@ -2645,7 +2650,7 @@ export class GameRenderer {
       const lp = this.prevEntityPositions.get(localPlayerId);
       this.guide.renderChevron(ctx, localPlayer, lp ? lp.x : localPlayer.position.x, lp ? lp.y : localPlayer.position.y, camX, camY);
       this.guide.renderHint(this.worldText, lp ? lp.x : localPlayer.position.x, lp ? lp.y : localPlayer.position.y, camX, camY);
-      this.guide.renderGoalText(this.worldText, this.camera, camX, camY); // [start-goal]
+      this.guide.renderGoalText(this.worldText, this.camera, camX, camY, this.byStairs); // [start-goal]
     }
 
     // Pop the zoom transform here — everything past this point is screen-space.
@@ -5664,12 +5669,9 @@ export class GameRenderer {
         this.drawManaBar(ctx, sx + 2, sy + TILE_SIZE + 1.5 + WORLD_BAR.hpH + WORLD_BAR.gap, TILE_SIZE - 4, player.mana, player.maxMana);
       }
 
-      // Interaction indicator for local player near chests/stairs
-      if (player.id === localPlayerId) {
-        const interactable = this.getNearbyInteractable(state, player.position.x, player.position.y);
-        if (interactable) {
-          this.drawInteractIndicator(ctx, sx + TILE_SIZE / 2, sy - GAME_HEAD_ROOM - 24, interactable);
-        }
+      if (isLocal) {
+        this.byStairs = this.stairsInReach(state, player.position);
+        if (this.byStairs) this.drawStairsPrompt(ctx, sx + TILE_SIZE / 2, sy - GAME_HEAD_ROOM - 24);
       }
     }
     setHeroSkin(0);
@@ -7680,60 +7682,32 @@ export class GameRenderer {
   }
 
   /** Clean up resources */
-  /** Check if there is a chest or stairs tile near the given world position */
-  private getNearbyInteractable(state: GameState, px: number, py: number): TileType | null {
-    const INTERACT_RADIUS = 1.2;
+  /** The hero can take the stairs from here (same reach as the server). Chests open by touch: no prompt. */
+  private stairsInReach(state: GameState, pos: { x: number; y: number }): boolean {
     const tiles = state.dungeon.tiles;
-    const startX = Math.max(0, Math.floor(px - INTERACT_RADIUS));
-    const endX = Math.min(state.dungeon.width - 1, Math.floor(px + INTERACT_RADIUS));
-    const startY = Math.max(0, Math.floor(py - INTERACT_RADIUS));
-    const endY = Math.min(state.dungeon.height - 1, Math.floor(py + INTERACT_RADIUS));
-
-    for (let ty = startY; ty <= endY; ty++) {
-      const row = tiles[ty];
-      if (!row) continue;
-      for (let tx = startX; tx <= endX; tx++) {
-        const tile = row[tx];
-        // [chest-touch] Chests open when the hero walks up: no "Sandığı Aç" prompt, the glow says it.
-        if (tile === 'stairs') {
-          const dx = px - (tx + 0.5);
-          const dy = py - (ty + 0.5);
-          if (dx * dx + dy * dy <= INTERACT_RADIUS * INTERACT_RADIUS) {
-            return tile;
-          }
-        }
+    const fx = footTileX(pos), fy = footTileY(pos);
+    for (let ty = fy - 2; ty <= fy + 2; ty++) {
+      for (let tx = fx - 2; tx <= fx + 2; tx++) {
+        if (tiles[ty]?.[tx] === 'stairs' && footNearTile(pos, tx, ty, TILE_INTERACT_RADIUS)) return true;
       }
     }
-    return null;
+    return false;
   }
 
-  /** Draw a floating interaction prompt above the player, showing what can be done */
-  private drawInteractIndicator(ctx: CanvasRenderingContext2D, x: number, y: number, tileType: TileType): void {
-    const bobOffset = Math.sin(this.animFrame * 0.12) * 1.2; // [calm-guide] was a quick 4 px bob
-    const iy = Math.floor(y + bobOffset);
+  /** "Aşağı İn" above the hero, with the player's own key (no key cap on touch: the button is there). */
+  private drawStairsPrompt(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const iy = Math.floor(y + Math.sin(this.animFrame * 0.12) * 1.2); // [calm-guide] was a quick 4 px bob
     const ix = Math.floor(x);
-
-    const isChest = tileType === 'chest';
-    const label = isChest ? 'Sandığı Aç' : 'Aşağı İn';
-    const accentColor = isChest ? '#fbbf24' : '#38bdf8';
-
-    const pillH = 12;
-
-    // Pulsing glow behind the pill (the pill and its words are WorldText's)
-    const pulse = 0.5 + Math.sin(this.animFrame * 0.12) * 0.12;
-    ctx.globalAlpha = pulse * 0.55;
-    ctx.fillStyle = accentColor;
+    ctx.globalAlpha = (0.5 + Math.sin(this.animFrame * 0.12) * 0.12) * 0.55;
+    ctx.fillStyle = STAIRS_ACCENT;
     ctx.beginPath();
     ctx.ellipse(ix, iy, 22, 9, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
-    this.worldText.push(TextKind.Prompt, ix, iy, 4.2, label, accentColor, '#05060b', 1, 'R');
-
-    // Small arrow pointing down
-    ctx.fillStyle = accentColor;
+    this.worldText.push(TextKind.Prompt, ix, iy, 4.2, 'Aşağı İn', STAIRS_ACCENT, '#05060b', 1, this.touchHint ? '' : liveKeyCaps().interact);
     ctx.globalAlpha = 0.8;
-    ctx.fillRect(ix - 1, iy + Math.floor(pillH / 2) + 1, 3, 3);
-    ctx.fillRect(ix, iy + Math.floor(pillH / 2) + 4, 1, 2);
+    ctx.fillRect(ix - 1, iy + 7, 3, 3);
+    ctx.fillRect(ix, iy + 10, 1, 2);
     ctx.globalAlpha = 1;
   }
 

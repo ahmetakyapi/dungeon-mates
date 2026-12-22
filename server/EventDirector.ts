@@ -20,7 +20,7 @@ import {
   FLOOR_EVENTS, FLOOR_EVENT_ORDER, FLOOR_EVENT_CHANCE, RUN_PROP_CHANCE, MAX_PROPS_PER_FLOOR,
   GOBLIN_CHANCE, GOBLIN_DELAY_MIN_TICKS, GOBLIN_DELAY_MAX_TICKS, GOBLIN_LIFETIME_TICKS, GOBLIN_HP_MULT,
   GOBLIN_SPEED, GOBLIN_SPILL_STEP, GOBLIN_JACKPOT_MULT, MERCHANT_MAX_SPINS, MERCHANT_OUTCOMES, TRIAL_INFO,
-  TRIAL_TICKS, TOTEM_REVIVE_HP, LOOT_TABLE, TICK_RATE,
+  TRIAL_TICKS, TOTEM_REVIVE_HP, RUN_PROP_INTERACT_RADIUS, LOOT_TABLE, TICK_RATE,
   rollMerchantOutcome, merchantCost, ambushCount, trialCount, eventsAllowed,
   MONSTER_POOL_BY_FLOOR, composePack, canBeElite, themeFloorOf, totalXpForLevel, createRng, hashSeed,
 } from '../shared/types';
@@ -62,7 +62,6 @@ type PropRun = RunPropState & {
   damageBase: number;
 };
 
-const INTERACT_RADIUS = 1.7;
 
 export class EventDirector {
   private readonly host: EventHost;
@@ -260,7 +259,7 @@ export class EventDirector {
     const px = player.state.position.x;
     const py = player.state.position.y;
     let prop: PropRun | null = null;
-    let bestD = INTERACT_RADIUS * INTERACT_RADIUS;
+    let bestD = RUN_PROP_INTERACT_RADIUS * RUN_PROP_INTERACT_RADIUS;
     for (const p of this.props) {
       if (p.status === 'done') continue;
       if (p.status === 'active' && p.kind !== 'totem') continue;

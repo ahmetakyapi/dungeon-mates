@@ -36,7 +36,9 @@ function refreshCaps(): void {
   caps.move = movementLabel(current);
   caps.attack = keyLabel(current.attack);
   caps.dodge = keyLabel(current.dodge);
-  caps.interact = keyLabel(current.interact);
+  // Dokunmatikte tuş yok: kapak düğmeyi söyler.
+  const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+  caps.interact = touch ? 'Dokun' : keyLabel(current.interact);
   caps.revive = keyLabel(current.revive);
 }
 
