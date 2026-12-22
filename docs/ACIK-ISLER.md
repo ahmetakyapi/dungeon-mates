@@ -181,7 +181,8 @@ Puanlar (ekran görüntüsü, denetim ve kod; **gerçek cihazda oynanmadı**, 10
 
 - **Telefonda etkileşim** (`[touch-interact]`): sunak, kuyu, meydan ateşi, olaylar, çatlak duvar ve bulmacalar telefonda kullanılamıyordu; düğme artık
   hepsinde, fiiliyle çıkıyor. Kural 5000+ noktada gerçek sunucuyla karşılaştırılıyor.
-- **İlk açılış** (`[first-paint]`, `[chunk-retry]`): "Bağlantı Koptu" ekranı ilk HTML'den geliyordu. 403'lerin kaynağı bulunamadı; parça inmezse sayfa kendini yeniler.
+- **İlk açılış** (`[first-paint]`, `[chunk-retry]`): "Bağlantı Koptu" ekranı ilk HTML'den geliyordu. 403'ler Vercel'in varsayılan güvenlik duvarının
+  veri merkezinden gelen başsız tarayıcıyı sınaması (`x-vercel-mitigated: challenge`; projede özel kural yok), kod hatası değil. Parça inmezse sayfa kendini yeniler.
 - **Menzil** (`[foot-reach]`), dik telefonda ipucu / olay / sonsöz yerleşimi, eski perde kartı, geçiş rengi.
 - **Araçlar**: tura `shop`, `victory`, `duel`, `horde` sahneleri; `DM_BOSS_ROOM=2` merdivenin yanında başlatır.
 
