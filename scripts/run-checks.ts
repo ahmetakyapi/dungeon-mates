@@ -28,6 +28,7 @@ const JOBS: Job[] = [
   { name: 'types', tier: 'fast', cmd: [TSC, '--noEmit'], note: 'tsc --noEmit (noUnusedLocals açık)' },
   { name: 'dead', tier: 'fast', cmd: [KNIP, '--no-progress'], note: 'ölü kod: kullanılmayan dosya, dışa aktarım, bağımlılık (knip)' },
   // Uzun sürenler önce: paralel havuz böyle daha erken boşalır.
+  { name: 'styles', tier: 'fast', cmd: tsx('style-check.ts'), note: 'sonsuz animasyonlar, ölü CSS' },
   { name: 'frames', tier: 'fast', cmd: tsx('frame-check.ts'), note: 'durum akışı (delta kodlama)' },
   { name: 'maps', tier: 'fast', cmd: tsx('map-check.ts'), note: 'kat üreticisi, düzenler' },
   { name: 'puzzles', tier: 'fast', cmd: tsx('puzzle-check.ts'), note: 'bulmaca odaları' },

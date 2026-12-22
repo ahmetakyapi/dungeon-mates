@@ -9,7 +9,7 @@
 //
 // Oyun sunucusunu her sahne için kendisi açar (geliştirme değişkenleriyle, `rules/dev-env.md`);
 // istemcinin :3001 adresi tarayıcıda o sahnenin portuna eşlenir, yani sahneler yan yana koşar.
-//   --out DIR  --client URL  --scenes a,b  --devices desktop,phone,land  --jobs N (3)  --strict (bulgu varsa çıkış 1)
+//   --out DIR  --client URL  --scenes a,b  --devices desktop,phone,land,small  --jobs N (3)  --strict (bulgu varsa çıkış 1)
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -38,6 +38,7 @@ const DEVICES = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   land: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  small: { viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 };
 
 /** Sınıf seçiminden oyuna girer; açık kart şeridini "Sonra Seç" ile erteler. */
@@ -191,6 +192,16 @@ function measure(isTouch) {
       if ((cs.overflowX === 'hidden' || cs.overflowX === 'clip') && el.scrollWidth > el.clientWidth + 1) say('KESIK', el, `${el.scrollWidth} > ${el.clientWidth}`);
       if (r.right > vw + 2 || r.left < -2) say('EKRAN-DISI', el, `${Math.round(r.left)}..${Math.round(r.right)}`);
     }
+    if (el.matches('button, a[href]')) { // kapsayıcısından taşıp kesilen düğme
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const ox = getComputedStyle(a).overflowX;
+        if (/auto|scroll/.test(ox)) break; // yatay kayan şerit: parmakla gelir
+        if (!/hidden|clip/.test(ox)) continue;
+        const b = a.getBoundingClientRect();
+        if (b.width > 40 && r.left < b.right && (r.right > b.right + 2 || r.left < b.left - 2)) say('KESIK-DUGME', el, `${Math.round(r.left)}..${Math.round(r.right)} / ${Math.round(b.left)}..${Math.round(b.right)}`);
+        break;
+      }
+    }
     if (isTouch && el.matches('button, a[href], [role="tab"], input, select') && !(cs.display === 'inline')) {
       const pad = getComputedStyle(el, '::after').position === 'absolute' || getComputedStyle(el, '::before').position === 'absolute';
       if (!pad && (r.height < 36 || r.width < 28)) say('KUCUK-HEDEF', el, `${Math.round(r.width)}x${Math.round(r.height)}`);
@@ -247,6 +258,8 @@ async function tour(name, device) {
 
 mkdirSync(OUT, { recursive: true });
 const names = opt('scenes', '') ? String(opt('scenes')).split(',') : Object.keys(SCENES);
+const unknown = names.filter((n) => !SCENES[n]);
+if (unknown.length) { console.error(`Bilinmeyen sahne: ${unknown.join(', ')} — var olanlar: ${Object.keys(SCENES).join(' ')}`); process.exit(1); }
 const devices = String(opt('devices', 'desktop,phone,land')).split(',');
 const queue = names.flatMap((n) => devices.map((d) => [n, d]));
 await Promise.all(Array.from({ length: JOBS }, async () => { for (let j = queue.shift(); j; j = queue.shift()) await tour(...j); }));

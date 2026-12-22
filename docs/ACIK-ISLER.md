@@ -189,6 +189,16 @@ Puanlar (ekran görüntüsü, denetim ve kod; **gerçek cihazda oynanmadı**, 10
 Puanlar (yine ekran görüntüsü, denetim ve kod): HUD 9,5 (telefon oynanabilirliği düzeldi), Kararlılık 9, İçerik 8,5; diğerleri dalga 24 tablosundaki gibi.
 8'de kalanlar (his, zorluk, co-op, performans) insan oyuncu ve gerçek cihaz ister.
 
+## Dalga 26 (22 Ara 2026) — kare hızı ve küçük telefon
+
+- **Stil yükü** (`[calm-style]`): hazır yeteneklerin dönen parıltısı ve nabızlar her karede stil hesabı yaptırıyordu. Aynı sahnede (masaüstü,
+  4x yavaş işlemci, üretim derlemesi, ikişer koşu) stil işi ~160 → ~89 ms/sn, yazı tipi ataması ~107 → ~46 ms/sn, ~18 → ~28 fps.
+  Yazılım çizimli başsız tarayıcı ölçümüdür, gerçek cihazın mutlak değeri değildir.
+- **Küçük telefon** (`[small-phone]`): tura 360×640 `small` cihazı ve `KESIK-DUGME` ölçümü; duraklatma, dükkân, tılsım, bulmaca, kat başlığı düzeldi.
+- **`check:styles`**: pahalı sonsuz animasyon ve ölü CSS denetimi; `globals.css` 659 → ~258 satır (kullanılmayan 40 sınıf).
+
+Puanlar: Performans 8 → 8,5 (ölçülen kazanç; gerçek telefonda denenmedi), HUD 9,5; diğerleri değişmedi.
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz

@@ -14,8 +14,8 @@ npm run tour -- --scenes fight,boss --devices desktop,phone --out <dizin>
 ```
 
 - Oyun sunucusunu her sahne kendi portunda açar (`DM_*` değişkenleri sahne tablosunda); açık bir :3001 gerekmez.
-- Cihazlar: `desktop` 1440×900, `phone` 390×844, `land` 844×390. `--jobs` 3-4; daha fazlası başsız tarayıcıyı yavaşlatır, yarım kalmış kare verir.
-- `<dizin>` depo dışında olsun. rapor.json ölçülen bulguları tutar: konsol hatası, yatay taşma, `KESIK` metin, `EKRAN-DISI`, `KUCUK-YAZI`, `KUCUK-HEDEF`.
+- Cihazlar: `desktop` 1440×900, `phone` 390×844, `land` 844×390, `small` 360×640 (küçük telefon; HUD ya da kart değişince mutlaka). `--jobs` 3-4; daha fazlası başsız tarayıcıyı yavaşlatır, yarım kalmış kare verir.
+- `<dizin>` depo dışında olsun. rapor.json ölçülen bulguları tutar: konsol hatası, yatay taşma, `KESIK` metin, `KESIK-DUGME`, `EKRAN-DISI`, `KUCUK-YAZI`, `KUCUK-HEDEF`.
 - Yana kaydırılan süzgeç sırası `EKRAN-DISI` verebilir; görüntüde kayan şeritse bulgu değildir.
 - Yeni ekran eklerken `scripts/screen-tour.mjs` → `SCENES` tablosuna sahnesini de ekle.
 

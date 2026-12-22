@@ -50,6 +50,8 @@ ve `coop-smoke.ts` (üç kişilik oda, kopup dönme) sırayla koşar, sunucuyu k
 
 ## Görsel sayfalar ve ölçüm (denetim değil)
 
+- `styles` (`check:styles`, 22 Ara 2026): sonsuz CSS animasyonu yalnız transform/opacity/filter oynatır (`[calm-style]`), stil dosyasında
+  kodda geçmeyen sınıf ya da @keyframes kalmaz.
 - `npm run tour` (`scripts/screen-tour.mjs`, 22 Ara 2026): her ekranı masaüstü, dik ve yatay telefonda açar, görüntü alır, taşma / kesik yazı /
   küçük dokunma hedefi / konsol hatası ölçer. Açık bir istemci (:3002) ister, oyun sunucusunu sahne başına kendisi açar. Nasıl bakılır: `visual-audit` skill'i.
 - `node scripts/hero-sheet.mjs <dizin>`, `MONSTER_SHEET_URL=http://localhost:3002 node scripts/monster-sheet.mjs <dizin>`:

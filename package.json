@@ -34,6 +34,7 @@
     "check:enemies": "tsx scripts/enemy-check.ts",
     "check:events": "tsx scripts/event-check.ts",
     "check:floors": "tsx scripts/floor-check.ts",
+    "check:styles": "tsx scripts/style-check.ts",
     "check:frames": "tsx scripts/frame-check.ts",
     "check:guard": "tsx scripts/guard-check.ts",
     "check:hazards": "tsx scripts/hazard-check.ts",

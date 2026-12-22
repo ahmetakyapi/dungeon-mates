@@ -342,6 +342,11 @@ Antrenmanda sağ sütunda panel düğmesi ve kukla sayaçları (`TrainingSide`; 
 
 - `[beat-strip]` (`story-ui.css`): dik ve yatay telefonda perde kartı tek satırlık şerittir; hikâye kartı asılıyken koç ipucu bekler.
 - `[touch-target]`: küçük HUD düğmeleri görünen boyunu korur, `::after` payıyla basılan alan 44 px'e çıkar; kaydırıcılar 40, antrenman paneli 42 px.
+- `[calm-style]` (22 Ara 2026): HUD'da sürekli dönen parıltı ve nabız `box-shadow`, degrade açısı ya da `filter` yerine durağan bir
+  `::before`/`::after` katmanının `transform`/`opacity`'siyle yapılır (`gh-breathe`, `gh-glint`). 4x yavaş işlemcide stil işi ~160 → ~89 ms/sn,
+  tuval yazı tipi ataması ~107 → ~46 ms/sn (sayfa kirliyken `ctx.font` stil hesabını bekliyor). `check:styles` korur.
+- `[small-phone]` (22 Ara 2026, 360×640): bulmaca kartı iki adım, perde şeridi yok (perde adı kat başlığında yazılı), tılsım şeridi dokunma
+  yayının üstünde, dükkân düğmeleri tek sırada, duraklatma düğmeleri iki eşit sütun. Metinde tuş adı ("R ile") geçmez.
 - `[cs-land]`: yatay telefonda sınıf seçimi tek sıra altı kart, ayarlar başlığın yanında (bir sıra kart bile ekrana sığmıyordu).
 - `[branch-icon]` (`BuildPick.tsx`): Yolunu Seç kartlarında her sınıf × dalın kendi simgesi. `[picked-mark]`: dar ekranda seçili sınıf kartında amblem gizlenir.
 - Kart genişliği `calc(100vw - …)` değil `max-w-full`: HUD sütunu ekrandan darken kart soldan taşıyor, "Parlayan taşa bas" kesiliyordu.
