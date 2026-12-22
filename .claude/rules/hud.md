@@ -346,3 +346,9 @@ Antrenmanda sağ sütunda panel düğmesi ve kukla sayaçları (`TrainingSide`; 
 - `[branch-icon]` (`BuildPick.tsx`): Yolunu Seç kartlarında her sınıf × dalın kendi simgesi. `[picked-mark]`: dar ekranda seçili sınıf kartında amblem gizlenir.
 - Kart genişliği `calc(100vw - …)` değil `max-w-full`: HUD sütunu ekrandan darken kart soldan taşıyor, "Parlayan taşa bas" kesiliyordu.
 - Yarı saydam kart düz renktir, `backdrop-filter` yok.
+- `[touch-interact]` (22 Ara 2026): dokunmatik etkileşim düğmesi yalnız sandık, merdiven ve yerdeki arkadaşta çıkıyordu; sunak, kuyu, meydan
+  ateşi, olaylar, çatlak duvar ve bulmaca parçaları telefonda kullanılamıyordu. Artık tek kaynak `shared/interact.ts` → `interactVerb`
+  (düğmenin üstünde fiili: İn, Aç, Başla…); `check:floors` gerçek sunucunun yanıtıyla karşılaştırır. Yeni etkileşimli nesne oraya da eklenir.
+  Dokunmatikte dünya yazılarında tuş kapağı yok ("Dokun"); merdivende "Aşağı İn" çıkınca "Merdiven" adı çekilir.
+- `[coach-low]`: dik telefonda koç ipucu ve olay kartı dokunma düğmelerinin hemen üstünde (kahramanı örtmez).
+- Perde kartı yeni perdeye geçince düşer; faz geçişinin kare perdesi mor değil kor rengi.

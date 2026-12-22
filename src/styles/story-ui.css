@@ -141,6 +141,11 @@ html[data-dm-combat] .st-act .st-act-name { font-size: 24px; text-shadow: none; 
   .st-act .st-act-name { font-size: 24px !important; }
   body:has(.st-banner) .fl-coach { visibility: hidden; }
 }
+/* Dikte kat bildirimleri aynı yuvadan sarkar: şerit asılıyken bir satır aşağı kayarlar. */
+@media (max-width: 699px) and (orientation: portrait) {
+  .fl-notes[data-compact], .fl-lore[data-compact] { transition: margin-top 200ms ease-out; }
+  body:has(.st-banner) .fl-notes[data-compact], body:has(.st-banner) .fl-lore[data-compact] { margin-top: 56px; }
+}
 /* Dik telefon: dar ekranda kart uzayıp sahnenin ortasına iniyordu; uzun açılış satırı gizlenir. */
 @media (max-width: 600px) and (min-height: 521px) {
   .st-line { font-size: 15px !important; }

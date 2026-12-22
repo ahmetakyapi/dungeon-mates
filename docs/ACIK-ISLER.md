@@ -177,10 +177,18 @@ Puanlar (ekran görüntüsü, denetim ve kod; **gerçek cihazda oynanmadı**, 10
 | İçerik, hikâye | 8 | 8,5 | perde içi ara anlar |
 | Belgeler ve araçlar | 8 | 9,5 | — |
 
-## Açık Kalanlar
+## Dalga 25 (22 Ara 2026) — telefonda oynanabilirlik ve ilk açılış
 
-- [ ] Dik telefonda koç ipucu ("Yol Rüzgârı") kısa süre kahramanın bacaklarına biniyor (canlıda iPhone 13 görünümünde görüldü, 22 Ara 2026).
-- [ ] Canlıda bir telefon denemesi 403 hatalarıyla takıldı (oyun sunucusu yeni başlamıştı); sonraki üç deneme temiz, kaynağı bulunamadı.
+- **Telefonda etkileşim** (`[touch-interact]`): sunak, kuyu, meydan ateşi, olaylar, çatlak duvar ve bulmacalar telefonda kullanılamıyordu; düğme artık
+  hepsinde, fiiliyle çıkıyor. Kural 5000+ noktada gerçek sunucuyla karşılaştırılıyor.
+- **İlk açılış** (`[first-paint]`, `[chunk-retry]`): "Bağlantı Koptu" ekranı ilk HTML'den geliyordu. 403'lerin kaynağı bulunamadı; parça inmezse sayfa kendini yeniler.
+- **Menzil** (`[foot-reach]`), dik telefonda ipucu / olay / sonsöz yerleşimi, eski perde kartı, geçiş rengi.
+- **Araçlar**: tura `shop`, `victory`, `duel`, `horde` sahneleri; `DM_BOSS_ROOM=2` merdivenin yanında başlatır.
+
+Puanlar (yine ekran görüntüsü, denetim ve kod): HUD 9,5 (telefon oynanabilirliği düzeldi), Kararlılık 9, İçerik 8,5; diğerleri dalga 24 tablosundaki gibi.
+8'de kalanlar (his, zorluk, co-op, performans) insan oyuncu ve gerçek cihaz ister.
+
+## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz
       ekranda ve Render sunucusunun gerçek gecikmesiyle oynanmadı): telefon kare süresi ve ısınma (`?perf=1&quality=high`,

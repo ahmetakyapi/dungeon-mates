@@ -25,13 +25,13 @@ const MAX_TOTAL_MS = 680;
 /** Share of the timeline spent covering — fast in, slower out. */
 const COVER_SHARE = 0.36;
 
-/** Phase tint → wavefront colour. Purple is the game's default accent. */
+/** Phase tint → wavefront colour. Ember by default: the torch light the whole interface uses. */
 const EDGE_BY_TINT: Record<string, string> = {
   '#2a0a0a': '#ef4444', // boss
   '#1a1300': '#fbbf24', // victory
   '#1a0505': '#7f1d1d', // defeat
 };
-const DEFAULT_EDGE = '#8b5cf6';
+const DEFAULT_EDGE = '#c9853a';
 
 /**
  * Phase-change wipe built from the same pixel shutter as the route transition:
