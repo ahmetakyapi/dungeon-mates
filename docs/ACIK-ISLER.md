@@ -179,6 +179,9 @@ Puanlar (ekran görüntüsü, denetim ve kod; **gerçek cihazda oynanmadı**, 10
 
 ## Açık Kalanlar
 
+- [ ] Dik telefonda koç ipucu ("Yol Rüzgârı") kısa süre kahramanın bacaklarına biniyor (canlıda iPhone 13 görünümünde görüldü, 22 Ara 2026).
+- [ ] Canlıda bir telefon denemesi 403 hatalarıyla takıldı (oyun sunucusu yeni başlamıştı); sonraki üç deneme temiz, kaynağı bulunamadı.
+
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz
       ekranda ve Render sunucusunun gerçek gecikmesiyle oynanmadı): telefon kare süresi ve ısınma (`?perf=1&quality=high`,
       `[crisp]` telefonu 3× çiziyor), ilk karelerde takılma, pişirme süresi (zemin, sandık açılışı, `tintGround`); akıcılık

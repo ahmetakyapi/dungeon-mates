@@ -20,7 +20,7 @@ Landing dili ve kuralları `.claude/rules/landing.md`, oyun içi HUD `.claude/ru
   `await` ile okunur (`profile/[id]`, `leaderboard`, `account`, `game`). `revalidateTag` ikinci argüman ister (liderlik
   `{ expire: 0 }`), `NextRequest.ip` yok (adres `x-forwarded-for` / `x-real-ip` başlığından). `@shared` takma adı
   tsconfig `paths` + `next.config.js` `turbopack.resolveAlias`; webpack ayarı yok. next-env.d.ts dosyasını Next üretir, repoda tutulmaz.
-  Kurulu sürümün belgeleri `node_modules/next/dist/docs/` içinde: ezberden yazmadan önce ilgili sayfayı oku (`agentRules: false`, Next'in kendi ajan dosyası üretilmez).
+  Kurulu sürümün belgeleri `node_modules/next/dist/docs/` içinde: ezberden yazmadan önce ilgili sayfayı oku (`agentRules: false`; derleme yine de güvenlik yükseltmesi hatırlatan küçük bir AGENTS.md yazar, gitignore'da).
 - `window`, `localStorage`, `matchMedia` yalnız `useEffect` içinde ya da `typeof window` korumasıyla (hidrasyon farkı olmasın).
 
 ## Veri ve durum
