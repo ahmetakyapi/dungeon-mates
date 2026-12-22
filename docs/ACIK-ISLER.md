@@ -222,6 +222,13 @@ diğerleri değişmedi. Gerçek cihaz, gerçek kol ve insan oyuncu bekleniyor.
 
 Puanlar: İçerik/hikâye 8,5 → 9; diğerleri değişmedi.
 
+## Dalga 29 (22 Ara 2026) — düello dengesi, hasar toplamları, anı sahnelerinin gözle turu
+
+- [x] **Düello**: Simyacı üç tohumda da öndeydi (%61, 58, 66), bir tohumda Büyücü %29 ile bandı kırıyordu; `classTaken.alchemist` 0,47 → 0,53,
+      dört tohumda (`DUEL_SIM_SEED` 7100-7400) 5/5 denetim, Simyacı ortalaması %55, Büyücü %53.
+- [x] **Birleşen hasar toplamı hedefini izliyor** `[dmg-anchor]`, ekran kenarında kesilmiyor.
+- [x] On katın Köz Anısı sahnelerine gözle bakıldı; yol işareti artık figürlerin üstüne binmiyor.
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz
@@ -233,7 +240,7 @@ Puanlar: İçerik/hikâye 8,5 → 9; diğerleri değişmedi.
       yazılım çizimi (`(program)` ~630 ms/sn + `drawImage` ~180 ms/sn), JS payı ~%20 — tavan başsız ortamın, gerçek GPU'lu telefonda ölçülmeli.
       Bu madde yalnız sahibinin elinde, gerçek cihazda kapanır; emülasyonda ölçülebilen alt maddeler dalga 19'da kapatıldı.
 - [ ] **Düello dengesi insanla**: `DUEL_TUNING.classTaken` yalnız bot-bot maçlarıyla ayarlandı ve aralığı çok açık (Okçu 3,1,
-      Büyücü 2,98, Savaşçı 1,71; Haydut 0,38, Simyacı 0,47, Şifacı 0,41). Gerçek oyuncularla yeniden ölçülmeli (`check:duelsim`).
+      Büyücü 2,98, Savaşçı 1,71; Haydut 0,38, Simyacı 0,53, Şifacı 0,41). Gerçek oyuncularla yeniden ölçülmeli (`check:duelsim`).
 - [ ] **Düşük cihazlarda akıcılık** (sahibinin isteği, 10 Ara 2026): en dip basamak (`lowFloor`: düşük kademede 2× çizimden 1×'e,
       `Quality.ts`) ve dünya yazısı tek geçişte yayında; kazanç başsız benchte ölçülemedi (yazılım çizimi baskın), gerçek telefonda bakılmalı.
       **Her cihazda akıcılık turu** (10 Ara 2026, sahibi: "performans iyileştirmelerini hala yapmamız lazım cihaz her cihazda çalışabilir ve

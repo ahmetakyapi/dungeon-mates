@@ -743,7 +743,7 @@ export class GameGuide {
         if (sx < 6 || sy < 6 || sx > viewW - 6 || sy > viewH - 6) { px = sx; py = sy; found = true; }
       }
     }
-    const want = found && !hudBand.beat && !hudBand.pick ? this.chevAlpha : 0;
+    const want = found && !hudBand.beat && !hudBand.pick && !hudBand.scene ? this.chevAlpha : 0;
     this.edgeAlpha += (want - this.edgeAlpha) * (1 - Math.exp(-dt * 6));
     if (this.edgeAlpha < 0.03 || !found) { if (this.edgeAlpha < 0.03) this.edgeHas = false; return; }
 

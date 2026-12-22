@@ -25,6 +25,8 @@ export const hudBand = {
   cardHard: false,
   /** A story beat (act card, boss fell) is up: the guide's edge marker waits, it would sit on the card. */
   beat: false,
+  /** [memory] Bir Köz Anısı sahnesi ekranda (MemoryFx yazar): yol işareti figürlerin ve balonun üstüne binmesin. */
+  scene: false,
   /** [pick-clear] The card pick (BuildPick) is open: the edge marker waits. */
   pick: false,
   /**
@@ -62,5 +64,6 @@ export function clearHudBand(): void {
   writeHudColumn(hudBand.tl, null);
   writeHudColumn(hudBand.tc, null);
   writeHudColumn(hudBand.tr, null);
+  hudBand.scene = false;
   hudBand.version++;
 }

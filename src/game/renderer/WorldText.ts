@@ -551,6 +551,14 @@ export class WorldText {
     const margin = Math.round(4 * dpr);
     for (let i = 0; i < n; i++) {
       const ki = this.kind[i];
+      if (ki === TextKind.Damage || ki === TextKind.Crit) {
+        // A number whose target is in view stays whole too (chain tag included); one off screen stays off.
+        const c = this.x[i] * kx, hw = this.wOf[i] / 2 + margin, tail = this.sub[i] ? this.pxOf[i] * 1.1 : 0;
+        if (c <= 0 || c >= viewW || hw * 2 + tail >= viewW) continue;
+        if (c < hw) this.x[i] = hw / kx;
+        else if (c > viewW - hw - tail) this.x[i] = (viewW - hw - tail) / kx;
+        continue;
+      }
       if (ki !== TextKind.Tag && ki !== TextKind.Item && ki !== TextKind.Label) continue;
       const px = this.pxOf[i];
       const w = ki === TextKind.Tag ? this.wOf[i] : this.wOf[i] + px * 0.4;

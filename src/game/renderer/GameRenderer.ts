@@ -157,6 +157,9 @@ const DAMAGE_NUMBER_DURATION = 0.95;
 const MAX_DAMAGE_NUMBERS = 12;
 // Merge window: same entity (or <8px when unknown) within 350ms → add to existing
 const DMG_MERGE_RADIUS = 8;
+/** [dmg-anchor] How far (world px) a merged total may sit above / beside where its target is hit now. */
+const DMG_MERGE_RISE = 14;
+const DMG_MERGE_DRIFT = 8;
 const DMG_MERGE_WINDOW = 0.45; // [anim] a flurry folds into one rising total
 /** [boss-numbers] Boss sprite hit flash: spaced like the screen flash (BOSS_FLASH_GAP_MS), this strong (local / teammate hit). */
 const BOSS_FLASH_LOCAL = 0.42;
@@ -1654,7 +1657,13 @@ export class GameRenderer {
         // Kick it up again so the growing number stays above the target.
         // [boss-numbers] On a boss it returns to its anchor over the head
         // instead: a long flurry must not walk it off into the room.
-        if (boss) { dn.y = y; dn.vy = -24; } else dn.vy = Math.min(dn.vy, -30);
+        // [dmg-anchor] The total follows its target sideways too, and a long
+        // flurry on a plain monster stops climbing DMG_MERGE_RISE above it.
+        if (boss) { dn.y = y; dn.vy = -24; } else {
+          dn.vy = Math.min(dn.vy, -30);
+          if (dn.y < y - DMG_MERGE_RISE) { dn.y = y - DMG_MERGE_RISE; dn.vy = 0; }
+        }
+        if (Math.abs(dn.x - x) > DMG_MERGE_DRIFT) { dn.x = x + Math.sign(dn.x - x) * DMG_MERGE_DRIFT; dn.vx = 0; }
         return;
       }
     }

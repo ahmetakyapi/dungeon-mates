@@ -465,7 +465,8 @@ ince ve soluk doğar (`CombatFx.setDim`: 2 kişi `OTHERS_FX_DIM` 0,62, 4 kişi 0
 kritikte sarsılır); sayılar hedef başına birikir (`[dmg-read]`, 8 Ara 2026: yerel düz vuruş 7, kritik 10,5 mantıksal px, ömür 0,95 sn, başkasınınki 0,74×; `[dmg-clear]`: ekranda en çok `MAX_DAMAGE_NUMBERS` 12, kalabalık eşiği `DMG_CROWDED` 7;
 kahramanın aldığı hasar figürün solunda, şifa sağında başlar (`HERO_NUM_SIDE`); alınan hasar her zaman kırmızı `-N` (`[dmg-hurt]`, 9 Ara 2026:
 eskiden verdiğin vuruşla aynı beyazdı; arkadaşınki soluk), kaynağı bilinmeyen vuruş tek kişilik takımda senin sayılır (soluk griydi), başka hedefin sayısı yerel kahramanın gövde
-kutusunda doğmaz, yana kayar; yerel kahramanın ad etiketine binen sayı etiketin yanına geçer (`[num-pill]`, 10 Ara 2026: dik telefonda "143" "Ahmet"in üstündeydi); `DMG_MERGE_WINDOW`; boss'ta `[boss-numbers]`: sayılar boyanmış başın üstünde, darbe yönünün
+kutusunda doğmaz, yana kayar; birleşen toplam hedefinin yanında kalır (`[dmg-anchor]`, 22 Ara 2026: eskiden boss yürüyünce "2758 x21" ilk
+vuruşun yerinde, odanın dışında yüzüyor, sıradan canavarda her birleşmede yukarı tırmanıyordu: `DMG_MERGE_RISE` 14, `DMG_MERGE_DRIFT` 8 px) ve hedefi ekrandaysa kenarda kesilmez (`WorldText.layout`); yerel kahramanın ad etiketine binen sayı etiketin yanına geçer (`[num-pill]`, 10 Ara 2026: dik telefonda "143" "Ahmet"in üstündeydi); `DMG_MERGE_WINDOW`; boss'ta `[boss-numbers]`: sayılar boyanmış başın üstünde, darbe yönünün
 yanında, bütün düz vuruşlar tek toplamda `BOSS_DMG_MERGE_WINDOW`, en çok `BOSS_DMG_LIVE` sayı, başkasının düz vuruşu yalnız
 var olana eklenir; boss'un vuruş parlaması `BOSS_FLASH_GAP_MS`'de bir ve soluk — takım dövüşünde boss beyaza boğulmuyordu), başkalarının sayısı küçük/soluk ve ekran doluyken
 (`DMG_CROWDED`) eklenmez; yerel öldürmede beyaz pop + `playKillConfirm`; denge kırılınca hitstop + `slam`

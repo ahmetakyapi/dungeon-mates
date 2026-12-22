@@ -53,7 +53,7 @@ export const DUEL_TUNING = {
    * yaklaştırmadan eritiyordu. Sayılar bot-bot eşleşmelerinden (her sınıf çifti, iki yönde)
    * raunt kazanma payı ~%50 olacak biçimde ölçüldü (`check:duel`); insan oyunuyla yeniden bakılmalı.
    */
-  classTaken: { warrior: 1.71, rogue: 0.38, archer: 3.1, mage: 2.98, alchemist: 0.47, healer: 0.41 } as Record<PlayerClass, number>,
+  classTaken: { warrior: 1.71, rogue: 0.38, archer: 3.1, mage: 2.98, alchemist: 0.53, healer: 0.41 } as Record<PlayerClass, number>,
   /** Vekil canı (hiç ölmez; her tick doldurulur). */
   proxyHp: 1_000_000,
   /** Güvenli halka: dövüş başladıktan bu kadar sonra daralmaya başlar, bu sürede en dara iner. */

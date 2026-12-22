@@ -10,6 +10,7 @@
 
 import type { FloorPropState, GameState, MemoryVoice, PlayerState } from '../../../shared/types';
 import { FLOOR_MEMORIES, MEMORY_CAST, TILE_SIZE } from '../../../shared/types';
+import { hudBand } from './hudBand';
 import type { WorldText } from './WorldText';
 
 const T = TILE_SIZE;
@@ -138,6 +139,7 @@ export class MemoryFx {
   render(ctx: CanvasRenderingContext2D, state: GameState, camX: number, camY: number, viewW: number, viewH: number, now: number, still: boolean): void {
     const dt = Math.min(100, Math.max(0, now - this.last));
     this.last = now;
+    hudBand.scene = false;
     const p = findMemory(state);
     if (!p) { this.propId = -1; this.rise = 0; this.line = -1; return; }
     if (p.id !== this.propId) { this.propId = p.id; this.rise = 0; this.line = -1; }
@@ -151,6 +153,7 @@ export class MemoryFx {
     const sx = p.x * T - camX;
     const sy = p.y * T - camY;
     if (sx < -60 || sy < -60 || sx > viewW + 60 || sy > viewH + 60) return;
+    hudBand.scene = active || this.rise > 0;
     // Oda görüş alanına girmeden önce indir: sahne başlayınca hazır olsun.
     const left = figure(def.cast[0]);
     const right = figure(def.cast[1]);

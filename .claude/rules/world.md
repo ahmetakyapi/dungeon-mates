@@ -115,7 +115,7 @@ yanında belirir, sözler `line` ile sunucudan ilerler (`memoryLineTicks`, ~18 s
 aşınca ya da yakında uyanık canavar varken bekler, kaldığı satırdan sürer; oyun hiç durmaz. Bitince not `memory`, takıma Kayıp Sayfa kadar XP,
 `FloorRunFacts.memories` → Keşif Defteri "Köz Anıları". Metin `lore.ts` → `FLOOR_MEMORIES`; çizim `renderer/MemoryFx.ts` (figürler
 `public/art/cinema/` boyamalarından tek renge pişer, yüzü seçilmeyenler gölge), balon `WorldText.speak` (karede en çok bir, üst HUD sütunlarının
-altında kalır), ses ipuçları `memoryRise` / `memoryLine`. Hemen denemek: `DM_MEMORY=1` ya da `npm run tour -- --scenes memory` (`TOUR_FLOOR=n`).
+altında kalır), ses ipuçları `memoryRise` / `memoryLine`. Sahne ekrandayken yol işareti bekler (`hudBand.scene`). Hemen denemek: `DM_MEMORY=1` ya da `npm run tour -- --scenes memory` (`TOUR_FLOOR=n`).
  İstemci `renderer/FloorFx.ts`, `hud/FloorNotes.tsx` (çip, sayfa kartı,
 bağlam ipucu `lib/hints.ts`, bir kez), `floors/PathChoice.tsx`, minimap ikonları; stiller `styles/floor-ui.css`.
 Değişiklikten sonra `npm run check:floors` ve `check:maps`.
