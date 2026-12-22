@@ -97,6 +97,16 @@ export const viewport: Viewport = {
   colorScheme: 'dark',
 };
 
+/**
+ * [chunk-retry] A page whose scripts did not load (a dropped connection, a deploy
+ * swapped under it) never hydrates and would stay on its first paint. Reload it,
+ * at most three times per tab; scripts that fail after load are the app's own to handle.
+ */
+const CHUNK_RETRY = `(function(){var k='dm-chunk-retry',t=0;function g(){try{return +sessionStorage.getItem(k)||0}catch(e){return 9}}
+function f(e){var s=e.target;if(t||!s||s.tagName!=='SCRIPT'||(s.src||'').indexOf('/_next/')<0)return;var n=g();if(n>2)return;
+t=setTimeout(function(){try{sessionStorage.setItem(k,n+1)}catch(e){return}location.reload()},800*(n+1))}
+addEventListener('error',f,true);addEventListener('load',function(){removeEventListener('error',f,true);if(!t)try{sessionStorage.removeItem(k)}catch(e){}})})()`;
+
 export default function RootLayout({
   children,
 }: {
@@ -108,6 +118,7 @@ export default function RootLayout({
       className={`dark ${nunito.variable} ${plexMono.variable} ${baloo.variable}`}
       suppressHydrationWarning
     >
+      <head><script dangerouslySetInnerHTML={{ __html: CHUNK_RETRY }} /></head>
       <body className="font-body antialiased safe-area-padding">
         <PageTransitionProvider>{children}</PageTransitionProvider>
         <Analytics />

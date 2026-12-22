@@ -23,7 +23,7 @@ export type WakeState = {
 };
 
 /** A cold server answers within this; past it we stop poking (the socket keeps trying). */
-const GIVE_UP_MS = 120_000;
+export const WAKE_GIVE_UP_MS = 120_000;
 /** Between pokes while it sleeps. */
 const RETRY_MS = 3_000;
 /** One poke's own limit: Render holds the request while it boots. */
@@ -79,7 +79,7 @@ export function wakeServer(): void {
   } catch { /* private mode or bad JSON */ }
   set({ status: 'waking', startedAt, readyAt: 0 });
   const loop = async () => {
-    while (Date.now() - startedAt < GIVE_UP_MS) {
+    while (Date.now() - startedAt < WAKE_GIVE_UP_MS) {
       if (await poke()) { running = false; set({ status: 'ready', startedAt, readyAt: Date.now() }); return; }
       await new Promise((r) => window.setTimeout(r, RETRY_MS));
     }

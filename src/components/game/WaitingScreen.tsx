@@ -74,7 +74,7 @@ export function WaitingScreen({ connectionState, reconnectAttempt, error, onRetr
   const seconds = Math.floor(elapsed / 1000);
   const awake = wake.status === 'ready';
   const isDisconnected = connectionState === 'disconnected';
-  const stalled = !awake && (elapsed > STALL_MS || wake.status === 'failed' || reconnectAttempt >= MAX_ATTEMPTS);
+  const stalled = !awake && (elapsed > STALL_MS || wake.status === 'failed');
   const trouble = isDisconnected || stalled;
 
   // The gate opens with the expected wait (eased, never quite full until the
@@ -84,9 +84,9 @@ export function WaitingScreen({ connectionState, reconnectAttempt, error, onRetr
   const left = Math.max(0, Math.ceil((expected - elapsed) / 1000));
 
   const tone = isDisconnected ? 'var(--gu-danger-hi)' : stalled ? 'var(--gu-gold)' : 'var(--gu-torch)';
-  const title = isDisconnected ? 'Bağlantı Koptu' : stalled ? 'Sunucu Gecikiyor' : awake ? 'Zindana Giriliyor' : 'Zindan Kapısı Açılıyor';
+  const title = isDisconnected ? 'Sunucuya Ulaşılamadı' : stalled ? 'Sunucu Gecikiyor' : awake ? 'Zindana Giriliyor' : 'Zindan Kapısı Açılıyor';
   const body = isDisconnected
-    ? 'Sunucuya ulaşamadık. İnternetini kontrol edip yeniden dene.'
+    ? 'Sunucu yanıt vermedi. İnternetini kontrol edip yeniden dene.'
     : stalled
       ? 'Normalden uzun sürdü. Beklemeye devam edebilir ya da yeniden deneyebilirsin.'
       : 'Oyun sunucumuz bir süre kimse oynamayınca uykuya geçer. İlk girişte uyanması yarım dakika kadar sürer; uyandıktan sonra oyun anında başlar.';

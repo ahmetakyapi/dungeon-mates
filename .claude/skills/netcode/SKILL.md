@@ -60,6 +60,10 @@ Yeni alan eklerken delta boyutunu düşün: karede değişmeyen büyük nesne g�
 
 ## Bağlantı sözleşmesi
 
+- `[first-paint]`: ilk durum `'connecting'` (sunucu HTML'i herkese "Bağlantı Koptu" gösteriyordu); uyuyan sunucu için denemeler `WAKE_GIVE_UP_MS`
+  dolana dek yenilenir, ancak ondan sonra "Sunucuya Ulaşılamadı".
+- `[chunk-retry]` (`layout.tsx`): bir JS parçası inmezse sayfa sekme başına en çok üç kez kendini yeniler.
+
 - Transport polling-first → websocket (mobil), istemci ve sunucu aynı sırada (`transports: ['polling', 'websocket']`).
 - İstemci 10 yeniden bağlanma denemesi, 15 sn timeout, `visibilitychange` ile geri dönüşte yeniden eşleme.
 - Tek socket: `useGameSocket.ts` dışında `io()` yok. `src/` içinden `server/` import edilmez, yalnız `shared/`.

@@ -2,6 +2,7 @@
 
 import { getProfileId } from '@/lib/profile'; // [leaderboard]
 import { clearActiveRun, saveActiveRun, touchActiveRun, type ActiveRun } from '@/lib/active-run'; // [rejoin]
+import { WAKE_GIVE_UP_MS } from '@/lib/server-wake'; // [first-paint]
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type {
@@ -192,7 +193,7 @@ export function useGameSocket(): UseGameSocketReturn {
   const socketRef = useRef<Socket<ServerEvents, ClientEvents> | null>(null);
 
   const [connectionState, setConnectionState] =
-    useState<ConnectionState>('disconnected');
+    useState<ConnectionState>('connecting'); // [first-paint] sunucu HTML'i de bunu çizer: "koptu" değil, "kapı açılıyor"
   const [roomCode, setRoomCode] = useState('');
   const [playerId, setPlayerId] = useState('');
   const [players, setPlayers] = useState<Record<string, PlayerState>>({});
@@ -281,6 +282,8 @@ export function useGameSocket(): UseGameSocketReturn {
   const roomCodeRef = useRef('');
   const pendingEmitRef = useRef(false);
   const connectErrorCountRef = useRef(0);
+  /** Bu bağlanma çabasının başlangıcı (epoch ms); bağlıyken 0. */
+  const connectStartRef = useRef(0);
   /** [rejoin] Kayıttan dönüş sürüyor: başarısızsa yeni oda kurulmaz, oyuncuya söylenir. */
   const resumingRef = useRef(false);
 
@@ -312,6 +315,7 @@ export function useGameSocket(): UseGameSocketReturn {
       process.env.NEXT_PUBLIC_WS_URL ?? 'http://localhost:3001';
 
     setConnectionState('connecting');
+    connectStartRef.current = Date.now();
 
     const socket: Socket<ServerEvents, ClientEvents> = io(serverUrl, {
       transports: ['polling', 'websocket'],
@@ -340,6 +344,7 @@ export function useGameSocket(): UseGameSocketReturn {
 
     socket.on('connect', () => {
       setConnectionState('connected');
+      connectStartRef.current = 0;
       setError('');
       setReconnectAttempt(0);
       connectErrorCountRef.current = 0;
@@ -349,6 +354,7 @@ export function useGameSocket(): UseGameSocketReturn {
     });
 
     socket.on('disconnect', (reason) => {
+      connectStartRef.current = Date.now();
       // Mark room as not joined so reconnection handler replays intent
       roomJoinedRef.current = false;
       pendingEmitRef.current = false;
@@ -393,6 +399,12 @@ export function useGameSocket(): UseGameSocketReturn {
       if (inRunRef.current) {
         setConnectionState('connecting');
         window.setTimeout(() => { if (!socket.connected) socket.connect(); }, 3000);
+        return;
+      }
+      // [first-paint] Uyanan sunucu hızlı hata döndürürse on deneme ~40 sn'de biter, uyanma daha uzun sürebilir:
+      // dürtme pes edene kadar (server-wake) deneme dizisi yenilenir.
+      if (Date.now() - connectStartRef.current < WAKE_GIVE_UP_MS) {
+        window.setTimeout(() => { if (!socket.connected) socket.connect(); }, 2000);
         return;
       }
       // All reconnection attempts exhausted — NOW set disconnected
@@ -987,6 +999,7 @@ export function useGameSocket(): UseGameSocketReturn {
     setError('');
     setReconnectAttempt(0);
     setConnectionState('connecting');
+    connectStartRef.current = Date.now();
     // Reset so connect handler replays room intent
     roomJoinedRef.current = false;
     pendingEmitRef.current = false;
