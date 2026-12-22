@@ -58,7 +58,7 @@
 
 .gu { color: var(--gu-parch); font-family: var(--font-body), system-ui, sans-serif; }
 .gu ::selection { background: var(--gu-ember); color: #1d0b02; }
-.gu :focus-visible, .gu-focus:focus-visible { outline: 2px solid var(--gu-focus); outline-offset: 3px; }
+.gu :focus-visible { outline: 2px solid var(--gu-focus); outline-offset: 3px; }
 
 /* ── Type ──────────────────────────────────────────────── */
 
@@ -360,8 +360,8 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 @keyframes gu-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 .gu-pop { animation: gu-pop 280ms var(--gu-ease); }
 @keyframes gu-pop { 0% { transform: translateY(8px) scale(0.985); opacity: 0; } 100% { transform: none; opacity: 1; } }
-.gu-ready { animation: gu-ready 1.6s ease-in-out infinite; }
-@keyframes gu-ready { 0%, 100% { filter: none; } 50% { filter: brightness(1.3); } }
+.gu-ready { position: relative; }
+.gu-ready::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: rgba(255, 226, 170, 0.2); animation: gh-breathe 1.6s ease-in-out infinite; }
 
 /* ── HUD ───────────────────────────────────────────────── */
 /*
@@ -548,8 +548,10 @@ button.gu-chip:hover { background: color-mix(in srgb, var(--c) 20%, #0e0c0f); bo
 .gh-pf-xp { position: absolute; left: 32px; right: 12px; bottom: 3px; height: 3px; }
 .gh-pf-fx { grid-column: 1 / -1; margin-top: 8px; }
 /* Low health: the ring turns to blood and breathes. */
-.gh-pf[data-low] .gh-pf-ring { background: conic-gradient(from 200deg, #ff9a8a, #7d1515 25%, #e0443c 50%, #7d1515 75%, #ff9a8a); animation: gh-low 1.1s ease-in-out infinite; }
-@keyframes gh-low { 50% { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), 0 0 18px 2px rgba(224, 68, 60, 0.65); } }
+.gh-pf[data-low] .gh-pf-ring { background: conic-gradient(from 200deg, #ff9a8a, #7d1515 25%, #e0443c 50%, #7d1515 75%, #ff9a8a); }
+.gh-pf[data-low] .gh-pf-ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-shadow: 0 0 18px 2px rgba(224, 68, 60, 0.65); animation: gh-breathe 1.1s ease-in-out infinite; }
+/* The one endless pulse: a still glow that fades in and out. */
+@keyframes gh-breathe { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 .gh-pf[data-guard] .gh-pf-ring::before {
   content: ''; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
   box-shadow: 0 0 0 2px rgba(159, 227, 255, 0.9), 0 0 12px rgba(159, 227, 255, 0.55);
@@ -626,6 +628,8 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
    curtain (data-intro='wait'), then the name settles out of a blur, a gold rule opens, floor and act follow. */
 .gh-floor-intro-rule { display: block; width: 180px; height: 1.5px; background: linear-gradient(90deg, transparent, #e9c172, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--act, #ffb05c) 50%, transparent); }
 .gh-floor-intro-act { font-style: normal; color: color-mix(in srgb, var(--act, #ffb05c) 55%, var(--gh-text)); }
+/* [small-phone] 360 px: başlık ve perde satırı sağdaki mücadele kartının altına giriyordu. */
+@media (max-width: 379px) { .gh-floor .gh-floor-intro b { font-size: 24px; } .gh-floor .gh-floor-intro span { font-family: var(--font-body), system-ui, sans-serif; letter-spacing: 0; } }
 .gh-floor[data-intro='go'] .gh-floor-intro b { animation: gh-intro-name 760ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .gh-floor[data-intro='go'] .gh-floor-intro-rule { animation: gh-intro-rule 700ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both; }
 .gh-floor[data-intro='go'] .gh-floor-intro span { animation: gh-intro-up 600ms cubic-bezier(0.22, 1, 0.36, 1) 420ms both; }
@@ -879,8 +883,8 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
 .gh-combo-sub { font: 700 13px/1 var(--font-body), system-ui, sans-serif; color: #f3e3c3; }
 .gh-combo-bar { display: block; height: 4px; border-radius: 4px; background: rgba(255, 236, 200, 0.12); overflow: hidden; }
 .gh-combo-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, color-mix(in srgb, var(--combo) 70%, #000), var(--combo)); box-shadow: 0 0 8px var(--combo); transition: width 0.18s var(--gu-ease); }
-.gh-combo[data-tier='3'] { animation: gh-combo-heat 1.4s ease-in-out infinite; }
-@keyframes gh-combo-heat { 50% { box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.08), 0 0 0 1px var(--combo), 0 6px 22px rgba(0, 0, 0, 0.45), 0 0 34px color-mix(in srgb, var(--combo) 40%, transparent); } }
+.gh-combo { position: relative; }
+.gh-combo[data-tier='3']::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 1px var(--combo), 0 0 34px color-mix(in srgb, var(--combo) 40%, transparent); animation: gh-breathe 1.4s ease-in-out infinite; }
 .gh-chain { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; background: rgba(12, 10, 13, 0.62); box-shadow: var(--gu-bevel), 0 0 0 1px var(--gu-line); }
 .gh-chain-pips { display: inline-flex; gap: 4px; }
 .gh-chain-pips i { width: 7px; height: 7px; border-radius: 2px; transform: rotate(45deg); background: var(--gu-line-2); transition: background 0.12s var(--gu-ease), box-shadow 0.12s var(--gu-ease); }
@@ -893,7 +897,7 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
 .gh-moves.is-compact .gh-combo { transform-origin: left center; padding: 6px 10px; gap: 8px; }
 .gh-moves.is-compact .gh-combo-num b { font-size: 32px; }
 .gh-moves.is-compact .gh-combo-side { min-width: 76px; }
-@media (prefers-reduced-motion: reduce) { .gh-chain-pips i, .gh-combo-bar i { transition: none; } .gh-combo[data-tier='3'] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gh-chain-pips i, .gh-combo-bar i { transition: none; } .gh-combo[data-tier='3']::after { animation: none; } }
 
 /* Phone and short landscape: one compact column each side. */
 @media (max-width: 899px), (max-height: 499px) {
@@ -929,6 +933,8 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
 @media (max-width: 479px) {
   .gh-boss-name { font-size: 24px; }
 }
+/* Küçük telefon (360): can paneli altın çipine girmesin. */
+@media (max-width: 379px) { .gu-hud[data-layout='portrait'] .gh-pf-body { width: 152px; } }
 /* Short landscape phone: the map sits left of the gold and pause, the tracker under them,
    so the right edge below stays free for the touch buttons; toasts go top-centre. */
 .gu-hud[data-layout='landscape'] .gu-hud-tr {
@@ -978,10 +984,9 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
 .gu-tip > [role='tooltip'] { border-radius: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .gu-blink, .gu-ready, .gu-pop, .gu-bar[data-low] .gu-bar-fill, .gu-bar[data-flash] .gu-bar-fill, .gu-bar[data-heal] .gu-bar-fill, .gu-slot-flash { animation: none; }
-  .gu-slot-flash { display: none; }
+  .gu-blink, .gu-ready::before, .gu-pop, .gu-bar[data-low] .gu-bar-fill, .gu-bar[data-flash] .gu-bar-fill, .gu-bar[data-heal] .gu-bar-fill { animation: none; }
   .gu-bar-fill, .gu-bar-ghost, .gu-btn { transition: none; }
-  .gh-pf[data-low] .gh-pf-ring, .gh-skill[data-state='active'] .gh-skill-icon, .gh-bar[data-heal]::after, .gh-bar[data-hit] .gh-bar-fill { animation: none; }
+  .gh-pf[data-low] .gh-pf-ring::after, .gh-skill[data-state='active'] .gh-skill-icon, .gh-bar[data-heal]::after, .gh-bar[data-hit] .gh-bar-fill { animation: none; }
   .gh-skill-flash { display: none; }
   .gh-bar-fill, .gh-bar-ghost, .gh-bar-barrier, .gh-floor-pill, .gh-floor-extra, .gh-floor-intro { transition: none; }
   .gh-floor-intro b, .gh-floor-intro span, .gh-floor-intro-rule { animation: none !important; }
@@ -1461,6 +1466,7 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
   position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; pointer-events: none;
   padding: max(64px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(96px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
+.bp-strip[data-touch][data-layout='portrait'] { padding-bottom: calc(var(--touch-arc-h, 240px) + 10px); } /* "Sonra Seç" düğme yayına binmesin */
 .bp-veil {
   position: absolute; inset: 0; pointer-events: none; animation: bp-veil-in 0.35s var(--gu-ease) both;
   background: radial-gradient(ellipse 62% 58% at 50% 50%, rgba(5, 4, 8, 0.72), rgba(5, 4, 8, 0.42) 62%, rgba(5, 4, 8, 0.18));
@@ -1753,7 +1759,7 @@ html[data-dm-pick]:has(.bp-strip[data-branch][data-layout='landscape']) .gh-floo
   .gh-lvl { gap: 8px; padding: 4px 14px 4px 6px; }
   .gh-lvl-medal { width: 28px; height: 28px; font-size: 15px; }
   .gh-lvl-title { font-size: 15px; }
-  .gh-lvl .gh-lvl-sub, .gh-lvl p:not(.gh-lvl-title) { display: none; }
+  .gh-lvl p:not(.gh-lvl-title) { display: none; }
 }
 /* Sahne kartı açıkken telefonda yerdeki silah ipucu bekler (kart, tost ve ipucu üst üste kahramanı örtüyordu). */
 html[data-story-beat] [data-weapon-prompt-slot][data-touch] { visibility: hidden; }
@@ -1936,8 +1942,9 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
   border-radius: 999px; font: var(--chip-font); color: var(--gu-parch); white-space: nowrap; max-width: 100%;
   background: color-mix(in srgb, var(--gu-danger-hi) 18%, #0e0c0f);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--gu-danger-hi) 60%, transparent), 0 6px 18px rgba(0, 0, 0, 0.45);
-  animation: gh-downed-in 0.22s var(--gu-ease, ease-out) both, gh-stand-pulse 1.2s ease-in-out 0.22s infinite;
+  position: relative; animation: gh-downed-in 0.22s var(--gu-ease, ease-out) both;
 }
+.gh-stand::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 1px var(--gu-danger-hi), 0 0 16px color-mix(in srgb, var(--gu-danger-hi) 45%, transparent); animation: gh-breathe 1.2s ease-in-out infinite; }
 .gh-stand > svg { color: var(--gu-danger-hi); flex: none; }
 .gh-stand > b { font-weight: 700; color: #fff; }
 .gh-stand > .gu-num { font: var(--chip-num); color: var(--gu-danger-hi); }
@@ -1945,11 +1952,10 @@ html[data-dm-combat] .fl-coach { opacity: 0; }
 .gh-downed-line[data-stand] > b { color: var(--gu-danger-hi); }
 .gh-downed-line[data-stand] > .gu-num { color: var(--gu-danger-hi); }
 .gh-downed:has([data-stand]) .gh-downed-card { --gh-edge: var(--gu-danger-hi); }
-@keyframes gh-stand-pulse { 50% { box-shadow: 0 0 0 1px var(--gu-danger-hi), 0 0 16px color-mix(in srgb, var(--gu-danger-hi) 45%, transparent); } }
 @keyframes gh-downed-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes gh-downed-pulse { 50% { transform: scale(1.08); } }
 @media (prefers-reduced-motion: reduce) {
-  .gh-downed-card, .gh-downed[data-urgent] .gh-downed-ring, .gh-stand { animation: none; }
+  .gh-downed-card, .gh-downed[data-urgent] .gh-downed-ring, .gh-stand, .gh-stand::after { animation: none; }
   .gh-downed-fill { transition: none; }
 }
 
@@ -2388,15 +2394,21 @@ button.gh-inv-slot:hover, .gh-inv-slot[data-focus] { box-shadow: 0 0 0 2px var(-
   background: linear-gradient(180deg, rgba(255, 250, 235, 0.22), rgba(255, 250, 235, 0));
 }
 /* Ready: the rim takes the skill's colour and a slow glint runs round it. */
-@property --gh-glint { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+/* [calm-style] (22 Ara 2026) Endless animations in the HUD move only transform/opacity: an animated gradient angle or
+   box-shadow made the browser restyle the page every frame (~160 ms/s on a 4x slowed CPU). */
+.gh-skill-bezel { overflow: hidden; isolation: isolate; }
+.gh-skill-well { z-index: 1; }
 .gh-skill[data-state='ready'] .gh-skill-bezel {
   background:
-    conic-gradient(from var(--gh-glint), transparent 0 300deg, rgba(255, 252, 235, 0.95) 330deg, transparent 360deg),
     linear-gradient(160deg, color-mix(in srgb, var(--c) 60%, #fff), color-mix(in srgb, var(--c) 70%, #3a2814) 40%, color-mix(in srgb, var(--c) 45%, #120c06) 75%, color-mix(in srgb, var(--c) 70%, #000));
   box-shadow: 0 0 0 1px #070504, inset 0 0 0 1px rgba(255, 240, 200, 0.25), 0 0 16px color-mix(in srgb, var(--c) 50%, transparent), 0 5px 12px rgba(0, 0, 0, 0.6);
+}
+.gh-skill[data-state='ready'] .gh-skill-bezel::before {
+  content: ''; position: absolute; inset: -22%; z-index: 0; pointer-events: none;
+  background: conic-gradient(from 0deg, transparent 0 300deg, rgba(255, 252, 235, 0.95) 330deg, transparent 360deg);
   animation: gh-glint 3.6s linear infinite;
 }
-@keyframes gh-glint { to { --gh-glint: 360deg; } }
+@keyframes gh-glint { to { transform: rotate(360deg); } }
 /* Cooldown sweep: its leading edge glows like a fuse. */
 .gh-skill-cd {
   background:
@@ -2407,7 +2419,7 @@ button.gh-inv-slot:hover, .gh-inv-slot[data-focus] { box-shadow: 0 0 0 2px var(-
   box-shadow: inset 0 1px 0 rgba(255, 236, 200, 0.28), 0 0 0 1px #070504, 0 0 0 2px rgba(214, 170, 96, 0.75), 0 3px 5px rgba(0, 0, 0, 0.75);
   color: #fff3dc; text-shadow: 0 1px 1px #000;
 }
-@media (prefers-reduced-motion: reduce) { .gh-skill[data-state='ready'] .gh-skill-bezel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gh-skill[data-state='ready'] .gh-skill-bezel::before { animation: none; } }
 @media (max-width: 760px) { .gh-skills-cap { display: none; } }
 
 /* The map: a parchment chart in a riveted brass ring, a compass in its corner. */
@@ -2441,7 +2453,7 @@ button.gh-inv-slot:hover, .gh-inv-slot[data-focus] { box-shadow: 0 0 0 2px var(-
   .gh-lvl { gap: 8px; padding: 4px 14px 4px 6px; }
   .gh-lvl-medal { width: 30px; height: 30px; font-size: 16px; }
   .gh-lvl-title { font-size: 16px; }
-  .gh-lvl .gh-lvl-sub, .gh-lvl p:not(.gh-lvl-title) { display: none; }
+  .gh-lvl p:not(.gh-lvl-title) { display: none; }
 }
 
 /* [touch-target] Parmakla basılan küçük HUD düğmeleri: görünen boy aynı kalır, basılan alan görünmez bir payla ≥44px olur. */

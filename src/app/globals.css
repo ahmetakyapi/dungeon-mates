@@ -50,12 +50,6 @@ body {
   scrollbar-color: rgba(139, 92, 246, 0.28) transparent;
 }
 
-/* Pixel art rendering */
-.pixel-render {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-
 /* Glass effect (ahmetakyapi.com pattern) */
 .glass {
   background: linear-gradient(180deg, rgba(8, 12, 22, 0.72), rgba(6, 10, 18, 0.46));
@@ -66,245 +60,6 @@ body {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
-
-.glass-strong {
-  background: linear-gradient(180deg, rgba(8, 12, 22, 0.88), rgba(4, 7, 13, 0.96));
-  border: 1px solid rgba(148, 163, 184, 0.08);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-}
-
-/* Pixel border utility */
-.pixel-border {
-  border: 2px solid rgba(148, 163, 184, 0.12);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.03),
-    0 4px 24px rgba(2, 6, 23, 0.2);
-}
-
-/* Glow effects */
-.glow-purple {
-  text-shadow:
-    0 0 10px rgba(139, 92, 246, 0.6),
-    0 0 30px rgba(139, 92, 246, 0.3),
-    0 0 60px rgba(139, 92, 246, 0.15);
-}
-
-.glow-gold {
-  text-shadow:
-    0 0 10px rgba(245, 158, 11, 0.6),
-    0 0 30px rgba(245, 158, 11, 0.3),
-    0 0 60px rgba(245, 158, 11, 0.15);
-}
-
-/* Pulsing purple glow for hero title */
-.glow-purple-pulse {
-  animation: purplePulse 4s ease-in-out infinite;
-}
-
-@keyframes purplePulse {
-  0%, 100% {
-    text-shadow:
-      0 0 10px rgba(139, 92, 246, 0.5),
-      0 0 30px rgba(139, 92, 246, 0.25),
-      0 0 60px rgba(139, 92, 246, 0.1);
-  }
-  50% {
-    text-shadow:
-      0 0 20px rgba(139, 92, 246, 0.8),
-      0 0 50px rgba(139, 92, 246, 0.4),
-      0 0 100px rgba(139, 92, 246, 0.2),
-      0 0 150px rgba(139, 92, 246, 0.08);
-  }
-}
-
-/* Typewriter animation */
-.typewriter {
-  animation:
-    typewriterReveal 2.5s steps(28, end) 0.8s both,
-    blinkCaret 0.7s step-end infinite 3.3s;
-}
-
-@keyframes typewriterReveal {
-  from { max-width: 0; }
-  to { max-width: 100%; }
-}
-
-@keyframes blinkCaret {
-  0%, 100% { border-color: rgba(139, 92, 246, 0.6); }
-  50% { border-color: transparent; }
-}
-
-/* Section divider gradient line */
-.section-divider {
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(139, 92, 246, 0.3), rgba(245, 158, 11, 0.2), rgba(16, 185, 129, 0.15), transparent);
-}
-
-/* ================================
-   HUD Animations
-   ================================ */
-
-/* HP bar flash on damage — very soft, non-jarring */
-@keyframes hp-flash {
-  0% { filter: brightness(1); }
-  30% { filter: brightness(1.18) saturate(1.25) drop-shadow(0 0 3px rgba(239,68,68,0.5)); }
-  100% { filter: brightness(1); }
-}
-.hp-flash { animation: hp-flash 0.25s ease-out; }
-
-/* Low HP pulse */
-@keyframes low-hp-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.75; }
-}
-.low-hp-pulse { animation: low-hp-pulse 1.1s ease-in-out infinite; }
-
-/* Boss bar delayed damage */
-@keyframes boss-damage-delay {
-  0% { transform: scaleX(1); }
-  100% { transform: scaleX(0); }
-}
-
-/* Kill feed entry */
-@keyframes kill-feed-in {
-  from { transform: translateY(20px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-/* Kill feed exit */
-@keyframes kill-feed-out {
-  from { opacity: 1; }
-  to { opacity: 0; transform: translateY(-10px); }
-}
-
-/* Heart break */
-@keyframes heart-break {
-  0% { transform: scale(1); }
-  20% { transform: scale(1.3); }
-  40% { transform: scale(0.6) rotate(-15deg); }
-  60% { transform: scale(0.4) rotate(15deg); opacity: 0.5; }
-  100% { transform: scale(0) rotate(-30deg); opacity: 0; }
-}
-.heart-break { animation: heart-break 0.6s ease-out forwards; }
-
-/* Heart pulse for last life */
-@keyframes heart-last-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.15); filter: brightness(1.3); }
-}
-.heart-last-pulse { animation: heart-last-pulse 0.6s ease-in-out infinite; }
-
-/* Minimap player dot blink */
-@keyframes minimap-blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
-}
-.minimap-blink { animation: minimap-blink 0.8s ease-in-out infinite; }
-
-/* Minimap enemy dot pulse */
-@keyframes minimap-enemy-pulse {
-  0%, 100% { opacity: 0.85; }
-  50% { opacity: 0.4; }
-}
-.minimap-enemy-pulse { animation: minimap-enemy-pulse 1.2s ease-in-out infinite; }
-
-/* Minimap uncleared room danger pulse */
-@keyframes minimap-danger-pulse {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 0.7; }
-}
-.minimap-danger-pulse { animation: minimap-danger-pulse 1.5s ease-in-out infinite; }
-
-/* Minimap boss room glow pulse */
-@keyframes minimap-boss-glow {
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 0.95; }
-}
-.minimap-boss-glow { animation: minimap-boss-glow 1s ease-in-out infinite; }
-
-/* Minimap stairs beacon */
-@keyframes minimap-stairs-beacon {
-  0% { r: 1.5; opacity: 0.9; }
-  50% { r: 3; opacity: 0.3; }
-  100% { r: 1.5; opacity: 0.9; }
-}
-.minimap-stairs-beacon { animation: minimap-stairs-beacon 1.2s ease-in-out infinite; }
-
-/* Minimap current room border pulse */
-@keyframes minimap-current-border {
-  0%, 100% { stroke-opacity: 1; stroke-width: 1; }
-  50% { stroke-opacity: 0.5; stroke-width: 0.6; }
-}
-.minimap-current-border { animation: minimap-current-border 1s ease-in-out infinite; }
-
-/* Boss text pulsing */
-@keyframes boss-pulse {
-  0%, 100% { text-shadow: 0 0 8px rgba(239, 68, 68, 0.6); }
-  50% { text-shadow: 0 0 20px rgba(239, 68, 68, 0.9), 0 0 40px rgba(239, 68, 68, 0.4); }
-}
-.boss-pulse { animation: boss-pulse 1.2s ease-in-out infinite; }
-
-/* Toast slide-out */
-@keyframes toast-slide-out {
-  from { transform: translateX(0); opacity: 1; }
-  to { transform: translateX(100%); opacity: 0; }
-}
-
-/* Chat pulse for new message */
-@keyframes chat-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0); }
-  50% { box-shadow: 0 0 12px 4px rgba(139, 92, 246, 0.3); }
-}
-.chat-pulse { animation: chat-pulse 0.5s ease-out; }
-
-/* Shield active shimmer */
-@keyframes shield-shimmer {
-  0%, 100% { box-shadow: 0 0 4px 1px rgba(34, 211, 238, 0.3); }
-  50% { box-shadow: 0 0 8px 2px rgba(34, 211, 238, 0.6), 0 0 16px 4px rgba(34, 211, 238, 0.2); }
-}
-.shield-shimmer { animation: shield-shimmer 1.5s ease-in-out infinite; }
-
-/* Poison drip */
-@keyframes poison-pulse {
-  0%, 100% { border-color: rgba(34, 197, 94, 0.2); }
-  50% { border-color: rgba(34, 197, 94, 0.5); }
-}
-.poison-pulse { animation: poison-pulse 1s ease-in-out infinite; }
-
-/* XP bar fill shimmer */
-@keyframes xp-shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-.xp-shimmer {
-  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.15) 50%, transparent 100%);
-  background-size: 200% 100%;
-  animation: xp-shimmer 2s ease-in-out infinite;
-}
-
-/* Level up celebration */
-@keyframes level-up-glow {
-  0% { text-shadow: 0 0 5px rgba(251, 191, 36, 0.5); transform: scale(1); }
-  50% { text-shadow: 0 0 20px rgba(251, 191, 36, 0.9), 0 0 40px rgba(251, 191, 36, 0.4); transform: scale(1.1); }
-  100% { text-shadow: 0 0 5px rgba(251, 191, 36, 0.5); transform: scale(1); }
-}
-.level-up-glow { animation: level-up-glow 0.8s ease-out; }
-
-/* Combo counter bounce */
-@keyframes combo-bounce {
-  0% { transform: scale(1.4); }
-  50% { transform: scale(0.9); }
-  100% { transform: scale(1); }
-}
-.combo-bounce { animation: combo-bounce 0.3s ease-out; }
-
-/* Damage indicator flash for HP bar */
-@keyframes damage-flash {
-  0% { background-color: rgba(239, 68, 68, 0.4); }
-  100% { background-color: transparent; }
-}
-.damage-flash { animation: damage-flash 0.5s ease-out; }
 
 /* Safe area padding for notched phones */
 .safe-area-padding {
@@ -342,14 +97,6 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Safe area insets for notched phones (game overlay) */
-.game-safe-area {
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
-}
-
 /* Prevent pull-to-refresh and overscroll bounce */
 .game-canvas-active body {
   overscroll-behavior: none;
@@ -369,13 +116,6 @@ body {
 }
 /* Game over: the controls canvas stays mounted but neither draws nor catches taps. */
 [data-dm-gameover] .touch-overlay { display: none; }
-
-/* Prevent text selection on game elements */
-.game-no-select {
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
 
 /* Mobile viewport fix — prevent address bar jank */
 @supports (height: 100dvh) {
@@ -407,39 +147,6 @@ textarea:focus-visible {
   outline: 2px solid #8b5cf6;
   outline-offset: 2px;
 }
-
-/* ================================
-   Premium UX — cinematic & spring feel
-   ================================ */
-
-/* Diagonal wipe transition (used between phases) */
-@keyframes cinematic-wipe-in {
-  0% { clip-path: polygon(-20% 0, -20% 0, -20% 100%, -20% 100%); opacity: 0.95; }
-  50% { clip-path: polygon(-20% 0, 120% 0, 120% 100%, -20% 100%); opacity: 0.95; }
-  100% { clip-path: polygon(120% 0, 120% 0, 120% 100%, 120% 100%); opacity: 0; }
-}
-.cinematic-wipe { animation: cinematic-wipe-in 0.55s cubic-bezier(0.83, 0, 0.17, 1); }
-
-/* Button press glow ramp-up */
-@keyframes button-glow-pulse {
-  0%, 100% { box-shadow: 0 0 12px currentColor; }
-  50% { box-shadow: 0 0 24px currentColor; }
-}
-
-/* Stat value count-up highlight */
-@keyframes stat-count-highlight {
-  0% { color: #fbbf24; transform: scale(1.1); }
-  100% { color: inherit; transform: scale(1); }
-}
-.stat-count-highlight { animation: stat-count-highlight 0.45s ease-out; }
-
-/* Combo tier shake for high tiers */
-@keyframes combo-shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-1px); }
-  75% { transform: translateX(1px); }
-}
-.combo-shake { animation: combo-shake 0.12s ease-in-out infinite; }
 
 /* ================================
    Motion system — page transitions & loaders
@@ -479,26 +186,6 @@ textarea:focus-visible {
   40% { opacity: 1; transform: translateY(-3px); }
 }
 
-/* Film grain. A single tiled SVG noise, shifted in steps so it shimmers like
-   celluloid without any JS. */
-.dm-grain {
-  position: fixed;
-  inset: -50%;
-  pointer-events: none;
-  z-index: 90;
-  opacity: 0.055;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-  animation: dm-grain 0.9s steps(6) infinite;
-}
-@keyframes dm-grain {
-  0% { transform: translate(0, 0); }
-  20% { transform: translate(-4%, 3%); }
-  40% { transform: translate(3%, -5%); }
-  60% { transform: translate(-6%, -2%); }
-  80% { transform: translate(5%, 4%); }
-  100% { transform: translate(0, 0); }
-}
-
 /* Lenis smooth scroll — required companion rules. */
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
@@ -510,27 +197,6 @@ html.lenis, html.lenis body { height: auto; }
    (CinematicWipe, LoadingScreen, WaitingScreen, lobby, ClassSelect,
     FloorTransition, GameOverScreen, PauseMenu)
    ================================ */
-
-/* Faint CRT scanlines + vignette shared by the full-screen in-game cards. */
-.dm-scanlines {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.025) 0px,
-    rgba(255, 255, 255, 0.025) 1px,
-    transparent 1px,
-    transparent 3px
-  );
-  mix-blend-mode: overlay;
-}
-.dm-vignette {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, 0.75) 100%);
-}
 
 /* Readable small label for the in-game screens: sans, normal case, 12.5px and
    up. These were 8–10px uppercase mono with 0.3–0.5em tracking — they read as
@@ -545,73 +211,6 @@ html.lenis, html.lenis body { height: auto; }
 }
 @media (min-width: 1024px) {
   .dm-label { font-size: 13.5px; }
-}
-
-/* Pixel corner brackets — frame a panel the way the HUD frames the world. */
-.dm-corners { position: relative; }
-.dm-corners::before,
-.dm-corners::after {
-  content: '';
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-  border-color: var(--dm-corner, rgba(139, 92, 246, 0.7));
-  border-style: solid;
-}
-.dm-corners::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
-.dm-corners::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
-
-/* Loader block that lights once and stays lit — the loading bar fills with
-   these on staggered delays, no JS per frame. */
-.dm-fill-block {
-  background: var(--dm-fill-off, rgba(255, 255, 255, 0.06));
-  animation: dm-fill-block 0.35s steps(2, end) both;
-}
-@keyframes dm-fill-block {
-  0% { background: var(--dm-fill-off, rgba(255, 255, 255, 0.06)); box-shadow: none; transform: translateY(0); }
-  50% { background: #fff; box-shadow: 0 0 12px var(--dm-fill-on); transform: translateY(-2px); }
-  100% { background: var(--dm-fill-on); box-shadow: 0 0 5px var(--dm-fill-on); transform: translateY(0); }
-}
-
-/* Connection rune — a 4×4 grid whose cells pulse along a snake path. */
-.dm-rune-cell {
-  background: var(--dm-rune, #8b5cf6);
-  opacity: 0.12;
-  animation: dm-rune-cell 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite both;
-}
-@keyframes dm-rune-cell {
-  0%, 100% { opacity: 0.12; transform: scale(0.7); box-shadow: none; }
-  12% { opacity: 1; transform: scale(1); box-shadow: 0 0 14px var(--dm-rune, #8b5cf6); }
-  40% { opacity: 0.35; transform: scale(0.85); box-shadow: none; }
-}
-
-/* Descent streaks — thin lines rising past the camera while you go down. */
-.dm-streak {
-  position: absolute;
-  bottom: -30%;
-  width: 1px;
-  height: 30%;
-  background: linear-gradient(to top, transparent, var(--dm-streak, rgba(139, 92, 246, 0.5)), transparent);
-  animation: dm-streak linear infinite;
-  will-change: transform;
-}
-@keyframes dm-streak {
-  from { transform: translateY(0); }
-  to { transform: translateY(-460%); }
-}
-
-/* Soft ember pulse for status dots. */
-.dm-pulse-dot { animation: dm-pulse-dot 1.4s ease-in-out infinite; }
-@keyframes dm-pulse-dot {
-  0%, 100% { opacity: 0.35; transform: scale(0.85); }
-  50% { opacity: 1; transform: scale(1.15); }
-}
-
-/* Outline numeral used behind the big floor number. */
-.dm-outline-text {
-  color: transparent;
-  -webkit-text-stroke: 1px var(--dm-outline, rgba(139, 92, 246, 0.35));
 }
 
 

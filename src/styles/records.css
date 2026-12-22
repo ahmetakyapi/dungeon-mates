@@ -34,8 +34,6 @@
 
 .rec-links { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 .rec-links--nav { display: flex; }
-.rec-links--block { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
-.rec-links--center { display: flex; justify-content: center; }
 .rec-links a { text-decoration: none; }
 .rec-link-user { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gu-torch); }
 

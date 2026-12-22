@@ -122,11 +122,12 @@ export function PuzzleStatus({ room, state: s, tick }: PuzzleStatusProps) {
               <span className="gu-num mt-px grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-[color:var(--gu-torch)] text-[12px] font-bold text-[#1a1208]">2</span>
               <span>{info.rule}</span>
             </li>
-            <li className="flex items-start gap-2">
+            {/* [small-phone] Kısa dik ekranda iki adım: ödül adımı kartı kahramanın üstüne indiriyordu. */}
+            <li className="flex items-start gap-2 [@media(max-width:639px)_and_(max-height:699px)]:hidden">
               <span className="gu-num mt-px grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-[#facc15] text-[12px] font-bold text-[#1a1208]">3</span>
               <span>{timing ? 'Hızlı ve hasarsız bitir' : 'Hızlı ve hatasız bitir'}: <b className="font-semibold" style={{ color: PUZZLE_TIER_COLORS[3] }}>Altın Sandık</b></span>
             </li>
-            <li className="gu-label flex items-center gap-1.5 pl-[26px] text-[13px] text-[color:var(--gu-dim)]">
+            <li className="gu-label flex items-center gap-1.5 pl-[26px] [@media(max-width:639px)_and_(max-height:699px)]:hidden text-[13px] text-[color:var(--gu-dim)]">
               İstemezsen geç, yolun açık
             </li>
           </motion.ol>

@@ -76,7 +76,7 @@ export const PUZZLE_INFO: Record<PuzzleKind, PuzzleInfo> = {
   },
   blocks: {
     name: 'Taş İtme', family: 'puzzle', limitSec: 70, parSec: 28, minLong: 7, minShort: 6,
-    rule: 'Blokları işaretli taşlara it, başlangıç taşında R ile sıfırla',
+    rule: 'Blokları işaretli taşlara it, başlangıç taşında sıfırla',
   },
   braziers: {
     name: 'Mangal Sırası', family: 'puzzle', limitSec: 45, parSec: 16, minLong: 7, minShort: 5,
@@ -84,7 +84,7 @@ export const PUZZLE_INFO: Record<PuzzleKind, PuzzleInfo> = {
   },
   mirror: {
     name: 'Işık Aynası', family: 'puzzle', limitSec: 50, parSec: 16, minLong: 7, minShort: 6,
-    rule: 'Aynaları R ile çevir, ışını kristale ulaştır',
+    rule: 'Aynaları çevir, ışını kristale ulaştır',
   },
   memory: {
     name: 'Hafıza Karoları', family: 'puzzle', limitSec: 60, parSec: 24, minLong: 7, minShort: 5,

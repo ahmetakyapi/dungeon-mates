@@ -168,7 +168,7 @@ export type SetPieceDef = {
 export const SET_PIECES: Record<SetPieceKind, SetPieceDef> = {
   crypt: {
     kind: 'crypt', act: 1, name: 'Lahit Odası', prop: 'sarcophagus', count: 3, hits: 0, color: '#d6c29a',
-    hint: 'Lahitleri R ile aç: hazine, sayfa… ya da uyanan bir ölü',
+    hint: 'Lahitleri aç: hazine, sayfa… ya da uyanan bir ölü',
   },
   crystal: {
     kind: 'crystal', act: 2, name: 'Kristal Mağarası', prop: 'crystal', count: 4, hits: 3, color: '#7fd6ff',

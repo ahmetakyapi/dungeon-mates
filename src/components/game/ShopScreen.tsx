@@ -131,22 +131,22 @@ export function ShopScreen({ items, playerGold, playerLevel, playerClass, player
           {items.length === 0 && <p className="gu-text py-6 text-center">Tezgâh boş. Yenilemeyi dene ya da yola devam et.</p>}
         </div>
 
-        <footer className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 border-t border-[color:var(--gu-line)] p-4 sm:px-6">
+        <footer className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 border-t border-[color:var(--gu-line)] p-4 max-sm:gap-x-2.5 max-sm:gap-y-2.5 max-sm:p-3 sm:px-6">
           <div className="flex min-w-[180px] flex-1 items-center gap-3 max-sm:basis-full" role="timer" aria-label={`Dükkân ${timer} saniye sonra kapanır`}>
             <Icon name="clock" size={16} color={urgent ? 'var(--gu-danger-hi)' : 'var(--gu-dim)'} />
             <Bar className="flex-1" value={timer} max={SHOP_SECONDS} height={10} color={urgent ? 'var(--gu-danger)' : 'var(--gu-torch)'} label="Kalan süre" />
             <span className="gu-num w-[44px] flex-none text-right text-[14px] font-semibold" style={{ color: urgent ? 'var(--gu-danger-hi)' : 'var(--gu-dim)' }}>{timer} sn</span>
           </div>
           <Button
-            className="max-sm:flex-1"
+            className="max-sm:min-w-0 max-sm:flex-1 max-sm:!px-3"
             onClick={() => { if (gold >= rerollCost) { setGold((g) => g - rerollCost); onReroll(); } }}
             disabled={gold < rerollCost}
             title="Tezgâhı yeniler; bedeli her seferinde artar"
           >
-            Tezgâhı Yenile
+            <span className="max-[379px]:sr-only">Tezgâhı</span> Yenile
             <span className="gu-num flex items-center gap-1 text-[15px]"><Icon name="coin" size={16} color="var(--gu-gold)" />{formatCount(rerollCost)}</span>
           </Button>
-          <Button variant="ember" className="max-sm:flex-1" onClick={onContinue} disabled={waiting}>
+          <Button variant="ember" className="max-sm:min-w-0 max-sm:flex-1 max-sm:!px-3" onClick={onContinue} disabled={waiting}>
             {waiting ? (waitingForTeam ? 'Takım Bekleniyor' : 'Aşağı İniliyor') : 'Yola Devam'}
           </Button>
         </footer>

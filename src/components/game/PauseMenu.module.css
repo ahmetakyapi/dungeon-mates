@@ -269,7 +269,8 @@
   .panel { overflow-y: auto; overscroll-behavior: contain; }
   .main { overflow: visible; padding: 12px 18px 18px; }
   .side { padding: 18px 18px 16px; gap: 12px; }
-  .secondary { display: grid; grid-template-columns: 1fr 1fr; }
+  .secondary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel .secondary :global(.gu-btn) { padding-inline: 8px; }
   /* [pause-tabs] Dik telefonda üç sekme eş genişlikte. */
   .tabs { margin-bottom: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow-x: visible; }
   .tabs > .tab { justify-content: center; }

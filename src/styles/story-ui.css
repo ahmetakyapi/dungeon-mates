@@ -146,6 +146,8 @@ html[data-dm-combat] .st-act .st-act-name { font-size: 24px; text-shadow: none; 
   .fl-notes[data-compact], .fl-lore[data-compact] { transition: margin-top 200ms ease-out; }
   body:has(.st-banner) .fl-notes[data-compact], body:has(.st-banner) .fl-lore[data-compact] { margin-top: 56px; }
 }
+/* [small-phone] Kısa dik ekranda (360×640) şeride yer yok: kahramanın üstüne iniyordu. Perdenin adı o sırada kat başlığının altında yazılı. */
+@media (max-width: 600px) and (min-height: 521px) and (max-height: 699px) { .st-banner.st-act { display: none; } }
 /* Dik telefon: dar ekranda kart uzayıp sahnenin ortasına iniyordu; uzun açılış satırı gizlenir. */
 @media (max-width: 600px) and (min-height: 521px) {
   .st-line { font-size: 15px !important; }
