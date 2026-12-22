@@ -119,6 +119,8 @@ yaprak: "Sürgüleri ben çektim; geçen hafta ben açtım"). Cevabı sonsöz ve
 | Sonsöz | `EpilogueCinematic.tsx` ← `EPILOGUE_FILM` / `EPILOGUE_FILM_SOLO` | Hikâye zaferinde sonuç ekranından önce: Karanmir ateşi bırakır, Arin sürgülerin sırrını açar, yıldız (takım) ya da boş merdiven (tek kişi). |
 | Perde kartı | `StoryBeats.tsx` → `ActCard` ← `ACTS` | Yeni perdenin ilk katında, kat geçişi kalkınca ~5 sn. Oyunu durdurmaz, tuş almaz; dokununca kapanır. |
 | Boss girişi | `BossIntro.tsx` ← `bossLore` | Tek kişi: tam ekran (dünya durur); boyama portre siluetten renge çıkar, ad harf harf yükselir, unvan, sözler sırayla. Co-op: üst bantta kısa, girdiyi engellemeyen şerit (dünya durmaz). |
+| Köz Anıları | `MemoryFx.ts` ← `FLOOR_MEMORIES` | Her katta bir köz: yanında durunca altı yüz yıl önceki iki kişi ışıktan belirir ve konuşur (kapı kapanırken, zincir ölçülürken, Selvira kapının kolunu çizerken…). Son sözü kahraman söyler, anı o sırada dağılır. Oyunu durdurmaz; Keşif Defteri'nden yeniden okunur. |
+| Arin'in sözleri | `ShopScreen` ← `MERCHANT_LINES` | Her kattan sonra başka bir söz; kapı bekçisi olduğuna kat kat ima. |
 | Dövüş sözleri | `BOSS_FIGHT_LINES` + `BOSS_LAST_STAND_LINES` → `BOSS_PHASE_LINES` | Faz başına bir satır, boss çubuğunun altında (`game:boss_dialogue`). |
 | Boss düştü | sunucu `phase: 99` → `BossFallBeat` | Adın üstü çizilir, "Düştü" damgası, son söz. Oyunu durdurmaz. |
 | Sonuç ekranı | `GameOverScreen` ← `epilogueFor(solo)` / `defeatLine(kat)` | Zaferde satır satır (takım ve tek kişi ayrı son); yenilgide seferin bittiği perdenin cümlesi. |

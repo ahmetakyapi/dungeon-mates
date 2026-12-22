@@ -2,14 +2,14 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import {
-  ACTS, CODEX_MONSTERS, CODEX_SECTION_LABEL, CODEX_WEAPONS, LORE_PAGES, MONSTER_FAMILIES, MONSTER_NAMES, RELICS, RELIC_IDS,
+  ACTS, FLOOR_LORE, FLOOR_MEMORIES, MEMORY_CAST, CODEX_MONSTERS, CODEX_SECTION_LABEL, CODEX_WEAPONS, LORE_PAGES, MONSTER_FAMILIES, MONSTER_NAMES, RELICS, RELIC_IDS,
   RELIC_RARITY, WEAPON_BY_ID, WEAPON_RARITY, bossLore, codexProgress, familyOf, isBossMonster,
   type CodexSection, type CodexState, type MonsterType,
 } from '../../../../shared/types';
 import { refreshCodex, useCodex } from '@/lib/codex-store';
 import { Bar, Button, Icon, Modal, Panel, CLASS_ICON, type IconName } from '../ui';
 
-const SECTIONS: readonly CodexSection[] = ['monsters', 'relics', 'weapons', 'pages'];
+const SECTIONS: readonly CodexSection[] = ['monsters', 'relics', 'weapons', 'pages', 'memories'];
 const num = (n: number): string => Math.round(n).toLocaleString('tr-TR');
 
 function MonsterGrid({ state }: { state: CodexState }) {
@@ -137,7 +137,35 @@ function Pages({ state }: { state: CodexState }) {
   );
 }
 
-/** Keşif Defteri (kod adı Kodeks): görülen canavarlar (boss anlatısıyla), tılsımlar, silahlar, Kayıp Sayfalar. */
+/** [memory] Dinlenen Köz Anıları, kat sırasıyla; konuşma baştan okunur. */
+function Memories({ state }: { state: CodexState }) {
+  return (
+    <ul className="grid gap-2.5">
+      {Object.entries(FLOOR_MEMORIES).map(([key, mem]) => {
+        const floor = Number(key);
+        const has = state.memories.includes(floor);
+        return (
+          <li key={key} className="cx-page" data-seen={has ? '' : undefined}>
+            <p className="cx-page-title">{has ? mem.title : 'Sönmemiş Bir Köz'}</p>
+            {has ? (
+              <dl className="cx-talk">
+                {mem.lines.map((l, i) => (
+                  <div key={i} data-hero={l.who === 'hero' ? '' : undefined}>
+                    <dt>{l.who === 'hero' ? 'Sen' : MEMORY_CAST[l.who].name}</dt>
+                    <dd>{l.text}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : <p className="cx-page-text">Katta yanan közü bul, yanında dur ve dinle.</p>}
+            <p className="cx-page-source">Kat {floor} · {FLOOR_LORE[floor].name}</p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Keşif Defteri (kod adı Kodeks): görülen canavarlar (boss anlatısıyla), tılsımlar, silahlar, Kayıp Sayfalar, Köz Anıları. */
 export function CodexPanel({ onClose }: { onClose: () => void }) {
   const state = useCodex();
   const [tab, setTab] = useState<CodexSection>('monsters');
@@ -174,6 +202,7 @@ export function CodexPanel({ onClose }: { onClose: () => void }) {
           {tab === 'relics' && <RelicGrid state={state} />}
           {tab === 'weapons' && <WeaponGrid state={state} />}
           {tab === 'pages' && <Pages state={state} />}
+          {tab === 'memories' && <Memories state={state} />}
         </div>
       </Panel>
     </Modal>

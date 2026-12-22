@@ -27,14 +27,14 @@ export type CueId =
   | 'houndLeap' | 'nunPrayer' | 'prayerBroken' | 'chainThrow' | 'chainDrag' | 'mortarWhistle' | 'brood'
   | 'vanish' | 'appear' | 'crystalRing' | 'brandMark' | 'brandLock' | 'emberPulse' | 'dangerImpact'
   | 'orbSpawn' | 'orbTaken' | 'orbExpire' | 'bossExhaust' | 'poiseBreak' | 'phaseCard'
-  | 'bleedBeat' | 'allyBeat' | 'ghostAmb' | 'ghostReturn' | 'reviveTick' | 'reviveDone' | 'fuseTick';
+  | 'bleedBeat' | 'allyBeat' | 'ghostAmb' | 'ghostReturn' | 'reviveTick' | 'reviveDone' | 'fuseTick' | 'memoryRise' | 'memoryLine';
 
 /** Every cue id, for the audit in audio-check. */
 export const CUE_IDS: readonly CueId[] = [
   'houndLeap', 'nunPrayer', 'prayerBroken', 'chainThrow', 'chainDrag', 'mortarWhistle', 'brood',
   'vanish', 'appear', 'crystalRing', 'brandMark', 'brandLock', 'emberPulse', 'dangerImpact',
   'orbSpawn', 'orbTaken', 'orbExpire', 'bossExhaust', 'poiseBreak', 'phaseCard',
-  'bleedBeat', 'allyBeat', 'ghostAmb', 'ghostReturn', 'reviveTick', 'reviveDone', 'fuseTick',
+  'bleedBeat', 'allyBeat', 'ghostAmb', 'ghostReturn', 'reviveTick', 'reviveDone', 'fuseTick', 'memoryRise', 'memoryLine',
 ];
 
 /** `dangerImpact` argument: which kind landed. */
@@ -99,6 +99,9 @@ export class CueWatcher {
   private readonly dangers = new Map<string, DangerMem>();
   private readonly orbs = new Map<string, OrbMem>();
   private readonly players = new Map<string, PlayerMem>();
+  /** [memory] Süren Köz Anısı ve satırı (-1: yok). */
+  private memoryId = -1;
+  private memoryLine = -1;
   private nextBleedMs = 0;
   private nextAllyMs = 0;
   private nextGhostMs = 0;
@@ -110,6 +113,7 @@ export class CueWatcher {
   /** Forget everything (new run / floor reload): the next update only primes. */
   reset(): void {
     this.mons.clear(); this.dangers.clear(); this.orbs.clear(); this.players.clear();
+    this.memoryId = -1; this.memoryLine = -1;
     this.primed = false;
   }
 
@@ -251,6 +255,22 @@ export class CueWatcher {
       if (emit) this.push(mem.ticksLeft <= 4 ? 'orbExpire' : 'orbTaken', mem.x, mem.y);
       this.orbs.delete(id);
     }
+
+    // --- [memory] Köz Anısı: figürler belirir, sonra satır başına küçük bir dokunuş ---
+    let memId = -1;
+    let memLine = -1;
+    const props = state.floor?.props;
+    if (props) {
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (p.kind !== 'memory' || p.status !== 'active') continue;
+        memId = p.id; memLine = p.line ?? 0;
+        if (emit && memId !== this.memoryId) this.push('memoryRise', p.x, p.y);
+        else if (emit && memLine !== this.memoryLine) this.push('memoryLine', p.x, p.y, memLine);
+        break;
+      }
+    }
+    this.memoryId = memId; this.memoryLine = memLine;
 
     // --- Players: bleeding out, ghosts, revives ---
     let allyDown: { x: number; y: number } | null = null;

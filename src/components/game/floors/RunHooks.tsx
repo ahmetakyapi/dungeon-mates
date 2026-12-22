@@ -3,7 +3,7 @@
 import { type CSSProperties } from 'react';
 import type { RunSummary } from '../../../../shared/types';
 import {
-  ACHIEVEMENTS, CODEX_SECTION_LABEL, MARK_UNLOCKS, LORE_PAGE_BY_ID, MONSTER_NAMES, RELICS, WEAPON_BY_ID,
+  ACHIEVEMENTS, FLOOR_MEMORIES, CODEX_SECTION_LABEL, MARK_UNLOCKS, LORE_PAGE_BY_ID, MONSTER_NAMES, RELICS, WEAPON_BY_ID,
   achievementProgress, floorProgress, nearestCodexSection, nextRankReward, rankLevelForXp, revealCount,
   totalXpForRankLevel, unlockedMarks,
 } from '../../../../shared/types';
@@ -74,6 +74,7 @@ export function RunHooks({ summary, victory, floorsCleared }: { summary: RunSumm
     for (const t of r.bosses) newTags.push({ key: `b${t}`, label: `${MONSTER_NAMES[t].name} anlatısı`, color: 'var(--gu-gold)', icon: 'crown' });
     for (const t of r.monsters) newTags.push({ key: `m${t}`, label: MONSTER_NAMES[t].name, color: 'var(--gu-danger-hi)', icon: 'skull' });
     for (const id of r.pages) newTags.push({ key: `p${id}`, label: LORE_PAGE_BY_ID[id]?.title ?? 'Kayıp Sayfa', color: 'var(--gu-gold)', icon: 'book' });
+    for (const f of r.memories) newTags.push({ key: `a${f}`, label: FLOOR_MEMORIES[f].title, color: 'var(--gu-torch)', icon: 'flame' });
     for (const id of r.relics) newTags.push({ key: `r${id}`, label: RELICS[id].name, color: 'var(--gu-mana)', icon: 'gem' });
     for (const id of r.weapons) newTags.push({ key: `w${id}`, label: WEAPON_BY_ID[id]?.name ?? id, color: 'var(--gu-torch)', icon: 'sword' });
   }

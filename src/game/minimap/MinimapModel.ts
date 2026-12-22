@@ -614,9 +614,9 @@ export class MinimapModel {
         const tx = Math.floor(p.x);
         const ty = Math.floor(p.y);
         if (tx < 0 || ty < 0 || tx >= dw || ty >= dh) continue;
-        if (p.kind === 'lore' && seen[ty * dw + tx] === 0) continue;
+        if ((p.kind === 'lore' || p.kind === 'memory') && seen[ty * dw + tx] === 0) continue;
         if (p.kind === 'crack' && (!p.revealed || p.status === 'done')) continue;
-        if (p.kind !== 'lore' && p.kind !== 'wisp' && p.kind !== 'crack') continue;
+        if (p.kind !== 'lore' && p.kind !== 'wisp' && p.kind !== 'crack' && p.kind !== 'memory') continue;
         drawBadge(ctx, p.kind === 'crack' ? 'secret' : p.kind, tx * S + S / 2, ty * S + S / 2, br, false);
       }
       const sp = fl.setPiece;

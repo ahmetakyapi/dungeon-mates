@@ -651,19 +651,25 @@ export function defeatLine(floor: number): string {
   return DEFEAT_LINES[actForFloor(floor).id];
 }
 
-/** Tüccar Arin'in perde perde değişen tavrı (kim olduğu sonsözde açılır). */
-export const MERCHANT_LINES: Readonly<Record<ActId, string>> = {
+/**
+ * Tüccar Arin'in her kattan sonraki sözü: temizlenen kata bakar, kendinden bir iz bırakır.
+ * Kim olduğu sonsözde açılır; burada yalnız ima (sürgüler, nöbet, ateş-demiri).
+ */
+export const MERCHANT_LINES: Readonly<Record<number, string>> = {
   1: 'Yukarıdan gelen ilk müşterim. Kapılar mı? Onları iyi bilirim. Altının varsa Zephara\'nın kalıntılarından bir şeyler bulurum.',
-  2: 'Selvira\'yı geçtiniz demek. Onun yedi kapısını ezbere bilirim; yukarıdaki sürgüleri de. Aşağısı artık sizin yolunuz.',
-  3: 'Bu kadar aşağı inen olmamıştı. Ellerime bakmayın: ateş-demiri yakmaz, yalnız yaşlanmayı unutturur. Alabildiğinizi alın.',
+  2: 'O köşedeki nöbetçileri tanırdım. Selam versen almazlar. Sen yine de ver.',
+  3: 'Dorvan bana da bir sürgü dövmüştü, zincirden bir gün önce. En sağlam işin bu derdim, kızardı.',
+  4: 'Morvena bir kez benim falıma da baktı. "Çok bekleyeceksin" dedi. Paramı geri istemedim.',
+  5: 'Selvira\'yı geçtiniz demek. Onun yedi kapısını ezbere bilirim; yukarıdaki sürgüleri de. Aşağısı artık sizin yolunuz.',
+  6: 'O kütüphaneden ben de bir defter almıştım. İçi boştu. Nöbet yazmak için yetti.',
+  7: 'Miran taşa çevirdiği herkesin adını bilirdi. Ben o gece kapıya koşanlara adlarını sormadım. Sormalıydım.',
+  8: 'Bu kadar aşağı inen olmamıştı. Ellerime bakmayın: ateş-demiri yakmaz, yalnız yaşlanmayı unutturur. Alabildiğinizi alın.',
+  9: 'Bundan sonrası taht. Tezgâhım burada kalır, ben de. Dönüşte uğrayın. Bu sefer kapı açık olacak.',
+  10: 'Yukarıdan serin bir hava geliyor. Altı yüz yıldır hissetmemiştim. Tezgâh sizin, acele etmeyin.',
 };
 
 export function merchantLine(rawFloor: number): string {
-  const floor = themeFloorOf(rawFloor);
-  if (rawFloor > 10) return MERCHANT_ENDLESS_LINE;
-  if (floor <= 4) return MERCHANT_LINES[1];
-  if (floor <= 7) return MERCHANT_LINES[2];
-  return MERCHANT_LINES[3];
+  return MERCHANT_LINES[rawFloor] ?? MERCHANT_ENDLESS_LINE;
 }
 
 export function actForFloor(floor: number): Act {
@@ -696,6 +702,154 @@ export function floorLore(floor: number, mode?: string): FloorLore {
     reveal: 'Aşağıda yeni bir şey yok. Yalnız kendini unutmamak için aynı katları yeniden kuran bir şehir var.',
     icon: base.icon,
   };
+}
+
+// ---------- Köz Anıları [memory] ----------
+//
+// Perde içi ara anlar: her katta sönmemiş bir köz var. Biri yaklaşınca altı yüz
+// yıl önceki kişiler közün ışığında belirir, birkaç cümle konuşur; son sözü közün
+// başındaki kahraman söyler. Oyun durmaz. Sunucu yalnız satır sırasını taşır
+// (`FloorPropState.line`), metin buradan okunur; duyulan anı Keşif Defteri'ne girer.
+// Katın `reveal`ini söylemez, onun insanını gösterir. Satır en çok 80 harf (konuşma balonu).
+
+export type MemoryVoice =
+  | 'karanmir' | 'morvena' | 'selvira' | 'priest'
+  | 'gatekeeper' | 'guard' | 'mother' | 'smith' | 'scribe' | 'gardener' | 'runner' | 'prince';
+
+/** Ad, görsel (`public/art/cinema/ch_<art>.webp`) ve yüzü seçilmeyenler (`shade`: yalnız gölge). */
+export const MEMORY_CAST: Readonly<Record<MemoryVoice, { name: string; art: string; shade?: boolean }>> = {
+  karanmir: { name: 'Karanmir', art: 'karanmir' },
+  morvena: { name: 'Morvena', art: 'morvena' },
+  selvira: { name: 'Selvira', art: 'selvira' },
+  priest: { name: 'Başrahip', art: 'priest' },
+  gatekeeper: { name: 'Kapı Bekçisi', art: 'arin', shade: true },
+  guard: { name: 'Nöbetçi', art: 'warrior', shade: true },
+  mother: { name: 'Bir Anne', art: 'healer', shade: true },
+  smith: { name: 'Dorvan', art: 'alchemist', shade: true },
+  scribe: { name: 'Veylin', art: 'mage', shade: true },
+  gardener: { name: 'Miran', art: 'healer', shade: true },
+  runner: { name: 'Kaçan Adam', art: 'archer', shade: true },
+  prince: { name: 'Kael', art: 'warrior', shade: true },
+};
+
+export type MemoryLine = {
+  /** `hero`: közün başındaki oyuncu. */
+  who: MemoryVoice | 'hero';
+  text: string;
+};
+
+export type FloorMemory = {
+  title: string;
+  /** Solda ve sağda beliren iki kişi. */
+  cast: readonly [MemoryVoice, MemoryVoice];
+  lines: readonly MemoryLine[];
+};
+
+export const FLOOR_MEMORIES: Readonly<Record<number, FloorMemory>> = {
+  1: {
+    title: 'Sürgü Çekilirken', cast: ['guard', 'gatekeeper'],
+    lines: [
+      { who: 'guard', text: 'Kapıda hâlâ insanlar var. Bir nefeslik aç, geçsinler.' },
+      { who: 'gatekeeper', text: 'Emri kralın ağzından aldım. Kimse çıkmayacak.' },
+      { who: 'guard', text: 'Sürgü içeride kalıyor. Sen de çıkamazsın.' },
+      { who: 'gatekeeper', text: 'Biliyorum.' },
+      { who: 'hero', text: 'Eli sürgüde titremiş. Yine de çekmiş.' },
+    ],
+  },
+  2: {
+    title: 'Fırındaki Ekmek', cast: ['mother', 'guard'],
+    lines: [
+      { who: 'mother', text: 'Çocuğum evde, ekmek fırında. Bırak geçeyim.' },
+      { who: 'guard', text: 'Sokaklar kapalı. Sabaha açılır.' },
+      { who: 'mother', text: 'Işıklar neden titriyor?' },
+      { who: 'guard', text: 'Rüzgârdandır.' },
+      { who: 'hero', text: 'Yerin altında rüzgâr esmez.' },
+    ],
+  },
+  3: {
+    title: 'Bir Bilek Ölçüsü', cast: ['smith', 'karanmir'],
+    lines: [
+      { who: 'smith', text: 'Ölçü tuhaf, kralım. Bu bir mahkûm zinciri değil.' },
+      { who: 'karanmir', text: 'Değil. Benim bileğim, Dorvan.' },
+      { who: 'smith', text: 'Anahtarını da döveyim mi?' },
+      { who: 'karanmir', text: 'Dövme. Anahtarı olursa bir gün kullanırım.' },
+      { who: 'hero', text: 'Zinciri kendi istemiş. Kaçamamayı da.' },
+    ],
+  },
+  4: {
+    title: 'Geri Alınmayan Kart', cast: ['morvena', 'karanmir'],
+    lines: [
+      { who: 'morvena', text: 'Kartı geri ver, kralım. Söylemediğimi say.' },
+      { who: 'karanmir', text: 'Söyledin, Morvena. Artık ikimiz de biliyoruz.' },
+      { who: 'morvena', text: 'Daha iki yüz yıl var. Sen o soğuğu görmezsin bile.' },
+      { who: 'karanmir', text: 'Ben görmem. Biri görür.' },
+      { who: 'hero', text: 'Hiç tanımayacağı insanlar için korkmuş.' },
+    ],
+  },
+  5: {
+    title: 'Yedinci Kapının Kolu', cast: ['selvira', 'karanmir'],
+    lines: [
+      { who: 'selvira', text: 'Yedinci kapı kapanınca ben hangi yanda kalacağım?' },
+      { who: 'karanmir', text: 'Yukarıda. Güvende.' },
+      { who: 'selvira', text: 'O hâlde çizimi yanlış yaptım. Kapının kolu aşağıda.' },
+      { who: 'karanmir', text: 'Selvira. Onu düzelt.' },
+      { who: 'hero', text: 'Düzeltmemiş.' },
+    ],
+  },
+  6: {
+    title: 'Kırkıncı Gün', cast: ['scribe', 'karanmir'],
+    lines: [
+      { who: 'scribe', text: 'Kırk gündür aynı kitap, kralım. Sonunu mu anlamadınız?' },
+      { who: 'karanmir', text: 'Anladım. Değişir mi diye yeniden okuyorum.' },
+      { who: 'scribe', text: 'Yarın getirecek misiniz?' },
+      { who: 'karanmir', text: 'Sen yerini boş tut, Veylin.' },
+      { who: 'hero', text: 'Raf hâlâ boş. Sözünü tutan kâtipmiş.' },
+    ],
+  },
+  7: {
+    title: 'Taş ve Çiçek', cast: ['runner', 'gardener'],
+    lines: [
+      { who: 'runner', text: 'Bırak geçeyim. Ellerim yanıyor ama yukarıda kızım var.' },
+      { who: 'gardener', text: 'Ona o ellerle mi sarılacaksın?' },
+      { who: 'runner', text: 'Acır mı?' },
+      { who: 'gardener', text: 'Hayır. Ben de yanında duracağım.' },
+      { who: 'hero', text: 'Altı yüz yıldır yanında duruyor.' },
+    ],
+  },
+  8: {
+    title: 'Babanın Yerine', cast: ['prince', 'karanmir'],
+    lines: [
+      { who: 'prince', text: 'Zinciri bana ver, baba. Bir gece uyu.' },
+      { who: 'karanmir', text: 'Uyursam ateş sönmez, Kael. Sana geçer.' },
+      { who: 'prince', text: 'Geçsin. Ben gencim.' },
+      { who: 'karanmir', text: 'Elini çek. Kael... elini çek.' },
+      { who: 'hero', text: 'İkisi de ötekini kurtarmaya çalışmış.' },
+    ],
+  },
+  9: {
+    title: 'Yedi Mum', cast: ['priest', 'karanmir'],
+    lines: [
+      { who: 'priest', text: 'Yedi mumu tek alevden yaktık, kralım. Alev küçülmedi.' },
+      { who: 'karanmir', text: 'Mumlardan biri devrilirse ne olur?' },
+      { who: 'priest', text: 'Yanındaki kaldırır.' },
+      { who: 'karanmir', text: 'Ya kimse kalmazsa? Fitilleri kes, rahip.' },
+      { who: 'hero', text: 'Cevap önündeymiş. Bakmaya korkmuş.' },
+    ],
+  },
+  10: {
+    title: 'İki Kişilik Taht', cast: ['selvira', 'karanmir'],
+    lines: [
+      { who: 'selvira', text: 'Taht iki kişilikti. Birini neden kaldırttın?' },
+      { who: 'karanmir', text: 'Yanımda oturan yanar diye.' },
+      { who: 'selvira', text: 'Yanardım.' },
+      { who: 'karanmir', text: 'Biliyorum. Onun için kaldırttım.' },
+      { who: 'hero', text: 'Bu kez yanına biri geliyor.' },
+    ],
+  },
+};
+
+export function isMemoryFloor(v: unknown): v is number {
+  return typeof v === 'number' && Object.prototype.hasOwnProperty.call(FLOOR_MEMORIES, v);
 }
 
 // ---------- Kayıp Sayfalar ----------

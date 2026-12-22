@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import type { FloorNotePayload, FloorPropState, GameState, PlayerState } from '../../../../shared/types';
 import {
   WELL_OUTCOME_INFO,
-  FLOOR_LORE, FLOOR_OBJECTIVES, FLOOR_PATHS, FLOOR_PROP_INFO, LORE_PAGE_BY_ID, SECRET_TUNING, SET_PIECES, TICK_RATE, ACTS,
+  FLOOR_LORE, FLOOR_MEMORIES, MEMORY_CAST, FLOOR_OBJECTIVES, FLOOR_PATHS, FLOOR_PROP_INFO, LORE_PAGE_BY_ID, SECRET_TUNING, SET_PIECES, TICK_RATE, ACTS,
 } from '../../../../shared/types';
 import { hintSeen, markHint } from '@/lib/hints';
 import { hudBand, writeHudColumn } from '@/game/renderer/hudBand';
@@ -105,6 +105,10 @@ function noteChip(n: Entry, players: GameState['players'], selfId: string): Chip
     case 'whisper': {
       const line = n.floor !== undefined && n.line !== undefined ? FLOOR_LORE[n.floor]?.whispers?.[n.line] : undefined;
       return line ? { id: n._id, icon: 'book', title: 'Bir İz', text: line, color: '#e8d9b0', ms: WHISPER_MS } : null;
+    }
+    case 'memory': {
+      const mem = n.floor !== undefined ? FLOOR_MEMORIES[n.floor] : undefined;
+      return mem ? { id: n._id, icon: 'flame', title: 'Köz Anısı', text: `${mem.title} · Deftere yazıldı`, color: FLOOR_PROP_INFO.memory.color } : null;
     }
     case 'well': {
       // [well] Dileğin sonucu (shared/rooms.ts WELL_OUTCOME_INFO).
@@ -301,7 +305,7 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
     let best: FloorPropState | null = null;
     let bestD = PROMPT_RADIUS * PROMPT_RADIUS;
     for (const p of floor.props) {
-      if (p.status === 'done' || p.kind === 'lore' || p.kind === 'wisp') continue;
+      if (p.status === 'done' || p.kind === 'lore' || p.kind === 'wisp' || p.kind === 'memory') continue;
       const d = (p.x - px) ** 2 + (p.y - py) ** 2;
       if (d <= bestD) { bestD = d; best = p; }
     }
@@ -309,6 +313,11 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
     const room = floor.setPiece ? gameState.dungeon.rooms.find((r) => r.id === floor.setPiece!.roomId) : undefined;
     return propPrompt(best, !!room?.cleared, isTouchDevice ? 'etkileşim' : interactKey);
   }, [floor, px, py, player.alive, gameState.dungeon.rooms, isTouchDevice, interactKey]);
+
+  // [memory] Balon tuvalde çizilir; ekran okuyucu aynı satırı buradan duyar.
+  const memory = floor?.props.find((p) => p.kind === 'memory' && p.status === 'active');
+  const memoryLine = memory?.line !== undefined ? FLOOR_MEMORIES[gameState.dungeon.currentFloor]?.lines[memory.line] : undefined;
+  const memoryWho = !memoryLine ? '' : memoryLine.who === 'hero' ? gameState.players[memory?.by ?? '']?.name ?? '' : MEMORY_CAST[memoryLine.who].name;
 
   const obj = floor?.objective;
   const secsLeft = obj?.deadlineTick !== undefined ? Math.max(0, Math.ceil((obj.deadlineTick - gameState.tick) / TICK_RATE)) : null;
@@ -348,6 +357,8 @@ export function FloorNotes({ notes, gameState, player, isTouchDevice = false, sl
   return (
     <>
       {objectiveChip && (slot ? createPortal(objectiveChip, slot) : <div className="fl-objective-float">{objectiveChip}</div>)}
+
+      <p className="sr-only" aria-live="polite" data-floor-memory>{memoryLine ? `${memoryWho}: ${memoryLine.text}` : ''}</p>
 
       <div className="fl-notes" data-compact={compact ? '' : undefined} aria-live="polite">
         <AnimatePresence>

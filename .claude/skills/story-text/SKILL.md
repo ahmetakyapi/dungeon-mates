@@ -19,7 +19,8 @@ Bütün anlatı `shared/lore.ts`'te; bileşen, sunucu ve landing oradan okur. El
 | Önsöz, çağrı, sonsöz | `PROLOGUE`, filmler `PROLOGUE_FILM` / `EPILOGUE_FILM(_SOLO)` (plan, kadro, `{ who, text }` satırları; ad levhaları `CINEMA_ACTORS`), `CALLING`, sonuç ekranı metni `epilogueFor(solo)` (`EPILOGUE` / `EPILOGUE_SOLO`) |
 | Yenilgi satırı (kata göre) | `defeatLine(kat)` |
 | Sınıf lakabı ve satırı | `CLASS_LORE` |
-| Tüccar | `MERCHANT_LINES` (perde başına), `MERCHANT_ENDLESS_LINE` |
+| Tüccar | `MERCHANT_LINES` (temizlenen kata göre, 1-10), `MERCHANT_ENDLESS_LINE` |
+| Köz Anıları (`[memory]`) | `FLOOR_MEMORIES` (kat başına `{ title, cast: [sol, sağ], lines }`; son söz `hero`, satır ≤80 harf), kişiler `MEMORY_CAST` |
 | Kayıp Sayfalar | `LORE_PAGES` (`{ id, act, title, source, text }`, perde başına 5; `check:floors` sayar) |
 
 Evrenin uzun anlatımı `STORY.md` (karakterler, geçmiş, Arin sırrı, tema) — yeni metin onunla çelişmemeli. Canavar adları `shared/monster-names.ts`,

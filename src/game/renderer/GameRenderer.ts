@@ -49,6 +49,7 @@ import { REVIVE_TUNING } from '../../../shared/coop'; // [revive-key]
 import { InterpBuffer } from './Interp';
 import { CoopFx } from './CoopFx';
 import { renderFloorGround, renderFloorObjects } from './FloorFx';
+import { MemoryFx } from './MemoryFx'; // [memory]
 import { VISION_RADIUS, VISION_RADIUS_DARKNESS } from '../minimap/sight';
 import { DecalSystem, DECAL_BLOOD, DECAL_SCORCH, DECAL_FROST, DECAL_CRATER } from './DecalSystem';
 import { UltFx } from './UltFx';
@@ -1093,6 +1094,7 @@ export class GameRenderer {
   private readonly reacts = new Map<string, EntityReact>();
   /** OS or in-game reduced-motion: no shake/punch/flash, gentler squash, shorter hitstop. */
   private reducedMotion = false;
+  private readonly memoryFx = new MemoryFx(); // [memory]
   /** When this floor's first frame was drawn; monsters appearing later spawn in. */
   private floorShownAt = 0;
   private floorShownFloor = -1;
@@ -2565,6 +2567,8 @@ export class GameRenderer {
     renderPuzzleObjects(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
     // 6c. Kat keşfi: lahitler, kristaller, Gezgin Ruh.
     renderFloorObjects(ctx, state, camX, camY, effectiveW, effectiveH, this.animFrame);
+    this.memoryFx.render(ctx, state, camX, camY, effectiveW, effectiveH, now, this.reducedMotion);
+    this.memoryFx.speak(this.worldText, state, camX, camY, now, this.prevEntityPositions);
 
     // 7. Render projectiles
     this.renderProjectiles(ctx, projectilesArr, camX, camY);

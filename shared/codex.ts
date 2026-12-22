@@ -13,7 +13,7 @@ import { BOSS_TYPES, MONSTER_STATS, isBossMonster } from './monsters';
 import type { RelicId } from './relics';
 import { RELIC_IDS, isRelicId } from './relics';
 import { WEAPONS, WEAPON_BY_ID } from './weapons';
-import { LORE_PAGES, isLorePageId } from './lore';
+import { FLOOR_MEMORIES, LORE_PAGES, isLorePageId, isMemoryFloor } from './lore';
 import type { RunSummary } from './run-stats';
 
 export const CODEX_STATE_VERSION = 1;
@@ -26,6 +26,8 @@ export type CodexState = {
   relics: RelicId[];
   weapons: string[];
   pages: string[];
+  /** Dinlenen Köz Anıları (kat). */
+  memories: number[];
   appliedRuns: string[];
   /** İşlenen sefer sayısı. */
   runs: number;
@@ -44,11 +46,12 @@ export const CODEX_MONSTERS: readonly MonsterType[] = (() => {
 export const CODEX_WEAPONS: readonly string[] = WEAPONS.map((w) => w.id);
 
 export function emptyCodex(): CodexState {
-  return { v: CODEX_STATE_VERSION, seen: [], kills: {}, relics: [], weapons: [], pages: [], appliedRuns: [], runs: 0 };
+  return { v: CODEX_STATE_VERSION, seen: [], kills: {}, relics: [], weapons: [], pages: [], memories: [], appliedRuns: [], runs: 0 };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const numbers = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : []);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 const isMonsterType = (v: string): v is MonsterType => Object.prototype.hasOwnProperty.call(MONSTER_STATS, v);
 const uniq = <T,>(xs: T[]): T[] => Array.from(new Set(xs));
@@ -67,6 +70,7 @@ export function normalizeCodex(raw: unknown): CodexState {
     relics: uniq(strings(raw.relics).filter(isRelicId)),
     weapons: uniq(strings(raw.weapons).filter((id) => id in WEAPON_BY_ID)),
     pages: uniq(strings(raw.pages).filter(isLorePageId)),
+    memories: uniq(numbers(raw.memories).filter(isMemoryFloor)),
     appliedRuns: strings(raw.appliedRuns).slice(-APPLIED_KEPT),
     runs: num(raw.runs),
   };
@@ -80,15 +84,16 @@ export type CodexReveal = {
   relics: RelicId[];
   weapons: string[];
   pages: string[];
+  memories: number[];
 };
 
 export function revealCount(r: CodexReveal): number {
-  return r.monsters.length + r.relics.length + r.weapons.length + r.pages.length;
+  return r.monsters.length + r.relics.length + r.weapons.length + r.pages.length + r.memories.length;
 }
 
 export type ApplyCodexResult = { state: CodexState; applied: boolean; reveal: CodexReveal };
 
-const emptyReveal = (): CodexReveal => ({ monsters: [], bosses: [], relics: [], weapons: [], pages: [] });
+const emptyReveal = (): CodexReveal => ({ monsters: [], bosses: [], relics: [], weapons: [], pages: [], memories: [] });
 
 /**
  * Seferin sayaçlarını Kodeks'e işle. Takımın gördükleri herkese yazılır. Eski
@@ -121,13 +126,15 @@ export function applyRunToCodex(input: CodexState, run: Pick<RunSummary, 'runId'
   for (const id of uniq(strings(f.weapons).filter((w) => w in WEAPON_BY_ID))) if (!weapons.includes(id)) { weapons.push(id); reveal.weapons.push(id); }
   const pages = input.pages.slice();
   for (const id of uniq(strings(f.lorePages).filter(isLorePageId))) if (!pages.includes(id)) { pages.push(id); reveal.pages.push(id); }
+  const memories = input.memories.slice();
+  for (const n of uniq(numbers(f.memories).filter(isMemoryFloor))) if (!memories.includes(n)) { memories.push(n); reveal.memories.push(n); }
   if (!final) {
     const changed = revealCount(reveal) > 0;
-    return { state: changed ? { ...input, seen, relics, weapons, pages } : input, applied: changed, reveal };
+    return { state: changed ? { ...input, seen, relics, weapons, pages, memories } : input, applied: changed, reveal };
   }
   return {
     state: {
-      ...input, seen, kills, relics, weapons, pages,
+      ...input, seen, kills, relics, weapons, pages, memories,
       appliedRuns: input.appliedRuns.concat(run.runId).slice(-APPLIED_KEPT),
       runs: input.runs + 1,
     },
@@ -136,7 +143,7 @@ export function applyRunToCodex(input: CodexState, run: Pick<RunSummary, 'runId'
   };
 }
 
-export type CodexSection = 'monsters' | 'relics' | 'weapons' | 'pages';
+export type CodexSection = 'monsters' | 'relics' | 'weapons' | 'pages' | 'memories';
 
 export type CodexProgress = Record<CodexSection, { found: number; total: number }> & { pct: number };
 
@@ -145,20 +152,21 @@ export function codexProgress(s: CodexState): CodexProgress {
   const relics = { found: s.relics.length, total: RELIC_IDS.length };
   const weapons = { found: s.weapons.length, total: CODEX_WEAPONS.length };
   const pages = { found: s.pages.length, total: LORE_PAGES.length };
-  const found = monsters.found + relics.found + weapons.found + pages.found;
-  const total = monsters.total + relics.total + weapons.total + pages.total;
-  return { monsters, relics, weapons, pages, pct: total > 0 ? found / total : 0 };
+  const memories = { found: s.memories.length, total: Object.keys(FLOOR_MEMORIES).length };
+  const found = monsters.found + relics.found + weapons.found + pages.found + memories.found;
+  const total = monsters.total + relics.total + weapons.total + pages.total + memories.total;
+  return { monsters, relics, weapons, pages, memories, pct: total > 0 ? found / total : 0 };
 }
 
 export const CODEX_SECTION_LABEL: Record<CodexSection, string> = {
-  monsters: 'Canavarlar', relics: 'Tılsımlar', weapons: 'Silahlar', pages: 'Kayıp Sayfalar',
+  monsters: 'Canavarlar', relics: 'Tılsımlar', weapons: 'Silahlar', pages: 'Kayıp Sayfalar', memories: 'Köz Anıları',
 };
 
 /** Henüz eksik olan ve tamamlanmaya en yakın bölüm (sıradaki hedef önizlemesi). */
 export function nearestCodexSection(s: CodexState): { section: CodexSection; left: number } | null {
   const p = codexProgress(s);
   let best: { section: CodexSection; left: number; ratio: number } | null = null;
-  for (const section of ['monsters', 'relics', 'weapons', 'pages'] as CodexSection[]) {
+  for (const section of ['monsters', 'relics', 'weapons', 'pages', 'memories'] as CodexSection[]) {
     const { found, total } = p[section];
     if (found >= total) continue;
     const ratio = found / total;

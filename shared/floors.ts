@@ -13,6 +13,8 @@
 //                    Yüzey lahitleri (aç: ödül, sayfa ya da uyanan ölü),
 //                    Derinlikler kristalleri (kır: XP, ama tavandan sarkıt düşer),
 //                    Ateşin Kalbi kor bacaları (sırayla püskürür; vurup mühürle).
+//   Köz Anısı      : 1-10. katta birer tane [memory]. Yaklaşınca geçmişten iki kişi közün
+//                    ışığında konuşur (`lore.ts` → `FLOOR_MEMORIES`); oyun durmaz.
 //   Gezgin Ruh     : nadir. Odadan odaya atlar; yakalayan çatlakları görür,
 //                    bir sayfa ve XP alır.
 //   Kat hedefi     : katın başında biri seçilir (hız, kimse düşmesin, kasayı bul,
@@ -125,7 +127,7 @@ export function resolvePathVote(votes: Readonly<Record<string, FloorPathId>>, ho
 
 // ---------- Zemin parçaları ----------
 
-export type FloorPropKind = 'crack' | 'lore' | 'sarcophagus' | 'crystal' | 'vent' | 'wisp';
+export type FloorPropKind = 'crack' | 'lore' | 'sarcophagus' | 'crystal' | 'vent' | 'wisp' | 'memory';
 
 /**
  * Kattaki bir parça. Konum karo merkezi (x+0.5) değil, karonun kendisi değil:
@@ -143,6 +145,9 @@ export type FloorPropState = {
   revealed?: boolean;
   /** Çatlağın oyduğu kasanın yönü: 0 yukarı, 1 sağ, 2 aşağı, 3 sol. */
   dir?: number;
+  /** Köz Anısı (`active`): konuşulan satır (`FLOOR_MEMORIES[kat].lines`) ve közün başındaki oyuncu. */
+  line?: number;
+  by?: string;
 };
 
 export type FloorHazardKind = 'rock' | 'fire';
@@ -189,6 +194,7 @@ export const FLOOR_PROP_INFO: Record<FloorPropKind, { name: string; color: strin
   crystal: { name: 'Kristal', color: '#7fd6ff' },
   vent: { name: 'Kor Bacası', color: '#ff8a3d' },
   wisp: { name: 'Gezgin Ruh', color: '#b9f3ff' },
+  memory: { name: 'Köz Anısı', color: '#ffb35c' },
 };
 
 // ---------- Kat hedefleri ----------
@@ -228,7 +234,7 @@ export type FloorState = {
 
 export type FloorNoteKind =
   | 'secret_near' | 'secret_found' | 'lore' | 'setpiece_enter' | 'setpiece_done' | 'objective'
-  | 'objective_done' | 'objective_failed' | 'wisp' | 'wisp_caught' | 'stairs_open' | 'path' | 'lone_wolf' | 'ambush' | 'whisper' | 'well';
+  | 'objective_done' | 'objective_failed' | 'wisp' | 'wisp_caught' | 'stairs_open' | 'path' | 'lone_wolf' | 'ambush' | 'whisper' | 'well' | 'memory';
 
 export type FloorNotePayload = {
   kind: FloorNoteKind;
@@ -238,7 +244,7 @@ export type FloorNotePayload = {
   text?: string;
   playerId?: string;
   path?: FloorPathId;
-  /** `whisper`: kat (`FLOOR_LORE`) ve satır sırası; metin istemcide `lore.ts`'ten. */
+  /** `whisper`: kat (`FLOOR_LORE`) ve satır sırası; `memory`: kat (`FLOOR_MEMORIES`). Metin istemcide `lore.ts`'ten. */
   floor?: number;
   line?: number;
   /** `well`: dileğin sonucu ('poor' = altın yetmedi) ve bedel. */
@@ -258,6 +264,8 @@ export type PathOfferPayload = {
 export type FloorRunFacts = {
   secretsFound: number;
   lorePages: string[];
+  /** Sonuna dek dinlenen Köz Anıları (kat). */
+  memories: number[];
   setPieces: number;
   objectives: number;
   /** Kanlı Geçit'ten geçilen kat. */
@@ -274,7 +282,7 @@ export type FloorRunFacts = {
 
 export function emptyFloorFacts(): FloorRunFacts {
   return {
-    secretsFound: 0, lorePages: [], setPieces: 0, objectives: 0, bloodFloors: 0, wispsCaught: 0,
+    secretsFound: 0, lorePages: [], memories: [], setPieces: 0, objectives: 0, bloodFloors: 0, wispsCaught: 0,
     seen: [], killsByType: {}, relics: [], weapons: [],
   };
 }
@@ -307,6 +315,24 @@ export const SECRET_TUNING = {
  * varınca sıradaki satır çıkar (başlangıç odası sayılır: ikinci odada ilki, dördüncüde ikincisi; tek kişilik küçük katta 5 oda var).
  */
 export const WHISPER_ROOMS: readonly number[] = [2, 4];
+
+/** [memory] Köz Anısı. Sahne kimse yakında değilken durur, dönünce kaldığı satırdan sürer. */
+export const MEMORY_TUNING = {
+  /** Bu kadar yaklaşınca başlar; dinleyen bu uzaklığı aşınca durur (karo). */
+  startRadius: 2.4,
+  holdRadius: 7.5,
+  /** Bu yarıçapta uyanık canavar varken başlamaz ve ilerlemez. */
+  calmRadius: 9,
+  /** Satırın ekranda kalışı: taban + harf başına (tick). */
+  lineBaseTicks: 30,
+  lineTicksPerChar: 1.1,
+  /** Dinleyen takıma XP (kat × bu); Kayıp Sayfa ile aynı. */
+  xpPerFloor: 6,
+} as const;
+
+export function memoryLineTicks(text: string): number {
+  return Math.round(MEMORY_TUNING.lineBaseTicks + text.length * MEMORY_TUNING.lineTicksPerChar);
+}
 
 export const LORE_TUNING = {
   /** Kasadan başka, katta yerde bir sayfa çıkma şansı. */

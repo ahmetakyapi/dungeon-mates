@@ -56,13 +56,14 @@ function persist(state: CodexState): void {
 const runReveals = new Map<string, CodexReveal>();
 
 function mergeReveal(runId: string, add: CodexReveal): CodexReveal {
-  const cur = runReveals.get(runId) ?? { monsters: [], bosses: [], relics: [], weapons: [], pages: [] };
+  const cur = runReveals.get(runId) ?? { monsters: [], bosses: [], relics: [], weapons: [], pages: [], memories: [] };
   const next: CodexReveal = {
     monsters: cur.monsters.concat(add.monsters.filter((x) => !cur.monsters.includes(x))),
     bosses: cur.bosses.concat(add.bosses.filter((x) => !cur.bosses.includes(x))),
     relics: cur.relics.concat(add.relics.filter((x) => !cur.relics.includes(x))),
     weapons: cur.weapons.concat(add.weapons.filter((x) => !cur.weapons.includes(x))),
     pages: cur.pages.concat(add.pages.filter((x) => !cur.pages.includes(x))),
+    memories: cur.memories.concat(add.memories.filter((x) => !cur.memories.includes(x))),
   };
   runReveals.set(runId, next);
   return next;

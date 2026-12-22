@@ -73,6 +73,12 @@ const SUB_TONE_LOCAL = 'rgba(255,217,160,0.82)';
 const KEY_FACE = '#2a2423';
 const KEY_SHADOW = '#050406';
 const KEY_INK = '#efe8dc';
+/** [memory] Konuşma balonu: CSS px yazı boyları, en geniş satır, koyu levha ve parşömen mürekkep. */
+const SPEECH_PX = 15.5;
+const SPEECH_NAME_PX = 13;
+const SPEECH_MAX_W = 270;
+const SPEECH_PLATE = 'rgba(18,13,12,0.93)';
+const SPEECH_INK = '#f3e9d6';
 const NUMBER_EDGE = '#0b0807';
 const CRIT_SHADOW = 'rgba(28,10,5,0.8)';
 const CHAIN_TONE = '#ffd59a';
@@ -148,9 +154,102 @@ export class WorldText {
     for (let k = 0; k < 8; k++) this.widths.push(new Map());
   }
 
+  // --- [memory] Konuşma balonu: karede en çok bir tane, her yazının üstünde ---
+  private sOn = false;
+  private sx = 0;
+  private sy = 0;
+  private sAlpha = 1;
+  private sName = '';
+  private sText = '';
+  private sColor = '#fff';
+  /** Satırlara bölünmüş son söz; yalnız söz, genişlik ya da yazı boyu değişince yeniden bölünür. */
+  private readonly sLines: string[] = ['', '', '', ''];
+  private sCount = 0;
+  private sKeyText = '';
+  private sKeyPx = 0;
+  private sKeyW = 0;
+  private sWide = 0;
+
+  /** Bu karenin balonu: `(x, y)` konuşanın baş üstü (`push` ile aynı uzayda). */
+  speak(x: number, y: number, name: string, text: string, color: string, alpha: number): void {
+    if (alpha <= 0.01) return;
+    const z = this.zoom;
+    this.sOn = true;
+    this.sx = z === 1 ? x - this.ox : this.zcx + (x - this.ox - this.zcx) * z;
+    this.sy = z === 1 ? y - this.oy : this.zcy + (y - this.oy - this.zcy) * z;
+    this.sName = name;
+    this.sText = text;
+    this.sColor = color;
+    this.sAlpha = alpha;
+  }
+
+  private wrapSpeech(ctx: CanvasRenderingContext2D, px: number, maxW: number): void {
+    if (this.sKeyText === this.sText && this.sKeyPx === px && this.sKeyW === maxW) return;
+    this.sKeyText = this.sText; this.sKeyPx = px; this.sKeyW = maxW;
+    this.sCount = 0;
+    this.sWide = 0;
+    let cur = '';
+    for (const word of this.sText.split(' ')) {
+      const next = cur === '' ? word : `${cur} ${word}`;
+      if (cur !== '' && this.sCount < this.sLines.length - 1 && ctx.measureText(next).width > maxW) {
+        this.sLines[this.sCount++] = cur;
+        cur = word;
+      } else cur = next;
+    }
+    this.sLines[this.sCount++] = cur;
+    for (let i = 0; i < this.sCount; i++) this.sWide = Math.max(this.sWide, ctx.measureText(this.sLines[i]).width);
+  }
+
+  private drawSpeech(ctx: CanvasRenderingContext2D, kx: number, ky: number, dpr: number): void {
+    const viewW = ctx.canvas.width;
+    const margin = Math.round(10 * dpr);
+    const px = Math.round(SPEECH_PX * dpr);
+    const namePx = Math.round(SPEECH_NAME_PX * dpr);
+    const pad = Math.round(10 * dpr);
+    ctx.font = this.font(TextKind.Prompt, px);
+    this.wrapSpeech(ctx, px, Math.min(SPEECH_MAX_W * dpr, viewW - (margin + pad) * 2));
+    ctx.font = this.font(TextKind.Prompt, namePx);
+    const w = Math.ceil(Math.max(this.sWide, ctx.measureText(this.sName).width)) + pad * 2;
+    const lh = Math.round(px * 1.32);
+    const h = pad * 1.7 + namePx * 1.25 + lh * this.sCount;
+    const tip = Math.round(7 * dpr);
+    const ax = this.sx * kx;
+    const l = Math.round(Math.max(margin, Math.min(viewW - margin - w, ax - w / 2)));
+    let t = Math.round(this.sy * ky - tip - h);
+    // Üst HUD sütunlarının altında kalır (hudBand CSS px; tuval görünümü doldurur).
+    let top = margin;
+    for (let i = 0; i < 4; i++) {
+      const c = i === 0 ? hudBand.tl : i === 1 ? hudBand.tc : i === 2 ? hudBand.tr : hudBand.card;
+      if (c.bottom > 0 && l < c.right * dpr && l + w > c.left * dpr) top = Math.max(top, c.bottom * dpr + margin * 0.6);
+    }
+    if (t < top) t = Math.round(top);
+    ctx.globalAlpha = this.sAlpha;
+    ctx.fillStyle = SPEECH_PLATE;
+    roundRect(ctx, l, t, w, h, Math.round(10 * dpr));
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, Math.round(dpr));
+    ctx.strokeStyle = PLATE_EDGE;
+    ctx.stroke();
+    const tx = Math.max(l + tip * 2.2, Math.min(l + w - tip * 2.2, ax));
+    ctx.fillStyle = SPEECH_PLATE;
+    ctx.beginPath();
+    ctx.moveTo(tx - tip, t + h);
+    ctx.lineTo(tx + tip, t + h);
+    ctx.lineTo(tx, t + h + tip);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = this.sColor;
+    ctx.fillText(this.sName, l + pad, t + pad * 0.85 + namePx * 0.6);
+    ctx.font = this.font(TextKind.Prompt, px);
+    ctx.fillStyle = SPEECH_INK;
+    const y0 = t + pad * 0.85 + namePx * 1.25 + lh * 0.52;
+    for (let i = 0; i < this.sCount; i++) ctx.fillText(this.sLines[i], l + pad, Math.round(y0 + i * lh));
+  }
+
   /** Called at the start of every frame. */
   begin(zoom: number, cx: number, cy: number, ox = 0, oy = 0): void {
     this.n = 0;
+    this.sOn = false;
     this.guardOn = false;
     this.zoom = zoom;
     this.zcx = cx;
@@ -249,6 +348,7 @@ export class WorldText {
       document.fonts.ready.then(() => {
         this.fonts.clear();
         for (let k = 0; k < this.widths.length; k++) this.widths[k].clear();
+        this.sKeyText = '';
       }).catch(() => undefined);
     }
   }
@@ -294,7 +394,7 @@ export class WorldText {
    */
   flush(ctx: CanvasRenderingContext2D, kx: number, ky: number, dpr: number): void {
     const n = this.n;
-    if (n === 0) return;
+    if (n === 0 && !this.sOn) return;
     this.readFamilies();
     this.curFont = '';
     const kt = Math.sqrt(kx * ky);
@@ -391,6 +491,7 @@ export class WorldText {
         }
       }
     }
+    if (this.sOn) this.drawSpeech(ctx, kx, ky, dpr);
     ctx.restore();
     this.curFont = '';
   }

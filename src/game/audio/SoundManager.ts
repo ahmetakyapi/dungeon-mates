@@ -82,7 +82,7 @@ const DUCK_DEPTH: Record<string, number> = {
 const MAX_SAME_DEFAULT = 3;
 const MAX_SAME: Record<string, number> = {
   hit: 4, monsterHurt: 3, killConfirm: 2, houndLeap: 2, brood: 2, crystalRing: 2, dangerImpact: 3,
-  orbSpawn: 1, orbExpire: 1, orbTaken: 1, emberPulse: 2, telegraph: 3, telegraphHeavy: 1, fuseTick: 2,
+  orbSpawn: 1, orbExpire: 1, memoryRise: 1, memoryLine: 1, orbTaken: 1, emberPulse: 2, telegraph: 3, telegraphHeavy: 1, fuseTick: 2,
 };
 const DUCK_DEPTH_DEFAULT = 0.1;
 /** Seconds for the score to come back up after a duck. */
@@ -1460,6 +1460,8 @@ export class SoundManager {
       case 'orbSpawn': this.playOrbSpawn(x, y); break;
       case 'orbTaken': this.playOrbTaken(x, y); break;
       case 'orbExpire': this.playOrbExpire(x, y); break;
+      case 'memoryRise': this.playMemoryRise(x, y); break;
+      case 'memoryLine': this.playMemoryLine(c.a, x, y); break;
       case 'bossExhaust': this.playBossExhaust(x, y); break;
       case 'poiseBreak': this.playPoiseBreak(x, y); break;
       case 'phaseCard': this.playPhaseCard(c.a === 1); break;
@@ -1707,6 +1709,24 @@ export class SoundManager {
     const { k, out, t } = v;
     fm(k, out, t, 1200, 2, 1.2, 0.25, 0.04);
     this.done(v, tone(k, out, t, 'sine', 1200, 380, 0.3, 0.05));
+  }
+
+  /** [memory] Köz Anısı uyanır: harlanan soluk, ardından uzak iki çan. */
+  playMemoryRise(x?: number, y?: number): void {
+    const v = this.begin('memoryRise', 800, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    noiseSwell(k, out, t, 1.1, 0.05, 'bandpass', 380, 1500);
+    playInstrument(k, 'bell', out, t + 0.35, this.keyNote(0, 0), 1.1, 0.3);
+    this.done(v, playInstrument(k, 'bell', out, t + 0.62, this.keyNote(4, 0), 1.3, 0.24));
+  }
+
+  /** [memory] Sıradaki söz: tek yumuşak tını, konuşan değiştikçe iki perde arasında. */
+  playMemoryLine(line: number, x?: number, y?: number): void {
+    const v = this.begin('memoryLine', 400, { x, y, variation: 0 });
+    if (!v) return;
+    const { k, out, t } = v;
+    this.done(v, playInstrument(k, 'bell', out, t, this.keyNote(line % 2 === 0 ? 2 : 4, 0), 0.5, 0.16));
   }
 
   /** Boss yoruldu: inen soluk + alçak gövde — "şimdi vur". */

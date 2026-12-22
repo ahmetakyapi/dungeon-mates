@@ -107,7 +107,16 @@ bir insan katta `WHISPER_ROOMS` (2, 4) ayrı odaya girince not `whisper` {floor,
 dükkânda **yol seçimi** (Kervan Yolu, Kanlı Geçit, Fısıltı Patikası; `player:pick_path`, oy, eşitlikte oda sahibi).
 Botsuz solo **Yalnız Kurt** (`LONE_WOLF`), rütbe ödülü **Başlangıç Lütfu** (`MetaBonusPayload.startBoon`).
 Durum `GameState.floor`, duyuru `game:floor_note`, teklif `game:path_offer`; sayaçlar `RunPartyFacts.floors`.
-Seeded modlarda yerleşim tohumdan. İstemci `renderer/FloorFx.ts`, `hud/FloorNotes.tsx` (çip, sayfa kartı,
+Seeded modlarda yerleşim tohumdan.
+
+**Köz Anıları** (`[memory]`, 22 Ara 2026, sahibi: "Ara hikâye anları ekle"): keşif katmanı olan modlarda 1-10. katın her birinde, sıradan bir
+odada tek bir köz (`FloorPropState.kind: 'memory'`). Oda temizken bir insan `MEMORY_TUNING.startRadius`'a girince sahne başlar: iki kişi közün
+yanında belirir, sözler `line` ile sunucudan ilerler (`memoryLineTicks`, ~18 sn), son söz közün başındaki oyuncunun (`by`). Dinleyen `holdRadius`'u
+aşınca ya da yakında uyanık canavar varken bekler, kaldığı satırdan sürer; oyun hiç durmaz. Bitince not `memory`, takıma Kayıp Sayfa kadar XP,
+`FloorRunFacts.memories` → Keşif Defteri "Köz Anıları". Metin `lore.ts` → `FLOOR_MEMORIES`; çizim `renderer/MemoryFx.ts` (figürler
+`public/art/cinema/` boyamalarından tek renge pişer, yüzü seçilmeyenler gölge), balon `WorldText.speak` (karede en çok bir, üst HUD sütunlarının
+altında kalır), ses ipuçları `memoryRise` / `memoryLine`. Hemen denemek: `DM_MEMORY=1` ya da `npm run tour -- --scenes memory` (`TOUR_FLOOR=n`).
+ İstemci `renderer/FloorFx.ts`, `hud/FloorNotes.tsx` (çip, sayfa kartı,
 bağlam ipucu `lib/hints.ts`, bir kez), `floors/PathChoice.tsx`, minimap ikonları; stiller `styles/floor-ui.css`.
 Değişiklikten sonra `npm run check:floors` ve `check:maps`.
 

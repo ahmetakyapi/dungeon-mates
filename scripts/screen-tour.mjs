@@ -85,6 +85,11 @@ async function walk(page, goal, ms = 45000) {
         if (!m.length) return null;
         goalHit = (x, y) => m.some((o) => Math.abs(at(o.x) - x) < 2 && Math.abs(at(o.y) - y) < 2);
       }
+      if (kind === 'memory') {
+        const e = s.floor?.props.find((o) => o.kind === 'memory');
+        if (!e || Math.hypot(e.x - me.x, e.y - me.y) < 2.2) return null;
+        goalHit = (x, y) => at(e.x) === x && at(e.y) === y;
+      }
       const ok = (x, y) => T[y]?.[x] && !/wall|void|lava|locked|sealed/.test(T[y][x]);
       const W = T[0].length, prev = new Map([[sy * W + sx, -1]]), q = [[sx, sy]];
       let found = null;
@@ -139,6 +144,18 @@ const SCENES = {
   fire: game('mode=solo&bots=3', { DM_GOD: '1', DM_LEVEL: '16', DM_START_FLOOR: '9', DM_SPAWN: FIGHT }, fightSteps),
   boss: game('mode=solo&bots=1', { DM_GOD: '1', DM_LEVEL: '10', DM_START_FLOOR: '3', DM_BOSS_ROOM: '1' }, async (p, shot) => {
     await hold(p, 'KeyW', 900); await shot('1'); await sleep(3500); await shot('2'); await sleep(5000); await shot('3'); await hold(p, 'Space', 1500); await shot('4');
+  }),
+  // Köz Anısı: figürler, balon (iki taraf ve kahraman), biten köz. Başka kat: TOUR_FLOOR=9.
+  memory: game('mode=solo', { DM_MEMORY: '1', DM_START_FLOOR: process.env.TOUR_FLOOR ?? '5' }, async (p, shot) => {
+    const line = () => p.evaluate(() => window.__dmFeed?.state?.floor?.props.find((o) => o.kind === 'memory'));
+    await sleep(8500); await shot('koz'); await walk(p, 'memory', 6000);
+    for (let seen = -1, i = 0; i < 160; i++) {
+      const m = await line();
+      if (!m || m.status === 'done') break;
+      if (m.line !== undefined && m.line !== seen) { seen = m.line; await sleep(900); await shot(`satir${seen}`); }
+      await sleep(200);
+    }
+    await sleep(1200); await shot('bitti');
   }),
   king: game('mode=solo&bots=3', { DM_GOD: '1', DM_LEVEL: '20', DM_START_FLOOR: '10', DM_SPAWN: 'boss_demon@0.5' }, fightSteps),
   picks: { query: 'mode=solo', env: { DM_BUILD_OFFER: 'treasure', DM_LEVEL: '5' }, run: async (p, shot) => {

@@ -364,7 +364,14 @@ console.log('\nGameplay cues');
   me.ghost = false; me.alive = true;
   n = w.update(st, 'p1', 3800);
   check('ghost return chime, flagged as mine', w.cues.slice(0, n).some((c) => c.id === 'ghostReturn' && c.a === 1));
-  check('every cue id has a sound method', CUE_IDS.length === 27);
+  check('every cue id has a sound method', CUE_IDS.length === 29);
+  st.floor = { props: [{ id: 7, kind: 'memory', x: 3, y: 3, status: 'idle' }], hazards: [] };
+  w.update(st, 'p1', 3900);
+  const coal = st.floor.props[0];
+  coal.status = 'active'; coal.line = 0;
+  check('[memory] köz uyanınca bir kez ses', ids(w, w.update(st, 'p1', 3950)).includes('memoryRise') && w.update(st, 'p1', 4000) === 0);
+  coal.line = 1;
+  check('[memory] yeni satırda bir kez tını', ids(w, w.update(st, 'p1', 4050)).join() === 'memoryLine' && w.update(st, 'p1', 4100) === 0);
 }
 
 // ===========================================================================
@@ -523,7 +530,7 @@ const byKind = (k: string) => created.filter((n) => n.kind === k);
     ['appear', () => sm.playAppear(false, -2, 2)], ['appearBurrow', () => sm.playAppear(true, -2, 2)],
     ['crystalRing', () => sm.playCrystalRing(3, 0)], ['brandMark', () => sm.playBrandMark(true)], ['brandLock', () => sm.playBrandLock(false, 2, 0)],
     ['emberPulse', () => sm.playEmberPulse(1, 0)], ['orbSpawn', () => sm.playOrbSpawn(1, 1)], ['orbTaken', () => sm.playOrbTaken(1, 1)],
-    ['orbExpire', () => sm.playOrbExpire(1, 1)], ['bossExhaust', () => sm.playBossExhaust(0, 3)], ['poiseBreak', () => sm.playPoiseBreak(0, 3)],
+    ['orbExpire', () => sm.playOrbExpire(1, 1)], ['memoryRise', () => sm.playMemoryRise(1, 1)], ['memoryLine', () => sm.playMemoryLine(1, 1, 1)], ['bossExhaust', () => sm.playBossExhaust(0, 3)], ['poiseBreak', () => sm.playPoiseBreak(0, 3)],
     ['phaseCard', () => sm.playPhaseCard(true)], ['ghostReturn', () => sm.playGhostReturn(true)], ['reviveTick', () => sm.playReviveTick(2, 1, 0)],
     ['reviveDone', () => sm.playReviveDone(false, 1, 0)], ['killConfirm', () => sm.playKillConfirm(true, 1, 0)],
     ['fuseTick', () => sm.playFuseTick(0.2, 2, 0)], ['fuseTickLate', () => sm.playFuseTick(1, -2, 0)],

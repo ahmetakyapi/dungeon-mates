@@ -213,6 +213,15 @@ Puanlar: Performans 8 → 8,5 (ölçülen kazanç; gerçek telefonda denenmedi),
 Puanlar: Vuruş hissi 8 → 8,5, Zorluk/bosslar 8 → 8,5, Performans 8,5 → 9 (duraklatma ve boss girişinde yeniden kurulum yok), Kararlılık 9;
 diğerleri değişmedi. Gerçek cihaz, gerçek kol ve insan oyuncu bekleniyor.
 
+## Dalga 28 (22 Ara 2026) — perde içi ara hikâye anları
+
+- [x] **Köz Anıları** `[memory]`: 1-10. katın her birinde geçmişten kısa bir sahne (iki kişi, son söz kahramanın), oyunu durdurmadan; Keşif
+      Defteri'nde yeni bölüm, haritada simge, ses ipuçları, ekran okuyucu satırı. Ayrıntı `rules/world.md`, denetim `check:floors`, `check:audio`.
+- [x] Arin her kattan sonra başka bir şey söylüyor (eskiden perde başına tek söz).
+- [ ] Sahne sırasında gerçek oyuncunun durup dinleyip dinlemediği ve hızı (~18 sn) insanla denenmedi.
+
+Puanlar: İçerik/hikâye 8,5 → 9; diğerleri değişmedi.
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz

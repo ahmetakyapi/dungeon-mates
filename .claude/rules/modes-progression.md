@@ -54,7 +54,7 @@ Durum `GameState.horde` / `.rush` / `.curses`, sonuç `RunSummary.modeResult`. �
 **Sefer istatistikleri ve ödüller** `shared/run-stats.ts` (`game:run_summary`).
 
 **Keşif Defteri** (kod adı Kodeks: dosya ve tanımlayıcılar `codex`; oyuncuya görünen ad her yerde "Keşif Defteri", "Kodeks" yazılmaz) (`shared/codex.ts` saf, kayıt `src/lib/codex-store.ts`, anahtar `dungeon-mates-codex-v1`): görülen /
-öldürülen canavarlar (boss anlatısı ilk zaferde açılır), tılsımlar, silahlar, Kayıp Sayfalar. Yalnız sunucu
+öldürülen canavarlar (boss anlatısı ilk zaferde açılır), tılsımlar, silahlar, Kayıp Sayfalar, Köz Anıları. Yalnız sunucu
 sayaçlarından (`run_progress` kümeleri birleştirir, `run_summary` bir kez işlenir, `runId`). Panel
 `game/codex/CodexPanel`; düğmesi `CodexButton` (lobi, oyun sonu), landing'de `landing/HeroMenu` açar. Oyun sonu "Bir Sefer Daha"
 (`floors/RunHooks.tsx`): Keşif Defterine yeni girenler, kıl payı, sıradaki rütbe ödülü. Nişanlar (kozmetik kancası):

@@ -2,7 +2,7 @@
 // Dungeon Mates — FloorDirector
 //
 // Kat keşfi ve tempo (shared/floors.ts): gizli kasalar, Kayıp Sayfalar, perde
-// odaları (lahit / kristal / kor bacası), Gezgin Ruh, kat hedefi, kat arası yol
+// odaları (lahit / kristal / kor bacası), Köz Anıları [memory], Gezgin Ruh, kat hedefi, kat arası yol
 // oylaması, yol rüzgârı, Yalnız Kurt; ayrıca Kodeks'in sefer sayaçları.
 //
 // GameRoom'a kancalar: reset, onRunStart, onFloorGenerated, update,
@@ -26,7 +26,7 @@ import {
   FLOOR_PATHS, FLOOR_PATH_ORDER, SET_PIECES, SET_PIECE_BY_ACT, SECRET_TUNING, LORE_TUNING, SET_PIECE_TUNING,
   WISP_ROAM, OBJECTIVE_TUNING, TRAVEL_HASTE, LONE_WOLF, STEADY_FLOOR_HEAL_MULT, FLOOR_OBJECTIVES,
   pathsAllowed, resolvePathVote, isFloorPathId, emptyFloorFacts, lorePagesForFloor, actForFloor, LORE_PAGES,
-  FLOOR_LORE, WHISPER_ROOMS, MONSTER_POOL_BY_FLOOR, composePack, themeFloorOf, isBossMonster, decodeRelics, createRng, hashSeed,
+  FLOOR_LORE, FLOOR_MEMORIES, MEMORY_TUNING, memoryLineTicks, WHISPER_ROOMS, MONSTER_POOL_BY_FLOOR, composePack, themeFloorOf, isBossMonster, decodeRelics, createRng, hashSeed,
   TILE_INTERACT_RADIUS, footNearTile, footTileX, footTileY,
 } from '../shared/types';
 import { placeVaults, type SecretVault } from './dungeon/SecretRooms';
@@ -75,6 +75,8 @@ type PropRun = FloorPropState & {
   nextHop?: number;
   /** "Rüzgâr sesi" ipucu bu çatlak için verildi mi. */
   hinted?: boolean;
+  /** Köz Anısı: süren satırın kalan tick'i. */
+  lineLeft?: number;
 };
 
 type HazardRun = FloorHazardState & { damage: number };
@@ -114,10 +116,14 @@ export class FloorDirector {
   /** DM_PATH=<yol>: geliştirme yardımcısı, oylama yoksa her katın yolu (üretimde yok sayılır). */
   private readonly devPath: FloorPathId | undefined;
 
+  /** DM_MEMORY=1: katın Köz Anısı başlangıç odasında, birkaç adım yukarıda (üretimde yok sayılır). */
+  private readonly devMemory: boolean;
+
   constructor(host: FloorHost) {
     this.host = host;
     const dp = process.env.DM_PATH;
     this.devPath = process.env.NODE_ENV !== 'production' && isFloorPathId(dp) ? dp : undefined;
+    this.devMemory = process.env.NODE_ENV !== 'production' && process.env.DM_MEMORY === '1';
   }
 
   // ---------- Sefer ----------
@@ -263,8 +269,21 @@ export class FloorDirector {
     // Gezgin Ruh.
     if (def?.guaranteedWisp || loreRng() < WISP_ROAM.chance) this.wispAt = this.host.getTick() + WISP_ROAM.delayTicks;
 
+    // Köz Anısı.
+    if (FLOOR_MEMORIES[floor]) this.placeMemory(this.rngFor(floor, 'memory'));
+
     // Kat hedefi.
     if (floor >= OBJECTIVE_TUNING.minFloor) this.rollObjective(loreRng, blockedObjectives);
+  }
+
+  /** [memory] Katın közü: yol üstündeki sıradan bir odada, ortanın biraz üstünde (kişiler iki yanında belirir). */
+  private placeMemory(rng: () => number): void {
+    const room = (this.devMemory ? this.host.getRooms().find((r) => r.isStartRoom) : undefined)
+      ?? this.pickRoom(rng, (r) => r.category === 'normal' && r.width >= 7)
+      ?? this.pickRoom(rng, (r) => r.category === 'normal' || r.category === 'treasure' || r.category === 'trap');
+    if (!room) return;
+    const pos = this.host.safePoint(room, { x: room.centerX + 0.5, y: room.centerY - (this.devMemory ? 3 : 0.5) });
+    this.addProp('memory', pos.x, pos.y, {});
   }
 
   private placeSetPiece(floor: number, rng: () => number): void {
@@ -364,6 +383,7 @@ export class FloorDirector {
     this.tickSetPiece(tick);
     this.tickHazards(tick);
     this.tickWisp(tick);
+    this.tickMemory();
     this.tickObjective(tick);
     this.checkStairs();
   }
@@ -715,6 +735,73 @@ export class FloorDirector {
     this.host.emit({ kind: 'lore', pageId, playerId: by?.state.id });
   }
 
+  /** Köze en yakın, `radius` içindeki ayakta insan. */
+  private listenerNear(x: number, y: number, radius: number): Player | null {
+    let best: Player | null = null;
+    let bestD = radius * radius;
+    for (const p of this.host.players.values()) {
+      if (!p.state.alive || p.state.isBot) continue;
+      const dx = p.state.position.x - x;
+      const dy = p.state.position.y - y;
+      const d = dx * dx + dy * dy;
+      if (d <= bestD) { bestD = d; best = p; }
+    }
+    return best;
+  }
+
+  private awakeNear(x: number, y: number, radius: number): boolean {
+    const r2 = radius * radius;
+    for (const m of this.host.monsters.values()) {
+      if (!m.state.alive || !m.state.targetPlayerId) continue;
+      const dx = m.state.position.x - x;
+      const dy = m.state.position.y - y;
+      if (dx * dx + dy * dy < r2) return true;
+    }
+    return false;
+  }
+
+  /** [memory] Yaklaşınca başlar, satır satır ilerler; dinleyen uzaklaşınca ya da dövüş çıkınca bekler. */
+  private tickMemory(): void {
+    for (const m of this.props) {
+      if (m.kind !== 'memory' || m.status === 'done') continue;
+      const floor = this.host.getFloor();
+      const def = FLOOR_MEMORIES[floor];
+      if (!def) return;
+      const idle = m.status === 'idle';
+      const near = this.listenerNear(m.x, m.y, idle ? MEMORY_TUNING.startRadius : MEMORY_TUNING.holdRadius);
+      if (!near) return;
+      if (idle) {
+        const room = this.host.roomAt({ x: m.x, y: m.y });
+        if (room && !room.cleared && !room.isStartRoom) return;
+      }
+      if (this.awakeNear(m.x, m.y, MEMORY_TUNING.calmRadius)) return;
+      if (idle) {
+        m.status = 'active';
+        m.line = 0;
+        m.by = near.state.id;
+        m.lineLeft = memoryLineTicks(def.lines[0].text);
+        return;
+      }
+      m.lineLeft = (m.lineLeft ?? 0) - 1;
+      if (m.lineLeft > 0) return;
+      const next = (m.line ?? 0) + 1;
+      if (next < def.lines.length) {
+        m.line = next;
+        m.by = near.state.id;
+        m.lineLeft = memoryLineTicks(def.lines[next].text);
+        return;
+      }
+      m.status = 'done';
+      m.line = undefined;
+      m.by = undefined;
+      this.facts.memories.push(floor);
+      const xp = MEMORY_TUNING.xpPerFloor * themeFloorOf(floor);
+      for (const p of this.host.players.values()) if (p.state.alive) this.host.giveXp(p, xp);
+      this.host.emit({ kind: 'memory', floor });
+      return;
+    }
+  }
+
   private tickWisp(tick: number): void {
     if (this.wispAt >= 0 && tick >= this.wispAt) {
       this.wispAt = -1;
@@ -856,7 +943,7 @@ export class FloorDirector {
       if (p.status === 'done' && (p.kind === 'lore' || p.kind === 'wisp')) continue;
       props.push({
         id: p.id, kind: p.kind, x: p.x, y: p.y, status: p.status,
-        hp: p.hp, maxHp: p.maxHp, revealed: p.revealed || undefined, dir: p.dir,
+        hp: p.hp, maxHp: p.maxHp, revealed: p.revealed || undefined, dir: p.dir, line: p.line, by: p.by,
       });
     }
     const hazards = this._stateHazards;
@@ -887,6 +974,7 @@ export class FloorDirector {
       floors: {
         ...this.facts,
         lorePages: this.facts.lorePages.slice(),
+        memories: this.facts.memories.slice(),
         seen: Array.from(this.seen),
         killsByType: { ...this.facts.killsByType },
         relics: Array.from(this.relicsSeen),

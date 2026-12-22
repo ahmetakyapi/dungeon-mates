@@ -18,7 +18,7 @@ import {
   RANK_REWARDS, START_BOON_RANK, applyRunToCodex, codexProgress, createRng, emptyChallengeState, emptyCodex,
   emptyFloorFacts, floorStatsAfterRun, isMarkId, lorePagesForFloor, nearestCodexSection, nextRankReward,
   normalizeCodex, objectivesBlockedBy, pathsAllowed, rankLevelForXp, resolvePathVote, startBoonUnlocked, totalXpForRankLevel,
-  interactVerb, unlockedMarks, type GameState, type DungeonRoom, type FloorNotePayload, type FloorRunFacts, type LayoutId, type MetaBonusPayload,
+  interactVerb, memoryLineTicks, unlockedMarks, type GameState, type DungeonRoom, type FloorNotePayload, type FloorRunFacts, type LayoutId, type MetaBonusPayload,
   type PathOfferPayload, type PlayerClass, type RunSummary, type TileType,
 } from '../shared/types';
 
@@ -383,6 +383,60 @@ section('Kat fısıltıları');
   const ws = notes().filter((n) => n.kind === 'whisper').slice(before);
   check('odalar keşfedildikçe iki fısıltı, sırayla, bir kez', ws.length === 2 && ws[0].line === 0 && ws[1].line === 1 && ws[0].floor === room['currentFloor'],
     ws.map((n) => `${n.floor}:${n.line}`).join(' '));
+  room.destroy();
+}
+
+// ---------------------------------------------------------------------------
+section('Köz Anıları [memory]');
+{
+  let shape = true;
+  const bad: string[] = [];
+  for (let f = 1; f <= STORY_FLOORS; f++) {
+    const m = LORE.FLOOR_MEMORIES[f];
+    if (!m) { shape = false; bad.push(`${f}: yok`); continue; }
+    const said = new Set(m.lines.map((l) => l.who));
+    if (m.cast[0] === m.cast[1] || !m.cast.every((c) => said.has(c)) || m.lines.some((l) => l.who !== 'hero' && !m.cast.includes(l.who))) { shape = false; bad.push(`${f}: kadro`); }
+    if (m.lines[m.lines.length - 1].who !== 'hero' || m.lines.filter((l) => l.who === 'hero').length !== 1) { shape = false; bad.push(`${f}: son söz`); }
+    for (const l of m.lines) if (l.text.length > 80 || l.text.includes('**') || l.text.includes('!')) { shape = false; bad.push(`${f}: "${l.text}"`); }
+  }
+  check('her hikâye katında bir anı: iki kişi konuşur, son söz kahramanın, satır en çok 80 harf', shape, bad.join(' · '));
+  check('anı figürlerinin görselleri yerinde', Object.values(LORE.MEMORY_CAST).every((c) => existsSync(join('public/art/cinema', `ch_${c.art}.webp`))));
+  check('tüccarın her hikâye katı için ayrı sözü var', new Set(Array.from({ length: STORY_FLOORS }, (_, i) => LORE.merchantLine(i + 1))).size === STORY_FLOORS
+    && LORE.merchantLine(STORY_FLOORS + 1) === LORE.MERCHANT_ENDLESS_LINE);
+
+  const room = startRun([['a', 'warrior'], ['b', 'mage']]);
+  const memory = () => floorsOf(room).state()?.props.find((p) => p.kind === 'memory');
+  const put = (id: string, x: number, y: number): void => { const s = playersOf(room).get(id)!.state; s.position.x = x; s.position.y = y; };
+  const start = (room['rooms'] as DungeonRoom[]).find((r) => r.isStartRoom)!;
+  const m0 = memory()!;
+  check('katta bir köz var, başlangıç odasında değil', !!m0 && m0.status === 'idle'
+    && !(m0.x >= start.x && m0.x < start.x + start.width && m0.y >= start.y && m0.y < start.y + start.height));
+  const home = (room['rooms'] as DungeonRoom[]).find((r) => m0.x >= r.x && m0.x < r.x + r.width && m0.y >= r.y && m0.y < r.y + r.height)!;
+  for (const m of monstersOf(room).values()) m.state.alive = false;
+  home.cleared = false;
+  put('a', m0.x, m0.y + 1); put('b', start.centerX, start.centerY);
+  floorsOf(room)['tickMemory']();
+  check('oda temizlenmeden başlamaz', memory()?.status === 'idle');
+  home.cleared = true;
+  floorsOf(room)['tickMemory']();
+  check('temiz odada yaklaşınca başlar, ilk satır', memory()?.status === 'active' && memory()?.line === 0 && memory()?.by === 'a');
+  const run = (n: number): void => { for (let i = 0; i < n; i++) floorsOf(room)['tickMemory'](); };
+  const lines = LORE.FLOOR_MEMORIES[1].lines;
+  const total = lines.reduce((s, l) => s + memoryLineTicks(l.text), 0);
+  put('a', start.centerX, start.centerY);
+  run(total * 2);
+  check('dinleyen uzaklaşınca bekler', memory()?.status === 'active' && memory()?.line === 0);
+  put('b', m0.x, m0.y + 1);
+  const seen = new Set<number>();
+  let guard = 0;
+  while (memory()?.status === 'active' && guard++ < total * 2) { run(1); const l = memory()?.line; if (l !== undefined) seen.add(l); }
+  check('dönen (başka) oyuncuyla kaldığı yerden sırayla biter', memory()?.status === 'done' && seen.size === lines.length, `satır ${seen.size}/${lines.length}`);
+  check('sahne 12-30 saniye', total / 20 >= 12 && total / 20 <= 30, `${(total / 20).toFixed(1)} sn`);
+  check('bitince deftere yazılır, bir kez duyurulur', factsOf(room).memories.join() === '1' && notes().filter((n) => n.kind === 'memory').length === 1);
+  run(40);
+  check('biten anı yeniden başlamaz', memory()?.status === 'done' && factsOf(room).memories.length === 1);
+  const cx = applyRunToCodex(emptyCodex(), { runId: 'mem', party: { floors: { ...emptyFloorFacts(), memories: [1, 1, 99] } } } as Pick<RunSummary, 'runId' | 'party'>, true);
+  check('Keşif Defteri geçerli katı bir kez alır; eski kayıt boş listeyle açılır', cx.state.memories.join() === '1' && normalizeCodex({ v: 1, pages: ['y_surgu'] }).memories.length === 0);
   room.destroy();
 }
 
