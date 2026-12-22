@@ -455,6 +455,14 @@ if (process.argv[1]?.includes('bossfight-sim')) {
       check(`${s.floor}. kat: tek kişi Normal silinme ≤ 1/8`, s.wipes <= s.runs * SOLO_WIPE_MAX, `${s.wipes}/${s.runs}`);
       check(`${s.floor}. kat: tek kişi Normal ${final ? 'final' : 'boss'} süresi ${lo}-${hi} sn`, s.medianSec >= lo && s.medianSec <= hi, `${s.medianSec.toFixed(0)} sn`);
     }
+    // [solo-rise] (22 Ara 2026) Eğri finale doğru yükselir: 8-10. kat, 2-4. kattan kolay olamaz (kat başına yayılım büyük,
+    // üçer katın ortalaması tohumdan tohuma oynamıyor).
+    const meanOf = (lo: number, hi: number): number => {
+      const g = moving.filter((m) => m.floor >= lo && m.floor <= hi);
+      return g.length === hi - lo + 1 ? g.reduce((a, m) => a + m.meanLoss, 0) / g.length : NaN;
+    };
+    const early = meanOf(2, 4); const late3 = meanOf(8, 10);
+    if (early === early && late3 === late3) check("tek kişi can kaybı finale doğru artar: 8-10. kat ortalaması ≥ 2-4. katın 1,1 katı", late3 >= early * 1.1, `%${(late3 * 100).toFixed(0)} / %${(early * 100).toFixed(0)}`);
     // Yerinde duran tek kişi: hâlâ cezalanır.
     // 16 koşu / kat: 6-10. kat oranı ~%70-80, 6 koşuda (30 dövüş) %65 sınırı tohuma göre düşüyordu (19/30).
     const stillRuns = Number(process.env.FIGHT_STILL_RUNS ?? 16);

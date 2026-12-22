@@ -39,7 +39,7 @@ Bantlar tasarım kararıdır — geçmeyen bandı gevşetme, sayıyı ayarla; ba
 herkes bir `BotController`'la oynar). Bağlayıcı: 4 kişi Normal ara boss + Bekçi 60-110 sn, final 120-180 sn; 4 kişinin süresi 1-2
 kişinin ±%35'i; 2. kat Bekçi'si koşuların çoğunda takımı silmez; takım baskısı: 4 kişi hikâye boss'unda (3. kattan) ortalama
 can kaybı ≥ %30 (`FIGHT_PRESSURE_FLOORS`), 3. kattan her 4 kişilik dövüşte ≤ %100 (final ≤ %150). Tek kişi taraması (bot yok, 2-10. kat × 32 koşu): silinme kat
-başına ≤ 1/8 (≤ 4/32; bir katı birkaç `FIGHT_SEED` ile dene, ör. 20261206, 7, 11), süre 40-110 sn (final 90-180); yerinde duran tek kişi 2-5. katta koşuların ≥ %35'inde, 6-10. katta ≥ %65'inde silinir (16 koşu / kat)
+başına ≤ 1/8 (≤ 4/32; bir katı birkaç `FIGHT_SEED` ile dene, ör. 20261206, 7, 11), süre 40-110 sn (final 90-180); tek kişi ortalama can kaybı 8-10. katta 2-4. katın ≥ 1,1 katı (`[solo-rise]`); yerinde duran tek kişi 2-5. katta koşuların ≥ %35'inde, 6-10. katta ≥ %65'inde silinir (16 koşu / kat)
 ve ≥ 2,5× can kaybeder; boss'a sarılan savaşçı (4 kişi, 6/8/10. kat) ilk 60 sn'de canının ≥ %75'i kadar hasar alır
 (Yakın Nabız, `BOSS_TUNING.hug*`). Takım baskısını boss darbesiyle değil yoğunlukla ayarla (`BOSS_HASTE_BY_PARTY`, boss başına `BOSS_PARTY_PACE`,
 `BOSS_ROOM_BODIES_BY_PARTY`, `partyExtra`); boss canını kat değiştiricileri en çok ×`BOSS_MODIFIER_HP_CAP` büyütür. Tek kişilik

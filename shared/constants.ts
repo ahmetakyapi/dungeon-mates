@@ -306,7 +306,9 @@ export const BOSS_WAKE_DEPTH = 1.5;
  */
 // Dalga 13 (8 Ara 2026): tek kişi can kaybı kat kat 66/87/50/94/83/91/67/40/89 — 4., 8. ve 9. kat çukurdu
 // (Cadı, Alev Şövalyesi, Kül Ejderi). Saldırıları ek çarpanla komşu katların bandına çekildi.
-export const SOLO_BOSS_ATTACK_BY_FLOOR: Readonly<Record<number, number>> = { 3: 0.9, 4: 1.2, 5: 0.6, 8: 1.15, 9: 1.35 };
+// [solo-rise] (22 Ara 2026): ortalama can kaybı (4 tohum × 24 koşu, 2-10. kat) 56/87/60/77/64/82/60/43/64'tü — final 3. kattan
+// kolaydı. Yeni sayılarla 56/78/66/78/67/82/88/82/109, silinme kat başına ≤ 5/96.
+export const SOLO_BOSS_ATTACK_BY_FLOOR: Readonly<Record<number, number>> = { 3: 0.72, 4: 1.25, 5: 0.58, 6: 1.1, 8: 1.6, 9: 2.1, 10: 1.35 };
 /**
  * Tek kişide yeniden doğuş (kalan can hakkıyla): canın/mananın bu payıyla ve kısa
  * dokunulmazlıkla döner — dövüşün ortasında doğan kahraman ilk saniyede yeniden

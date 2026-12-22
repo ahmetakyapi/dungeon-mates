@@ -77,7 +77,7 @@ boşluk bırakıyordu): L koridor merkezden, dirsek tam kare; Dehliz ızgarası 
 11-16 … 13-19 (`DUNGEON_SIZE_BY_PLAYERS`; ortalama oda kenarı tek kişide 10,4 → 13,7, dört kişide 13,1 → 16); oda sayısı aynı.
 Mağara'da odalar arası boşluk 3. Odalar büyüdüğü için `ROOM_AREA_PER_MONSTER` 46 (20 → 29 → 46): oda başına canavar sayısı ve
 `check:power` eğrisi eskisi gibi; büyük arenada 3. kat tek kişi boss'u biraz sertleşti (silinme 4/64 → 8/64), saldırısı
-`SOLO_BOSS_ATTACK_BY_FLOOR` 3: 0,9. Gizli kasa şekilli bir odanın (Mağara) dikdörtgenine oyulmaz. Kapı daraltması (`narrowDoorways`) ve dirsek taşmaları sonrası `widenCorridors`
+`SOLO_BOSS_ATTACK_BY_FLOOR` 3. kat. Gizli kasa şekilli bir odanın (Mağara) dikdörtgenine oyulmaz. Kapı daraltması (`narrowDoorways`) ve dirsek taşmaları sonrası `widenCorridors`
 odaların dışındaki her kuru karoyu iki eksende de ≥5 açıklığa genişletir, genişleyemeyen girintiyi (yalnız iki yanı açık, yerel
 bağlantıyı kesmeyen) doldurur; iki oda arasında kalan sıkışma için ilk `STRICT_WIDTH_ATTEMPTS` (6) deneme katı yeniden üretir.
 `check:maps` bağlar: kapı ≤ 5, sıkışma kalan kat ≤ %2 (düzen başına ≤ %3; Mağara'da en çok).
