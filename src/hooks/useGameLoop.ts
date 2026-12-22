@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import type { RefObject } from 'react';
 import type { AimSlot, GameState, PlayerClass, PlayerInput } from '../../shared/types';
 import { stateFeed } from '@/game/stateFeed';
 import { cycleLock, releaseLock, resolveLockAim, lockAim } from '@/game/lockOn';
@@ -28,7 +27,8 @@ type TouchControlsAPI = {
 };
 
 type UseGameLoopOptions = {
-  canvasRef: RefObject<HTMLCanvasElement | null>;
+  /** Tuval öğesi (geri çağrı ref'iyle): sökülüp yeniden takılınca motor da yeniden kurulur. */
+  canvas: HTMLCanvasElement | null;
   gameState: GameState | null;
   localPlayerId: string;
   onInput: (input: PlayerInput) => void;
@@ -43,10 +43,12 @@ type UseGameLoopReturn = {
   setTouchInteractVerb: (verb: string) => void;
   setTouchDodgeState: (dodgeCooldown: number, ultimateReady: boolean) => void;
   rendererRef: React.MutableRefObject<unknown>;
+  /** [engine-life] Her yeni motorda artar; 0: daha kurulmadı. */
+  engine: number;
 };
 
 export function useGameLoop({
-  canvasRef,
+  canvas,
   gameState,
   localPlayerId,
   onInput,
@@ -69,6 +71,15 @@ export function useGameLoop({
   showFpsRef.current = showFps;
   const gameStateRef = useRef<GameState | null>(null);
   const isPausedRef = useRef(false);
+  /**
+   * [engine-life] Kaçıncı motor: ayarları (sarsıntı, parlama, kalite) uygulayan etkiler buna bağlanır. Motor yalnız
+   * tuval, oyuncu ya da kat değişince kurulur (kat geçişi ekranının arkasında). `onInput` bağımlılıktayken her
+   * duraklatma, dükkân ve boss girişi motoru baştan kuruyor, oyuncunun ayarları da varsayılana dönüyordu.
+   */
+  const [engine, setEngine] = useState(0);
+  const onInputRef = useRef(onInput);
+  onInputRef.current = onInput;
+  const floor = gameState?.dungeon.currentFloor ?? 0;
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   // Keep gameState ref updated
@@ -102,7 +113,6 @@ export function useGameLoop({
 
   // Initialize renderer, input, and touch controls
   useEffect(() => {
-    const canvas = canvasRef.current;
     if (!canvas) return;
 
     // Detect touch device
@@ -167,6 +177,7 @@ export function useGameLoop({
 
         renderer = new GameRenderer(canvas);
         rendererRef.current = renderer;
+        setEngine((n) => n + 1);
 
         inputManager = new InputManager(canvas);
         inputManagerRef.current = inputManager;
@@ -197,7 +208,7 @@ export function useGameLoop({
           // [touch-attack] Action presses are sent from the touch handler; getInput consumes them, so
           // the next frame does not send them twice.
           const tcNow = touchControls;
-          touchControls.onPress = () => onInput(tcNow.getInput());
+          touchControls.onPress = () => onInputRef.current(tcNow.getInput());
           touchControlsRef.current = touchControls;
           if (lastSkillMetaRef.current) touchControlsRef.current.setSkillMeta?.(lastSkillMetaRef.current);
         }
@@ -335,7 +346,7 @@ export function useGameLoop({
       }
 
       if (input) {
-        onInput(input);
+        onInputRef.current(input);
       }
 
       // Render game
@@ -418,7 +429,7 @@ export function useGameLoop({
 
       touchControlsRef.current = null;
     };
-  }, [canvasRef, localPlayerId, onInput]);
+  }, [canvas, localPlayerId, floor]);
 
-  return { fps, isTouchDevice, setTouchCooldowns, setTouchInteractVerb, setTouchDodgeState, rendererRef };
+  return { engine, fps, isTouchDevice, setTouchCooldowns, setTouchInteractVerb, setTouchDodgeState, rendererRef };
 }

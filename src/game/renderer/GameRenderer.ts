@@ -35,6 +35,7 @@ import { FROST_AURA_RADIUS, footNearTile, footTileX, footTileY, TILE_INTERACT_RA
 import { drawWell } from './WellFx';
 import { drawAim, type AimView } from './AimFx';
 import { liveKeyCaps } from '../../lib/keybind-store';
+import { haptic } from '../../lib/haptics';
 import { ParticleSystem } from './ParticleSystem';
 import { ClassFx } from './ClassFx';
 import { GROUND_OFFSET_X, GROUND_OFFSET_Y } from './SkillFx';
@@ -681,6 +682,9 @@ const PRED_IMPACT_MAX = 4;
 
 const PERF_SECTIONS = ['update', 'tiles', 'light', 'ground-fx', 'monsters', 'players', 'fx', 'fog', 'particles', 'overlay', 'post', 'blit', 'text', 'hero-overlay'] as const;
 
+/** [engine-life] Kalite kademesinin hafızası motorlar arasında yaşar. */
+let sessionGovernor: QualityGovernor | null = null;
+
 /** @public Loaded with a dynamic import in useGameLoop. */
 export class GameRenderer {
   private readonly canvas: HTMLCanvasElement;
@@ -1222,13 +1226,17 @@ export class GameRenderer {
         if (mine) {
           this.hitstop(kind === 'perfect' ? 70 : 90);
           if (kind === 'parry') this.camera.shake(2.4 * this.shakeScale, 140);
+          haptic(kind);
         }
       },
     });
 
-    // Starting tier from what the device reports; the governor adapts it.
-    this.quality = estimateTier(this.isMobile);
-    this.governor = new QualityGovernor(this.quality);
+    // Starting tier from what the device reports; the governor adapts it. [engine-life] One governor per page:
+    // a new floor's engine keeps the tier the device settled on (each floor used to stutter its way down again).
+    sessionGovernor ??= new QualityGovernor(estimateTier(this.isMobile));
+    this.governor = sessionGovernor;
+    this.governor.reset(performance.now());
+    this.quality = this.governor.tier;
     this.particles.setMaxParticles(QUALITY_PRESETS[this.quality].particleMax);
     this.particles.setSoft(this.quality !== 'low'); // [world-visual]
     // [bake-lean] [lean-hud] A device that starts on low never passes through applyTier.
@@ -1470,9 +1478,9 @@ export class GameRenderer {
     return this.aimDistTiles;
   }
 
-  /** The player's own choice (pause menu): pinned, auto-quality stops. */
-  setQuality(level: QualityLevel): void {
-    this.lockQuality(level);
+  /** The player's own choice (pause menu): pinned, auto-quality stops; `auto` hands it back. */
+  setQuality(choice: QualityLevel | 'auto'): void {
+    this.lockQuality(choice === 'auto' ? null : choice);
   }
 
   private applyTier(level: QualityLevel): void {
@@ -4456,7 +4464,8 @@ export class GameRenderer {
             if (preset.particles) {
               this.particles.burst(fx, fy, 10, this.moteColors('#9a8a78'), 20, 60, 1, 2.5, 0.35, 0.7, 30, 0.9, -Math.PI / 2, Math.PI, 'square', 0);
             }
-            if (!this.reducedMotion) { this.shake(2.2, 0.16); this.camera.beat('slam'); }
+            if (!this.reducedMotion) { this.shake(2.6, 200); this.camera.beat('slam'); }
+            haptic('slam');
           }
         }
         // A blow that landed hard (crit, or a big share of the bar) rocks it back.
@@ -7518,6 +7527,7 @@ export class GameRenderer {
             dx, dy, dType, isCrit, pow, preset.particles, local, local && localP ? localP.class : null, finisher,
           );
           if (finisher) r.hitCrit = true;
+          if (local && serverMeta) haptic(finisher || isCrit ? 'finisher' : 'hit');
 
           if (local && (!confirmed || isCrit)) {
             // Hitstop and a camera nudge along the blow: the two cheapest,

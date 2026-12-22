@@ -199,6 +199,20 @@ Puanlar (yine ekran görüntüsü, denetim ve kod): HUD 9,5 (telefon oynanabilir
 
 Puanlar: Performans 8 → 8,5 (ölçülen kazanç; gerçek telefonda denenmedi), HUD 9,5; diğerleri değişmedi.
 
+## Dalga 27 (22 Ara 2026) — çalışmayan ayarlar, oyun kolu, titreşim, boss eğrisi
+
+- [x] **Ayarlar oyuna ulaşmıyordu** `[engine-life]`: sarsıntı, ekran parlaması, azaltılmış hareket, yüksek karşıtlık. Motor her duraklatmada
+      baştan kuruluyordu; iki duraklat-devam: 6 kurulum → 1, ayar korunuyor. Kalite kademesi katlar arasında hatırlanıyor.
+      Kayıtlı grafik kalitesi de açılışta uygulanmıyordu; varsayılan artık Otomatik, menüdeki açıklamalar gerçek kare sınırlarına uyuyor.
+- [x] **Oyun kolu** `[pad]`: sağ çubukla nişan, tetikler, kilit, harita, duraklat, kart seçimi, menülerde gezinme, ekranda kol düğmeleri.
+      Çapraz yürüyüş kolla %30 yavaştı. Sahte kolla tarayıcıda denendi; gerçek kolla denenmedi.
+- [x] **Titreşim**: Bitiriş, Kusursuz Kaçış, Savuşturma, boss çarpması; kol motorları; sarsıntı 0 ise dokunmatik de susar.
+- [x] Boss çarpması sarsıntısı 0,16 ms yazılmıştı, hiç görülmüyordu.
+- [x] **Tek kişi boss eğrisi** `[solo-rise]`: son boss'lar ilklerden kolaydı; kayıp artık yükseliyor, yeni bant `check:bossfight`.
+
+Puanlar: Vuruş hissi 8 → 8,5, Zorluk/bosslar 8 → 8,5, Performans 8,5 → 9 (duraklatma ve boss girişinde yeniden kurulum yok), Kararlılık 9;
+diğerleri değişmedi. Gerçek cihaz, gerçek kol ve insan oyuncu bekleniyor.
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz

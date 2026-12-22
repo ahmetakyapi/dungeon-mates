@@ -2466,3 +2466,9 @@ button.gh-inv-slot:hover, .gh-inv-slot[data-focus] { box-shadow: 0 0 0 2px var(-
 @media (pointer: coarse) {
   .gu-range { height: 40px; }
 }
+
+/* [pad] Oyun koluyla gezerken odak her zaman görünür (tarayıcı betikle verilen odağı fare sanıp halkasız bırakıyor). */
+:root[data-dm-pad] [aria-modal='true'] :is(button, a, input, [role='tab']):focus {
+  outline: 2px solid var(--gu-focus); outline-offset: 2px;
+}
+:root[data-dm-pad] [aria-modal='true'] [role='tab']:focus { outline-offset: -2px; }

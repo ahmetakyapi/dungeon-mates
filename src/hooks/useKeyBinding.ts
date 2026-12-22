@@ -2,21 +2,23 @@
 
 import { useSyncExternalStore } from 'react';
 import { keyLabel, type BindAction, type Bindings, type KeyLayout } from '@/game/input/keybindings';
-import { getBindings, getDefaultBindings, getLayout, isCustomized, subscribeBindings } from '@/lib/keybind-store';
+import { actionLabel, getPadInUse, getBindings, getDefaultBindings, getLayout, isCustomized, subscribeBindings } from '@/lib/keybind-store';
 
 /** Bütün tuş atamaları; menüde değişince yeniden çizer. */
 export function useKeyBindings(): Bindings {
   return useSyncExternalStore(subscribeBindings, getBindings, getDefaultBindings);
 }
 
-/** Eylemin tuşu (`event.code`). */
-export function useKeyBinding(action: BindAction): string {
-  return useKeyBindings()[action];
+/** Eylemin kapakta yazan adı ("E", "Boşluk"; kolla oynarken "RT", "X"). */
+export function useKeyLabel(action: BindAction): string {
+  return useSyncExternalStore(subscribeBindings, () => actionLabel(action), () => keyLabel(getDefaultBindings()[action]));
 }
 
-/** Eylemin kapakta yazan adı ("E", "Boşluk", "Shift"). */
-export function useKeyLabel(action: BindAction): string {
-  return keyLabel(useKeyBinding(action));
+const serverPad = (): boolean => false;
+
+/** [pad] Oyuncu şu an oyun koluyla mı oynuyor. */
+export function usePadInUse(): boolean {
+  return useSyncExternalStore(subscribeBindings, getPadInUse, serverPad);
 }
 
 const serverLayout = (): KeyLayout => 'wasd';

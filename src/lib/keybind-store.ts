@@ -13,6 +13,7 @@ import {
   DEFAULT_BINDINGS, KEY_LAYOUTS, assignBinding, keyLabel, matchesBinding, movementLabel, sameBindings, sanitizeBindings,
   type AssignResult, type BindAction, type Bindings, type KeyLayout,
 } from '../game/input/keybindings';
+import { PAD_LABELS } from '../game/input/PadReader';
 
 const STORAGE_KEY = 'dungeon-mates-keybinds-v1';
 const SUGGEST_KEY = 'dungeon-mates-layout-suggested-v1';
@@ -32,14 +33,37 @@ const listeners = new Set<() => void>();
  */
 const caps = { move: 'WASD', attack: 'Boşluk', dodge: 'Q', interact: 'R', revive: 'H' };
 
+/** [pad] Son girdi oyun kolundan: ipuçları klavye tuşu yerine kol düğmesini yazar. */
+let padInUse = false;
+
+/** Eylemin şu an yazılacak kapağı: kolda düğme adı, yoksa klavye tuşu. */
+export function actionLabel(action: BindAction): string {
+  return padLabel(action) ?? keyLabel(current[action]);
+}
+
+/** Kolla oynarken eylemin düğmesi; klavyede ya da düğmesi yoksa undefined. */
+export function padLabel(action: BindAction): string | undefined {
+  return padInUse ? PAD_LABELS[action] : undefined;
+}
+
+export function getPadInUse(): boolean { return padInUse; }
+
+export function setPadInUse(on: boolean): void {
+  if (on === padInUse) return;
+  ensureLoaded();
+  padInUse = on;
+  refreshCaps();
+  for (const l of listeners) l();
+}
+
 function refreshCaps(): void {
-  caps.move = movementLabel(current);
-  caps.attack = keyLabel(current.attack);
-  caps.dodge = keyLabel(current.dodge);
+  caps.move = padInUse ? 'Sol Çubuk' : movementLabel(current);
+  caps.attack = actionLabel('attack');
+  caps.dodge = actionLabel('dodge');
   // Dokunmatikte tuş yok: kapak düğmeyi söyler.
   const touch = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
-  caps.interact = touch ? 'Dokun' : keyLabel(current.interact);
-  caps.revive = keyLabel(current.revive);
+  caps.interact = touch && !padInUse ? 'Dokun' : actionLabel('interact');
+  caps.revive = actionLabel('revive');
 }
 
 /** Geçerli tuşların kapak adları; nesne hep aynı, alanları değişir. */
@@ -170,5 +194,6 @@ export function __resetKeybindStoreForTests(): void {
   chosen = false;
   current = DEFAULT_BINDINGS;
   loaded = true;
+  padInUse = false;
   refreshCaps();
 }

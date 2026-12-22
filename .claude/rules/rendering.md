@@ -593,3 +593,13 @@ GameRenderer'da güç kürelerinden sonra tek satır kanca; durumdan türetilir,
   sönen bir sütundur (düz dikdörtgen bantlar sert kenarlı kutu gibi okunuyordu). "Başlangıç" etiketi dövüşte söner, hikâye kartı asılıyken çizilmez.
 - **Söz kalabalığı** (`[word-crowd]`, `GameRenderer.addCombatLabel`): bir bölgede (46×34 mantıksal px) en çok üç savaş sözü; hedef başına sınır
   (`[word-cap]`) yan yana duran birçok hedefte yetmiyor, sözler üst üste yığılıyordu.
+
+## Motorun ömrü `[engine-life]` (22 Ara 2026)
+
+`useGameLoop` motoru (çizici, girdi, dokunmatik) yalnız tuval öğesi, oyuncu ya da **kat** değişince kurar; kat geçişi ekranı kurulumu örter.
+`onInput` bağımlılıktayken her duraklatma, dükkân ve boss girişi iki kez baştan kuruyordu; üstelik `setAccessibility` motor hazır olmadan
+yazıldığı için sarsıntı, parlama, azaltılmış hareket ve yüksek karşıtlık ayarları oyuna hiç ulaşmıyordu. Şimdi `engine` sayacı her yeni motorda
+artar, ayar etkileri ona bağlanır: motora değer yazan yeni bir etki `engine`'i bağımlılığına alır. Kademe yöneticisi (`sessionGovernor`) sayfa
+boyunca tektir. Grafik kalitesi varsayılan **Otomatik** (`GameSettings.graphics`; eski `quality` kaydı okunur: düşük/orta
+seçim sayılır, `high` varsayılandı → otomatik); seçilen kademe her yeni motora yazılır, eskiden açılışta hiç uygulanmıyordu. Kaynak denetimi
+`check:styles` "Motor ömrü".

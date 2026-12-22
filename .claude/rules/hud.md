@@ -357,3 +357,17 @@ Antrenmanda sağ sütunda panel düğmesi ve kukla sayaçları (`TrainingSide`; 
   Dokunmatikte dünya yazılarında tuş kapağı yok ("Dokun"); merdivende "Aşağı İn" çıkınca "Merdiven" adı çekilir.
 - `[coach-low]`: dik telefonda koç ipucu ve olay kartı dokunma düğmelerinin hemen üstünde (kahramanı örtmez).
 - Perde kartı yeni perdeye geçince düşer; faz geçişinin kare perdesi mor değil kor rengi.
+
+## Oyun kolu ve titreşim `[pad]` (22 Ara 2026)
+
+- **Okuma** `src/game/input/PadReader.ts` (saf; düğme → iş tablosu `PAD`, menü satırları `PAD_ROWS`, kapak adları `PAD_LABELS`). Sol çubuk
+  yürütür (her yönde aynı hız, ölü bölgeden yumuşak çıkış), sağ çubuk nişan, RT/A saldırı, LT/LB takla, B yetenek, Y ikinci yetenek, RB ulti,
+  X etkileşim (basılı: kaldır), R3 kilit, yön tuşları kart (▼ açar / yeniden çeker), Geri harita, Başlat duraklat. Çekirdek dışı işler
+  `InputManager.tapKey` ile tuş olayına çevrilir: aynı dinleyiciler çalışır, ikinci bir yol açılmaz.
+- **Pencerede** (`role="dialog" aria-modal="true"`) `PadMenu.drivePadMenu`: yön = en yakın düğme, A bas, B kapat, kaydırıcıda sağ/sol. Oyun o
+  sırada kolu görmez (`mute`; basılı düğmeyi unutmaz, yoksa Başlat her karede yeniden basılmış sayılır). Odak halkası `:root[data-dm-pad]`.
+- **Kapaklar**: son girdi koldansa (`setPadInUse`) `useKeyLabel` / `BoundKey` / `liveKeyCaps` / `actionLabel` kol düğmesini yazar. Yeni ipucunda
+  `keyLabel(binds.x)` yerine bunları kullan.
+- **Titreşim** `src/lib/haptics.ts`: ad başına telefon dizisi + kol motoru + öncelik (zayıf kalıp güçlüyü kesmez). Sarsıntı ayarı 0 ise susar;
+  dokunmatik düğme de buradan (`hapticTap`), `navigator.vibrate` başka yerde çağrılmaz. Arkadaşının öldürdüğü seni titretmez.
+- Denetim `check:keybind` "Oyun kolu". Gerçek kolla denenmedi (sahte `navigator.getGamepads` ile tarayıcıda uçtan uca).

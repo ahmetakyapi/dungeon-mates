@@ -71,4 +71,14 @@ const all = css.map((c) => c.text.replace(/@keyframes\s+[\w-]+/g, '')).join('\n'
 const deadFrames = [...frames.keys()].filter((k) => !has(k, all) && !has(k, code));
 check('Kullanılmayan @keyframes yok', deadFrames.length === 0, deadFrames.join(', '));
 
+section('Motor ömrü [engine-life]');
+{
+  // `onInput` bağımlılıktayken her duraklatma motoru baştan kuruyor, sarsıntı/kalite ayarları varsayılana dönüyordu.
+  const loop = readFileSync(join(ROOT, 'src/hooks/useGameLoop.ts'), 'utf8');
+  const client = readFileSync(join(ROOT, 'src/app/game/GameClient.tsx'), 'utf8');
+  check('motor yalnız tuval, oyuncu ya da kat değişince kurulur', loop.includes('}, [canvas, localPlayerId, floor]);'));
+  const at = client.indexOf('r?.setAccessibility?.(');
+  check('ayarlar her yeni motora yeniden yazılır', at > 0 && /\bengine\b/.test(client.slice(at, client.indexOf(']);', at))));
+}
+
 finish('styles');

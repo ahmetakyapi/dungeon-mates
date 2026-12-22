@@ -7,7 +7,10 @@
 
 import type { AimSlot, PlayerInput } from '../../../shared/types';
 import { arrowFallback, type Bindings } from './keybindings';
-import { getBindings, subscribeBindings } from '../../lib/keybind-store';
+import { getBindings, setPadInUse, subscribeBindings } from '../../lib/keybind-store';
+import { setHapticPad } from '../../lib/haptics';
+import { PadReader } from './PadReader';
+import { drivePadMenu } from './PadMenu';
 
 // Keys come from the player's bindings (keybindings.ts defaults, keybind-store
 // overrides). Movement also always answers to the arrow keys, sprint to both
@@ -39,6 +42,12 @@ const AIM_ACTIVATE_PX = 4;
 
 /** [perf-layout] How long the cached canvas box is trusted. */
 const RECT_TTL_MS = 500;
+
+/** [pad] Kol düğmesi, klavye tuşunun dinleyicilerine gider (duraklatma, kilit, harita, kart seçimi). */
+function tapKey(code: string, key = ''): void {
+  window.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true }));
+  window.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true }));
+}
 
 export class InputManager {
   private readonly keysDown: Set<string> = new Set();
@@ -88,12 +97,8 @@ export class InputManager {
 
   // Gamepad state
   private gamepadIndex: number | null = null;
-  private gamepadAttackPressed = false;
-  private gamepadAbilityPressed = false;
-  private gamepadInteractPressed = false;
-  private prevGpDodge = false;
-  private prevGpUltimate = false;
-  private prevGpSkill2 = false;
+  private readonly pad = new PadReader();
+  private padActive = false;
 
   // Bound handlers for clean detach
   private readonly handleKeyDown: (e: KeyboardEvent) => void;
@@ -130,6 +135,7 @@ export class InputManager {
       this.pointerY = e.clientY;
       // Require real movement before stealing aim from auto-target.
       if (Math.abs(dx) + Math.abs(dy) >= AIM_ACTIVATE_PX) {
+        this.setPadActive(false);
         this.pointerActive = true;
         this.lastPointerMove = performance.now();
       }
@@ -166,6 +172,7 @@ export class InputManager {
       if (this.isGameKey(e.code)) {
         e.preventDefault();
       }
+      if (e.isTrusted) this.setPadActive(false);
       this.keysDown.add(e.code);
       if (!e.repeat) {
         if (this.isKeyInBinding(e.code, this.codes.left)) this.lastX = -1;
@@ -215,6 +222,8 @@ export class InputManager {
     this.handleGamepadDisconnected = (e: GamepadEvent) => {
       if (this.gamepadIndex === e.gamepad.index) {
         this.gamepadIndex = null;
+        this.pad.read(null);
+        this.setPadActive(false);
       }
     };
 
@@ -234,6 +243,8 @@ export class InputManager {
     this.canvas?.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('gamepadconnected', this.handleGamepadConnected);
     window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
+    // [pad] `gamepadconnected` sayfada bir kez gelir: lobide basılan kol, tuval açılınca görünmüyordu.
+    try { for (const g of navigator.getGamepads()) if (g && this.gamepadIndex === null) this.gamepadIndex = g.index; } catch { /* yok */ }
     this.handleBindingsChange();
     this.unsubscribeBindings = subscribeBindings(this.handleBindingsChange);
     this.attached = true;
@@ -253,6 +264,7 @@ export class InputManager {
     window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
     this.unsubscribeBindings?.();
     this.unsubscribeBindings = null;
+    this.setPadActive(false);
     this.keysDown.clear();
     this.attached = false;
   }
@@ -273,51 +285,35 @@ export class InputManager {
     if (u && d) dy = this.lastY; else if (u) dy = -1; else if (d) dy = 1;
 
     // Merge gamepad axes
-    const gpInput = this.getGamepadAxes();
-    if (gpInput) {
-      dx += gpInput.dx;
-      dy += gpInput.dy;
-      // Clamp
-      dx = Math.max(-1, Math.min(1, dx));
-      dy = Math.max(-1, Math.min(1, dy));
-    }
+    dx += this.pad.dx;
+    dy += this.pad.dy;
 
-    // Normalize diagonal movement (keyboard produces -1/0/1, so diagonal mag = sqrt(2))
-    if (dx !== 0 && dy !== 0) {
-      const INV_SQRT2 = 0.7071067811865476; // 1/sqrt(2) — constant for keyboard diagonals
-      dx *= INV_SQRT2;
-      dy *= INV_SQRT2;
-    }
+    // Length at most 1: a keyboard diagonal is √2 long. An analog stick is already round
+    // (scaling every diagonal by 1/√2 made the pad walk 30% slower on a slant).
+    const mag = Math.sqrt(dx * dx + dy * dy);
+    if (mag > 1) { dx /= mag; dy /= mag; }
 
     // [one-speed] (8 Ara 2026, owner: "is Shift even needed?", "consistent, a bit slower"): no run
     // mode any more. Shift and the auto-run both made the hero lurch faster mid-walk; one walk speed.
     // Auto-repeat attack when holding key (debounced)
-    const holdingAttack = this.isDown(this.codes.attack) || this.isGamepadButtonDown(0);
-    if (holdingAttack && !this.attackPressed && !this.gamepadAttackPressed) {
+    const holdingAttack = this.isDown(this.codes.attack) || this.pad.held('attack');
+    if (holdingAttack && !this.attackPressed) {
       const now = performance.now();
       if (now - this.lastAttackTime >= ATTACK_DEBOUNCE_MS) {
         this.attackPressed = true;
         this.lastAttackTime = now;
       }
     }
-    const attack = this.attackPressed || this.gamepadAttackPressed;
-    const ability = this.abilityPressed || this.gamepadAbilityPressed;
-    const interact = this.interactPressed || this.gamepadInteractPressed;
+    const attack = this.attackPressed;
+    const ability = this.abilityPressed;
+    const interact = this.interactPressed;
     // Held state, read straight off the live key set rather than the consumed
     // edge flag — this is what drives the revive channel.
     // [revive-key] The revive key holds the same channel the interact key does.
-    const interactHeld = this.isBindingDown(this.codes.interact) || this.isBindingDown(this.codes.revive) || this.isGamepadButtonDown(2);
-    // Edge-detect the gamepad buttons. isGamepadButtonDown is level-triggered, so
-    // holding L1/R1 previously re-fired dodge and ultimate on every single frame.
-    const gpDodgeDown = this.isGamepadButtonDown(4); // L1
-    const gpUltDown = this.isGamepadButtonDown(5);   // R1
-    const dodge = this.dodgePressed || (gpDodgeDown && !this.prevGpDodge);
-    const ultimate = this.ultimatePressed || (gpUltDown && !this.prevGpUltimate);
-    const gpSkill2Down = this.isGamepadButtonDown(3); // Y / Triangle
-    const skill2 = this.skill2Pressed || (gpSkill2Down && !this.prevGpSkill2);
-    this.prevGpSkill2 = gpSkill2Down;
-    this.prevGpDodge = gpDodgeDown;
-    this.prevGpUltimate = gpUltDown;
+    const interactHeld = this.isBindingDown(this.codes.interact) || this.isBindingDown(this.codes.revive) || this.pad.held('interact');
+    const dodge = this.dodgePressed;
+    const ultimate = this.ultimatePressed;
+    const skill2 = this.skill2Pressed;
     const toggleMap = this.toggleMapPressed;
     const sprint = false;
 
@@ -329,9 +325,6 @@ export class InputManager {
     this.dodgePressed = false;
     this.ultimatePressed = false;
     this.toggleMapPressed = false;
-    this.gamepadAttackPressed = false;
-    this.gamepadAbilityPressed = false;
-    this.gamepadInteractPressed = false;
 
     return { dx, dy, attack, ability, skill2, interact, interactHeld, dodge, ultimate, sprint, toggleMap, aimAngle: this.getAimAngle() };
   }
@@ -348,6 +341,7 @@ export class InputManager {
    * uniformly, so a screen angle is a world angle.
    */
   private getAimAngle(): number | undefined {
+    if (this.pad.aim !== undefined) return this.pad.aim;
     if (!this.pointerActive || !this.canvas) return undefined;
     if (!this.held && performance.now() - this.lastPointerMove > AIM_IDLE_RELEASE_MS) {
       this.pointerActive = false;
@@ -456,69 +450,45 @@ export class InputManager {
 
   // --- Gamepad support ---
 
+  /** [pad] Kolun bu karedeki hâli tek seferde okunur; çekirdek dışı işler (duraklat, kilit, kart) tuş olayına çevrilir. */
   private pollGamepad(): void {
     if (this.gamepadIndex === null) return;
-    try {
-      const gamepads = navigator.getGamepads();
-      if (!gamepads) return;
-      const gp = gamepads[this.gamepadIndex];
-      if (!gp) return;
-
-      // A/Cross button = attack (index 0)
-      if (gp.buttons[0]?.pressed) {
-        const now = performance.now();
-        if (now - this.lastAttackTime >= ATTACK_DEBOUNCE_MS) {
-          this.gamepadAttackPressed = true;
-          this.lastAttackTime = now;
-        }
-      }
-
-      // B/Circle = ability (index 1)
-      if (gp.buttons[1]?.pressed) {
-        this.gamepadAbilityPressed = true;
-      }
-
-      // X/Square = interact (index 2)
-      if (gp.buttons[2]?.pressed) {
-        this.gamepadInteractPressed = true;
-      }
-    } catch {
-      // Gamepad API not available
+    let gp: Gamepad | null = null;
+    try { gp = navigator.getGamepads()[this.gamepadIndex] ?? null; } catch { /* Gamepad API yok */ }
+    const pad = this.pad;
+    pad.read(gp);
+    if (!pad.touched) return;
+    this.setPadActive(true);
+    if (pad.pressed('pause')) tapKey('Escape', 'Escape');
+    // Pencere açıkken kol yalnız pencereyi gezer.
+    const dialogs = document.querySelectorAll("[role='dialog'][aria-modal='true']");
+    if (dialogs.length > 0) {
+      if (!pad.pressed('pause')) drivePadMenu(dialogs[dialogs.length - 1], pad, () => tapKey('Escape', 'Escape'));
+      pad.mute();
+      return;
     }
+    if (pad.pressed('ability')) this.abilityPressed = true;
+    if (pad.pressed('skill2')) this.skill2Pressed = true;
+    if (pad.pressed('ultimate')) this.ultimatePressed = true;
+    if (pad.pressed('dodge')) this.dodgePressed = true;
+    if (pad.pressed('interact')) this.interactPressed = true;
+    if (pad.pressed('map')) tapKey(getBindings().map);
+    if (pad.pressed('lock')) tapKey(getBindings().lock);
+    if (pad.pressed('card1')) tapKey('Digit1');
+    if (pad.pressed('card2')) tapKey('Digit2');
+    if (pad.pressed('card3')) tapKey('Digit3');
+    // ▼: kartlar açıkken yeniden çeker, kapalıyken bekleyen seçimi açar.
+    if (pad.pressed('reroll')) tapKey(document.documentElement.hasAttribute('data-dm-pick') ? 'Digit4' : getBindings().cards);
   }
 
-  private getGamepadAxes(): { dx: number; dy: number } | null {
-    if (this.gamepadIndex === null) return null;
-    try {
-      const gamepads = navigator.getGamepads();
-      if (!gamepads) return null;
-      const gp = gamepads[this.gamepadIndex];
-      if (!gp) return null;
-
-      let gpDx = gp.axes[0] ?? 0;
-      let gpDy = gp.axes[1] ?? 0;
-
-      // Deadzone
-      if (Math.abs(gpDx) < 0.15) gpDx = 0;
-      if (Math.abs(gpDy) < 0.15) gpDy = 0;
-
-      if (gpDx === 0 && gpDy === 0) return null;
-      return { dx: gpDx, dy: gpDy };
-    } catch {
-      return null;
-    }
-  }
-
-  private isGamepadButtonDown(index: number): boolean {
-    if (this.gamepadIndex === null) return false;
-    try {
-      const gamepads = navigator.getGamepads();
-      if (!gamepads) return false;
-      const gp = gamepads[this.gamepadIndex];
-      return gp?.buttons[index]?.pressed ?? false;
-    } catch {
-      return false;
-    }
+  /** [pad] Son girdi koldan mı geldi: titreşim oraya gider, fare nişanı devreden çıkar. */
+  private setPadActive(on: boolean): void {
+    if (on === this.padActive) return;
+    this.padActive = on;
+    setHapticPad(on ? this.gamepadIndex : null);
+    setPadInUse(on);
+    document.documentElement.toggleAttribute('data-dm-pad', on);
+    if (on) { this.pointerActive = false; this.held = null; }
   }
 
   /** Alias for detach */

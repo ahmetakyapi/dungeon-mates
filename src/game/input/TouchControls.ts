@@ -13,6 +13,7 @@ import { classSkillIcon, drawSkillIcon, type SkillIconName } from '../ui/skillIc
 // --- Constants ---
 import { installCanvasShims } from '../compat';
 import { writeHudTouch } from '../renderer/hudBand';
+import { hapticTap } from '../../lib/haptics';
 
 installCanvasShims();
 
@@ -1011,15 +1012,7 @@ export class TouchControls {
     if (Math.abs(this.rawDy) < JOYSTICK_DEADZONE) this.rawDy = 0;
   }
 
-  private haptic(duration: number): void {
-    try {
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        navigator.vibrate(duration);
-      }
-    } catch {
-      // Silently ignore
-    }
-  }
+  private haptic(duration: number): void { hapticTap(duration); }
 
   private resizeOverlay(): void {
     // [perf] At most 2× like the game canvas: a 3× full-screen overlay redrawn

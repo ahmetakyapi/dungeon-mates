@@ -22,8 +22,8 @@ import { AbilityBar, type AbilitySlot } from './hud/AbilityBar';
 import { BossBar, PartyFrames, PlayerFrame, findBoss, findMiniBoss } from './hud/Frames';
 import { Icon, SkillIcon, type IconName } from './ui';
 import { classSkillIcon } from '@/game/ui/skillIcons';
-import { keyLabel } from '@/game/input/keybindings';
-import { useKeyBindings, useKeyLabel } from '@/hooks/useKeyBinding';
+import { useKeyBindings, useKeyLabel, usePadInUse } from '@/hooks/useKeyBinding';
+import { actionLabel } from '@/lib/keybind-store';
 import { useLayoutSuggest } from '@/hooks/useLayoutSuggest';
 import { clearHudBand, hudBand, writeHudColumn } from '@/game/renderer/hudBand';
 
@@ -233,6 +233,7 @@ export function HUD({
 }: HUDProps) {
   const { toasts, addToast } = useToasts();
   const binds = useKeyBindings();
+  const pad = usePadInUse(); // [pad] aygıt değişince yuva kapakları yeniden yazılır
   useLayoutSuggest(isTouchDevice, addToast);
   const layout = useHudLayout();
   const [tlEl, setTlEl] = useState<HTMLDivElement | null>(null);
@@ -414,38 +415,38 @@ export function HUD({
   const slots = useMemo<AbilitySlot[]>(() => [
     {
       // The attack slot is the weapon: its own vector icon, its rarity on hover.
-      id: 'attack', keyLabel: keyLabel(binds.attack), label: 'Saldırı', color: classColor, primary: true, wide: true,
+      id: 'attack', keyLabel: actionLabel('attack'), label: 'Saldırı', color: classColor, primary: true, wide: true,
       iconNode: <WeaponIcon id={weapon.id} scale={1.875} />,
       cooldown: attackCooldownPct, codes: [binds.attack], buttons: [0],
       name: `${weapon.name} · ${rarity.label}`,
       title: `${weapon.name}: ${skills.attack}${weapon.effect ? ` ${weapon.effect}` : ''}`,
     },
     {
-      id: 'ability', keyLabel: keyLabel(binds.ability), label: skills.ability.short, skill: classSkillIcon(cls, 'ability'), color: classColor,
+      id: 'ability', keyLabel: actionLabel('ability'), label: skills.ability.short, skill: classSkillIcon(cls, 'ability'), color: classColor,
       cooldown: abilityCooldownPct, seconds: abilitySecs, active: abilityActive, codes: [binds.ability],
       title: `${skills.ability.name}: ${skills.ability.description}`,
     },
     {
-      id: 'secondary', keyLabel: keyLabel(binds.skill2), label: skills.secondary.short, skill: classSkillIcon(cls, 'secondary'), color: classColor,
+      id: 'secondary', keyLabel: actionLabel('skill2'), label: skills.secondary.short, skill: classSkillIcon(cls, 'secondary'), color: classColor,
       cooldown: skill2Pct, seconds: skill2Secs, starved: skill2Starved ? 'Mana Yok' : undefined, codes: [binds.skill2], buttons: [2],
       name: `${skills.secondary.name} · ${skill2Cost} Mana`,
-      title: `${skills.secondary.name}: ${skills.secondary.description} ${keyLabel(binds.skill2)} ya da sağ tık.`,
+      title: `${skills.secondary.name}: ${skills.secondary.description} ${actionLabel('skill2')} ya da sağ tık.`,
     },
     ...(extraSlots ?? []),
     {
-      id: 'ultimate', keyLabel: keyLabel(binds.ultimate), label: skills.ultimate.short, skill: classSkillIcon(cls, 'ultimate'), color: '#f5c04a',
+      id: 'ultimate', keyLabel: actionLabel('ultimate'), label: skills.ultimate.short, skill: classSkillIcon(cls, 'ultimate'), color: '#f5c04a',
       cooldown: ultimateLocked || player.ultimateReady ? 0 : 1, seconds: ultimateSecs, codes: [binds.ultimate],
       locked: ultimateLocked ? `Sv ${ULTIMATE_LEVEL}` : undefined,
       title: `${skills.ultimate.name}: ${skills.ultimate.description}`,
     },
   ], [cls, classColor, skills, weapon, rarity, attackCooldownPct, abilityCooldownPct, abilitySecs, abilityActive, skill2Pct, skill2Secs, skill2Starved, skill2Cost, extraSlots,
-    ultimateLocked, player.ultimateReady, ultimateSecs, binds]);
+    ultimateLocked, player.ultimateReady, ultimateSecs, binds, pad]);
   const movement = useMemo<AbilitySlot[]>(() => [
     {
-      id: 'dodge', keyLabel: keyLabel(binds.dodge), label: 'Takla', skill: 'dodge', color: '#67d6f0', small: true,
+      id: 'dodge', keyLabel: actionLabel('dodge'), label: 'Takla', skill: 'dodge', color: '#67d6f0', small: true,
       cooldown: dodgeCooldownPct, codes: [binds.dodge], title: 'Takla: kısa bir an hasar almadan yuvarlanırsın',
     },
-  ], [dodgeCooldownPct, binds]);
+  ], [dodgeCooldownPct, binds, pad]);
 
   // HUD frames take the floor's own stone, the way the landing sections do.
   const theme = floorTheme(floor);

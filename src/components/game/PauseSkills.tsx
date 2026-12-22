@@ -4,8 +4,9 @@ import type { CSSProperties, ReactNode } from 'react';
 import { CLASS_SKILLS, CLASS_STATS, CLASS_TECHS, SECONDARY_MANA_COSTS, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import type { PlayerClass } from '../../../shared/types';
 import { classSkillIcon } from '@/game/ui/skillIcons';
-import { keyLabel, type BindAction } from '@/game/input/keybindings';
-import { useKeyBindings } from '@/hooks/useKeyBinding';
+import type { BindAction } from '@/game/input/keybindings';
+import { useKeyBindings, usePadInUse } from '@/hooks/useKeyBinding';
+import { actionLabel } from '@/lib/keybind-store';
 import { Icon, KeyHint, SkillIcon } from './ui';
 import s from './PauseMenu.module.css';
 
@@ -48,12 +49,13 @@ function SkillRow({ icon, name, tag, tone, desc, keys, locked }: RowProps) {
  * row per action, so every description reads in one or two lines and the column fills evenly.
  */
 export function SkillsTab({ cls, level, weaponName, touch }: Props) {
-  const binds = useKeyBindings();
+  useKeyBindings();
+  const pad = usePadInUse();
   const k = CLASS_SKILLS[cls];
   const stats = CLASS_STATS[cls];
   const ultLocked = level < ULTIMATE_UNLOCK_LEVEL;
   const keys = (a: BindAction, mouse?: string): string[] | undefined =>
-    touch ? undefined : mouse ? [keyLabel(binds[a]), mouse] : [keyLabel(binds[a])];
+    touch ? undefined : mouse && !pad ? [actionLabel(a), mouse] : [actionLabel(a)];
   const sicon = (slot: 'attack' | 'ability' | 'secondary' | 'ultimate') => <SkillIcon name={classSkillIcon(cls, slot)} size={34} />;
   return (
     <div className={s.skills} style={{ ['--class' as string]: stats.color } as CSSProperties}>

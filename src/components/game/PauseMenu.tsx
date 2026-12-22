@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useId, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useSound } from '@/hooks/useSound';
-import type { GameSettings } from '@/lib/settings';
+import type { GameSettings, GraphicsChoice } from '@/lib/settings';
 import { ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import type { PlayerClass } from '../../../shared/types';
 import { SkillsTab } from './PauseSkills';
@@ -14,9 +14,9 @@ import {
 } from '@/game/input/keybindings';
 import { assignKey, resetBindings, setLayout } from '@/lib/keybind-store';
 import { useKeyBindings, useKeyLayout } from '@/hooks/useKeyBinding';
+import { PAD_ROWS } from '@/game/input/PadReader';
 import { GAME_TIPS, fillTip } from '@/lib/game-tips';
 
-type QualityLevel = 'low' | 'medium' | 'high';
 type AnyIcon = Parameters<typeof Icon>[0]['name'];
 
 /** The run at the moment the menu opened (GameClient snapshots it). */
@@ -42,8 +42,8 @@ type PauseMenuProps = {
   onResume: () => void;
   onRestart?: () => void;
   onLeave: () => void;
-  quality?: QualityLevel;
-  onQualityChange?: (quality: QualityLevel) => void;
+  quality?: GraphicsChoice;
+  onQualityChange?: (quality: GraphicsChoice) => void;
   showFps?: boolean;
   onToggleFps?: () => void;
   settings?: GameSettings;
@@ -63,11 +63,12 @@ const TABS: readonly { id: Tab; label: string; icon: IconName }[] = [
   { id: 'settings', label: 'Ayarlar', icon: 'gear' },
 ];
 
-const QUALITY_LABELS: Record<QualityLevel, string> = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
-const QUALITY_NOTES: Record<QualityLevel, string> = {
-  low: 'Parçacıklar kapalı, sis sade, kare hızı 15 ile sınırlı. Eski cihazlar için.',
-  medium: 'Daha az parçacık, kare hızı 45 ile sınırlı.',
-  high: 'Bütün efektler açık, saniyede 60 kare.',
+const QUALITY_LABELS: Record<GraphicsChoice, string> = { auto: 'Otomatik', low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
+const QUALITY_NOTES: Record<GraphicsChoice, string> = {
+  auto: 'Oyun, cihazının akıcı çizebildiği kademeyi kendisi seçer.',
+  low: 'Sis ve ışık sade, parçacık az; telefonda saniyede 30 kare. Eski cihazlar için.',
+  medium: 'Daha az parçacık, ışık parlaması yok.',
+  high: 'Bütün efektler açık.',
 };
 
 /**
@@ -224,6 +225,35 @@ function SoundTiles() {
   );
 }
 
+/** [pad] Takılı kol varsa düğmeleri listenin başında (tablo `PadReader.PAD_ROWS`). */
+function PadControls() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const sync = () => { try { setOn(navigator.getGamepads().some((g) => g !== null)); } catch { setOn(false); } };
+    sync();
+    window.addEventListener('gamepadconnected', sync);
+    window.addEventListener('gamepaddisconnected', sync);
+    return () => { window.removeEventListener('gamepadconnected', sync); window.removeEventListener('gamepaddisconnected', sync); };
+  }, []);
+  if (!on) return null;
+  return (
+    <section className={s.group} aria-label="Oyun Kolu">
+      <h3 className={s.groupTitle}>Oyun Kolu</h3>
+      <dl className={s.rows}>
+        {PAD_ROWS.map((r) => (
+          <div key={r.label} className={s.row}>
+            <dt className={s.keys}>{r.keys.map((k) => <KeyHint key={k} className={s.key}>{k}</KeyHint>)}</dt>
+            <dd className={s.rowText}>
+              <span className={s.rowLabel}>{r.label}</span>
+              {r.note && <span className={s.rowNote}>{r.note}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 function ControlsTab({ touch, coop, chat, active }: { touch: boolean; coop: boolean; chat: boolean; active: boolean }) {
   if (touch) {
     return (
@@ -249,7 +279,7 @@ function ControlsTab({ touch, coop, chat, active }: { touch: boolean; coop: bool
       </div>
     );
   }
-  return <KeyboardControls coop={coop} chat={chat} active={active} />;
+  return <div className={s.groups}><PadControls /><KeyboardControls coop={coop} chat={chat} active={active} /></div>;
 }
 
 /** Keyboard controls: layout switch, rebindable caps, reset. */
@@ -442,7 +472,7 @@ function TipCard() {
 
 export function PauseMenu({
   isOpen, isSolo, onResume, onRestart, onLeave,
-  quality = 'high', onQualityChange, showFps = false, onToggleFps, settings, onSettingsChange,
+  quality = 'auto', onQualityChange, showFps = false, onToggleFps, settings, onSettingsChange,
   run, coop = false, chat = false,
 }: PauseMenuProps) {
   const [tab, setTab] = useState<Tab>('skills');
@@ -494,7 +524,7 @@ export function PauseMenu({
               <div className={`${s.tile} ${s.tileWide}`}>
                 <p className={s.tileLabel} id={`${tabsId}-q`}>Grafik Kalitesi</p>
                 <div role="radiogroup" aria-labelledby={`${tabsId}-q`} className={`gu-seg ${s.seg}`}>
-                  {(['low', 'medium', 'high'] as QualityLevel[]).map((q) => (
+                  {(['auto', 'low', 'medium', 'high'] as GraphicsChoice[]).map((q) => (
                     <button
                       key={q}
                       type="button"

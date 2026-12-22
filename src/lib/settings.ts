@@ -7,10 +7,11 @@
 // isteğe bağlı olmalı (ışığa duyarlılık, hareket hastalığı).
 // ==========================================
 
-export type QualityLevel = 'low' | 'medium' | 'high';
+/** `auto`: kademeyi cihazın akıcılığına göre oyun seçer (`renderer/Quality.ts`). */
+export type GraphicsChoice = 'auto' | 'low' | 'medium' | 'high';
 
 export type GameSettings = {
-  quality: QualityLevel;
+  graphics: GraphicsChoice;
   showFps: boolean;
   /** 0 = kapalı, 1 = tam. Ekran sarsıntısı çarpanı. */
   screenShake: number;
@@ -35,7 +36,7 @@ export type GameSettings = {
 const STORAGE_KEY = 'dungeon-mates-settings-v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  quality: 'high',
+  graphics: 'auto',
   showFps: false,
   // Full strength was fatiguing over a 15-minute run. Still clearly present,
   // and the slider goes back to 1 for anyone who wants it.
@@ -60,12 +61,16 @@ export function loadSettings(): GameSettings {
   if (typeof window === 'undefined') return { ...DEFAULT_SETTINGS };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    const stored = raw ? (JSON.parse(raw) as Partial<GameSettings>) : {};
+    const stored = raw ? (JSON.parse(raw) as Partial<GameSettings> & { quality?: string }) : {};
+    // Eski kayıt (`quality`): varsayılan "high"dı, yani seçilmemiş sayılır; düşük/orta bilerek seçilmişti.
+    const { quality: old, ...rest } = stored;
+    const graphics: GraphicsChoice = old === 'low' || old === 'medium' ? old : 'auto';
     return {
       ...DEFAULT_SETTINGS,
       // Respect the OS preference as the default, but let an explicit choice win.
       reducedMotion: prefersReducedMotion(),
-      ...stored,
+      graphics,
+      ...rest,
     };
   } catch {
     return { ...DEFAULT_SETTINGS, reducedMotion: prefersReducedMotion() };

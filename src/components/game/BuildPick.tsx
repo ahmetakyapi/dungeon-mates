@@ -12,7 +12,7 @@ import { KeyHint, Icon, type IconName } from './ui';
 import type { UiIconName } from '@/game/ui/skillIcons';
 import { useSound } from '@/hooks/useSound';
 import { isBound } from '@/lib/keybind-store';
-import { useKeyLabel } from '@/hooks/useKeyBinding';
+import { useKeyLabel, usePadInUse } from '@/hooks/useKeyBinding';
 
 export type BuildPickLayout = 'wide' | 'landscape' | 'portrait';
 
@@ -58,6 +58,8 @@ const BRANCH_ICON: Record<PlayerClass, Record<TalentBranch, IconName | UiIconNam
 const PICK_CODES: Record<string, number> = {
   Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2,
 };
+/** [pad] Kartların kol düğmeleri (InputManager rakam tuşuna çevirir). */
+const PAD_CARDS = ['◀', '▲', '▶'];
 const REROLL_CODES = new Set(['Digit4', 'Numpad4']);
 /** Movement keys: while the strip pauses the world (solo, opened by hand) they fold it. */
 /** Any movement key (the player's bindings, arrows always). */
@@ -80,6 +82,7 @@ function typing(target: EventTarget | null): boolean {
  * 1/2/3, 4 and Esc). No countdown: the offer waits on the server. Esc puts it away (chip, B).
  */
 export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, touch, paused = false }: BuildPickProps) {
+  const pad = usePadInUse();
   const [chosen, setChosen] = useState<string | null>(null);
   const [peek, setPeek] = useState<number | null>(null);
   const pickedRef = useRef(false);
@@ -238,7 +241,7 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
         </div>
 
         <div className="bp-strip-foot">
-          {!touch && <span className="bp-strip-lede">Birini seç · <KeyHint>1</KeyHint><KeyHint>2</KeyHint><KeyHint>3</KeyHint></span>}
+          {!touch && <span className="bp-strip-lede">Birini seç · {PAD_CARDS.map((c, i) => <KeyHint key={c}>{pad ? c : i + 1}</KeyHint>)}</span>}
           {touch && compact && <span className="bp-strip-lede">Dokun ve seç · basılı tut ve oku</span>}
           <span className="bp-strip-actions">
             {offer.rerollable && (
@@ -247,13 +250,13 @@ export function BuildPick({ offer, player, onPick, onReroll, onDefer, layout, to
                 <Icon name="copy" size={16} />
                 <span>Yeniden Çek</span>
                 <span className="gu-num">{offer.rerolls}</span>
-                {!touch && <KeyHint>4</KeyHint>}
+                {!touch && <KeyHint>{pad ? '▼' : '4'}</KeyHint>}
               </button>
             )}
             <button type="button" className="bp-strip-btn" onClick={onDefer} onMouseDown={(e) => e.preventDefault()}
               aria-label="Sonra Seç">
               <span>Sonra Seç</span>
-              {!touch && <KeyHint>Esc</KeyHint>}
+              {!touch && <KeyHint>{pad ? 'Başlat' : 'Esc'}</KeyHint>}
             </button>
           </span>
         </div>
@@ -278,6 +281,7 @@ function StripCard({
   onPeek: (i: number | null) => void;
   onChoose: (id: string) => void;
 }) {
+  const pad = usePadInUse();
   const branchInfo = view.talent ? TALENT_BRANCH_NAMES[player.class][view.talent.branch] : null;
   // [branch-path] The branch card shows where the path leads, not just a one-line motto.
   const path = useMemo(() => {
@@ -370,7 +374,7 @@ function StripCard({
           : <span className="bp-mini-hint" data-tone={view.setHint ? 'set' : 'evo'}>
               <Icon name="spark" size={14} />{view.setHint ? `Set: ${view.setHint}` : view.evolutionHint}
             </span>)}
-        {!touch && <KeyHint className="bp-mini-key">{index + 1}</KeyHint>}
+        {!touch && <KeyHint className="bp-mini-key">{pad ? PAD_CARDS[index] ?? index + 1 : index + 1}</KeyHint>}
       </button>
 
       {/* Details on phones (long press): the card there shows only icon, name and tags. */}

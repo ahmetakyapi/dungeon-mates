@@ -5,6 +5,7 @@
 // ==========================================
 
 import { keyLabel, type BindAction, type Bindings } from '@/game/input/keybindings';
+import { padLabel } from './keybind-store';
 
 export const GAME_TIPS: readonly string[] = [
   'Savaşçı öne geçer; Kalkan Duvarı açıkken darbeleri o alır, takım arkasında kalır.',
@@ -28,5 +29,5 @@ export const GAME_TIPS: readonly string[] = [
 
 /** İpucundaki {eylem} yerlerine oyuncunun tuşunu yazar. */
 export function fillTip(tip: string, binds: Bindings): string {
-  return tip.replace(/\{(\w+)\}/g, (m, a: string) => (a in binds ? keyLabel(binds[a as BindAction]) : m));
+  return tip.replace(/\{(\w+)\}/g, (m, a: string) => (a in binds ? padLabel(a as BindAction) ?? keyLabel(binds[a as BindAction]) : m));
 }

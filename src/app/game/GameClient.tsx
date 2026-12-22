@@ -61,7 +61,7 @@ import { CLASS_STATS, COMBAT_LABELS, ABILITY_MAX_COOLDOWNS, SECONDARY_MAX_COOLDO
 import type { CombatLabel, CosmeticId, PlayerClass } from '../../../shared/types';
 import { haptic, setHapticsEnabled } from '@/lib/haptics';
 import { loadMeta, saveMeta, recordRun, metaBonuses, shardsForRun } from '@/lib/meta-progression';
-import { loadSettings, saveSettings, prefersReducedMotion, DEFAULT_SETTINGS, type GameSettings } from '@/lib/settings';
+import { loadSettings, saveSettings, prefersReducedMotion, DEFAULT_SETTINGS, type GameSettings, type GraphicsChoice } from '@/lib/settings';
 import { cleanPlayerName, hasRoomEntry, inviteUrl, joinGameUrl, loadPlayerName, savePlayerName, soloGameUrl } from '@/lib/player-name';
 import { isBound } from '@/lib/keybind-store';
 
@@ -165,7 +165,7 @@ function GamePage() {
     return () => window.clearTimeout(t);
   }, []);
   const { navigate } = useTransitionRouter();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const roomParam = searchParams.get('room');
   // [clean-urls] The URL carries no name: an old link's `name` is still read once, otherwise the
   // remembered name — for a room only when this tab entered it from the landing (`hasRoomEntry`).
@@ -316,9 +316,9 @@ function GamePage() {
       return next;
     });
   }, []);
-  const graphicsQuality = settings.quality;
+  const graphicsQuality = settings.graphics;
   const showFps = settings.showFps;
-  const setGraphicsQuality = useCallback((q: 'low' | 'medium' | 'high') => updateSettings({ quality: q }), [updateSettings]);
+  const setGraphicsQuality = useCallback((q: GraphicsChoice) => updateSettings({ graphics: q }), [updateSettings]);
   const setShowFps = useCallback((v: boolean) => updateSettings({ showFps: v }), [updateSettings]);
   const [showFloorTransition, setShowFloorTransition] = useState(false);
   const [floorTransitionData, setFloorTransitionData] = useState({ completed: 1, next: 2, kills: 0, time: 0 });
@@ -433,8 +433,8 @@ function GamePage() {
     [phase, sendInput, inputBlocked],
   );
 
-  const { fps, isTouchDevice, setTouchCooldowns, setTouchInteractVerb, setTouchDodgeState, rendererRef } = useGameLoop({
-    canvasRef,
+  const { engine, fps, isTouchDevice, setTouchCooldowns, setTouchInteractVerb, setTouchDodgeState, rendererRef } = useGameLoop({
+    canvas,
     gameState,
     localPlayerId: playerId,
     onInput: handleInput,
@@ -821,6 +821,12 @@ function GamePage() {
     return Math.min(1, Math.max(0, localPlayer.dodgeCooldownTicks / DODGE_COOLDOWN_TICKS));
   }, [localPlayer?.dodgeCooldownTicks]);
 
+  // [engine-life] Seçilmiş kalite her yeni motora yazılır (menüde "Düşük" yazıp oyunun otomatikte kaldığı oluyordu).
+  useEffect(() => {
+    const r = rendererRef.current as { setQuality?: (q: GraphicsChoice) => void } | null;
+    if (graphicsQuality !== 'auto') r?.setQuality?.(graphicsQuality);
+  }, [engine, graphicsQuality, rendererRef]);
+
   // Push accessibility preferences into the renderer whenever they change.
   useEffect(() => {
     const r = rendererRef.current as { setAccessibility?: (o: { screenShake: number; screenFlash: boolean; ambientEffects: boolean; highContrastTelegraph: boolean; reducedMotion: boolean }) => void } | null;
@@ -834,7 +840,7 @@ function GamePage() {
     });
   }, [
     settings.screenShake, settings.screenFlash, settings.ambientEffects,
-    settings.highContrastTelegraph, settings.reducedMotion, rendererRef, phase,
+    settings.highContrastTelegraph, settings.reducedMotion, rendererRef, engine, // [engine-life] yeni motora ayarlar yeniden yazılır
   ]);
 
   // === Sync touch controls with game state ===
@@ -925,7 +931,7 @@ function GamePage() {
       const last = monsterKillEvents[monsterKillEvents.length - 1];
       const m = gameState?.monsters[last.monsterId];
       sound.playMonsterHurt(m?.position.x, m?.position.y);
-      haptic('kill');
+      if (last.killerId === playerId) haptic('kill'); // arkadaşının öldürdüğü senin elini titretmez
     }
   }, [monsterKillSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1320,7 +1326,7 @@ function GamePage() {
     setShowPauseMenu(false);
   }, []);
 
-  const handleQualityChange = useCallback((q: 'low' | 'medium' | 'high') => {
+  const handleQualityChange = useCallback((q: GraphicsChoice) => {
     setGraphicsQuality(q);
     const renderer = rendererRef.current as { setQuality?: (q: string) => void } | null;
     if (renderer?.setQuality) {
@@ -1728,7 +1734,7 @@ function GamePage() {
     <main className="relative h-dvh w-dvw overflow-hidden bg-dm-bg">
       {/* Canvas — full screen */}
       <canvas
-        ref={canvasRef}
+        ref={setCanvas}
         className="absolute inset-0 h-full w-full"
         style={{ imageRendering: 'pixelated' }}
       />

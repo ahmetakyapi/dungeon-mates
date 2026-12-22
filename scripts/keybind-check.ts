@@ -14,6 +14,7 @@ import {
   __resetKeybindStoreForTests, assignKey, getBindings, getLayout, isBound, isCustomized,
   liveKeyCaps, resetBindings, setLayout, subscribeBindings,
 } from '../src/lib/keybind-store';
+import { PAD, PadReader, type PadAction } from '../src/game/input/PadReader';
 
 const unique = (b: Bindings): boolean => !hasDuplicates(b);
 
@@ -142,5 +143,41 @@ const r2 = assignKey('ability', 'Escape');
 check('reddedilen atama hiçbir şeyi değiştirmez', !r2.ok && notified === n && sameBindings(getBindings(), ARROW_BINDINGS));
 off();
 __resetKeybindStoreForTests();
+
+// ---------------------------------------------------------------------------
+section('Oyun kolu [pad]');
+{
+  const fake = (axes: number[], ...on: number[]) => ({ axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i) })) });
+  const pad = new PadReader();
+  const speed = (deg: number): number => {
+    const a = (deg * Math.PI) / 180;
+    pad.read(fake([Math.cos(a), Math.sin(a), 0, 0]));
+    return Math.hypot(pad.dx, pad.dy);
+  };
+  const speeds = [0, 15, 30, 45, 60, 90, 135, 200, 300].map(speed);
+  check('çubuk her yönde aynı hızda yürütür (çapraz yavaşlamaz)', speeds.every((v) => Math.abs(v - 1) < 1e-6), speeds.map((v) => v.toFixed(2)).join(' '));
+  pad.read(fake([0.1, -0.12, 0.2, 0.1]));
+  check('ölü bölge: titreyen çubuk yürütmez, nişan almaz', pad.dx === 0 && pad.dy === 0 && pad.aim === undefined && !pad.touched);
+  pad.read(fake([0.3, 0, 0, 0]));
+  check('ölü bölgeden çıkış yumuşak (sıçrama yok)', pad.dx > 0 && pad.dx < 0.25, pad.dx.toFixed(2));
+  pad.read(fake([0, 0, 0, -1]));
+  check('sağ çubuk yukarı: nişan -90°', pad.aim !== undefined && Math.abs(pad.aim + Math.PI / 2) < 1e-6);
+  pad.read(null);
+  pad.read(fake([0, 0, 0, 0], 4));
+  const first = pad.pressed('dodge');
+  pad.read(fake([0, 0, 0, 0], 4));
+  check('basılı tutulan takla yinelenmez', first && !pad.pressed('dodge') && pad.held('dodge'));
+  pad.read({ axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: false, value: i === 7 ? 0.6 : 0 })) });
+  check('yarım basılan tetik saldırır', pad.held('attack'));
+  pad.read(null);
+  check('kol çıkınca her şey bırakılır', !pad.touched && !pad.held('attack'));
+  pad.read(fake([1, 0, 0, 0], 9));
+  pad.mute();
+  const muted = !pad.held('pause') && pad.dx === 0;
+  pad.read(fake([0, 0, 0, 0], 9));
+  check('pencere açıkken susan kol, basılı düğmeyi yeniden basılmış saymaz', muted && !pad.pressed('pause') && pad.held('pause'));
+  const used = (Object.keys(PAD) as PadAction[]).filter((a) => a !== 'confirm').flatMap((a) => [...PAD[a]]);
+  check('her düğmenin tek işi var', new Set(used).size === used.length, `${used.length} düğme`);
+}
 
 finish('keybind');
