@@ -64,6 +64,7 @@ npm run check          # hızlı denetim: tip + ölü kod + belgeler + bütün s
 npm run check:full     # + yavaş benzetimler: bots, bossfight, duelsim, power (~1 dk)
 npm run check:live     # kendi sunucusunu açıp uçtan uca smoke + co-op (~2 dk)
 npm run check -- maps boss   # yalnız adı verilenler; tek betik: npm run check:<ad>
+npm run tour -- --scenes fight,boss --devices desktop,phone --out <dizin>   # ekran turu: görüntü + yerleşim ölçümü
 ```
 
 İstemci sunucuyu `NEXT_PUBLIC_WS_URL`'den bulur (varsayılan `http://localhost:3001`). Sunucuyu belli bir
@@ -76,7 +77,7 @@ katta/modda açmak için `DM_*` değişkenleri: `.claude/rules/dev-env.md`.
 | Her değişiklikten sonra | `npm run check` (tip, ölü kod ve belge denetimi dahil; yalnız ilgili betik için `npm run check:<ad>`) |
 | Dengeye dokununca (can, hasar, süre, tılsım, boss, eğri, bot) | `npm run check:full` |
 | Socket olayı, oda akışı, yeniden bağlanma değişince | `npm run check:live` |
-| Yayından önce | `npm run check:full` + `npm run build` + tarayıcıda deneme (masaüstü + telefon) → `release` skill'i |
+| Yayından önce | `npm run check:full` + `npm run build` + `npm run tour` ile ekran turu (masaüstü + telefon) → `release` skill'i |
 
 Denetimler: `account · audio · boss · bossfight · bots · camera · challenges · classes · combo · content · coopsys · core · crowd ·
 dead · decals · docs · duel · duelsim · enemies · events · floors · frames · guard · hazards · keybind · leaderboard · lobby · maps · modes ·
@@ -182,9 +183,16 @@ scripts/       check:* betikleri, lib/check.ts, run-checks.ts, görsel sayfalar,
 | Tuvalde yeni efekt / çizim, kare bütçesi | `render-canvas` |
 | Yeni socket olayı, durum alanı, yeniden bağlanma | `netcode` |
 | React/Next bileşeni, sayfa, App Router | `nextjs-ui` |
+| Ekranlara gözle bakma, görsel denetim, telefon taşması | `visual-audit` |
 
 Skill yoksa: önce ilgili `rules/` dosyasını oku, `shared/`'da veriyi ekle, sunucuda kuralı, istemcide durum
 farkından görünümü; sonra ilgili denetime bir `check(...)` satırı ve `npm run check`.
+
+## Ajanlar ve koruma
+
+`.claude/agents/`: `screen-reviewer` (ekranları gezip bulgu yazar), `verifier` (denetimleri koşar, kuralları diff'e karşı okur, geçti/kaldı
+der), `balance-designer` (benzetimle ölçer, tek sayı değiştirir). İlk ikisi kod yazmaz. `.claude/settings.json` + `.claude/hooks/git-guard.mjs`
+commit yazarını, mesaj biçimini, sahnedeki sırları ve zorla göndermeyi komut çalışmadan sınar.
 
 ## Commit Formatı
 

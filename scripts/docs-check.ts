@@ -1,5 +1,5 @@
 // Belge denetimi: ajanın her oturumda okuduğu belgeler (CLAUDE.md, .claude/rules, .claude/skills,
-// docs) koddan kopmasın. Ters tırnak içinde geçen her dosya/klasör yolu repoda bulunmalı (kısa
+// .claude/agents, docs) koddan kopmasın. Ters tırnak içinde geçen her dosya/klasör yolu repoda bulunmalı (kısa
 // biçim de olur: `renderer/EntityArt.ts` → src/game/renderer/EntityArt.ts), her `npm run <ad>`
 // package.json'da olmalı, CLAUDE.md'deki denetim listesi run-checks'teki işlerle aynı olmalı.
 // Kaldırılmış bir dosyadan söz edilecekse ters tırnak kullanma (düz yazı).
@@ -26,6 +26,7 @@ for (const f of readdirSync(join(ROOT, '.claude/rules'))) if (f.endsWith('.md'))
 for (const d of readdirSync(join(ROOT, '.claude/skills'))) {
   if (existsSync(join(ROOT, `.claude/skills/${d}/SKILL.md`))) docs.push(`.claude/skills/${d}/SKILL.md`);
 }
+for (const f of readdirSync(join(ROOT, '.claude/agents'))) if (f.endsWith('.md')) docs.push(`.claude/agents/${f}`);
 for (const f of readdirSync(join(ROOT, 'docs'))) if (f.endsWith('.md')) docs.push(`docs/${f}`);
 
 const files: string[] = [];
@@ -72,6 +73,18 @@ section('CLAUDE.md denetim listesi');
   for (const j of jobs) {
     if (j[1] === 'types' || j[1] === 'dead') continue;
     check(`package.json'da check:${j[1]}`, `check:${j[1]}` in scripts);
+  }
+}
+
+section('Skill ve ajan dizini');
+{
+  // Künyesi eksik dosya hiç yüklenmez; CLAUDE.md dizininde olmayan da bulunmaz.
+  const claude = read('CLAUDE.md');
+  for (const doc of docs.filter((d) => /^\.claude\/(skills|agents)\//.test(d))) {
+    const name = doc.startsWith('.claude/skills') ? doc.split('/')[2] : doc.split('/')[2].replace(/\.md$/, '');
+    const head = read(doc).match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
+    check(`${name} — künye (name, description) ve CLAUDE.md dizini`,
+      new RegExp(`^name: ${name}$`, 'm').test(head) && /^description: .{40,}/m.test(head) && claude.includes(`\`${name}\``));
   }
 }
 

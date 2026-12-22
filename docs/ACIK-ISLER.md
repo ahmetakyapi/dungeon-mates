@@ -152,6 +152,31 @@ Masaüstü, yatay ve dik telefon; kat 5 ve 10; 4 kişi (3 bot); kart seçimi, d�
   telegraflarının zemin noktası payı (`GROUND_OFFSET`) olmadan çizildiği not edildi (~8-11 px kayma olabilir), ölçülmedi;
   `game:elite_explosion` olayının istemcide dinleyicisi yok.
 
+## Dalga 24 (22 Ara 2026) — görsel dalga, ekran turu, ajanlar
+
+- **Canlı zemin** (`[floor-life]`), yumuşak ışık sütunu, söz kalabalığı sınırı, Türkçe harfleri tam oyun içi başlık yazısı.
+- **Arayüz**: duraklatma menüsü beş yarı boş sekmeden üç dolu sekmeye (`[pause-settings]`), telefonda perde kartı şerit, yatayda sınıf
+  seçimi tek sıra, bulmaca kartı ekran dışına taşmıyor, dokunma alanları 44 px, dal kartlarında kendi simgeleri.
+- **Landing ve yan sayfalar**: modlar kart duvarı, boss'suz katlarda canavarlar, manifesto boyaması, künye / 404 / hata sayfaları.
+- **Araçlar**: `npm run tour`, `visual-audit` skill'i, üç ajan, commit koruma kancası; `check:docs` skill ve ajan künyelerini de sınar.
+
+Puanlar (ekran görüntüsü, denetim ve kod; **gerçek cihazda oynanmadı**, 10 yalnız orada verilebilir):
+
+| Başlık | Önce | Şimdi | 10 için eksik |
+|---|---|---|---|
+| Görsel (zindan) | 9 | 9,5 | gerçek ekranda okunurluk |
+| Animasyon | 9 | 9 | gerçek kare hızında his |
+| HUD | 8 | 9,5 | gerçek parmakla deneme |
+| Landing ve sayfalar | 8 | 9,5 | gerçek telefonda kaydırma |
+| Yapay zekâ | 9 | 9 | insanlı co-op |
+| Eğlence, ustalık, vuruş hissi | 8 | 8 | insan oyuncu |
+| Zorluk, bosslar | 8 | 8 | insan oyuncu |
+| Kamera, co-op | 8 | 8 | 4 kişilik gerçek oyun |
+| Kararlılık | 8 | 9 | canlıda uzun oturum |
+| Performans | 8 | 8 | gerçek telefon ölçümü |
+| İçerik, hikâye | 8 | 8,5 | perde içi ara anlar |
+| Belgeler ve araçlar | 8 | 9,5 | — |
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz

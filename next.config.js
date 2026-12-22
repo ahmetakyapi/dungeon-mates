@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // `next dev` would write its own AGENTS.md; the project guide is CLAUDE.md (see `nextjs-ui`).
+  agentRules: false,
   // `DM_SOURCEMAPS=1 npm run build:bench` + `npm run bench -- --profile DIR`:
   // the CPU profile names source files instead of minified chunks.
   productionBrowserSourceMaps: process.env.DM_SOURCEMAPS === '1',
