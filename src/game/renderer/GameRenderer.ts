@@ -4184,7 +4184,9 @@ export class GameRenderer {
           if (loot.type === 'gold') {
             this.worldText.push(TextKind.Hits, labelX, labelY - 1, 3, this.goldChip(loot.value), lootInfo.color, '#05060b', la);
           } else {
-            this.worldText.push(TextKind.Item, labelX, labelY - 3, 3.5, lootInfo.label, lootInfo.color, '#05060b', la);
+            // Etiket açık tonda: doygun kırmızı / mavi koyu ve lav zeminde silik kalıyordu (ikonun rengi aynı kalır).
+            const lc = loot.type === 'health_potion' ? '#fecaca' : loot.type === 'mana_potion' ? '#bfdbfe' : lootInfo.color;
+            this.worldText.push(TextKind.Item, labelX, labelY - 3, 3.5, lootInfo.label, lc, '#05060b', la);
           }
         }
       }

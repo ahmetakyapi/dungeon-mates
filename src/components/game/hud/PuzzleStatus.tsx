@@ -86,7 +86,7 @@ export function PuzzleStatus({ room, state: s, tick }: PuzzleStatusProps) {
       exit={{ opacity: 0 }}
       role="status"
       ref={cardRef}
-      className="flex w-full justify-center"
+      className="pz-status flex w-full justify-center"
     >
       <Panel hud tone={tone} className="w-[380px] max-w-full px-3 pb-2 pt-1.5">
         <div className="flex items-center justify-between gap-2">

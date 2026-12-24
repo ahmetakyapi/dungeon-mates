@@ -611,3 +611,5 @@ seçim sayılır, `high` varsayılandı → otomatik); seçilen kademe her yeni 
 - Sarsıntı ayarı tek yerde çarpılır (`camera.setShakeMultiplier`); savuşturma ve denge kırılması ayarın karesiyle sarsılıyordu.
 - Elit tacı vektör (yazı tipi glifi değil); yerdeki kahraman son baktığı yana yatar; son oda temizlenip boss kapısı açılınca kapı sesi çalar.
 - `[hitstop-hold]`: vuruş donmasından çıkan ilk karede yerel kahraman, donma boyunca biriken süre kadar ileri sıçramaz; fark düzeltme yayına verilir (`LocalPredict.absorbJump`).
+
+- 24 Ara 2026: Okçu tuzağının siyah dikdörtgen dış hattı yumuşak yer gölgesi oldu (eksik görsel gibi okunuyordu); Can / Mana İksiri etiketi açık tonda (koyu ve lav zeminde silikti).

@@ -24,6 +24,8 @@
   color: var(--gu-parch);
 }
 .calloutName { font-family: var(--gu-display); font-weight: 600; font-size: 17px; line-height: 1; color: var(--c, var(--gu-torch)); white-space: nowrap; }
+/* Dokunmatikte uyum duyurusu HUD'da hiç çıkmaz (adı dünyada çiftin üstünde yükselir): sol sütunda tuval yazılarının üstüne biniyordu. */
+@media (pointer: coarse) { .callout { display: none; } }
 /* [boss-fold] Desktop boss phase: a small chip under the boss bar, not a banner. */
 .calloutSmall { padding: 3px 10px; gap: 6px; border-radius: 999px; min-height: var(--chip-h); }
 .calloutSmall .calloutName { font-size: 17px; }

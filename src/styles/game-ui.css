@@ -1111,8 +1111,9 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
 .gu-cs-ready {
   position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
   padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+  /* Zemin her zaman opak: yapışma işareti gelmeden altından akan yazılar çubuğun metnine karışıyordu. */
+  background: #0b0a0c; box-shadow: 0 -1px 0 0 var(--gu-line), 0 0 0 100vmax #0b0a0c; clip-path: inset(-1px -100vmax 0);
 }
-.gu-cs-ready[data-stuck] { background: rgba(11, 10, 12, 0.96); box-shadow: 0 -1px 0 0 var(--gu-line), 0 0 0 100vmax rgba(11, 10, 12, 0.96); clip-path: inset(-1px -100vmax 0); }
 /* Upright phone: the note and the button share one line (co-op's longer note wrapped the bar to two). */
 @media (max-width: 639px) {
   .gu-cs-ready { flex-wrap: nowrap; gap: 12px; }

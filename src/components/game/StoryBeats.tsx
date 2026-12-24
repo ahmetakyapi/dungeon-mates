@@ -66,13 +66,13 @@ export function ActCard({ act, onDone }: { act: ActId; onDone: () => void }) {
   return (
     <div ref={ref} className="st-banner st-act" role="status" aria-live="polite" style={{ '--out': `${ACT_MS - 650}ms` } as CSSProperties}>
       <button type="button" className="st-banner-card pointer-events-auto cursor-pointer" onClick={onDone} aria-label={`${def.roman}: ${def.name}. Kapat`}>
-        <span className="st-kicker st-fade" style={{ '--d': '120ms' } as CSSProperties}>{def.roman}</span>
-        <span className="st-act-rule st-rule" style={{ '--d': '220ms' } as CSSProperties} aria-hidden />
+        <span className="st-kicker st-fade" style={{ '--d': '0ms' } as CSSProperties}>{def.roman}</span>
+        <span className="st-act-rule st-rule" style={{ '--d': '60ms' } as CSSProperties} aria-hidden />
         <span className="st-act-name st-serif" aria-hidden>{Array.from(def.name).map((ch, i) => (
-          <span key={i} className="st-name-letter inline-block st-rise" style={{ '--d': `${300 + i * 40}ms`, whiteSpace: 'pre' } as CSSProperties}>{ch}</span>
+          <span key={i} className="st-name-letter inline-block st-rise" style={{ '--d': `${90 + i * 28}ms`, whiteSpace: 'pre' } as CSSProperties}>{ch}</span>
         ))}</span>
-        <span className="st-line st-rise text-[16px]" style={{ '--d': '900ms' } as CSSProperties}>{def.question}</span>
-        <span className="st-hide-short st-fade max-w-[46ch] text-[14.5px] leading-snug text-[color:var(--gu-dim)]" style={{ '--d': '1500ms' } as CSSProperties}>{def.opening}</span>
+        <span className="st-line st-rise text-[16px]" style={{ '--d': '380ms' } as CSSProperties}>{def.question}</span>
+        <span className="st-hide-short st-fade max-w-[46ch] text-[14.5px] leading-snug text-[color:var(--gu-dim)]" style={{ '--d': '700ms' } as CSSProperties}>{def.opening}</span>
       </button>
     </div>
   );

@@ -102,6 +102,12 @@ html[data-dm-combat] .st-act .st-line,
 html[data-dm-combat] .st-act .st-hide-short,
 html[data-dm-combat] .st-act .st-act-rule { display: none !important; }
 html[data-dm-combat] .st-act .st-act-name { font-size: 24px; text-shadow: none; }
+/* [beat-quiet] (24 Ara 2026) Fareli ekranda dövüşte şerit de çıkmaz: kat girişi çiplerinin ("Normal · 4 Oyuncu", "Uyum 2/5"),
+   ad etiketlerinin ve telegrafın üstüne biniyordu; perde adı kat başlığında yazılı, soru anlatıcıyla duyulur.
+   Bulmaca kartı asılıyken perde kartı ve koç ipucu bekler (üçü üst üste ekranın yarısını kapatıyordu). */
+@media (hover: hover) { html[data-dm-combat] .st-act { display: none; } }
+body:has(.pz-status) .st-act { display: none; }
+body:has(.pz-status) .fl-coach { visibility: hidden; }
 
 /* --- Boss düştü ------------------------------------------------------------- */
 .st-fall-name { position: relative; display: inline-block; font-size: clamp(22px, 3.2vw, 32px); color: var(--gu-parch); }

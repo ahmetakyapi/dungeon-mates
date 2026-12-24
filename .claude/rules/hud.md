@@ -383,3 +383,5 @@ Sahibi: "ui ux elementleri hud … herkesin anlayabileceği tarz". `npm run tour
 - Boss çubuğunda sarı şeridin adı yazar: "Denge %N" (dörtte birden sonra), açılınca "Denge Kırıldı".
 - Yetenek yuvaları mana yetmeyince "Mana Yok" yazar, reddedilen basış sallanır ve kısa ret sesi verir (`AbilityBar` `starved`, `playDeny`; kural `combat.md` → `[input-buffer]`).
 - `[lvl-combat]`: dik telefonda dövüş sürerken "Seviye Atladın" şeridi çıkmaz (Kuşatma'da kahramanın üstüne iniyordu); madalyon, "Yeni Güç Seç" çipi ve ses haber verir.
+
+- `[beat-quiet]` (24 Ara 2026, ekran denetçisi bulguları): fareli ekranda dövüşte perde şeridi hiç çıkmaz (kat girişi çiplerine ve ad etiketlerine biniyordu); bulmaca kartı asılıyken perde kartı ve koç ipucu bekler; perde kartının içeriği kutuyla birlikte gelir (ilk saniye boş siyah kutuydu); dokunmatikte uyum duyurusu HUD'da hiç çıkmaz; sınıf seçiminde yapışık hazır çubuğu her zaman opak.

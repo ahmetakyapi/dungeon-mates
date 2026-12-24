@@ -250,8 +250,12 @@ export function drawSkillZone(
         ctx.globalAlpha = (arming ? 0.7 : 0.42) * 0.6;
         ring(ctx, sx, sy, r, 26, 1, '#365314', frame * 0.006 + 0.06);
         ctx.globalAlpha = arming && frame % 4 < 2 ? 0.5 : 1;
-        // Dark outline so the steel reads on any floor
-        px(ctx, sx - 9, sy - 6, 18, 12, '#09090b');
+        // Soft ground shadow so the steel reads on any floor (a black box read as a missing sprite)
+        const ga = ctx.globalAlpha;
+        ctx.globalAlpha = ga * 0.45;
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath(); ctx.ellipse(sx, sy + 1, 11, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = ga;
         // Base plate
         px(ctx, sx - 8, sy - 2, 16, 5, '#27272a');
         px(ctx, sx - 7, sy - 3, 14, 1, '#52525b');
