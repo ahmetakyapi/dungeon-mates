@@ -19,6 +19,8 @@
 
 import type { TileType, Vec2 } from '../../shared/types';
 import type { Monster } from './Monster';
+import { ATTACK_TOKENS } from '../../shared/types';
+import { usesAttackToken } from './MonsterAI';
 
 const UNREACHED = 0xffff;
 /** Alan en geç bu kadar tick'te bir tazelenir. */
@@ -88,6 +90,15 @@ export class MonsterNav {
    * Her tick, canavar döngüsünden önce: oyuncu alanlarını gerekirse tazeler,
    * uzamsal karmayı kurar, kuşatma yuvalarını dağıtır, canavarlara `nav` verir.
    */
+  private readonly windups = new Map<string, number>();
+  /** [attack-token] Hedefte yer varsa bir jeton alır (bu tick'te sayılır). */
+  takeAttackToken(targetId: string): boolean {
+    const n = this.windups.get(targetId) ?? 0;
+    if (n >= ATTACK_TOKENS.perTarget) return false;
+    this.windups.set(targetId, n + 1);
+    return true;
+  }
+
   beginTick(
     tick: number,
     tiles: TileType[][],
@@ -95,6 +106,13 @@ export class MonsterNav {
     monsters: Map<string, Monster>,
   ): void {
     this.tick = tick;
+    // [attack-token] süren sıradan yakın dövüş hazırlıkları hedef başına sayılır
+    this.windups.clear();
+    for (const m of monsters.values()) {
+      if (m.state.alive && m.state.attackPhase === 'windup' && m.pendingAttackTargetId && usesAttackToken(m)) {
+        this.windups.set(m.pendingAttackTargetId, (this.windups.get(m.pendingAttackTargetId) ?? 0) + 1);
+      }
+    }
     this.ensureGrid(tiles);
     const w = this.w;
     const h = this.h;

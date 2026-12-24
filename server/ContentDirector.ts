@@ -328,7 +328,8 @@ export class ContentDirector {
           // Küçük takımda odada aynı anda daha az gövde (SOLO_BOSS_TUNING.maxAlive / BOSS_ROOM_BODIES_BY_PARTY, boss dahil).
           const cap = Math.min(MAX_ADDS_PER_ROOM, monster.soloBoss ? SOLO_BOSS_TUNING.maxAlive
             : isBossMonster(monster.state.type) ? BOSS_ROOM_BODIES_BY_PARTY[monster.partySize] ?? MAX_ADDS_PER_ROOM : MAX_ADDS_PER_ROOM);
-          for (let i = 0; i < req.count && alive < cap; i++) {
+          // Bağlı çağrı (Mühür Taşları, fidan) fazın kendisidir: gövde tavanı onu sessizce atlatmaz.
+          for (let i = 0; i < req.count && (alive < cap || req.bound === true); i++) {
             const angle = Math.random() * Math.PI * 2;
             const dist = 1.6 + Math.random() * 1.6;
             const add = this.host.spawnMonster(req.type, this.host.safePoint(room, {

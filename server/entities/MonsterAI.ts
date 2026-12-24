@@ -7,6 +7,8 @@ import {
   TelegraphKind,
   MONSTER_STATS,
   ATTACK_PROFILES,
+  ATTACK_TOKENS,
+  isBossMonster,
   TELEGRAPH_NONE,
   TELEGRAPH_CONE,
   TELEGRAPH_CIRCLE,
@@ -359,6 +361,8 @@ export interface MonsterContext {
   sigCd: number;
   sigCd2: number;
   sigCd3: number;
+  sigStep: number;
+  nav: { takeAttackToken(targetId: string): boolean } | null;
 
   // Movement helpers — bound methods from Monster class
   moveToward(target: Vec2, speed: number, tiles: TileType[][]): void;
@@ -377,6 +381,11 @@ export interface MonsterContext {
  * into. The previous version returned damage the same tick range and cooldown were
  * satisfied, so there was no counterplay at all.
  */
+/** [attack-token] Rank-and-file melee waits its turn; bosses and elites never do. */
+export function usesAttackToken(m: { state: { type: string; isElite?: boolean } }): boolean {
+  return ATTACK_PROFILES[m.state.type as MonsterType].range <= ATTACK_TOKENS.meleeRange && !m.state.isElite && !isBossMonster(m.state.type as MonsterType);
+}
+
 export function tryAttack(
   m: MonsterContext,
   target: { id: string; distance: number; position: Vec2 },
@@ -385,6 +394,11 @@ export function tryAttack(
   if (m.state.attackPhase !== 'idle') return null;
   const profile = ATTACK_PROFILES[m.state.type as MonsterType];
   if (target.distance > profile.range || m.attackCooldown > 0) return null;
+  // [attack-token] The room's nav counts the windups in flight per hero (none without a nav: bare unit tests).
+  if (m.nav && usesAttackToken(m) && !m.nav.takeAttackToken(target.id)) {
+    m.attackCooldown = ATTACK_TOKENS.retryTicks;
+    return null;
+  }
 
   m.state.attackPhase = 'windup';
   const windup = scaleTelegraph(profile.windupTicks, m.windupMult);

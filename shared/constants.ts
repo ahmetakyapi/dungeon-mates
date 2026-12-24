@@ -154,6 +154,13 @@ export const MIN_MONSTERS_PER_ROOM = 3;
  * değil, biraz daha çok ve daha dayanıklı düşman görür (can ölçeği
  * Monster.scaleForPlayerCount'ta).
  */
+/**
+ * [attack-token] Bir kahramana aynı anda hazırlığa girebilen yakın dövüşçü sayısı (boss ve elit sayılmaz, sınıra
+ * takılmaz). Sırası gelmeyen `retryTicks` bekler ve bu sırada çevrede döner (`[spacing-dance]`): kalabalık tek tek
+ * okunur, sekiz telegraf üst üste binmez. `meleeRange` altındaki saldırı profilleri yakın dövüş sayılır.
+ */
+export const ATTACK_TOKENS = { perTarget: 3, retryTicks: 8, meleeRange: 2.2 } as const;
+
 export const CROWD_BY_PLAYERS: Record<number, number> = { 1: 0.85, 2: 1.15, 3: 1.35, 4: 1.55 };
 
 /**
@@ -195,9 +202,9 @@ export const BOSS_PARTY_ATTACK: Readonly<Record<number, number>> = { 2: 0.78, 3:
  * Mana dolumu ([mana-regen]) sonrası 3., 5. ve 7. kat yeniden ayarlandı (2 kişi 7. kat 2.8; 4 kişi 7. kat 63-71 sn).
  */
 export const BOSS_PARTY_HP_WEIGHT: Readonly<Record<number, readonly number[]>> = {
-  2: [1, 0.45, 1.05, 0.85, 0.55, 1.15, 2.8, 1.8, 1.75, 1.35],
-  3: [2, 1.35, 2.75, 1.7, 1.6, 2.8, 3.4, 2.8, 4.15, 3.7],
-  4: [3, 2.35, 5.3, 2.8, 2.85, 4.65, 5.5, 5.3, 7.05, 6.1],
+  2: [1, 0.45, 1.05, 0.85, 0.8, 1.15, 2.8, 1.8, 1.75, 1.35],
+  3: [2, 1.35, 2.75, 1.7, 1.75, 2.8, 3.4, 2.8, 4.15, 3.7],
+  4: [3, 2.35, 5.3, 2.8, 3.0, 4.65, 5.5, 5.3, 7.05, 6.1],
 };
 /**
  * Sıradan canavarda parti payının kata göre çarpanı (can ve saldırı payına birlikte),

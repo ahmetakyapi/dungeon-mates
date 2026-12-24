@@ -61,6 +61,9 @@ parçası bir süre durup bir süre yürür, yürürken yüzü gittiği yönde, 
 geri meyleder (`MonsterAI.idleWander`; zar sayısı eskisiyle aynı, durma payı açıdan türer). Nöbetçiler `idlePatrol` ile çoğunlukla
 yerinde durup arada birkaç adım atar; yön kimlikten (zar yok, denge bantları oynamadı). Yarasa ve hayalet eski uçuşunda.
 `check:crowd` → "Boşta yaşam": zamanın %25-80'i durarak, yuvadan en çok 5 karo.
+**Saldırı jetonu** (`[attack-token]`, 24 Ara 2026, sahibi: "herkesin anlayabileceği" dövüş): bir kahramana aynı anda en çok
+`ATTACK_TOKENS.perTarget` (3) sıradan yakın dövüşçü hazırlığa girer; sırası gelmeyen `retryTicks` bekler ve çevrede döner. Boss ve elit
+sayılmaz, menzilliler etkilenmez. Sayım `MonsterNav.beginTick`'te, jeton `MonsterAI.tryAttack`'te. `check:crowd` → "Saldırı jetonu".
 Sıcak döngüde bellek ayırma yok. Değişiklikten sonra `npm run check:crowd`.
 
 **Tehlike alanları** (`GameState.dangers`, `shared/dangers.ts`): canavar tarafının zemin

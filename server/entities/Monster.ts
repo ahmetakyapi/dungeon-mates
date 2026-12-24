@@ -386,6 +386,8 @@ export class Monster implements MonsterContext {
   public sigCd = 90;
   public sigCd2 = 140;
   public sigCd3 = 60;
+  /** İmza hamlelerinin kendi sıra sayacı (çekirdek hamlelerin `abilityStep`iyle karışmasın). */
+  public sigStep = 0;
   private abyssCd = 120;
   /** [threshold] Ticks left awake after a player's hit, and who hit it last. */
   public provokedTicks = 0;

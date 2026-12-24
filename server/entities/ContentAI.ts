@@ -155,7 +155,9 @@ export function updateGhoul(
     if (m.abilityStep === 1) {
       // Dug in. Mark where it will come up: under the target as it stands NOW.
       const target = players.find((p) => p.id === m.abilityTargetId && p.alive);
-      if (target && m.canStandAt(target.position.x, target.position.y, tiles)) {
+      // [boss-room] Never under a sealed door or through a wall: it surfaces only where it could see.
+      if (target && m.canStandAt(target.position.x, target.position.y, tiles)
+        && hasLineOfSight(tiles, m.state.position.x, m.state.position.y, target.position.x, target.position.y)) {
         m.state.position.x = target.position.x;
         m.state.position.y = target.position.y;
       }

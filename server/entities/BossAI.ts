@@ -24,6 +24,7 @@ import {
   SPIDER_WEB_SLOW_DURATION,
   tryAttack,
   startBossAoe,
+  hasLineOfSight,
 } from './MonsterAI';
 import { bossTick, blastOnPlayers, lanesFrom } from './BossMechanics';
 import { beginCast, tickCast, setTelegraph, clearTelegraph, rayLength } from './ContentAI';
@@ -204,6 +205,9 @@ export const FORGE_OVERHEAT_ATTACK_MULT = 1.15;
 // Phase-2 web roots every player in range. Kept well under the phase-2 web cooldown
 // (SPIDER_WEB_COOLDOWN * 0.5 = 35 ticks) so there is always a free window between webs.
 export const SPIDER_WEB_ROOT_TICKS = 18; // 0.9s root vs 1.75s cooldown
+/** [web-tell] Faz 2 ağ çemberi: yarıçap (karo) ve kurulma süresi (tick). */
+const SPIDER_WEB_SNARE_RADIUS = 1.3;
+const SPIDER_WEB_SNARE_ARM_TICKS = 14;
 
 // --- Stone Warden constants ---
 export const STONE_PETRIFY_COOLDOWN = 150; // ticks — petrify gaze every 7.5s
@@ -249,7 +253,9 @@ export function updateBossSpiderQueen(
     if (m.abilityTicks > 0) return null;
     if (m.abilityStep === 1) {
       const target = players.find((p) => p.id === m.abilityTargetId && p.alive);
-      if (target && m.canStandAt(target.position.x, target.position.y, tiles)) {
+      // [boss-room] She lands only where she can see: never through the sealed door onto someone in the corridor.
+      if (target && m.canStandAt(target.position.x, target.position.y, tiles)
+        && hasLineOfSight(tiles, m.state.position.x, m.state.position.y, target.position.x, target.position.y)) {
         m.state.position.x = target.position.x;
         m.state.position.y = target.position.y;
       }
@@ -287,6 +293,7 @@ export function updateBossSpiderQueen(
     let best = -1;
     for (const p of players) {
       if (!p.alive) continue;
+      if (!hasLineOfSight(tiles, m.state.position.x, m.state.position.y, p.position.x, p.position.y)) continue; // [boss-room]
       const dx = p.position.x - m.state.position.x;
       const dy = p.position.y - m.state.position.y;
       const d = dx * dx + dy * dy;
@@ -307,17 +314,13 @@ export function updateBossSpiderQueen(
   if (m.webCooldown <= 0 && nearest && nearest.distance <= DETECTION_RANGE) {
     m.webCooldown = webCd;
     if (phase2) {
-      // Web all nearby players. Root duration MUST stay below webCd, otherwise the
-      // next web lands before the previous root expires and the fight becomes a
-      // permanent, unbreakable stun-lock.
-      for (const player of players) {
-        if (!player.alive) continue;
-        const dx = player.position.x - m.state.position.x;
-        const dy = player.position.y - m.state.position.y;
-        if (Math.sqrt(dx * dx + dy * dy) <= DETECTION_RANGE) {
-          m.stunTargets.push({ playerId: player.id, ticks: SPIDER_WEB_ROOT_TICKS });
-        }
-      }
+      // [web-tell] (24 Ara 2026) The mass root used to land at once, with no warning, every 35 ticks or faster
+      // (the cooldown runs on ability haste): a party stood rooted more than half the fight. It is now a
+      // marked circle under each player: step out in time and nothing happens, stay and you are bound.
+      blastOnPlayers(m, players, {
+        kind: 'web', radius: SPIDER_WEB_SNARE_RADIUS, armTicks: SPIDER_WEB_SNARE_ARM_TICKS,
+        damage: 0, stunTicks: SPIDER_WEB_ROOT_TICKS,
+      }, 0, 3, 4, DETECTION_RANGE);
     } else {
       m.webTarget = {
         playerId: nearest.id,

@@ -370,7 +370,8 @@ export function updateRiftAssassin(
     const amag = Math.sqrt(ax * ax + ay * ay) || 1;
     const bx = target.position.x + (ax / amag) * cfg.behindDist;
     const by = target.position.y + (ay / amag) * cfg.behindDist;
-    if (m.canStandAt(bx, by, tiles)) {
+    if (m.canStandAt(bx, by, tiles) && hasLineOfSight(tiles, target.position.x, target.position.y, bx, by)
+      && hasLineOfSight(tiles, m.state.position.x, m.state.position.y, target.position.x, target.position.y)) {
       m.state.position.x = bx;
       m.state.position.y = by;
     }

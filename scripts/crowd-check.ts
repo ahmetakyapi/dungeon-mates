@@ -15,7 +15,7 @@ import { GameRoom } from '../server/GameRoom';
 import { Monster } from '../server/entities/Monster';
 import { MonsterNav } from '../server/entities/MonsterNav';
 import {
-  MAX_MONSTERS_PER_ROOM, MONSTER_GROUP_SIZE, ATTACK_PROFILES, CROWD_BY_PLAYERS, FLEE_TUNING, waveMonsterCount, createRng,
+  MAX_MONSTERS_PER_ROOM, MONSTER_GROUP_SIZE, ATTACK_PROFILES, ATTACK_TOKENS, CROWD_BY_PLAYERS, FLEE_TUNING, waveMonsterCount, createRng,
   type DungeonRoom, type MonsterType, type PlayerClass, type TileType, type Vec2,
 } from '../shared/types';
 
@@ -168,6 +168,29 @@ section('Dövüş dansı');
   check('bekleme sırasında kahramanın çevresinde döner', turned > Math.PI, `${(turned * 180 / Math.PI).toFixed(0)}° dönüş`);
   check('dans saldırı sıklığını düşürmez', swings >= expected * 0.85, `${swings} savuruş / ~${expected.toFixed(1)} beklenen`);
   check('dansta kılıç erişiminde kalır', farthest < p.range + 0.6, `en uzak ${farthest.toFixed(2)} karo`);
+}
+
+section('Saldırı jetonu');
+{
+  // [attack-token] Six skeletons on one hero: at most ATTACK_TOKENS.perTarget wind up at once, and everyone still gets a turn.
+  const tiles = room(30, 30);
+  const player: Ref = { id: 'p1', position: { x: 15.5, y: 15.5 }, alive: true };
+  const pack: Monster[] = [];
+  for (let i = 0; i < 6; i++) pack.push(new Monster('skeleton', { x: 15.5 + Math.cos(i) * 1.4, y: 15.5 + Math.sin(i) * 1.4 }, 0));
+  const map = new Map<string, Monster>();
+  for (const m of pack) map.set(m.state.id, m);
+  const nav = new MonsterNav();
+  let peak = 0;
+  const swung = new Set<string>();
+  for (let t = 0; t < 400; t++) {
+    nav.beginTick(t, tiles, [player], map);
+    for (const m of pack) m.update([player], tiles);
+    let w = 0;
+    for (const m of pack) if (m.state.attackPhase === 'windup') { w++; swung.add(m.state.id); }
+    peak = Math.max(peak, w);
+  }
+  check('bir kahramana aynı anda en çok üç sıradan yakın dövüşçü hazırlanır', peak <= ATTACK_TOKENS.perTarget && peak >= 2, `tepe ${peak}`);
+  check('sırası gelmeyen de vurur (altısı da savurdu)', swung.size === 6, `${swung.size}/6`);
 }
 
 section('Boşta yaşam');

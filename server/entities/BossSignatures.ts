@@ -101,6 +101,8 @@ function brands(
 /** Durana ceza bookkeeping, per boss and player: where they stood, how long, cooldown. */
 type StillTrack = { x: number; y: number; ticks: number; cd: number; reachCd: number; chain: number; since: number };
 const STILL = new WeakMap<object, Map<string, StillTrack>>();
+/** [reach-open] Hücumu olmayan, yavaş boss'lar: takımda Uzak Erişim açılış fazından. */
+const REACH_FROM_OPENING: ReadonlySet<string> = new Set(['boss_forge_guardian', 'boss_stone_warden']);
 /** Uzak Erişim clock per boss (ticks until the next reach). */
 const REACH = new WeakMap<object, { cd: number }>();
 
@@ -111,9 +113,14 @@ const REACH = new WeakMap<object, { cd: number }>();
  * moves; no allocation once each player has an entry.
  */
 export function bossPressure(m: MonsterContext, players: ReadonlyArray<PlayerRef>, tiles: TileType[][]): void {
-  if (m.state.bossPhase < (m.soloBoss ? SOLO_BOSS_TUNING.stillMinPhase : T.stillMinPhase)) return;
   let track = STILL.get(m);
   if (!track) { track = new Map(); STILL.set(m, track); }
+  if (m.state.bossPhase < (m.soloBoss ? SOLO_BOSS_TUNING.stillMinPhase : T.stillMinPhase)) {
+    // [reach-open] Yavaş yürüyen, hücumu olmayan boss'lar (Dorvan, Miran) takımda açılış fazında menzilliye cevapsızdı:
+    // Uzak Erişim onlarda faz 0'dan çalışır (durana ceza yine faz 1'den).
+    if (!m.soloBoss && REACH_FROM_OPENING.has(m.state.type)) reachFar(m, players, tiles, track, false);
+    return;
+  }
   const desperate = isDesperationPhase(m.state.type as MonsterType, m.state.bossPhase);
   // Tek kişide sabır biraz daha uzun (SOLO_BOSS_TUNING.stillPatience): ağlar ve
   // yavaşlatan zeminler tek kahramanı yerinde tutar; ceza yine gelir.
@@ -355,12 +362,12 @@ export function bossSignature(
       }
       if (phase >= 3 && m.sigCd2 <= 0) {
         m.sigCd2 = cd(m, last ? T.demonLastSweepCooldown : T.demonWaveCooldown);
-        if (last && (m.abilityStep & 1) === 1) {
+        if (last && (m.sigStep & 1) === 1) {
           sweep(m, tiles, 6, 4, Math.random() * Math.PI * 2, 0.4, 5, 22, 9, 'void', dmg(m, 0.68), 0);
         } else {
           ringWave(m, x, y, T.demonWaveRings, 1.2, 2.1, 1.0, 20, 9, dmg(m, 0.75), 'void');
         }
-        m.abilityStep += 1;
+        m.sigStep += 1;
       }
       if (last && m.sigCd3 <= 0) {
         m.sigCd3 = cd(m, T.demonLastRainInterval);

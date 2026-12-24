@@ -129,3 +129,13 @@ yeniden doğuş `SOLO_RESPAWN` (%50 can/mana + 2 sn dokunulmazlık). Saldırı `
 
 Boss çizimi (büyük katman, siluet halkası): `.claude/rules/rendering.md` → Boss katmanı. Boss müziği:
 `.claude/rules/audio.md` (`bossThemeFor`).
+
+**Adil boss dalgası** (24 Ara 2026, sahibi: "boss yapay zekası … kusursuz olmalı"): Selvira'nın faz 2 toplu ağı telegrafsızdı ve
+beklemesi mekanik hızıyla kısaldığı için takım dövüşün yarısından çoğunu bağlı geçiriyordu; artık her kahramanın ayağına kurulan
+`web` çemberi (`[web-tell]`, `BossAI.ts` → `SPIDER_WEB_SNARE_*`: 1,3 karo, 14 tick), içinde kalan bağlanır. Tavandan İniş, gulyabani ve
+Gölge Suikastçı yalnız görüş hattı olan hedefe iner (`[boss-room]`; mühürlü kapının ardındaki koridora inmez). Karanmir'in Kadim
+Halkalar / süpürme sırası kendi sayacında (`sigStep`; Haç Alevi'nin `abilityStep`iyle paylaşınca desen takılıyordu). Dorvan ve Miran
+takımda Uzak Erişim'i açılış fazından kullanır (`[reach-open]`; menzilliye cevapsızdılar). Bağlı çağrılar (Mühür Taşları, fidan) oda gövde
+tavanına takılmaz. Selvira'da takım daha az bağlı kaldığı için 5. kat can payı yeniden ayarlandı (`BOSS_PARTY_HP_WEIGHT` 2/3/4 kişi
+0,55/1,6/2,85 → 0,8/1,75/3,0; üç tohum ortalaması 4 kişi ~61 sn, 1-2 kişi ~52 sn).
+
