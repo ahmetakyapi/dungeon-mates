@@ -71,6 +71,17 @@ kalır); sunucu `resolveBasicAim` ile o düşmana oturur: temel saldırı, atıl
 sunucuda. Hedefte dönen parantez halkası (`renderer/LockFx.ts`, kilit kurulunca içeri kapanır), kamera hedefi takımla birlikte
 çerçeveler (boss zaten çerçevede), HUD çipi "Kilit · <ad>" (`hud/LockChip.tsx`: tık sıradaki, ✕ bırakır).
 
+**Girdi tamponu ve ret geri bildirimi** (`[input-buffer]`, 24 Ara 2026, sahibi: "her classın yeteneklerinin akıcılığı … kolay kullanılabilir olması"):
+vuruş donmasında, sersemken ya da kayarken basılan saldırı ve takla yutulmaz (`Player.processInput` basışı erken dönüşlerden önce yazar; takla
+tamponu `dodgeBufferTicks`); E / C / F de `ATTACK_BUFFER_TICKS` kadar bekler (`Player.skillBuffer`, `GameRoom` her tick yeniden dener). Yerdeki,
+ruh ya da sersem kahraman E ve F atamaz (C zaten atamıyordu; ölü Şifacı takıma şifa verebiliyordu). Odaklı Bitiriş'in kesin kritiği isabet
+etmezse `FOCUS_CRIT_HOLD_TICKS` (30) sonra düşer. Mühürlü kapı (`door_sealed`) mermiyi durdurur. Kimseye değmeyen Buz Fırtınası / Arkan Nova
+beklemesinin `WHIFF_COOLDOWN_REFUND` (%70) kadarını geri alır. Yer Sarsıntısı'nın sıçraması `[dash-glide]` ile 3 tick'te kayar. Mana bedelleri
+`shared/classes.ts`'te (`BASIC_ATTACK_MANA`, `ABILITY_MANA_COSTS`, `SECONDARY_MANA_COSTS`); `PlayerState.manaCut` indirimi taşır, HUD dört yuvada
+ve taklada "Mana Yok" yazar, istemci manasız savuruşu tahmin etmez. Reddedilen basışta (bekleme, mana, kilit) yuva sallanır ve kısık "olmaz" sesi
+çıkar (`AbilityBar`, `SoundManager.playDeny`; saldırı yuvası yalnız manasızken). Kilitliyken Büyücü Işınlanması hedefe değil fare / yürüme yönüne gider;
+kaybolan ya da saklanan hedef kilidi düşürmez ama nişanı çekmez. Dokunmatikte sürüklenen nişan açısı her karede gider. Denetim `check:classes`.
+
 **Yer alanları**: `GameState.zones` (asit havuzu, fitilli karışım, alev, tuzak, sis, buz ve
 birkaç tick yaşayan görsel işaretler) — sunucuda `server/SkillEffects.ts`, istemcide
 `renderer/ClassFx.ts` (durum farkı) + `renderer/SkillFx.ts` (ikinci yetenek çizimleri). Bu yetenekler için ayrı socket

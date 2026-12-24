@@ -126,6 +126,8 @@ export type PlayerState = {
   // Ultimate ability (level 5+ unlock, F key)
   ultimateCooldownTicks: number;
   ultimateReady: boolean;
+  /** Mana bedeli indirimi (0-0,6; ustalık ve tılsım). HUD "Mana Yok" uyarısını gerçek bedelle verir. Yoksa 0. */
+  manaCut?: number;
   // Co-op aura — which classes are currently providing aura to this player
   // (used by client to render class-colored halo rings)
   auraFrom: string; // bitmask-like string "warrior,mage" for cheap serialization

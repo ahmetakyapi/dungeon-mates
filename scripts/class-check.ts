@@ -370,6 +370,9 @@ console.log('— Savaşçı: Yer Sarsıntısı + Sarsılmaz Saf —');
   const res = p.useSecondary(targetsOf(room), 0, tiles);
   ok(res?.type === 'ground_slam', 'second skill is ground_slam');
   if (res?.type === 'ground_slam') {
+    ok(p.state.position.x === 10, 'the hop glides: it has not teleported on the cast tick');
+    const still: PlayerInput = { dx: 0, dy: 0, attack: false, ability: false, interact: false };
+    for (let t = 1; t <= 4; t++) p.processInput({ ...still }, tiles, t, []); // [dash-glide] travel
     ok(p.state.position.x > 10.5 && p.state.position.x < 12.5 - 0.5, `leaps toward the target without passing it (x=${p.state.position.x.toFixed(2)})`);
     room.skills.resolveSecondary(p, res);
     ok(room.hits.some((h) => h.monsterId === near.state.id && h.type === 'physical'), 'slam hits the monster in range');
@@ -731,6 +734,40 @@ ok(new Set(COSMETIC_IDS).size === COSMETIC_IDS.length, 'cosmetic ids are unique'
   ok(Math.abs(mage.state.position.x - 12) < 0.3, 'Işınlanma stops at a nearer pointer');
   const shapes = CLASS_ORDER.every((c) => AIM_SHAPES[c].ability && AIM_SHAPES[c].skill2 && AIM_SHAPES[c].ultimate);
   ok(shapes, 'every class has an aim preview for E, C and F');
+}
+
+// [input-buffer] Yerdeki / sersem kahraman yetenek atamaz; donmada basılan saldırı ve takla yutulmaz; mühürlü kapı mermiyi durdurur.
+{
+  const open: TileType[][] = Array.from({ length: 30 }, () => Array.from({ length: 30 }, (): TileType => 'floor'));
+  const idle: PlayerInput = { dx: 0, dy: 0, attack: false, ability: false, interact: false };
+  for (const cls of CLASS_ORDER) {
+    const down = makePlayer(cls, 6);
+    down.state.alive = false;
+    ok(down.useAbility([], 0, open) === null && down.useUltimate([], 0, open) === null, `${cls}: yerdeyken E ve F atılmaz`);
+    const dazed = makePlayer(cls, 6);
+    dazed.state.stunTicks = 20;
+    const before = { x: dazed.state.position.x, y: dazed.state.position.y };
+    ok(dazed.useAbility([], 0, open) === null && dazed.useUltimate([], 0, open) === null
+      && dazed.state.position.x === before.x && dazed.state.position.y === before.y, `${cls}: sersemken E ve F atılmaz, kıpırdamaz`);
+  }
+  const w = makePlayer('warrior', 3);
+  w.processInput({ ...idle }, open, 100, []);
+  w.applyHitStop(3);
+  w.processInput({ ...idle, attack: true, dodge: true }, open, 101, []);
+  let swung = false;
+  let rolled = false;
+  for (let t = 102; t < 108; t++) {
+    if (w.processInput({ ...idle }, open, t, [])) swung = true;
+    if (w.state.dodging) rolled = true;
+  }
+  ok(swung || rolled, 'donmada basılan saldırı ya da takla donma bitince çıkar');
+  ok(rolled, 'donmada basılan takla yutulmaz');
+  const gate: TileType[][] = Array.from({ length: 12 }, () => Array.from({ length: 12 }, (): TileType => 'floor'));
+  gate[5][7] = 'door_sealed';
+  const arrow = new Projectile('p', { x: 5.5, y: 5.5 }, { x: 1, y: 0 }, 10, 'arrow');
+  let alive = true;
+  for (let i = 0; i < 20 && alive; i++) alive = arrow.update(gate);
+  ok(!alive && arrow.state.position.x < 7.6, 'mühürlü kapı oku durdurur');
 }
 
 finish('classes');

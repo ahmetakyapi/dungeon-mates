@@ -316,6 +316,8 @@ export function useGameLoop({
           input.ability = input.ability || touchInput.ability;
           input.skill2 = input.skill2 || touchInput.skill2;
           if (touchInput.interact) input.interact = true;
+          // Sürükleyerek nişan: dokunmatik açı da birleşir (eskiden yalnız basış anındaki açı gidiyordu).
+          if (touchInput.aimAngle !== undefined) input.aimAngle = touchInput.aimAngle;
         } else {
           input = touchInput;
         }
@@ -334,7 +336,10 @@ export function useGameLoop({
         const mouse = isTouch ? null : inputManager;
         // [lock-on] Kilitliyken nişan hedefe döner (sunucu işaretçiye yakın düşmana kendisi oturur);
         // alan yeteneği basılı tutulurken nişan farede kalır.
-        if (input && !(mouse && mouse.aimHeld) && resolveLockAim(stateFeed.state ?? gameStateRef.current, localPlayerId, time)) {
+        // Büyücünün Işınlanması kaçıştır: kilit onu hedefin üstüne çevirmez (fare ya da yürüme yönü kalır).
+        const lockState = stateFeed.state ?? gameStateRef.current;
+        const blinkOut = Boolean(input?.skill2) && lockState?.players[localPlayerId]?.class === 'mage';
+        if (input && !blinkOut && !(mouse && mouse.aimHeld) && resolveLockAim(lockState, localPlayerId, time)) {
           input.aimAngle = lockAim.angle;
           input.aimDist = lockAim.dist;
         }

@@ -90,6 +90,8 @@ export const lockAim = { angle: 0, dist: 0 };
 export function resolveLockAim(state: GameState | null, localId: string, now: number): boolean {
   const m = lockedTarget(state, localId, now);
   if (!m || !state) return false;
+  // Kaybolan ya da saklanan hedefte kilit durur ama nişanı çekmez (boss ışınlanırken kilit düşmesin).
+  if (m.phased || m.hidden) return false;
   const me = state.players[localId];
   const dx = m.position.x - me.position.x;
   const dy = m.position.y - me.position.y;

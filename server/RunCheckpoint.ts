@@ -27,7 +27,7 @@ function sigMatches(blob: string, sig: string): boolean {
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** Kahramanın sunucu nesnesinden kayda girmeyecek, tick içi geçici alanlar. */
-const TRANSIENT = new Set(['moveEvents', 'extraProjectiles', 'attackBufferAim', 'aimDist']);
+const TRANSIENT = new Set(['moveEvents', 'extraProjectiles', 'attackBufferAim', 'aimDist', 'skillBuffer']);
 
 export function heroToJson(player: Player): unknown {
   return JSON.parse(JSON.stringify(player, (k, v: unknown) => (TRANSIENT.has(k) ? undefined : v))) as unknown;

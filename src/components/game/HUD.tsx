@@ -3,7 +3,7 @@
 import { useMemo, useState, useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { PlayerState, GameState, PlayerClass, MonsterType, FloorModifier, DifficultyId, BlessingId } from '../../../shared/types';
-import { CLASS_SKILLS, CLASS_STATS, DEFAULT_DIFFICULTY, DEFAULT_MODE, isBossMonster, SECONDARY_MANA_COSTS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, WEAPON_RARITY, difficultyDef, floorTheme, monsterDisplay, resolveWeapon, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
+import { ABILITY_MANA_COSTS, BASIC_ATTACK_MANA, DODGE_MANA_COST, CLASS_SKILLS, CLASS_STATS, DEFAULT_DIFFICULTY, DEFAULT_MODE, isBossMonster, SECONDARY_MANA_COSTS, SECONDARY_MAX_COOLDOWNS, TICK_RATE, WEAPON_RARITY, difficultyDef, floorTheme, monsterDisplay, resolveWeapon, ULTIMATE_UNLOCK_LEVEL } from '../../../shared/types';
 import { KillFeed, createKillFeedEntry } from './KillFeed';
 import type { KillFeedEntry } from './KillFeed';
 import { ModeTag } from './ModeTag';
@@ -397,12 +397,20 @@ export function HUD({
   const abilitySecs = Math.ceil(player.abilityCooldownTicks / TICK_RATE);
   const ultimateSecs = Math.ceil(player.ultimateCooldownTicks / TICK_RATE);
   // Second skill (C / right click): its own cooldown, and it needs mana.
+  const ultimateLockedNow = player.level < ULTIMATE_LEVEL;
   const skill2Ticks = player.skill2CooldownTicks ?? 0;
   const skill2Pct = Math.min(1, skill2Ticks / SECONDARY_MAX_COOLDOWNS[cls]);
   const skill2Secs = Math.ceil(skill2Ticks / TICK_RATE);
   const skill2Cost = SECONDARY_MANA_COSTS[cls];
-  const skill2Starved = skill2Ticks <= 0 && player.mana < skill2Cost;
-  const ultimateLocked = player.level < ULTIMATE_LEVEL;
+  // "Mana Yok" her yuvada gerçek bedelle (ustalık indirimi dahil): reddedilecek basış önceden görünür.
+  const manaKeep = 1 - (player.manaCut ?? 0);
+  const skill2Starved = skill2Ticks <= 0 && player.mana < Math.floor(skill2Cost * manaKeep);
+  const abilityCost = Math.floor(ABILITY_MANA_COSTS[cls] * manaKeep);
+  const abilityStarved = player.abilityCooldownTicks <= 0 && !abilityActive && player.mana < abilityCost;
+  const attackStarved = player.mana < BASIC_ATTACK_MANA[cls];
+  const dodgeStarved = player.mana < DODGE_MANA_COST;
+  const ultimateStarved = !ultimateLockedNow && player.ultimateCooldownTicks <= 0 && !player.ultimateReady;
+  const ultimateLocked = ultimateLockedNow;
   // A level gate opening is announced once (the slot itself plays its unlock
   // moment, AbilityBar): never on mount, so a reconnect at level 7 is quiet.
   const wasUltLocked = useRef(ultimateLocked);
@@ -417,13 +425,14 @@ export function HUD({
       // The attack slot is the weapon: its own vector icon, its rarity on hover.
       id: 'attack', keyLabel: actionLabel('attack'), label: 'Saldırı', color: classColor, primary: true, wide: true,
       iconNode: <WeaponIcon id={weapon.id} scale={1.875} />,
-      cooldown: attackCooldownPct, codes: [binds.attack], buttons: [0],
+      cooldown: attackCooldownPct, starved: attackStarved ? 'Mana Yok' : undefined, quiet: true, codes: [binds.attack], buttons: [0],
       name: `${weapon.name} · ${rarity.label}`,
       title: `${weapon.name}: ${skills.attack}${weapon.effect ? ` ${weapon.effect}` : ''}`,
     },
     {
       id: 'ability', keyLabel: actionLabel('ability'), label: skills.ability.short, skill: classSkillIcon(cls, 'ability'), color: classColor,
-      cooldown: abilityCooldownPct, seconds: abilitySecs, active: abilityActive, codes: [binds.ability],
+      cooldown: abilityCooldownPct, seconds: abilitySecs, active: abilityActive, starved: abilityStarved ? 'Mana Yok' : undefined, codes: [binds.ability],
+      name: `${skills.ability.name} · ${abilityCost} Mana`,
       title: `${skills.ability.name}: ${skills.ability.description}`,
     },
     {
@@ -435,18 +444,18 @@ export function HUD({
     ...(extraSlots ?? []),
     {
       id: 'ultimate', keyLabel: actionLabel('ultimate'), label: skills.ultimate.short, skill: classSkillIcon(cls, 'ultimate'), color: '#f5c04a',
-      cooldown: ultimateLocked || player.ultimateReady ? 0 : 1, seconds: ultimateSecs, codes: [binds.ultimate],
+      cooldown: ultimateLocked || player.ultimateCooldownTicks <= 0 ? 0 : 1, seconds: ultimateSecs, starved: ultimateStarved ? 'Mana Yok' : undefined, codes: [binds.ultimate],
       locked: ultimateLocked ? `Sv ${ULTIMATE_LEVEL}` : undefined,
       title: `${skills.ultimate.name}: ${skills.ultimate.description}`,
     },
   ], [cls, classColor, skills, weapon, rarity, attackCooldownPct, abilityCooldownPct, abilitySecs, abilityActive, skill2Pct, skill2Secs, skill2Starved, skill2Cost, extraSlots,
-    ultimateLocked, player.ultimateReady, ultimateSecs, binds, pad]);
+    ultimateLocked, player.ultimateCooldownTicks, ultimateStarved, abilityStarved, abilityCost, attackStarved, ultimateSecs, binds, pad]);
   const movement = useMemo<AbilitySlot[]>(() => [
     {
       id: 'dodge', keyLabel: actionLabel('dodge'), label: 'Takla', skill: 'dodge', color: '#67d6f0', small: true,
-      cooldown: dodgeCooldownPct, codes: [binds.dodge], title: 'Takla: kısa bir an hasar almadan yuvarlanırsın',
+      cooldown: dodgeCooldownPct, starved: dodgeStarved ? 'Mana Yok' : undefined, codes: [binds.dodge], title: 'Takla: kısa bir an hasar almadan yuvarlanırsın',
     },
-  ], [dodgeCooldownPct, binds, pad]);
+  ], [dodgeCooldownPct, dodgeStarved, binds, pad]);
 
   // HUD frames take the floor's own stone, the way the landing sections do.
   const theme = floorTheme(floor);

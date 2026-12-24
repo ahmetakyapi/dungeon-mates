@@ -29,6 +29,9 @@ import type { PlayerClass } from './classes';
 // ---------------------------------------------------------------------------
 
 /** Zincirin uzunluğu; son adım Bitiriş'tir. */
+/** Kimseye değmeyen alan yeteneği (Buz Fırtınası, Arkan Nova) beklemesinin bu kadarını geri alır. */
+export const WHIFF_COOLDOWN_REFUND = 0.7;
+
 export const CHAIN_LENGTH = 3;
 
 export const CHAIN_TUNING = {

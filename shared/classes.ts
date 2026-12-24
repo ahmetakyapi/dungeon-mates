@@ -156,6 +156,16 @@ export const SECONDARY_MAX_COOLDOWNS: Record<PlayerClass, number> = {
   alchemist: 180,
 } as const;
 
+/** E yeteneğinin mana bedeli (yetenek indirimi öncesi; sunucu düşer, HUD "Mana Yok" için okur). */
+export const ABILITY_MANA_COSTS: Record<PlayerClass, number> = {
+  warrior: 15,
+  mage: 35,
+  archer: 20,
+  healer: 30,
+  rogue: 12,
+  alchemist: 22,
+} as const;
+
 export const SECONDARY_MANA_COSTS: Record<PlayerClass, number> = {
   warrior: 10,
   mage: 20,
@@ -191,6 +201,10 @@ export const SECONDARY_TUNING = {
  * manasını tüketir.
  */
 export const BASIC_MANA_REFUND = 1;
+/** Bir temel saldırının mana bedeli (sunucu düşer; istemci manasız savuruşu tahmin etmez). */
+export const BASIC_ATTACK_MANA: Record<PlayerClass, number> = {
+  warrior: 0, archer: 0, rogue: 0, mage: 12, healer: 8, alchemist: 3,
+};
 
 export const PASSIVE_TUNING = {
   /** Savaşçı — Sarsılmaz Saf */

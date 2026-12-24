@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { SkillIconName } from '@/game/ui/skillIcons';
 import { Icon, SkillIcon, type IconName } from '../ui';
+import { useSound } from '@/hooks/useSound';
 
 /**
  * One slot of the action bar. The bar is plain data — to add an action (a
@@ -32,6 +33,8 @@ export type AbilitySlot = {
   locked?: string;
   /** Off cooldown but cannot be paid for; the text shows over the slot ("Mana Yok"). */
   starved?: string;
+  /** Reddedilen basışta sallanma ve ses yok (saldırı: basılı tutulur, beklemesi olağandır). */
+  quiet?: boolean;
   /** Key label is two words ("C / Sağ Tık"): the badge is centred under the slot. */
   wide?: boolean;
   /** Bigger box for the main attack. */
@@ -108,6 +111,9 @@ const Slot = memo(function Slot({ slot, setRef }: { slot: AbilitySlot; setRef: (
   );
 });
 
+const DENY_FRAMES: Keyframe[] = [{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }];
+const DENY_TIMING: KeyframeAnimationOptions = { duration: 190, easing: 'ease-out' };
+
 /** Counts the times `ready` turned true after being false (0 until the first). */
 function useReadyFlash(ready: boolean): number {
   const [n, setN] = useState(0);
@@ -137,6 +143,9 @@ function useUnlocked(locked: boolean): number {
  */
 export const AbilityBar = memo(function AbilityBar({ slots, movement }: { slots: AbilitySlot[]; movement: AbilitySlot[] }) {
   const els = useRef(new Map<string, HTMLDivElement>());
+  const sound = useSound();
+  const denyRef = useRef(sound.playDeny);
+  denyRef.current = sound.playDeny;
   const slotsRef = useRef<AbilitySlot[]>([]);
   slotsRef.current = slots.concat(movement);
 
@@ -151,8 +160,18 @@ export const AbilityBar = memo(function AbilityBar({ slots, movement }: { slots:
         if (!match(s)) continue;
         const el = els.current.get(s.id);
         if (!el) continue;
-        if (on) el.setAttribute('data-pressed', '');
-        else el.removeAttribute('data-pressed');
+        if (on) {
+          el.setAttribute('data-pressed', '');
+          // Reddedilecek basış (bekleme, mana, kilit) sessiz kalmaz: yuva sallanır, kısık bir tık çıkar.
+          const st = el.getAttribute('data-state');
+          const blocked = st === 'cooldown' || st === 'starved' || st === 'locked';
+          if (blocked && (!s.quiet || st === 'starved')) {
+            if (typeof el.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+              el.animate(DENY_FRAMES, DENY_TIMING);
+            }
+            denyRef.current();
+          }
+        } else el.removeAttribute('data-pressed');
       }
     };
     const kd = (e: KeyboardEvent) => { if (!e.repeat) mark((s) => !!s.codes?.includes(e.code), true); };

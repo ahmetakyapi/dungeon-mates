@@ -46,6 +46,7 @@ import { perfTier } from '../perfTier';
 import { HERO_ACTION, HERO_HEAD_ROOM, HERO_WALK_FRAMES, HERO_WALK_MS, DODGE_SPIN_PHASE, CAST_PHASE_GATHER, CAST_PHASE_THRUST, setHeroSpin, drawHero, type HeroAction, setHeroDensity, setHeroSkin, setHeroTrail, beginHeroFrame, setHeroWarmLean, TRAIL_WALK, TRAIL_FAST, TRAIL_BURST, heroBakeStats } from './HeroSprites';
 import { cosmeticIndex } from '../../../shared/cosmetics';
 import { REVIVE_TUNING } from '../../../shared/coop'; // [revive-key]
+import { BASIC_ATTACK_MANA } from '../../../shared/classes';
 import { InterpBuffer } from './Interp';
 import { CoopFx } from './CoopFx';
 import { renderFloorGround, renderFloorObjects } from './FloorFx';
@@ -7201,6 +7202,7 @@ export class GameRenderer {
   private swingReady(p: PlayerState, tick: number, anim: HeroAnim): boolean {
     // Sprinting is no bar: a swing stops the sprint on the server (Player wantsSwing).
     if (!p.alive || p.ghost || p.dodging || p.stunTicks > 0) return false;
+    if (p.mana < BASIC_ATTACK_MANA[p.class]) return false; // sunucu da atmaz: sahte savuruş olmasın
     const cd = this.attackCdTicks(p);
     // Our own predicted swing counts before the server's copy arrives, or a held button
     // predicted a second swing on the stale snapshot right after the first.

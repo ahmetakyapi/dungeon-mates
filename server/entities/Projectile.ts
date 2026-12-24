@@ -206,11 +206,12 @@ export class Projectile {
         const tx = Math.floor(cx);
         const ty = Math.floor(cy);
         if (tx < 0 || ty < 0 || tx >= w || ty >= h) return false;
-        if (tiles[ty][tx] === 'wall') return false;
+        const t = tiles[ty][tx];
+        if (t === 'wall' || t === 'door_sealed') return false; // mühürlü kapı da durdurur
       }
     } else {
       // Short distance — just check destination
-      if (tiles[tileY][tileX] === 'wall') {
+      if (tiles[tileY][tileX] === 'wall' || tiles[tileY][tileX] === 'door_sealed') {
         return false;
       }
     }

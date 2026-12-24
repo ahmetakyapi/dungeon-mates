@@ -41,6 +41,7 @@ const DUCK_DEPTH: Record<string, number> = {
   footstep: 0,
   buttonClick: 0,
   uiHover: 0,
+  deny: 0,
   telegraph: 0,
   telegraphHeavy: 0.06,
   heartbeat: 0,
@@ -1365,6 +1366,15 @@ export class SoundManager {
     const v = this.begin('uiHover', 45, { variation: 0.02 });
     if (!v) return;
     this.done(v, tone(v.k, v.out, v.t, 'sine', 2300 * v.p, 2200 * v.p, 0.025, 0.022));
+  }
+
+  /** Reddedilen yetenek basışı (bekleme, mana, kilit): kısık, tok bir "olmaz". */
+  playDeny(): void {
+    const v = this.begin('deny', 220, { vol: 0.7 });
+    if (!v) return;
+    const { k, out, t } = v;
+    tone(k, out, t, 'triangle', 190, 150, 0.05, 0.07);
+    this.done(v, tone(k, out, t + 0.07, 'triangle', 150, 118, 0.07, 0.06));
   }
 
   playMenuOpen(): void {

@@ -55,6 +55,7 @@ export function useSound() {
   const playLootJingle = useCallback((r: WeaponRarity) => getManager()?.playLootJingle(r), [getManager]);
   const playUltimate = useCallback((x?: number, y?: number) => getManager()?.playUltimate(x, y), [getManager]);
   const playUiHover = useCallback(() => getManager()?.playUiHover(), [getManager]);
+  const playDeny = useCallback(() => getManager()?.playDeny(), [getManager]);
   const setMuted = useCallback((m: boolean) => getManager()?.setMuted(m), [getManager]);
   const playSwordSlash = useCallback(() => getManager()?.playSwordSlash(), [getManager]);
   const playArrowShoot = useCallback(() => getManager()?.playArrowShoot(), [getManager]);
@@ -106,7 +107,7 @@ export function useSound() {
   const getMusicVolume = useCallback(() => getManager()?.getMusicVolume() ?? 0.3, [getManager]);
 
   return useMemo(() => ({
-    syncWithState, playWeaponSwing, playBlock, playMiss, playLootJingle, playUltimate, playUiHover, setMuted,
+    syncWithState, playWeaponSwing, playBlock, playMiss, playLootJingle, playUltimate, playUiHover, playDeny, setMuted,
     playSwordSlash, playArrowShoot, playFireball, playHolyBolt, playDaggerSlash, playFlaskThrow,
     playHit, playCriticalHit, playFireHit, playIceHit, playPoisonHit, playHolyHit, playComboTier, playTechStrike,
     playPlayerHurt, playMonsterHurt, playDeath,
@@ -120,7 +121,7 @@ export function useSound() {
     setMasterVolume, setSfxVolume, setMusicVolume,
     toggleMute, isMuted, getMasterVolume, getSfxVolume, getMusicVolume,
   }), [
-    syncWithState, playWeaponSwing, playBlock, playMiss, playLootJingle, playUltimate, playUiHover, setMuted,
+    syncWithState, playWeaponSwing, playBlock, playMiss, playLootJingle, playUltimate, playUiHover, playDeny, setMuted,
     playSwordSlash, playArrowShoot, playFireball, playHolyBolt, playDaggerSlash, playFlaskThrow,
     playHit, playCriticalHit, playFireHit, playIceHit, playPoisonHit, playHolyHit, playComboTier, playTechStrike,
     playPlayerHurt, playMonsterHurt, playDeath,

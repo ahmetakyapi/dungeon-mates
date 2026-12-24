@@ -24,6 +24,8 @@ import {
   DODGE_DURATION_TICKS,
   DODGE_SPEED_CURVE,
   ATTACK_BUFFER_TICKS,
+  BASIC_ATTACK_MANA,
+  ABILITY_MANA_COSTS,
   DODGE_COOLDOWN_TICKS,
   DODGE_MANA_COST,
   MANA_REGEN, // [mana-regen]
@@ -127,17 +129,14 @@ const SHADOW_STEP_IFRAME_TICKS = 8; // 0.4s
 const SHADOW_STEP_GLIDE_TICKS = 5;
 /** [dash-glide] A melee swing's step into the hit, spread over ticks. */
 const LUNGE_GLIDE_TICKS = 1;
-const SHADOW_STEP_MANA = 12;
+/** [dash-glide] Yer Sarsıntısı'nın sıçraması bu kadar tick'te varır. */
+const LEAP_GLIDE_TICKS = 3;
 const BLADE_STORM_KNIVES = SKILL_GEO.bladeStorm.knives;
 const BLADE_STORM_PIERCE = 2;
 
 // --- Simyacı ---
-const FLASK_MANA = 3;
-/** Mana one basic attack costs, by class. */
-const BASIC_ATTACK_MANA: Record<PlayerClass, number> = {
-  warrior: 0, archer: 0, rogue: 0, mage: 12, healer: 8, alchemist: FLASK_MANA,
-};
-const ACID_MANA = 22;
+/** How long an armed focused finisher keeps its sure crit waiting for the hit (ticks). */
+const FOCUS_CRIT_HOLD_TICKS = 30;
 const ACID_RADIUS = SKILL_GEO.acid.radius;
 const ACID_DURATION_TICKS = 5 * TICK_RATE;
 const ACID_THROW_RANGE = SKILL_GEO.acid.range;
@@ -337,6 +336,12 @@ export class Player {
   /** Ticks left on a buffered attack press (see ATTACK_BUFFER_TICKS). */
   private attackBufferTicks = 0;
   private attackBufferAim: number | undefined = undefined;
+  /** [input-buffer] Ticks left on a buffered roll press. */
+  private dodgeBufferTicks = 0;
+  /** [input-buffer] Ticks left on buffered E / C / F presses (GameRoom retries them each tick). */
+  public skillBuffer = { ability: 0, skill2: 0, ultimate: 0 };
+  /** Tick the focused finisher's sure crit was armed (it lapses if the swing never lands). */
+  private critPendingTick = 0;
   /**
    * Second projectile of a basic attack (Çifte Yay). processInput returns the
    * first; GameRoom drains this right after and empties it.
@@ -516,6 +521,11 @@ export class Player {
   /** Give back a fraction of the E skill's full cooldown (Gölge İşareti, Savuşturma). */
   refundAbilityCooldown(fraction: number): void {
     this.abilityCooldownTicks = Math.max(0, Math.floor(this.abilityCooldownTicks - ABILITY_MAX_COOLDOWNS[this.state.class] * fraction));
+  }
+
+  /** Give back a fraction of the ultimate's cooldown (a nova that touched nobody). */
+  refundUltimateCooldown(fraction: number): void {
+    this.ultimateCooldownTicks = Math.max(0, Math.floor(this.ultimateCooldownTicks * (1 - fraction)));
   }
 
   /** Read-only views for the companion AI and the checks. */
@@ -826,6 +836,15 @@ export class Player {
       return null;
     }
 
+    // [input-buffer] A press made while frozen, stunned or mid-glide is remembered, not swallowed.
+    if (input.attack) {
+      this.attackBufferTicks = ATTACK_BUFFER_TICKS;
+      this.attackBufferAim = input.aimAngle;
+    }
+    if (input.dodge) this.dodgeBufferTicks = ATTACK_BUFFER_TICKS + 1;
+    // A focused finisher that never landed does not keep its sure crit for a later arrow.
+    if (this.critPending && currentTick - this.critPendingTick > FOCUS_CRIT_HOLD_TICKS) this.critPending = false;
+
     // Hit-stop: skip input, tick down freeze
     if (this.state.hitStopTicks > 0) {
       this.state.hitStopTicks--;
@@ -929,8 +948,11 @@ export class Player {
     this.state.dodgeCooldownTicks = this.dodgeCooldownTicks;
 
     // Dodge initiation
-    if (input.dodge && !this.dodging && this.dodgeCooldownTicks <= 0 && this.state.mana >= DODGE_MANA_COST) {
+    const wantsDodge = Boolean(input.dodge) || this.dodgeBufferTicks > 0;
+    if (this.dodgeBufferTicks > 0) this.dodgeBufferTicks--;
+    if (wantsDodge && !this.dodging && this.dodgeCooldownTicks <= 0 && this.state.mana >= DODGE_MANA_COST) {
       this.dodging = true;
+      this.dodgeBufferTicks = 0;
       this.dodgeTicks = DODGE_DURATION_TICKS;
       this.perfectThisDodge = false;
       this.dodgeCooldownTicks = Math.round(DODGE_COOLDOWN_TICKS * this.metaBonuses.dodgeCdrMult);
@@ -1003,12 +1025,7 @@ export class Player {
 
     // A press that arrives just before the cooldown ends is remembered for a few
     // ticks instead of being dropped.
-    if (input.attack) {
-      this.attackBufferTicks = ATTACK_BUFFER_TICKS;
-      this.attackBufferAim = input.aimAngle;
-    } else if (this.attackBufferTicks > 0) {
-      this.attackBufferTicks--;
-    }
+    if (!input.attack && this.attackBufferTicks > 0) this.attackBufferTicks--;
 
     const tickCooldown = this.getAttackCooldownTicks();
     if ((input.attack || this.attackBufferTicks > 0) && !this.sprinting) {
@@ -1040,6 +1057,7 @@ export class Player {
             // The focused finisher: a sure crit.
             this.focusTicks = 0;
             this.critPending = true;
+            this.critPendingTick = currentTick;
           }
           this.chainStep = step;
           this.lastWasFinisher = finisher;
@@ -1515,6 +1533,13 @@ export class Player {
     this.respawnTimer = 0;
     this.bleedTicks = 0;
     this.ghost = false;
+    // Nothing pressed or started before the fall carries over.
+    this.dashTicks = 0;
+    this.attackBufferTicks = 0;
+    this.dodgeBufferTicks = 0;
+    this.skillBuffer.ability = 0;
+    this.skillBuffer.skill2 = 0;
+    this.skillBuffer.ultimate = 0;
   }
 
   /** Get remaining respawn ticks (for revive progress display) */
@@ -1824,13 +1849,15 @@ export class Player {
   }
 
   useAbility(monsters: MonsterTarget[] = [], aimAngle?: number, tiles?: TileType[][]): ServerAbilityResult | null {
+    // Yerdeki, ruh ya da sersem kahraman yetenek atamaz (ikinci yetenekle aynı kural).
+    if (!this.state.alive || this.state.stunTicks > 0) return null;
     if (this.abilityCooldownTicks > 0) return null;
     const costReduction = 1 - this.talentBonuses.manaCostReduction;
     const abilityDmgMult = 1 + this.talentBonuses.abilityDamageBonus;
 
     switch (this.state.class) {
       case 'warrior': {
-        const cost = Math.floor(15 * costReduction);
+        const cost = Math.floor(ABILITY_MANA_COSTS[this.state.class] * costReduction);
         if (this.state.mana < cost) return null;
         this.state.mana -= cost;
         this.shieldActive = true;
@@ -1842,7 +1869,7 @@ export class Player {
         return { type: 'shield_wall' };
       }
       case 'mage': {
-        const cost = Math.floor(35 * costReduction);
+        const cost = Math.floor(ABILITY_MANA_COSTS[this.state.class] * costReduction);
         if (this.state.mana < cost) return null;
         this.state.mana -= cost;
         this.abilityCooldownTicks = 300;
@@ -1856,7 +1883,7 @@ export class Player {
         };
       }
       case 'archer': {
-        const cost = Math.floor(20 * costReduction);
+        const cost = Math.floor(ABILITY_MANA_COSTS[this.state.class] * costReduction);
         if (this.state.mana < cost) return null;
         this.state.mana -= cost;
         this.abilityActiveTicks = 10; // 0.5 saniye görsel geri bildirim
@@ -1885,7 +1912,7 @@ export class Player {
         return { type: 'arrow_rain', projectiles: arrows };
       }
       case 'healer': {
-        const cost = Math.floor(30 * costReduction);
+        const cost = Math.floor(ABILITY_MANA_COSTS[this.state.class] * costReduction);
         if (this.state.mana < cost) return null;
         this.state.mana -= cost;
         this.abilityActiveTicks = 15; // visual feedback
@@ -1903,7 +1930,7 @@ export class Player {
       }
       case 'rogue': {
         // Gölge Adımı — dash along the aim, cutting everything on the way.
-        const cost = Math.floor(SHADOW_STEP_MANA * costReduction);
+        const cost = Math.floor(ABILITY_MANA_COSTS[this.state.class] * costReduction);
         if (this.state.mana < cost) return null;
         this.state.mana -= cost;
         const dir = this.resolveAimDirection(monsters, aimAngle) ?? this.getFacingVector();
@@ -1945,7 +1972,7 @@ export class Player {
       }
       case 'alchemist': {
         // Asit Havuzu — a lingering pool at the thrown point.
-        const cost = Math.floor(ACID_MANA * costReduction);
+        const cost = Math.floor(ABILITY_MANA_COSTS[this.state.class] * costReduction);
         if (this.state.mana < cost) return null;
         this.state.mana -= cost;
         this.abilityActiveTicks = 6;
@@ -2052,11 +2079,8 @@ export class Player {
           leap = Math.min(leap, Math.max(0, d - 0.8));
         }
         const to = this.marchTo(dir, leap, tiles);
-        this.state.position.x = to.x;
-        this.state.position.y = to.y;
-        this.state.knockbackTicks = 0;
-        this.state.knockbackVx = 0;
-        this.state.knockbackVy = 0;
+        // [dash-glide] The hop travels over a few ticks instead of teleporting (the slam itself lands at once).
+        this.startGlide(to.x, to.y, LEAP_GLIDE_TICKS);
         this.attackAnimTicks = 6;
         return {
           type: 'ground_slam',
@@ -2191,6 +2215,7 @@ export class Player {
 
   /** Per-class ultimate ability — level 5+ required, 45s cooldown, 60 mana */
   useUltimate(monsters: MonsterTarget[] = [], aimAngle?: number, tiles?: TileType[][]): ServerUltimateResult | null {
+    if (!this.state.alive || this.state.stunTicks > 0) return null;
     if (this.state.level < ULTIMATE_UNLOCK_LEVEL) return null;
     if (this.ultimateCooldownTicks > 0) return null;
     const costReduction = 1 - this.talentBonuses.manaCostReduction;
@@ -2375,6 +2400,7 @@ export class Player {
       downTicks: this.bleedTicks,
       ghost: this.ghost,
       ultimateCooldownTicks: this.ultimateCooldownTicks,
+      manaCut: this.talentBonuses.manaCostReduction > 0 ? this.talentBonuses.manaCostReduction : undefined,
       ultimateReady: this.state.level >= ULTIMATE_UNLOCK_LEVEL && this.ultimateCooldownTicks <= 0 && this.state.mana >= this.getUltimateManaCost(1 - this.talentBonuses.manaCostReduction),
       auraFrom: auraParts.join(','),
       skill2CooldownTicks: this.skill2CooldownTicks,

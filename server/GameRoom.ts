@@ -166,6 +166,8 @@ import {
   type RunEventPayload,
   BOSS_WAKE_DEPTH,
   SKILL_GEO,
+  ATTACK_BUFFER_TICKS,
+  WHIFF_COOLDOWN_REFUND,
   CHECKPOINT_MAX_BYTES, CHECKPOINT_VERSION, type CheckpointHero, type RunCheckpoint, // [resume]
 } from '../shared/types';
 import { DOWN_TUNING, objectivesBlockedBy } from '../shared/coop'; // [coop] son nefes, hedef çakışması
@@ -3168,10 +3170,17 @@ export class GameRoom {
       }
 
       player.aimDist = input.aimAngle !== undefined ? input.aimDist : undefined; // [aim]
+      // [input-buffer] E / C / F pressed a moment early (cooldown, stun, freeze) fire as soon as they can.
+      const buf = player.skillBuffer;
+      if (input.ability) buf.ability = ATTACK_BUFFER_TICKS + 1;
+      if (input.skill2) buf.skill2 = ATTACK_BUFFER_TICKS + 1;
+      if (input.ultimate) buf.ultimate = ATTACK_BUFFER_TICKS + 1;
       // Process ability
-      if (input.ability) {
+      if (buf.ability > 0) {
+        buf.ability--;
         const abilityResult = player.useAbility(monsterTargets, input.aimAngle, this.tiles);
         if (abilityResult) {
+          buf.ability = 0;
           this.coop.onSkillUsed(player); // [coop] Ortak Hamle penceresi
           switch (abilityResult.type) {
             case 'shield_wall': {
@@ -3190,12 +3199,14 @@ export class GameRoom {
             }
             case 'ice_storm': {
               // Yarıçap içindeki tüm canavarlara hasar ver
+              let stormHits = 0;
               for (const [monsterId, monster] of this.monsters) {
                 if (!monster.state.alive) continue;
                 const dx = monster.state.position.x - abilityResult.position.x;
                 const dy = monster.state.position.y - abilityResult.position.y;
                 const dist = Math.sqrt(dx * dx + dy * dy);
                 if (dist <= abilityResult.radius) {
+                  stormHits++;
                   const actualDamage = monster.takeDamage(abilityResult.damage, 'heavy', 'ice');
                   const label = this.afterPlayerHit(monster, player, actualDamage);
                   player.state.totalDamageDealt += actualDamage;
@@ -3211,6 +3222,8 @@ export class GameRoom {
                   }
                 }
               }
+              // Kimseye değmeyen fırtına beklemenin çoğunu geri verir (boşa basış bütün dövüşü yakmasın).
+              if (stormHits === 0) player.refundAbilityCooldown(WHIFF_COOLDOWN_REFUND);
               break;
             }
             case 'arrow_rain': {
@@ -3251,9 +3264,11 @@ export class GameRoom {
 
       // İkinci yetenek (sağ tık / C). Cooldown and mana are checked inside
       // useSecondary; everything it does to the room goes through SkillEffects.
-      if (input.skill2) {
+      if (buf.skill2 > 0) {
+        buf.skill2--;
         const secondary = player.useSecondary(monsterTargets, input.aimAngle, this.tiles, this.players.values());
         if (secondary) {
+          buf.skill2 = 0;
           this.getRunData(player).secondaryUses += 1;
           this.skills.resolveSecondary(player, secondary);
           this.coop.onSkillUsed(player); // [coop]
@@ -3261,9 +3276,11 @@ export class GameRoom {
       }
 
       // Ultimate handling — per-class powerful ability (F key, level 5+, 45s CD)
-      if (input.ultimate) {
+      if (buf.ultimate > 0) {
+        buf.ultimate--;
         const ultResult = player.useUltimate(monsterTargets, input.aimAngle, this.tiles);
         if (ultResult) {
+          buf.ultimate = 0;
           this.io.to(this.roomCode).emit('game:ultimate_activated', {
             playerId: player.state.id,
             playerClass: player.state.class,
@@ -3279,12 +3296,14 @@ export class GameRoom {
             case 'arcane_nova': {
               // AoE with all 3 elements triggered per monster
               const elements: Array<'fire' | 'ice' | 'poison'> = ['fire', 'ice', 'poison'];
+              let novaHits = 0;
               for (const [monsterId, monster] of this.monsters) {
                 if (!monster.state.alive) continue;
                 const dx = monster.state.position.x - ultResult.position.x;
                 const dy = monster.state.position.y - ultResult.position.y;
                 const dist = Math.sqrt(dx * dx + dy * dy);
                 if (dist <= ultResult.radius) {
+                  novaHits++;
                   const elem = elements[Math.floor(Math.random() * elements.length)];
                   const actual = monster.takeDamage(ultResult.damage, 'heavy', elem);
                   const label = this.afterPlayerHit(monster, player, actual);
@@ -3297,6 +3316,7 @@ export class GameRoom {
                   if (!monster.state.alive) this.handleMonsterKilled(monster, player.state.id);
                 }
               }
+              if (novaHits === 0) player.refundUltimateCooldown(WHIFF_COOLDOWN_REFUND);
               break;
             }
             case 'piercing_volley': {
