@@ -267,7 +267,7 @@ Dalga 30'dan kalan açıklar:
       Arin'in sözü yol kartlarını aşağı itiyor; düello girişinde "Düello 1v1" üç kez yazıyor; hasar sayısı ad etiketinin üstüne binebiliyor;
       kral katında "Buradan Başla" etiketi sol üstte HUD'un altında görünüyor (neden orada olduğu bulunamadı).
 - [ ] **Tur betiği**: `victory` sahnesi zafer ekranına ulaşmıyor, `boss` sahnesi dövüşe girmiyor; ölçüm HUD-HUD ve HUD-tuval çakışmalarını
-      yakalamıyor (denetçinin 12 bulgusunun hiçbiri `rapor.json`'da yoktu); Next geliştirme rozeti sol altı örtüyor.
+      yakalamıyor (denetçinin 12 bulgusunun hiçbiri tur raporunda yoktu); Next geliştirme rozeti sol altı örtüyor.
 
 ## Açık Kalanlar
 
