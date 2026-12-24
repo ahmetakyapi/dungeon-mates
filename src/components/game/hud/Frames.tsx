@@ -147,6 +147,7 @@ export const BossBar = memo(function BossBar({ boss, dialogue }: { boss: Monster
   const info = monsterDisplay(boss.type);
   const burst = useBossBurst(boss);
   const pct = boss.maxHp > 0 ? Math.max(0, boss.hp) / boss.maxHp : 0;
+  const poiseWord = boss.exposed ? 'Denge Kırıldı' : (boss.poise ?? 0) >= 0.25 ? `Denge %${Math.round(Math.min(1, boss.poise ?? 0) * 100)}` : '';
   return (
     <div className="gh-boss" role="status" aria-label={`${info.name} canı`}>
       <div className="gh-boss-head"><span className="gh-boss-name">{info.name}</span></div>
@@ -160,6 +161,8 @@ export const BossBar = memo(function BossBar({ boss, dialogue }: { boss: Monster
         <span className="gh-boss-tag">
           {boss.bossPhase > 1 ? `${boss.bossPhase}. Evre` : ''}
           {boss.enraged ? `${boss.bossPhase > 1 ? ' · ' : ''}Öfkeli` : ''}
+          {/* Sarı şeridin adı: ne dolduğu yazmayınca ikinci bir can çubuğu sanılıyordu. */}
+          {poiseWord && <em className="gh-boss-poise-word" data-open={boss.exposed ? '' : undefined}>{boss.bossPhase > 1 || boss.enraged ? ' · ' : ''}{poiseWord}</em>}
         </span>
         {burst.dmg > 0 && (
           <span key={burst.key} className="gh-boss-burst gu-pop" aria-hidden>

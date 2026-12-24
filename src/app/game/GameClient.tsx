@@ -704,6 +704,7 @@ function GamePage() {
   const threatNear = useMemo(() => {
     if (!gameState || !localPlayer) return false;
     if (gameState.duel?.phase === 'fight') return true; // [duel] raunt sürerken kart şeridi çipte bekler
+    if (gameState.phase === 'boss') return true; // boss dövüşü sürerken uzaktaki boss da tehdittir: şerit dövüşü örtmesin
     const { x, y } = localPlayer.position;
     for (const id in gameState.monsters) {
       const m = gameState.monsters[id];
@@ -975,7 +976,12 @@ function GamePage() {
       sound.playRoomCleared();
       setShowRoomCleared(true);
       const timer = setTimeout(() => setShowRoomCleared(false), 2000);
-      return () => clearTimeout(timer);
+      // Son sıradan oda da temizlendiyse boss kapısının mührü kalkar: kapı sesi (durumdan türer, ayrı olay yok).
+      const rooms = gameState?.dungeon.rooms;
+      let bossShut = false, othersLeft = false;
+      if (rooms) for (const r of rooms) { if (r.isBossRoom) bossShut = !r.cleared; else if (!r.cleared) othersLeft = true; }
+      const door = bossShut && !othersLeft ? setTimeout(() => sound.playDoorOpen(), 650) : null;
+      return () => { clearTimeout(timer); if (door) clearTimeout(door); };
     }
   }, [roomClearedSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 

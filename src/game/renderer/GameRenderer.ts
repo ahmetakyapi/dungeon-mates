@@ -690,6 +690,9 @@ const PERF_SECTIONS = ['update', 'tiles', 'light', 'ground-fx', 'monsters', 'pla
 /** [engine-life] Kalite kademesinin hafızası motorlar arasında yaşar. */
 let sessionGovernor: QualityGovernor | null = null;
 
+/** [boss-door] Bekleyen boss bu uzaklığın (karo²) içinde ve görünüyorsa kadraja alınır. */
+const BOSS_DOOR_FRAME_SQ = 11 * 11;
+
 /** @public Loaded with a dynamic import in useGameLoop. */
 export class GameRenderer {
   private readonly canvas: HTMLCanvasElement;
@@ -1231,7 +1234,7 @@ export class GameRenderer {
         this.fx.glint(wx, wy - 14, 10, 0.3, '#ffffff');
         if (mine) {
           this.hitstop(kind === 'perfect' ? 70 : 90);
-          if (kind === 'parry') this.camera.shake(2.4 * this.shakeScale, 140);
+          if (kind === 'parry') this.camera.shake(2.4, 140);
           haptic(kind);
         }
       },
@@ -2194,8 +2197,11 @@ export class GameRenderer {
         if (!m.alive || m.hidden) continue;
         // A boss or champion that is awake (or the boss phase) is framed with the party.
         if (!bossM && (m.type.startsWith('boss_') || m.championName !== '') && (m.targetPlayerId !== null || state.phase === 'boss')) bossM = m;
-        if (m.targetPlayerId === null) continue;
         const dx = m.position.x - lpx, dy = m.position.y - lpy;
+        // [boss-door] Kapıda bekleyen, görünen boss da kadraja girer: aksiyon çubuğunun ya da düğmelerin altında kalıyordu.
+        if (!bossM && m.type.startsWith('boss_') && dx * dx + dy * dy < BOSS_DOOR_FRAME_SQ
+          && this.fogGrid[Math.floor(m.position.y + 0.5)]?.[Math.floor(m.position.x + 0.5)] === 2) bossM = m;
+        if (m.targetPlayerId === null) continue;
         if (dx * dx + dy * dy < 100) this.threatNear++;
       }
       const rooms = state.dungeon.rooms;
@@ -4659,12 +4665,23 @@ export class GameRenderer {
 
       // Elite crown indicator above sprite
       if (monster.isElite && !flashWhite) {
-        ctx.save();
+        // Vektör taç (yazı tipi glifi her karede font dizesi kuruyor, cihaza göre farklı çiziliyordu).
+        const cw = Math.max(7, renderSize * 0.34), ch = cw * 0.62;
+        const cx0 = sx + renderSize / 2 - cw / 2, cy0 = sy - 3 - ch;
+        ctx.beginPath();
+        ctx.moveTo(cx0, cy0 + ch);
+        ctx.lineTo(cx0, cy0 + ch * 0.2);
+        ctx.lineTo(cx0 + cw * 0.27, cy0 + ch * 0.6);
+        ctx.lineTo(cx0 + cw * 0.5, cy0);
+        ctx.lineTo(cx0 + cw * 0.73, cy0 + ch * 0.6);
+        ctx.lineTo(cx0 + cw, cy0 + ch * 0.2);
+        ctx.lineTo(cx0 + cw, cy0 + ch);
+        ctx.closePath();
         ctx.fillStyle = '#fbbf24';
-        ctx.font = `${Math.max(8, Math.floor(renderSize * 0.35))}px serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText('♛', sx + renderSize / 2, sy - 2);
-        ctx.restore();
+        ctx.fill();
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = '#5a3a08';
+        ctx.stroke();
       }
 
       if (monster.hp < monster.maxHp && !monster.type.startsWith('boss_')) {
@@ -4801,7 +4818,7 @@ export class GameRenderer {
     }
     this.heroScaleOn(ctx, cx - TILE_SIZE / 2, cy - TILE_SIZE / 2); // [hero-size]
     this.sprites.drawPlayer(
-      ctx, cx - TILE_SIZE / 2, cy - TILE_SIZE / 2, player.class, 'right', false, this.animFrame,
+      ctx, cx - TILE_SIZE / 2, cy - TILE_SIZE / 2, player.class, player.facing === 'left' ? 'left' : 'right', false, this.animFrame,
       dying && sinceDeath < 110, false, false, false, false, 0, false, player.weapon, HERO_ACTION.downed, 0,
     );
     ctx.restore();
@@ -7107,7 +7124,7 @@ export class GameRenderer {
     if (broken) {
       this.hitstop(120);
       this.camera.beat('slam');
-      if (this.shakeScale > 0) this.camera.shake(3.5 * this.shakeScale, 220);
+      if (this.shakeScale > 0) this.camera.shake(3.5, 220);
       this.triggerScreenFlash('#fdba74', 0.14);
       this.fx.ring(cx, footY - size * 0.8, 4, size * 2.2 + 20, 0.55, '#fdba74', 3);
       this.fx.ring(cx, footY - 1, 3, size * 1.6, 0.5, '#ffffff', 2, 0.42);

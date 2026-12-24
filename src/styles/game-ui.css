@@ -668,6 +668,8 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
 @media (prefers-reduced-motion: reduce) { .gh-boss-poise[data-open]::after { animation: none; } }
 .gh-boss-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 0 4px; }
 .gh-boss-tag { font: 600 12.5px/1 var(--font-body), system-ui, sans-serif; color: #ff9a8a; }
+.gh-boss-poise-word { font-style: normal; color: #f2c14e; font-variant-numeric: tabular-nums; }
+.gh-boss-poise-word[data-open] { color: #fff1c4; font-weight: 700; }
 .gh-boss-num { font: 600 12.5px/1 var(--gu-mono); color: var(--gh-dim); text-shadow: 0 1px 2px #000, 0 0 6px #000; }
 .gh-boss-num > b { font-weight: 700; color: #fff; }
 /* Takımın son vuruş seli: tek vuruş boss havuzunda kayboluyordu. */
@@ -865,6 +867,9 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
 .gu-hud-tracker > [data-floor-objective] { order: -1; }
 .gu-toasts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .gh-toast { display: inline-flex; align-items: center; gap: 8px; height: var(--chip-h); padding: 0 var(--chip-px) 0 10px; border-radius: 999px; font: var(--chip-font); color: var(--gh-text); white-space: nowrap; }
+/* Dik telefon: uzun tost ("Güç Artışı +4 Saldırı") sağ kenardan taşıyordu; sütuna sığar, gerekirse iki satır. */
+.gu-hud[data-layout='portrait'] .gu-toasts { max-width: 100%; min-width: 0; }
+.gu-hud[data-layout='portrait'] .gh-toast { max-width: min(100%, 46vw); height: auto; min-height: var(--chip-h); padding-top: 3px; padding-bottom: 3px; white-space: normal; line-height: 1.15; border-radius: 12px; }
 .gh-toast > i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
 .gu-feed { padding: 4px 10px 5px; border-radius: 7px; font: 500 13px/1.25 var(--font-body), system-ui, sans-serif; color: var(--gh-dim); background: rgba(12, 10, 13, 0.62); box-shadow: inset 2px 0 0 0 var(--c, var(--gh-gold)); }
 
@@ -965,6 +970,12 @@ html[data-dm-combat] .gh-floor-goal { opacity: 0.72; }
    the floor pill, the team goal and the challenge chip step out (the floor goal
    and the boss bar stay); they come back ~2.5 s after the fight. */
 .gu-hud[data-layout='portrait'] .gu-hud-inline { width: calc(100vw - var(--sl) - var(--sr) - 104px); }
+/* [small-phone] (24 Ara 2026) 360 px: sol sütunun kat çipi sağ sütunun hedef çipinin altına giriyordu; ikisi de daralır, kat adı alt satıra sarar. */
+@media (max-width: 379px) {
+  .gu-hud[data-layout='portrait'] .gu-hud-inline { width: calc(100vw - var(--sl) - var(--sr) - 174px); }
+  .gu-hud[data-layout='portrait'] .gu-hud-inline .gh-floor { width: 100%; min-width: 0; }
+  .gu-hud[data-layout='portrait'] .gu-hud-inline .gh-floor-goal { height: auto; min-height: var(--chip-h, 28px); padding-top: 3px; padding-bottom: 3px; white-space: normal; line-height: 1.15; border-radius: 14px; }
+}
 .gu-hud-move { position: absolute; left: var(--sl); bottom: calc(var(--touch-joy-h, 180px) + 6px); }
 .gu-hud[data-layout='portrait'][data-combat] .gu-hud-inline > .gh-floor { display: none; }
 .gu-hud[data-layout='portrait'][data-combat] .gu-hud-tracker > :not([data-floor-objective]) { display: none; }

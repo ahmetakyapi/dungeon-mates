@@ -371,3 +371,14 @@ Antrenmanda sağ sütunda panel düğmesi ve kukla sayaçları (`TrainingSide`; 
 - **Titreşim** `src/lib/haptics.ts`: ad başına telefon dizisi + kol motoru + öncelik (zayıf kalıp güçlüyü kesmez). Sarsıntı ayarı 0 ise susar;
   dokunmatik düğme de buradan (`hapticTap`), `navigator.vibrate` başka yerde çağrılmaz. Arkadaşının öldürdüğü seni titretmez.
 - Denetim `check:keybind` "Oyun kolu". Gerçek kolla denenmedi (sahte `navigator.getGamepads` ile tarayıcıda uçtan uca).
+
+## Ekran turu düzeltmeleri (24 Ara 2026)
+
+Sahibi: "ui ux elementleri hud … herkesin anlayabileceği tarz". `npm run tour` bulgularından.
+
+- Boss fazında kart şeridi kendiliğinden açılmaz (`GameClient` `threatNear`: boss uzaktayken "Yolunu Seç" dövüşü örtüyordu); çip ve B yine açar.
+- `[small-phone]` 360 px dikte kat çipi sütunu daralır (`.gu-hud-inline`), kat hedefi satırı iki satıra sarar, sağ sütunun hedef çipi en çok 150 px:
+  iki sütun üst üste binmez. Kural, aynı özgüllükteki genel dik telefon kuralından sonra yazılır.
+- Dik telefonda uzun tost sütuna sığar (gerekirse iki satır); koç ipucu dokunma yayının tepesinden (`--touch-arc-h`) aşağı inmez.
+- Boss çubuğunda sarı şeridin adı yazar: "Denge %N" (dörtte birden sonra), açılınca "Denge Kırıldı".
+- Yetenek yuvaları mana yetmeyince "Mana Yok" yazar, reddedilen basış sallanır ve kısa ret sesi verir (`AbilityBar` `starved`, `playDeny`; kural `combat.md` → `[input-buffer]`).

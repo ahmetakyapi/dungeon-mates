@@ -604,3 +604,10 @@ artar, ayar etkileri ona bağlanır: motora değer yazan yeni bir etki `engine`'
 boyunca tektir. Grafik kalitesi varsayılan **Otomatik** (`GameSettings.graphics`; eski `quality` kaydı okunur: düşük/orta
 seçim sayılır, `high` varsayılandı → otomatik); seçilen kademe her yeni motora yazılır, eskiden açılışta hiç uygulanmıyordu. Kaynak denetimi
 `check:styles` "Motor ömrü".
+
+## Küçük düzeltmeler (24 Ara 2026)
+
+- `[boss-door]`: kapısında bekleyen, görüşteki boss (11 karo içinde) kamera kadrajına girer; yatay telefonda dokunma düğmelerinin, masaüstünde aksiyon çubuğunun altında kalıyordu.
+- Sarsıntı ayarı tek yerde çarpılır (`camera.setShakeMultiplier`); savuşturma ve denge kırılması ayarın karesiyle sarsılıyordu.
+- Elit tacı vektör (yazı tipi glifi değil); yerdeki kahraman son baktığı yana yatar; son oda temizlenip boss kapısı açılınca kapı sesi çalar.
+

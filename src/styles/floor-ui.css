@@ -59,6 +59,7 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
 /* Dik telefon: kural satırı sağ sütundan sola taşıp sol sütundaki kart seçimi çipinin üstüne biniyordu; dar kalıp sarılır. */
 .gu-hud[data-layout='portrait'] .fl-objective { max-width: min(196px, 43vw); }
 .gu-hud[data-layout='portrait'] .fl-objective-text small { white-space: normal; }
+@media (max-width: 379px) { .gu-hud[data-layout='portrait'] .fl-objective { max-width: 150px; } }
 .fl-objective-float { position: absolute; right: 12px; top: 34%; z-index: 15; pointer-events: none; }
 
 /* --- Prop ipucu (R) --- */
@@ -86,7 +87,7 @@ html[data-dm-combat] .fl-notes { opacity: 0.72; }
   /* [coach-low] Coach: just above the touch controls (pixels, as they are), off the hero in the middle of the
      view; full width available (a left: 50% box wrapped it to three lines),
      and a step up when an R prompt shares the spot. */
-  .fl-coach { top: auto; bottom: calc(208px + env(safe-area-inset-bottom)); left: 0; right: 0; margin: 0 auto; transform: none; width: fit-content; max-width: calc(100vw - 24px); border-radius: 12px; font-size: 13.5px; }
+  .fl-coach { top: auto; bottom: max(calc(208px + env(safe-area-inset-bottom)), calc(var(--touch-arc-h, 0px) + 10px)); left: 0; right: 0; margin: 0 auto; transform: none; width: fit-content; max-width: calc(100vw - 24px); border-radius: 12px; font-size: 13.5px; }
   .fl-coach:has(~ .fl-prompt) { bottom: calc(37% + 52px); }
   .fl-prompt { bottom: 37%; }
   .fl-hint { flex-wrap: wrap; }
