@@ -229,6 +229,39 @@ Puanlar: İçerik/hikâye 8,5 → 9; diğerleri değişmedi.
 - [x] **Birleşen hasar toplamı hedefini izliyor** `[dmg-anchor]`, ekran kenarında kesilmiyor.
 - [x] On katın Köz Anısı sahnelerine gözle bakıldı; yol işareti artık figürlerin üstüne binmiyor.
 
+## Dalga 30 (24 Ara 2026) — tam tarama: dövüş, bosslar, oda akışı, HUD, yeni içerik
+
+Sahibi: "oyunu çok kapsamlı şekilde tara … iyileştirme döngüsüne gir, oyuna puanla", "eski bölümleri de tarayıp iyileştir".
+
+- [x] **Dövüş girdisi**: E/C/F/Q tamponu (`[input-buffer]`), ölü ya da sersemken yetenek harcanmaz, dört yuvada "Mana Yok" + ret sesi,
+      boşa giden yeteneğin beklemesi kısmen geri gelir; kilit ve nişan düzeltmeleri.
+- [x] **Adil bosslar**: Selvira'nın toplu ağı telegraflı (`[web-tell]`), tavandan iniş ve arkaya atlayışlar duvarın ardına düşmez,
+      Dorvan ve Taş Bekçi takımda geri safa ilk fazdan uzanır (`[reach-open]`), sıradan yakın dövüşçüler bir kahramana aynı anda en çok üç
+      (`[attack-token]`); 5. kat takım boss payı yeniden ölçüldü.
+- [x] **Oda akışı**: hazır basışı yalnız sınıf seçiminde, dönüşte hazır/dükkân/takım sayaçları yeni kimliğe taşınır (`[rekey]`), aynı ad
+      "Ad 2", uzaktaki oyuncu dükkânı ve sefer sonunu kilitlemez.
+- [x] **Ekran turu**: kapıda bekleyen boss kadrajda (`[boss-door]`), boss fazında kart şeridi kendiliğinden açılmaz, 360 px telefon
+      sütunları, tost ve koç taşmaları, boss çubuğunda "Denge %N", vektör elit tacı, vuruş donması sonrası sıçrama (`[hitstop-hold]`),
+      dükkân ve boss kapısı sesleri, liderlik süzgecinde arena modları yok.
+- [x] **Kat kimliği**: 4, 9 ve 10. katın kendi kadrosu; **iki yeni canavar** Taht Muhafızı (mızrak şeridi) ve Yıldız Ruhu (çöken halkalar).
+- [x] **Merdiven Çağrısı** (`[stairs-gather]`): dağınık takım alt kata sürüklenmez, 6 sn geri sayım.
+
+Doğrulama: `npm run check:full` 39/39, `check:live` 2/2, `npm run build` + `build:server`, `npm run tour` (78 sahne; bulgular yalnız yerelde
+veritabanı olmadığından gelen bağlantı hataları ve liderlikte yana kayan süzgeç şeridi), `check:power` üç tohum tabanında.
+
+**Puanlar (dalga 30 sonrası; kod, denetimler ve başsız tarayıcıyla, gerçek cihazda oynanmadan)**: Eğlence 8,5 · Ustalık 8,5 · Zorluk 8,5 ·
+Bosslar 8,5 · YZ 8,5 · Vuruş hissi 8,5 · Animasyon 8 · Görsel 8,5 · Kamera 8 · Co-op 8,5 · Kararlılık 9 · Performans 8 · İçerik 9 ·
+Hikâye 8 · HUD 8,5 · Landing 8. Hiçbiri 10 değil; aşağıdaki açıklar kapanmadan "kusursuz" denmez.
+
+Dalga 30'dan kalan açıklar:
+- [ ] Yalnız üç zemin/duvar doku takımı var (perde başına bir; `renderer/PaintedWorld.ts`): katlar renk ve süsle ayrışıyor, taşın kendisi aynı.
+- [ ] Boss arenalarında zemin öğesi yok (sütun, tuzak, kırılabilir kapak): dövüşler boş dikdörtgende geçiyor.
+- [ ] Yeni oda türü eklenmedi: sıradan odalar zaten takviye dalgası alıyor, "Pusu" ayrı bir tür olarak fark yaratmazdı; gerçekten farklı
+      bir oda (eskort, kaçış, anahtar taşıma) tasarım kararı ister.
+- [ ] Geç katılım (sefer başladıktan sonra odaya girme), AFK algısı ve ruh için seyir kamerası yok.
+- [ ] Saldırı pozu silahın bekleme süresine oranlı değil; ikiz görselli canavar çiftleri duruyor.
+- [ ] Merdiven Çağrısı gerçek iki insanla denenmedi (yalnız `check:coopsys`).
+
 ## Açık Kalanlar
 
 - [ ] **Gerçek cihaz turu** (hepsi başsız Chromium'da, emülasyon ve yazılım çizimiyle denendi; gerçek telefonda, 144/240 Hz

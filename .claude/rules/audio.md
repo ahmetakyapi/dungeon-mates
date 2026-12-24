@@ -45,3 +45,4 @@ katmanı az, Kor Yürüyüşü ve Alev Yemini'nde bir ton alçak ve kısık; Ale
 geçişte susar, boss'ta sürer.
 
 - 24 Ara 2026: dükkânda satın alma altın sesi, Tezgâhı Yenile düğme sesi verir (sessizdi); son oda temizlenip boss kapısı açılınca kapı sesi; mana yetmeyen basışta kısa ret sesi (`playDeny`).
+- 24 Ara 2026: Taht Muhafızı'nın mızrak hamlesi (`spearThrust`) ve Yıldız Ruhu'nun Çöken Yıldızı (`starCollapse`, yalnız çekirdek dairesi kurulurken bir kez) kendi ipucunu aldı; ödünç sesle (zincir atışı, genel tehlike) çalıyorlardı.

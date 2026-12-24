@@ -364,7 +364,7 @@ console.log('\nGameplay cues');
   me.ghost = false; me.alive = true;
   n = w.update(st, 'p1', 3800);
   check('ghost return chime, flagged as mine', w.cues.slice(0, n).some((c) => c.id === 'ghostReturn' && c.a === 1));
-  check('every cue id has a sound method', CUE_IDS.length === 29);
+  check('every cue id has a sound method', CUE_IDS.length === 31);
   st.floor = { props: [{ id: 7, kind: 'memory', x: 3, y: 3, status: 'idle' }], hazards: [] };
   w.update(st, 'p1', 3900);
   const coal = st.floor.props[0];
@@ -524,7 +524,7 @@ const byKind = (k: string) => created.filter((n) => n.kind === k);
   sm.syncWithState('playing', mkState(1, [], mkPlayer({ position: { x: 0, y: 0 } })), 'p1');
   const cueCalls: Array<[string, () => void]> = [
     ['houndLeap', () => sm.playHoundLeap(2, 1)], ['nunPrayer', () => sm.playNunPrayer(-3, 0)],
-    ['prayerBroken', () => sm.playPrayerBroken(1, 1)], ['chainThrow', () => sm.playChainThrow(2, 0)],
+    ['prayerBroken', () => sm.playPrayerBroken(1, 1)], ['chainThrow', () => sm.playChainThrow(2, 0)], ['spearThrust', () => sm.playSpearThrust(2, 0)], ['starCollapse', () => sm.playStarCollapse(2, 0)],
     ['chainDrag', () => sm.playChainDrag(2, 0)], ['mortarWhistle', () => sm.playMortarWhistle(1, 3, 3)],
     ['brood', () => sm.playBrood(4, 0)], ['vanish', () => sm.playVanish(false, 2, 2)], ['vanishBurrow', () => sm.playVanish(true, 2, 2)],
     ['appear', () => sm.playAppear(false, -2, 2)], ['appearBurrow', () => sm.playAppear(true, -2, 2)],

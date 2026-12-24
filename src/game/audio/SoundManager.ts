@@ -1456,6 +1456,8 @@ export class SoundManager {
       case 'nunPrayer': this.playNunPrayer(x, y); break;
       case 'prayerBroken': this.playPrayerBroken(x, y); break;
       case 'chainThrow': this.playChainThrow(x, y); break;
+      case 'spearThrust': this.playSpearThrust(x, y); break;
+      case 'starCollapse': this.playStarCollapse(x, y); break;
       case 'chainDrag': this.playChainDrag(x, y); break;
       case 'mortarWhistle': this.playMortarWhistle(c.a, x, y); break;
       case 'brood': this.playBrood(x, y); break;
@@ -1525,6 +1527,26 @@ export class SoundManager {
     const { k, out, t, p } = v;
     let end = noise(k, out, t, 0.22, 0.09, 'bandpass', 700, 1, 2400);
     for (let i = 0; i < 5; i++) end = Math.max(end, fm(k, out, t + 0.02 + i * 0.032, (1900 + i * 140) * p, 3.5, 2, 0.07, 0.05 - i * 0.006));
+    this.done(v, end);
+  }
+
+  /** Taht Muhafızı'nın mızrak hamlesi: kısa hava yırtığı + çelik çınlaması. */
+  playSpearThrust(x?: number, y?: number): void {
+    const v = this.begin('spearThrust', 220, { x, y, variation: 0.04 });
+    if (!v) return;
+    const { k, out, t, p } = v;
+    let end = noise(k, out, t, 0.13, 0.1, 'bandpass', 2600, 1.2, 900);
+    end = Math.max(end, fm(k, out, t + 0.07, 2300 * p, 2.7, 1.8, 0.16, 0.06));
+    this.done(v, end);
+  }
+
+  /** Yıldız Ruhu'nun Çöken Yıldızı: içe doğru inen üç cam ton (dıştan çekirdeğe). */
+  playStarCollapse(x?: number, y?: number): void {
+    const v = this.begin('starCollapse', 600, { x, y, variation: 0.02 });
+    if (!v) return;
+    const { k, out, t } = v;
+    let end = t;
+    for (let i = 0; i < 3; i++) end = Math.max(end, fm(k, out, t + i * 0.16, 1320 / (1 + i * 0.26), 2.01, 1.4, 0.5, 0.05));
     this.done(v, end);
   }
 

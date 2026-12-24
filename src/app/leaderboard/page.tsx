@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import {
-  BOARDS, BOARD_ORDER, DEFAULT_MODE, DIFFICULTY_ORDER, MODE_ORDER,
+  BOARDS, BOARD_ORDER, DEFAULT_MODE, DIFFICULTY_ORDER, MODE_ORDER, isArenaMode,
   isBoardId, isDifficultyId, isGameModeId, isTimeRange,
   type BoardId, type DifficultyId, type GameModeId, type TimeRange,
 } from '../../../shared/types';
@@ -81,7 +81,8 @@ export default async function LeaderboardPage({ searchParams }: Props) {
 
       <div className="rec-filters">
         <FilterRow label="Mod">
-          {MODE_ORDER.map((m) => (
+          {/* Antrenman ve Düello sıralanmaz (arena modları): süzgeçte boş tablo göstermesinler. */}
+          {MODE_ORDER.filter((m) => !isArenaMode(m)).map((m) => (
             <FilterLink key={m} href={hrefFor(f, { mode: m })} on={m === f.mode}>{modeName(m)}</FilterLink>
           ))}
         </FilterRow>

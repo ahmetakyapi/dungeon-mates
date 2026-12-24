@@ -19,12 +19,13 @@
  */
 import type { GameState, MonsterState } from '../../../shared/types';
 import type { DangerKind } from '../../../shared/dangers';
-import { BLAST_READ, dangerExplodes, fuseBlinkPhase } from '../../../shared/dangers';
+import { BLAST_READ, DANGER_CIRCLE, dangerExplodes, fuseBlinkPhase } from '../../../shared/dangers';
 import { TELEGRAPH_NONE } from '../../../shared/combat';
 import { MONSTER_BEHAVIOR } from '../../../shared/monsters';
 
 export type CueId =
   | 'houndLeap' | 'nunPrayer' | 'prayerBroken' | 'chainThrow' | 'chainDrag' | 'mortarWhistle' | 'brood'
+  | 'spearThrust' | 'starCollapse'
   | 'vanish' | 'appear' | 'crystalRing' | 'brandMark' | 'brandLock' | 'emberPulse' | 'dangerImpact'
   | 'orbSpawn' | 'orbTaken' | 'orbExpire' | 'bossExhaust' | 'poiseBreak' | 'phaseCard'
   | 'bleedBeat' | 'allyBeat' | 'ghostAmb' | 'ghostReturn' | 'reviveTick' | 'reviveDone' | 'fuseTick' | 'memoryRise' | 'memoryLine';
@@ -32,6 +33,7 @@ export type CueId =
 /** Every cue id, for the audit in audio-check. */
 export const CUE_IDS: readonly CueId[] = [
   'houndLeap', 'nunPrayer', 'prayerBroken', 'chainThrow', 'chainDrag', 'mortarWhistle', 'brood',
+  'spearThrust', 'starCollapse',
   'vanish', 'appear', 'crystalRing', 'brandMark', 'brandLock', 'emberPulse', 'dangerImpact',
   'orbSpawn', 'orbTaken', 'orbExpire', 'bossExhaust', 'poiseBreak', 'phaseCard',
   'bleedBeat', 'allyBeat', 'ghostAmb', 'ghostReturn', 'reviveTick', 'reviveDone', 'fuseTick', 'memoryRise', 'memoryLine',
@@ -64,6 +66,8 @@ const GHOST_AMB_PERIOD = 2.8;
 const BROOD_RADIUS = 3.2;
 /** Mortar: a blast circle arming while a Goblin Topçu is this close is its shell (tiles). */
 const MORTAR_RADIUS = 14;
+/** Çöken Yıldız'ın çekirdeği ruhun menzili kadar uzağa düşer. */
+const STAR_RADIUS = 10;
 
 /** `dangerImpact` index of a blast — the bomber's own boom. */
 const BLAST_IMPACT = 0;
@@ -159,7 +163,8 @@ export class CueWatcher {
       if (ph !== mem.phase) {
         if (ph === PH_ACTIVE) {
           if (m.type === 'grave_hound') this.push('houndLeap', x, y);
-          else if (m.type === 'chain_jailer' || m.type === 'throne_guard') this.push('chainThrow', x, y);
+          else if (m.type === 'chain_jailer') this.push('chainThrow', x, y);
+          else if (m.type === 'throne_guard') this.push('spearThrust', x, y);
           else if (m.type === 'ember_elemental') this.push('emberPulse', x, y);
         } else if (ph === PH_RECOVERY && m.type === 'chain_jailer') {
           this.push('chainDrag', x, y);
@@ -199,6 +204,8 @@ export class CueWatcher {
           this.dangers.set(d.id, mem);
           if (emit && d.armLeft > 0) {
             if (d.kind === 'crystal') this.push('crystalRing', x, y);
+            // Yıldız Ruhu: üç şekilden yalnız çekirdek (daire) seslenir, bir kez.
+            else if (d.kind === 'void' && d.shape === DANGER_CIRCLE && this.nearType(state, 'star_wisp', x, y, STAR_RADIUS)) this.push('starCollapse', x, y);
             else if (d.kind === 'brand') this.push('brandMark', x, y, d.followId === localId ? 1 : 0);
             else if (d.kind === 'blast' && this.nearType(state, 'goblin_bombardier', x, y, MORTAR_RADIUS)) {
               this.push('mortarWhistle', x, y, d.armLeft * TICK_S);
