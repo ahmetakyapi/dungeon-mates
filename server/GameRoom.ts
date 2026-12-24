@@ -1733,6 +1733,15 @@ export class GameRoom {
       // Check for reconnection
       const disconnected = this.disconnectedPlayers.get(socket.id);
       if (!disconnected) {
+        // [rejoin-race] Yeni soket, eskisinin koptuğu fark edilmeden gelebilir (mobil ağ değişimi): aynı adlı kahramanın
+        // soketi artık bağlı değilse önce onu kopmuş say, sonra aşağıdaki devralma çalışır.
+        const live = this.io.sockets?.sockets;
+        if (live) {
+          for (const [id, p] of this.players) {
+            if (p.state.isBot || p.state.name !== playerName || this.disconnectedPlayers.has(id)) continue;
+            if (live.get(id)?.connected !== true) { this.removePlayer(id); break; }
+          }
+        }
         // Check if name matches a disconnected player
         for (const [oldId, dc] of this.disconnectedPlayers.entries()) {
           if (dc.name === playerName) {
@@ -1753,6 +1762,13 @@ export class GameRoom {
                 this.playerInputs.delete(oldId);
                 this.playerInputs.set(socket.id, inputState);
               }
+              // [rekey] Kimliğe bağlı her kayıt yeni sokete taşınır (sefer istatistiği, dükkân sınırı, hazır durumu).
+              const ready = this.readyStates.get(oldId);
+              if (ready) { this.readyStates.delete(oldId); this.readyStates.set(socket.id, ready); }
+              const bought = this.shopPurchaseCounts.get(oldId);
+              if (bought) { this.shopPurchaseCounts.delete(oldId); this.shopPurchaseCounts.set(socket.id, bought); }
+              this.shopReadyPlayers.delete(oldId);
+              this.coop.rekeyPlayer(oldId, socket.id);
 
               socket.join(this.roomCode);
               socket.emit('room:joined', {
@@ -1760,6 +1776,8 @@ export class GameRoom {
                 players: this.getPlayersRecord(),
               });
               this.io.to(this.roomCode).emit('game:phase_change', { phase: this.phase });
+              // Dükkânda dönen oyuncu boş tezgâh görmesin.
+              if (this.phase === 'shopping') this.emitShopState();
 
               return socket.id;
             }
@@ -1771,8 +1789,16 @@ export class GameRoom {
       }
     }
 
+    // [unique-name] Yeniden bağlanma adla eşleşir: aynı adı taşıyan ikinci oyuncu sıra numarası alır.
+    let uniqueName = playerName;
+    for (let n = 2; n <= MAX_PLAYERS + 1; n++) {
+      let taken = false;
+      for (const p of this.players.values()) if (p.state.name === uniqueName) { taken = true; break; }
+      if (!taken) break;
+      uniqueName = `${playerName} ${n}`;
+    }
     const spawnPos: Vec2 = { x: 5, y: 5 };
-    const player = new Player(socket.id, playerName, spawnPos);
+    const player = new Player(socket.id, uniqueName, spawnPos);
 
     this.players.set(socket.id, player);
     if (!this.hostId || !this.players.has(this.hostId)) this.hostId = socket.id;
@@ -1839,7 +1865,10 @@ export class GameRoom {
       this.bots.clear();
       this.stopGameLoop();
       this.onEmpty(this.roomCode);
+      return;
     }
+    // [ready-phase] Hazır olmayan tek kişi çıktıysa kalanlar sınıf seçiminde kilitli kalmasın.
+    if (!this.isSolo) this.startIfAllReady();
   }
 
   handleClassSelect(socketId: string, playerClass: PlayerClass, meta?: MetaBonusPayload, cosmetic?: unknown, profileId?: unknown): void {
@@ -1895,9 +1924,10 @@ export class GameRoom {
   handleReady(socketId: string): void {
     const readyState = this.readyStates.get(socketId);
     if (!readyState) return;
+    // [ready-phase] "Hazır" yalnız sınıf seçiminde anlamlıdır: sefer ortasında gelen paket seferi 1. kattan yeniden başlatıyordu.
+    if (this.phase !== 'class_select') return;
     // [unique-class] Ready without a pick (the class-select clock ran out): a random free class.
     if (!readyState.classSelected) {
-      if (this.phase !== 'class_select') return;
       this.handleClassSelect(socketId, this.randomFreeClass(socketId));
       if (!readyState.classSelected) return;
     }
@@ -1910,15 +1940,16 @@ export class GameRoom {
       return;
     }
 
-    // Check if all players are ready
-    let allReady = true;
-    for (const rs of this.readyStates.values()) {
-      if (!rs.classSelected || !rs.ready) { allReady = false; break; }
-    }
+    this.startIfAllReady();
+  }
 
-    if (allReady && this.players.size >= 1) {
-      this.startGame();
+  /** Sınıf seçiminde herkes hazırsa seferi başlatır (hazır basışında ve biri odadan çıkınca). */
+  private startIfAllReady(): void {
+    if (this.phase !== 'class_select' || this.humanCount() === 0) return;
+    for (const rs of this.readyStates.values()) {
+      if (!rs.classSelected || !rs.ready) return;
     }
+    this.startGame();
   }
 
   handleInput(socketId: string, raw: unknown): void {
@@ -2111,10 +2142,11 @@ export class GameRoom {
   handleShopDone(socketId: string): void {
     if (this.phase !== 'shopping') return;
     this.shopReadyPlayers.add(socketId);
-    // Tüm oyuncular hazırsa devam et
-    if (this.shopReadyPlayers.size >= this.players.size) {
-      this.endShoppingPhase();
+    // Buradaki herkes hazırsa devam et (kopmuş oyuncu beklenmez, dönerse yeniden sayılır).
+    for (const [id, p] of this.players) {
+      if (!p.away && !this.shopReadyPlayers.has(id)) return;
     }
+    this.endShoppingPhase();
   }
 
   /** Kat arası dükkânda sonraki katın yoluna oy (shared/floors.ts). */
@@ -4525,7 +4557,7 @@ export class GameRoom {
       let humanBleeding = false;
       let anyAlive = false;
       for (const p of this.players.values()) {
-        if (p.state.alive) anyAlive = true;
+        if (p.state.alive && !p.away) anyAlive = true; // kopmuş kahraman kimseyi taşımaz
         if (p.state.isBot || p.away) continue;
         humans++;
         if (p.state.alive) humanUp = true;
@@ -5096,6 +5128,7 @@ export class GameRoom {
 
   destroy(): void {
     this.stopGameLoop();
+    if (this.shopTimeout) { clearTimeout(this.shopTimeout); this.shopTimeout = null; }
     for (const [, dc] of this.disconnectedPlayers) {
       clearTimeout(dc.timeout);
     }

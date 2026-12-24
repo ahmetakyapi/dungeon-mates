@@ -138,6 +138,19 @@ export class CoopDirector {
   // --- sayaçlar ---
   private readonly counters = new Map<string, Counters>();
 
+  /** [rekey] Yeniden bağlanan oyuncunun kimliğe bağlı kayıtlarını yeni kimliğe taşır. */
+  rekeyPlayer(oldId: string, newId: string): void {
+    const move = <T>(m: Map<string, T>): void => {
+      const v = m.get(oldId);
+      if (v === undefined) return;
+      m.delete(oldId);
+      m.set(newId, v);
+    };
+    move(this.counters); move(this.pingTokens); move(this.emoteReady); move(this.calloutReady);
+    move(this.crossReady); move(this.openingReady); move(this.infused); move(this.giftReady);
+    move(this.reviveAcc); move(this.reviveCount);
+  }
+
   constructor(host: CoopHost) {
     this.host = host;
   }

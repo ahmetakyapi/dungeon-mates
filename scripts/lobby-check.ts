@@ -89,4 +89,25 @@ console.log('\nMultiplayer lobby');
   room.destroy();
 }
 
+{
+  // [ready-phase] [unique-name] (24 Ara 2026)
+  broadcasts.length = 0;
+  const room = new GameRoom(io, 'RDY1', () => {});
+  room.addPlayer(socket('a'), 'Ada');
+  room.addPlayer(socket('b'), 'Ada');
+  room.addPlayer(socket('c'), 'Can');
+  const names = [...room['players'].values()].map((p) => p.state.name);
+  check('aynı adla giren ikinci oyuncu sıra numarası alır', names[0] === 'Ada' && names[1] === 'Ada 2', names.join(', '));
+  room.startClassSelect('a');
+  room.handleClassSelect('a', 'warrior'); room.handleReady('a');
+  room.handleClassSelect('b', 'mage'); room.handleReady('b');
+  check('biri hazır değilken sefer başlamaz', room['phase'] === 'class_select');
+  room.removePlayer('c');
+  check('hazır olmayan oyuncu çıkınca kalanlar sınıf seçiminde kilitli kalmaz', room['phase'] === 'playing', String(room['phase']));
+  room['currentFloor'] = 4;
+  room.handleReady('a');
+  check('sefer ortasında gelen "hazır" seferi baştan başlatmaz', room['currentFloor'] === 4 && room['phase'] === 'playing');
+  room.destroy();
+}
+
 finish('lobby');

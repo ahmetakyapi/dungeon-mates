@@ -146,3 +146,11 @@ bağımsız: her tohumda modül sayaçları (`resetMonsterIds`, `resetProjectile
 **Düelloda botlar** (`[duel]`, 10 Ara 2026, sahibi: "düello modu falan da çok keyifli olmalı beraber oynayarak eğlenebilmeliyiz"):
 `BotWorld` düelloda `foe` (rakip kahramanların vekilleri, uzaklık sınırı yok), `sameSide` (lider ve müttefik yalnız kendi takımından)
 ve `safeRing` (halka dışındaysa merkeze yürür, lavdan kaçış gibi) alır. Boş yerleri `DuelDirector.onRunStart` doldurur. Ölçüm `check:duel`, `check:duelsim`.
+
+**Oda akışı sağlamlığı** (`[ready-phase]`, `[rekey]`, `[rejoin-race]`, `[unique-name]`, 24 Ara 2026, sahibi: "beraber oynama mekanikleri …
+kusursuz olmalı"): `player:ready` yalnız sınıf seçiminde işlenir (sefer ortasında gelen paket seferi 1. kattan yeniden başlatıyordu); hazır
+olmayan oyuncu odadan çıkınca kalanlar hazırsa sefer başlar (`startIfAllReady`). Yeniden bağlanan oyuncunun kimliğe bağlı kayıtları yeni
+sokete taşınır (hazır durumu, dükkân sınırı, `CoopDirector.rekeyPlayer`: sefer sayaçları ve bekleme süreleri) ve dükkândaysa tezgâh ona yeniden
+gönderilir. Yeni soket eskisinin koptuğu fark edilmeden gelirse aynı adlı, soketi bağlı olmayan kahraman önce kopmuş sayılır. Aynı adla giren
+ikinci oyuncu sıra numarası alır ("Ada 2"; dönüş adla eşleşir). Dükkân yalnız oradakileri bekler; kopmuş kahraman yenilgi sınamasında "ayakta"
+sayılmaz; oda kapanırken dükkân sayacı temizlenir. Denetim `check:lobby`, canlı `check:live`.
