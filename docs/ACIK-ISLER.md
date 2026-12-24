@@ -250,8 +250,8 @@ Doğrulama: `npm run check:full` 39/39, `check:live` 2/2, `npm run build` + `bui
 veritabanı olmadığından gelen bağlantı hataları ve liderlikte yana kayan süzgeç şeridi), `check:power` üç tohum tabanında.
 
 **Puanlar (dalga 30 sonrası; kod, denetimler ve başsız tarayıcıyla, gerçek cihazda oynanmadan)**: Eğlence 8,5 · Ustalık 8,5 · Zorluk 8,5 ·
-Bosslar 8,5 · YZ 8,5 · Vuruş hissi 8,5 · Animasyon 8 · Görsel 8,5 · Kamera 8 · Co-op 8,5 · Kararlılık 9 · Performans 8 · İçerik 9 ·
-Hikâye 8 · HUD 8,5 · Landing 8. Hiçbiri 10 değil; aşağıdaki açıklar kapanmadan "kusursuz" denmez.
+Bosslar 8,5 · YZ 8,5 · Vuruş hissi 8,5 · Animasyon 8 · Görsel 8 · Kamera 7 · Co-op 8,5 · Kararlılık 9 · Performans 8 · İçerik 9 ·
+Hikâye 8 · HUD 7,5 · Telefon 6,5 · Landing 8 (HUD, kamera ve telefon bağımsız ekran denetçisinin puanlarına göre aşağı çekildi). Hiçbiri 10 değil; aşağıdaki açıklar kapanmadan "kusursuz" denmez.
 
 Dalga 30'dan kalan açıklar:
 - [ ] Yalnız üç zemin/duvar doku takımı var (perde başına bir; `renderer/PaintedWorld.ts`): katlar renk ve süsle ayrışıyor, taşın kendisi aynı.
@@ -261,6 +261,13 @@ Dalga 30'dan kalan açıklar:
 - [ ] Geç katılım (sefer başladıktan sonra odaya girme), AFK algısı ve ruh için seyir kamerası yok.
 - [ ] Saldırı pozu silahın bekleme süresine oranlı değil; ikiz görselli canavar çiftleri duruyor.
 - [ ] Merdiven Çağrısı gerçek iki insanla denenmedi (yalnız `check:coopsys`).
+- [ ] **Ekran denetçisinin kapanmayan bulguları** (24 Ara 2026, 250 görüntü; denetçinin puanları HUD 6 · menüler 8 · zindan görseli 8 ·
+      kat çeşitliliği 8 · kamera 6 · telefon 5, düzeltmelerden önce): yatay telefonda ve masaüstünde boss çubuğu ile sayı satırı boss'un
+      üstünde kalıyor (kamera boss odasında çubuğun altına inmiyor); dik telefonda üst bant ekranın %37-46'sı; yatay dükkânda başlık ve
+      Arin'in sözü yol kartlarını aşağı itiyor; düello girişinde "Düello 1v1" üç kez yazıyor; hasar sayısı ad etiketinin üstüne binebiliyor;
+      kral katında "Buradan Başla" etiketi sol üstte HUD'un altında görünüyor (neden orada olduğu bulunamadı).
+- [ ] **Tur betiği**: `victory` sahnesi zafer ekranına ulaşmıyor, `boss` sahnesi dövüşe girmiyor; ölçüm HUD-HUD ve HUD-tuval çakışmalarını
+      yakalamıyor (denetçinin 12 bulgusunun hiçbiri `rapor.json`'da yoktu); Next geliştirme rozeti sol altı örtüyor.
 
 ## Açık Kalanlar
 
