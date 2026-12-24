@@ -9,6 +9,8 @@ export type MonsterType = 'skeleton' | 'slime' | 'bat' | 'goblin' | 'rat' | 'spi
   // Üçüncü içerik paketi: her perdeye yeni roller (bkz. MONSTER_BEHAVIOR, server/entities/EnemyAI.ts)
   | 'grave_hound' | 'dark_nun' | 'chain_jailer' | 'goblin_bombardier' | 'deep_spawner'
   | 'rift_assassin' | 'crystal_golem' | 'heresiarch' | 'ember_elemental'
+  // Dördüncü paket (24 Ara 2026): son iki katın kendi yüzleri
+  | 'star_wisp' | 'throne_guard'
   // Bekçiler: ara boss'lar (bkz. shared/bosses.ts)
   | 'boss_goblin_king' | 'boss_hag' | 'boss_spriggan' | 'boss_cinder_dragon'
   | 'boss_spider_queen' | 'boss_demon' | 'boss_forge_guardian' | 'boss_stone_warden' | 'boss_flame_knight';
@@ -90,6 +92,8 @@ export const MONSTER_STATS: Record<MonsterType, {
   crystal_golem: { hp: 210, attack: 30, defense: 16, speed: 1.1, xp: 34, color: '#93c5fd', size: 1.35 },
   // Sapkın Başrahip: bir oyuncuyu damgalar; damga onunla yürür, sonra patlar.
   heresiarch: { hp: 95, attack: 28, defense: 6, speed: 1.5, xp: 30, color: '#b91c1c', size: 1.0 },
+  star_wisp: { hp: 90, attack: 27, defense: 5, speed: 1.6, xp: 30, color: '#6d5bd0', size: 1.0 },
+  throne_guard: { hp: 165, attack: 30, defense: 12, speed: 1.7, xp: 34, color: '#a8a078', size: 1.15 },
   // Kor Elementali: yürüdüğü yer yanar; dibindekini kor nabzıyla iter.
   ember_elemental: { hp: 150, attack: 26, defense: 8, speed: 1.7, xp: 28, color: '#f97316', size: 1.1 },
   // --- Bekçiler: ara boss'lar. Kendi katlarına göre ayarlı; bir kat boss'u
@@ -358,6 +362,32 @@ export const MONSTER_BEHAVIOR = {
     brandLockTicks: 14,
     brandDamageMult: 1.5,
   },
+  star_wisp: {
+    /** Çöken Yıldız: oyuncunun durduğu yere içe doğru yürüyen halkalar, en son ortası. */
+    collapseCooldownTicks: 170,
+    collapseCastTicks: 14,
+    collapseRange: 8,
+    /** Dıştan içe halkalar: [iç yarıçap, dış yarıçap]; aralarındaki boşluk güvenli. */
+    collapseOuterIn: 3.1,
+    collapseOuterOut: 3.9,
+    collapseMidIn: 1.75,
+    collapseMidOut: 2.5,
+    collapseCoreRadius: 1.15,
+    collapseArmTicks: 22,
+    collapseStepTicks: 9,
+    collapseDamageMult: 1.2,
+  },
+  throne_guard: {
+    /** Mızrak Hamlesi: yönü başta kilitlenen uzun şerit; yana bir adım kurtarır. */
+    thrustCooldownTicks: 110,
+    thrustWindupTicks: 16,
+    thrustMinDist: 2.1,
+    thrustRange: 4.6,
+    thrustHalfWidth: 0.5,
+    thrustDamageMult: 1.45,
+    /** Hamleden sonra mızrağını toplar: cezalandırma penceresi. */
+    thrustRecoverTicks: 22,
+  },
   ember_elemental: {
     trailInterval: 14,
     trailRadius: 0.9,
@@ -462,7 +492,7 @@ export const MONSTER_ROLE: Record<MonsterType, MonsterRole> = {
   chaos_spawn: 'front', chaos_mite: 'swarm',
   grave_hound: 'swarm', dark_nun: 'support', chain_jailer: 'front', goblin_bombardier: 'ranged',
   deep_spawner: 'support', rift_assassin: 'front', crystal_golem: 'front', heresiarch: 'ranged',
-  ember_elemental: 'front',
+  ember_elemental: 'front', star_wisp: 'ranged', throne_guard: 'front',
   boss_goblin_king: 'front', boss_hag: 'ranged', boss_spriggan: 'front', boss_cinder_dragon: 'front',
   boss_forge_guardian: 'front', boss_spider_queen: 'front', boss_stone_warden: 'front',
   boss_flame_knight: 'front', boss_demon: 'front',
@@ -485,6 +515,7 @@ export const MONSTER_PROJECTILES: Partial<Record<MonsterType, 'stone_shard' | 's
   boss_hag: 'spirit_bolt',
   dark_nun: 'spirit_bolt',
   heresiarch: 'ember_bolt',
+  star_wisp: 'spirit_bolt',
 };
 
 /** Boss olmayan tüm canavar tipleri — havuz ve içerik denetimleri için. */
@@ -625,6 +656,7 @@ export const MONSTER_POOL_BY_FLOOR: Record<number, WeightedMonster[]> = {
     { type: 'ember_elemental', weight: 2 },
     { type: 'heresiarch', weight: 3 },
     { type: 'rift_assassin', weight: 1 },
+    { type: 'star_wisp', weight: 2 },
   ],
   // 10: Taht Salonu — Karanmir'in muhafız alayı: şövalyeler, kalkan duvarı, devler ve başrahipler; sürü yok, her gövde ağır.
   10: [
@@ -641,6 +673,8 @@ export const MONSTER_POOL_BY_FLOOR: Record<number, WeightedMonster[]> = {
     { type: 'ember_elemental', weight: 2 },
     { type: 'heresiarch', weight: 2 },
     { type: 'crystal_golem', weight: 1 },
+    { type: 'throne_guard', weight: 3 },
+    { type: 'star_wisp', weight: 1 },
   ],
 };
 
@@ -772,8 +806,8 @@ export type MonsterFamily = 'undead' | 'beast' | 'ooze' | 'guardian' | 'ember';
 export const MONSTER_FAMILIES: Record<MonsterFamily, { name: string; members: readonly MonsterType[] }> = {
   undead: { name: 'Ölümsüz', members: ['skeleton', 'wraith', 'phantom', 'bone_mage', 'plague_zombie', 'ghoul', 'cursed_skull', 'cultist', 'dark_nun'] },
   beast: { name: 'Yaratık', members: ['rat', 'bat', 'spider', 'goblin', 'minotaur', 'naga', 'mimic', 'grave_hound', 'goblin_bombardier'] },
-  ooze: { name: 'Balçık', members: ['slime', 'lava_slime', 'mushroom', 'void_leech', 'chaos_spawn', 'chaos_mite', 'deep_spawner'] },
-  guardian: { name: 'Muhafız', members: ['gargoyle', 'dark_knight', 'shield_bearer', 'deep_ranger', 'chain_jailer', 'crystal_golem', 'rift_assassin'] },
+  ooze: { name: 'Balçık', members: ['slime', 'lava_slime', 'mushroom', 'void_leech', 'chaos_spawn', 'chaos_mite', 'deep_spawner', 'star_wisp'] },
+  guardian: { name: 'Muhafız', members: ['gargoyle', 'dark_knight', 'shield_bearer', 'deep_ranger', 'chain_jailer', 'crystal_golem', 'rift_assassin', 'throne_guard'] },
   ember: { name: 'Kor Soyu', members: ['bomber', 'fire_imp', 'frost_spirit', 'evoker', 'heresiarch', 'ember_elemental'] },
 };
 

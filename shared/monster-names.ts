@@ -50,6 +50,8 @@ export const MONSTER_NAMES: Record<MonsterType, MonsterDisplay> = {
   crystal_golem: { name: 'Kristal Dev', emoji: '💎' },
   heresiarch: { name: 'Sapkın Başrahip', emoji: '📛' },
   ember_elemental: { name: 'Kor Elementali', emoji: '🔥' },
+  star_wisp: { name: 'Yıldız Ruhu', emoji: '✨' },
+  throne_guard: { name: 'Taht Muhafızı', emoji: '🛡️' },
   boss_goblin_king: { name: 'Gorbak Reis', emoji: '👑' },
   boss_hag: { name: 'Morvena', emoji: '🧙' },
   boss_spriggan: { name: 'Veylin', emoji: '🌿' },

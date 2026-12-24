@@ -159,7 +159,7 @@ export class CueWatcher {
       if (ph !== mem.phase) {
         if (ph === PH_ACTIVE) {
           if (m.type === 'grave_hound') this.push('houndLeap', x, y);
-          else if (m.type === 'chain_jailer') this.push('chainThrow', x, y);
+          else if (m.type === 'chain_jailer' || m.type === 'throne_guard') this.push('chainThrow', x, y);
           else if (m.type === 'ember_elemental') this.push('emberPulse', x, y);
         } else if (ph === PH_RECOVERY && m.type === 'chain_jailer') {
           this.push('chainDrag', x, y);

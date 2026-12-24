@@ -227,7 +227,7 @@ export const PARTY_SIZE_WEIGHT: Record<number, number> = { 1: 0, 2: 0.83, 3: 1.4
 // 3. katta ve Normal 7. katta düşüyordu (PF_SEED_BASE 3000/19000); şimdi üç tohumda kat kat yükselir.
 export const PARTY_SCALE_BY_FLOOR: Readonly<Record<number, readonly number[]>> = {
   2: [1.35, 1.65, 1.4, 1.6, 1.15, 1.45, 1.02, 0.85, 1.1, 1.1],
-  3: [2.1, 2.25, 1.5, 1.6, 1.15, 1.09, 1.05, 1.1, 1.05, 0.9],
+  3: [2.1, 2.25, 1.5, 1.6, 1.15, 1.09, 1.05, 1.1, 1.12, 0.9],
   4: [1, 1.65, 1.45, 1.5, 1.1, 1.03, 0.92, 0.83, 0.96, 0.74],
 };
 

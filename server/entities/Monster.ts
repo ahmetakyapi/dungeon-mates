@@ -162,6 +162,7 @@ import {
   updateCrystalGolem,
   updateHeresiarch,
   updateEmberElemental,
+  updateStarWisp, updateThroneGuard,
 } from './EnemyAI';
 
 
@@ -169,7 +170,7 @@ import {
 const CAST_DRIVEN: ReadonlySet<MonsterType> = new Set<MonsterType>([
   'minotaur', 'deep_ranger', 'naga', 'cultist', 'evoker', 'void_leech',
   'grave_hound', 'dark_nun', 'chain_jailer', 'goblin_bombardier', 'deep_spawner', 'rift_assassin',
-  'crystal_golem', 'heresiarch', 'ember_elemental',
+  'crystal_golem', 'heresiarch', 'ember_elemental', 'star_wisp', 'throne_guard',
   'boss_goblin_king', 'boss_hag', 'boss_spriggan', 'boss_cinder_dragon',
 ]);
 /** After a broken cast or channel, how long before the ability is tried again. */
@@ -1339,6 +1340,10 @@ export class Monster implements MonsterContext {
         return updateHeresiarch(this, nearest, players, tiles);
       case 'ember_elemental':
         return updateEmberElemental(this, nearest, tiles);
+      case 'star_wisp':
+        return updateStarWisp(this, nearest, players, tiles);
+      case 'throne_guard':
+        return updateThroneGuard(this, nearest, players, tiles);
       case 'boss_goblin_king':
         return updateBossGoblinKing(this, nearest, players, tiles);
       case 'boss_hag':

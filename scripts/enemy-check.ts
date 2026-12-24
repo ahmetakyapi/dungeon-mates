@@ -35,7 +35,7 @@ import { check, section, finish } from './lib/check';
 
 const NEW: MonsterType[] = [
   'grave_hound', 'dark_nun', 'chain_jailer', 'goblin_bombardier', 'deep_spawner',
-  'rift_assassin', 'crystal_golem', 'heresiarch', 'ember_elemental',
+  'rift_assassin', 'crystal_golem', 'heresiarch', 'ember_elemental', 'star_wisp', 'throne_guard',
 ];
 const STORY_BOSSES: MonsterType[] = ['boss_forge_guardian', 'boss_spider_queen', 'boss_stone_warden', 'boss_flame_knight', 'boss_demon'];
 const KEEPERS: MonsterType[] = ['boss_goblin_king', 'boss_hag', 'boss_spriggan', 'boss_cinder_dragon'];
@@ -610,4 +610,48 @@ section('Derin Zindan');
   }
 }
 
+section('Dördüncü paket: Taht Muhafızı ve Yıldız Ruhu');
+{
+  // Taht Muhafızı: the thrust lane is locked at the start; who steps out of it is not hit, who stays is.
+  const tiles = openFloor();
+  const run = (sidestep: boolean): { cast: boolean; hits: number; minWindup: number } => {
+    const g = new Monster('throne_guard', { x: 10.5, y: 10.5 }, 0);
+    g.abilityCd = 0;
+    const p = { id: 'p', position: { x: 13.5, y: 10.5 }, alive: true };
+    let cast = false; let hits = 0; let windup = 0;
+    for (let i = 0; i < 80; i++) {
+      g.aoeHits.length = 0;
+      g.update([p], tiles);
+      if (g.castTicks > 0) { cast = true; windup++; if (sidestep) p.position.y = 12.5; }
+      hits += g.aoeHits.length;
+      if (cast && g.castTicks === 0 && windup > 0 && i > windup + 2) break;
+    }
+    return { cast, hits, minWindup: windup };
+  };
+  const stay = run(false);
+  const dodge = run(true);
+  check('Taht Muhafızı levels its spear at mid range and runs through who stays in the lane', stay.cast && stay.hits >= 1, `${stay.hits} isabet, ${stay.minWindup} tick hazırlık`);
+  check('Taht Muhafızı misses a player who sidesteps the locked lane', dodge.cast && dodge.hits === 0, `${dodge.hits} isabet`);
+  check('the spear lane is telegraphed long enough to read', stay.minWindup >= 10, `${stay.minWindup} tick`);
+}
+{
+  // Yıldız Ruhu: three shapes on the player's spot, outer first, core last, with a safe gap between them.
+  const tiles = openFloor();
+  const w = new Monster('star_wisp', { x: 10.5, y: 10.5 }, 0);
+  w.abilityCd = 0;
+  const p = { id: 'p', position: { x: 15.5, y: 10.5 }, alive: true };
+  let reqs: { armTicks: number; radius: number; inner?: number; x: number; y: number }[] = [];
+  for (let i = 0; i < 60 && reqs.length === 0; i++) {
+    w.dangerRequests.length = 0;
+    w.update([p], tiles);
+    if (w.dangerRequests.length > 0) reqs = w.dangerRequests.map((d) => ({ armTicks: d.armTicks, radius: d.radius, inner: d.inner, x: d.x, y: d.y }));
+  }
+  const sorted = reqs.slice().sort((a, b) => a.armTicks - b.armTicks);
+  check('Yıldız Ruhu drops a collapsing star on the player: three shapes centred on them', reqs.length === 3 && reqs.every((d) => Math.abs(d.x - 15.5) < 0.01), String(reqs.length));
+  check('the star collapses inward: the outer ring lands first, the core last',
+    sorted.length === 3 && sorted[0].radius > sorted[1].radius && sorted[1].radius > sorted[2].radius && sorted[0].armTicks >= 16,
+    sorted.map((d) => `${d.inner ?? 0}-${d.radius}@${d.armTicks}`).join(' · '));
+  check('between two rings there is a gap a hero fits in (≥ 0.55 tiles)',
+    sorted.length === 3 && (sorted[0].inner ?? 0) - sorted[1].radius >= 0.55 && (sorted[1].inner ?? 0) - sorted[2].radius >= 0.55);
+}
 finish('enemies');

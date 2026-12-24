@@ -22,7 +22,7 @@ paths:
 
 Ekleme adımları `add-monster`, sayı değiştirme `balance-change` skill'i.
 
-**Canavarlar**: 38 normal (ikisi yalnız çağrılır: Yutan, Kaos Kırıntısı — `SUMMON_ONLY_MONSTERS`)
+**Canavarlar**: 40 normal (ikisi yalnız çağrılır: Yutan, Kaos Kırıntısı — `SUMMON_ONLY_MONSTERS`)
 + 9 boss — `shared/monsters.ts` (`MonsterType`, kat havuzu `MONSTER_POOL_BY_FLOOR` / `monsterPoolFor`,
 davranış sabitleri `MONSTER_BEHAVIOR`, rol `MONSTER_ROLE`, grup doğanlar `MONSTER_GROUP_SIZE`).
 Üçüncü paket (YZ `server/entities/EnemyAI.ts`): Mezar Kurdu (sürü, şerit atılışı), Kara Rahibe
@@ -108,4 +108,11 @@ neredeyse kopyasıydı. 4 (Terk Edilmiş Pazar) ilk Kalkanlı Muhafız'ı ve dah
 ruhların katı: hayalet, gulyabani ruhu, Boşluk Sülüğü ve Sapkın Başrahip ağır basar, lav yaratıkları seyrek, Gölge Suikastçı girer;
 10 (Taht Salonu) muhafız alayı: Kara Şövalye, kalkan duvarı, Minotor, Kristal Dev. Eğri için tek kişi 10. kat sıradan canavar saldırısı
 0,88 → 0,84, üç kişinin 4-5. kat payı 1,79/1,05 → 1,6/1,15 (`check:power` üç tohum tabanında, 1000/5000/9000, yeşil).
+
+**Dördüncü paket** (24 Ara 2026, sahibi: "yeni bölümler yeni farklı öğeler"; YZ `EnemyAI.ts`, görseller aynı sanatçının setinden, künyede):
+**Taht Muhafızı** (`throne_guard`, 10. kat, ön saf): orta menzilde mızrağını doğrultur, yönü başta kilitlenen uzun şerit (16 tick), şeritteki
+herkesi deler (takım tankın arkasına dizilmesin), sonra 22 tick mızrağını toplar: cezalandırma penceresi. **Yıldız Ruhu** (`star_wisp`, 9-10. kat,
+menzilli): Çöken Yıldız — Kristal Dev'in tersi; kahramanın durduğu yere dıştan içe üç şekil iner (dış halka, orta halka, çekirdek; 22/31/40 tick).
+Erken kaçan dış halkaya, yerinde duran çekirdeğe yakalanır; cevap iki halka arasındaki boşluk ya da takla. Üç kişinin 9. kat payı 1,05 → 1,12.
+Denetim `check:enemies` → "Dördüncü paket". Ekran: `npm run tour -- --scenes guard`.
 

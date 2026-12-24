@@ -292,7 +292,7 @@ const FAMILY: Record<MonsterType, number> = {
   evoker: FAM_CASTER, void_leech: FAM_GHOST, chaos_spawn: FAM_SLIME, chaos_mite: FAM_QUAD,
   grave_hound: FAM_QUAD, dark_nun: FAM_CASTER, chain_jailer: FAM_HEAVY, goblin_bombardier: FAM_BIPED,
   deep_spawner: FAM_SLIME, rift_assassin: FAM_BIPED, crystal_golem: FAM_HEAVY, heresiarch: FAM_CASTER,
-  ember_elemental: FAM_CASTER,
+  ember_elemental: FAM_CASTER, star_wisp: FAM_GHOST, throne_guard: FAM_HEAVY,
   boss_goblin_king: FAM_HEAVY, boss_hag: FAM_CASTER, boss_spriggan: FAM_CASTER, boss_cinder_dragon: FAM_HEAVY,
   boss_spider_queen: FAM_QUAD, boss_demon: FAM_HEAVY, boss_forge_guardian: FAM_HEAVY,
   boss_stone_warden: FAM_HEAVY, boss_flame_knight: FAM_HEAVY,

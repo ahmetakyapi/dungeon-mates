@@ -167,6 +167,10 @@ export const ATTACK_PROFILES: Record<MonsterType, AttackProfile> = {
   crystal_golem: { ...HEAVY, windupTicks: t(0.7), range: 1.9, poise: 40 },
   // Sapkın Başrahip — kor oku; damgası ayrı.
   heresiarch: { ...CASTER, windupTicks: t(0.55), cooldownTicks: t(1.8), range: 6.5, poise: 10 },
+  // Yıldız Ruhu — ruh oku; Çöken Yıldız MONSTER_BEHAVIOR.star_wisp.
+  star_wisp: { ...CASTER, windupTicks: t(0.55), cooldownTicks: t(1.9), range: 6.5, poise: 10 },
+  // Taht Muhafızı — kalkan arkasından kısa dürtüş; Mızrak Hamlesi MONSTER_BEHAVIOR.throne_guard.
+  throne_guard: { ...HEAVY, windupTicks: t(0.5), range: 1.8, poise: 30 },
   // Kor Elementali — yanan yumruk.
   ember_elemental: { ...STANDARD, windupTicks: t(0.45), range: 1.5, poise: 20 },
   // Bekçiler
@@ -200,6 +204,7 @@ export const RANGED_MONSTERS: ReadonlySet<MonsterType> = new Set<MonsterType>([
   'boss_hag',
   'dark_nun',
   'heresiarch',
+  'star_wisp',
 ]);
 
 /** Boss özel yeteneklerinin telegraf süresi — normal saldırılardan uzun. */

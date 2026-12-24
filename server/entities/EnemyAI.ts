@@ -10,6 +10,8 @@
 //   crystal_golem      shockwave         stand in the gap between the rings
 //   heresiarch         brander           the marked one walks away from friends
 //   ember_elemental    trail / pulse     do not fight where it has walked
+//   star_wisp          collapsing rings  stand in the gap, never in the middle (pack 4)
+//   throne_guard       spear lane        sidestep the thrust, then punish (pack 4)
 //
 // Tunables live in shared/monsters.ts (MONSTER_BEHAVIOR). Like ContentAI, these
 // only ASK for things (dangers, summons, heals, pulls); ContentDirector answers.
@@ -556,6 +558,122 @@ export function updateEmberElemental(
       damageType: 'fire', knockback: 6,
     });
     beginCast(m, cfg.pulseCastTicks);
+    return null;
+  }
+
+  m.aiState = 'chase';
+  m.moveToward(nearest.position, stats.speed, tiles);
+  return tryAttack(m, nearest, m.scaledAttack);
+}
+
+// --- Yıldız Ruhu: the collapsing star ---------------------------------------
+// Mirror of the golem. It marks where you STAND: an outer ring lands first, a
+// middle ring after it, the core last. Running out early walks into the outer
+// ring; standing still eats the core. The answer is the dark gap between two
+// rings, or a roll through one.
+export function updateStarWisp(
+  m: MonsterContext,
+  nearest: NearestPlayer | null,
+  players: ReadonlyArray<PlayerRef>,
+  tiles: TileType[][],
+): AttackResult {
+  const cfg = MONSTER_BEHAVIOR.star_wisp;
+
+  if (m.castTicks > 0) {
+    if (tickCast(m)) {
+      m.abilityCd = cfg.collapseCooldownTicks;
+      let target: PlayerRef | null = null;
+      for (const p of players) if (p.alive && p.id === m.abilityTargetId) target = p;
+      if (target) {
+        const x = target.position.x;
+        const y = target.position.y;
+        const damage = Math.floor(m.scaledAttack * cfg.collapseDamageMult);
+        m.dangerRequests.push({
+          kind: 'void', shape: DANGER_RING, x, y, radius: cfg.collapseOuterOut, inner: cfg.collapseOuterIn,
+          armTicks: cfg.collapseArmTicks, damage, knockback: 3,
+        });
+        m.dangerRequests.push({
+          kind: 'void', shape: DANGER_RING, x, y, radius: cfg.collapseMidOut, inner: cfg.collapseMidIn,
+          armTicks: cfg.collapseArmTicks + cfg.collapseStepTicks, damage, knockback: 3,
+        });
+        m.dangerRequests.push({
+          kind: 'void', shape: DANGER_CIRCLE, x, y, radius: cfg.collapseCoreRadius,
+          armTicks: cfg.collapseArmTicks + cfg.collapseStepTicks * 2, damage, knockback: 3,
+        });
+      }
+    }
+    return null;
+  }
+
+  if (
+    nearest && m.abilityCd <= 0 && nearest.distance <= cfg.collapseRange &&
+    hasLineOfSight(tiles, m.state.position.x, m.state.position.y, nearest.position.x, nearest.position.y)
+  ) {
+    m.abilityTargetId = nearest.id;
+    m.state.targetPlayerId = nearest.id;
+    beginCast(m, cfg.collapseCastTicks);
+    return null;
+  }
+  return updateRangedCaster(m, nearest, tiles);
+}
+
+// --- Taht Muhafızı: the spear lane ------------------------------------------
+// Karanmir's honour guard. At mid range it plants its feet and levels the spear:
+// a long lane, locked when it starts. Everyone in the lane is run through, so a
+// party does not queue up behind its tank. After the thrust it has to gather the
+// spear back in — that is the opening.
+export function updateThroneGuard(
+  m: MonsterContext,
+  nearest: NearestPlayer | null,
+  players: ReadonlyArray<PlayerRef>,
+  tiles: TileType[][],
+): AttackResult {
+  const stats = MONSTER_STATS.throne_guard;
+  const cfg = MONSTER_BEHAVIOR.throne_guard;
+
+  if (m.castTicks > 0) {
+    if (tickCast(m)) {
+      m.abilityCd = cfg.thrustCooldownTicks;
+      const len = m.state.telegraphRadius;
+      const dx = m.state.telegraphDirX;
+      const dy = m.state.telegraphDirY;
+      const damage = Math.floor(m.scaledAttack * cfg.thrustDamageMult);
+      for (const p of players) {
+        if (!p.alive) continue;
+        const rx = p.position.x - m.state.position.x;
+        const ry = p.position.y - m.state.position.y;
+        const along = rx * dx + ry * dy;
+        if (along < 0 || along > len + 0.3) continue;
+        if (Math.abs(-rx * dy + ry * dx) > cfg.thrustHalfWidth + 0.25) continue;
+        m.aoeHits.push({ playerId: p.id, damage });
+      }
+      clearTelegraph(m);
+      m.attackCooldown = Math.max(m.attackCooldown, cfg.thrustRecoverTicks);
+      m.abilityTicks = cfg.thrustRecoverTicks;
+    }
+    return null;
+  }
+
+  if (m.abilityTicks > 0) {
+    // Gathering the spear: it neither walks nor swings.
+    m.abilityTicks -= 1;
+    hold(m);
+    return null;
+  }
+
+  if (!nearest || nearest.distance > DETECTION_RANGE + 1) return idleWander(m, stats.speed * 0.3, tiles, 30);
+  m.state.targetPlayerId = nearest.id;
+
+  if (
+    m.abilityCd <= 0 && nearest.distance >= cfg.thrustMinDist && nearest.distance <= cfg.thrustRange &&
+    hasLineOfSight(tiles, m.state.position.x, m.state.position.y, nearest.position.x, nearest.position.y)
+  ) {
+    const dx = (nearest.position.x - m.state.position.x) / nearest.distance;
+    const dy = (nearest.position.y - m.state.position.y) / nearest.distance;
+    const len = rayLength(tiles, m.state.position.x, m.state.position.y, dx, dy, cfg.thrustRange);
+    beginCast(m, cfg.thrustWindupTicks);
+    setTelegraph(m, TELEGRAPH_LINE, len, dx, dy, cfg.thrustHalfWidth);
+    m.updateFacing(dx, dy);
     return null;
   }
 

@@ -157,6 +157,8 @@ const SCENES = {
     }
     await sleep(1200); await shot('bitti');
   }),
+  // Dördüncü paket: Taht Muhafızı ve Yıldız Ruhu (10. kat).
+  guard: game('mode=solo&bots=1', { DM_GOD: '1', DM_LEVEL: '20', DM_START_FLOOR: '10', DM_SPAWN: 'throne_guard,throne_guard,star_wisp,star_wisp' }, fightSteps),
   king: game('mode=solo&bots=3', { DM_GOD: '1', DM_LEVEL: '20', DM_START_FLOOR: '10', DM_SPAWN: 'boss_demon@0.5' }, fightSteps),
   picks: { query: 'mode=solo', env: { DM_BUILD_OFFER: 'treasure', DM_LEVEL: '5' }, run: async (p, shot) => {
     await p.locator('[aria-label="Sınıflar"] button').first().click({ timeout: 30000 });

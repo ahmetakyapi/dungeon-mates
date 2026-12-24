@@ -24,6 +24,8 @@ CC-BY 4.0 / CC-BY 3.0, opengameart.org/users/justin-nichol):
 | `mon_crystal_golem.webp` | Crystal Golem |
 | `mon_heresiarch.webp` | Heresiarch |
 | `mon_ember_elemental.webp` | Fire Elemental |
+| `mon_star_wisp.webp` | Star Elemental |
+| `mon_throne_guard.webp` | Sanctum Guardian |
 
 Değişiklik: gri arka plan ve turuncu disk kaldırıldı, kırpıldı, 320 px'e küçültüldü.
 
