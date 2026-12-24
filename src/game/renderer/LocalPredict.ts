@@ -245,6 +245,17 @@ export class LocalPredictor {
     return true;
   }
 
+  /**
+   * [hitstop-hold] After a freeze frame the clock has run on (30-170 ms) while nothing was drawn: the model
+   * lands that far ahead in one frame. Keep the drawn hero where it stood and let the spring take up the gap.
+   */
+  absorbJump(prevX: number, prevY: number): void {
+    const dx = this.out.x - prevX, dy = this.out.y - prevY;
+    if (dx * dx + dy * dy > 1) return; // a real teleport stays a teleport
+    this.offX -= dx; this.offY -= dy;
+    this.out.x = prevX; this.out.y = prevY;
+  }
+
   /** [dash-glide] Part of the glide offset still left at `now` on axis 0 (x) / 1 (y). */
   private glideLeft(now: number, axis: number): number {
     if (this.gT0 < 0) return 0;

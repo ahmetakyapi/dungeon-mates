@@ -771,6 +771,8 @@ export class GameRenderer {
 
   // Accessibility
   private shakeScale = 1;
+  /** [hitstop-hold] Önceki kare vuruş donmasındaydı. */
+  private thawFrame = false;
   private flashEnabled = true;
   private ambientEnabled = true;
   private highContrastTelegraph = false;
@@ -2179,8 +2181,13 @@ export class GameRenderer {
       // [predict] Predicted this frame, before the camera: camera and hero move
       // on the same frame (a one-frame lag wobbled the hero against the floor).
       if (!frozenFrame) {
+        const heldX = this.predict.out.x, heldY = this.predict.out.y;
+        const wasOk = this.predictOk;
         this.predictOk = this.predict.update(localPlayer, state.tick, state.dungeon.tiles, this.lastArrivedAt, now, dt * 1000);
+        // [hitstop-hold] Donmadan çıkan ilk karede kahraman biriken süre kadar sıçramaz.
+        if (this.thawFrame && wasOk && this.predictOk) this.predict.absorbJump(heldX, heldY);
       }
+      this.thawFrame = frozenFrame;
       this.camera.follow(this.predictOk ? this.predict.out : (this.prevEntityPositions.get(localPlayerId) ?? localPlayer.position));
       this.camera.setAim(this.aimAngle);
       const lpx = localPlayer.position.x, lpy = localPlayer.position.y;

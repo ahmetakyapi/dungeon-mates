@@ -610,4 +610,4 @@ seçim sayılır, `high` varsayılandı → otomatik); seçilen kademe her yeni 
 - `[boss-door]`: kapısında bekleyen, görüşteki boss (11 karo içinde) kamera kadrajına girer; yatay telefonda dokunma düğmelerinin, masaüstünde aksiyon çubuğunun altında kalıyordu.
 - Sarsıntı ayarı tek yerde çarpılır (`camera.setShakeMultiplier`); savuşturma ve denge kırılması ayarın karesiyle sarsılıyordu.
 - Elit tacı vektör (yazı tipi glifi değil); yerdeki kahraman son baktığı yana yatar; son oda temizlenip boss kapısı açılınca kapı sesi çalar.
-
+- `[hitstop-hold]`: vuruş donmasından çıkan ilk karede yerel kahraman, donma boyunca biriken süre kadar ileri sıçramaz; fark düzeltme yayına verilir (`LocalPredict.absorbJump`).
