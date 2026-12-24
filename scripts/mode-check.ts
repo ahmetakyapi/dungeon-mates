@@ -13,7 +13,7 @@ import { Monster } from '../server/entities/Monster';
 import type { Player } from '../server/entities/Player';
 import type { RelicEffects } from '../server/RelicEffects';
 import {
-  GAME_MODES, firstFloor, MODE_ORDER, DEFAULT_MODE, isGameModeId, themeFloorOf, nextFloor, isBossFloor, isFinalFloor,
+  GAME_MODES, firstFloor, MODE_ORDER, DEFAULT_MODE, isGameModeId, themeFloorOf, nextFloor, previousFloor, isBossFloor, isFinalFloor,
   floorLabel, modifierCount, endlessHpMult, floorLore, FLOOR_LORE, BOSS_RUSH_FLOORS, BOSS_RUSH_LEVEL_BY_FLOOR,
   BOSS_RUSH_START_GOLD, DAILY_DIFFICULTY, isBossMonster, dailyKey, createRng, hashSeed,
   type GameModeId, type GameState, type TileType, type RunSummary, type PlayerClass, type LayoutId,
@@ -587,5 +587,9 @@ section('Landing kartları');
   const missing = Object.values(MODE_ART).flat().filter((src) => !existsSync(join(__dirname, '../public', src)));
   check('her modun kart görseli diskte', missing.length === 0, missing.join(', '));
 }
+
+section('Tüccarın baktığı kat');
+check('dükkân temizlenen katın sözünü söyler: önceki kat', previousFloor('story', 5) === 4 && previousFloor('story', 1) === 1
+  && previousFloor('abyss', 16) === 16 && previousFloor('bossrush', nextFloor('bossrush', firstFloor('bossrush')) ?? 0) === firstFloor('bossrush'));
 
 finish('modes');

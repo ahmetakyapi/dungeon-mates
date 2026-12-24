@@ -214,6 +214,15 @@ export function firstFloor(mode: GameModeId): number {
   return mode === 'bossrush' ? BOSS_RUSH_FLOORS[0] : 1;
 }
 
+/** Bu kattan önce oynanan kat (dükkân açıkken sayaç sıradaki katı gösterir); ilk kattaysa kendisi. */
+export function previousFloor(mode: GameModeId, floor: number): number {
+  if (mode === 'bossrush') {
+    const i = BOSS_RUSH_FLOORS.indexOf(floor);
+    return i > 0 ? BOSS_RUSH_FLOORS[i - 1] : floor;
+  }
+  return Math.max(firstFloor(mode), floor - 1);
+}
+
 /** Bu kattan sonra gelen kat; sefer burada bitiyorsa null. */
 export function nextFloor(mode: GameModeId, floor: number): number | null {
   if (mode === 'endless') return floor + 1;

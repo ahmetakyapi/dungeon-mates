@@ -2465,6 +2465,9 @@ button.gh-inv-slot:hover, .gh-inv-slot[data-focus] { box-shadow: 0 0 0 2px var(-
   .gh-lvl-medal { width: 30px; height: 30px; font-size: 16px; }
   .gh-lvl-title { font-size: 16px; }
   .gh-lvl p:not(.gh-lvl-title) { display: none; }
+  /* [lvl-combat] Dövüşte şerit de çıkmaz: Kuşatma'da her dalgada kahramanın ve arkadaşların üstüne iniyordu;
+     seviye madalyonu, "Yeni Güç Seç" çipi, ses ve dünyadaki ışık zaten haber verir. */
+  html[data-dm-combat] .gh-lvl-slot { display: none; }
 }
 
 /* [touch-target] Parmakla basılan küçük HUD düğmeleri: görünen boy aynı kalır, basılan alan görünmez bir payla ≥44px olur. */

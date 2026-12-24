@@ -36,7 +36,7 @@ import { ChatBox } from '@/components/game/ChatBox';
 import { Lobby } from '@/components/game/Lobby';
 import { BuildPick, BuildPickChip } from '@/components/game/BuildPick';
 import { BlessingSelect } from '@/components/game/BlessingSelect';
-import { themeFloorOf, modeDef, dailyKey, isArenaMode, duelTeamSize, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, firstFloor, nextFloor, isBossFloor, MONSTER_STATS, type ActId } from '../../../shared/types';
+import { themeFloorOf, modeDef, dailyKey, isArenaMode, duelTeamSize, startBoonUnlocked, actForFloor, STORY_ENDING_MODES, ACT_FILMS, FINAL_BOSS_TYPE, isFinalFloor, firstFloor, nextFloor, previousFloor, isBossFloor, MONSTER_STATS, type ActId } from '../../../shared/types';
 import { ActCard, BossFallBeat } from '@/components/game/StoryBeats';
 import { actFilmSeen, actShownInRoom, finalFilmSeen, markActFilmSeen, markActShownInRoom, markFinalFilmSeen } from '@/lib/act-films';
 import { DifficultyBadge } from '@/components/game/DifficultyBadge';
@@ -2059,7 +2059,7 @@ function GamePage() {
           playerLevel={localPlayer?.level ?? 1}
           playerClass={localPlayer?.class}
           playerWeapon={localPlayer?.weapon}
-          floor={gameState?.dungeon.currentFloor ?? 1}
+          floor={previousFloor(runMode, gameState?.dungeon.currentFloor ?? 1)}
           rerollCost={shopOpenEvent.rerollCost ?? 30}
           onBuy={(id) => { sound.playGoldPickup(); buyItem(id); }}
           onReroll={() => { sound.playButtonClick(); rerollShop(); }}

@@ -382,3 +382,4 @@ Sahibi: "ui ux elementleri hud … herkesin anlayabileceği tarz". `npm run tour
 - Dik telefonda uzun tost sütuna sığar (gerekirse iki satır); koç ipucu dokunma yayının tepesinden (`--touch-arc-h`) aşağı inmez.
 - Boss çubuğunda sarı şeridin adı yazar: "Denge %N" (dörtte birden sonra), açılınca "Denge Kırıldı".
 - Yetenek yuvaları mana yetmeyince "Mana Yok" yazar, reddedilen basış sallanır ve kısa ret sesi verir (`AbilityBar` `starved`, `playDeny`; kural `combat.md` → `[input-buffer]`).
+- `[lvl-combat]`: dik telefonda dövüş sürerken "Seviye Atladın" şeridi çıkmaz (Kuşatma'da kahramanın üstüne iniyordu); madalyon, "Yeni Güç Seç" çipi ve ses haber verir.

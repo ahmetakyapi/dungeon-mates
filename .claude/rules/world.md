@@ -127,3 +127,5 @@ eski takas da var). Sayılar `MODIFIER_EFFECTS`'te.
 
 **Uzanma menzili** (`[foot-reach]`, 22 Ara 2026): sandık ve merdiven `TILE_INTERACT_RADIUS` ile kahramanın ayağından ölçülür (`footNearTile`);
 eskiden sprite köşesinden ölçülüyor, soldan yaklaşınca erken, sağdan geç açılıyordu. Yanan mangal basışı yutmaz, yanındaki sönük olan yanar.
+
+**Tüccarın sözü** (24 Ara 2026, ekran turu bulgusu): dükkân açıldığında kat sayacı sıradaki katı gösterir; tüccar bir sonraki katın sözünü söylüyordu (4. kattan sonra "Selvira'yı geçtiniz demek", Selvira 5. katta). `ShopScreen` artık `previousFloor(mod, kat)` ile temizlenen kata bakar (`shared/modes.ts`, `check:modes` → "Tüccarın baktığı kat").
