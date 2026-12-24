@@ -527,6 +527,8 @@ function finishFloor(room: GameRoom): void {
       if (x < 0) continue;
       const p = playersOf(room).get(actor)!;
       p.state.position.x = x + 0.5; p.state.position.y = y + 0.5;
+      // [stairs-gather] The party stands at the stairs together (a scattered party gets a countdown).
+      for (const q of playersOf(room).values()) { q.state.position.x = x + 0.5; q.state.position.y = y + 0.5; }
       room.handleInteract(actor);
       tick(room, 2);
       return;

@@ -285,6 +285,14 @@ export const LAST_STAND_TUNING = {
 export const LAST_STAND_TICKS = LAST_STAND_TUNING.windowSec * TICK_RATE;
 
 /**
+ * [stairs-gather] Merdiven Çağrısı: birden çok insan varken merdivene basan takımı anında
+ * sürüklemez. Ayaktaki herkes merdivenin `radius` karo yakınındaysa hemen inilir; değilse
+ * `seconds` saniyelik geri sayım başlar (herkes görür), dolunca ya da herkes toplanınca inilir.
+ * Çağıran merdivenden `cancelRadius` uzaklaşırsa çağrı düşer.
+ */
+export const STAIRS_GATHER = { seconds: 6, radius: 4.5, cancelRadius: 7 } as const;
+
+/**
  * Son nefes → ruh. Takımda düşen oyuncu yerde kan kaybeder: bu süre içinde bir
  * arkadaşı (ya da bot) kaldırmazsa ruh olur. Ruh savaşmaz, hedef alınmaz, yavaşça
  * süzülür; takım bir odayı temizleyince (ya da ortalık `calmReturnTicks` sakin
@@ -547,6 +555,8 @@ export type CoopState = {
   ghostReturns: number;
   /** Son Direniş penceresinde kalan saniye (yoksa alan yok; `LAST_STAND_TUNING`). */
   lastStand?: number;
+  /** [stairs-gather] Merdiven çağrısı: çağıranın adı ve kalan saniye. */
+  descend?: { by: string; secs: number };
   /** Yerdeki oyuncuların "son nefes" bayrağı yok: `alive: false` + sürünme yeter. */
 };
 

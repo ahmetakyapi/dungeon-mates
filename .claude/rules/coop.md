@@ -154,3 +154,11 @@ sokete taşınır (hazır durumu, dükkân sınırı, `CoopDirector.rekeyPlayer`
 gönderilir. Yeni soket eskisinin koptuğu fark edilmeden gelirse aynı adlı, soketi bağlı olmayan kahraman önce kopmuş sayılır. Aynı adla giren
 ikinci oyuncu sıra numarası alır ("Ada 2"; dönüş adla eşleşir). Dükkân yalnız oradakileri bekler; kopmuş kahraman yenilgi sınamasında "ayakta"
 sayılmaz; oda kapanırken dükkân sayacı temizlenir. Denetim `check:lobby`, canlı `check:live`.
+
+**Merdiven Çağrısı** (`[stairs-gather]`, 24 Ara 2026, sahibi: "beraber oynama mekanikleri"): birden çok insan varken merdivene basan takımı
+anında alt kata sürüklemiyor (arkadaşı ganimet toplarken ya da tezgâhtayken kat değişiyordu). Ayaktaki insanların hepsi merdivenin
+`STAIRS_GATHER.radius` (4,5 karo) yakınındaysa hemen inilir; değilse 6 sn'lik geri sayım başlar, sol sütunda herkes görür
+("Kaan merdivende · 6 sn sonra iniliyor"), süre dolunca ya da takım toplanınca inilir; çağıran 7 karodan uzaklaşırsa çağrı düşer.
+Yerdeki, ruh ve uzaktaki (away) oyuncu beklenmez; tek insan + botlarda bekleme yok. Kural `CoopDirector.requestDescend/tickDescend`,
+durum `CoopState.descend` (yeni socket olayı yok), denetim `check:coopsys` → "Merdiven Çağrısı".
+

@@ -19,7 +19,7 @@ import type { SkillHost } from './SkillEffects';
 import {
   COOP_MIN_PARTY, SYNERGY_INFO, SYNERGY_TUNING, ZONE_SYNERGY, jointMoveFor,
   PING_TUNING, isPingKind, isEmoteId, EMOTE_TUNING, TICK_RATE,
-  REVIVE_TUNING, GHOST_TUNING, LAST_STAND_TUNING, LAST_STAND_TICKS, TEAM_GOAL_INFO, TEAM_GOAL_TUNING, GOAL_ACTIVE, GOAL_DONE, GOAL_FAILED,
+  REVIVE_TUNING, GHOST_TUNING, LAST_STAND_TUNING, LAST_STAND_TICKS, STAIRS_GATHER, TEAM_GOAL_INFO, TEAM_GOAL_TUNING, GOAL_ACTIVE, GOAL_DONE, GOAL_FAILED,
   TEAM_REWARD_IDS, TEAM_REWARD_INFO, TEAM_REWARD_TUNING, LOOT_TUNING,
   COOP_ROOM_INFO, COOP_ROOM_TUNING, COOP_ROOM_KINDS, COOP_ROOM_DORMANT, COOP_ROOM_READY, COOP_ROOM_DONE,
   computeTeamAwards, isBossMonster, footTileX, footTileY, FOOT_DX, FOOT_DY, WEAPON_BY_ID,
@@ -114,6 +114,10 @@ export class CoopDirector {
   /** Son Direniş: kalan tick (0 = pencere yok) ve bu katta açılan pencere sayısı. */
   private lastStandTicks = 0;
   private lastStandsThisFloor = 0;
+  /** [stairs-gather] */
+  private descendTicks = 0;
+  private descendBy = '';
+  private descendById = '';
 
   // --- hedef ve oylama ---
   private goal: TeamGoalState | undefined;
@@ -179,6 +183,7 @@ export class CoopDirector {
     this.ghostReturnsLeft = 0;
     this.calmTicks = 0;
     this.lastStandTicks = 0;
+    this.descendTicks = 0;
     this.lastStandsThisFloor = 0;
     this.goal = undefined;
     this.goalsDone = 0;
@@ -230,6 +235,7 @@ export class CoopDirector {
       rooms: this.rooms,
       ghostReturns: this.ghostReturnsLeft,
       ...(this.lastStandTicks > 0 ? { lastStand: Math.ceil(this.lastStandTicks / TICK_RATE) } : {}),
+      ...(this.descendTicks > 0 ? { descend: { by: this.descendBy, secs: Math.ceil(this.descendTicks / TICK_RATE) } } : {}),
     };
   }
 
@@ -775,9 +781,61 @@ export class CoopDirector {
       if (!p.state.alive) p.returnFromGhost(p.state.position, GHOST_TUNING.floorReturnHp);
     }
     this.ghostReturnsLeft = tuning ? tuning.roomReturns : 0;
+    this.descendTicks = 0;
     this.lastStandTicks = 0;
     this.lastStandsThisFloor = 0;
   }
+
+  // ===========================================================================
+  // [stairs-gather] Merdiven Çağrısı
+  // ===========================================================================
+
+  /** Ayaktaki, oyunda olan insanların hepsi (x, y)'nin `STAIRS_GATHER.radius` yakınında mı? */
+  private partyGathered(x: number, y: number): boolean {
+    const r2 = STAIRS_GATHER.radius * STAIRS_GATHER.radius;
+    for (const p of this.host.players.values()) {
+      if (p.state.isBot || !p.state.alive || p.away) continue;
+      const dx = p.state.position.x - x;
+      const dy = p.state.position.y - y;
+      if (dx * dx + dy * dy > r2) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Bir kahraman (x, y)'deki merdivene bastı. true: hemen inilir (tek insan ya da herkes yanında);
+   * false: geri sayım başladı ya da sürüyor.
+   */
+  requestDescend(playerId: string, name: string, x: number, y: number): boolean {
+    let humans = 0;
+    for (const p of this.host.players.values()) if (!p.state.isBot && p.state.alive && !p.away) humans++;
+    if (humans <= 1 || this.partyGathered(x, y)) { this.descendTicks = 0; return true; }
+    if (this.descendTicks <= 0) {
+      this.descendTicks = STAIRS_GATHER.seconds * TICK_RATE;
+      this.descendBy = name;
+      this.descendById = playerId;
+      this.stairX = x; this.stairY = y;
+    }
+    return false;
+  }
+
+  /** Her tick: true dönerse şimdi inilir (süre doldu ya da takım toplandı). */
+  tickDescend(): boolean {
+    if (this.descendTicks <= 0) return false;
+    const caller = this.host.players.get(this.descendById);
+    const far = STAIRS_GATHER.cancelRadius * STAIRS_GATHER.cancelRadius;
+    if (!caller || !caller.state.alive || caller.away ||
+      (caller.state.position.x - this.stairX) ** 2 + (caller.state.position.y - this.stairY) ** 2 > far) {
+      this.descendTicks = 0; // çağıran vazgeçti
+      return false;
+    }
+    this.descendTicks -= 1;
+    if (this.descendTicks <= 0 || this.partyGathered(this.stairX, this.stairY)) { this.descendTicks = 0; return true; }
+    return false;
+  }
+
+  private stairX = 0;
+  private stairY = 0;
 
   // ===========================================================================
   // Son Direniş

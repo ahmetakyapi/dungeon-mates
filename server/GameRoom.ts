@@ -3118,6 +3118,12 @@ export class GameRoom {
       }
     }
 
+    // [stairs-gather] Merdiven çağrısının süresi doldu ya da takım toplandı.
+    if (this.coop.tickDescend() && nextFloor(this.mode, this.currentFloor) !== null) {
+      this.io.to(this.roomCode).emit('game:stairs_used');
+      this.advanceToNextFloor();
+    }
+
     // Arena clock: a wave that is not finished in time gets the next one on top.
     for (const room of this.rooms) {
       if (room.category !== 'arena' || room.cleared || room.wavesRemaining <= 0) continue;
@@ -4082,6 +4088,8 @@ export class GameRoom {
           if (this.tiles[ty][tx] === 'stairs') {
             const allRoomsCleared = this.rooms.every(r => r.cleared || r.isStartRoom);
             if (allRoomsCleared && nextFloor(this.mode, this.currentFloor) !== null) {
+              // [stairs-gather] Takımda dağınıkken basan herkesi sürüklemez: geri sayım.
+              if (!player.state.isBot && !this.coop.requestDescend(player.state.id, player.state.name, tx + 0.5, ty + 0.5)) continue;
               this.io.to(this.roomCode).emit('game:stairs_used');
               this.advanceToNextFloor();
               break;

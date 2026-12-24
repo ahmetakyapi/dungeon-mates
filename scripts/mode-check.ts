@@ -89,6 +89,11 @@ function finishFloor(room: GameRoom): void {
       const p = (room['players'] as Map<string, { state: { position: { x: number; y: number } } }>).get(actor)!;
       p.state.position.x = x + 0.5;
       p.state.position.y = y + 0.5;
+      // [stairs-gather] The party walks down together: a scattered party would get the countdown.
+      for (const q of (room['players'] as Map<string, { state: { position: { x: number; y: number } } }>).values()) {
+        q.state.position.x = x + 0.5;
+        q.state.position.y = y + 0.5;
+      }
       // A weapon or a floor piece underfoot takes the first press (as for a
       // player); press again until the stairs answer.
       for (let press = 0; press < 4 && floorOf(room) === startFloor && room.getPhase() !== 'shopping'; press++) {

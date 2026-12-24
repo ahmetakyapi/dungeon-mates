@@ -28,7 +28,7 @@ import { Projectile } from '../server/entities/Projectile';
 import type { CoopDirector } from '../server/CoopDirector';
 import type { BotController } from '../server/BotController';
 import {
-  COOP_ROOM_DONE, COOP_ROOM_READY, FOOT_DX, FOOT_DY, GOAL_DONE, GOAL_FAILED, PING_TUNING, PLAYER_BODY_RADIUS, PLAYER_SPACING, REVIVE_TUNING,
+  COOP_ROOM_DONE, COOP_ROOM_READY, FOOT_DX, FOOT_DY, GOAL_DONE, GOAL_FAILED, PING_TUNING, PLAYER_BODY_RADIUS, PLAYER_SPACING, REVIVE_TUNING, STAIRS_GATHER,
   TEAM_REWARD_IDS, TICK_RATE, WEAPONS, computeTeamAwards, createRng, jointMoveFor,
   type CoopPlayerStats, type CoopState, type DungeonRoom, type GameState, type GroundZoneState, type LootState,
   type MonsterType, type PlayerClass, type PlayerInput, type TileType,
@@ -636,4 +636,35 @@ section('Takla tek seferlik');
 }
 
 void TICK_RATE;
+section('Merdiven Çağrısı');
+{
+  reseed(91);
+  const room = startRun(['warrior', 'mage']);
+  const coop = coopOf(room);
+  const a = p(room, 'h0');
+  const b = p(room, 'h1');
+  a.state.position.x = 20.5; a.state.position.y = 20.5;
+  b.state.position.x = 40.5; b.state.position.y = 20.5;
+  const first = coop.requestDescend('h0', a.state.name, 20.5, 20.5);
+  const d = state(room).descend;
+  check('dağınık takımda merdivene basmak herkesi sürüklemez: geri sayım başlar', first === false && !!d && d.secs === STAIRS_GATHER.seconds && d.by === a.state.name, JSON.stringify(d));
+  let fired = false; let n = 0;
+  for (; n < STAIRS_GATHER.seconds * TICK_RATE + 5 && !fired; n++) fired = coop.tickDescend();
+  check('süre dolunca inilir', fired && n >= STAIRS_GATHER.seconds * TICK_RATE - 1, `${n} tick`);
+  coop.requestDescend('h0', a.state.name, 20.5, 20.5);
+  b.state.position.x = 22.5;
+  check('takım toplanınca beklemeden inilir', coop.tickDescend() === true && !state(room).descend);
+  b.state.position.x = 40.5;
+  coop.requestDescend('h0', a.state.name, 20.5, 20.5);
+  a.state.position.x = 20.5 + STAIRS_GATHER.cancelRadius + 1;
+  check('çağıran merdivenden uzaklaşırsa çağrı düşer', coop.tickDescend() === false && !state(room).descend);
+  a.state.position.x = 20.5; b.state.position.x = 21.5;
+  check('herkes yanındaysa hemen inilir', coop.requestDescend('h0', a.state.name, 20.5, 20.5) === true);
+  b.state.alive = false; b.state.position.x = 40.5;
+  check('yerdeki arkadaş beklenmez', coop.requestDescend('h0', a.state.name, 20.5, 20.5) === true);
+  const solo = startRun(['warrior'], ['mage']);
+  const sp = p(solo, 'h0');
+  check('tek insan + bot: bekleme yok', coopOf(solo).requestDescend('h0', sp.state.name, sp.state.position.x + 30, sp.state.position.y) === true);
+}
+
 finish('coopsys');

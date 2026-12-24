@@ -43,3 +43,5 @@ susar (pad, bas ve arpej taşır; `sequencer.ts`, boss temaları susmaz). Tester
 katmanı az, Kor Yürüyüşü ve Alev Yemini'nde bir ton alçak ve kısık; Alev Yemini'nin on altılık zili sekizliğe indi; lobi yoğunluğu
 0,45 → 0,3 (çalkalayıcı ve tam davul yok); müzik veri yolu efektlerin bir tık altında (×0,85). Denetim `check:audio` → melodi ikinci
 geçişte susar, boss'ta sürer.
+
+- 24 Ara 2026: dükkânda satın alma altın sesi, Tezgâhı Yenile düğme sesi verir (sessizdi); son oda temizlenip boss kapısı açılınca kapı sesi; mana yetmeyen basışta kısa ret sesi (`playDeny`).

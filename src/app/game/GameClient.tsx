@@ -1774,6 +1774,15 @@ function GamePage() {
           dockExtra={(gameState.coop || teammateNotice || (buildOffer && localPlayer && !buildStripShown && !otherOverlay && !gameOverStats)) ? (
             <>
               {gameState.coop && <CoopDock gameState={gameState} localId={playerId} compact={isTouchDevice} onAction={handleCoopAction} />}
+              {/* [stairs-gather] Merdiven çağrısı: kim çağırdı, kaç saniye kaldı. */}
+              {gameState.coop?.descend && (
+                <div className="gu pointer-events-none" role="status">
+                  <Panel hud tone="good" className="flex items-center gap-2 px-3 py-1 text-[14px] font-semibold">
+                    <Icon name="stairs" size={16} color="var(--gu-good)" />
+                    <span>{gameState.coop.descend.by} merdivende · {gameState.coop.descend.secs} sn sonra iniliyor</span>
+                  </Panel>
+                </div>
+              )}
               {/* Waiting card pick: in the side column with the other pending decisions, never over the heroes. */}
               {buildOffer && localPlayer && !buildStripShown && !otherOverlay && !gameOverStats && (
                 <div className="gu gu-hud-tap"><BuildPickChip offer={buildOffer} onOpen={openBuildPick} /></div>
@@ -2052,8 +2061,8 @@ function GamePage() {
           playerWeapon={localPlayer?.weapon}
           floor={gameState?.dungeon.currentFloor ?? 1}
           rerollCost={shopOpenEvent.rerollCost ?? 30}
-          onBuy={buyItem}
-          onReroll={rerollShop}
+          onBuy={(id) => { sound.playGoldPickup(); buyItem(id); }}
+          onReroll={() => { sound.playButtonClick(); rerollShop(); }}
           onContinue={shopDone}
           waiting={shopWaiting}
           waitingForTeam={humans > 1}
