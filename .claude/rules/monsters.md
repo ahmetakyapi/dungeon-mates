@@ -102,3 +102,10 @@ boss canını çarpımla en çok `BOSS_MODIFIER_HP_CAP` (×1.25) büyütür, kü
 `check:bossfight` (gerçek dövüş) ve `check:power`'ın eğri denetimlerine göre ayarlı — değiştirince ikisini de koş.
 
 **Elit özellikleri** `shared/elites.ts` (11; yeni: Erimiş, Göz Kırpan, Öfkeli).
+
+**Kat kimliği** (24 Ara 2026, sahibi: "bölüm çeşitliliği … eski bölümleri de tarayıp iyileştir"): 4. kat havuzu 3.'nün, 9. ve 10. kat 8.'nin
+neredeyse kopyasıydı. 4 (Terk Edilmiş Pazar) ilk Kalkanlı Muhafız'ı ve daha çok Lanetli Kafa'yı görür, topçu seyrelir; 9 (Ruhlar Tapınağı)
+ruhların katı: hayalet, gulyabani ruhu, Boşluk Sülüğü ve Sapkın Başrahip ağır basar, lav yaratıkları seyrek, Gölge Suikastçı girer;
+10 (Taht Salonu) muhafız alayı: Kara Şövalye, kalkan duvarı, Minotor, Kristal Dev. Eğri için tek kişi 10. kat sıradan canavar saldırısı
+0,88 → 0,84, üç kişinin 4-5. kat payı 1,79/1,05 → 1,6/1,15 (`check:power` üç tohum tabanında, 1000/5000/9000, yeşil).
+

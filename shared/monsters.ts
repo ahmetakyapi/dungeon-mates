@@ -533,6 +533,7 @@ export const MONSTER_POOL_BY_FLOOR: Record<number, WeightedMonster[]> = {
     { type: 'goblin_bombardier', weight: 2 },
     { type: 'dark_nun', weight: 1 },
   ],
+  // 4: Terk Edilmiş Pazar — yağmacılar ve tezgâh bekçileri: ilk kalkan duvarı ve zincir; 3. katın arka safı seyrelir.
   4: [
     { type: 'skeleton', weight: 2 },
     { type: 'goblin', weight: 2 },
@@ -541,10 +542,11 @@ export const MONSTER_POOL_BY_FLOOR: Record<number, WeightedMonster[]> = {
     { type: 'bone_mage', weight: 1 },
     { type: 'plague_zombie', weight: 2 },
     { type: 'ghoul', weight: 2 },
-    { type: 'cursed_skull', weight: 1 },
+    { type: 'cursed_skull', weight: 2 },
     { type: 'grave_hound', weight: 2 },
-    { type: 'goblin_bombardier', weight: 2 },
+    { type: 'goblin_bombardier', weight: 1 },
     { type: 'dark_nun', weight: 2 },
+    { type: 'shield_bearer', weight: 1 },
   ],
   // Derinlikler — mağara yaratıkları, devler, gölgeler. Yer artık bir silah.
   5: [
@@ -608,19 +610,23 @@ export const MONSTER_POOL_BY_FLOOR: Record<number, WeightedMonster[]> = {
     { type: 'crystal_golem', weight: 1 },
     { type: 'chain_jailer', weight: 1 },
   ],
+  // 9: Ruhlar Tapınağı — ateşin yerini ruhlar alır: hayaletler, lanetli kafalar, boşluk sülükleri; lav yaratıkları seyrek.
   9: [
     { type: 'dark_knight', weight: 2 },
-    { type: 'phantom', weight: 1 },
+    { type: 'phantom', weight: 2 },
+    { type: 'wraith', weight: 1 },
     { type: 'lava_slime', weight: 2 },
-    { type: 'fire_imp', weight: 2 },
+    { type: 'fire_imp', weight: 1 },
     { type: 'evoker', weight: 2 },
     { type: 'chaos_spawn', weight: 2 },
-    { type: 'void_leech', weight: 2 },
+    { type: 'void_leech', weight: 3 },
     { type: 'cultist', weight: 1 },
     { type: 'cursed_skull', weight: 1 },
     { type: 'ember_elemental', weight: 2 },
-    { type: 'heresiarch', weight: 2 },
+    { type: 'heresiarch', weight: 3 },
+    { type: 'rift_assassin', weight: 1 },
   ],
+  // 10: Taht Salonu — Karanmir'in muhafız alayı: şövalyeler, kalkan duvarı, devler ve başrahipler; sürü yok, her gövde ağır.
   10: [
     { type: 'dark_knight', weight: 3 },
     { type: 'phantom', weight: 1 },
@@ -630,7 +636,8 @@ export const MONSTER_POOL_BY_FLOOR: Record<number, WeightedMonster[]> = {
     { type: 'void_leech', weight: 2 },
     { type: 'chaos_spawn', weight: 2 },
     { type: 'cultist', weight: 1 },
-    { type: 'shield_bearer', weight: 1 },
+    { type: 'shield_bearer', weight: 2 },
+    { type: 'minotaur', weight: 1 },
     { type: 'ember_elemental', weight: 2 },
     { type: 'heresiarch', weight: 2 },
     { type: 'crystal_golem', weight: 1 },

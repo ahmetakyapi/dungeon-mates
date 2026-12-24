@@ -227,7 +227,7 @@ export const PARTY_SIZE_WEIGHT: Record<number, number> = { 1: 0, 2: 0.83, 3: 1.4
 // 3. katta ve Normal 7. katta düşüyordu (PF_SEED_BASE 3000/19000); şimdi üç tohumda kat kat yükselir.
 export const PARTY_SCALE_BY_FLOOR: Readonly<Record<number, readonly number[]>> = {
   2: [1.35, 1.65, 1.4, 1.6, 1.15, 1.45, 1.02, 0.85, 1.1, 1.1],
-  3: [2.1, 2.25, 1.5, 1.79, 1.05, 1.09, 1.05, 1.1, 1.05, 0.9],
+  3: [2.1, 2.25, 1.5, 1.6, 1.15, 1.09, 1.05, 1.1, 1.05, 0.9],
   4: [1, 1.65, 1.45, 1.5, 1.1, 1.03, 0.92, 0.83, 0.96, 0.74],
 };
 
@@ -282,7 +282,7 @@ export const SOLO_MOB_HP_BY_FLOOR: readonly number[] = [0.7, 0.62, 0.66, 0.7, 0.
  * Takım boyları bu tablodan etkilenmez; PARTY_EARLY_ATTACK aynı. [mob-tough] ile can artınca 3. ve 8-10. katın
  * saldırısı biraz indi (0.9 → 0.8, 0.95/0.85/0.9 → 0.92/0.82/0.88): kayıp bandın içinde kalır, canavar daha dayanıklı.
  */
-export const SOLO_MOB_ATTACK_BY_FLOOR: readonly number[] = [0.95, 0.92, 0.8, 1, 1, 0.95, 0.96, 0.92, 0.82, 0.88];
+export const SOLO_MOB_ATTACK_BY_FLOOR: readonly number[] = [0.95, 0.92, 0.8, 1, 1, 0.95, 0.96, 0.92, 0.82, 0.84];
 /**
  * Tek kişide boss'un can payı, boss'un çıktığı kata göre (Bekçi katları 2/4/6/9
  * düz pay). Yalnız oyuncunun gücü katlar arasında partiden farklı büyür: 3. katta
